@@ -75,7 +75,8 @@ words!(EventWord {
     EntersAttacking,
     EntersFaceDown,
     EntersTransformed,
-    EntersBackFace
+    EntersBackFace,
+    TurnsFaceUp
 });
 words!(PlayerFact {
     KnownLibrary,
@@ -183,7 +184,8 @@ words!(OfferRole {
     EntryValueGroup,
     ChooseEntrant,
     NameCard,
-    NameGroup
+    NameGroup,
+    TurnFaceUp
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]

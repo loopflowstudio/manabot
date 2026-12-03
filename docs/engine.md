@@ -1598,10 +1598,14 @@ left, that card enters face down automatically. With an empty library, the spell
 finishes resolving. Copying the face-down creature creates a face-up, nameless
 2/2. It has no back face, even if the manifested card can transform. Copying
 that token again preserves those characteristics. With priority, the controller can
-show a manifested creature card and pay its mana cost to turn it face up. This
-keeps its counters and public object reference. Spells already targeting it
-still target the same permanent. A subsequent token copy sees the revealed
-creature, including its back face when it can transform.
+show a manifested creature card and pay its mana cost to turn it face up. Both
+players learn the printing while its controller chooses how to pay. Its
+characteristics stay face down until payment completes. Scene's priority offer
+names the permanent and its mana cost, and the payment prompt keeps the link
+to the permanent through mana spending. The permanent keeps its counters and
+public object reference. Spells already targeting it still target the same
+permanent. A subsequent token copy sees the revealed creature, including its
+back face when it can transform.
 
 In the experimental Scene input, the resolving spell links to the inspected
 cards in library order. Each offer points to the card that will enter face down

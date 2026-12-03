@@ -1309,7 +1309,10 @@ impl<'game> Projection<'game> {
                             self.upfront_subject(*player, *permanent, activation)?;
                             self.interrupted_payment(*player, suspended, resume.as_deref())?;
                         }
-                        _ => {}
+                        SpendCompletion::Resolution(_) => {
+                            self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                        }
+                        SpendCompletion::Foretell(_) => {}
                     }
                     let choices = game.mana_spend_choices(*player, cost);
                     return self.offers(actions, |_, a| {
@@ -1620,6 +1623,13 @@ impl<'game> Projection<'game> {
                 }
                 self.offers(actions, |view, a| match a {
                     Action::PassPriority { .. } => Ok((vec![OfferRole::Pass.bare()], vec![])),
+                    Action::TurnFaceUp { object, .. } => {
+                        let cost = game.manifest_cost(*object).ok_or_else(|| unsupported(a))?;
+                        Ok((
+                            vec![OfferRole::TurnFaceUp.text(pips(cost)?)],
+                            vec![view.card(*object)?],
+                        ))
+                    }
                     Action::ActivateCardAbility {
                         object,
                         ability_index,

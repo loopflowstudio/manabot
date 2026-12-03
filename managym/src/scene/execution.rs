@@ -1,7 +1,7 @@
 //! Public work that resumes after a choice during resolution.
 use super::{
     instructions::effect_program, nodes::Controlled, program, target_amount, AgentError, EdgeRole,
-    NodeData, Program, Projection,
+    EventWord, NodeData, Program, Projection,
 };
 use crate::{
     cards::tokens::{name_value, TokenKind},
@@ -152,18 +152,26 @@ impl Projection<'_> {
                 self.object_edge(node, object, EdgeRole::Selected);
             }
         }
-        if let FrameCompletion::Event { event, .. } = &frame.completion {
-            let (event, player) = match event {
-                GameEvent::Scried { player } => ("GameEvent::Scried", player),
-                GameEvent::Surveilled { player } => ("GameEvent::Surveilled", player),
-                GameEvent::LibrarySearched { player } => ("GameEvent::LibrarySearched", player),
-                _ => return Err(AgentError("unknown Scene operation completion".into())),
-            };
-            self.scene.nodes[node]
-                .programs
-                .push(vec![(TokenKind::Variant as u16, name_value(event))]);
-            let player = self.target(Target::Player(*player));
-            self.edge(node, player, EdgeRole::CompletesFor);
+        match &frame.completion {
+            FrameCompletion::Event { event, .. } => {
+                let (event, player) = match event {
+                    GameEvent::Scried { player } => ("GameEvent::Scried", player),
+                    GameEvent::Surveilled { player } => ("GameEvent::Surveilled", player),
+                    GameEvent::LibrarySearched { player } => ("GameEvent::LibrarySearched", player),
+                    _ => return Err(AgentError("unknown Scene operation completion".into())),
+                };
+                self.scene.nodes[node]
+                    .programs
+                    .push(vec![(TokenKind::Variant as u16, name_value(event))]);
+                let player = self.target(Target::Player(*player));
+                self.edge(node, player, EdgeRole::CompletesFor);
+            }
+            FrameCompletion::TurnFaceUp(_) => {
+                self.scene.nodes[node]
+                    .programs
+                    .push(vec![EventWord::TurnsFaceUp.word()]);
+            }
+            _ => {}
         }
         Ok(node)
     }

@@ -844,7 +844,7 @@ impl Game {
         }
     }
 
-    fn manifest_cost(&self, object: ObjectId) -> Option<&ManaCost> {
+    pub(crate) fn manifest_cost(&self, object: ObjectId) -> Option<&ManaCost> {
         self.state.permanent_of(object)?;
         let card = &self.state[object];
         if !card.is_face_down() {

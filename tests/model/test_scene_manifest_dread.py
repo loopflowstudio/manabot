@@ -1,4 +1,4 @@
-"""Score both private Manifest Dread offers and inspect the committed board."""
+"""Score private manifest choices and the special action that turns one up."""
 
 from collections import Counter
 
@@ -6,7 +6,7 @@ import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.semantic.learning import TOKEN_KINDS
-from manabot.verify.scene_modes import choose
+from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
@@ -96,3 +96,100 @@ def test_manifest_dread_scores_both_inspected_cards() -> None:
         assert graveyard == Counter(
             [spell, printing(names, scene, inspected[1 - action])]
         )
+
+
+@torch.no_grad()
+def test_turn_face_up_reveals_before_spending_and_keeps_the_permanent() -> None:
+    bear = "Runeclaw Bear"
+    env = priority_root(
+        ("Manifest Dread",),
+        ("Forest",) * 3 + ("Plains", "Island", bear),
+        mana_floats="all",
+    )
+    chooser = env.decision_observation().agent.player_index
+    for label in ("(Forest)", "(Forest)", "(Manifest Dread)"):
+        choose(env, label)
+    # Manifest Dread and Runeclaw Bear both cost {1}{G}.
+    (cast_price,) = observe(env).nodes[-1].programs
+    resolve(env)
+    choose(env, f"Manifest {bear}")
+    for label in ("(Forest)", "(Plains)", "(Island)"):
+        choose(env, label)
+
+    opponent = 1 - chooser
+    (hidden,) = [
+        row
+        for row in env.observation_for_player(opponent).opponent_permanents
+        if not row.characteristics.name
+    ]
+    assert hidden.registry_key == -1
+    env.edit_game_state(
+        [managym.GameStateEdit.set_counters(hidden.id, "plus_one_plus_one", 1)]
+    )
+
+    policy = ScenePolicy(32, 4).eval()
+    scene = observe(env)
+    names = definition_names(env)
+    (turn,) = [
+        offer
+        for offer in scene.offers
+        if offer.operands[0].role == word("OfferRole", "TurnFaceUp")
+    ]
+    assert choices(env)[turn.action].endswith(f"Turn {bear} face up for {{1}}{{G}}")
+    (focus,) = turn.focus
+    (price,) = turn.operands
+    assert price.program == cast_price
+    assert printing(names, scene, focus) == bear
+    assert columns(scene, focus)["face_down"] == 1
+    prepared = policy.prepare(scene)
+    logits, value = policy(prepared)
+    assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
+    env.step(prepared.actions[turn.action])
+
+    for prompt in ("ResolutionPayment", "Spend"):
+        paying = observe(env)
+        assert paying.prompt_kind == word("PromptKind", prompt)
+        occurrence = about(paying)
+        assert [word("EventWord", "TurnsFaceUp")] in paying.nodes[occurrence].programs
+        (source,) = [
+            edge.target
+            for edge in paying.edges
+            if edge.source == occurrence and edge.role == word("EdgeRole", "Source")
+        ]
+        assert printing(names, paying, source) == bear
+        assert columns(paying, source)["face_down"] == 1
+        shown = next(
+            row
+            for row in env.observation_for_player(opponent).opponent_permanents
+            if row.id == hidden.id
+        )
+        assert shown.registry_key == paying.nodes[source].definition
+        assert not shown.characteristics.name
+        assert shown.object_id == hidden.object_id
+        assert shown.plus1_counters == 1
+        if prompt == "ResolutionPayment":
+            choose(env, "Pay the offered cost")
+
+    prepared = policy.prepare(paying)
+    logits, value = policy(prepared)
+    assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
+    labels = choices(env)
+    assert paying.offers[0].operands[0].program != paying.offers[1].operands[0].program
+    for color, remaining in (("W", [0, 1]), ("U", [1, 0])):
+        action = next(
+            action
+            for action in prepared.actions
+            if f"Spend {{{color}}}" in labels[action]
+        )
+        branch = env.clone_env()
+        branch.step(action)
+        own = branch.observation_for_player(chooser)
+        assert list(own.agent.mana) == remaining + [0] * 4
+        revealed = next(
+            row
+            for row in branch.observation_for_player(opponent).opponent_permanents
+            if row.id == hidden.id
+        )
+        assert revealed.characteristics.name == bear
+        assert revealed.object_id == hidden.object_id
+        assert revealed.plus1_counters == 1
