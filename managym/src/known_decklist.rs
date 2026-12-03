@@ -161,8 +161,9 @@ impl DeckEvidence {
             }
         }
         let mut exact_objects = BTreeSet::new();
-        let exposed_hand = game.exposed_opponent_hand(viewer);
-        let exposed_library = game.exposed_library(viewer, owner);
+        let visible_objects = game.visible_objects(viewer);
+        let exposed_hand = visible_objects.opponent_hand();
+        let exposed_library = visible_objects.library(owner);
         for &card in player.deck.iter().chain(&player.sideboard) {
             let object = game.state.object_of(card);
             let Some(zone) = game.state.zones.zone_of(object) else {

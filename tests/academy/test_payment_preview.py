@@ -119,7 +119,14 @@ def test_payment_preview_is_authenticated_read_only_and_stale_after_tap(
                 assert outcome["status"] == "accepted"
                 return ExperienceFrame.model_validate(outcome["update"]["frame"])
 
-            payment = choose(frame, cast.id)
+            targeting = choose(frame, cast.id)
+            target = next(
+                offer
+                for offer in targeting.offers
+                if offer.action_type == "CHOOSE_TARGET"
+                and offer.focus == [targeting.projection.agent.id]
+            )
+            payment = choose(targeting, target.id)
             pay = next(o for o in payment.offers if o.action_type == "PAY_COST")
             assert payment.prompt is not None
             address = {

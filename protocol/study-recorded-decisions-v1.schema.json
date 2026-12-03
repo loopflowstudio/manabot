@@ -2317,6 +2317,9 @@
           "format": "uint32",
           "minimum": 0
         },
+        "proliferated": {
+          "type": "boolean"
+        },
         "scried": {
           "type": "boolean"
         },
@@ -2992,7 +2995,7 @@
           ]
         },
         {
-          "description": "Permanents a player sacrificed (CR 701.17a).",
+          "description": "Permanents a player sacrificed (CR 701.21a).",
           "type": "object",
           "properties": {
             "kind": {

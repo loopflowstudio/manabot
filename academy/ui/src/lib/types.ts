@@ -232,6 +232,7 @@ export interface PlayerTurnHistory {
   cards_from_library_to_graveyard?: number;
   scried?: boolean;
   surveilled?: boolean;
+  proliferated?: boolean;
   searched_library?: boolean;
   noncombat_damage_taken?: number;
 }

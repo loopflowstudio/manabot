@@ -2485,6 +2485,9 @@
           "format": "uint32",
           "minimum": 0
         },
+        "proliferated": {
+          "type": "boolean"
+        },
         "scried": {
           "type": "boolean"
         },

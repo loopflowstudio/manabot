@@ -6,15 +6,17 @@
 use managym_cards_shared::tarmogoyf_printed;
 use managym_state::{
     ability::{
-        Ability, Effect, EffectValue, ObjectSelector, Per, TriggerCondition, TriggerSubject,
+        Ability, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TriggerCondition,
+        TriggerSubject,
     },
     card::{
         default_token_name, ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes,
-        Keyword, Keywords, PrintedCharacteristics, Restriction, StaticAbility, StaticRestriction,
-        StaticScope, TokenDefinition,
+        Keyword, Keywords, ManaAbility, PrintedCharacteristics, Restriction, StaticAbility,
+        StaticRestriction, StaticScope, TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
+    payment::How,
     predicate::CardPredicate,
 };
 
@@ -76,6 +78,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         angel_3_3_u_flying(),
         fractal(),
         heartwood(),
+        forest_tentacle(),
         blue_red_elemental(),
         inkling(),
         red_white_spirit(),
@@ -249,7 +252,7 @@ fn jace() -> TokenDefinition {
             color_override: Some(Colors::from_iter([Color::Blue])),
             activated_abilities: vec![
                 loyalty(-1, vec![Effect::Surveil { count: 1 }]),
-                loyalty(-3, vec![Effect::DrawCards { count: 1.into() }]),
+                loyalty(-3, vec![Effect::draw_cards(1.into())]),
             ],
             ..face([CardType::Planeswalker], &["Jace"], text_box)
         },
@@ -378,10 +381,8 @@ fn clue() -> TokenDefinition {
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
-                sacrifice_source: true,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],
             ..face(
@@ -442,9 +443,11 @@ fn food() -> TokenDefinition {
         "bf36408d-ed85-497f-8e68-d3a922c388a0",
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
                 mana_cost: ManaCost::parse("{2}"),
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::gain_life(3)],
                 ..Default::default()
             }],
@@ -582,7 +585,7 @@ fn powerstone() -> TokenDefinition {
         "d45fe4b6-aeaf-4f84-b660-c7b482ed8512",
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::restricted_to(
                     ManaRestriction::ExceptNonartifactSpells,
                     [0, 0, 0, 0, 0, 1],
@@ -604,8 +607,10 @@ fn treasure() -> TokenDefinition {
         "720f3e68-84c0-462e-a0d1-90236ccc494a",
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
                 )],
@@ -641,7 +646,7 @@ fn zeppelin() -> TokenDefinition {
             color_override: Some(Colors::default()),
             keywords: Keywords::of(&[Keyword::Flying]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                crew: Some(3),
+                costs: vec![PaymentCost::crew(3)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::BecomeCreature,
@@ -959,7 +964,7 @@ fn heartwood() -> TokenDefinition {
         "eb4bf635-04d7-4994-9f70-4ff573a767e7",
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(["R", "G"].map(Mana::parse))],
                 ..Default::default()
             }],
@@ -1011,8 +1016,10 @@ fn sculpture_treasure() -> TokenDefinition {
         "a0fec445-c6fb-4ca2-b63f-1d608c418a22",
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::any_color_mana()],
                 ..Default::default()
             }],
@@ -1036,8 +1043,10 @@ fn lotus() -> TokenDefinition {
         "c59b7223-00a9-4c0d-896d-1cd463860c40",
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::mana_choice(
                     ["WWW", "UUU", "BBB", "RRR", "GGG"].map(Mana::parse),
                 )],
@@ -1148,6 +1157,25 @@ fn cat_beast_2_2_w() -> TokenDefinition {
             [Color::White],
         ),
     )
+}
+
+fn forest_tentacle() -> TokenDefinition {
+    let subtypes = vec!["Forest".into(), "Tentacle".into()];
+    TokenDefinition {
+        key: "token.forest_tentacle",
+        scryfall_id: Some("fc924972-5014-45d1-9676-6a76d862b205"),
+        printed: PrintedCharacteristics {
+            name: default_token_name(&subtypes),
+            types: CardTypes::new([CardType::Land, CardType::Creature]),
+            subtypes,
+            mana_abilities: vec![ManaAbility { mana: Mana::parse("G") }],
+            color_override: Some(Colors::from_iter([Color::Green])),
+            power: Some(3),
+            toughness: Some(3),
+            text_box: "(This token has \"{T}: Add {G}.\" It's affected by summoning sickness until your next turn.)".into(),
+            ..Default::default()
+        },
+    }
 }
 
 fn wolf() -> TokenDefinition {

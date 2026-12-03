@@ -130,7 +130,7 @@ fn cr_610_3d_banisher_priests_return_both_cards_together() {
                     predicate: CardPredicate::creature(),
                     distinct_names: false,
                 }),
-                effects: vec![Effect::DrawCards { count: 1.into() }],
+                effects: vec![Effect::draw_cards(1.into())],
             },
         );
     }

@@ -43,9 +43,9 @@ fn dragon_mage() -> CardDefinition {
                             ZoneType::Graveyard,
                         )],
                     },
-                    Effect::ForPlayer {
-                        player: PlayerSelector::EachPlayer,
-                        effects: vec![Effect::DrawCards { count: 7.into() }],
+                    Effect::DrawCards {
+                        who: PlayerSelector::EachPlayer,
+                        count: 7.into(),
                     },
                 ],
             }],

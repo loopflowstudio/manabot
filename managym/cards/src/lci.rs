@@ -1,8 +1,9 @@
 //! The Lost Caverns of Ixalan.
+use managym_state::ability::EffectValue;
 use managym_state::{
     ability::{Ability, Effect, ObjectSelector, TargetRequirement, TargetSpec, TriggerSubject},
     card::{
-        CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerValue, PrintedCharacteristics,
+        CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
         StaticAbility, StaticScope,
     },
     effect::Modification,
@@ -74,8 +75,8 @@ fn eaten_by_piranhas() -> CardDefinition {
                     Modification::SetColors([Color::Black].into_iter().collect()),
                     Modification::LoseAllAbilities,
                     Modification::SetBasePt {
-                        power: Some(LayerValue::Fixed(1)),
-                        toughness: Some(LayerValue::Fixed(1)),
+                        power: Some(EffectValue::Fixed(1)),
+                        toughness: Some(EffectValue::Fixed(1)),
                     },
                 ],
             )],
@@ -96,7 +97,7 @@ fn self_reflection() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::create_token_copies(ObjectSelector::Target(TargetSpec::CreatureYouControl), 1)],
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{3}{U}"))],
+            statics: vec![StaticAbility::Flashback { mana: ManaCost::parse("{3}{U}"), extra: Vec::new() }],
             text_box: "Create a token that's a copy of target creature you control.\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },

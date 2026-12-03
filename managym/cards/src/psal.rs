@@ -1,13 +1,14 @@
 //! Salvat 2005.
 use managym_state::{
     ability::{
-        Ability, DistinctSearchEnd, Effect, ObjectSelector, PaymentCost, Per, TargetRequirement,
+        Ability, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TargetRequirement,
         TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
     effect::Modification,
     mana::ManaCost,
     predicate::CardPredicate,
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -58,11 +59,11 @@ fn three_dreams() -> CardDefinition {
             name: "Three Dreams".into(),
             mana_cost: Some(ManaCost::parse("{4}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::SearchDistinctNames {
-                predicate: CardPredicate::subtype("Aura"),
-                count: 3,
-                end: DistinctSearchEnd::Hand,
-            }],
+            spell_effects: vec![Effect::search_distinct_names(
+                CardPredicate::subtype("Aura"),
+                EffectValue::Fixed(3),
+                vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

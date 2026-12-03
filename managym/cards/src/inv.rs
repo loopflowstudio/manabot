@@ -1,4 +1,6 @@
 //! Invasion.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{Effect, EffectValue, ObjectSelector},
     card::{
@@ -26,7 +28,7 @@ fn captain_sisay() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::search_library(
                     CardPredicate {
                         supertype: Some("Legendary".into()),
@@ -53,10 +55,7 @@ fn opt() -> CardDefinition {
             name: "Opt".into(),
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![
-                Effect::Scry { count: 1 },
-                Effect::DrawCards { count: 1.into() },
-            ],
+            spell_effects: vec![Effect::Scry { count: 1 }, Effect::draw_cards(1.into())],
             text_box: text_box.into(),
             ..Default::default()
         },

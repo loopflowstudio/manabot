@@ -1,4 +1,6 @@
 //! Eldritch Moon.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
@@ -122,7 +124,7 @@ fn imprisoned_in_the_moon() -> CardDefinition {
                     Modification::SetColors(Colors::new()),
                     Modification::LoseAllAbilities,
                     Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-                        tap_source: true,
+                        costs: vec![PaymentCost::source(How::Tapped)],
                         effects: vec![Effect::add_mana(Mana::parse("C"))],
                         ..Default::default()
                     })),
@@ -164,9 +166,7 @@ fn cemetery_recruitment() -> CardDefinition {
                         CompareOp::Ge,
                         1,
                     ),
-                    then: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     otherwise: vec![],
                 },
             ],
@@ -203,6 +203,8 @@ fn midnight_scavengers() -> CardDefinition {
                     max_mana_value: None,
                     min: 0,
                     max: 1.into(),
+                    distinct_names: false,
+                    may: false,
                     effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
                     if_declined: vec![],
                 }],

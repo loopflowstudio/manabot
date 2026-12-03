@@ -506,8 +506,9 @@ fn sacrifice_colossus_for_mana(
     s: &mut crate::support::game::Scenario,
 ) -> managym::state::game_object::PermanentId {
     use managym::state::{
-        ability::{Effect, EffectValue},
+        ability::{Effect, EffectValue, PaymentCost},
         card::ActivatedAbilityDefinition,
+        payment::How,
     };
 
     let colossus = s.force_permanent_on_battlefield(0, "Darksteel Colossus");
@@ -515,7 +516,7 @@ fn sacrifice_colossus_for_mana(
     // The printed replacement shuffles the source into the library as the
     // sacrifice cost is paid, before the activating player names a color.
     s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        sacrifice_source: true,
+        costs: vec![PaymentCost::source(How::Sacrificed)],
         effects: vec![Effect::AddOneColorManaValue {
             amount: EffectValue::Fixed(1),
             chosen_color: false,

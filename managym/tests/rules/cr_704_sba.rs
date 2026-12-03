@@ -554,7 +554,7 @@ fn maro_discard_then_draw() -> (Scenario, ObjectId) {
         Effect::DiscardHand {
             who: PlayerSelector::You,
         },
-        Effect::DrawCards { count: 7.into() },
+        Effect::draw_cards(7.into()),
     ];
     assert_eq!(s.game().characteristics(maro).pt(), (2, 2));
     cast_card(&mut s, spell);

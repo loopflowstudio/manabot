@@ -22,7 +22,10 @@ use crate::{
     },
     cards::{content_pack::default_content_pack, tokens::name_value},
     flow::turn::{PhaseKind, StepKind},
-    state::mana::{ManaCost, ManaRestriction},
+    state::{
+        card::Keyword,
+        mana::{ManaCost, ManaRestriction},
+    },
 };
 
 // Feature widths. Column indices, names and value encodings live in
@@ -447,7 +450,8 @@ pub fn encode_rows(
             for (i, card) in obs.agent_sideboard.iter().enumerate() {
                 let slot = cards.len() + i;
                 let mut row = [Cell::ZERO; CARD_DIM];
-                for column in [card::IS_MINE, card::OUTSIDE, card::VALID] {
+                row[card::IS_MINE] = flag(card.owner_id == obs.agent.id);
+                for column in [card::OUTSIDE, card::VALID] {
                     row[column] = Integer(1);
                 }
                 out.write(card_table, 0, slot, &row)?;
@@ -591,6 +595,7 @@ fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM
         Integer(i64::from(history.cards_from_library_to_graveyard));
     row[turn_state::SCRIED] = flag(history.scried);
     row[turn_state::SURVEILLED] = flag(history.surveilled);
+    row[turn_state::PROLIFERATED] = flag(history.proliferated);
     row[turn_state::SEARCHED_LIBRARY] = flag(history.searched_library);
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN] = Integer(i64::from(history.noncombat_damage_taken));
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
@@ -993,27 +998,24 @@ fn facts(obs: &Observation) -> Vec<Fact> {
         }
     }
     for item in &obs.stack_objects {
-        if item
-            .spell
-            .as_ref()
-            .is_some_and(|spell| spell.keywords.changeling)
-            || item
-                .granted_keywords
-                .as_ref()
-                .is_some_and(|keywords| keywords.changeling)
-        {
-            push(
-                item.stack_object_id,
-                FactKind::Keyword,
-                name_value("changeling"),
-                1,
-            );
+        // A spell's printed and granted keywords are one fact each.
+        let printed = item.spell.as_ref().map(|s| &s.keywords);
+        let granted = item.granted_keywords.as_ref();
+        for keyword in Keyword::FACT_KEYWORDS {
+            if printed.is_some_and(|k| k.has(keyword)) || granted.is_some_and(|k| k.has(keyword)) {
+                push(
+                    item.stack_object_id,
+                    FactKind::Keyword,
+                    name_value(keyword.name()),
+                    1,
+                );
+            }
         }
     }
-    // Counters and changeling on a visible card off the battlefield.
+    // Counters and open keyword facts on visible cards off the battlefield.
     for card in obs.agent_cards.iter().chain(&obs.opponent_cards) {
-        if card.keywords.changeling {
-            push(card.id, FactKind::Keyword, name_value("changeling"), 1);
+        for keyword in card.keywords.fact_keywords() {
+            push(card.id, FactKind::Keyword, name_value(keyword.name()), 1);
         }
         for (kind, count) in &card.counters {
             push(
@@ -1027,8 +1029,8 @@ fn facts(obs: &Observation) -> Vec<Fact> {
     let permanents = || obs.agent_permanents.iter().chain(&obs.opponent_permanents);
     for permanent in permanents() {
         let object = permanent.id;
-        if permanent.keywords.changeling {
-            push(object, FactKind::Keyword, name_value("changeling"), 1);
+        for keyword in permanent.keywords.fact_keywords() {
+            push(object, FactKind::Keyword, name_value(keyword.name()), 1);
         }
         if permanent.plus1_counters > 0 {
             push(
@@ -2057,11 +2059,8 @@ mod tests {
                 },
                 keywords: KeywordData::default(),
                 mana_cost: ManaCost {
-                    purpose: Default::default(),
-                    cost: [0; 7],
                     mana_value,
-                    hybrid: Vec::new(),
-                    x: 0,
+                    ..Default::default()
                 },
             },
             zone,

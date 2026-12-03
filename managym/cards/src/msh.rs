@@ -1,8 +1,8 @@
 //! Marvel Super Heroes.
 use managym_state::{
     card::{
-        AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, StaticAbility,
+        ActivationRestrictions, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
+        Keywords, PrintedCharacteristics, StaticAbility,
     },
     mana::ManaCost,
     predicate::CardPredicate,
@@ -62,7 +62,7 @@ fn quicksilver_brash_blur() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Haste]),
             statics: vec![StaticAbility::BeginOnBattlefield],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                power_up: true, mana_cost: ManaCost::parse("{4}{R}"),
+ restrictions: ActivationRestrictions { power_up: true, ..Default::default() }, mana_cost: ManaCost::parse("{4}{R}"),
                 effects: vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne,1), Effect::put_counters(ObjectSelector::This,CounterKind::DoubleStrike,1)],
                 ..Default::default()
             }],
@@ -110,6 +110,7 @@ fn construct_a_cosmic_cube() -> CardDefinition {
                     effects: vec![
                         Effect::sacrifice_this(),
                         Effect::if_you_do(vec![Effect::WhenYouDo {
+                            x: None,
                             effects: vec![Effect::ControlPlayer {
                                 what: ObjectSelector::Target(TargetSpec::Opponent),
                                 duration: PlayerControlDuration::NextTurn,
@@ -157,7 +158,7 @@ fn monica_rambeau() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![prowess.clone()],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{2}{R}{W}{W}"),
                 effects: vec![Effect::TransformSource],
                 ..Default::default()

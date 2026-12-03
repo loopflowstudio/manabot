@@ -1211,7 +1211,7 @@ fn cycling_index(s: &Scenario, object: ObjectId) -> usize {
     s.game().state[object]
         .activated_abilities
         .iter()
-        .position(|ability| ability.discard_source)
+        .position(|ability| ability.discards_source())
         .unwrap()
 }
 
@@ -1453,6 +1453,15 @@ fn elemental_teachings_finds_distinct_lands_and_the_opponent_bins_two() {
     cast(&mut s, "Elemental Teachings");
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let library_rows = |s: &Scenario, viewer: usize| {
+        let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(viewer));
+        obs.agent_cards
+            .iter()
+            .chain(&obs.opponent_cards)
+            .filter(|card| card.zone == ZoneType::Library)
+            .count()
+    };
+    assert_eq!(library_rows(&s, 1), 0, "the search itself is private");
     let mut chosen = Vec::new();
     for name in ["Forest", "Island", "Swamp", "Mountain"] {
         let offered = offered_cards(&s);
@@ -1474,13 +1483,58 @@ fn elemental_teachings_finds_distinct_lands_and_the_opponent_bins_two() {
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     let offered = offered_cards(&s);
     assert_eq!(offered.len(), 4);
-    for binned in &chosen[..2] {
-        choose(
-            &mut s,
-            |a| matches!(a, Action::SelectCard { object, .. } if object == binned),
+    // The four lands are revealed to both players; nothing else in the
+    // library is, for either viewer, through the opponent's picks and a fork.
+    let revealed_rows = |s: &Scenario, viewer: usize| -> Vec<i32> {
+        let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(viewer));
+        let mut ids: Vec<i32> = obs
+            .agent_cards
+            .iter()
+            .chain(&obs.opponent_cards)
+            .filter(|card| card.zone == ZoneType::Library)
+            .map(|card| card.id)
+            .collect();
+        ids.sort_unstable();
+        ids
+    };
+    let mut lands: Vec<i32> = chosen
+        .iter()
+        .map(|c| s.game().state[*c].id.0 as i32)
+        .collect();
+    lands.sort_unstable();
+    for viewer in [0, 1] {
+        assert_eq!(revealed_rows(&s, viewer), lands, "viewer {viewer}");
+    }
+    let first = chosen[0];
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == first),
+    );
+    let fork = s.clone();
+    for viewer in [0, 1] {
+        assert_eq!(
+            revealed_rows(&s, viewer),
+            lands,
+            "viewer {viewer} after a pick"
+        );
+        assert_eq!(
+            revealed_rows(&fork, viewer),
+            lands,
+            "viewer {viewer} on a fork"
         );
     }
+    let second = chosen[1];
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == second),
+    );
     settle(&mut s);
+    for viewer in [0, 1] {
+        assert!(
+            revealed_rows(&s, viewer).is_empty(),
+            "viewer {viewer} after the moves"
+        );
+    }
     for object in &chosen[..2] {
         assert_eq!(zone_of(&s, *object), Some(ZoneType::Graveyard));
     }
@@ -1490,7 +1544,8 @@ fn elemental_teachings_finds_distinct_lands_and_the_opponent_bins_two() {
         assert!(s.game().state.permanents[id].as_ref().unwrap().tapped);
     }
 
-    // Stopping after one land: the opponent's choice bins it.
+    // Stopping after one land: the opponent must choose it, so it is binned
+    // without a decision.
     let mut s = five_color_setup(&["Elemental Teachings"]);
     cast(&mut s, "Elemental Teachings");
     spend_colorless(&mut s);
@@ -1501,10 +1556,6 @@ fn elemental_teachings_finds_distinct_lands_and_the_opponent_bins_two() {
         |a| matches!(a, Action::SelectCard { object, .. } if *object == first),
     );
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    choose(
-        &mut s,
-        |a| matches!(a, Action::SelectCard { object, .. } if *object == first),
-    );
     settle(&mut s);
     assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
 }
@@ -1718,9 +1769,10 @@ fn hama_exiles_a_milled_spell_and_casts_it_by_waterbending() {
         .collect();
     cast(&mut s, "Hama, the Bloodbender");
     for _ in 0..3 {
-        spend_named(&mut s, |label| label == "Spend {U} (expires at step end)");
+        choose_mode(&mut s, 0); // {U} for {U/B}
     }
     spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.amounts(), [0, 3, 0, 0, 0, 2]);
     advance_targeting_opponent(&mut s, ActionSpaceKind::LookAndSelect);
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 3);
     assert!(s
@@ -1941,9 +1993,10 @@ fn hama_casts_an_opponents_artifact_under_your_control() {
         .collect();
     cast(&mut s, "Hama, the Bloodbender");
     for _ in 0..3 {
-        spend_named(&mut s, |label| label == "Spend {U} (expires at step end)");
+        choose_mode(&mut s, 0); // {U} for {U/B}
     }
     spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.amounts(), [0, 3, 0, 0, 0, 2]);
     advance_targeting_opponent(&mut s, ActionSpaceKind::LookAndSelect);
     let prism = now(&s, prism);
     choose(
@@ -3495,11 +3548,12 @@ fn precision_has_a_real_four_mana_alternative() {
     // Generic payment must leave black available for the base spell cost.
     s.set_player_mana_pool(0, "BGGGG");
     cast(&mut s, "Deadly Precision");
+    // Pay {4} rather than sacrifice, announced before targets (CR 601.2b).
+    choose_mode(&mut s, 1);
     choose(
         &mut s,
         |a| matches!(a,Action::ChooseTarget {target:Target::Permanent(p),..} if *p==id),
     );
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert_eq!(zone_of(&s, victim), Some(ZoneType::Battlefield));
     assert_eq!(s.game().state.players[0].mana_pool.mana, [0; 6]);
     settle(&mut s);
@@ -3679,19 +3733,23 @@ fn dragonfly_swarm_power_counts_noncreature_nonland_graveyard_cards() {
             ("Pop Quiz", 8),
             ("Otter-Penguin", 8),
         ]),
-        deck(&[("Plains", 40)]),
+        deck(&[("Plains", 36), ("Pop Quiz", 4)]),
         332,
     );
     let swarm = s.force_permanent_on_battlefield(0, "Dragonfly Swarm");
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Dragonfly Swarm");
+    assert_eq!(s.game().object_pt(in_hand), (0, 3));
     assert_eq!(s.game().characteristics(swarm).pt(), (0, 3));
 
     plant_in_graveyard(&mut s, 0, "Pop Quiz");
     plant_in_graveyard(&mut s, 0, "Pop Quiz");
+    assert_eq!(s.game().object_pt(in_hand), (2, 3));
     assert_eq!(s.game().characteristics(swarm).pt(), (2, 3));
 
-    // Creature and land cards in the graveyard do not count.
     plant_in_graveyard(&mut s, 0, "Otter-Penguin");
     plant_in_graveyard(&mut s, 0, "Island");
+    plant_in_graveyard(&mut s, 1, "Pop Quiz");
+    assert_eq!(s.game().object_pt(in_hand), (2, 3));
     assert_eq!(s.game().characteristics(swarm).pt(), (2, 3));
 }
 
@@ -3946,8 +4004,9 @@ fn earth_kingdom_soldier_offers_zero_one_or_two_distinct_own_creatures() {
         let b = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
         cast(&mut s, "Earth Kingdom Soldier");
-        spend_named(&mut s, |label| label == "Spend {G} (expires at step end)");
+        choose_mode(&mut s, 0); // {G} for {G/W}
         spend_colorless(&mut s);
+        assert_eq!(top_spell(&s).spent.amounts(), [0, 0, 0, 0, 1, 4]);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(!s.action_space().actions.iter().any(
             |act| matches!(act,Action::ChooseTarget{target:Target::Permanent(p),..} if *p==opponent)
@@ -7735,8 +7794,9 @@ fn ally_entry_context_buffs_the_entering_ally_and_haru_earthbends() {
     s.force_permanent_on_battlefield(0, "Haru, Hidden Talent");
     let land = s.force_permanent_on_battlefield(0, "Forest");
     cast(&mut s, "Pretending Poxbearers");
-    spend_named(&mut s, |label| label == "Spend {W} (expires at step end)");
+    choose_mode(&mut s, 0); // {W} for {W/B}
     spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.amounts(), [1, 0, 0, 0, 0, 1]);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(land)));
     settle(&mut s);
@@ -8171,9 +8231,10 @@ fn jet_entry_damage_and_death_choose_up_to_two_distinct_creatures() {
     let other = s.force_permanent_on_battlefield(1, "Gnarled Professor");
     cast(&mut s, "Jet, Freedom Fighter");
     for _ in 0..3 {
-        spend_named(&mut s, |label| label == "Spend {W} (expires at step end)");
+        choose_mode(&mut s, 1); // {W} for {R/W}
     }
     spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.amounts(), [3, 0, 0, 0, 0, 2]);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(other)));
     settle(&mut s);
@@ -9035,8 +9096,8 @@ fn phoenix_fleet_airship_copies_itself_as_it_last_existed_after_leaving() {
     assert!(token.kind() == ObjectKind::Token);
     assert!(token.keywords.has(Keyword::Flying));
     assert_eq!(
-        token.activated_abilities[0].crew,
-        Some(1),
+        token.activated_abilities[0].tap_power(),
+        Some((1, managym::state::payment::Toward::Crew)),
         "it keeps crew 1"
     );
 }
@@ -9650,6 +9711,18 @@ fn suki_power_tracks_creature_count_and_attack_makes_a_token() {
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     // Suki (3) + token (1) both attacked unblocked.
     s.assert_life(1, 16);
+}
+
+#[test]
+fn suki_counts_a_creature_after_gaining_control_until_it_phases_out() {
+    let mut s = five_color_setup(&["Suki, Kyoshi Warrior", "Gray Ogre"]);
+    let suki = s.force_permanent_on_battlefield(0, "Suki, Kyoshi Warrior");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(s.game().characteristics(suki).power, 1);
+    until_end_of_turn(&mut s, ogre, Modification::Control);
+    assert_eq!(s.game().characteristics(suki).power, 2);
+    until_end_of_turn(&mut s, ogre, Modification::PhasedOut);
+    assert_eq!(s.game().characteristics(suki).power, 1);
 }
 
 /// Before a token created attacking enters, its defender is unchosen (CR
@@ -14038,8 +14111,13 @@ fn destined_confrontation_each_player_keeps_total_power_four() {
     spend_colorless(&mut s);
     resolve_top(&mut s);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    // A Command at each chooser's stop forks to the same state as acting
+    // on the original (the suspended walk hashes and projects alike).
     let object = card_of(&s, mine[0]);
-    select_card(&mut s, object);
+    let (mut s, _) = crate::support::play::command(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object: o, .. } if *o == object),
+    );
     let object = card_of(&s, mine[1]);
     select_card(&mut s, object);
     assert_eq!(
@@ -14050,11 +14128,75 @@ fn destined_confrontation_each_player_keeps_total_power_four() {
     let offered = offered_cards(&s);
     assert!(!offered.contains(&card_of(&s, wurm)), "power 6");
     let object = card_of(&s, theirs);
-    select_card(&mut s, object);
+    let (mut s, _) = crate::support::play::command(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object: o, .. } if *o == object),
+    );
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), vec![theirs]);
     assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+}
+
+/// The budget is the signed total of the picks so far: after negative-power
+/// Loot, Craw Wurm fits (-2 + 6 = 4). Finishing after Loot sacrifices the
+/// Wurm; either way the opponent chooses before anything is sacrificed.
+#[test]
+fn destined_confrontation_counts_negative_power_toward_the_budget() {
+    let mut s = five_color_setup(&[
+        "Destined Confrontation",
+        "Loot, the Anomaly",
+        "Craw Wurm",
+        "Gray Ogre",
+    ]);
+    let loot = s.force_permanent_on_battlefield(0, "Loot, the Anomaly");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Destined Confrontation");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let wurm_card = card_of(&s, wurm);
+    assert!(!offered_cards(&s).contains(&wurm_card), "6 alone exceeds 4");
+    let loot_card = card_of(&s, loot);
+    select_card(&mut s, loot_card);
+    assert!(offered_cards(&s).contains(&wurm_card), "-2 makes room");
+
+    let mut finished = s.clone();
+    assert!(finished.take_action_by_type(ActionType::DeclineChoice));
+    assert_eq!(finished.action_space().player, Some(PlayerId(1)));
+    let object = card_of(&finished, theirs);
+    select_card(&mut finished, object);
+    settle(&mut finished);
+    assert_eq!(
+        finished.battlefield_permanents_named(0, "Loot, the Anomaly"),
+        vec![loot]
+    );
+    assert!(finished
+        .battlefield_permanents_named(0, "Craw Wurm")
+        .is_empty());
+
+    let (fork, _) = crate::support::play::command(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == wurm_card),
+    );
+    for mut s in [s, fork] {
+        assert_eq!(
+            s.action_space().player,
+            Some(PlayerId(1)),
+            "opponent chooses next"
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm"), vec![wurm]);
+        let object = card_of(&s, theirs);
+        select_card(&mut s, object);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Loot, the Anomaly"),
+            vec![loot]
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm"), vec![wurm]);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), vec![theirs]);
+    }
 }
 
 /// Entering taps up to one creature, which stays tapped through its
@@ -14468,12 +14610,8 @@ fn redirect_lightning_moves_a_spell_to_another_target() {
         spend_colorless(&mut s);
         let life = s.life(0);
         cast(&mut s, "Redirect Lightning");
-        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-        if pay_mana {
-            assert!(s.take_action_by_type(ActionType::PayCost));
-        } else {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        }
+        // Pay 5 life or pay {2}, announced before targets (CR 601.2b).
+        choose_mode(&mut s, usize::from(pay_mana));
         assert!(s.choose_target(Target::StackSpell(now(&s, strike))));
         assert_eq!(s.life(0), if pay_mana { life } else { life - 5 });
         spend_colorless(&mut s);
@@ -15286,7 +15424,7 @@ fn aang_swift_savior_entry_trigger_can_be_redirected_after_transforming() {
 
     s.set_player_mana_pool(0, "3R");
     cast(&mut s, "Redirect Lightning");
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose_mode(&mut s, 1);
     assert!(s.choose_target(trigger));
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);

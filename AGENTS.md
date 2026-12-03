@@ -722,6 +722,9 @@ admission. Admission-rejection fixtures must mark the config as submitted
   changed digest. A moved digest, accepted cost, kept speedup or broken
   reference build adopts the PR's run with `scripts/engine_budget.py record
   --reason` ([engine performance budget](docs/development.md#engine-performance-budget)).
+  Match Cargo package selection when comparing local release receipts. The
+  workspace's default members enable `fixtures` on these examples, while
+  `-p managym` builds them with only the package's default features.
   To stay under inline `size_of` ceilings in `managym/src/flow/game.rs`, box
   cold or rarely populated fields (`Option<Box<...>>`), never an always-hot
   lookup table (`ZoneManager.slots`), which adds pointer indirection on every
@@ -839,7 +842,9 @@ tokens and every shared observation path; non-evergreen kinds use fact rows.
 
 Learning tokens derive from the same definitions (`cards/tokens.rs`,
 `managym.catalog_tokens`), so a new variant reaches the policy without a
-vocabulary edit. Every mechanic must be observable in both the observation
+vocabulary edit. A registered token key uses the Rust field `token` and
+serializes as `token_name`, which the catalog encoder joins to the token's
+definition row. Every mechanic must be observable in both the observation
 tensor and the tokens: extend the exhaustive guards in
 `managym/cards/tests/cards/observability.rs` (keywords, permanent and player status, `Effect`,
 `TriggerCondition`, `Ability`, `StaticAbility`, `AdditionalCost`) and give the
@@ -868,6 +873,7 @@ minima. Ordinary rules moves update facts through the engine hooks. Viewer-knowl
 `TrackedState`'s narrow accessors: they do not invalidate layered-characteristic
 or mana caches. Keep long printed text in
 a local `text_box` binding so rustfmt can format the definition.
+`Mana::parse` reads production such as `"WU"`. `ManaCost::parse` reads printed costs such as `"{W}{U}"`.
 The default pack registers every definition in name order (`cards/content_pack.rs`).
 Card tests in `managym/cards/tests/cards/<set>.rs` run under the root named
 for the set's crate. Card and rules tests share `managym-test-support`, which

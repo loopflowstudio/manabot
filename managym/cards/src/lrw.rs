@@ -1,4 +1,6 @@
 //! Lorwyn.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{Ability, Effect, TriggerSubject},
     card::{
@@ -32,7 +34,7 @@ fn imperious_perfect() -> CardDefinition {
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{G}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::create_tokens("token.elf_warrior_1_1_g", 1)],
                 ..Default::default()
             }],
@@ -54,11 +56,11 @@ fn silvergill_adept() -> CardDefinition {
             subtypes: vec!["Merfolk".into(), "Wizard".into()],
             power: Some(2),
             toughness: Some(1),
-            additional_costs: vec![AdditionalCost::RevealOr {
-                predicate: CardPredicate::subtype("Merfolk"),
-                mana: ManaCost::parse("{3}"),
-            }],
-            abilities: vec![Ability::when_enters(TriggerSubject::This, vec![Effect::DrawCards { count: 1.into() }])],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),
+                PaymentCost::Mana(ManaCost::parse("{3}")),
+            ]))],
+            abilities: vec![Ability::when_enters(TriggerSubject::This, vec![Effect::draw_cards(1.into())])],
             text_box: "As an additional cost to cast this spell, reveal a Merfolk card from your hand or pay {3}.
 When this creature enters, draw a card.".into(),
             ..Default::default()

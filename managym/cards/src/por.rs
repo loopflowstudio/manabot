@@ -68,6 +68,8 @@ fn cruel_tutor() -> CardDefinition {
                 // "then shuffle and put that card on top": the shuffle precedes
                 // the placement, so the found card ends on top.
                 Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::Zone(ZoneType::Library),
                     predicate: CardPredicate::default(),
                     max_mana_value: None,

@@ -439,6 +439,7 @@ impl Game {
                     face.expect("copiable spell has a face"),
                     id,
                     controller,
+                    crate::state::zone::ZoneType::Stack,
                 );
                 spell.id = id;
             }

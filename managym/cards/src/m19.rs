@@ -1,4 +1,5 @@
 //! Core Set 2019.
+use managym_state::ability::PaymentCost;
 use managym_state::ability::{
     Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
     TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
@@ -9,6 +10,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::predicate::{CardPredicate, SourceRelation};
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -347,9 +349,7 @@ fn mystic_archaeologist() -> CardDefinition {
             toughness: Some(1),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{U}{U}"),
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -373,7 +373,7 @@ fn vampire_neonate() -> CardDefinition {
             toughness: Some(3),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::DrainLife {
                     amount: EffectValue::Fixed(1),
                 }],
@@ -526,7 +526,7 @@ fn lilianas_contract() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![
                 Ability::enters(vec![
-                    Effect::DrawCards { count: 4.into() },
+                    Effect::draw_cards(4.into()),
                     Effect::LoseLife {
                         player: PlayerSelector::You,
                         amount: 4.into(),
