@@ -1,35 +1,37 @@
-at: 8fd98df1bb159d76b4a238408573ef88c3be6f91
+at: 79fe23a8d43cf6de1f70953e95eb464b26072b25
 first:
   - path: experiments/reports/offline_hand_belief.md
-    why: Verified scores, instant timing, and commit-board decision
+    why: Results, privileged control limitation, and commit-board decision
   - path: docs/belief-and-memory.md
     why: Track 2 finding and PR 3 baseline
   - path: experiments/README.md
-    why: Smoke, scored launch and journal reuse commands
+    why: Local smoke, scored jobs and journal reuse
+  - path: manabot/belief/hand_trajectories.py
+    why: Replay decisions, public deltas and optional private choices
+  - path: manabot/belief/public_history.py
+    why: Resolve public roles through commit boards
+  - path: manabot/backends/torch/hand_prediction.py
+    why: Shared keyframe encoding and single-frame reference
+  - path: manabot/backends/torch/hand_history.py
+    why: Causal tokens indexed by journal decision
+  - path: experiments/offline_hand_belief.py
+    why: Fit arms and score paired histories per root
+  - path: experiments/hand_sensitivity.py
+    why: Compare choices after constrained hand redraws
+  - path: experiments/planted_hand_tell.py
+    why: Instant reserve, combat tells and removal timing
+  - path: experiments/instant_readout.py
+    why: Hand-event probabilities after public passes
+  - path: experiments/instant_timing.py
+    why: Instant casts and holds across turn boundaries
   - path: managym/src/known_decklist.rs
     why: Physical card evidence at known library ranks
-  - path: manabot/belief/hand_trajectories.py
-    why: History capture and shared replay decision index
-  - path: manabot/belief/public_history.py
-    why: Cursor deltas and commit-board role joins
-  - path: manabot/backends/torch/hand_history.py
-    why: Causal tokens and the privileged choice source
-  - path: experiments/hand_sensitivity.py
-    why: Constrained redraws and semantic choice comparisons
-  - path: experiments/instant_timing.py
-    why: Verified instant casts and holds across turn boundaries
-  - path: experiments/planted_hand_tell.py
-    why: Instant reserve, combat tell, and removal timing
-  - path: experiments/instant_readout.py
-    why: Hand-event probabilities after public priority passes
-  - path: experiments/offline_hand_belief.py
-    why: Seat and prefix joins, producer settings, paired intervals
   - path: tests/belief/test_hand_history.py
-    why: Sparse root joins, suffix independence and planted behavior
+    why: Sparse decision boundaries and independence from future actions
   - path: tests/belief/test_planted_hand_tell.py
-    why: Native offers across the five removal windows
+    why: Native offers across five removal windows
   - path: tests/belief/test_instant_timing.py
-    why: Recorded holding and casting at the end step
+    why: Recorded holds and end-step casts
   - path: managym/src/known_decklist/tests.rs
-    why: Shuffling a token copy preserves deck admission
+    why: Shuffled token copies preserve deck admission
 hide: []
