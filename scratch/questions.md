@@ -51,3 +51,5 @@
 - Slice 15 uses the existing native rules census to group sources within a single offer computation. A source reserved by the payment keeps its own answer, including reservations outside the live board state.
 
 - Pass 6 chooses ordinary hand-to-stack casts on boards without layer effects as the first cache-reuse experiment. How many matched casts qualify and how much this saves are still open. Layered casts keep the Maro witness as their control.
+
+- Slice 16 keeps the conservative hand dependency on the cached layer board. Payment feasibility still uses the evaluator's own read set. The experiment narrows the zone move to front-face spells cast from hand.

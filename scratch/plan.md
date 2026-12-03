@@ -716,7 +716,24 @@ The matched games reproduced 114,052 steps and digest `13008220047611024992`. Re
 
 In separate macOS `sample` profiles of the four-decision prefix, 123/726 parent and 150/767 candidate main-thread samples included board construction. Of those, 51 and 78 respectively passed through day/night synchronization. Both profiles reproduced the score digest. The earlier counter experiment isolated the front-profile mutable borrow in `commit_zone_move`. Its removal saved 3.53% on the prefix but failed the graveyard-Maro debug oracle. No correct cast-cache saving has been measured yet. In this review 28 coupled-board tests, 14 cache tests including Maro, seven Wolfrider and night-entry tests, and four benchmark self-tests passed. Full debug, CI Engine Budget and Academy end-to-end remain with CI.
 
-**Next pass.** Test reuse on an ordinary front-face hand-to-stack cast when the current cached board has no layer effects. Inspect `LayerBoard::has_layer_effects` and `DerivedCache::invalidate` in `managym/src/flow/statics.rs`, the flag's construction in `flow/layers.rs`, and the move in `flow/zones.rs::commit_zone_move`. Keep the hand revision and invalidations required by other cache consumers. Use the existing conservative path on layered or unproven boards. The Maro board must still recompute seven power to six. Check an ordinary cast against the full board and trigger-index debug oracles, then compare the 768 candidate rollout traces, sized witness digests, board rebuilds per matched cast and uninstrumented prefix instructions. Retain a change only if it preserves those behaviors and reduces measured work.
+#### Front-face casts from hand, Slice 16
+
+Pass base `9ab363ff0`. The front profile makes no change to the card after `mint_appearance` moves it to the stack. That move advances the hand revision. The cached board now treats every layer effect as a potential indirect hand read. Boards without such effects survive the cast, along with their trigger index. The debug oracles compared both with fresh computations on a Helpful Hunter board. The graveyard Maro witness still changed Gray Ogre's power from seven to six.
+
+| Locked release workload, default features | Base / slice, billion retired instructions | Change | Base / slice, wall seconds |
+|---|---:|---:|---:|
+| Four search decisions, base first | 30.919 / 30.840 | −0.26% | 5.59 / 4.97 |
+| Same prefix, slice first | 30.827 / 30.775 | −0.17% | 1.84 / 1.89 |
+| 512 games | 36.259 / 36.187 | −0.20% | 6.52 / 4.68 |
+| 120 search decisions | 683.754 / 682.149 | −0.23% | 115.16 / 41.12 |
+
+Both builds used rustc 1.98.1 on the same M4 Max. Both finished the 512 games in 116,980 steps and reproduced the three full search digests, action counts and simulation counts. Neither hit a cap. Wall time varied with host load. The prefix still costs roughly 3% more than the previous stack-parent reading of 29.928B instructions. This pass compared against its starting revision and used the recorded stack-parent result for context.
+
+Both prefix runs produced offers of 2/2/6/2, 768 simulations and score digest `1444c945…`. A separate benchmark-feature build hashed each native offer and sampled index, and counted board evaluations inside cast steps. All 768 trace digests, lengths and winners matched the pass base. The trace-list SHA-256 reproduced `8b5df520c5ab8d926877a476c8795d7014ef8ded5a7763ea6a052e1cd2a27fe4`. On the 761 rollouts whose traces also match the stack parent, the same 19,140 casts rebuilt the layer board 49,785 times, down from 55,849 (2.60 versus 2.92 per cast). The parent had 37,749 rebuilds on these casts.
+
+The seven sized recipes reproduced all 60 payment and eight entry rows' outputs, plan counts, ordered witness digests and both combined digests (`f67f90ca…` and `676a0ed5…`). At sizes 4, 8 and 16, announcing Thrill and Altar's Reap went from one board rebuild to zero. Feed the Cycle went from eleven to ten. All other rows kept their rebuild counts. The remaining Wolfrider priority and Feed selection costs from the preceding review measure different operations.
+
+All 43 directed layer-cache and payment tests passed (71 s to build, 0.90 s to run). All four debug benchmark self-tests passed (73 s to build, 1.96 s to run). The pass verifier against `9ab363ff0` passed in 665.271 s with 2,386 Rust and 218 Python tests passing. The full debug suite, CI Engine Budget and Academy end-to-end checks remain with CI.
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
@@ -754,6 +771,8 @@ In separate macOS `sample` profiles of the four-decision prefix, 123/726 parent 
 ### Slice 14 — rejected shortcut, regression test retained (`c608496d6`). Review the indirect hand-size dependency before another cast-performance pass.
 
 ### Slice 15 — done (`3f5dde1cf`). Share feasibility across interchangeable graveyard-shortfall mana sources. See the alias, witness and fork comparisons above.
+
+### Slice 16 — done (`3c5aa7d1f`). Reuse the cached board for ordinary front-face casts while preserving Maro's indirect hand dependency. See the matched cast and release measurements above.
 
 ---
 

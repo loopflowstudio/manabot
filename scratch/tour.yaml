@@ -1,11 +1,13 @@
-at: 3f5dde1cff7d41ce102b83b6b4fa6c1e0b9e8ef4
+at: 3c5aa7d1f13710c2d5a637fcf4c9abf38e907adf
 first:
   - path: managym/README.md
     why: Mana choices for Feed the Cycle and Wolfrider
   - path: scratch/plan.md
     why: Rules scope, search measurements and sized payment witnesses
   - path: managym/src/flow/statics.rs
-    why: Graveyard Maro exposes the rejected cache shortcut
+    why: Board reuse and the indirect Maro hand dependency
+  - path: managym/src/flow/zones.rs
+    why: Front-face hand casts advance the hand revision
   - path: managym/src/flow/play.rs
     why: Move and price the announced spell
   - path: managym/src/flow/payment.rs
