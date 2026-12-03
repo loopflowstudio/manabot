@@ -96,6 +96,16 @@ No auth, credentials, network, or untrusted-input boundaries change; `lf securit
 The PR description should note that Etude uploads about 2.1 GB of learner
 milestones per MEDIUM run and 5.1 GB per LARGE run.
 
+## Review targets
+
+The concept review (scratch/concept-review.html) reviewed the kickoff commit; 53c0c8f8f settled all three `Fix here` findings, checked in code:
+
+- Met: the rolling-save refusal names `out/policies/NNNNNNNN-learner.safetensors`, not the flag (`policy_sources.py:324-327`).
+- Met: `docs/training.md:71` reads "plus learner files unless checkpoint_learner=False".
+- Met: one resume test starts from a `checkpoint_learner=False` parent and asserts the digest holds and later milestones write learner files (`tests/training/test_warm_fork.py:184-212`).
+
+No open targets; decision pass 1 advanced.
+
 ## Deferred findings
 
 - **Drop — milestone stores weights twice** (review finding 4): a moments-only learner file would cut ~125 MB per w384l8 milestone but make a fork need three files/inputs and change the unreleased canonical layout. One self-contained fork file is worth it.
