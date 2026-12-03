@@ -1448,6 +1448,12 @@ to tap and links each creature that has already paid to the announced ability.
 Each tap commits before the next choice. The stacked ability keeps the links
 to the permanents that paid, and resolving the Trio prepares Brainstorm.
 
+Professor Zei's discard cost offers each card in hand. Solitary Cell's cost
+shows the legendary filter and offers only matching cards. The discard
+commits before any remaining mana payment. While the card stays visible,
+Scene links it to the announced and stacked spell or ability that it paid
+for. Zei and the Cell draw when their abilities resolve.
+
 When Kaito, Cunning Infiltrator activates his +1, Scene shows which Kaito
 is activating and offers each eligible creature plus the choice to finish
 without a target. The stacked ability points to the chosen creature. On

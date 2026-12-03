@@ -59,7 +59,8 @@ words!(EdgeRole {
     InheritedTarget,
     CopiedFrom,
     ChosenOpponent,
-    TappedForCost
+    TappedForCost,
+    DiscardedForCost
 });
 words!(EventWord {
     DiesOrIsExiled,
@@ -134,7 +135,8 @@ words!(PromptKind {
     OpponentSplitsRevealed,
     ManifestDread,
     AdditionalCost,
-    AnnounceHybrid
+    AnnounceHybrid,
+    DiscardCost
 });
 words!(OfferRole {
     Cast,

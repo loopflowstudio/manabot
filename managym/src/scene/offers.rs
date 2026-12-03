@@ -398,7 +398,7 @@ impl<'game> Projection<'game> {
                 node
             }
         };
-        self.cost_taps(node, &payment.receipt);
+        self.cost_objects(node, &payment.receipt);
         for object in payment.receipt.paid_as(How::Sacrificed) {
             self.object_edge(node, object, EdgeRole::ReservedSacrifice);
         }
@@ -1639,6 +1639,16 @@ impl<'game> Projection<'game> {
                     CostComponent::Tap(cost, toward) => {
                         self.payment_subject(*player, payment)?;
                         return self.tap_cost(actions, &cost.predicate, cost.count, *toward);
+                    }
+                    component @ (CostComponent::Discard | CostComponent::DiscardMatching(_)) => {
+                        self.scene.prompt_kind = PromptKind::DiscardCost.word();
+                        let predicate = match component {
+                            CostComponent::DiscardMatching(predicate) => Some(predicate.as_ref()),
+                            _ => None,
+                        };
+                        self.prompt_program = program(&(1, ZoneType::Hand, predicate))?;
+                        self.payment_subject(*player, payment)?;
+                        return self.select_cards(actions, OfferRole::SelectCard.bare(), None);
                     }
                     CostComponent::TapPower {
                         power,

@@ -1,4 +1,4 @@
-"""Activate a token and a granted ability through their live Scene offers."""
+"""Score live activation offers and follow native ability payment."""
 
 import pytest
 import torch
@@ -14,7 +14,7 @@ from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
 
 
 @pytest.fixture(scope="module")
-def tap_policy() -> ScenePolicy:
+def activation_policy() -> ScenePolicy:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
         return ScenePolicy(32, 4).eval()
@@ -56,7 +56,7 @@ def cost_taps(names: dict[int, str], scene: _Scene) -> set[str]:
 
 
 def test_rioter_taps_an_ally_and_exiles_the_announced_target(
-    tap_policy: ScenePolicy,
+    activation_policy: ScenePolicy,
 ) -> None:
     rioter, ally, ogre = "Boiling Rock Rioter", "Suki, Courageous Rescuer", "Gray Ogre"
     env = priority_root((), (rioter, ally, ogre))
@@ -80,7 +80,7 @@ def test_rioter_taps_an_ally_and_exiles_the_announced_target(
     ]
     assert printing(names, scene, bound) == ogre
     assert columns(scene, bound)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
-    offers = tap_offers(tap_policy, scene, names, 1)
+    offers = tap_offers(activation_policy, scene, names, 1)
     assert offers.keys() == {rioter, ally}
 
     for payer, action in offers.items():
@@ -108,7 +108,7 @@ def test_rioter_taps_an_ally_and_exiles_the_announced_target(
 
 
 def test_harmonized_trio_keeps_paid_taps_and_prepares_brainstorm(
-    tap_policy: ScenePolicy,
+    activation_policy: ScenePolicy,
 ) -> None:
     trio = "Harmonized Trio"
     creatures = {"Gray Ogre", "Hill Giant", "Llanowar Elves"}
@@ -120,7 +120,7 @@ def test_harmonized_trio_keeps_paid_taps_and_prepares_brainstorm(
     names = definition_names(env)
     assert printing(names, scene, about(scene)) == trio
     assert not cost_taps(names, scene)
-    first = tap_offers(tap_policy, scene, names, 2)
+    first = tap_offers(activation_policy, scene, names, 2)
     assert first.keys() == creatures
 
     for payer, action in first.items():
@@ -128,7 +128,7 @@ def test_harmonized_trio_keeps_paid_taps_and_prepares_brainstorm(
         branch.step(action)
         scene = observe(branch)
         assert cost_taps(names, scene) == {payer}
-        second = tap_offers(tap_policy, scene, names, 1)
+        second = tap_offers(activation_policy, scene, names, 1)
         assert second.keys() == creatures - {payer}
         for other, action in second.items():
             paid = branch.clone_env()
@@ -150,6 +150,136 @@ def test_harmonized_trio_keeps_paid_taps_and_prepares_brainstorm(
                 and printing(names, prepared, e.target) == trio
                 for e in prepared.edges
             )
+
+
+def check_discard_receipt(
+    scene: _Scene, names: dict[int, str], subject_name: str, card_name: str
+) -> None:
+    subject = about(scene)
+    assert printing(names, scene, subject) == subject_name
+    (paid,) = [
+        edge.target
+        for edge in scene.edges
+        if edge.source == subject and edge.role == word("EdgeRole", "DiscardedForCost")
+    ]
+    assert printing(names, scene, paid) == card_name
+    assert columns(scene, paid)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
+
+
+@pytest.mark.parametrize(
+    ("name", "legendary_only"),
+    [("Professor Zei, Anthropologist", False), ("Solitary Cell", True)],
+)
+@torch.no_grad()
+def test_discard_activation_pays_before_drawing(
+    activation_policy: ScenePolicy, name: str, legendary_only: bool
+) -> None:
+    legends = {"Mabel, Valley Hero", "Aang, Swift Savior"}
+    hand = (*sorted(legends), "Gray Ogre")
+    lands = ("Mountain", "Island") if legendary_only else ()
+    env = priority_root(hand, (name, *lands), mana_floats="all")
+    actor = env.decision_observation().agent.player_index
+    if legendary_only:
+        choose(env, "(Mountain)")
+    choose(env, f"({name})")
+
+    scene = observe(env)
+    names = definition_names(env)
+    subject = about(scene)
+    assert printing(names, scene, subject) == name
+    assert columns(scene, subject)["stack_depth"] == 0
+    assert scene.prompt_kind == word("PromptKind", "DiscardCost")
+    (terms,) = scene.nodes[-1].programs
+    assert (TOKEN_KINDS["integer"], 1) in terms
+    assert (
+        TOKEN_KINDS["variant"],
+        managym.catalog_token_value("ZoneType::Hand"),
+    ) in terms
+    legend_filter = (TOKEN_KINDS["text"], managym.catalog_token_value("legendary"))
+    assert (legend_filter in terms) == legendary_only
+
+    prepared = activation_policy.prepare(scene)
+    logits, value = activation_policy(prepared)
+    assert logits.shape == (env.action_count(),)
+    assert logits.isfinite().all() and value.isfinite()
+    assert logits.unique().numel() == env.action_count()
+    picked = set()
+    for offer in scene.offers:
+        (row,) = offer.focus
+        (operand,) = offer.operands
+        assert operand.role == word("OfferRole", "SelectCard")
+        assert columns(scene, row)["zone"] == int(managym.ZoneEnum.HAND) + 1
+        card = printing(names, scene, row)
+        picked.add(card)
+        branch = env.clone_env()
+        branch.step(prepared.actions[offer.action])
+        assert (
+            branch.observation_for_player(actor).agent.zone_counts[
+                managym.ZoneEnum.HAND
+            ]
+            == 2
+        )
+        if legendary_only:
+            paying = observe(branch)
+            assert paying.prompt_kind == word("PromptKind", "PayMana")
+            assert paying.nodes[about(paying)].programs == scene.nodes[subject].programs
+            check_discard_receipt(paying, names, name, card)
+            choose(branch, "(Island)")
+            spending = observe(branch)
+            assert spending.prompt_kind == word("PromptKind", "Spend")
+            check_discard_receipt(spending, names, name, card)
+            position = activation_policy.prepare(spending)
+            spend_logits, _ = activation_policy(position)
+            assert spend_logits.shape == (2,) and spend_logits.isfinite().all()
+            branch.step(position.actions[int(spend_logits.argmax())])
+
+        stacked = observe(branch)
+        assert columns(stacked, about(stacked))["stack_depth"] == 1
+        check_discard_receipt(stacked, names, name, card)
+        before_draw = branch.observation_for_player(actor)
+        assert before_draw.agent.zone_counts[managym.ZoneEnum.HAND] == 2
+        assert next(
+            p for p in before_draw.agent_permanents if p.characteristics.name == name
+        ).tapped
+        resolve(branch)
+        after = branch.observation_for_player(actor)
+        assert after.agent.zone_counts[managym.ZoneEnum.HAND] == 3
+        assert not after.stack_objects
+    assert picked == (legends if legendary_only else set(hand))
+
+
+@torch.no_grad()
+def test_discarded_card_stays_linked_to_thrill_of_possibility(
+    activation_policy: ScenePolicy,
+) -> None:
+    spell, card = "Thrill of Possibility", "Gray Ogre"
+    env = priority_root((spell, card, "Island"), ("Mountain", "Plains"))
+    actor = env.decision_observation().agent.player_index
+    names = definition_names(env)
+    choose(env, spell)
+    discard = observe(env)
+    assert discard.prompt_kind == word("PromptKind", "DiscardCost")
+    assert printing(names, discard, about(discard)) == spell
+    position = activation_policy.prepare(discard)
+    logits, value = activation_policy(position)
+    assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
+    pick = next(
+        o for o in discard.offers if printing(names, discard, o.focus[0]) == card
+    )
+    env.step(position.actions[pick.action])
+    stacked = observe(env)
+    assert columns(stacked, about(stacked))["stack_depth"] == 1
+    check_discard_receipt(stacked, names, spell, card)
+    assert (
+        env.observation_for_player(actor).agent.zone_counts[managym.ZoneEnum.HAND] == 1
+    )
+    choose(env, "Pass priority")
+    assert env.current_agent_index() == 1 - actor
+    check_discard_receipt(observe(env), names, spell, card)
+    choose(env, "Pass priority")
+    assert (
+        env.observation_for_player(actor).agent.zone_counts[managym.ZoneEnum.HAND] == 3
+    )
 
 
 @torch.no_grad()

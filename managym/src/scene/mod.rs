@@ -477,14 +477,14 @@ impl Projection<'_> {
         text: &Instructions<'_>,
     ) -> Result<(), AgentError> {
         match item {
-            StackObject::Spell(_) => {}
+            StackObject::Spell(s) => self.cost_objects(node, &s.spent),
             StackObject::TriggeredAbility(t) => {
                 self.object_edge(node, t.source_object(), EdgeRole::Source);
                 self.triggering_edge(node, t.context);
             }
             StackObject::ActivatedAbility(a) => {
                 self.object_edge(node, a.source_object, EdgeRole::Source);
-                self.cost_taps(node, &a.paid);
+                self.cost_objects(node, &a.paid);
             }
         }
         self.bind(
@@ -518,14 +518,15 @@ impl Projection<'_> {
         }
     }
 
-    fn cost_taps(&mut self, ability: usize, receipt: &PaymentReceipt) {
+    fn cost_objects(&mut self, subject: usize, receipt: &PaymentReceipt) {
         for paid in receipt.contributions() {
             let role = match (paid.how, paid.toward) {
                 (How::Tapped, Toward::Crew | Toward::Saddle) => EdgeRole::TappedForPower,
                 (How::Tapped, Toward::Printed | Toward::Station) => EdgeRole::TappedForCost,
+                (How::Discarded, _) => EdgeRole::DiscardedForCost,
                 _ => continue,
             };
-            self.object_edge(ability, paid.object, role);
+            self.object_edge(subject, paid.object, role);
         }
     }
 
