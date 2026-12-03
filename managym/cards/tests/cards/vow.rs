@@ -273,15 +273,48 @@ fn howlpack_piper_untaps_only_for_a_wolf_or_werewolf() {
 /// and when the card enters at night, never when day turns it back.
 #[test]
 fn wildsong_howler_triggers_on_entering_or_transforming_into_it() {
+    use managym::flow::event::GameEvent;
+
     let stack = |s: &Scenario| s.game().state.stack_objects.len();
-    let mut s = five_color_setup(&["Howlpack Piper", "Gray Ogre"]);
-    let piper = s.force_permanent_on_battlefield(0, "Howlpack Piper");
+    let mut s = five_color_setup(&[
+        "Howlpack Piper",
+        "Gray Ogre",
+        "Fearful Villager",
+        "Confiscate",
+    ]);
+    let piper = s.force_permanent_on_battlefield(1, "Howlpack Piper");
+    let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
+    cast(&mut s, "Confiscate");
+    assert!(s.choose_target(Target::Permanent(piper)));
+    settle(&mut s);
+    let start = s.game().state.events.len();
     s.game_mut().scenario_set_day_night(DayNight::Night);
-    assert_eq!(name(&s, piper), "Wildsong Howler");
+    assert_eq!(
+        s.game()
+            .state
+            .events
+            .iter()
+            .skip(start)
+            .cloned()
+            .collect::<Vec<_>>(),
+        [
+            GameEvent::DayNightChanged {
+                from: Some(DayNight::Day),
+                to: DayNight::Night
+            },
+            GameEvent::PermanentTransformed { permanent: piper },
+            GameEvent::PermanentTransformed {
+                permanent: villager
+            },
+        ]
+    );
+    assert_eq!(only(&s, 0, "Wildsong Howler"), piper);
+    assert_eq!(only(&s, 0, "Fearsome Werewolf"), villager);
     s.pass_priority();
     assert_eq!(stack(&s), 1, "turning to Wildsong Howler triggers");
     let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
     select_card(&mut s, ogre);
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), 1);
@@ -1410,15 +1443,19 @@ fn into_the_night_turns_the_pack_and_its_discards_transform_ragged_recluse() {
         "Hill Giant",
     ]);
     let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
+    let second_villager = s.force_permanent_on_battlefield(1, "Fearful Villager");
     let recluse = s.force_permanent_on_battlefield(0, "Ragged Recluse");
     let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
     cast(&mut s, "Into the Night");
     spend_colorless(&mut s);
     s.pass_priority();
-    s.pass_priority();
+    crate::support::play::command(&mut s, |action| {
+        matches!(action, Action::PassPriority { .. })
+    });
     assert_eq!(day_night(&s), Some(DayNight::Night));
     assert_eq!(name(&s, villager), "Fearsome Werewolf");
+    assert_eq!(name(&s, second_villager), "Fearsome Werewolf");
     assert_eq!(name(&s, recluse), "Ragged Recluse", "not a werewolf");
     select_card(&mut s, ogre);
     select_card(&mut s, giant);

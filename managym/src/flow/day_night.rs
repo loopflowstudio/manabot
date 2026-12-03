@@ -115,9 +115,7 @@ impl Game {
                 return changed;
             }
             changed = true;
-            for id in turning {
-                self.commit_transform(id);
-            }
+            self.commit_transforms(&turning);
         }
     }
 

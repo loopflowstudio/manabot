@@ -1394,25 +1394,26 @@ impl Game {
     /// transforms" (CR 603.2, 701.27f).
     pub fn transform_permanent(&mut self, permanent: PermanentId, cause: TransformCause) {
         if self.can_transform(permanent, cause) {
-            self.commit_transform(permanent);
+            self.commit_transforms(&[permanent]);
             self.process_game_events();
         }
     }
 
-    /// Turn over a permanent already found able to transform. The
-    /// transformation is counted (CR 701.27g), and "when this transforms"
-    /// abilities (CR 701.27f) see the event after the permanent shows its new
-    /// face, so an ability printed on the back face triggers only on turning
-    /// to that face. Day and night turn their whole set through here
-    /// together, after deciding it; the caller matches the events.
-    pub(crate) fn commit_transform(&mut self, permanent: PermanentId) {
-        let permanent_state = self.state.permanents[permanent].as_mut().unwrap();
-        permanent_state.transforms += 1;
-        let object = permanent_state.object;
-        let turned = self.turn_over(object);
-        debug_assert!(turned, "transform of a permanent that cannot turn over");
+    /// Turn over the permanents found eligible together. Determine control
+    /// from the completed board before emitting their events in the original
+    /// order. The caller matches triggers at the event boundary (CR 603.2).
+    pub(super) fn commit_transforms(&mut self, permanents: &[PermanentId]) {
+        for &permanent in permanents {
+            let permanent_state = self.state.permanents[permanent].as_mut().unwrap();
+            permanent_state.transforms += 1;
+            let object = permanent_state.object;
+            let turned = self.turn_over(object);
+            debug_assert!(turned, "transform of a permanent that cannot turn over");
+        }
         self.refresh_control();
-        self.emit(GameEvent::PermanentTransformed { permanent });
+        for &permanent in permanents {
+            self.emit(GameEvent::PermanentTransformed { permanent });
+        }
     }
 
     /// `object`'s raw transforming faces when it can turn over to the
