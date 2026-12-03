@@ -1,9 +1,9 @@
-at: 87b19148649883c98824bc7465246190588e363b
+at: 1ab7b4564f2a9e46486b9dde02b925ce8c7fe96c
 first:
   - path: experiments/reports/tla-scene-v11-medium.md
-    why: Records the frozen comparison and L4 admission
+    why: Records the frozen comparison and RunPod launch
   - path: experiments/tla_frontier.py
-    why: Declares matched training and crossed evaluation
+    why: Declares rental limits and matched training and evaluation
   - path: manabot/scene/input.py
     why: Reuses catalog bindings and builds the needed schedule
   - path: manabot/training/corpus.py
