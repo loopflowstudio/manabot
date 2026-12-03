@@ -9,3 +9,5 @@ The four G4 jobs were submitted together to retry the refused four-slot acquisit
 A failed run's last saved checkpoint should enter the evaluation queue only if it reached a declared milestone. A successful short run can still exercise the end-to-end path with its final checkpoint. Older control checkpoints remain available for matched-time pairing.
 
 Pin the remaining Stage 1 launches to `f60846d81` to preserve the candidate trainer and engine while using the uncapped Colab job declarations. Use the synced evaluation code with its shared scorer.
+
+Preserve the four existing G4 queue entries while L4 admission is blocked. Etude can change the target with a same-ID resume, which keeps the original submission available if the replacement fails.
