@@ -53,3 +53,5 @@
 - Pass 6 chooses ordinary hand-to-stack casts on boards without layer effects as the first cache-reuse experiment. How many matched casts qualify and how much this saves are still open. Layered casts keep the Maro witness as their control.
 
 - Slice 16 keeps the conservative hand dependency on the cached layer board. Payment feasibility still uses the evaluator's own read set. The experiment narrows the zone move to front-face spells cast from hand.
+
+- Pass 7 prioritizes the matched cast regression. The next experiment covers hand changes on boards with counters and resolved constant effects. Cold Wolfrider priority remains a separate measured cost.

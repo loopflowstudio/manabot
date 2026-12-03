@@ -735,6 +735,41 @@ The seven sized recipes reproduced all 60 payment and eight entry rows' outputs,
 
 All 43 directed layer-cache and payment tests passed (71 s to build, 0.90 s to run). All four debug benchmark self-tests passed (73 s to build, 1.96 s to run). The pass verifier against `9ab363ff0` passed in 665.271 s with 2,386 Rust and 218 Python tests passing. The full debug suite, CI Engine Budget and Academy end-to-end checks remain with CI.
 
+#### Performance review after Slice 16 — iterate
+
+Pass 6 asked whether a front-face cast from hand could reuse the layer board safely. Against the pass base (`9ab363ff0`), Slice 16 saved 0.17–0.26% of retired instructions on the four-decision search prefix in opposite run orders. On the 19,140 casts in rollouts shared with the stack parent, rebuilds fell by 6,064, from 55,849 to 49,785. The parent used 37,749. The retained change passes the graveyard-Maro hand-size check that rejected the larger Slice 14 saving.
+
+**Curated release comparison.** Stack parent `fe619c490` and reviewed checkout `2f139f9b4` (engine `3c5aa7d1f`) used separate locked, default-feature release builds on one M4 Max with rustc 1.98.1. The stock examples, decks and lockfile match. The matched drivers changed only the selected seeds or decision count. Retired instructions come from the uninstrumented processes. Host contention makes the wall times unsuitable for estimating the gain.
+
+| Workload | Parent / candidate, billion instructions | Change | Parent / candidate wall seconds |
+|---|---:|---:|---:|
+| 499 matched games | 35.218 / 35.287 | +0.20% | 4.39 / 3.50 |
+| Four search decisions, parent first | 29.947 / 30.852 | +3.02% | 2.96 / 3.07 |
+| Same prefix, candidate first | 29.907 / 30.798 | +2.98% | 1.97 / 2.01 |
+| All 512 games | 36.269 / 36.411 | +0.39% | 9.94 / 55.93 |
+| All 120 search decisions | 632.547 / 684.582 | +8.23% | 111.81 / 434.73 |
+
+All four full-run digests reproduced on each revision. The rules corrections change trajectories in both full workloads. The matched games retained 114,052 steps and digest `13008220047611024992`. Both prefix orders and their separate CPU profiles reproduced offers of 2/2/6/2, 768 simulations, zero cap hits and score digest `1444c945…`. Layer-board construction appeared in 137/806 parent and 135/766 candidate main-thread samples, including 57 and 62 through day/night synchronization. These profiles locate the work. The matched cast counts below measure its frequency.
+
+**Which casts still rebuild.** A temporary driver replayed the four decisions through the native world sampler, rollout RNG and step function. It hashed the serialized offer and sampled index before each post-root step. It reproduced all 768 candidate traces (trace-list SHA-256 `8b5df520…a27fe4`) and the full score digest. Excluding the same seven traces that differ from the stack parent reproduced the preceding pass's 19,140 casts and 49,785 rebuilds exactly.
+
+The driver recorded printed statics on battlefield objects, layer-relevant counter kinds and active effect modification kinds immediately before each cast. The counts below are disjoint. Rebuild counts cover the whole native cast step, which can include more than the hand-to-stack move.
+
+| Only features recorded before a front-face cast from hand | Casts | Rebuilds during those steps |
+|---|---:|---:|
+| No printed statics, layer counters or effect records | 6,064 | 19,993 |
+| +1/+1 counters alone | 698 | 1,460 |
+| +1/+1 counters with BecomeCreature, SetBasePt and AddKeywords records (the earthbend animation) | 2,212 | 5,246 |
+| White Lotus Reinforcements alone | 631 | 1,560 |
+
+The previous pass did not measure the frequency of these board shapes. A constructed `thrill-payment` cast with eight Mountains isolated the hand change. With a Gray Ogre across the table, it rebuilt zero boards. Giving the Ogre a +1/+1 counter cost one rebuild. A plain opposing Mountain likewise cost zero and the same land with one counter and the three native animation records cost one. White Lotus Reinforcements also cost one. Each position had seven offers before casting and five afterward. These controls locate an avoidable invalidation. The rollout counts alone cannot predict an instruction saving.
+
+**Next slice.** In `managym/src/flow/layers.rs`, distinguish power/toughness counters and resolved constant modifications from layer plans that can consult another object. Use that dependency in `flow/statics.rs` when deciding whether a hand change invalidates the board. Keep the conservative hand dependency for unevaluated or unclassified reads, including printed, granted and command-zone plans that can reach Maro. Counters alone and counters with the three animation modifications accounted for 2,910 matched casts. Test the counter-only and animated-land controls alongside the graveyard-Maro negative and the trigger-index oracle. Retain the change only if the uninstrumented prefix gets cheaper while all offer traces, witnesses and observations still match its pass base.
+
+**Other payment costs.** The 60 payment rows, eight night-entry rows and five-size Feed curve reproduced their recorded digests (`f67f90ca…`, `676a0ed5…`, `3f64fdb0…`). At 8/16/32 Clones, cold Wolfrider priority allocated 0.86/2.12/5.98 MB and rebuilt 8/16/32 boards. The funded control rebuilt zero at every size. Both offered two actions. On the 32-Clone shortfall, 381 of 402 main-thread samples in the cold priority call included `CoupledSearch::fund_upfront`. The priority witness digest matched the stock driver (`5339893095597248240`). The earlier 2.22× instruction growth at 32→64 Foods was measured on selection. This review reproduced its digest and measured 334,450 and 665,404 allocated bytes on those two selection steps, with one rebuild each. General layer evaluation and priority enumeration remain separate `engine-performance` follow-ups.
+
+All 43 directed debug layer-cache and coupled-payment tests, 19 Wolfrider and day/night checks, and four debug benchmark self-tests passed in this review. Slice 16's verifier reported 2,386 Rust and 218 Python tests. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
