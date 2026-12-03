@@ -17,3 +17,4 @@ This branch builds the rename either way; if #708 merges first, Pass 1 does (c).
 5. Phase segments: own Beginning+Main 1 → Combat (each extra combat +1) → Main 2+Ending → opponent turn; 4 boundaries per normal round.
 6. Branch probe pairs the pass slot against the policy's modal cast slot with paired library-shuffle seeds.
 7. Selection trace is set whole (clock and lambda together) rather than inheriting per field from the policy trace.
+8. The clock table lives in `manabot/policy/credit_clock.py`. It reads the native action enum for non-pass credit. The package-boundary test requires generic returns to import without the engine.

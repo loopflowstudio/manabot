@@ -1,0 +1,25 @@
+at: b6110e6ab6004b7aa118cf9ad82a764d5346dd43
+first:
+  - path: docs/learning.md
+    why: Clock semantics and how to configure the traces
+  - path: managym/src/flow/turn.rs
+    why: Phase boundaries, extra turns and cleanup
+  - path: manabot/training/rollout/collection.py
+    why: Clock readings stay aligned with retained decision rows
+  - path: manabot/policy/credit_clock.py
+    why: Turning native readings and actions into trace counters
+  - path: manabot/training/updates/targets.py
+    why: Independent traces and their shared leave-one-out root targets
+  - path: manabot/training/updates/selection.py
+    why: Filtering within each source and sampled action type
+  - path: manabot/training/updates/objective.py
+    why: Surrogate scaling leaves regularizer gradients intact
+  - path: manabot/training/loops/self_play.py
+    why: Resume validates the saved learning model
+  - path: tests/training/test_credit_assignment.py
+    why: Training rows and independent traces with hand-calculated outcomes
+hide:
+  - path: tests/public_api.json
+    why: Generated contract records the rollout field rename
+  - path: scratch/concept-review.page.html
+    why: Compiled copy of the concept review
