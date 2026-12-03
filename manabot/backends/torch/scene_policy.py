@@ -119,38 +119,38 @@ class ScenePolicy(nn.Module):
             / table.divisor[:, None]
         )
 
-    def encode_rows(self, scene: SceneInput[Tensor], programs: Tensor) -> Tensor:
-        rows = self.words(scene.row_kind) + self.card_identity(scene.row_cards)
-        rows = rows.index_add(0, scene.text_row, programs[scene.row_text])
-        # Each kind projects only its own columns; attention sees all rows together.
+    def encode_nodes(self, scene: SceneInput[Tensor], programs: Tensor) -> Tensor:
+        nodes = self.words(scene.node_kind) + self.card_identity(scene.node_cards)
+        nodes = nodes.index_add(0, scene.text_node, programs[scene.node_text])
+        # Each kind projects only its own columns; attention sees all nodes together.
         projected = torch.cat(
             [
                 layer(values)
-                for layer, values in zip(self.values, scene.row_values, strict=True)
+                for layer, values in zip(self.values, scene.node_values, strict=True)
             ]
         )
-        rows = rows.index_add(0, torch.cat(scene.value_rows), projected)
-        rows = torch.cat((rows[:-1], rows[-1:] + self.words(scene.prompt_kind)))
+        nodes = nodes.index_add(0, torch.cat(scene.value_nodes), projected)
+        nodes = torch.cat((nodes[:-1], nodes[-1:] + self.words(scene.prompt_kind)))
         binding = torch.cat(
             (
-                programs[scene.arrow_text] + self.words(scene.arrow_role),
-                scene.arrow_operand[:, None],
+                programs[scene.edge_text] + self.words(scene.edge_role),
+                scene.edge_operand[:, None],
             ),
             dim=1,
         )
         incoming = self.to_target(
-            torch.cat((rows[scene.arrow_source], binding), dim=1)
+            torch.cat((nodes[scene.edge_source], binding), dim=1)
         ).tanh()
         outgoing = self.to_source(
-            torch.cat((rows[scene.arrow_target], binding), dim=1)
+            torch.cat((nodes[scene.edge_target], binding), dim=1)
         ).tanh()
-        rows = rows.index_add(0, scene.arrow_target, incoming).index_add(
-            0, scene.arrow_source, outgoing
+        nodes = nodes.index_add(0, scene.edge_target, incoming).index_add(
+            0, scene.edge_source, outgoing
         )
         if scene.about is not None:
-            prompt = rows[-1] + self.about(rows[scene.about])
-            rows = torch.cat((rows[:-1], prompt.unsqueeze(0)))
-        return rows
+            prompt = nodes[-1] + self.about(nodes[scene.about])
+            nodes = torch.cat((nodes[:-1], prompt.unsqueeze(0)))
+        return nodes
 
     def forward(self, scene: SceneInput[Tensor]) -> tuple[Tensor, Tensor]:
         return self.forward_many([scene])[0]
@@ -163,9 +163,9 @@ class ScenePolicy(nn.Module):
         if any(scene.programs is not table for scene in scenes):
             raise ValueError("Scene minibatch must be prepared together")
         programs = self.encode_programs(table)
-        rows = [self.encode_rows(scene, programs) for scene in scenes]
-        counts = [len(group) for group in rows]
-        hidden = nn.utils.rnn.pad_sequence(rows, batch_first=True)
+        nodes = [self.encode_nodes(scene, programs) for scene in scenes]
+        counts = [len(group) for group in nodes]
+        hidden = nn.utils.rnn.pad_sequence(nodes, batch_first=True)
         lengths = torch.tensor(counts, device=hidden.device)
         mask = torch.arange(hidden.size(1), device=hidden.device) >= lengths[:, None]
         for layer in self.attention:
@@ -186,7 +186,7 @@ class ScenePolicy(nn.Module):
             scene.operand_offer,
             (self.words(scene.operand_role) + programs[scene.offer_text]).tanh(),
         )
-        focus = empty.index_add(0, scene.focus_offer, attended[scene.focus_row])
+        focus = empty.index_add(0, scene.focus_offer, attended[scene.focus_node])
         logits = self.score(
             torch.cat((operands, focus, context.expand_as(operands)), dim=1)
         )

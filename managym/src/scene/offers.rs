@@ -1,7 +1,7 @@
 //! Resolve each published action against the decision that offered it.
 use super::{
-    inset_word, instructions::effect_program, program, rows::Spell, Ability, Instructions, Offer,
-    OfferRole, Operand, Program, Projection, PromptKind, RowData,
+    inset_word, instructions::effect_program, program, nodes::Spell, Ability, Instructions, Offer,
+    OfferRole, Operand, Program, Projection, PromptKind, NodeData,
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind, AgentError},
@@ -47,8 +47,8 @@ impl Projection<'_> {
         definition: Option<crate::state::card::CardDefId>,
         program: Program,
     ) -> usize {
-        self.row(
-            RowData::Ability(Ability {
+        self.node(
+            NodeData::Ability(Ability {
                 viewer_controls: (player == self.viewer).into(),
                 stack_depth: 0,
             }),
@@ -68,7 +68,7 @@ impl Projection<'_> {
         let (definition, face) = default_content_pack()
             .spell_printing(card, cast.profile)
             .ok_or_else(|| AgentError("missing announced Scene face".into()))?;
-        let row = self.spell_row(
+        let node = self.spell_node(
             Spell {
                 viewer_controls: (self.viewer == player).into(),
                 stack_depth: 0,
@@ -80,8 +80,8 @@ impl Projection<'_> {
             cast.profile,
             &face.spell_effects_for_modes(chosen),
         )?;
-        self.scene.about = Some(row);
-        Ok(row)
+        self.scene.about = Some(node);
+        Ok(node)
     }
 
     fn play_offer(
@@ -129,10 +129,10 @@ impl Projection<'_> {
                 target_req_indices,
                 ..
             } => {
-                let row = self.announced_ability(player, None, program(&ability.effects)?);
-                self.scene.about = Some(row);
+                let node = self.announced_ability(player, None, program(&ability.effects)?);
+                self.scene.about = Some(node);
                 self.bind(
-                    row,
+                    node,
                     &Instructions::whole(&ability.effects),
                     targets,
                     target_req_indices,

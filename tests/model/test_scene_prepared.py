@@ -11,12 +11,12 @@ from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
-from tests.fixtures.scene_rows import columns, read_priority, resolve, word
+from tests.fixtures.scene_nodes import columns, read_priority, resolve, word
 
 
 def spells(scene: _Scene) -> list[int]:
     return [
-        i for i, row in enumerate(scene.rows) if row.kind == word("RowKind", "Spell")
+        i for i, node in enumerate(scene.nodes) if node.kind == word("NodeKind", "Spell")
     ]
 
 
@@ -39,36 +39,36 @@ def test_soul_tether_links_its_preparer_then_resolves_twice() -> None:
     ]
     links = {
         a.source: a.target
-        for a in scene.arrows
-        if a.role == word("ArrowRole", "PreparedBy")
+        for a in scene.edges
+        if a.role == word("EdgeRole", "PreparedBy")
     }
     assert len(offers) == len(links) == len(set(links.values())) == 2
     for offer in offers:
         (exile,) = offer.focus
         source = links[exile]
         assert columns(scene, exile)["zone"] == int(managym.ZoneEnum.EXILE) + 1
-        assert scene.rows[source].kind == word("RowKind", "Permanent")
-        assert scene.rows[source].definition == scene.rows[exile].definition
-        assert scene.rows[exile].programs == [offer.operands[0].program]
+        assert scene.nodes[source].kind == word("NodeKind", "Permanent")
+        assert scene.nodes[source].definition == scene.nodes[exile].definition
+        assert scene.nodes[exile].programs == [offer.operands[0].program]
     cast, kept = (
         next(o for o in offers if f"from {creature}" in labels[o.action])
         for creature in creatures
     )
     body = cast.operands[0].program
     assert body == kept.operands[0].program
-    kept_printing = scene.rows[kept.focus[0]].definition
+    kept_printing = scene.nodes[kept.focus[0]].definition
     env.step(cast.action)
     resolve(env)  # Pay for the cast, then resolve Codie's trigger.
     for _ in range(2):
         scene = observe(env)
         copy, original = spells(scene)
         assert scene.about == copy
-        (link,) = [a for a in scene.arrows if a.role == word("ArrowRole", "PreparedBy")]
-        assert scene.rows[link.target].definition == kept_printing
+        (link,) = [a for a in scene.edges if a.role == word("EdgeRole", "PreparedBy")]
+        assert scene.nodes[link.target].definition == kept_printing
         assert [columns(scene, i)["stack_depth"] for i in (copy, original)] == [1, 2]
         assert [columns(scene, i)["from_prepared"] for i in (copy, original)] == [0, 1]
         assert all(columns(scene, i)["is_copy"] for i in (copy, original))
-        assert scene.rows[copy].programs == scene.rows[original].programs == [body]
+        assert scene.nodes[copy].programs == scene.nodes[original].programs == [body]
         choose(env, "Pass priority")
     scene = observe(env)
     (original,) = spells(scene)
@@ -92,20 +92,20 @@ def test_announced_prepared_spell_asks_for_its_own_target() -> None:
     cast = choose(env, "(Vicious Verse)")
     body = before.offers[cast].operands[0].program
     choosing = observe(env)
-    assert choosing.about is not None and choosing.rows[choosing.about].programs == [
+    assert choosing.about is not None and choosing.nodes[choosing.about].programs == [
         body
     ]
     assert columns(choosing, choosing.about)["from_prepared"]
-    assert choosing.rows[-1].programs == [body]
+    assert choosing.nodes[-1].programs == [body]
     target = choose(env, "Target Opponent")
     pay(env)
     stacked = observe(env)
-    (arrow,) = stacked.arrows
+    (edge,) = stacked.edges
     assert (
-        arrow.source == stacked.about
-        and stacked.rows[arrow.source].programs[0][slice(*arrow.span)] == body
+        edge.source == stacked.about
+        and stacked.nodes[edge.source].programs[0][slice(*edge.span)] == body
     )
-    assert arrow.target == choosing.offers[target].focus[0]
+    assert edge.target == choosing.offers[target].focus[0]
     resolve(env)
     assert columns(observe(env), 1)["life"] == 19
 
@@ -159,7 +159,7 @@ def copy_pair() -> tuple[_Scene, _Scene]:
         pair.append(scene)
     left, right = pair
     _, occurrence = spells(left)
-    for i, (a, b) in enumerate(zip(left.rows, right.rows, strict=True)):
+    for i, (a, b) in enumerate(zip(left.nodes, right.nodes, strict=True)):
         assert (a.kind, a.values) == (b.kind, b.values)
         if i == occurrence:
             assert a.programs != b.programs
@@ -181,19 +181,19 @@ def test_lower_copy_program_reaches_counter_or_pass(
         position = policy.prepare(scene)
         # Both copies retain their creature's catalog join. Isolate the
         # lower spell's effect text at an otherwise identical priority choice.
-        cards = position.row_cards.clone()
+        cards = position.node_cards.clone()
         cards[copy] = 0
-        text = position.row_text.clone()
-        slots = (position.text_row == copy).nonzero().flatten()
-        text[slots[len(scene.rows[copy].programs) :]] = 0
-        isolated = replace(position, row_cards=cards, row_text=text)
-        blank = isolated.row_text.clone()
-        blank[isolated.text_row == copy] = 0
+        text = position.node_text.clone()
+        slots = (position.text_node == copy).nonzero().flatten()
+        text[slots[len(scene.nodes[copy].programs) :]] = 0
+        isolated = replace(position, node_cards=cards, node_text=text)
+        blank = isolated.node_text.clone()
+        blank[isolated.text_node == copy] = 0
         readings.append(
             (
                 read_priority(policy, position, copy),
                 read_priority(policy, isolated, copy),
-                read_priority(policy, replace(isolated, row_text=blank), copy),
+                read_priority(policy, replace(isolated, node_text=blank), copy),
             )
         )
     left, right = readings

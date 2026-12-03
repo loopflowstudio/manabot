@@ -1,6 +1,6 @@
 //! The proposed batch member whose replacement order the chooser controls.
 use super::{
-    offers::unsupported, program, ArrowRole, EventWord, OfferRole, Program, Projection, PromptKind,
+    offers::unsupported, program, EdgeRole, EventWord, OfferRole, Program, Projection, PromptKind,
 };
 use crate::{
     agent::action::{Action, AgentError},
@@ -44,7 +44,7 @@ fn token_program(source: &TokenSource) -> Result<Program, AgentError> {
             // An ordinary printing is already in the catalog. Inline the
             // captured characteristics only for anonymous or modified faces.
             let printed = values.definition_id.and_then(|d| pack.definition(d));
-            if printed.is_none_or(|row| row.printed != values.definition.printed) {
+            if printed.is_none_or(|node| node.printed != values.definition.printed) {
                 text.extend(
                     definition_tokens(&values.definition, pack)
                         .map_err(|e| AgentError(e.to_string()))?
@@ -62,16 +62,16 @@ impl Projection<'_> {
     /// Some resolving spells have left the stack list, and a damage source
     /// may already have left play. Only the viewer's reference can name it.
     fn replacement_object(&mut self, object: ObjectId) -> Option<usize> {
-        if let Some(&row) = self.cards.get(&object) {
-            return Some(row);
+        if let Some(&node) = self.cards.get(&object) {
+            return Some(node);
         }
         let definition = self
             .game
             .visible_reference(object, self.viewer)
             .definition?;
-        let row = self.reference_row(Some(definition));
-        self.cards.insert(object, row);
-        Some(row)
+        let node = self.reference_node(Some(definition));
+        self.cards.insert(object, node);
+        Some(node)
     }
 
     fn entry_terms(&mut self, entry: &ZoneEntry, terms: &mut Program) -> Result<(), AgentError> {
@@ -94,18 +94,18 @@ impl Projection<'_> {
             terms.extend(program(&counter)?);
         }
         if let Some(player) = entry.controller {
-            let row = self.target(Target::Player(player));
-            self.prompt_arrows.push((ArrowRole::EntersUnder, row));
+            let node = self.target(Target::Player(player));
+            self.prompt_edges.push((EdgeRole::EntersUnder, node));
         }
         if let Some(defender) = entry
             .attack_target
             .and_then(|t| self.game.attack_target_subject(t))
         {
-            let row = self.target(defender);
-            self.prompt_arrows.push((ArrowRole::Attacks, row));
+            let node = self.target(defender);
+            self.prompt_edges.push((EdgeRole::Attacks, node));
         }
-        if let Some(row) = entry.attached_to.and_then(|id| self.replacement_object(id)) {
-            self.prompt_arrows.push((ArrowRole::AttachedTo, row));
+        if let Some(node) = entry.attached_to.and_then(|id| self.replacement_object(id)) {
+            self.prompt_edges.push((EdgeRole::AttachedTo, node));
         }
         Ok(())
     }
@@ -148,7 +148,7 @@ impl Projection<'_> {
             } => {
                 if let Some(seat) = by {
                     let player = self.target(Target::Player(*seat));
-                    self.prompt_arrows.push((ArrowRole::PlacedBy, player));
+                    self.prompt_edges.push((EdgeRole::PlacedBy, player));
                 }
                 (
                     EventWord::CounterChange,
@@ -193,8 +193,8 @@ impl Projection<'_> {
                     terms.push(EventWord::Discard.word());
                     terms.extend(program(&cause)?);
                     if let Some(seat) = player {
-                        let row = self.target(Target::Player(seat));
-                        self.prompt_arrows.push((ArrowRole::DiscardController, row));
+                        let node = self.target(Target::Player(seat));
+                        self.prompt_edges.push((EdgeRole::DiscardController, node));
                     }
                 } else if pending.sacrifice.is_some() {
                     terms.push(EventWord::Sacrifice.word());
@@ -206,7 +206,7 @@ impl Projection<'_> {
                 }
                 self.entry_terms(entry, &mut terms)?;
                 // A token already allocated for entry has no previous zone.
-                let row = if from.is_none() && *to == ZoneType::Battlefield && !entry.is_face_down()
+                let node = if from.is_none() && *to == ZoneType::Battlefield && !entry.is_face_down()
                 {
                     let definition = self
                         .game
@@ -214,13 +214,13 @@ impl Projection<'_> {
                         .entry_object(*object_id)
                         .definition_id
                         .catalog_id();
-                    let row = self.reference_row(definition.map(|d| d.0));
-                    self.cards.insert(*object_id, row);
-                    Some(row)
+                    let node = self.reference_node(definition.map(|d| d.0));
+                    self.cards.insert(*object_id, node);
+                    Some(node)
                 } else {
                     self.replacement_object(*object_id)
                 };
-                (EventWord::ZoneMove, terms, row, source)
+                (EventWord::ZoneMove, terms, node, source)
             }
             ProposedEvent::CreateTokens {
                 definition,
@@ -251,8 +251,8 @@ impl Projection<'_> {
         self.scene.about = recipient;
         self.prompt_program.push(event.word());
         self.prompt_program.extend(terms);
-        if let Some(row) = source.and_then(|object| self.replacement_object(object)) {
-            self.prompt_arrows.push((ArrowRole::Source, row));
+        if let Some(node) = source.and_then(|object| self.replacement_object(object)) {
+            self.prompt_edges.push((EdgeRole::Source, node));
         }
         Ok(())
     }

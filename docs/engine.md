@@ -1803,7 +1803,7 @@ In Scene, both cascade casts point to the same card in exile. Each offer
 carries the instructions of the face it casts. A paid Exude Toxin offers
 the legal values of X, and the chosen value follows the spell through payment
 and onto the stack. An Adventure such as Spew Flame keeps its own instructions
-on the target arrow. After it resolves, the cast from exile offers Smaug.
+on the target edge. After it resolves, the cast from exile offers Smaug.
 A modal back face has its own catalog entry even when both faces have empty
 spell instructions, as with Monica Rambeau and Photon, Living Light. Playing
 Tidal Haven uses the back land's entry and puts it directly onto the battlefield.
@@ -1833,7 +1833,7 @@ the spell as it last existed on the stack.
 Entry replacements supply instructions for the new object, rather than facts
 carried from the old one. An "enters as a copy" choice (CR 614.1c) supplies
 copiable values before the other entry replacements are considered (CR
-614.12). While those choices are pending, the entering row shows that
+614.12). While those choices are pending, the entering node shows that
 prospective copy to replacements and observations. The pending entry owns it;
 minting consumes those values in place. Without a new copy choice, minting
 uses the retained printing, including any fixture edits, and discards the old
@@ -2137,7 +2137,7 @@ resolving Voyage to that Ogre and shows the caster’s remaining surveil
 instruction. A resolving effect can also point to a selected object or to
 the next subjects of a repeated instruction. A pending scry or surveil
 completion identifies the event and its player. If a remaining instruction
-uses a departed source’s power, the resolving row carries the power the
+uses a departed source’s power, the resolving node carries the power the
 rules will use.
 
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`

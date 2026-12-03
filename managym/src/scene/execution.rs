@@ -1,7 +1,7 @@
 //! Public work that resumes after a mode is chosen during resolution.
 use super::{
-    instructions::effect_program, program, rows::Resolution, AgentError, ArrowRole, Program,
-    Projection, RowData,
+    instructions::effect_program, program, nodes::Resolution, AgentError, EdgeRole, Program,
+    Projection, NodeData,
 };
 use crate::{
     cards::tokens::{name_value, TokenKind},
@@ -25,10 +25,10 @@ fn uses_target(effects: &[Effect]) -> bool {
 }
 
 impl Projection<'_> {
-    /// Arrows address spans in the occurrence's first program. Each inserted
+    /// Edges address spans in the occurrence's first program. Each inserted
     /// list has its own rules-token delimiters.
-    fn instruction_span(&mut self, row: usize, text: Program) -> (usize, usize) {
-        let programs = &mut self.scene.rows[row].programs;
+    fn instruction_span(&mut self, node: usize, text: Program) -> (usize, usize) {
+        let programs = &mut self.scene.nodes[node].programs;
         if programs.is_empty() {
             programs.push(text);
             return (0, programs[0].len());
@@ -47,8 +47,8 @@ impl Projection<'_> {
         let game = self.game;
         let source = frame.source_ref().or(frame.source());
         let definition = source.and_then(|id| game.visible_reference(id, self.viewer).definition);
-        let row = self.row(
-            RowData::Resolving(Resolution {
+        let node = self.node(
+            NodeData::Resolving(Resolution {
                 viewer_controls: (frame.controller == self.viewer).into(),
             }),
             definition.map(crate::state::card::CardDefId),
@@ -57,10 +57,10 @@ impl Projection<'_> {
         // Bind a mode that moves the current target to its own offered text.
         // A mode that affects no target supplies only its offer operand.
         for mode in modes.iter().filter(|mode| uses_target(mode)) {
-            let span = self.instruction_span(row, effect_program(mode)?);
+            let span = self.instruction_span(node, effect_program(mode)?);
             for slot in frame.active_targets() {
                 let target = self.target(slot.target);
-                self.instruction_arrow(row, span, ArrowRole::Target, target, 0);
+                self.instruction_edge(node, span, EdgeRole::Target, target, 0);
             }
         }
         let iteration = frame
@@ -68,10 +68,10 @@ impl Projection<'_> {
             .as_ref()
             .filter(|it| !it.remaining.is_empty());
         if let Some(it) = iteration {
-            let span = self.instruction_span(row, program(&it.effects)?);
+            let span = self.instruction_span(node, program(&it.effects)?);
             for (operand, slot) in it.remaining.iter().enumerate().filter(|(_, s)| s.legal) {
                 let target = self.target(slot.target);
-                self.instruction_arrow(row, span, ArrowRole::RemainingTarget, target, operand);
+                self.instruction_edge(node, span, EdgeRole::RemainingTarget, target, operand);
             }
         }
         // The rules lower clauses and player scopes into switches in the
@@ -84,7 +84,7 @@ impl Projection<'_> {
                 Effect::RestoreController(player) => actor = *player,
                 _ => {
                     let effects = std::slice::from_ref(effect);
-                    let span = self.instruction_span(row, effect_program(effects)?);
+                    let span = self.instruction_span(node, effect_program(effects)?);
                     if uses_target(effects) {
                         for slot in frame
                             .targets
@@ -92,12 +92,12 @@ impl Projection<'_> {
                             .filter(|s| s.legal && s.requirement == requirement)
                         {
                             let target = self.target(slot.target);
-                            self.instruction_arrow(row, span, ArrowRole::Target, target, 0);
+                            self.instruction_edge(node, span, EdgeRole::Target, target, 0);
                         }
                     }
                     if actor != frame.controller {
                         let player = self.target(Target::Player(actor));
-                        self.instruction_arrow(row, span, ArrowRole::ActsFor, player, 0);
+                        self.instruction_edge(node, span, EdgeRole::ActsFor, player, 0);
                     }
                 }
             }
@@ -111,12 +111,12 @@ impl Projection<'_> {
         };
         if source.is_some() && reads(ContextRead::SourcePower) {
             let value = EffectValue::SourcePower;
-            self.scene.rows[row]
+            self.scene.nodes[node]
                 .programs
                 .push(program(&(&value, game.effect_value(&value, frame)))?);
         }
         if let Some(object) = source {
-            self.object_arrow(row, object, ArrowRole::Source);
+            self.object_edge(node, object, EdgeRole::Source);
         }
         if !frame.selected.is_empty()
             && reads(ContextRead::Selected)
@@ -127,7 +127,7 @@ impl Projection<'_> {
                 }))
         {
             for &object in &frame.selected {
-                self.object_arrow(row, object, ArrowRole::Selected);
+                self.object_edge(node, object, EdgeRole::Selected);
             }
         }
         if let FrameCompletion::Event { event, .. } = &frame.completion {
@@ -137,17 +137,17 @@ impl Projection<'_> {
                 GameEvent::LibrarySearched { player } => ("GameEvent::LibrarySearched", player),
                 _ => return Err(AgentError("unknown Scene operation completion".into())),
             };
-            self.scene.rows[row]
+            self.scene.nodes[node]
                 .programs
                 .push(vec![(TokenKind::Variant as u16, name_value(event))]);
             let player = self.target(Target::Player(*player));
-            self.arrow(row, player, ArrowRole::CompletesFor);
+            self.edge(node, player, EdgeRole::CompletesFor);
         }
         if frame.batch.is_some() {
             self.event_prompt(frame)?;
-            self.prompt_arrows.push((ArrowRole::Resolves, row));
+            self.prompt_edges.push((EdgeRole::Resolves, node));
         } else {
-            self.scene.about = Some(row);
+            self.scene.about = Some(node);
         }
         Ok(())
     }

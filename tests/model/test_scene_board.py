@@ -8,10 +8,10 @@ from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
-from tests.fixtures.scene_rows import columns, word
+from tests.fixtures.scene_nodes import columns, word
 
 
-def test_hand_rows_include_unplayable_cards_and_conceal_opponent_printings() -> None:
+def test_hand_nodes_include_unplayable_cards_and_conceal_opponent_printings() -> None:
     env = priority_root(("Gray Ogre", "Island"), ("Forest",))
     viewer = env.current_agent_index()
     assert viewer is not None
@@ -30,15 +30,15 @@ def test_hand_rows_include_unplayable_cards_and_conceal_opponent_printings() -> 
         ].focus
         hand = [
             i
-            for i, row in enumerate(scene.rows)
-            if row.kind == word("RowKind", "Card")
+            for i, node in enumerate(scene.nodes)
+            if node.kind == word("NodeKind", "Card")
             and columns(scene, i)["zone"] == int(managym.ZoneEnum.HAND) + 1
         ]
         own = [i for i in hand if columns(scene, i)["viewer_owns"]]
         (back,) = set(hand) - set(own)
-        assert land in own and len(own) == 2 and scene.rows[back].definition is None
+        assert land in own and len(own) == 2 and scene.nodes[back].definition is None
         expected = branch.observation_for_player(viewer).agent_cards
-        assert sorted(scene.rows[i].definition for i in own) == sorted(
+        assert sorted(scene.nodes[i].definition for i in own) == sorted(
             c.registry_key for c in expected if c.zone == managym.ZoneEnum.HAND
         )
         positions.append(policy.prepare(scene))
@@ -68,8 +68,8 @@ def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
             choose(env, "Pass priority")
         scene = observe(env)
         assert scene.prompt_kind == word("PromptKind", declaring)
-        assert scene.about is not None and scene.rows[scene.about].kind == word(
-            "RowKind", "Permanent"
+        assert scene.about is not None and scene.nodes[scene.about].kind == word(
+            "NodeKind", "Permanent"
         )
         (act,) = [
             offer
@@ -78,7 +78,7 @@ def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
         ]
         assert acting in choices(env)[act.action]
         (focus,) = act.focus
-        assert scene.rows[focus].kind == word("RowKind", target)
+        assert scene.nodes[focus].kind == word("NodeKind", target)
         if role == "Block":
             assert (
                 columns(scene, focus)["attacking"] == 1
@@ -98,8 +98,8 @@ def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
     scene = observe(env)
     combatants = [
         columns(scene, i)
-        for i, row in enumerate(scene.rows)
-        if row.kind == word("RowKind", "Permanent")
+        for i, node in enumerate(scene.nodes)
+        if node.kind == word("NodeKind", "Permanent")
     ]
     assert sorted(
         (c["attacking"], c["tapped"], c["blocking"], c["blocked"]) for c in combatants
@@ -127,9 +127,9 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
         for owner in (True, False):
             scene = observe(branch)
             (exiled,) = [
-                row
-                for i, row in enumerate(scene.rows)
-                if row.kind == word("RowKind", "Card")
+                node
+                for i, node in enumerate(scene.nodes)
+                if node.kind == word("NodeKind", "Card")
                 and columns(scene, i)["zone"] == int(managym.ZoneEnum.EXILE) + 1
             ]
             if owner:

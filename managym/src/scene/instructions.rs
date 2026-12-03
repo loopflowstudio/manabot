@@ -99,7 +99,7 @@ impl<'a> Instructions<'a> {
         Ok((program(&self.spans[index])?, operand))
     }
 
-    /// The row's first program owns the selected effects. A trigger with an
+    /// The node's first program owns the selected effects. A trigger with an
     /// intervening condition nests them in the outer If's then list.
     pub fn binding(
         &self,

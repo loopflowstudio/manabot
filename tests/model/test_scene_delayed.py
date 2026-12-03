@@ -11,14 +11,14 @@ from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
-from tests.fixtures.scene_rows import columns, read_priority, resolve, word
+from tests.fixtures.scene_nodes import columns, read_priority, resolve, word
 
 
 def watchers(scene: _Scene) -> list[int]:
     return [
         i
-        for i, row in enumerate(scene.rows)
-        if row.kind == word("RowKind", "DelayedTrigger")
+        for i, node in enumerate(scene.nodes)
+        if node.kind == word("NodeKind", "DelayedTrigger")
     ]
 
 
@@ -57,10 +57,10 @@ def priority_pair() -> tuple[_Scene, _Scene]:
         assert "Counterspell" in choices(branch)[0]
         scene = observe(branch)
         (watcher,) = watchers(scene)
-        assert scene.about is not None and scene.rows[scene.about].kind == word(
-            "RowKind", "Spell"
+        assert scene.about is not None and scene.nodes[scene.about].kind == word(
+            "NodeKind", "Spell"
         )
-        body, predicate, frequency, expiry = scene.rows[watcher].programs
+        body, predicate, frequency, expiry = scene.nodes[watcher].programs
         assert body and variant("DelayedEvent::Whenever") in predicate
         assert variant("TriggerCondition::Attacks") in predicate
         assert variant(f"Actor::{who}") in predicate
@@ -82,11 +82,11 @@ def test_delayed_predicate_and_body_reach_counter_or_pass(
         (watcher,) = watchers(scene)
         prepared = policy.prepare(scene)
         body, predicate, _, _, *printing = (
-            (prepared.text_row == watcher).nonzero().flatten()
+            (prepared.text_node == watcher).nonzero().flatten()
         )
         # The two branches name different source cards. Remove just that join
         # before attributing any change to the watcher's text.
-        cards = prepared.row_cards.clone()
+        cards = prepared.node_cards.clone()
         cards[watcher] = 0
         branch = {"native": read_priority(policy, prepared, watcher)}
         for label, hide in [
@@ -95,11 +95,11 @@ def test_delayed_predicate_and_body_reach_counter_or_pass(
             ("predicate", [body]),
             ("blank", [body, predicate]),
         ]:
-            text = prepared.row_text.clone()
+            text = prepared.node_text.clone()
             for slot in [*hide, *printing]:
                 text[slot] = 0  # shared empty program
             branch[label] = read_priority(
-                policy, replace(prepared, row_cards=cards, row_text=text), watcher
+                policy, replace(prepared, node_cards=cards, node_text=text), watcher
             )
         readings.append(branch)
     left, right = readings
@@ -124,7 +124,7 @@ def test_death_watcher_fires_or_expires_beside_an_earthbent_land() -> None:
         resolve(env)
     scene = observe(env)
     land, blood = watchers(scene)
-    earth_programs, blood_programs = (scene.rows[i].programs for i in (land, blood))
+    earth_programs, blood_programs = (scene.nodes[i].programs for i in (land, blood))
     assert earth_programs[1] == [word("EventWord", "DiesOrIsExiled")]
     assert blood_programs[1] == [variant("DelayedEvent::Dies")]
     assert blood_programs[2:] == [
@@ -134,13 +134,13 @@ def test_death_watcher_fires_or_expires_beside_an_earthbent_land() -> None:
     assert earth_programs[-1] == [variant("DelayedExpiry::Never")]
     watched = {
         a.source: a.target
-        for a in scene.arrows
-        if a.role == word("ArrowRole", "Watches")
+        for a in scene.edges
+        if a.role == word("EdgeRole", "Watches")
     }
     assert columns(scene, watched[land])["power"] == 4
     assert columns(scene, watched[blood])["damage"] == 2
     remembered = [
-        a.target for a in scene.arrows if a.role == word("ArrowRole", "Remembers")
+        a.target for a in scene.edges if a.role == word("EdgeRole", "Remembers")
     ]
     assert remembered == [watched[blood]]
 
@@ -150,10 +150,10 @@ def test_death_watcher_fires_or_expires_beside_an_earthbent_land() -> None:
     resolve(fired)
     stacked = observe(fired)
     (survivor,) = watchers(stacked)
-    assert stacked.rows[survivor].programs == earth_programs
+    assert stacked.nodes[survivor].programs == earth_programs
     assert stacked.about is not None
-    assert stacked.rows[stacked.about].kind == word("RowKind", "Ability")
-    assert stacked.rows[stacked.about].programs == [blood_programs[0]]
+    assert stacked.nodes[stacked.about].kind == word("NodeKind", "Ability")
+    assert stacked.nodes[stacked.about].programs == [blood_programs[0]]
     resolve(fired)
     assert columns(observe(fired), 1)["life"] == 17
 
@@ -172,6 +172,6 @@ def test_death_watcher_fires_or_expires_beside_an_earthbent_land() -> None:
     else:
         pytest.fail("next turn was not reached")
     (survivor,) = watchers(expired)
-    assert expired.rows[survivor].programs == earth_programs
+    assert expired.nodes[survivor].programs == earth_programs
     assert expired.about is None
     assert all(columns(expired, i)["life"] == 20 for i in (0, 1))

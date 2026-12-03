@@ -1,6 +1,6 @@
 //! A waiting occurrence owns the condition it matches and the body it will run.
-//! Its object operands join exact rows already projected for the acting viewer.
-use super::{program, rows::Watcher, ArrowRole, EventWord, Program, Projection, RowData};
+//! Its object operands join exact nodes already projected for the acting viewer.
+use super::{program, nodes::Watcher, EdgeRole, EventWord, Program, Projection, NodeData};
 use crate::{
     agent::action::AgentError, flow::trigger::DelayedTriggerEvent, state::ability::DelayedEvent,
 };
@@ -38,22 +38,22 @@ impl Projection<'_> {
             } else {
                 game.observed_source_definition(object)
             };
-            let row = self.row(
-                RowData::DelayedTrigger(Watcher {
+            let node = self.node(
+                NodeData::DelayedTrigger(Watcher {
                     viewer_controls: (trigger.controller == self.viewer).into(),
                 }),
                 definition,
                 trigger.effects.projection().tokens.clone(),
             );
-            let programs = &mut self.scene.rows[row].programs;
+            let programs = &mut self.scene.nodes[node].programs;
             programs.push(predicate(&trigger.event)?);
             programs.push(program(&trigger.frequency)?);
             programs.push(program(&trigger.expiry)?);
             if let DelayedTriggerEvent::Leaves { watched, .. } = trigger.event {
-                self.object_arrow(row, watched, ArrowRole::Watches);
+                self.object_edge(node, watched, EdgeRole::Watches);
             }
             for binding in &trigger.remembered {
-                self.object_arrow(row, binding.object, ArrowRole::Remembers);
+                self.object_edge(node, binding.object, EdgeRole::Remembers);
             }
         }
         Ok(())

@@ -1620,7 +1620,7 @@ the rest. Without trample, that sole blocker takes all 5. The engine deals
 the assignments together after the final choice.
 
 In the experimental Scene input, each offer gives the amount for the current
-blocker and the amount left over. An arrow joins each earlier assignment to
+blocker and the amount left over. An edge joins each earlier assignment to
 its source and recipient, including a choice of zero. With trample, the last
 split points to the player or planeswalker who will take the remainder.
 Damage marked on permanents changes when the engine deals the assignments.

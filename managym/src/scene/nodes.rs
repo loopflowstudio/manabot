@@ -1,5 +1,5 @@
 //! Columns and learned words for the scalar Scene. Each column has one
-//! meaning within its row type. Category codes start at one (zero is absent).
+//! meaning within its node type. Category codes start at one (zero is absent).
 use super::{Program, Word};
 use crate::{
     agent::observation_layout::ValueKind,
@@ -23,7 +23,7 @@ macro_rules! words {
         }
     };
 }
-words!(ArrowRole {
+words!(EdgeRole {
     Target,
     Watches,
     Remembers,
@@ -136,7 +136,7 @@ const STEP: ValueKind = ValueKind::Category {
 
 pub(super) type Column = (&'static str, &'static str, Option<u16>, Option<u16>);
 
-// Named construction, Python row order and column readings come from the same fields.
+// Named construction, Python node order and column readings come from the same fields.
 macro_rules! columns {
     ($name:ident { $($field:ident : $kind:ident),+ $(,)? }) => {
         #[derive(Clone)]
@@ -196,21 +196,21 @@ columns!(Prompt {
     operand: RANK
 });
 
-macro_rules! row_types {
+macro_rules! node_types {
     ($($kind:ident($fields:ident)),+ $(,)?) => {
-        words!(RowKind { $($kind),+ });
+        words!(NodeKind { $($kind),+ });
         #[derive(Clone)]
-        pub(super) enum RowData { $($kind($fields)),+ }
-        impl RowData {
-            pub(super) fn kind(&self) -> RowKind { match self { $(Self::$kind(_) => RowKind::$kind),+ } }
-            pub(super) fn values(&self) -> Vec<i32> { match self { $(Self::$kind(row) => row.values()),+ } }
+        pub(super) enum NodeData { $($kind($fields)),+ }
+        impl NodeData {
+            pub(super) fn kind(&self) -> NodeKind { match self { $(Self::$kind(_) => NodeKind::$kind),+ } }
+            pub(super) fn values(&self) -> Vec<i32> { match self { $(Self::$kind(node) => node.values()),+ } }
         }
-        impl RowKind {
+        impl NodeKind {
             pub(super) fn columns(self) -> Vec<Column> { match self { $(Self::$kind => $fields::columns()),+ } }
         }
     };
 }
-row_types!(
+node_types!(
     Player(Player),
     Permanent(Permanent),
     Card(Card),
@@ -223,15 +223,15 @@ row_types!(
 
 #[cfg_attr(feature = "python", pyclass(frozen))]
 #[derive(Clone)]
-pub(super) struct Row {
-    pub(super) data: RowData,
+pub(super) struct Node {
+    pub(super) data: NodeData,
     pub(super) programs: Vec<Program>,
     pub(super) definition: Option<u32>,
 }
 
 #[cfg(feature = "python")]
 #[pymethods]
-impl Row {
+impl Node {
     #[getter]
     fn programs(&self) -> Vec<Program> {
         self.programs.clone()
@@ -252,10 +252,10 @@ impl Row {
 }
 
 pub(super) fn words() -> Vec<Word> {
-    RowKind::ALL
+    NodeKind::ALL
         .iter()
         .map(|r| r.word())
-        .chain(ArrowRole::ALL.iter().map(|r| r.word()))
+        .chain(EdgeRole::ALL.iter().map(|r| r.word()))
         .chain(EventWord::ALL.iter().map(|r| r.word()))
         .chain(PromptKind::ALL.iter().map(|r| r.word()))
         .chain(OfferRole::ALL.iter().map(|r| r.word()))
@@ -263,7 +263,7 @@ pub(super) fn words() -> Vec<Word> {
 }
 
 pub(super) fn columns() -> Vec<(Word, Vec<Column>)> {
-    RowKind::ALL
+    NodeKind::ALL
         .iter()
         .map(|kind| (kind.word(), kind.columns()))
         .collect()

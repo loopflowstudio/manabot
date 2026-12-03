@@ -12,26 +12,26 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_rows import columns, resolve, word
+from tests.fixtures.scene_nodes import columns, resolve, word
 
 
 def variant(name: str) -> tuple[int, int]:
     return TOKEN_KINDS["variant"], managym.catalog_token_value(name)
 
 
-def printing(names: dict[int, str], scene: _Scene, row: int) -> str:
-    definition = scene.rows[row].definition
+def printing(names: dict[int, str], scene: _Scene, node: int) -> str:
+    definition = scene.nodes[node].definition
     assert definition is not None
     return names[definition]
 
 
-def source_row(scene: _Scene, role: str) -> int:
-    (row,) = [
-        arrow.target
-        for arrow in scene.arrows
-        if arrow.source == len(scene.rows) - 1 and arrow.role == word("ArrowRole", role)
+def source_node(scene: _Scene, role: str) -> int:
+    (node,) = [
+        edge.target
+        for edge in scene.edges
+        if edge.source == len(scene.nodes) - 1 and edge.role == word("EdgeRole", role)
     ]
-    return row
+    return node
 
 
 @pytest.fixture(scope="module")
@@ -66,8 +66,8 @@ def test_bolt_replacement_offers_bind_source_recipient_and_effect(
     scene = observe(env)
     assert scene.prompt_kind == word("PromptKind", "OrderReplacement")
     assert scene.about is not None and columns(scene, scene.about)["is_viewer"] == 1
-    assert printing(names, scene, source_row(scene, "Source")) == "Lightning Bolt"
-    (event,) = scene.rows[-1].programs
+    assert printing(names, scene, source_node(scene, "Source")) == "Lightning Bolt"
+    (event,) = scene.nodes[-1].programs
     assert event[0] == word("EventWord", "Damage")
     assert (TOKEN_KINDS["integer"], 3) in event and (TOKEN_KINDS["boolean"], 0) in event
     assert env.observation_for_player(viewer).agent.life == 20
@@ -77,7 +77,7 @@ def test_bolt_replacement_offers_bind_source_recipient_and_effect(
     assert logits[0] != logits[1]
     # Both offers see the same focus in the control. Their effect words alone
     # must still distinguish adding a fire counter's worth of damage from doubling.
-    logits, _ = policy(replace(position, focus_row=position.focus_row[:1].expand(2)))
+    logits, _ = policy(replace(position, focus_node=position.focus_node[:1].expand(2)))
     assert logits[0] != logits[1]
     dealt = {}
     for offer in scene.offers:
@@ -87,7 +87,7 @@ def test_bolt_replacement_offers_bind_source_recipient_and_effect(
         name = printing(names, scene, source)
         if name == "Fated Firepower":
             assert variant("DamageTransform::Add") in rule.program
-            (counters,) = scene.rows[source].programs
+            (counters,) = scene.nodes[source].programs
             assert (
                 variant("CounterKind::fire") in counters
                 and (TOKEN_KINDS["integer"], 1) in counters
@@ -123,9 +123,9 @@ def test_counter_order_retains_cause_and_current_amount(policy: ScenePolicy) -> 
             scene.about is not None
             and printing(names, scene, scene.about) == "Gray Ogre"
         )
-        assert printing(names, scene, source_row(scene, "Source")) == "Snakeskin Veil"
-        assert columns(scene, source_row(scene, "PlacedBy"))["is_viewer"] == 1
-        (event,) = scene.rows[-1].programs
+        assert printing(names, scene, source_node(scene, "Source")) == "Snakeskin Veil"
+        assert columns(scene, source_node(scene, "PlacedBy"))["is_viewer"] == 1
+        (event,) = scene.nodes[-1].programs
         assert event[0] == word("EventWord", "CounterChange")
         assert variant("CounterKind::plus_one_plus_one") in event
         assert variant("EventCause::Effect") in event
@@ -166,8 +166,8 @@ def test_resolved_shield_and_printed_prevention_on_the_same_blocker(
     scene = observe(env)
     names = definition_names(env)
     assert scene.about is not None and printing(names, scene, scene.about) == "Fog Bank"
-    assert printing(names, scene, source_row(scene, "Source")) == "Gray Ogre"
-    (event,) = scene.rows[-1].programs
+    assert printing(names, scene, source_node(scene, "Source")) == "Gray Ogre"
+    (event,) = scene.nodes[-1].programs
     assert (TOKEN_KINDS["integer"], 2) in event and (TOKEN_KINDS["boolean"], 1) in event
     position = policy.prepare(scene)
     logits, _ = policy(position)
@@ -201,14 +201,14 @@ def test_sacrificed_damage_source_keeps_its_last_printing(policy: ScenePolicy) -
     choose(env, "Target Opponent")
     resolve(env)
     scene = observe(env)
-    source = source_row(scene, "Source")
+    source = source_node(scene, "Source")
     assert printing(definition_names(env), scene, source) == "Fanatical Firebrand"
     assert columns(scene, source)["zone"] == 0
     assert any(
-        row.kind == word("RowKind", "Card")
-        and row.definition == scene.rows[source].definition
+        node.kind == word("NodeKind", "Card")
+        and node.definition == scene.nodes[source].definition
         and columns(scene, i)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
-        for i, row in enumerate(scene.rows)
+        for i, node in enumerate(scene.nodes)
     )
     viewer = env.current_agent_index()
     assert viewer is not None
@@ -266,9 +266,9 @@ def test_discard_order_names_the_cost_and_both_militants(policy: ScenePolicy) ->
         and printing(names, scene, scene.about) == "Lightning Bolt"
     )
     assert columns(scene, scene.about)["zone"] == int(managym.ZoneEnum.HAND) + 1
-    assert printing(names, scene, source_row(scene, "Source")) == "Seize the Spoils"
-    assert columns(scene, source_row(scene, "DiscardController"))["is_viewer"] == 1
-    (event,) = scene.rows[-1].programs
+    assert printing(names, scene, source_node(scene, "Source")) == "Seize the Spoils"
+    assert columns(scene, source_node(scene, "DiscardController"))["is_viewer"] == 1
+    (event,) = scene.nodes[-1].programs
     assert event[0] == word("EventWord", "ZoneMove")
     assert event.index(variant("ZoneType::Hand")) < event.index(
         variant("ZoneType::Graveyard")
@@ -318,8 +318,8 @@ def test_pending_rat_count_and_entry_match_the_created_tokens(
     scene = observe(env)
     names = definition_names(env)
     assert scene.about is not None and columns(scene, scene.about)["is_viewer"] == 1
-    assert printing(names, scene, source_row(scene, "Source")) == "Revenge of the Rats"
-    (event,) = scene.rows[-1].programs
+    assert printing(names, scene, source_node(scene, "Source")) == "Revenge of the Rats"
+    (event,) = scene.nodes[-1].programs
     assert event[0] == word("EventWord", "CreateTokens")
     (token,) = [value for kind, value in event if kind == TOKEN_KINDS["definition_ref"]]
     assert names[token] == "Rat Token"
@@ -366,8 +366,8 @@ def test_each_lifelink_gain_names_its_own_damage_source(policy: ScenePolicy) -> 
         scene = observe(env)
         assert scene.about is not None and columns(scene, scene.about)["life"] == 24
         assert env.observation_for_player(0).opponent.life == 20
-        source = printing(names, scene, source_row(scene, "Source"))
-        (event,) = scene.rows[-1].programs
+        source = printing(names, scene, source_node(scene, "Source"))
+        (event,) = scene.nodes[-1].programs
         assert (
             event[0] == word("EventWord", "LifeChange")
             and word("EventWord", "Lifelink") in event
@@ -402,7 +402,7 @@ def test_creation_of_copies_keeps_the_creature_and_copy_exceptions(
     resolve(env)
     scene = observe(env)
     names = definition_names(env)
-    (event,) = scene.rows[-1].programs
+    (event,) = scene.nodes[-1].programs
     assert event[0] == word("EventWord", "CreateTokens")
     assert [
         names[value] for kind, value in event if kind == TOKEN_KINDS["definition_ref"]
@@ -431,10 +431,10 @@ def test_direct_life_gain_keeps_the_resolving_ability_as_source(
     scene = observe(env)
     assert scene.about is not None and columns(scene, scene.about)["is_viewer"] == 1
     assert (
-        printing(definition_names(env), scene, source_row(scene, "Source"))
+        printing(definition_names(env), scene, source_node(scene, "Source"))
         == "Vampire Neonate"
     )
-    (event,) = scene.rows[-1].programs
+    (event,) = scene.nodes[-1].programs
     assert event == [word("EventWord", "LifeChange"), (TOKEN_KINDS["integer"], 1)]
     position = policy.prepare(scene)
     for offer in scene.offers:

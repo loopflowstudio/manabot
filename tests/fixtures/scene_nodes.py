@@ -18,9 +18,9 @@ def word(group: str, name: str) -> tuple[int, int]:
 
 
 def columns(scene: _Scene, index: int) -> dict[str, int]:
-    row = scene.rows[index]
-    schema = dict(scene.columns())[row.kind]
-    return dict(zip((field[0] for field in schema), row.values, strict=True))
+    node = scene.nodes[index]
+    schema = dict(scene.columns())[node.kind]
+    return dict(zip((field[0] for field in schema), node.values, strict=True))
 
 
 def resolve(env: managym.Env) -> None:
