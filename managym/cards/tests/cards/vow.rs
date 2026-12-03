@@ -30,7 +30,7 @@ use managym::{
             Ability, Actor, DayNight, Effect, ObjectSelector, TargetRequirement, TargetSpec,
             TriggerCondition,
         },
-        card::{BlockRestriction, Keyword, Keywords, StaticAbility},
+        card::{BlockRestriction, Keyword, Keywords, SpellProfile, StaticAbility},
         effect::{EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         permanent::CounterKind,
@@ -5828,4 +5828,321 @@ fn trainee_counters_move_on_death_and_trigger_laid_to_rest() {
     assert_eq!(counters(&s, initiate), 1, "the Trainee's last counter");
     assert_eq!(hand(&s, 0).len(), held + 1, "a Human died");
     assert_eq!(s.life(0), life + 2, "it had a +1/+1 counter");
+}
+
+// ---------------------------------------------------------------------------
+// Cleave (CR 702.148)
+// ---------------------------------------------------------------------------
+
+/// The profiles player 0 is offered for casting `object`.
+fn cast_profiles(s: &mut Scenario, object: ObjectId) -> Vec<SpellProfile> {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let object = now(s, object);
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::CastSpell {
+                object: offered,
+                profile,
+                ..
+            } if *offered == object => Some(*profile),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Exile `name` from the top of player 0's library with Reckless Impulse,
+/// which lets player 0 play it through their next turn.
+fn impulse_exile(s: &mut Scenario, name: &str) -> ObjectId {
+    let card = pin_top(s, &[name])[0];
+    s.set_player_mana_pool(0, "RR");
+    play::cast(s, "Reckless Impulse");
+    resolve_top_and_settle(s);
+    assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+    now(s, card)
+}
+
+/// Uncleaved, Lantern Flare's X is the number of creatures its caster
+/// controls, so no X is announced.
+#[test]
+fn lantern_flare_counts_your_creatures_when_not_cleaved() {
+    let mut s = five_color_setup(&["Lantern Flare", "Gray Ogre", "Serra Angel"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    s.set_player_mana_pool(0, "1W");
+    play::cast(&mut s, "Lantern Flare");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    resolve_top_and_settle(&mut s);
+    assert_eq!(s.game().state.permanents[angel].as_ref().unwrap().damage, 2);
+    s.assert_life(0, 22);
+}
+
+/// Cleaved Lantern Flare announces X from its cleave cost before targets
+/// (CR 601.2b), keeps mana value 2 on the stack (CR 118.9c, 202.3e), and
+/// can be cleaved wherever it is cast from: here, Reckless Impulse's exile.
+#[test]
+fn lantern_flare_cleave_announces_x_keeps_mana_value_and_casts_from_exile() {
+    let mut s = five_color_setup(&["Lantern Flare", "Reckless Impulse", "Serra Angel"]);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    let flare = impulse_exile(&mut s, "Lantern Flare");
+    s.set_player_mana_pool(0, "4RW");
+    assert_eq!(
+        cast_profiles(&mut s, flare),
+        [SpellProfile::Front, SpellProfile::Cleaved]
+    );
+    let labels = inspect::offer_labels(&s);
+    assert!(
+        labels.iter().any(|label| label
+            == "Cast Lantern Flare for its cleave cost {X}{W}{R} using Reckless Impulse"),
+        "{labels:?}"
+    );
+    play::cast_profile(&mut s, flare, SpellProfile::Cleaved);
+    choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    let spell = &observation.stack_objects[0];
+    assert_eq!((spell.x, spell.effective_mana_value()), (4, Some(2)));
+    resolve_top_and_settle(&mut s);
+    assert!(
+        s.game().state.permanents[angel].is_none(),
+        "4 damage kills the 4/4"
+    );
+    s.assert_life(0, 24);
+}
+
+/// Uncleaved Wash Away can't target a spell cast from its owner's hand,
+/// but can target one cast from exile; cleaved, it counters either.
+#[test]
+fn wash_away_counters_a_hand_cast_spell_only_when_cleaved() {
+    let mut s = five_color_setup(&["Wash Away", "Gray Ogre", "Reckless Impulse"]);
+    let exiled = impulse_exile(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    let ogre = play::cast(&mut s, "Gray Ogre");
+    let wash = force_new_card_in_hand(&mut s, 0, "Wash Away");
+    s.set_player_mana_pool(0, "1UU");
+    assert_eq!(
+        cast_profiles(&mut s, wash),
+        [SpellProfile::Cleaved],
+        "no spell on the stack was cast from somewhere other than its owner's hand"
+    );
+    play::cast_profile(&mut s, wash, SpellProfile::Cleaved);
+    assert_eq!(offered_targets(&s), [Target::StackSpell(ogre)]);
+    s.step_action(0);
+    resolve_top_and_settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+
+    s.set_player_mana_pool(0, "2R");
+    play::cast_card(&mut s, exiled);
+    let exiled = now(&s, exiled);
+    s.set_player_mana_pool(0, "U");
+    play::cast(&mut s, "Wash Away");
+    assert_eq!(offered_targets(&s), [Target::StackSpell(exiled)]);
+    s.step_action(0);
+    resolve_top_and_settle(&mut s);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Graveyard));
+}
+
+/// A free cast pays no alternative cost, so it can't be cleaved (CR 118.9a).
+#[test]
+fn a_free_cast_is_never_cleaved() {
+    let mut s = five_color_setup(&["Fierce Retribution", "Omniscience"]);
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    s.force_permanent_on_battlefield(1, "Omniscience");
+    let retribution = force_new_card_in_hand(&mut s, 0, "Fierce Retribution");
+    s.set_player_mana_pool(0, "");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let routes: Vec<_> = {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::CastSpell {
+                    object,
+                    profile,
+                    route,
+                    ..
+                } if *object == retribution => Some((*profile, *route)),
+                _ => None,
+            })
+            .collect()
+    };
+    assert!(
+        routes
+            .iter()
+            .all(|(profile, _)| *profile != SpellProfile::Cleaved),
+        "{routes:?}"
+    );
+}
+
+/// Hullbreaker Horror's first mode returns only a spell you don't control.
+#[test]
+fn hullbreaker_horror_returns_only_a_spell_you_dont_control() {
+    let mut s = five_color_setup(&["Hullbreaker Horror", "Gray Ogre", "Lightning Bolt"]);
+    s.set_player_mana_pool(0, "2R");
+    let ogre = play::cast(&mut s, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Hullbreaker Horror");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    s.pass_priority();
+    play::cast_card(&mut s, theirs);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    let theirs = now(&s, theirs);
+    // Player 1's only remaining choice was to pass, so player 0 responds.
+    let ours = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    play::cast_card(&mut s, ours);
+    target_opponent(&mut s);
+    choose_mode(&mut s, 0);
+    assert_eq!(offered_targets(&s), [Target::StackSpell(theirs)]);
+    assert!(!offered_targets(&s).contains(&Target::StackSpell(ogre)));
+    s.step_action(0);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Hand));
+    assert_eq!(s.game().state[now(&s, theirs)].owner, PlayerId(1));
+}
+
+/// Each cleave targeting restriction holds only for the uncleaved text:
+/// against one opponent's Gray Ogre, only the cleaved spell is castable,
+/// and a creature meeting the bracketed words makes the ordinary one
+/// castable too.
+#[test]
+fn cleave_removes_each_bracketed_targeting_restriction() {
+    for (card, mana, cleave_mana, fitting) in [
+        ("Fierce Retribution", "1W", "5W", None),
+        ("Alchemist's Retrieval", "U", "1U", Some((0, "Gray Ogre"))),
+        ("Lunar Rejection", "1U", "3U", Some((1, "Snarling Wolf"))),
+        (
+            "Parasitic Grasp",
+            "1B",
+            "1BB",
+            Some((1, "Fearful Villager")),
+        ),
+    ] {
+        let mut names = vec![card, "Gray Ogre"];
+        names.extend(fitting.map(|(_, name)| name));
+        let mut s = five_color_setup(&names);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, card);
+        s.set_player_mana_pool(0, &format!("{mana}{cleave_mana}"));
+        assert_eq!(
+            cast_profiles(&mut s, spell),
+            [SpellProfile::Cleaved],
+            "{card}"
+        );
+        play::cast_profile(&mut s, spell, SpellProfile::Cleaved);
+        assert!(
+            offered_targets(&s).contains(&Target::Permanent(ogre)),
+            "{card}"
+        );
+        if let Some((player, name)) = fitting {
+            let mut s = five_color_setup(&names);
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let fits = s.force_permanent_on_battlefield(player, name);
+            let spell = force_new_card_in_hand(&mut s, 0, card);
+            s.set_player_mana_pool(0, mana);
+            assert_eq!(
+                cast_profiles(&mut s, spell),
+                [SpellProfile::Front],
+                "{card}"
+            );
+            play::cast_card(&mut s, spell);
+            assert_eq!(offered_targets(&s), [Target::Permanent(fits)], "{card}");
+        }
+    }
+}
+
+/// Path of Peril destroys only creatures with mana value 2 or less unless
+/// cleaved.
+#[test]
+fn path_of_peril_destroys_small_creatures_unless_cleaved() {
+    for (profile, mana, survivors) in [
+        (SpellProfile::Front, "1BB", 1),
+        (SpellProfile::Cleaved, "4WB", 0),
+    ] {
+        let mut s = five_color_setup(&["Path of Peril", "Llanowar Elves", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let path = force_new_card_in_hand(&mut s, 0, "Path of Peril");
+        s.set_player_mana_pool(0, mana);
+        play::cast_profile(&mut s, path, profile);
+        resolve_top_and_settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            survivors
+        );
+        assert!(s
+            .battlefield_permanents_named(1, "Llanowar Elves")
+            .is_empty());
+    }
+}
+
+/// Winged Portent counts only fliers unless cleaved.
+#[test]
+fn winged_portent_counts_fliers_unless_cleaved() {
+    for (profile, mana, drawn) in [
+        (SpellProfile::Front, "1UU", 1),
+        (SpellProfile::Cleaved, "4GU", 2),
+    ] {
+        let mut s = five_color_setup(&["Winged Portent", "Serra Angel", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Serra Angel");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let portent = force_new_card_in_hand(&mut s, 0, "Winged Portent");
+        let before = hand(&s, 0).len();
+        s.set_player_mana_pool(0, mana);
+        play::cast_profile(&mut s, portent, profile);
+        resolve_top_and_settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before - 1 + drawn);
+    }
+}
+
+/// Dread Fugue chooses among nonland cards with mana value 2 or less
+/// unless cleaved.
+#[test]
+fn dread_fugue_takes_any_nonland_card_only_when_cleaved() {
+    for (profile, mana, choices) in [
+        (SpellProfile::Front, "B", 1),
+        (SpellProfile::Cleaved, "2B", 2),
+    ] {
+        let mut s = five_color_setup(&["Dread Fugue", "Serra Angel", "Llanowar Elves"]);
+        game::clear_hand(&mut s, 1);
+        force_new_card_in_hand(&mut s, 1, "Serra Angel");
+        force_new_card_in_hand(&mut s, 1, "Llanowar Elves");
+        force_new_card_in_hand(&mut s, 1, "Forest");
+        let fugue = force_new_card_in_hand(&mut s, 0, "Dread Fugue");
+        s.set_player_mana_pool(0, mana);
+        play::cast_profile(&mut s, fugue, profile);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        play::resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        assert_eq!(offered.len(), choices, "{profile:?}");
+        assert!(offered
+            .iter()
+            .all(|card| !s.game().state[*card].types.is_land()));
+    }
+}
+
+/// Dig Up finds only a basic land unless cleaved, when it finds any card.
+#[test]
+fn dig_up_finds_any_card_only_when_cleaved() {
+    for (profile, mana, any) in [
+        (SpellProfile::Front, "G", false),
+        (SpellProfile::Cleaved, "1BBG", true),
+    ] {
+        let mut s = five_color_setup(&["Dig Up", "Gray Ogre"]);
+        let dig = force_new_card_in_hand(&mut s, 0, "Dig Up");
+        s.set_player_mana_pool(0, mana);
+        play::cast_profile(&mut s, dig, profile);
+        play::resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        let lands = offered
+            .iter()
+            .filter(|card| s.game().state[**card].types.is_land())
+            .count();
+        assert!(lands > 0);
+        assert_eq!(lands < offered.len(), any, "{profile:?}");
+    }
 }

@@ -4351,8 +4351,18 @@ impl Game {
                 self.spell_on_stack(object_id)
                     .is_some_and(|spell| match spec {
                         TargetSpec::Spell | TargetSpec::CreatureOrSpell => true,
-                        TargetSpec::SpellMatching { predicate } => {
-                            self.object_matches_predicate(object_id, predicate, asker)
+                        TargetSpec::SpellMatching {
+                            predicate,
+                            controller: actor,
+                            not_cast_from_owners_hand,
+                        } => {
+                            // A copy was never cast (CR 707.10), and a card
+                            // in a hand is in its owner's hand (CR 400.3).
+                            let cast_from_hand = self.state.card_of(object_id).is_some()
+                                && spell.cast_from == ZoneType::Hand;
+                            actor.includes(controller, spell.controller)
+                                && !(*not_cast_from_owners_hand && cast_from_hand)
+                                && self.object_matches_predicate(object_id, predicate, asker)
                         }
                         TargetSpec::SpellOrPermanent { min_mana_value } => {
                             self.object_mana_value(object_id) >= *min_mana_value

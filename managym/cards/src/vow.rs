@@ -10,9 +10,9 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
-        DamageTransform, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticContinuous,
-        StaticKeywordGrant, StaticRestriction, StaticScope,
+        DamageTransform, EntryScope, InsetSpell, Keyword, Keywords, ManaAbility,
+        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StaticAbility,
+        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     effect::{EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction},
@@ -150,6 +150,18 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         markov_purifier(),
         markov_waltzer(),
         wedding_invitation(),
+        fierce_retribution(),
+        lantern_flare(),
+        alchemists_retrieval(),
+        lunar_rejection(),
+        wash_away(),
+        winged_portent(),
+        dread_fugue(),
+        parasitic_grasp(),
+        path_of_peril(),
+        dig_up(),
+        hullbreaker_horror(),
+        reckless_impulse(),
     ]
 }
 
@@ -3091,9 +3103,9 @@ fn syphon_essence() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::Counter {
-                    what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                        predicate: CardPredicate::creature_or_planeswalker(),
-                    }),
+                    what: ObjectSelector::Target(TargetSpec::spell_matching(
+                        CardPredicate::creature_or_planeswalker(),
+                    )),
                     exile: false,
                 },
                 Effect::create_tokens(BLOOD, 1),
@@ -5097,6 +5109,355 @@ fn sawblade_slinger() -> CardDefinition {
                 3,
                 "When this creature enters, choose up to one —\n• Destroy target artifact an opponent controls.\n• This creature fights target Zombie an opponent controls.",
             )
+        },
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Cleave (CR 702.148)
+// ---------------------------------------------------------------------------
+
+const CLEAVE_REMINDER: &str = "(You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)";
+
+/// A cleave instant or sorcery. `text` is the printed rules text after the
+/// cleave line, brackets included; `front` and `cleaved` are its spell with
+/// and without the bracketed words. The cleaved text is the same card (CR
+/// 702.148a): only its effects, targets and rules text differ, so its mana
+/// value stays that of the printed mana cost.
+#[allow(clippy::too_many_arguments)]
+fn cleave(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    mana_cost: &str,
+    kind: CardType,
+    cleave_cost: &str,
+    text: &str,
+    front: Vec<Effect>,
+    cleaved: Vec<Effect>,
+) -> CardDefinition {
+    let printed = PrintedCharacteristics {
+        name: name.into(),
+        mana_cost: Some(ManaCost::parse(mana_cost)),
+        types: CardTypes::new([kind]),
+        additional_costs: vec![AdditionalCost::Cleave(ManaCost::parse(cleave_cost))],
+        ..Default::default()
+    };
+    let cleave_line = format!("Cleave {cleave_cost} {CLEAVE_REMINDER}\n");
+    let cleaved = PrintedCharacteristics {
+        spell_effects: cleaved,
+        text_box: format!("{cleave_line}{}", without_brackets(text)).into(),
+        ..printed.clone()
+    };
+    single_faced(
+        key,
+        scryfall_id,
+        PrintedCharacteristics {
+            spell_effects: front,
+            text_box: format!("{cleave_line}{text}").into(),
+            inset: Some(InsetSpell::Cleave(cleaved.into())),
+            ..printed
+        },
+    )
+}
+
+/// The rules text with each bracketed phrase and the space before it removed.
+fn without_brackets(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        let close = open + rest[open..].find(']').expect("closed bracket");
+        out.push_str(rest[..open].strip_suffix(' ').unwrap_or(&rest[..open]));
+        rest = &rest[close + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn fierce_retribution() -> CardDefinition {
+    cleave(
+        "vow.fierce_retribution",
+        "9597b163-5c6b-4f64-b1f1-5f1fa2e23e5d",
+        "Fierce Retribution",
+        "{1}{W}",
+        CardType::Instant,
+        "{5}{W}",
+        "Destroy target [attacking] creature.",
+        vec![Effect::destroy(ObjectSelector::Target(
+            TargetSpec::Permanent {
+                predicate: CardPredicate {
+                    attacking: true,
+                    ..CardPredicate::creature()
+                },
+            },
+        ))],
+        vec![Effect::destroy(ObjectSelector::Target(
+            TargetSpec::Creature,
+        ))],
+    )
+}
+
+fn lantern_flare() -> CardDefinition {
+    let target = || {
+        ObjectSelector::Target(TargetSpec::Permanent {
+            predicate: CardPredicate::creature_or_planeswalker(),
+        })
+    };
+    let creatures = || ObjectSelector::each_you_control(CardPredicate::creature()).count();
+    cleave(
+        "vow.lantern_flare",
+        "dfd59300-7b5c-4263-a7fd-775c9fcb05ad",
+        "Lantern Flare",
+        "{1}{W}",
+        CardType::Instant,
+        "{X}{R}{W}",
+        "Lantern Flare deals X damage to target creature or planeswalker and you gain X life. [X is the number of creatures you control.]",
+        vec![
+            Effect::deal_damage(creatures(), target()),
+            Effect::gain_life(creatures()),
+        ],
+        vec![
+            Effect::deal_damage(EffectValue::X, target()),
+            Effect::gain_life(EffectValue::X),
+        ],
+    )
+}
+
+fn alchemists_retrieval() -> CardDefinition {
+    cleave(
+        "vow.alchemists_retrieval",
+        "edbf9d4f-6027-40b8-81c1-7f001a9119dd",
+        "Alchemist's Retrieval",
+        "{U}",
+        CardType::Instant,
+        "{1}{U}",
+        "Return target nonland permanent [you control] to its owner's hand.",
+        vec![Effect::return_to_hand(ObjectSelector::Target(
+            TargetSpec::PermanentYouControl {
+                predicate: CardPredicate::nonland(),
+            },
+        ))],
+        vec![Effect::return_to_hand(ObjectSelector::Target(
+            TargetSpec::Permanent {
+                predicate: CardPredicate::nonland(),
+            },
+        ))],
+    )
+}
+
+fn lunar_rejection() -> CardDefinition {
+    let bounce = |predicate| {
+        vec![
+            Effect::return_to_hand(ObjectSelector::Target(TargetSpec::Permanent { predicate })),
+            Effect::draw_cards(EffectValue::Fixed(1)),
+        ]
+    };
+    cleave(
+        "vow.lunar_rejection",
+        "0f66511c-355f-4e8a-96fc-3afc7a315231",
+        "Lunar Rejection",
+        "{1}{U}",
+        CardType::Instant,
+        "{3}{U}",
+        "Return target [Wolf or Werewolf] creature to its owner's hand.\nDraw a card.",
+        bounce(CardPredicate {
+            any_of: wolf_or_werewolf().any_of,
+            ..CardPredicate::creature()
+        }),
+        bounce(CardPredicate::creature()),
+    )
+}
+
+fn wash_away() -> CardDefinition {
+    let counter = |not_cast_from_owners_hand| {
+        vec![Effect::Counter {
+            what: ObjectSelector::Target(TargetSpec::SpellMatching {
+                predicate: CardPredicate::default(),
+                controller: Actor::AnyPlayer,
+                not_cast_from_owners_hand,
+            }),
+            exile: false,
+        }]
+    };
+    cleave(
+        "vow.wash_away",
+        "43411ade-be80-4535-8baa-7055e78496df",
+        "Wash Away",
+        "{U}",
+        CardType::Instant,
+        "{1}{U}{U}",
+        "Counter target spell [that wasn't cast from its owner's hand].",
+        counter(true),
+        counter(false),
+    )
+}
+
+fn winged_portent() -> CardDefinition {
+    let draw = |predicate| {
+        vec![Effect::draw_cards(
+            ObjectSelector::each_you_control(predicate).count(),
+        )]
+    };
+    cleave(
+        "vow.winged_portent",
+        "3494a4fc-37e5-4095-a3bb-5cd9280f4c77",
+        "Winged Portent",
+        "{1}{U}{U}",
+        CardType::Instant,
+        "{4}{G}{U}",
+        "Draw a card for each creature you control [with flying].",
+        draw(CardPredicate {
+            keyword: Some(Keyword::Flying),
+            ..CardPredicate::creature()
+        }),
+        draw(CardPredicate::creature()),
+    )
+}
+
+fn dread_fugue() -> CardDefinition {
+    let discard = |predicate| {
+        vec![Effect::RevealHandDiscardChosen {
+            target: TargetSpec::Player,
+            predicate,
+            optional: false,
+        }]
+    };
+    cleave(
+        "vow.dread_fugue",
+        "0ad4c472-b8ce-4ae0-a6f0-726ea74722c5",
+        "Dread Fugue",
+        "{B}",
+        CardType::Sorcery,
+        "{2}{B}",
+        "Target player reveals their hand. You choose a nonland card from it [with mana value 2 or less]. That player discards that card.",
+        discard(CardPredicate {
+            max_mana_value: Some(2),
+            ..CardPredicate::nonland()
+        }),
+        discard(CardPredicate::nonland()),
+    )
+}
+
+fn parasitic_grasp() -> CardDefinition {
+    let drain = |predicate| {
+        vec![
+            Effect::deal_damage(
+                3,
+                ObjectSelector::Target(TargetSpec::Permanent { predicate }),
+            ),
+            Effect::gain_life(3),
+        ]
+    };
+    cleave(
+        "vow.parasitic_grasp",
+        "0713adf7-1770-4d5b-80f7-d6cbd24f7890",
+        "Parasitic Grasp",
+        "{1}{B}",
+        CardType::Instant,
+        "{1}{B}{B}",
+        "Parasitic Grasp deals 3 damage to target [Human] creature. You gain 3 life.",
+        drain(CardPredicate {
+            subtype: Some("Human".into()),
+            ..CardPredicate::creature()
+        }),
+        drain(CardPredicate::creature()),
+    )
+}
+
+fn path_of_peril() -> CardDefinition {
+    let destroy = |predicate| {
+        vec![Effect::destroy(ObjectSelector::each(
+            Scope::Battlefield,
+            predicate,
+        ))]
+    };
+    cleave(
+        "vow.path_of_peril",
+        "f0c5449a-d63b-4b22-9432-8f0365c3c4d9",
+        "Path of Peril",
+        "{1}{B}{B}",
+        CardType::Sorcery,
+        "{4}{W}{B}",
+        "Destroy all creatures [with mana value 2 or less].",
+        destroy(CardPredicate {
+            max_mana_value: Some(2),
+            ..CardPredicate::creature()
+        }),
+        destroy(CardPredicate::creature()),
+    )
+}
+
+fn dig_up() -> CardDefinition {
+    cleave(
+        "vow.dig_up",
+        "8f14c947-2452-4fd6-8f1a-391cf5898100",
+        "Dig Up",
+        "{G}",
+        CardType::Sorcery,
+        "{1}{B}{B}{G}",
+        "Search your library for a [basic land] card, [reveal it,] put it into your hand, then shuffle.",
+        vec![Effect::search_library(
+            CardPredicate::basic_land(),
+            1.into(),
+            vec![Effect::return_to_hand(ObjectSelector::Selected)],
+        )],
+        vec![Effect::search_for_card(ZoneType::Hand)],
+    )
+}
+
+fn hullbreaker_horror() -> CardDefinition {
+    single_faced(
+        "vow.hullbreaker_horror",
+        "4b546bcf-2e86-42af-bf32-81c7fd36ef8c",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash]),
+            statics: vec![StaticAbility::CantBeCountered],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
+                intervening_if: None,
+                effects: vec![Effect::TriggerModes {
+                    min: 0,
+                    up_to: Some(1.into()),
+                    unchosen: false,
+                    modes: vec![
+                        vec![Effect::return_to_hand(ObjectSelector::Target(
+                            TargetSpec::SpellMatching {
+                                predicate: CardPredicate::default(),
+                                controller: Actor::Opponent,
+                                not_cast_from_owners_hand: false,
+                            },
+                        ))],
+                        vec![Effect::return_to_hand(ObjectSelector::Target(
+                            TargetSpec::Permanent {
+                                predicate: CardPredicate::nonland(),
+                            },
+                        ))],
+                    ],
+                }],
+            }],
+            ..creature(
+                "Hullbreaker Horror",
+                "{5}{U}{U}",
+                &["Kraken", "Horror"],
+                7,
+                8,
+                "Flash\nThis spell can't be countered.\nWhenever you cast a spell, choose up to one —\n• Return target spell you don't control to its owner's hand.\n• Return target nonland permanent to its owner's hand.",
+            )
+        },
+    )
+}
+
+fn reckless_impulse() -> CardDefinition {
+    single_faced(
+        "vow.reckless_impulse",
+        "6943c07f-ab0d-4f5a-bbe9-c0a83dc98546",
+        PrintedCharacteristics {
+            name: "Reckless Impulse".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: Effect::exile_top_to_play(2, PlayWindow::ThroughYourNextTurn),
+            text_box: "Exile the top two cards of your library. Until the end of your next turn, you may play those cards.".into(),
+            ..Default::default()
         },
     )
 }

@@ -266,7 +266,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             "GameEvent",
             &["Scried", "Surveilled", "LibrarySearched", "Proliferated"][..],
         ),
-        ("SpellProfile", &["Omen", "BackFace"][..]),
+        ("SpellProfile", &["Omen", "BackFace", "Cleaved"][..]),
         ("LibraryEnd", &["Top", "Bottom"][..]),
         // Supported stack-ability targeting has no printed card program yet.
         ("TargetSpec", &["Ability"][..]),
@@ -600,7 +600,11 @@ mod tests {
             free: true,
             resolving: true,
         });
-        for profile in [SpellProfile::Omen, SpellProfile::BackFace] {
+        for profile in [
+            SpellProfile::Omen,
+            SpellProfile::BackFace,
+            SpellProfile::Cleaved,
+        ] {
             check(&CastChoices {
                 profile,
                 ..Default::default()

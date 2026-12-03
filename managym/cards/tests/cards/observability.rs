@@ -82,8 +82,8 @@ use managym::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-            CardType, Keyword, Keywords, ObjectDefinition, PrintedCharacteristics, Restriction,
-            SacrificeCost, SetCharacteristics, SpellCostReduction, StaticAbility,
+            CardType, InsetSpell, Keyword, Keywords, ObjectDefinition, PrintedCharacteristics,
+            Restriction, SacrificeCost, SetCharacteristics, SpellCostReduction, StaticAbility,
             StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
             StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction, TriggeredManaAbility,
             TriggeredManaOutput,
@@ -2366,6 +2366,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "fdn",
             "blasphemous_edict_costs_one_black_at_thirteen_creatures",
         ),
+        AdditionalCost::Cleave(_) => witnessed(
+            "AdditionalCost::Cleave",
+            Seen::Actions("a cleaved cast is its own offer with the cleaved spell profile, which announcement frames and stack rows also carry"),
+            "Lantern Flare",
+            "vow",
+            "lantern_flare_cleave_announces_x_keeps_mana_value_and_casts_from_exile",
+        ),
     }
 }
 
@@ -2571,6 +2578,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             cost: ManaCost::parse("{B}"),
             condition: Condition::Always,
         },
+        AdditionalCost::Cleave(ManaCost::parse("{X}{R}{W}")),
     ]
 }
 
@@ -3592,6 +3600,10 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
         printed
             .statics
             .retain(|ability| granted_cost(ability).is_none_or(differs));
+        // A cleaved spell keeps its cleave ability (CR 702.148a).
+        if let Some(InsetSpell::Cleave(cleaved)) = printed.inset.as_mut() {
+            Arc::make_mut(cleaved).additional_costs.retain(differs);
+        }
         let without = tokens_of(&stripped);
         assert_ne!(tokens, without, "{}", row.card);
         assert!(tokens.contains(&variant(row.token)), "{}", row.card);

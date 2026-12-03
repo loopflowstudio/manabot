@@ -20,7 +20,7 @@ use crate::{
     },
     state::{
         ability::{Effect, EffectValue},
-        card::{ActivationZone, CastOption},
+        card::{ActivationZone, CastOption, PrintedCharacteristics, SpellProfile},
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost},
         payment::Toward,
@@ -110,13 +110,22 @@ impl Game {
                     ),
                     PlayRoute::Grant(key) => {
                         let grant = self.grant_by_key(*object, *key)?;
-                        let price = self.grant_cast_cost(grant, card).map(|cost| {
-                            if cost.mana_value == 0 && cost.x == 0 {
-                                "{0}".into()
-                            } else {
-                                format!("{}{}", "{X}".repeat(cost.x as usize), cost_label(&cost))
-                            }
-                        });
+                        // A cleaved cast names its own cost instead.
+                        let cleaved = action.spell_profile() == SpellProfile::Cleaved;
+                        let price =
+                            self.grant_cast_cost(grant, card)
+                                .filter(|_| !cleaved)
+                                .map(|cost| {
+                                    if cost.mana_value == 0 && cost.x == 0 {
+                                        "{0}".into()
+                                    } else {
+                                        format!(
+                                            "{}{}",
+                                            "{X}".repeat(cost.x as usize),
+                                            cost_label(&cost)
+                                        )
+                                    }
+                                });
                         let route = if grant.foretold {
                             "using foretell".to_string()
                         } else if grant.on_adventure {
@@ -149,7 +158,11 @@ impl Game {
                     ),
                 };
                 let verb = if card.types.is_land() { "Play" } else { "Cast" };
-                Some(format!("{verb} {} {terms}", card.name))
+                Some(format!(
+                    "{verb} {}{} {terms}",
+                    card.name,
+                    cleave_label(action.spell_profile(), card)
+                ))
             }
             Action::CastSpell {
                 object,
@@ -164,7 +177,11 @@ impl Game {
                 let face = default_content_pack()
                     .spell_definition(&self.state[*object], action.spell_profile())?;
                 let verb = if face.types.is_land() { "Play" } else { "Cast" };
-                Some(format!("{verb} {}", face.name))
+                Some(format!(
+                    "{verb} {}{}",
+                    face.name,
+                    cleave_label(action.spell_profile(), face)
+                ))
             }
             Action::ActivateAbility {
                 player,
@@ -1927,6 +1944,21 @@ fn choice_verb(effect: &Effect) -> &'static str {
             to: ZoneType::Hand, ..
         } => "Return",
         _ => "Choose",
+    }
+}
+
+/// A cleaved cast keeps the card's name (CR 702.148a), so its offer names
+/// the cost that selects the cleaved text.
+fn cleave_label(profile: SpellProfile, face: &PrintedCharacteristics) -> String {
+    match face.cleave_cost() {
+        Some(cost) if profile == SpellProfile::Cleaved => {
+            format!(
+                " for its cleave cost {}{}",
+                "{X}".repeat(usize::from(cost.x)),
+                cost_label(cost)
+            )
+        }
+        _ => String::new(),
     }
 }
 

@@ -64,12 +64,10 @@ fn flashfreeze() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                    predicate: CardPredicate {
-                        colors_any: vec![Color::Red, Color::Green],
-                        ..Default::default()
-                    },
-                }),
+                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate {
+                    colors_any: vec![Color::Red, Color::Green],
+                    ..Default::default()
+                })),
                 exile: false,
             }],
             text_box: "Counter target red or green spell.".into(),

@@ -33,9 +33,9 @@ fn negate() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                    predicate: CardPredicate::noncreature(),
-                }),
+                what: ObjectSelector::Target(TargetSpec::spell_matching(
+                    CardPredicate::noncreature(),
+                )),
                 exile: false,
             }],
             text_box: "Counter target noncreature spell.".into(),

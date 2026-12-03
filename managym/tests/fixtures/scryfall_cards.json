@@ -21756,5 +21756,172 @@
     "power": "5",
     "toughness": "5",
     "type_line": "Creature — Crocodile"
+  },
+
+  "Fierce Retribution": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Fierce Retribution",
+    "oracle_text": "Cleave {5}{W} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDestroy target [attacking] creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Lantern Flare": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Lantern Flare",
+    "oracle_text": "Cleave {X}{R}{W} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nLantern Flare deals X damage to target creature or planeswalker and you gain X life. [X is the number of creatures you control.]",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Alchemist's Retrieval": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{U}",
+    "name": "Alchemist's Retrieval",
+    "oracle_text": "Cleave {1}{U} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nReturn target nonland permanent [you control] to its owner's hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Lunar Rejection": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Lunar Rejection",
+    "oracle_text": "Cleave {3}{U} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nReturn target [Wolf or Werewolf] creature to its owner's hand.\nDraw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Wash Away": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{U}",
+    "name": "Wash Away",
+    "oracle_text": "Cleave {1}{U}{U} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nCounter target spell [that wasn't cast from its owner's hand].",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Winged Portent": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{1}{U}{U}",
+    "name": "Winged Portent",
+    "oracle_text": "Cleave {4}{G}{U} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDraw a card for each creature you control [with flying].",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Dread Fugue": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{B}",
+    "name": "Dread Fugue",
+    "oracle_text": "Cleave {2}{B} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nTarget player reveals their hand. You choose a nonland card from it [with mana value 2 or less]. That player discards that card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Parasitic Grasp": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Parasitic Grasp",
+    "oracle_text": "Cleave {1}{B}{B} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nParasitic Grasp deals 3 damage to target [Human] creature. You gain 3 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Path of Peril": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{1}{B}{B}",
+    "name": "Path of Peril",
+    "oracle_text": "Cleave {4}{W}{B} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDestroy all creatures [with mana value 2 or less].",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Dig Up": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{G}",
+    "name": "Dig Up",
+    "oracle_text": "Cleave {1}{B}{B}{G} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nSearch your library for a [basic land] card, [reveal it,] put it into your hand, then shuffle.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Hullbreaker Horror": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{5}{U}{U}",
+    "name": "Hullbreaker Horror",
+    "oracle_text": "Flash\nThis spell can't be countered.\nWhenever you cast a spell, choose up to one —\n• Return target spell you don't control to its owner's hand.\n• Return target nonland permanent to its owner's hand.",
+    "power": "7",
+    "toughness": "8",
+    "type_line": "Creature — Kraken Horror"
+  },
+  "Reckless Impulse": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Reckless Impulse",
+    "oracle_text": "Exile the top two cards of your library. Until the end of your next turn, you may play those cards.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
   }
 }

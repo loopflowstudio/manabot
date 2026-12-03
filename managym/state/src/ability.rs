@@ -1020,6 +1020,10 @@ pub enum Actor {
 }
 
 impl Actor {
+    pub fn any() -> Self {
+        Self::AnyPlayer
+    }
+
     pub fn is_any(&self) -> bool {
         *self == Self::AnyPlayer
     }
@@ -3112,9 +3116,16 @@ pub enum TargetSpec {
     },
     /// "target creature or spell".
     CreatureOrSpell,
-    /// "target [predicate] spell" ("noncreature spell").
+    /// "target [predicate] spell" ("noncreature spell"), optionally one
+    /// `controller` controls ("spell you don't control") or one that "wasn't
+    /// cast from its owner's hand": a copy (CR 707.10) or a spell cast from
+    /// any other zone.
     SpellMatching {
         predicate: CardPredicate,
+        #[serde(default = "Actor::any", skip_serializing_if = "Actor::is_any")]
+        controller: Actor,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        not_cast_from_owners_hand: bool,
     },
     /// "target creature you control" — relative to the caster/controller.
     CreatureYouControl,
@@ -3272,6 +3283,15 @@ impl ObjectSelector {
 }
 
 impl TargetSpec {
+    /// "target [predicate] spell", whoever controls it and wherever it was cast from.
+    pub fn spell_matching(predicate: CardPredicate) -> Self {
+        Self::SpellMatching {
+            predicate,
+            controller: Actor::AnyPlayer,
+            not_cast_from_owners_hand: false,
+        }
+    }
+
     fn reads_source_power(&self) -> bool {
         matches!(self, Self::GraveyardCardYouOwnWithinSourcePower { .. })
     }

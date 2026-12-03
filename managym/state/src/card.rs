@@ -1908,6 +1908,11 @@ pub enum AdditionalCost {
         cost: ManaCost,
         condition: Condition,
     },
+    /// Cleave (CR 702.148): "You may cast this spell by paying [cost] rather
+    /// than paying its mana cost." A cleaved cast selects the card's
+    /// [`InsetSpell::Cleave`] text, which keeps this ability; its mana cost,
+    /// and so its mana value, are unchanged (CR 118.9c).
+    Cleave(ManaCost),
 }
 
 /// The printed spell chosen at announcement and retained through resolution.
@@ -1918,6 +1923,8 @@ pub enum SpellProfile {
     Adventure,
     Omen,
     BackFace,
+    /// Cast for its cleave cost, with the bracketed text removed (CR 702.148a).
+    Cleaved,
 }
 
 impl SpellProfile {
@@ -1933,6 +1940,7 @@ impl serde::Serialize for SpellProfile {
             Self::Front | Self::Adventure => serializer.serialize_bool(*self == Self::Adventure),
             Self::Omen => serializer.serialize_unit_variant("SpellProfile", 2, "Omen"),
             Self::BackFace => serializer.serialize_unit_variant("SpellProfile", 3, "BackFace"),
+            Self::Cleaved => serializer.serialize_unit_variant("SpellProfile", 4, "Cleaved"),
         }
     }
 }
@@ -1943,6 +1951,10 @@ pub enum InsetSpell {
     Adventure(Arc<PrintedCharacteristics>),
     Omen(Arc<PrintedCharacteristics>),
     Prepared(Arc<PrintedCharacteristics>),
+    /// The card's text with every bracketed word removed, cast for its cleave
+    /// cost (CR 702.148a). It is the same card: name, cost, types and the
+    /// cleave ability itself stay.
+    Cleave(Arc<PrintedCharacteristics>),
 }
 
 impl InsetSpell {
@@ -1951,13 +1963,17 @@ impl InsetSpell {
         match self {
             Self::Adventure(_) => Some(SpellProfile::Adventure),
             Self::Omen(_) => Some(SpellProfile::Omen),
+            Self::Cleave(_) => Some(SpellProfile::Cleaved),
             Self::Prepared(_) => None,
         }
     }
 
     pub fn characteristics(&self) -> &Arc<PrintedCharacteristics> {
         match self {
-            Self::Adventure(program) | Self::Omen(program) | Self::Prepared(program) => program,
+            Self::Adventure(program)
+            | Self::Omen(program)
+            | Self::Prepared(program)
+            | Self::Cleave(program) => program,
         }
     }
 }
@@ -2150,6 +2166,8 @@ struct DefinitionWire<'a> {
     omen: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     prepared: Option<&'a PrintedCharacteristics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cleave: Option<&'a PrintedCharacteristics>,
     name: &'a String,
     mana_cost: &'a Option<ManaCost>,
     types: &'a CardTypes,
@@ -2235,6 +2253,9 @@ impl PrintedCharacteristics {
                 Some(InsetSpell::Prepared(spell)) => Some(spell),
                 _ => None,
             },
+            cleave: self
+                .inset_definition(SpellProfile::Cleaved)
+                .map(Arc::as_ref),
             name: &self.name,
             mana_cost: &self.mana_cost,
             types: &self.types,
@@ -2405,6 +2426,7 @@ impl PrintedCharacteristics {
             | AdditionalCost::Delve
             | AdditionalCost::Bargain
             | AdditionalCost::AlternativeMana { .. }
+            | AdditionalCost::Cleave(_)
             | AdditionalCost::ExileFromHandAlternative { .. }
             | AdditionalCost::Pay(_) => None,
         })
@@ -2443,6 +2465,15 @@ impl PrintedCharacteristics {
     pub fn alternative_mana(&self) -> Option<(&ManaCost, &Condition)> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::AlternativeMana { cost, condition } => Some((cost, condition)),
+            _ => None,
+        })
+    }
+
+    /// The cleave cost (CR 702.148a), paid rather than the mana cost when
+    /// the cleaved text is cast.
+    pub fn cleave_cost(&self) -> Option<&ManaCost> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Cleave(cost) => Some(cost),
             _ => None,
         })
     }

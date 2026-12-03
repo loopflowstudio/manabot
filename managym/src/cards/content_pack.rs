@@ -430,7 +430,7 @@ impl ContentPack {
     }
 
     /// The printed spell a departed card was cast as, from the base it
-    /// retains (`definition`, `printing`): its inset Adventure or Omen, or
+    /// retains (`definition`, `printing`): its inset Adventure, Omen or cleaved text, or
     /// its back face. The base already is that spell when it is the back
     /// face itself or a spell copy's own printing.
     pub fn recorded_spell<'a>(
@@ -441,7 +441,7 @@ impl ContentPack {
     ) -> &'a PrintedCharacteristics {
         match profile {
             SpellProfile::Front => printing,
-            SpellProfile::Adventure | SpellProfile::Omen => printing
+            SpellProfile::Adventure | SpellProfile::Omen | SpellProfile::Cleaved => printing
                 .inset_definition(profile)
                 .map_or(printing, |spell| &**spell),
             SpellProfile::BackFace => self

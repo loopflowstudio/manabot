@@ -723,6 +723,7 @@ vis.man_o_war	a25 brb dd2 ddo dmr ema j21 jvc mh1 pal02 plst por prm s99 td0 vma
 vis.prosperity	6ed c13 olep por tle
 voc.crossway_troublemakers	fdn j25 lcc prm
 vow.aim_for_the_head	dbl
+vow.alchemists_retrieval	dbl plst
 vow.alluring_suitor	dbl
 vow.angelic_quartermaster	dbl
 vow.anje_maid_of_dishonor	dbl pvow
@@ -750,16 +751,19 @@ vow.cloaked_cadet	dbl
 vow.cobbled_lancer	dbl inr
 vow.concealing_curtains	dbl prm pvow
 vow.desperate_farmer	dbl inr
+vow.dig_up	dbl plst prm pvow
 vow.diregraf_scavenger	dbl j25
 vow.diver_skaab	dbl
 vow.dominating_vampire	dbl pvow
 vow.dormant_grove	dbl
+vow.dread_fugue	dbl
 vow.dying_to_serve	dbl prm pvow
 vow.edgar_charmed_groom	dbl pvow
 vow.falkenrath_celebrants	dbl j25 plst
 vow.falkenrath_forebear	dbl pvow
 vow.fearful_villager	dbl
 vow.fell_stinger	dbl pio plst prm
+vow.fierce_retribution	dbl otp plst
 vow.flourishing_hunter	dbl j22
 vow.geralf_visionary_stitcher	dbl pvow
 vow.gift_of_fangs	dbl j25
@@ -777,6 +781,7 @@ vow.hookhand_mariner	dbl
 vow.hopeful_initiate	dbl inr prm pvow
 vow.howling_moon	dbl prm pvow
 vow.howlpack_piper	dbl prm pvow
+vow.hullbreaker_horror	clb dbl inr pip prm pvow sld slz woc
 vow.hungry_ridgewolf	dbl inr
 vow.ill_tempered_loner	dbl prm pvow
 vow.infestation_expert	dbl
@@ -786,7 +791,9 @@ vow.kessig_wolfrider	dbl prm pvow
 vow.lacerate_flesh	dbl
 vow.laid_to_rest	dbl plst
 vow.lambholt_raconteur	dbl
+vow.lantern_flare	dbl prm pvow
 vow.lightning_wolf	dbl
+vow.lunar_rejection	dbl
 vow.magma_pummeler	dbl
 vow.markov_purifier	dbl
 vow.markov_retribution	dbl j25
@@ -803,10 +810,13 @@ vow.ollenbock_escort	dbl
 vow.overcharged_amalgam	clb dbl inr prm pvow
 vow.packsong_pup	dbl j22
 vow.panicked_bystander	dbl
+vow.parasitic_grasp	dbl
 vow.parish_blade_trainee	dbl
 vow.patchwork_crawler	dbl prm pvow
+vow.path_of_peril	dbl prm pvow
 vow.pointed_discussion	dbl
 vow.ragged_recluse	dbl
+vow.reckless_impulse	dbl j25 plst trk
 vow.repository_skaab	dbl
 vow.restless_bloodseeker	dbl inr
 vow.rot_tide_gargantua	dbl
@@ -840,11 +850,13 @@ vow.voldaren_bloodcaster	dbl inr pvow
 vow.voldaren_epicure	dbl inr j25 plst
 vow.voldaren_estate	dbl lcc prm pvow sld
 vow.voltaic_visionary	dbl
+vow.wash_away	dbl plst
 vow.weary_prisoner	dbl
 vow.weaver_of_blossoms	dbl
 vow.wedding_invitation	dbl
 vow.wedding_security	dbl
 vow.welcoming_vampire	dbl lcc mkc pvow tdc
+vow.winged_portent	dbl prm pvow
 vow.wolf_strike	dbl
 vow.wolfkin_outcast	dbl
 vow.wretched_throng	dbl inr

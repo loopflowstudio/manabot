@@ -610,12 +610,10 @@ fn runescale_stormbrood() -> CardDefinition {
         subtypes: vec!["Omen".into()],
         text_box: spell_text.into(),
         spell_effects: vec![Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                predicate: CardPredicate {
-                    max_mana_value: Some(2),
-                    ..Default::default()
-                },
-            }),
+            what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate {
+                max_mana_value: Some(2),
+                ..Default::default()
+            })),
             exile: false,
         }],
         ..Default::default()

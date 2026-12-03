@@ -81,9 +81,9 @@ fn force_of_negation() -> CardDefinition {
                 not_your_turn: true,
             }],
             spell_effects: vec![Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                    predicate: CardPredicate::noncreature(),
-                }),
+                what: ObjectSelector::Target(TargetSpec::spell_matching(
+                    CardPredicate::noncreature(),
+                )),
                 exile: true,
             }],
             text_box: text_box.into(),

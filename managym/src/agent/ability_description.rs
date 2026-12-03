@@ -1277,7 +1277,22 @@ fn target_description(t: &TargetSpec) -> String {
         TargetSpec::PlayerOrPlaneswalker => "player or planeswalker".into(),
         TargetSpec::OpponentOrPlaneswalker => "opponent or planeswalker".into(),
         TargetSpec::Spell => "spell".into(),
-        TargetSpec::SpellMatching { predicate } => predicate_description(predicate, "spell"),
+        TargetSpec::SpellMatching {
+            predicate,
+            controller,
+            not_cast_from_owners_hand,
+        } => {
+            let mut text = predicate_description(predicate, "spell");
+            match controller {
+                Actor::You => text.push_str(" you control"),
+                Actor::Opponent => text.push_str(" you don't control"),
+                Actor::AnyPlayer => {}
+            }
+            if *not_cast_from_owners_hand {
+                text.push_str(" that wasn't cast from its owner's hand");
+            }
+            text
+        }
         TargetSpec::CreatureOrSpell => "creature or spell".into(),
         TargetSpec::SpellOrAbilityWithSingleTarget => {
             "spell or ability with a single target".into()

@@ -194,6 +194,11 @@ impl Game {
                 // The instruction supplies timing and zone permission for
                 // every resolution cast, paid or free, so no permission
                 // surcharge (flash) is ever bought here.
+                // CR 118.9a: a free cast pays no alternative cost, so it
+                // can't be cleaved.
+                if offer.free && profile == SpellProfile::Cleaved {
+                    return None;
+                }
                 return Some(CastChoices {
                     profile,
                     free: offer.free,
@@ -465,9 +470,12 @@ impl Game {
         match route {
             // Every printed face of the card: its Adventure, Omen or back face too.
             PlayRoute::Hand | PlayRoute::ExileCounter(_) => true,
-            // "Cast spells without paying" and "cast from the top of your library".
+            // "Cast spells without paying" and "cast from the top of your
+            // library". Casting without paying the mana cost is itself an
+            // alternative cost, so it can't be combined with cleave (CR 118.9a).
             PlayRoute::FreeFromHand => {
                 !land
+                    && cast.profile != SpellProfile::Cleaved
                     && self.layer_board().play_rules[player.0]
                         .free_from_hand
                         .iter()
@@ -498,6 +506,9 @@ impl Game {
                 (!land || grant.play_lands)
                     && (cast.profile.is_front()
                         || (!grant.on_adventure && !grant.foretold && !grant.flashback))
+                    // A grant naming its own cost is an alternative cost
+                    // (CR 118.9a); cleave replaces only the mana cost.
+                    && !(cast.profile == SpellProfile::Cleaved && grant.cost.is_some())
             }),
             PlayRoute::PrintedFlashback => {
                 !land && cast.profile.is_front() && face.flashback().is_some()
@@ -618,6 +629,10 @@ impl Game {
         let spell = cast.spell(&self.state[object]);
         if cast.free || self.uses_exile_alternative(object, cast) {
             Some(ManaCost::default())
+        } else if cast.profile == SpellProfile::Cleaved {
+            // CR 702.148a: the cleave cost replaces the mana cost wherever
+            // the card is cast from; permits_spell refuses other alternatives.
+            spell.cleave_cost().cloned()
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())
         } else if cast.resolving || self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
