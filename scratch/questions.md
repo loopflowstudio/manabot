@@ -439,3 +439,12 @@ determine which cards and faces can be cast. Planetarium reuses the resolving
 trigger's inspected-card edge and the engine's library visibility. Both
 declines leave the relevant cards in their current zone, so the existing
 plain decline offer covers them.
+
+## Paid casts during resolution
+
+The native cast authority supplies the offered face and exile replacement.
+Scene previews fixed mana prices and leaves variable prices to the
+announcement and payment prompts. Bilbo's replacement uses the existing
+graveyard redirect program on both the offer and the spell. The Rioter
+fixture uses two identical sources with different exiled Allies to check
+that only the attacking source's link can be used.

@@ -1,9 +1,11 @@
-at: c7dfc9476424cc91e944c2c1cbac7b041aba103f
+at: 35340eee7459aff27a1e7c8ea71e67abe6a62dce
 first:
   - path: docs/engine.md
-    why: Describes Etali's repeated offers and Planetarium's private look
+    why: Describes paid casts, exact exile links, and decline
   - path: managym/src/scene/offers.rs
-    why: Links the exile group and inspected library card
-  - path: tests/model/test_scene_faces.py
-    why: Scores repeat offers, confirms privacy, and executes casts
+    why: Projects native cast terms and the decline effect
+  - path: managym/src/scene/mod.rs
+    why: Keeps Bilbo's replacement on announced and stacked spells
+  - path: tests/model/test_scene_resolution_casts.py
+    why: Scores both branches and executes payment and resolution
 hide: []
