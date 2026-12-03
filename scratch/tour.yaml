@@ -1,25 +1,27 @@
-at: e476885f6a126e590f3dfed19840f6ac064c5aa9
+at: bd24423195ac30cb2ff797324e590d1e9a72fe6f
 first:
   - path: scratch/plan.md
     why: Card cohort, handoff checks and measured performance
   - path: managym/cards/src/vow.rs
-    why: Disturb adds its cost to an ordinary creature face
+    why: The cards and both faces of each disturb creature
   - path: managym/state/src/game_object.rs
     why: Exact permanent or player enchanted by an Aura
+  - path: managym/state/src/card.rs
+    why: Protection qualities distinguish subtype text from variants
   - path: managym/src/flow/play.rs
     why: Which permissions allow each face to be cast
   - path: managym/src/flow/proposed_event.rs
-    why: Transformed entry, attachment legality and the CR 303.4f player choice
-  - path: managym/src/agent/observation_encoder.rs
-    why: Protection qualities reach policy facts; a subtype is a text token
+    why: Transformed entry and legal hosts for an entering Aura
+  - path: managym/src/cards/tokens.rs
+    why: Vocabulary and observations share each protection token
   - path: managym/src/flow/combat_actions.rs
     why: Legal choices for the last undeclared attacker
+  - path: managym/src/permanent_details.rs
+    why: Restrictions visible on the battlefield
   - path: academy/ui/src/lib/board/view.ts
     why: Player Auras appear beside the enchanted player
   - path: academy/ui/src/lib/board/BoardCard.svelte
-    why: A narrow player-Aura card points at the plate instead of truncating
-  - path: managym/src/permanent_details.rs
-    why: Can't-attack-alone joins the restriction badges
+    why: Player Aura labels at wide and narrow card sizes
   - path: managym/src/flow/layers.rs
     why: Haunting copies share thresholds and recipients within one batch
   - path: managym/examples/bench_states.rs

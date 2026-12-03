@@ -52,3 +52,6 @@
   `88a57c219`. Its engine and content match the last synced main
   `caa8ecef3`. The Rallier control replaces only Militia Ralliers with
   Hill Giants, preserving the number of attackers and both forced attackers.
+- The final compress pass keeps Aura entry offers in active-player order.
+  The shared spell-target enumerator uses fixed seat order, so substituting
+  it would change recorded choices when the other player is active.

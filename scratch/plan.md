@@ -783,3 +783,23 @@ authored-match authority, replay parity, pinned-pilot and public API contracts.
 ### Slice 11 handoff
 
 Tested at `e476885f6`. `scripts/verify_plan.py run --base 164cf70e7` ran every check green in 835 s (conformance 3/3, rules 293/293 with 2 skipped, cards 2083/2083, engine lib 57/57 and 38/38, Python 279 passed, dev extension installed 11:55); the receipt was refused only because `scratch/plan.md` was edited during the run. Handoff checks after it: `catalog scryfall::` 11/11, `managym-engine --lib state_edit` 23/23, `test_text_observation -k "label or every_observed_field"` 14/14 (0.4 s), `test_input_scales` + `test_pinned_pilot` 15/15 (100 s). Directed: vow `radiant_`/`sinners_`/`militia_` 7/7; protocol schema tests 4/4; `test_experience_protocol.py` 15/15; board vitest 614/614; `svelte-check` 0 errors; Playwright `card-badges.spec.ts -g "Curse enchanting"` passed. Academy fixtures not refreshed: no recorded offer changed.
+
+### Post-review compress handoff
+
+Tested source commit `bd2442319`. Aura entry reads the entering face's enchant
+restriction once and keeps player and battlefield offers in their recorded
+order. Protection facts and the record vocabulary use the same token kind and
+name. Academy uses one enchanting label for the card, tooltip and accessible
+name.
+
+- `cargo check -p managym-cards` passed. One two-job debug nextest build
+  passed 146 tests: 3 conformance, 11 catalog Scryfall, 98 observability,
+  23 engine state edits, 1 departed-changeling protection, 9 VOW Radiant
+  Grace, Katilda and Sinner's Judgment cases, and 1 FRA permanent-attachment
+  case.
+- The CPython 3.13 dev extension was rebuilt and atomically installed.
+  Text observation passed 14 label and field tests. Input scales, the pinned
+  pilot and game state edits passed all 45 tests.
+- Academy's focused Playwright case passed at 1280×800. It checks the
+  narrow Curse arrow is visible and fits the card, the enchanted player
+  is accessible, and Militia Rallier shows its restriction.
