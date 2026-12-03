@@ -56,6 +56,13 @@ passes that opportunity to the next seat. A snapshot taken between bottom
 selections restores the chooser, the remaining offers and each viewer’s
 knowledge of the cards already placed.
 
+The experimental Scene input shows how many mulligans each player has
+declared and whether they have kept. The bottom-card prompt gives
+the number of placements still due. Each bottom or pregame entry offer points
+to its card in the chooser's hand. A remembered library position pairs the
+printing with its depth from the top for viewers who know it. The chooser
+retains that private order into turn one.
+
 Both players’ observations expose public player counters through
 `player.counters`, keyed by kind (for example, `"poison"`). Ten poison
 counters cause a loss at the next state-based check unless the player is

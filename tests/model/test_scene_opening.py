@@ -1,0 +1,130 @@
+"""Play both sides of a London mulligan through the first priority decision."""
+
+from dataclasses import fields
+
+import torch
+
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.scene.input import SceneInput
+from manabot.semantic.learning import TOKEN_KINDS
+import managym
+from managym._managym import _Scene, _scene as observe
+from managym.experience_projection import definition_names
+from tests.fixtures.scene_rows import columns, word
+
+
+def opening_game() -> managym.Env:
+    env = managym.Env(seed=103, skip_trivial=False)
+    deck = {"Leyline Axe": 12, "Quicksilver, Brash Blur": 12}
+    env.reset([managym.PlayerConfig(seat, deck) for seat in ("p0", "p1")])
+    return env
+
+
+def known_library(scene: _Scene, seat_row: int) -> dict[int, int]:
+    facts = {}
+    for program in scene.rows[seat_row].programs:
+        if program[0] == word("PlayerFact", "KnownLibrary"):
+            _, (rank_kind, depth), (card_kind, card) = program
+            assert (rank_kind, card_kind) == (
+                TOKEN_KINDS["integer"],
+                TOKEN_KINDS["definition_ref"],
+            )
+            facts[depth - 1] = card
+    return facts
+
+
+@torch.no_grad()
+def test_private_bottom_order_and_pregame_entries_reach_first_priority() -> None:
+    root = opening_game()
+    policy = ScenePolicy(32, 4).eval()
+    names = definition_names(root)
+    axe, quicksilver = "Leyline Axe", "Quicksilver, Brash Blur"
+
+    def play(
+        env: managym.Env,
+        seat: int,
+        prompt: str,
+        role: str,
+        card: str | None = None,
+        *,
+        remaining: int = 0,
+    ) -> None:
+        assert env.current_agent_index() == seat
+        scene = observe(env)
+        assert scene.prompt_kind == word("PromptKind", prompt)
+        assert (
+            columns(scene, -1)["turn"]
+            == columns(scene, -1)["phase"]
+            == columns(scene, -1)["step"]
+            == 0
+        )
+        assert scene.rows[-1].programs == (
+            [[(TOKEN_KINDS["integer"], remaining)]] if remaining else []
+        )
+        view = env.observation_for_player(seat)
+        assert known_library(scene, 0) == view.agent.known_library
+        assert known_library(scene, 1) == view.opponent.known_library == {}
+        prepared = policy.prepare(scene)
+        logits, value = policy(prepared)
+        assert logits.shape == (env.action_count(),)
+        assert logits.isfinite().all() and value.isfinite()
+        matching = []
+        for index, offer in enumerate(scene.offers):
+            name = None
+            if offer.focus:
+                (target,) = offer.focus
+                assert columns(scene, target)["viewer_owns"]
+                assert columns(scene, target)["zone"] == int(managym.ZoneEnum.HAND) + 1
+                name = names[scene.rows[target].definition]
+            if offer.operands[0].role == word("OfferRole", role) and name == card:
+                matching.append(index)
+        (selected,) = matching
+        env.step(prepared.actions[selected])
+
+    for seat in (0, 1):
+        play(root, seat, "OpeningHand", "Mulligan")
+    for seat in (0, 1):
+        play(root, seat, "OpeningBottom", "BottomCard", axe, remaining=1)
+    for seat in (0, 1):
+        play(root, seat, "OpeningHand", "Mulligan")
+    private_inputs = []
+    opponent_inputs = []
+    for bottom in ((axe, quicksilver), (quicksilver, axe)):
+        env = root.clone_env()
+        for rank, card in enumerate(bottom):
+            play(env, 0, "OpeningBottom", "BottomCard", card, remaining=2 - rank)
+        opponent_inputs.append(policy.prepare(observe(env)))
+        for rank, card in enumerate((axe, quicksilver)):
+            play(env, 1, "OpeningBottom", "BottomCard", card, remaining=2 - rank)
+        scene = observe(env)
+        for player in (0, 1):
+            assert columns(scene, player)["mulligans"] == 2
+            assert columns(scene, player)["kept_opening_hand"] == 0
+        assert [
+            names[card]
+            for _, card in sorted(known_library(scene, 0).items(), reverse=True)
+        ] == list(bottom)
+        private_inputs.append(scene)
+        play(env, 0, "OpeningHand", "KeepHand")
+        assert columns(observe(env), 1)["kept_opening_hand"] == 1
+        play(env, 1, "OpeningHand", "KeepHand")
+        for seat, card in enumerate((axe, quicksilver)):
+            play(env, seat, "OpeningEntry", "BeginOnBattlefield", card)
+            play(env, seat, "OpeningEntry", "Finish")
+        scene = observe(env)
+        assert scene.prompt_kind == word("PromptKind", "Priority")
+        assert columns(scene, -1)["turn"] == 1
+        assert {
+            names[row.definition]
+            for row in scene.rows
+            if row.kind == word("RowKind", "Permanent")
+        } == {axe, quicksilver}
+        assert len(known_library(scene, 0)) == 2 and not known_library(scene, 1)
+
+    for field in fields(SceneInput):
+        torch.testing.assert_close(*(getattr(p, field.name) for p in opponent_inputs))
+    left, right = policy.prepare_many(private_inputs)
+    programs = policy.encode_programs(left.programs)
+    assert not torch.equal(
+        policy.encode_rows(left, programs)[0], policy.encode_rows(right, programs)[0]
+    )

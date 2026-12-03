@@ -10,6 +10,7 @@ use crate::{
         combat::AttackTarget,
         decision::{Decision, ResolutionCastOffer, SpendCompletion},
         game::{CastChoices, PendingChoice},
+        opening::{OpeningChoice, Stage as OpeningStage},
         payment::Operation,
     },
     state::{
@@ -226,6 +227,32 @@ impl Projection<'_> {
         actions: &[Action],
     ) -> Result<(), AgentError> {
         let game = self.game;
+        if let Some(opening) = game.state.opening() {
+            self.scene.prompt_kind = match opening.stage {
+                OpeningStage::Declare => PromptKind::OpeningHand,
+                OpeningStage::Bottom => {
+                    self.prompt_program = program(&opening.remaining_to_bottom())?;
+                    PromptKind::OpeningBottom
+                }
+                OpeningStage::Enter => PromptKind::OpeningEntry,
+            }
+            .word();
+            return self.offers(actions, |view, action| {
+                let (role, focus) = match opening
+                    .choice(action)
+                    .ok_or_else(|| unsupported(action))?
+                {
+                    OpeningChoice::Keep => (OfferRole::KeepHand, vec![]),
+                    OpeningChoice::Mulligan => (OfferRole::Mulligan, vec![]),
+                    OpeningChoice::Bottom(card) => (OfferRole::BottomCard, vec![view.card(card)?]),
+                    OpeningChoice::Enter(card) => {
+                        (OfferRole::BeginOnBattlefield, vec![view.card(card)?])
+                    }
+                    OpeningChoice::Finish => (OfferRole::Finish, vec![]),
+                };
+                Ok((vec![role.bare()], focus))
+            });
+        }
         if let Some(suspended) = game.state.suspended_decision.as_ref() {
             match &suspended.decision {
                 Decision::Modal { modes, .. } => {

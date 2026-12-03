@@ -60,6 +60,7 @@ words!(EventWord {
     EntersTransformed,
     EntersBackFace
 });
+words!(PlayerFact { KnownLibrary });
 words!(PromptKind {
     Priority,
     Modes,
@@ -73,7 +74,10 @@ words!(PromptKind {
     AnnounceX,
     PayMana,
     OrderReplacement,
-    AssignCombatDamage
+    AssignCombatDamage,
+    OpeningHand,
+    OpeningBottom,
+    OpeningEntry
 });
 words!(OfferRole {
     Cast,
@@ -98,7 +102,11 @@ words!(OfferRole {
     Pay,
     ApplyReplacement,
     CreatedBy,
-    AssignDamage
+    AssignDamage,
+    KeepHand,
+    Mulligan,
+    BottomCard,
+    BeginOnBattlefield
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
@@ -154,7 +162,9 @@ columns!(Player {
     is_viewer: FLAG,
     active: FLAG,
     payer: FLAG,
-    library_count: COUNT
+    library_count: COUNT,
+    mulligans: COUNT,
+    kept_opening_hand: FLAG
 });
 columns!(Permanent {
     power: NUMBER,
@@ -256,6 +266,7 @@ pub(super) fn words() -> Vec<Word> {
         .iter()
         .map(|r| r.word())
         .chain(ArrowRole::ALL.iter().map(|r| r.word()))
+        .chain(PlayerFact::ALL.iter().map(|r| r.word()))
         .chain(EventWord::ALL.iter().map(|r| r.word()))
         .chain(PromptKind::ALL.iter().map(|r| r.word()))
         .chain(OfferRole::ALL.iter().map(|r| r.word()))

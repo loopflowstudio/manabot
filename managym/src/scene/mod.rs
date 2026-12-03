@@ -142,14 +142,34 @@ impl Projection<'_> {
         let game = self.game;
         let seats = [self.viewer, game.next_player(self.viewer)];
         let decision = game.state.suspended_decision.as_ref().map(|s| &s.decision);
+        let opening = game.state.opening();
         for seat in seats {
             let player = &game.state.players[seat.0];
-            let row = self.row(RowData::Player(Player {
-                life: player.life, is_viewer: (seat == self.viewer).into(),
-                active: (seat == game.active_player()).into(),
-                payer: matches!(decision, Some(Decision::ManaSpend {player, ..}) if *player == seat).into(),
-                library_count: game.state.zones.size(ZoneType::Library, seat) as i32,
-            }), None, program(player.mana_pool.mana())?);
+            let payer =
+                matches!(decision, Some(Decision::ManaSpend { player, .. }) if *player == seat);
+            let row = self.row(
+                RowData::Player(Player {
+                    life: player.life,
+                    is_viewer: (seat == self.viewer).into(),
+                    active: (seat == game.active_player()).into(),
+                    payer: payer.into(),
+                    library_count: game.state.zones.size(ZoneType::Library, seat) as i32,
+                    mulligans: opening.map_or(0, |o| o.mulligans[seat.0].into()),
+                    kept_opening_hand: opening.is_some_and(|o| o.kept[seat.0]).into(),
+                }),
+                None,
+                program(player.mana_pool.mana())?,
+            );
+            // A remembered printing at a depth identifies no particular object.
+            for (position, definition) in game.library_facts(seat, self.viewer) {
+                if let Some(card) = definition.catalog_id() {
+                    self.scene.rows[row].programs.push(vec![
+                        rows::PlayerFact::KnownLibrary.word(),
+                        (TokenKind::Integer as u16, position as i32 + 1),
+                        (TokenKind::DefinitionRef as u16, card.0 as i32),
+                    ]);
+                }
+            }
             self.targets.insert(Target::Player(seat), row);
         }
         let combat = game.state.combat.as_ref();
@@ -420,10 +440,19 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
     view.delayed_triggers()?;
     view.decision(space.kind, &space.actions)?;
     let turn = &game.state.turn;
+    let playing = game.state.opening().is_none();
     let prompt = Prompt {
         turn: turn.turn_number as i32,
-        phase: turn.current_phase_kind() as i32 + 1,
-        step: game.visible_step() as i32 + 1,
+        phase: if playing {
+            turn.current_phase_kind() as i32 + 1
+        } else {
+            0
+        },
+        step: if playing {
+            game.visible_step() as i32 + 1
+        } else {
+            0
+        },
         step_after_passes: if view.scene.prompt_kind == PromptKind::Priority.word()
             && view.scene.about.is_none()
         {
