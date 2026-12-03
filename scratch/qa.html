@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-589 QA: the new cards in Python and Academy</title>
+<title>MTG-589 QA, second run: turn history, Werewolves, archives and the new cards</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,341 +848,66 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-589 QA: the new cards in Python and Academy</h1>
+<h1>MTG-589 QA, second run: turn history, Werewolves, archives and the new cards</h1>
 
-<p>Run on a debug wheel of <code>65f66d306</code> (debug assertions on), since the installed extension predated the last Rust commit. Used the way a person would: <code>managym.Env</code> games with decks of the branch's 65 new definitions, and an Academy game in a browser with Fork, Fact or Fiction, Delver of Secrets, Lightning Bolt and Telepathy.</p>
-
-<h2>What broke, and the fix</h2>
-
-<p><strong>The Ever-Changing 'Dane crashed debug games and sent unregistered tokens into policy input.</strong> In the first 6 random games, 2 panicked one step after the 'Dane became a copy:</p>
-<pre>pyo3_runtime.PanicException: runtime program tokens outside the policy vocabulary:
-  (1, 0x02f6b128), (1, 0x2a92aaab), (1, 0x480544eb), (2, 0x66d2457d), (2, 0x7eb375de), (3, 0x2fa80a0d)
-  at TokenWriter::into_rules_tokens ← ContinuousEffectData::of_modification ← CopyData::new ← Observation::add_permanent
-LAST step: 'This permanent becomes a copy of the permanent sacrificed to pay, except it has this ability'</pre>
-<p>Hashing candidate names identified the tokens as <code>purpose</code>, <code>creature</code> and <code>SpendingContext::Activate</code>. <code>copy_activation</code> copied the live ability after layers had set its <code>mana_cost.purpose</code> (the spending context of this activation). That context then went into the retained <code>GrantActivated</code> exception, and the copy row's program exposed it. A release build sends those unknown token ids to the policy without any error. The fix clears the purpose on the retained ability, as decision memory's printed snapshots already do. The copy's own layers set the purpose again, so play does not change.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/play.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -33,12 +33,12 @@ use crate::{</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="33" data-line="33"><td class="lf-ln lf-ln-old">33</td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign"> </td><td>        turn::{PhaseKind, StepKind},</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="34" data-line="34"><td class="lf-ln lf-ln-old">34</td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign"> </td><td>    },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="35" data-line="35"><td class="lf-ln lf-ln-old">35</td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign"> </td><td>    state::{</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="36"><td class="lf-ln lf-ln-old">36</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        ability::{EffectValue, TargetRequirement},</td></tr>
-<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>        ability::{Effect, EffectValue, TargetRequirement},</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="37" data-line="37"><td class="lf-ln lf-ln-old">37</td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign"> </td><td>        card::{</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="38" data-line="38"><td class="lf-ln lf-ln-old">38</td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign"> </td><td>            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, PrintedCharacteristics,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="39" data-line="39"><td class="lf-ln lf-ln-old">39</td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign"> </td><td>            SpellProfile, StaticAbility,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="40" data-line="40"><td class="lf-ln lf-ln-old">40</td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign"> </td><td>        },</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="41"><td class="lf-ln lf-ln-old">41</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        effect::Modification,</td></tr>
-<tr class="lf-add lf-code-row" data-line="41"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign">+</td><td>        effect::{CopyException, Modification},</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="42" data-line="42"><td class="lf-ln lf-ln-old">42</td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign"> </td><td>        game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="43" data-line="43"><td class="lf-ln lf-ln-old">43</td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign"> </td><td>        mana::{ManaCost, SpellSnapshot, SpendingContext, SpendingObject},</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="44" data-line="44"><td class="lf-ln lf-ln-old">44</td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign"> </td><td>        payment::PaymentReceipt,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -56,6 +56,27 @@ fn payable_x_values(least: u8, can_pay: impl Fn(u8) -&gt; bool) -&gt; Vec&lt;u8&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="56" data-line="56"><td class="lf-ln lf-ln-old">56</td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign"> </td><td>    (least..=u8::MAX).take_while(|&amp;x| can_pay(x)).collect()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="57" data-line="57"><td class="lf-ln lf-ln-old">57</td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="58" data-line="58"><td class="lf-ln lf-ln-old">58</td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="59"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign">+</td><td>fn copy_activation(ability: &amp;ActivatedAbilityDefinition) -&gt; Option&lt;Arc&lt;CopyException&gt;&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="60"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign">+</td><td>    ability</td></tr>
-<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>        .effects</td></tr>
-<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td>        .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="63"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign">+</td><td>        .any(Effect::retains_copy_ability)</td></tr>
-<tr class="lf-add lf-code-row" data-line="64"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign">+</td><td>        .then(|| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="65"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign">+</td><td>            let mut retained = ActivatedAbilityDefinition {</td></tr>
-<tr class="lf-add lf-code-row" data-line="66"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign">+</td><td>                // These bind an activation to a Layer-6 grantor, not to the text</td></tr>
-<tr class="lf-add lf-code-row" data-line="67"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign">+</td><td>                // the copy acquires in layer 1.</td></tr>
-<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>                granted_by: None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="69"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign">+</td><td>                acquired: None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="70"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign">+</td><td>                ..ability.clone()</td></tr>
-<tr class="lf-add lf-code-row" data-line="71"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign">+</td><td>            };</td></tr>
-<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>            // Layers stamp the live source&#39;s spending context on each</td></tr>
-<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>            // activation; the acquired text carries none, and its source&#39;s</td></tr>
-<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>            // layers stamp their own.</td></tr>
-<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>            retained.mana_cost.purpose = SpendingContext::Resolving;</td></tr>
-<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>            Arc::new(CopyException::GrantActivated(Box::new(retained)))</td></tr>
-<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>        })</td></tr>
-<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="59" data-line="80"><td class="lf-ln lf-ln-old">59</td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign"> </td><td>impl CastChoices {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="60" data-line="81"><td class="lf-ln lf-ln-old">60</td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign"> </td><td>    pub(crate) fn spell(self, object: &amp;Object) -&gt; &amp;Arc&lt;PrintedCharacteristics&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="61" data-line="82"><td class="lf-ln lf-ln-old">61</td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign"> </td><td>        crate::cards::content_pack::spell_face(object, self.profile).expect(&quot;offered spell profile&quot;)</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -579,6 +600,35 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="579" data-line="600"><td class="lf-ln lf-ln-old">579</td><td class="lf-ln lf-ln-new">600</td><td class="lf-sign"> </td><td>        object: ObjectId,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="580" data-line="601"><td class="lf-ln lf-ln-old">580</td><td class="lf-ln lf-ln-new">601</td><td class="lf-sign"> </td><td>        cast: CastChoices,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="581" data-line="602"><td class="lf-ln lf-ln-old">581</td><td class="lf-ln lf-ln-new">602</td><td class="lf-sign"> </td><td>        targets: Option&lt;&amp;[Target]&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="603"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">603</td><td class="lf-sign">+</td><td>    ) -&gt; Option&lt;ManaCost&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="604"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">604</td><td class="lf-sign">+</td><td>        self.spell_cost_with_additional_mana(player, object, cast, targets, None)</td></tr>
-<tr class="lf-add lf-code-row" data-line="605"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">605</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="606"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">606</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="607"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">607</td><td class="lf-sign">+</td><td>    /// Price the mana branch during cast admission when no card can be revealed.</td></tr>
-<tr class="lf-add lf-code-row" data-line="608"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">608</td><td class="lf-sign">+</td><td>    pub(super) fn spell_cost_for_admission(</td></tr>
-<tr class="lf-add lf-code-row" data-line="609"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">609</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="610"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">610</td><td class="lf-sign">+</td><td>        player: PlayerId,</td></tr>
-<tr class="lf-add lf-code-row" data-line="611"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">611</td><td class="lf-sign">+</td><td>        object: ObjectId,</td></tr>
-<tr class="lf-add lf-code-row" data-line="612"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">612</td><td class="lf-sign">+</td><td>        cast: CastChoices,</td></tr>
-<tr class="lf-add lf-code-row" data-line="613"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">613</td><td class="lf-sign">+</td><td>        targets: Option&lt;&amp;[Target]&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="614"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">614</td><td class="lf-sign">+</td><td>    ) -&gt; Option&lt;ManaCost&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="615"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">615</td><td class="lf-sign">+</td><td>        let card = cast.spell(&amp;self.state[object]);</td></tr>
-<tr class="lf-add lf-code-row" data-line="616"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">616</td><td class="lf-sign">+</td><td>        let additional_mana = card.reveal_or().and_then(|(predicate, mana)| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="617"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">617</td><td class="lf-sign">+</td><td>            self.reveal_cost_objects(player, object, predicate)</td></tr>
-<tr class="lf-add lf-code-row" data-line="618"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">618</td><td class="lf-sign">+</td><td>                .next()</td></tr>
-<tr class="lf-add lf-code-row" data-line="619"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">619</td><td class="lf-sign">+</td><td>                .is_none()</td></tr>
-<tr class="lf-add lf-code-row" data-line="620"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">620</td><td class="lf-sign">+</td><td>                .then_some(mana)</td></tr>
-<tr class="lf-add lf-code-row" data-line="621"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">621</td><td class="lf-sign">+</td><td>        });</td></tr>
-<tr class="lf-add lf-code-row" data-line="622"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">622</td><td class="lf-sign">+</td><td>        self.spell_cost_with_additional_mana(player, object, cast, targets, additional_mana)</td></tr>
-<tr class="lf-add lf-code-row" data-line="623"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">623</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="624"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">624</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="625"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">625</td><td class="lf-sign">+</td><td>    pub(super) fn spell_cost_with_additional_mana(</td></tr>
-<tr class="lf-add lf-code-row" data-line="626"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">626</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="627"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">627</td><td class="lf-sign">+</td><td>        player: PlayerId,</td></tr>
-<tr class="lf-add lf-code-row" data-line="628"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">628</td><td class="lf-sign">+</td><td>        object: ObjectId,</td></tr>
-<tr class="lf-add lf-code-row" data-line="629"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">629</td><td class="lf-sign">+</td><td>        cast: CastChoices,</td></tr>
-<tr class="lf-add lf-code-row" data-line="630"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">630</td><td class="lf-sign">+</td><td>        targets: Option&lt;&amp;[Target]&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="631"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">631</td><td class="lf-sign">+</td><td>        additional_mana: Option&lt;&amp;ManaCost&gt;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="582" data-line="632"><td class="lf-ln lf-ln-old">582</td><td class="lf-ln lf-ln-new">632</td><td class="lf-sign"> </td><td>    ) -&gt; Option&lt;ManaCost&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="583" data-line="633"><td class="lf-ln lf-ln-old">583</td><td class="lf-ln lf-ln-new">633</td><td class="lf-sign"> </td><td>        let card_ref = cast.spell(&amp;self.state[object]);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="584" data-line="634"><td class="lf-ln lf-ln-old">584</td><td class="lf-ln lf-ln-new">634</td><td class="lf-sign"> </td><td>        let mut cost = self.casting_mana_cost(object, cast)?.with_x(cast.x);</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -586,6 +636,9 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="586" data-line="636"><td class="lf-ln lf-ln-old">586</td><td class="lf-ln lf-ln-new">636</td><td class="lf-sign"> </td><td>            spell: SpellSnapshot(Arc::clone(card_ref)),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="587" data-line="637"><td class="lf-ln lf-ln-old">587</td><td class="lf-ln lf-ln-new">637</td><td class="lf-sign"> </td><td>            from: self.casting_zone(object),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="588" data-line="638"><td class="lf-ln lf-ln-old">588</td><td class="lf-ln lf-ln-new">638</td><td class="lf-sign"> </td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="639"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">639</td><td class="lf-sign">+</td><td>        if let Some(additional_mana) = additional_mana {</td></tr>
-<tr class="lf-add lf-code-row" data-line="640"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">640</td><td class="lf-sign">+</td><td>            cost = cost.plus(&amp;additional_mana.with_x(cast.x));</td></tr>
-<tr class="lf-add lf-code-row" data-line="641"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">641</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="589" data-line="642"><td class="lf-ln lf-ln-old">589</td><td class="lf-ln lf-ln-new">642</td><td class="lf-sign"> </td><td>        if cast.flash_surcharge {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="590" data-line="643"><td class="lf-ln lf-ln-old">590</td><td class="lf-ln lf-ln-new">643</td><td class="lf-sign"> </td><td>            cost = cost.plus(card_ref.flash_surcharge()?);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="591" data-line="644"><td class="lf-ln lf-ln-old">591</td><td class="lf-ln lf-ln-new">644</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -686,13 +739,15 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="686" data-line="739"><td class="lf-ln lf-ln-old">686</td><td class="lf-ln lf-ln-new">739</td><td class="lf-sign"> </td><td>            };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="687" data-line="740"><td class="lf-ln lf-ln-old">687</td><td class="lf-ln lf-ln-new">740</td><td class="lf-sign"> </td><td>            if reduction.first_on_own_turn</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="688" data-line="741"><td class="lf-ln lf-ln-old">688</td><td class="lf-ln lf-ln-new">741</td><td class="lf-sign"> </td><td>                &amp;&amp; (self.active_player() != player</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="689"><td class="lf-ln lf-ln-old">689</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    || self.state.turn.spells_cast[player.0].iter().any(|cast| {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="690"><td class="lf-ln lf-ln-old">690</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        self.recorded_cast_matches_predicate(</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="691"><td class="lf-ln lf-ln-old">691</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            *cast,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="692"><td class="lf-ln lf-ln-old">692</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            &amp;reduction.predicate,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="693"><td class="lf-ln lf-ln-old">693</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            Asker::Source(source.object),</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="694"><td class="lf-ln lf-ln-old">694</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        )</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="695"><td class="lf-ln lf-ln-old">695</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    }))</td></tr>
-<tr class="lf-add lf-code-row" data-line="742"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">742</td><td class="lf-sign">+</td><td>                    || self.state.turn.casts.this_turn[player.0]</td></tr>
-<tr class="lf-add lf-code-row" data-line="743"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">743</td><td class="lf-sign">+</td><td>                        .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="744"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">744</td><td class="lf-sign">+</td><td>                        .any(|cast| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="745"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">745</td><td class="lf-sign">+</td><td>                            self.recorded_cast_matches_predicate(</td></tr>
-<tr class="lf-add lf-code-row" data-line="746"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">746</td><td class="lf-sign">+</td><td>                                *cast,</td></tr>
-<tr class="lf-add lf-code-row" data-line="747"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">747</td><td class="lf-sign">+</td><td>                                &amp;reduction.predicate,</td></tr>
-<tr class="lf-add lf-code-row" data-line="748"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">748</td><td class="lf-sign">+</td><td>                                Asker::Source(source.object),</td></tr>
-<tr class="lf-add lf-code-row" data-line="749"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">749</td><td class="lf-sign">+</td><td>                            )</td></tr>
-<tr class="lf-add lf-code-row" data-line="750"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">750</td><td class="lf-sign">+</td><td>                        }))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="696" data-line="751"><td class="lf-ln lf-ln-old">696</td><td class="lf-ln lf-ln-new">751</td><td class="lf-sign"> </td><td>            {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="697" data-line="752"><td class="lf-ln lf-ln-old">697</td><td class="lf-ln lf-ln-new">752</td><td class="lf-sign"> </td><td>                return;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="698" data-line="753"><td class="lf-ln lf-ln-old">698</td><td class="lf-ln lf-ln-new">753</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -876,7 +931,7 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="876" data-line="931"><td class="lf-ln lf-ln-old">876</td><td class="lf-ln lf-ln-new">931</td><td class="lf-sign"> </td><td>        cast: CastChoices,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="877" data-line="932"><td class="lf-ln lf-ln-old">877</td><td class="lf-ln lf-ln-new">932</td><td class="lf-sign"> </td><td>        targets: Option&lt;&amp;[Target]&gt;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="878" data-line="933"><td class="lf-ln lf-ln-old">878</td><td class="lf-ln lf-ln-new">933</td><td class="lf-sign"> </td><td>    ) -&gt; bool {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="879"><td class="lf-ln lf-ln-old">879</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.effective_spell_cost(player, object, cast, targets)</td></tr>
-<tr class="lf-add lf-code-row" data-line="934"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">934</td><td class="lf-sign">+</td><td>        self.spell_cost_for_admission(player, object, cast, targets)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="880" data-line="935"><td class="lf-ln lf-ln-old">880</td><td class="lf-ln lf-ln-new">935</td><td class="lf-sign"> </td><td>            .is_some_and(|cost| self.can_pay_priced_cast(player, object, cast, &amp;cost))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="881" data-line="936"><td class="lf-ln lf-ln-old">881</td><td class="lf-ln lf-ln-new">936</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="882" data-line="937"><td class="lf-ln lf-ln-old">882</td><td class="lf-ln lf-ln-new">937</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -1755,7 +1810,7 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1755" data-line="1810"><td class="lf-ln lf-ln-old">1755</td><td class="lf-ln lf-ln-new">1810</td><td class="lf-sign"> </td><td>        };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1756" data-line="1811"><td class="lf-ln lf-ln-old">1756</td><td class="lf-ln lf-ln-new">1811</td><td class="lf-sign"> </td><td>        // Recorded before the move, so its invalidation precedes the move&#39;s</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1757" data-line="1812"><td class="lf-ln lf-ln-old">1757</td><td class="lf-ln lf-ln-new">1812</td><td class="lf-sign"> </td><td>        // board reads; the move then names the stack appearance.</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1758"><td class="lf-ln lf-ln-old">1758</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.state.turn.spells_cast[player.0].push(crate::flow::turn::RecordedCast {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1813"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1813</td><td class="lf-sign">+</td><td>        self.state.turn.casts_mut().this_turn[player.0].push(crate::flow::turn::RecordedCast {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1759" data-line="1814"><td class="lf-ln lf-ln-old">1759</td><td class="lf-ln lf-ln-new">1814</td><td class="lf-sign"> </td><td>            object,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1760" data-line="1815"><td class="lf-ln lf-ln-old">1760</td><td class="lf-ln lf-ln-new">1815</td><td class="lf-sign"> </td><td>            profile: cast.profile,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1761" data-line="1816"><td class="lf-ln lf-ln-old">1761</td><td class="lf-ln lf-ln-new">1816</td><td class="lf-sign"> </td><td>        });</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -1864,7 +1919,11 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1864" data-line="1919"><td class="lf-ln lf-ln-old">1864</td><td class="lf-ln lf-ln-new">1919</td><td class="lf-sign"> </td><td>        if !self.can_pay_ability_counters(player, permanent_id, ability) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1865" data-line="1920"><td class="lf-ln lf-ln-old">1865</td><td class="lf-ln lf-ln-new">1920</td><td class="lf-sign"> </td><td>            return Err(AgentError(&quot;cannot pay counter cost&quot;.into()));</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1866" data-line="1921"><td class="lf-ln lf-ln-old">1866</td><td class="lf-ln lf-ln-new">1921</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1867"><td class="lf-ln lf-ln-old">1867</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if permanent.activation_used(ability_index, ability) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1922"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1922</td><td class="lf-sign">+</td><td>        if permanent.activation_used(</td></tr>
-<tr class="lf-add lf-code-row" data-line="1923"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1923</td><td class="lf-sign">+</td><td>            ability_index,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1924"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1924</td><td class="lf-sign">+</td><td>            ability,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1925"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1925</td><td class="lf-sign">+</td><td>            ability.exhaust &amp;&amp; self.exhaust_reuse_available(player),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1926"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1926</td><td class="lf-sign">+</td><td>        ) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1868" data-line="1927"><td class="lf-ln lf-ln-old">1868</td><td class="lf-ln lf-ln-new">1927</td><td class="lf-sign"> </td><td>            return Err(AgentError(&quot;ability was already activated&quot;.into()));</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1869" data-line="1928"><td class="lf-ln lf-ln-old">1869</td><td class="lf-ln lf-ln-new">1928</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1870" data-line="1929"><td class="lf-ln lf-ln-old">1870</td><td class="lf-ln lf-ln-new">1929</td><td class="lf-sign"> </td><td>        if ability.tap_source &amp;&amp; !self.permanent_can_tap(permanent_id) {</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -1878,6 +1937,7 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1878" data-line="1937"><td class="lf-ln lf-ln-old">1878</td><td class="lf-ln lf-ln-new">1937</td><td class="lf-sign"> </td><td>                if !game.has_legal_activation_x(player, permanent_id, ability_index, ability) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1879" data-line="1938"><td class="lf-ln lf-ln-old">1879</td><td class="lf-ln lf-ln-new">1938</td><td class="lf-sign"> </td><td>                    return Err(AgentError(&quot;no payable value of X&quot;.into()));</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1880" data-line="1939"><td class="lf-ln lf-ln-old">1880</td><td class="lf-ln lf-ln-new">1939</td><td class="lf-sign"> </td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1940"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1940</td><td class="lf-sign">+</td><td>                game.record_activation_start(player, ability);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1881" data-line="1941"><td class="lf-ln lf-ln-old">1881</td><td class="lf-ln lf-ln-new">1941</td><td class="lf-sign"> </td><td>                game.pending_choice = Some(PendingChoice::ActivationX {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1882" data-line="1942"><td class="lf-ln lf-ln-old">1882</td><td class="lf-ln lf-ln-new">1942</td><td class="lf-sign"> </td><td>                    player,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1883" data-line="1943"><td class="lf-ln lf-ln-old">1883</td><td class="lf-ln lf-ln-new">1943</td><td class="lf-sign"> </td><td>                    permanent: permanent_id,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -1886,15 +1946,28 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1886" data-line="1946"><td class="lf-ln lf-ln-old">1886</td><td class="lf-ln lf-ln-new">1946</td><td class="lf-sign"> </td><td>                });</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1887" data-line="1947"><td class="lf-ln lf-ln-old">1887</td><td class="lf-ln lf-ln-new">1947</td><td class="lf-sign"> </td><td>                return Ok(());</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1888" data-line="1948"><td class="lf-ln lf-ln-old">1888</td><td class="lf-ln lf-ln-new">1948</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1889"><td class="lf-ln lf-ln-old">1889</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            if ability</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1890"><td class="lf-ln lf-ln-old">1890</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .tap_power()</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1891"><td class="lf-ln lf-ln-old">1891</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .is_some_and(|(power, _)| game.crew_power_available(player, permanent_id) &lt; power)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1892"><td class="lf-ln lf-ln-old">1892</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1949"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1949</td><td class="lf-sign">+</td><td>            if ability.tap_power().is_some_and(|(power, _)| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1950"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1950</td><td class="lf-sign">+</td><td>                game.crew_power_available(player, permanent_id) &lt; i64::from(power)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1951"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1951</td><td class="lf-sign">+</td><td>            }) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1893" data-line="1952"><td class="lf-ln lf-ln-old">1893</td><td class="lf-ln lf-ln-new">1952</td><td class="lf-sign"> </td><td>                return Err(AgentError(&quot;not enough power to crew or saddle&quot;.into()));</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1894" data-line="1953"><td class="lf-ln lf-ln-old">1894</td><td class="lf-ln lf-ln-new">1953</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1954"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1954</td><td class="lf-sign">+</td><td>            let source = ActivationSource::Permanent(permanent_id);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1955"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1955</td><td class="lf-sign">+</td><td>            if ability.exhaust</td></tr>
-<tr class="lf-add lf-code-row" data-line="1956"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1956</td><td class="lf-sign">+</td><td>                &amp;&amp; (!game.activation_payable(player, permanent_id, ability_index, ability, 0)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1957"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1957</td><td class="lf-sign">+</td><td>                    || !game.activation_targets_available(</td></tr>
-<tr class="lf-add lf-code-row" data-line="1958"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1958</td><td class="lf-sign">+</td><td>                        player,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1959"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1959</td><td class="lf-sign">+</td><td>                        source,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1960"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1960</td><td class="lf-sign">+</td><td>                        ability_index,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1961"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1961</td><td class="lf-sign">+</td><td>                        ability,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1962"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1962</td><td class="lf-sign">+</td><td>                        0,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1963"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1963</td><td class="lf-sign">+</td><td>                    ))</td></tr>
-<tr class="lf-add lf-code-row" data-line="1964"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1964</td><td class="lf-sign">+</td><td>            {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1965"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1965</td><td class="lf-sign">+</td><td>                return Err(AgentError(&quot;exhaust activation cannot be completed&quot;.into()));</td></tr>
-<tr class="lf-add lf-code-row" data-line="1966"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1966</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1967"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1967</td><td class="lf-sign">+</td><td>            game.record_activation_start(player, ability);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1895" data-line="1968"><td class="lf-ln lf-ln-old">1895</td><td class="lf-ln lf-ln-new">1968</td><td class="lf-sign"> </td><td>            game.begin_activation_targets(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1896" data-line="1969"><td class="lf-ln lf-ln-old">1896</td><td class="lf-ln lf-ln-new">1969</td><td class="lf-sign"> </td><td>                player,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1897"><td class="lf-ln lf-ln-old">1897</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                ActivationSource::Permanent(permanent_id),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1970"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1970</td><td class="lf-sign">+</td><td>                source,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1898" data-line="1971"><td class="lf-ln lf-ln-old">1898</td><td class="lf-ln lf-ln-new">1971</td><td class="lf-sign"> </td><td>                ability_index,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1899" data-line="1972"><td class="lf-ln lf-ln-old">1899</td><td class="lf-ln lf-ln-new">1972</td><td class="lf-sign"> </td><td>                Box::new(ability.clone()),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1900" data-line="1973"><td class="lf-ln lf-ln-old">1900</td><td class="lf-ln lf-ln-new">1973</td><td class="lf-sign"> </td><td>                0,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -1902,6 +1975,17 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1902" data-line="1975"><td class="lf-ln lf-ln-old">1902</td><td class="lf-ln lf-ln-new">1975</td><td class="lf-sign"> </td><td>        })</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1903" data-line="1976"><td class="lf-ln lf-ln-old">1903</td><td class="lf-ln lf-ln-new">1976</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1904" data-line="1977"><td class="lf-ln lf-ln-old">1904</td><td class="lf-ln lf-ln-new">1977</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1978"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1978</td><td class="lf-sign">+</td><td>    /// CR 702.177b checks the start of the announcement, before paying any costs.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1979"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1979</td><td class="lf-sign">+</td><td>    pub(super) fn record_activation_start(</td></tr>
-<tr class="lf-add lf-code-row" data-line="1980"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1980</td><td class="lf-sign">+</td><td>        &amp;mut self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1981"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1981</td><td class="lf-sign">+</td><td>        player: PlayerId,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1982"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1982</td><td class="lf-sign">+</td><td>        ability: &amp;ActivatedAbilityDefinition,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1983"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1983</td><td class="lf-sign">+</td><td>    ) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1984"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1984</td><td class="lf-sign">+</td><td>        if ability.exhaust {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1985"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1985</td><td class="lf-sign">+</td><td>            self.state.turn.history[player.0].exhaust_abilities_activated += 1;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1986"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1986</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1987"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1987</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1988"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1988</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1905" data-line="1989"><td class="lf-ln lf-ln-old">1905</td><td class="lf-ln lf-ln-new">1989</td><td class="lf-sign"> </td><td>    /// CR 606.5 combines the printed symbol, additional loyalty costs and</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1906" data-line="1990"><td class="lf-ln lf-ln-old">1906</td><td class="lf-ln lf-ln-new">1990</td><td class="lf-sign"> </td><td>    /// continuous modifiers into one signed cost. This is its offset at any X.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1907" data-line="1991"><td class="lf-ln lf-ln-old">1907</td><td class="lf-ln lf-ln-new">1991</td><td class="lf-sign"> </td><td>    pub(super) fn loyalty_cost_adjustment(</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -2096,6 +2180,7 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2096" data-line="2180"><td class="lf-ln lf-ln-old">2096</td><td class="lf-ln lf-ln-new">2180</td><td class="lf-sign"> </td><td>        let mut ability = Box::new(ability.clone());</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2097" data-line="2181"><td class="lf-ln lf-ln-old">2097</td><td class="lf-ln lf-ln-new">2181</td><td class="lf-sign"> </td><td>        ability.mana_cost = mana_cost;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2098" data-line="2182"><td class="lf-ln lf-ln-old">2098</td><td class="lf-ln lf-ln-new">2182</td><td class="lf-sign"> </td><td>        self.announce(Announcement::Ability, |game| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2183</td><td class="lf-sign">+</td><td>            game.record_activation_start(player, &amp;ability);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2099" data-line="2184"><td class="lf-ln lf-ln-old">2099</td><td class="lf-ln lf-ln-new">2184</td><td class="lf-sign"> </td><td>            game.begin_activation_targets(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2100" data-line="2185"><td class="lf-ln lf-ln-old">2100</td><td class="lf-ln lf-ln-new">2185</td><td class="lf-sign"> </td><td>                player,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2101" data-line="2186"><td class="lf-ln lf-ln-old">2101</td><td class="lf-ln lf-ln-new">2186</td><td class="lf-sign"> </td><td>                ActivationSource::Card(card),</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -2550,6 +2635,7 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2550" data-line="2635"><td class="lf-ln lf-ln-old">2550</td><td class="lf-ln lf-ln-new">2635</td><td class="lf-sign"> </td><td>        Ok(ActivatedAbilityOnStack {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2551" data-line="2636"><td class="lf-ln lf-ln-old">2551</td><td class="lf-ln lf-ln-new">2636</td><td class="lf-sign"> </td><td>            target_req_indices: Vec::new(),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2552" data-line="2637"><td class="lf-ln lf-ln-old">2552</td><td class="lf-ln lf-ln-new">2637</td><td class="lf-sign"> </td><td>            target_divisions: Vec::new(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2638"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2638</td><td class="lf-sign">+</td><td>            copy_ability: copy_activation(&amp;ability),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2553" data-line="2639"><td class="lf-ln lf-ln-old">2553</td><td class="lf-ln lf-ln-new">2639</td><td class="lf-sign"> </td><td>            effects: ability.effects,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2554" data-line="2640"><td class="lf-ln lf-ln-old">2554</td><td class="lf-ln lf-ln-new">2640</td><td class="lf-sign"> </td><td>            program,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2555" data-line="2641"><td class="lf-ln lf-ln-old">2555</td><td class="lf-ln lf-ln-new">2641</td><td class="lf-sign"> </td><td>            source_transforms,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -2598,6 +2684,7 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2598" data-line="2684"><td class="lf-ln lf-ln-old">2598</td><td class="lf-ln lf-ln-new">2684</td><td class="lf-sign"> </td><td>        Ok(ActivatedAbilityOnStack {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2599" data-line="2685"><td class="lf-ln lf-ln-old">2599</td><td class="lf-ln lf-ln-new">2685</td><td class="lf-sign"> </td><td>            target_req_indices: Vec::new(),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2600" data-line="2686"><td class="lf-ln lf-ln-old">2600</td><td class="lf-ln lf-ln-new">2686</td><td class="lf-sign"> </td><td>            target_divisions: Vec::new(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2687"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2687</td><td class="lf-sign">+</td><td>            copy_ability: copy_activation(&amp;ability),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2601" data-line="2688"><td class="lf-ln lf-ln-old">2601</td><td class="lf-ln lf-ln-new">2688</td><td class="lf-sign"> </td><td>            effects: ability.effects,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2602" data-line="2689"><td class="lf-ln lf-ln-old">2602</td><td class="lf-ln lf-ln-new">2689</td><td class="lf-sign"> </td><td>            program: false,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2603" data-line="2690"><td class="lf-ln lf-ln-old">2603</td><td class="lf-ln lf-ln-new">2690</td><td class="lf-sign"> </td><td>            source_transforms: 0,</td></tr>
-</tbody></table></div></div>
-<p>The existing 'Dane test now reads the copy row from player 0's observation. It fails without the fix with the same panic and passes with it.</p>
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/dmc.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/dmc.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,30 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="1"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1</td><td class="lf-sign">+</td><td>//! Dominaria United Commander card behavior.</td></tr>
-<tr class="lf-add lf-code-row" data-line="2"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="3"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3</td><td class="lf-sign">+</td><td>use crate::support::{</td></tr>
-<tr class="lf-add lf-code-row" data-line="4"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4</td><td class="lf-sign">+</td><td>    game::five_color_setup,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5</td><td class="lf-sign">+</td><td>    inspect::{card_of, observed},</td></tr>
-<tr class="lf-add lf-code-row" data-line="6"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6</td><td class="lf-sign">+</td><td>    play::{activate, settle},</td></tr>
-<tr class="lf-add lf-code-row" data-line="7"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">7</td><td class="lf-sign">+</td><td>};</td></tr>
-<tr class="lf-add lf-code-row" data-line="8"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">8</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="9"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9</td><td class="lf-sign">+</td><td>#[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="10"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10</td><td class="lf-sign">+</td><td>fn cr_201_5b_dane_keeps_its_self_reference_as_a_copy() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="11"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">11</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;The Ever-Changing &#39;Dane&quot;, &quot;Runeclaw Bear&quot;, &quot;Hill Giant&quot;]);</td></tr>
-<tr class="lf-add lf-code-row" data-line="12"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">12</td><td class="lf-sign">+</td><td>    let dane = s.force_permanent_on_battlefield(0, &quot;The Ever-Changing &#39;Dane&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="13"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">13</td><td class="lf-sign">+</td><td>    let original = card_of(&amp;s, dane);</td></tr>
-<tr class="lf-add lf-code-row" data-line="14"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">14</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="15"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">15</td><td class="lf-sign">+</td><td>    for (name, pt) in [(&quot;Runeclaw Bear&quot;, (2, 2)), (&quot;Hill Giant&quot;, (3, 3))] {</td></tr>
-<tr class="lf-add lf-code-row" data-line="16"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">16</td><td class="lf-sign">+</td><td>        s.force_permanent_on_battlefield(0, name);</td></tr>
-<tr class="lf-add lf-code-row" data-line="17"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">17</td><td class="lf-sign">+</td><td>        s.set_player_mana_pool(0, &quot;1&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="18"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">18</td><td class="lf-sign">+</td><td>        activate(&amp;mut s, dane, 0);</td></tr>
-<tr class="lf-add lf-code-row" data-line="19"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">19</td><td class="lf-sign">+</td><td>        settle(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="20"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign">+</td><td>        let view = s.game().characteristics(dane);</td></tr>
-<tr class="lf-add lf-code-row" data-line="21"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign">+</td><td>        assert_eq!(view.name, name);</td></tr>
-<tr class="lf-add lf-code-row" data-line="22"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign">+</td><td>        assert_eq!(view.pt(), pt);</td></tr>
-<tr class="lf-add lf-code-row" data-line="23"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign">+</td><td>        assert_eq!(card_of(&amp;s, dane), original);</td></tr>
-<tr class="lf-add lf-code-row" data-line="24"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign">+</td><td>        // The retained ability is printed text: its policy row carries only</td></tr>
-<tr class="lf-add lf-code-row" data-line="25"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign">+</td><td>        // catalog tokens, not the activation&#39;s spending context.</td></tr>
-<tr class="lf-add lf-code-row" data-line="26"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign">+</td><td>        let copy = observed(&amp;s, dane).copy.expect(&quot;copy row&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td>        assert_eq!(copy.name, name);</td></tr>
-<tr class="lf-add lf-code-row" data-line="28"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign">+</td><td>        assert_eq!(copy.exceptions.len(), 1);</td></tr>
-<tr class="lf-add lf-code-row" data-line="29"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td>}</td></tr>
-</tbody></table></div></div>
+<p>This run covers what changed since the first QA run (<code>7d2fbb4d9</code>): Werewolf upkeeps on one shared turn-history count, the preceding active seat in observations and text, the compressed copy effects, and v11 archive reads. Everything ran on a debug wheel of <code>c8214d802</code> (debug assertions on). Nothing broke, so this run made no code changes. Two QA notes were corrected.</p>
 
 <h2>Scenario 1: random games with every new card (Python, debug)</h2>
-<p>59 of the 65 definitions are deck entries. The other six are back faces and are refused as <code>back_face</code>, which is correct. Each game paired decks of 16 shuffled new cards ×3 against each other, with five of each basic land. The policy picks land/cast/activate/attack 85% of the time. Both viewers' observations and the semantic frame were read at every step.</p>
-<pre>after fix — 80 games, 12,646 steps, ~1 min
-outcomes {'over': 80}
-errors: (none)
-never seen outside library/hand: (none)
+<p>This repeats the first run's script, <code>.runs/qa/play_new.py</code>. Each game paired decks of 16 of the 59 new deck entries ×3, plus five of each basic land. The policy chose land/cast/activate/attack 85% of the time. At every step it read both viewers' observations and walked the semantic frame for card labels, doubled words and leftover <code>None</code> or braces.</p>
+<pre>playable 59 refused {Glasspool Shore, Insectile Aberration, Ironfang, Ravager of the Fells,
+  Werewolf Ransacker, Wildblood Pack: 'back_face: … not a deck entry'}
+outcomes {'over': 80} steps 12646
+errors:
+never seen outside library/hand:
 never labelled: []
-oddities (doubled words, "None", "{{", double spaces): (none)</pre>
-<p>Sample labels: <code>Choose second pile (Swamp, Splinter, Island, Fork)</code>, <code>Exile Lobotomy from Library</code>, <code>Put The Ever-Changing 'Dane in the first pile</code>, and the Frontline Heroism trigger text <code>Create 1 Soldier token. Copy that spell. The copy targets that token</code>.</p>
+oddities:</pre>
+<p>All 80 games ended normally. Every new card left the library and hand and appeared in a frame label. No text oddities turned up, and debug assertions stayed silent.</p>
 
-<h2>Scenario 2: Telepathy viewer privacy</h2>
-<pre>turn 2 Telepathy on battlefield; A sees B's hand: ['Runeclaw Bear', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Runeclaw Bear', 'Runeclaw Bear'] | B sees A's hand: []
-no "LEAK" lines over the game (A never saw B's hand without Telepathy; B never saw A's)</pre>
+<h2>Scenario 2: Werewolves flip both ways (Python)</h2>
+<p><code>.runs/qa/werewolf.py</code> played four Innistrad front faces against a Lightning Bolt and Divination deck. The hero cast Werewolves until one landed. Then both players only played lands until a back face appeared. Then the villain cast everything it could. At the first decision of each turn, the script logged both viewers' board, <code>last_turn_player_id</code> and <code>spells_cast_last_turn</code>, plus the text observation's lines. Seed 3:</p>
+<pre>turn 4 deploy  wolves [Village Ironsmith]  last_turn_player 0  cast_last_turn hero=1  text: "Last turn: cast 1 spell."
+turn 6 quiet   wolves [Ironfang]           last_turn_player 0  cast_last_turn 0/0
+turn 7 burst   wolves [Village Ironsmith]  last_turn_player 1  cast_last_turn villain=2
+               text: "Previous turn's active player: Opponent." / "Last turn: cast 2 spells."</pre>
+<p>Seeds 1–3 flipped both ways by turn 9. Seed 0 stayed on Werewolf Ransacker from turn 42 to turn 60 because the villain cast only one spell per turn. It flipped back at turn 61, the first upkeep after a two-spell turn. That is the printed condition. Both viewers agreed at every turn, with counts mirrored by seat. The opening shows no previous player and no "Last turn" line.</p>
 
-<h2>Scenario 3: Academy, Fact or Fiction → Delver → Bolt + Fork retarget</h2>
-<p>Launched <code>managym academy play</code> from the debug wheel with an imported decklist against the heuristic opponent, and played through turn 12 in Chromium at 1280×800.</p>
-<h3>Fact or Fiction piles</h3>
-<p>The opponent split the five cards 5–0, which is legal. The pile choice names each pile's cards.</p>
-<img src="qa/04.png" alt="Fact or Fiction pile choice" width="900">
-<h3>Delver of Secrets transforms</h3>
-<img src="qa/09.png" alt="Delver reveal choice" width="900">
-<img src="qa/10.png" alt="Insectile Aberration" width="900">
-<h3>Fork a Bolt, retarget the copy</h3>
-<p>The prompt is <em>Choose target 1 for a copy of Lightning Bolt · #145</em>, and Keep names the inherited target, <em>Keep Runeclaw Bear · #142</em>. Hovering "Target Runeclaw Bear" draws the arrow to the separate ×3 group. I chose it, and both Bolts killed a bear (the opponent's graveyard went to 2).</p>
-<img src="qa/15.png" alt="Fork retarget prompt" width="900">
-<img src="qa/16-hover-target-bear.png" alt="Hover on Target Runeclaw Bear" width="900">
-<img src="qa/19.png" alt="After both resolve" width="900">
-<p>A reload at the next decision resumed <code>/?game=…</code> at the same pending blockers choice.</p>
+<h2>Scenario 3: a Werewolf game in Academy</h2>
+<p>I launched <code>managym academy play</code> on the debug wheel with the Werewolf deck against <code>search-8</code>, then drove the game in headless Chromium. The hero cast a Werewolf each turn until turn 11 and then only played lands. At the hero's turn-13 upkeep, Academy asked for the order of the four transform triggers:</p>
+<img src="qa/werewolf-front.png" alt="Ordering four Werewolf transform triggers in Academy" width="900">
+<p>After they resolved, the board showed Ironfang ×2, Werewolf Ransacker and Wildblood Pack with their back-face power and toughness and keywords:</p>
+<img src="qa/werewolf-flipped.png" alt="Transformed Werewolves on the Academy board" width="900">
+<p>The game then ended normally in a "Search 8 wins" dialog: the script declined blocks against four Runeclaw Bears.</p>
 
-<h2>Validation run</h2>
-<pre>cargo nextest -p managym-cards --test d_g -E 'test(dane)'          PASS (FAIL with the fix stashed)
-cargo nextest -p managym --test rules_tests --test semantic_conformance_tests
-  -E 'test(copy) | test(cr_707) | test(cr_201) | binary(semantic_conformance_tests)'   25 passed
-rustfmt --check on both files                                         clean</pre>
+<h2>Scenario 4: an archive written by main loads on this branch</h2>
+<p>I built <code>main</code>'s debug wheel at the merge base <code>9efb2bf98</code> and used it to write an <code>ObservationBatch</code> archive. This branch's reader then loaded it:</p>
+<pre>writer …/mainsite/managym   fields […, 'warped_this_turn', 'loyalty_abilities_activated']
+reader …/site/managym       fields […, 'loyalty_abilities_activated', 'spells_cast_last_turn',
+                                   'exhaust_abilities_activated', 'was_active_last_turn'] batch 2 actions [2, 4]
+was_active_last_turn per row [[0, 0], [0, 0]]
+gather ok [4, 2]</pre>
+<p>The appended columns read as zero, and the restored rows gather. A branch-written archive round-trips and marks the previous active seat on the later row (<code>[[0, 0], [0, 1]]</code>). <code>scripts/public_api.py check</code> prints <code>public API matches tests/public_api.json</code>.</p>
 
 <h2>What works now</h2>
 <ul>
-<li>Every new deck-entry card is admitted, cast or played, and labelled across 80 debug games, with no errors.</li>
-<li>Telepathy reveals the opponent's hand only to its controller.</li>
-<li>In Academy, the pile split, the Delver reveal and transform, and Fork's retarget with Keep work end to end, and the game resumes after a reload.</li>
+<li>All 59 new deck entries play through 80 debug games with clean frames and no assertion failures.</li>
+<li>Werewolves transform after a turn with no spells and transform back after a player casts two, both in the Python engine and in Academy.</li>
+<li>Observations, text and archives carry the new turn-history fields. Archives from <code>main</code> still load.</li>
 </ul>
 
-<h2>Not reached</h2>
+<h2>What I couldn't reach</h2>
 <ul>
-<li>Training a checkpoint on the corrected 'Dane rows. No catalog or runtime token was added or removed; the fix only stops unregistered tokens from being emitted.</li>
-<li>Release-build engine timing (the Engine Budget). This QA used a debug build only.</li>
-<li>Telepathy and meld in the browser. Telepathy was checked through Python.</li>
+<li>The <code>heuristic</code> Academy opponent: this checkout's venv has no <code>manabot</code> distribution, so no bot provider is registered. I used <code>search-8</code> rather than resyncing a shared environment.</li>
+<li>A checkpoint trained on <code>main</code> running on this branch's input: <code>tests/model/test_pinned_pilot.py</code> covers this, and CI runs it.</li>
 </ul>
 
-<h2>Still wrong, worst first (behaviour or wording at the shared authority, not changed here)</h2>
+<h2>Still rough, worst first (none introduced here)</h2>
 <ol>
-<li><strong>Delver's trigger wording.</strong> Before anything is revealed, the decision is titled "Choose from the revealed cards (Delver of Secrets)" and offers "Select Lightning Bolt". The card says "You may reveal that card", so "Reveal Lightning Bolt" / "Don't reveal" would be accurate. History also logs "Delver of Secrets's trigger resolved" before that choice is made (screenshot above).</li>
-<li><strong>Fork copies in History.</strong> History shows "Lightning Bolt resolved" twice and no line for Fork resolving, the copy, or the chosen new target. A reader can't tell the copy from the original without opening the consequences.</li>
-<li><strong>The "(tapped)" qualifier is inconsistent.</strong> The Bolt target prompt separated "Runeclaw Bear (tapped)" from "Runeclaw Bear", but the copy's retarget prompt says only "Target Runeclaw Bear" next to "Keep Runeclaw Bear · #142". Hovering tells them apart, so this is a nit.</li>
-<li><strong>A back face without art</strong> (Insectile Aberration) shows its type line under the Flying chip, so "Creature — Human Insect" is partly hidden.</li>
-<li><strong>Retained-ability cost.</strong> <code>copy_activation</code> copies the finalized cost, so a cost reduction active at activation time would stay in the copied text. I did not construct a case that reduces the 'Dane's {1}, and no test covers one. Recorded in <code>scratch/questions.md</code>.</li>
+<li><strong>Back faces have no art in Academy.</strong> All 19 back-face pool rows, including TLA's Aang faces, have no <code>scryfall_id</code>. <code>/api/card-art/art/ironfang.jpg</code> answers 204, so Ironfang shows its type line over a blank plate.</li>
+<li><strong>Werewolf trigger text is mechanical:</strong> "if the number of spells cast last turn = 0: Transform this". The printed text reads "if no spells were cast last turn, transform this creature." This comes from the shared <code>Condition::Compare</code> template, which renders every comparison with a symbol. Rewording it would change frame labels and fixture digests across cards.</li>
+<li><strong>Ordering identical triggers.</strong> With several Werewolves out, a player orders transform triggers one at a time (three decisions for four triggers), although the order cannot matter. The rules allow it, and the forced-decision skip only removes single-action decisions.</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-589"},"directory":"/Users/jack/src/manabot.mtg-589-turn-comprehensive-rules","base":"b593967e859a25dca973789feddfe4dc84786461","head":"65f66d306","path":"scratch/qa.html","build_id":"9c82030a4222c8e6","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-589"},"directory":"/Users/jack/src/manabot.mtg-589-turn-comprehensive-rules","base":"9efb2bf988261a0e9349e0123b2725cdb8d69e05","head":"c8214d802","path":"scratch/qa.html","build_id":"c100702988bcb42e","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
@@ -2769,7 +2494,8 @@ rustfmt --check on both files                                         clean</pre
       sendingReply = true;
       setStatus("Sending…", "");
       renderDock();
-      sendOperation(buildSteerOperation(message), randomId()).then(
+      const operation = buildSteerOperation(message);
+      sendOperation(operation, randomId()).then(
         (result) => {
           sendingReply = false;
           state.notes = state.notes.filter((note) => !sent.notes.has(note));
@@ -2783,7 +2509,7 @@ rustfmt --check on both files                                         clean</pre
           for (const receipt of state.receipts) {
             if (sent.receipts.has(receipt)) receipt.reported = true;
           }
-          setStatus(result?.delivery?.sentence || "Steer saved.", "ok");
+          setStatus(formatReceipt(operation.kind, result), "ok");
           saveState();
           refresh(false);
         },
