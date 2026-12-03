@@ -48,3 +48,17 @@ Ran `bench_states` with `--features benchmark` on both revisions using the same 
 | Select sacrifice and advance payment | 13 | 31 | 69 |
 
 Selecting the sacrifice visited 6, 11 and 22 solver states. Selecting the target checked 4, 8 and 16 payment plans on each revision. On this board Treasures can also pay mana, so both revisions reach the same payment decisions. The directed tests above cover the case where only Delve pays the tax. On `bargain-forage`, where solver counters stayed at zero, candidate whole-process counts including harness setup were 119,089,954, 124,062,311 and 132,690,978 instructions.
+
+## Compress handoff · 2026-12-03
+
+Tested `076af9e8e`. The Treasure regression also checks a second candidate on the same board. Reserving Elemental Bond for Bargain leaves the previously considered Treasure available to pay for white mana.
+
+| Check | Passed |
+| --- | ---: |
+| `cargo check -p managym-cards` | yes |
+| Archon's Glory, Deadly Dispute, TDM and CR 601 | 5 + 1 + 21 + 7 |
+| Native conformance, catalog Scryfall and engine state edits | 3 + 10 + 23 |
+| Text observation (`label or every_observed_field`) | 14 |
+| Policy input scales | 14 |
+
+The Rust tests ran together with two Cargo build jobs. The Python checks used a CPython 3.13 extension built from the tested source with the development profile. Release measurements above apply to the recorded pre-compress revisions.
