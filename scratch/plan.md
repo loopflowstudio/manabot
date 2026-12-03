@@ -507,6 +507,27 @@ All curated action counts, digests, simulation counts and cap counts matched the
 
 The directed debug run passed 39 coupled-payment, fixed-source and layer-cache tests in 0.94 s, three Feed the Cycle tests in 40.91 s and four benchmark self-tests in 45.93 s, including builds. The pass verifier against `a6397c01b` passed at `4ad81c379` in 182.746 s with 2,386 Rust and 218 Python tests. The full debug suite, CI Engine Budget and Academy end-to-end checks remain with CI.
 
+#### Performance review after Slice 11 — iterate
+
+Slice 11 removed the repeated failed delve exiles during a Feed cast. At 64 Foods the cast fell from 50.73M to 15.11M instructions and from 137 to 11 board rebuilds, preserving all 68 witness requests. Sharing one Boolean answer across Foods lost witnesses in the preceding experiment. Selecting a Food still grows from 4.30M to 12.89M instructions when the board doubles from 32 to 64. Both measurements here used the native step on a fork with CPU sampling disabled.
+
+**Curated comparison.** Fresh default-feature release builds from stack parent `fe619c490` and candidate `8a8513be4` ran on the same M4 Max with rustc 1.98.1 and identical benchmark sources. The candidate's `managym` tree matches the tested Slice 11 commit `4ad81c379`. Load average was 29.37 at the start. Instructions below cover the uninstrumented example process.
+
+| Workload | Parent / candidate, billion instructions | Change | Parent / candidate, seconds |
+|---|---:|---:|---:|
+| 499 matched games | 35.358 / 35.364 | +0.02% | 3.80 / 5.90 |
+| Four matched search decisions | 30.113 / 30.993 | +2.92% | 2.67 / 3.14 |
+| All 512 games | 36.224 / 36.202 | −0.06% | 6.17 / 6.79 |
+| All 120 search decisions | 632.689 / 685.770 | +8.39% | 136.56 / 65.23 |
+
+Reversing run order gave +0.32% on the matched games and +3.07% on the matched search. Both runs reproduced 114,052 steps and digest `13008220047611024992`, and 768 simulations with zero cap hits and the recorded `1444c945…` score digest. Each full run reproduced its revision's four digests. The rules change alters full-game trajectories, so the shorter candidate search time cannot establish a speedup. In separate CPU profiles of the matched prefix, 82/2,434 parent samples and 115/2,294 candidate samples included board construction under `sync_day_night`. Neither profile sampled forage. The share of the search overhead caused by announcement-time rebuilds remains unknown. General layer evaluation stays with `engine-performance`.
+
+**Remaining payment work.** A temporary `bench_states` driver sampled the main thread during 1,200 repetitions of each native operation, starting each repetition from a fresh fork of the same checkpoint. The profiled rows matched the stock driver's outputs, work counters and digests. At 64 Foods, `forage_objects` appeared in 908/1,490 cast samples and 781/1,186 Food-selection samples. Selecting a Food put 690 samples in `announced_cost_payable`. Of the selection samples, 211 included both `sacrifice_payment_choices` and a game clone, and 168 included that choice and `pure_payment_model`. Only one included board construction. These inclusive counts overlap. On Wolfrider, opening payment grew from 7.59M to 23.30M instructions from 16 to 32 Clones. At 32, 1,955/2,313 opening samples included `fund_upfront`. The color-order change reduced the earlier cost, but offering each sacrificing source still requires substantial work.
+
+**Next pass.** In `managym/src/flow/mana.rs` and `managym/src/flow/mana/coupled.rs`, test whether the existing pure payment solver can produce the same first witness from each Food's reserved model before cloning the game. Target the case where the Food's own delve credit covers the last generic pip and invariant taps cover the rest. Keep the coupled search for cases that need a state change. Compare cast and selection at 16/32/64 using `managym/examples/bench_states.rs`. Preserve the 68 cast and 66 selection witness requests at 64, their ordered digests, every physical choice and the layer-dependent counterexample. Recheck the matched curated controls separately.
+
+The stock driver reproduced all three recorded payment, entry and five-size Feed digests. Thirteen directed debug tests passed, including the second-card convoke witness, Food ownership and redirection, Wolfrider replay and night-entry restore. Full debug, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
 ---
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)
