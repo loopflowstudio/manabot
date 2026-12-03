@@ -132,6 +132,15 @@ reviewed it against the steer and every `Fix here` finding is folded in below.
 4. **Fit the edges.** Complete in `24559f7a7`: History names Arena logs and their players, growing card tables retain recording IDs, card identity lives in `managym`, counters are named. Unrecorded-zone rule wrong for client/17Lands logs (review finding 1).
 5. **Zone rule and small removals.** Complete in `51c3dba2f`. Recorded empty zones show zero, omitted rows stay blank, and the Arena importer owns the digest and face writes behind `/api/watch/import/arena-log`.
 
+## Review targets
+
+None open. The after-Pass-5 concept review (`scratch/concept-review.html`,
+at `2bfc9583b`) found nothing to change: both Pass 5 targets met (every
+client/17Lands board records Hand, Library, Graveyard and Exile; digest and
+face writes have one owner each), and the 11 Arena Watch tests pass. Left for
+ship-review: question 10 (zone-row rule, to confirm with MTG-539) and
+question 9 (reader/writer naming merge, whichever Task lands second).
+
 The zone-row format rule is ship-review question 10 in `scratch/questions.md`.
 MTG-539's writer can express `object_count: None`. When the count is unknown,
 the writer must omit the row. Pre-release imports reuse their stored boards
