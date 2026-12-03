@@ -42,8 +42,7 @@ ended. The native policy rejected the opening and closing structure tokens
 for `HybridAnnouncement`, which were absent from the printed and runtime
 vocabularies at the frozen revision. Seed 40901 stopped before the first
 scheduled checkpoint. Seed 40902 supplied the sole matched checkpoint at
-update 50. The Scene runs continue to provide their completion and timing
-evidence.
+update 50.
 
 ## Matched update 50
 
@@ -90,14 +89,33 @@ inside environment stepping. The training profiler excludes rental setup
 and follows each policy's own trajectories on its separate L4 host.
 The update-400 head-to-head prediction remains unmeasured on both seeds.
 
-## Scene completion
+## Completion and rental cleanup
 
-Seed 40901 finished 400 updates in 5,186.33 active seconds, with 979,900
-learner decisions across 6,714 completed games. Its median over updates
-2–400 was 12.46 seconds per update and 5.25 ms per learner row. Etude
-confirmed its rental was deleted at 14:13 UTC. The raw update-400 checkpoint
-is `ffcba78e465716dde23501a0402f306344c282e8bd8af4c739b7c9df6703abf7`.
-Seed 40902 is still training.
+| Policy | Seed | Etude outcome | Last reported update | Last raw checkpoint | Active seconds at last report | Rental deleted, UTC |
+| --- | ---: | --- | ---: | ---: | ---: | --- |
+| Scene | 40901 | Succeeded | 400 | 400 | 5,186.33 | 14:13 |
+| Scene | 40902 | Succeeded | 400 | 400 | 9,801.78 | 15:30 |
+| v11 | 40901 | Failed | 37 | 0 | 516.30 | 12:56 |
+| v11 | 40902 | Failed | 53 | 50 | 713.89 | 12:59 |
+
+All four runs used one attempt, and Etude confirmed deletion of all four
+rentals. The runs' cutoff receipts recorded zero overflows and zero dropped
+actions in 3,255,848 training decisions.
+
+| Scene training through update 400 | Seed 40901 | Seed 40902 |
+| --- | ---: | ---: |
+| Completed games | 6,714 | 6,421 |
+| Learner rows | 979,900 | 1,974,282 |
+| Adam steps | 56,076 | 107,750 |
+| Median active seconds per update, updates 2–400 | 12.46 | 21.67 |
+| Median active ms per learner row, updates 2–400 | 5.25 | 5.00 |
+
+Seed 40902 used 1.89× the active time and processed 2.01× the learner rows
+of seed 40901. Their median times per row were close. The raw update-400
+checkpoint SHA-256 values are
+`ffcba78e465716dde23501a0402f306344c282e8bd8af4c739b7c9df6703abf7` for seed
+40901 and `21d215377f2c4dc6d36b9cb7bc434252d601fff3774751b8fae3112fd4c1742a`
+for seed 40902.
 
 ## Host preparation before the rental
 
@@ -117,8 +135,8 @@ schedule omitted from the transformer input.
 
 Preparation builds its encoder's schedule, reuses the installed catalog's
 bound word and card indices and gathers native numeric columns by node kind.
-The benchmark times NumPy preparation from packed Scene rows. CUDA transfers,
-forwards, backwards and whole updates remain for the L4 comparison.
+The benchmark times NumPy preparation from packed Scene rows. The L4
+profiler above covers CUDA training.
 
 ## L4 admission on 2026-12-03
 
