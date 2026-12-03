@@ -407,13 +407,7 @@ as the acceptance suite (fixing the 6 post-`main`-merge fixture drifts in R1).
 - **R2 built in `7288d22b7`.** The exhaustive native decision view supplies four node kinds, six edge kinds, and one answer edge per legal slot. All directed fixtures and 20 Foundations games passed. [Bindings and verification](questions.md#scene-r2-decision-bindings).
 - **R3 built in `79cacb6f9`.** The trunk and actor share contextual answer bindings. Each block normalizes committed and offered messages separately, and the critic reads the chooser and turn. Passed the offer permutation, modal swap, priority and viewer controls. [Verification, CPU cost and checkpoint admission](questions.md#scene-r3-contextual-bindings).
 - **R4 built in `4c0b4c141`.** Scene stacks preserve logits, value and gradients at fixed weights. Disclosed pools account for revealed cards once. The bounded CPU smoke completed 10 updates and reopened its checkpoint for a live decision. [Verification and smoke receipt](questions.md#scene-r4-stacks-and-disclosed-pools).
-- **R5. Two-family games, CUDA SMALL smoke, L4 timing, and v11 head-to-head (within USD 50 Task cap).**
-  Wire mixed two-family evaluation (`eval/vector.py`, `sim/sim.py`,
-  `sim/native_game.py`, Academy provider, search refusal). Run the 10-update
-  SMALL TLA smoke on rented CUDA (Vast/Lium if RunPod refuses) via
-  `experiments/tla_frontier.py`, record matched L4 timings (live-token BF16,
-  p50/p95 node counts with/without stacking) against v11, and run paired
-  seat-reversed head-to-head TLA evaluation against v11.
+- **R5 built in `29e18e0e8`.** Scene and v11 share mixed vector and scalar games, the native evaluation child, and Academy play. Both finished 10 BF16 updates on one L4 lease. [Phase timings, Scene row counts and paired TLA replays](../experiments/reports/tla-scene-v11-small.md).
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 

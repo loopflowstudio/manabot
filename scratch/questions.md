@@ -641,3 +641,37 @@ RSS, it completed 20 games, 3,893 learner decisions and 781 Adam steps. The
 raw and EMA checkpoints reached update 10. A fresh process loaded the raw
 checkpoint, scored both native offers on a 47-node TLA opening position with
 13 multiplicity rows, and stepped the selected offer. USD 0 in rentals.
+
+## Scene R5 mixed-policy admission
+
+Vector evaluation uses outcome-only stepping when Scene is seated. It reads
+each active slot through the acting checkpoint's input family. A v11-only
+vector keeps fused encoding and can still backfill legs with the same layout.
+Replay records keep the game's shared action settings, and each registration
+binds its checkpoint family and observation ABI. A mixed game may capture
+history for v11. Scene reads the current decision and refuses a checkpoint or
+ablation that requests history.
+
+Academy asks the live engine for Scene only when its loaded session uses it.
+The session gets the current chooser's viewer-safe graph and all offer slots.
+Inference widens the action capacity for that decision, preserving Academy's
+complete offer set and Command binding. Search refuses the family at admission.
+
+I chose two of the frontier's frozen corpus deals for the input comparison.
+Each plays all four crossed deck and seat legs. The runs and timings are
+exploratory. [Receipts and procedure](../experiments/reports/tla-scene-v11-small.md).
+
+The family fork extends to checkpoint reading, the live input reader and
+the acting policy. Removing Scene removes its native and Python packages,
+Torch policy, named checkpoint branch and Scene reader choices in evaluation,
+scalar play and the Academy provider. Removing v11 would retire its published
+policy input on a release boundary, then remove the observation layout and
+encoder, v11 preparation and checkpoint binding, and the corresponding Torch
+and MLX model graphs. The native viewer observation, replay journal,
+printed catalog, `Prepared` and shared learner survive either removal.
+
+RunPod did not admit the smoke, and the first Colab allocation refused.
+An existing Colab L4 lease accepted the Scene smoke. I reused that lease
+for the sequential v11 control. After two launcher lock refusals, Etude
+admitted the queued control. The profiler shows the largest collection gaps
+in host preparation and inference.
