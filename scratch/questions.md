@@ -165,3 +165,8 @@
   layer value expression used by the other static abilities.
 - Academy opening tapes use main's recorded Commands. The regenerated
   receipts use match-state hash version 41.
+
+## Pass 14 (2026-12-02, headless)
+
+- Deleted `conformance/**/{*fra-complete*,evidence-fra-choices}.json`: branch-only receipts superseded by `fra-rules-examples`, never on main, referenced by nothing. Reversible from git.
+- `Decision::publicly_revealed` now returns `looked` for public `ChoosePile`/`PartitionPiles` (both piles revealed), not only the first pile; samplers pin them. Alternative: leave publicly separated piles unpinned.
