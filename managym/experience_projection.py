@@ -263,6 +263,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "scried": history.scried,
         "surveilled": history.surveilled,
         "proliferated": history.proliferated,
+        "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "searched_library": history.searched_library,
         "noncombat_damage_taken": history.noncombat_damage_taken,
         "life_lost": history.life_lost,

@@ -414,6 +414,35 @@ impl Game {
         }
     }
 
+    /// `active`'s untap step has passed: records lasting through the next
+    /// untap step of the controller of a permanent they affect end, whether
+    /// or not that permanent would have untapped (CR 502.3).
+    pub(crate) fn end_controllers_next_untap_step(&mut self, active: PlayerId) {
+        let controlled_by_active = |object: ObjectId| {
+            self.state
+                .permanent_of(object)
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .is_some_and(|permanent| permanent.controller == active)
+        };
+        let ended: Vec<ObjectId> = self
+            .state
+            .effects
+            .iter()
+            .filter(|effect| effect.duration == EffectDuration::ControllersNextUntapStep)
+            .filter_map(|effect| match effect.affected {
+                Affected::Object(object) if controlled_by_active(object) => Some(object),
+                _ => None,
+            })
+            .collect();
+        if ended.is_empty() {
+            return;
+        }
+        self.end_effects(|effect| {
+            effect.duration == EffectDuration::ControllersNextUntapStep
+                && matches!(effect.affected, Affected::Object(object) if ended.contains(&object))
+        });
+    }
+
     /// CR 514.2: "until end of turn" effects end in the cleanup step.
     pub(crate) fn end_turn_effects(&mut self) {
         if self.end_effects(|effect| effect.duration == EffectDuration::EndOfTurn) {

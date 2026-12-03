@@ -60,6 +60,10 @@ pub enum GameEvent {
         #[serde(rename = "card")]
         object_id: ObjectId,
         controller: PlayerId,
+        /// The exploit ability's source when this sacrifice is its exploit
+        /// (CR 702.110b): that creature exploits the sacrificed one.
+        #[serde(skip)]
+        exploiter: Option<ObjectId>,
     },
     /// Public definition reveal; outside/hidden copies have no public object identity.
     CardRevealed {
@@ -223,6 +227,10 @@ pub enum GameEvent {
         count: i32,
         total: i32,
         by: PlayerId,
+        /// +1/+1 counters a resolving training ability put on its source:
+        /// that creature trained (CR 702.149c).
+        #[serde(skip)]
+        trained: bool,
     },
     /// A player bent (waterbend, earthbend, firebend or airbend).
     Bent {

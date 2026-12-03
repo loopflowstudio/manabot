@@ -216,7 +216,9 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             .fold(EventKinds::NONE, |kinds, alternative| {
                 kinds | condition_event_kinds(alternative)
             }),
-        TriggerCondition::Sacrificed { .. } => EventKinds::of(EventKind::PermanentSacrificed),
+        TriggerCondition::Sacrificed { .. } | TriggerCondition::Exploits { .. } => {
+            EventKinds::of(EventKind::PermanentSacrificed)
+        }
         TriggerCondition::Casts { .. }
         | TriggerCondition::Expend(_)
         | TriggerCondition::YouCastThis
@@ -280,6 +282,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::NthCounter { .. }
         | TriggerCondition::PutsCounters { .. }
         | TriggerCondition::PutsCountersOn { .. }
+        | TriggerCondition::Trains { .. }
         | TriggerCondition::Chapter { .. } => EventKinds::of(EventKind::CountersPut),
         condition if condition.is_state() => EventKinds::STATE_TRIGGER,
         wrapper => unreachable!("TriggerCondition::leaf left wrapper {wrapper:?}"),
@@ -1102,10 +1105,12 @@ impl Game {
             TargetSpec::GraveyardCardOpponentOwns { .. } => {
                 graveyard(PlayerId(1 - controller.0)).collect()
             }
-            TargetSpec::GraveyardCard { .. } => [PlayerId(0), PlayerId(1)]
-                .into_iter()
-                .flat_map(graveyard)
-                .collect(),
+            TargetSpec::GraveyardCard { .. } | TargetSpec::PermanentOrGraveyardCard { .. } => {
+                [PlayerId(0), PlayerId(1)]
+                    .into_iter()
+                    .flat_map(graveyard)
+                    .collect()
+            }
             TargetSpec::Player
             | TargetSpec::Opponent
             | TargetSpec::AnyTarget
@@ -1126,7 +1131,7 @@ impl Game {
                     _ => None,
                 })
                 .collect(),
-            TargetSpec::SpellOrAbilityWithSingleTarget => self
+            TargetSpec::SpellOrAbilityWithSingleTarget | TargetSpec::SpellOrAbility => self
                 .state
                 .stack_objects
                 .iter()
@@ -1161,6 +1166,7 @@ impl Game {
                 | TargetSpec::PermanentOpponentControls { .. }
                 | TargetSpec::SpellOrPermanent { .. }
                 | TargetSpec::CreatureOrSpell
+                | TargetSpec::PermanentOrGraveyardCard { .. }
         ) {
             for player in [PlayerId(0), PlayerId(1)] {
                 for object_id in self
@@ -1369,6 +1375,7 @@ impl Game {
         &self,
         event: &GameEvent,
         sources: &'a [TriggerSourceSnapshot],
+        training_attackers: &mut Option<BTreeSet<PermanentId>>,
     ) -> Vec<FiredTrigger<'a>> {
         let mut fired = Vec::new();
         for source in sources {
@@ -1430,6 +1437,7 @@ impl Game {
                         present: true,
                         set: Some(set),
                     },
+                    training_attackers,
                     &mut |leaf, member| {
                         if once && emitted {
                             return;
@@ -1498,10 +1506,11 @@ impl Game {
         }
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| m.trigger_sources += sources.len() as u64);
-        self.graveyard_triggers(event);
+        let mut training_attackers = None;
+        self.graveyard_triggers(event, &mut training_attackers);
         self.cast_triggers(event);
-        self.delayed_triggers_for_event(event);
-        let fired = self.firing_triggers(event, sources);
+        self.delayed_triggers_for_event(event, &mut training_attackers);
+        let fired = self.firing_triggers(event, sources, &mut training_attackers);
 
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| m.triggers_found += fired.len() as u64);
@@ -1582,6 +1591,7 @@ impl Game {
         condition: &TriggerCondition,
         event: &GameEvent,
         owner: TriggerOwner,
+        training_attackers: &mut Option<BTreeSet<PermanentId>>,
         emit: &mut dyn FnMut(&TriggerCondition, TriggerMember),
     ) {
         let TriggerOwner {
@@ -1605,12 +1615,18 @@ impl Game {
                         continue;
                     };
                     let mut matched = false;
-                    self.collect_occurrences(leaf, event, owner, &mut |leaf, member| {
-                        if !matched {
-                            matched = true;
-                            emit(leaf, member);
-                        }
-                    });
+                    self.collect_occurrences(
+                        leaf,
+                        event,
+                        owner,
+                        training_attackers,
+                        &mut |leaf, member| {
+                            if !matched {
+                                matched = true;
+                                emit(leaf, member);
+                            }
+                        },
+                    );
                     if matched {
                         break;
                     }
@@ -1635,35 +1651,61 @@ impl Game {
                     .as_deref()
                     .map(Vec::as_slice)
                     .unwrap_or_default();
-                let matches = |id: PermanentId| {
-                    self.attacker_matches(
-                        subject,
-                        *nth,
-                        *attacked,
-                        *attacked_kind,
-                        source_object,
-                        source_controller,
-                        *player,
-                        permanent_defenders,
-                        *size,
-                        attackers,
-                        id,
-                    )
+                // For "this creature trains", its exact appearance is the only candidate.
+                // Membership in the eligible set also proves it was declared as an attacker.
+                let source;
+                let candidates =
+                    if *size == AttackSize::WithGreaterPower && *subject == TriggerSubject::This {
+                        source = self.state.permanent_of(source_object);
+                        source.as_slice()
+                    } else {
+                        attackers
+                    };
+                let defender = self.next_player(*player);
+                let destination = |id| {
+                    permanent_defenders
+                        .iter()
+                        .find_map(|&(source, target)| (source == id).then_some(target))
+                        .unwrap_or(AttackTarget::Player(defender))
                 };
+                let matching = candidates.iter().copied().filter(|&id| {
+                    let target = destination(id);
+                    let size_matches = match *size {
+                        AttackSize::Any => true,
+                        AttackSize::Alone => attackers.len() == 1,
+                        AttackSize::AtLeast(n) => attackers.len() >= usize::from(n),
+                        AttackSize::Exact(n) => attackers.len() == usize::from(n),
+                        AttackSize::AloneAtDefender => !attackers
+                            .iter()
+                            .any(|&other| other != id && destination(other) == target),
+                        AttackSize::WithGreaterPower => training_attackers
+                            .get_or_insert_with(|| self.training_attackers(attackers))
+                            .contains(&id),
+                    };
+                    size_matches
+                        && attacked.includes(source_controller, defender)
+                        && (*attacked_kind == AttackedKind::PlayerOrPlaneswalker
+                            || matches!(target, AttackTarget::Player(_)))
+                        && nth.is_none_or(|ordinal| {
+                            self.permanent_object(id).is_some_and(|object| {
+                                self.state.turn.attack_count(object) == ordinal
+                            })
+                        })
+                        && self.subject_matches_permanent(
+                            subject,
+                            source_object,
+                            source_controller,
+                            id,
+                        )
+                });
                 match per {
                     Per::Object => {
-                        for &id in attackers {
-                            if matches(id) {
-                                emit(condition, TriggerMember::Combatant(id));
-                            }
+                        for id in matching {
+                            emit(condition, TriggerMember::Combatant(id));
                         }
                     }
                     Per::Batch => {
-                        let matching: Vec<PermanentId> = attackers
-                            .iter()
-                            .copied()
-                            .filter(|&id| matches(id))
-                            .collect();
+                        let matching: Vec<_> = matching.collect();
                         if !matching.is_empty() {
                             emit(condition, TriggerMember::AttackBatch(matching));
                         }
@@ -2020,7 +2062,11 @@ impl Game {
     /// Match ordinary events against waiting watchers. `Leaves` matches at
     /// the exact object's battlefield departure instead.
     /// One-shot triggers are removed as they fire (CR 603.7c).
-    fn delayed_triggers_for_event(&mut self, event: &GameEvent) {
+    fn delayed_triggers_for_event(
+        &mut self,
+        event: &GameEvent,
+        training_attackers: &mut Option<BTreeSet<PermanentId>>,
+    ) {
         if self.state.delayed_triggers.is_empty() {
             return;
         }
@@ -2121,6 +2167,7 @@ impl Game {
                             present: false,
                             set: None,
                         },
+                        training_attackers,
                         &mut |leaf, member| {
                             fired.push(FiredDelayedTrigger {
                                 trigger: trigger.clone(),
@@ -2418,7 +2465,11 @@ impl Game {
 
     /// Abilities that function from their owner's graveyard (CR 113.6k):
     /// the exact graveyard object is the source, and its owner controls it.
-    fn graveyard_triggers(&mut self, event: &GameEvent) {
+    fn graveyard_triggers(
+        &mut self,
+        event: &GameEvent,
+        training_attackers: &mut Option<BTreeSet<PermanentId>>,
+    ) {
         let mut fired = Vec::new();
         for owner in [PlayerId(0), PlayerId(1)] {
             for &object in self
@@ -2468,6 +2519,7 @@ impl Game {
                             present: source_present,
                             set: Some(AbilitySet::Printed(self.state[object].definition_id)),
                         },
+                        training_attackers,
                         &mut |_, _| matched = true,
                     );
                     if matched
@@ -2531,6 +2583,7 @@ impl Game {
                             for_mana: true,
                         },
                         &listeners,
+                        &mut None,
                     )
                     .is_empty()
         });
@@ -2784,6 +2837,40 @@ impl Game {
             set,
         } = owner;
         match (condition, event) {
+            (
+                TriggerCondition::Exploits {
+                    subject,
+                    sacrificed,
+                },
+                GameEvent::PermanentSacrificed {
+                    object_id,
+                    exploiter: Some(exploiter),
+                    ..
+                },
+            ) => {
+                // Both are matched before the sacrifice moves (CR 603.10a):
+                // a creature that exploits itself still triggers.
+                let Ok(exploiter_permanent) = self.lookup_current_permanent(*exploiter) else {
+                    return false;
+                };
+                let exploiter_controller = self.state.permanents[exploiter_permanent]
+                    .as_ref()
+                    .map(|permanent| permanent.controller);
+                exploiter_controller.is_some_and(|controller| {
+                    self.subject_matches_moved(
+                        subject,
+                        source_object,
+                        source_controller,
+                        source_was_on_battlefield,
+                        (*exploiter, controller),
+                        None,
+                    )
+                }) && self.object_matches_predicate(
+                    *object_id,
+                    sacrificed,
+                    Asker::Source(source_object),
+                )
+            }
             (TriggerCondition::Sacrificed { subject }, GameEvent::PermanentSacrificed { .. }) => {
                 self.subject_matches_moved_object(
                     subject,
@@ -2929,41 +3016,6 @@ impl Game {
                     })
             }
             (
-                TriggerCondition::Attacks {
-                    subject,
-                    attackers: size,
-                    attacked,
-                    attacked_kind,
-                    nth,
-                    ..
-                },
-                GameEvent::AttackersDeclared {
-                    attackers,
-                    player,
-                    permanent_defenders,
-                },
-            ) => {
-                let permanent_defenders = permanent_defenders
-                    .as_deref()
-                    .map(Vec::as_slice)
-                    .unwrap_or_default();
-                attackers.iter().any(|&id| {
-                    self.attacker_matches(
-                        subject,
-                        *nth,
-                        *attacked,
-                        *attacked_kind,
-                        source_object,
-                        source_controller,
-                        *player,
-                        permanent_defenders,
-                        *size,
-                        attackers,
-                        id,
-                    )
-                })
-            }
-            (
                 TriggerCondition::DealsCombatDamage {
                     subject,
                     to: Some(to),
@@ -3083,6 +3135,22 @@ impl Game {
                         *permanent,
                         on,
                         Asker::Source(source_object),
+                    )
+            }
+            (
+                TriggerCondition::Trains { subject },
+                GameEvent::CountersPut {
+                    permanent,
+                    trained: true,
+                    ..
+                },
+            ) => {
+                self.state.permanents[*permanent].is_some()
+                    && self.subject_matches_permanent(
+                        subject,
+                        source_object,
+                        source_controller,
+                        *permanent,
                     )
             }
             (
@@ -3326,47 +3394,24 @@ impl Game {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn attacker_matches(
-        &self,
-        subject: &TriggerSubject,
-        nth: Option<u32>,
-        attacked: Actor,
-        attacked_kind: AttackedKind,
-        source: ObjectId,
-        controller: PlayerId,
-        active: PlayerId,
-        permanent_defenders: &[(PermanentId, AttackTarget)],
-        size: AttackSize,
-        attackers: &[PermanentId],
-        attacker: PermanentId,
-    ) -> bool {
-        let defender = self.next_player(active);
-        let destination = |id| {
-            permanent_defenders
+    /// CR 702.149a checks layered power at declaration. Every attacker strictly
+    /// below the maximum attacked alongside a stronger creature.
+    fn training_attackers(&self, attackers: &[PermanentId]) -> BTreeSet<PermanentId> {
+        self.with_layer_board(|board| {
+            let powers: Vec<_> = attackers
                 .iter()
-                .find_map(|&(source, target)| (source == id).then_some(target))
-                .unwrap_or(AttackTarget::Player(defender))
-        };
-        let target = destination(attacker);
-        let size_matches = match size {
-            AttackSize::Any => true,
-            AttackSize::Alone => attackers.len() == 1,
-            AttackSize::AtLeast(n) => attackers.len() >= usize::from(n),
-            AttackSize::Exact(n) => attackers.len() == usize::from(n),
-            AttackSize::AloneAtDefender => !attackers
+                .map(|&id| (id, board.view(id).power))
+                .collect();
+            let maximum = powers
                 .iter()
-                .any(|&other| other != attacker && destination(other) == target),
-        };
-        size_matches
-            && attacked.includes(controller, defender)
-            && (attacked_kind == AttackedKind::PlayerOrPlaneswalker
-                || matches!(target, AttackTarget::Player(_)))
-            && nth.is_none_or(|ordinal| {
-                self.permanent_object(attacker)
-                    .is_some_and(|object| self.state.turn.attack_count(object) == ordinal)
-            })
-            && self.subject_matches_permanent(subject, source, controller, attacker)
+                .map(|&(_, power)| power)
+                .max()
+                .unwrap_or(i32::MIN);
+            powers
+                .into_iter()
+                .filter_map(|(id, power)| (power < maximum).then_some(id))
+                .collect()
+        })
     }
 
     fn hit_matches(
@@ -3401,6 +3446,7 @@ impl Game {
             GameEvent::PermanentSacrificed {
                 object_id,
                 controller,
+                ..
             } => (*object_id, *controller),
             _ => return false,
         };

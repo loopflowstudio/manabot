@@ -4858,7 +4858,9 @@ impl Game {
         selected_tap: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         let model = self.announced_model(player, &payment.operation, payment.help());
-        let candidates: Vec<_> = self.sacrifice_payment_candidates(player, payment, cost).collect();
+        let candidates: Vec<_> = self
+            .sacrifice_payment_candidates(player, payment, cost)
+            .collect();
         (0..candidates.len()).filter_map(move |index| {
             let (model, _) = model.as_ref()?;
             let permanent = candidates[index];
@@ -4935,7 +4937,8 @@ impl Game {
         if let Some(cost) = card_cost {
             ability.to_mut().mana_cost = cost;
         }
-        let operation = Operation::activation(source, ability_index, ability.as_ref(), i32::from(x));
+        let operation =
+            Operation::activation(source, ability_index, ability.as_ref(), i32::from(x));
         let payment = Payment {
             owed: self.cost_components(player, &operation),
             operation,
