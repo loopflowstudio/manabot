@@ -1,137 +1,91 @@
-<h1>Concept review: Scene after the boundary pass and the MEDIUM run</h1>
+<h1>Can Scene learn from the decision it actually played?</h1>
+<p>I reviewed the acting viewer’s Scene policy from the TLA frontier recipe through native offers, rollout, learning and checkpoint play. The comparison serves a researcher deciding whether an Arena-style board learns reliably on an L4. At <code>251b6de12</code>, a saved Scene policy assigns different probabilities to the same four offers before its first optimizer step on those rows. Repair that first. The 400-update result establishes a playing-strength gap for this implementation. It cannot tell us how much of the gap comes from dropout, the readouts or missing facts.</p>
 
-<p><strong>Area taken:</strong> the Scene policy input and its comparison with v11 as they stand at <code>6953c71a5</code>: the native projection under <code>managym/src/scene/</code>, the Python family boundary, and the path a training run takes when a game produces a decision the policy cannot read. I widened to that last path because it is what ended both v11 controls, and Scene has the same shape.</p>
-
-<p><strong>Short answer:</strong> the last review's ownership and vocabulary findings are fixed and the node, edge and offer concepts now match the code. One concept does not: <em>a game the policy cannot read</em>. The engine failing in a game costs one game. The policy failing to read a decision costs the run. That one mismatch lost the comparison, and Scene carries it too.</p>
-
-<h2>One decision, walked</h2>
-
-<p><strong>Normal.</strong> A player pays for a hybrid spell. Scene shows the spell node, an ask of <code>AskTerm::Hybrid</code> with the remaining cost, and one offered <code>answers</code> edge per side. v11 writes the pending payment as a continuation frame whose text is the serialized <code>CastChoices</code>. Both match what Arena shows: the spell, the cost, the two sides.</p>
-
-<p><strong>Failure.</strong> Once a side is announced, <code>CastChoices.hybrid</code> is set and v11's text contains the word <code>HybridAnnouncement</code>. That word is in no vocabulary. The policy rejects it and the run stops: seed 40901 at update 37, seed 40902 at update 53. The field landed on <code>main</code> on 2026-12-03 in <code>ac7e2ee22</code>, and <code>origin/main</code> at <code>88a57c219</code> still does not register the word, so a v11 TLA run on <code>main</code> stops the same way.</p>
-
-<p>Scene finished both seeds only because it projects cast choices into columns and never serializes that struct. Its own read has the same ending: an unadmitted word raises, and so do the 34 <code>AgentError</code> sites in the projection.</p>
-
-<lf-file path="manabot/scene/input.py" lines="76-88"></lf-file>
-
-<p><strong>Recovery.</strong> There is none inside the run. R6 made the failure keep its evidence (the guard below retains the decision frames and the committed prefix), then re-raise. The recipe meanwhile declares that up to a quarter of games may fail in the engine and the run continues.</p>
-
-<lf-file path="manabot/scene/rows.py" lines="70-85"></lf-file>
-<lf-file path="experiments/tla_frontier.py" lines="392-398"></lf-file>
-
-<h2>Do the concepts line up?</h2>
-
-<table>
-<thead><tr><th>What a person knows</th><th>Code concept</th><th>Match</th><th>What is wrong</th></tr></thead>
-<tbody>
-<tr><td>Players, cards, permanents, spells, turn</td><td><code>Player</code> / <code>Object</code> / <code>Turn</code> nodes</td><td>yes</td><td></td></tr>
-<tr><td>Abilities and lasting effects</td><td><code>Effect</code> node</td><td>mostly</td><td>Still also a pile of cards. Unchanged since the last review and harmless.</td></tr>
-<tr><td>"What am I being asked?"</td><td><code>Ask</code> + <code>AskTerm</code></td><td>yes</td><td>Typed since R6.</td></tr>
-<tr><td>"What has been chosen or paid?"</td><td>committed edge + <code>AnswerLabel</code></td><td>yes</td><td>Label and literal are separate fields since R6.</td></tr>
-<tr><td>"What can I click?"</td><td>offered <code>answers</code> edge</td><td>yes</td><td></td></tr>
-<tr><td>The decision as the chooser sees it</td><td><code>Scene</code>; Academy's <code>decision_surface</code></td><td>partly</td><td>Two readers of one idea. Scene's is now honestly Scene's. Sharing is deferred and still right to defer.</td></tr>
-<tr><td>Settings both seats share</td><td><code>DecisionSettings</code></td><td>yes</td><td>One leftover: an all-Scene game's kept receipt is written as a default v11 <code>ObservationConfig</code> (finding 4).</td></tr>
-<tr><td>Which input a policy reads</td><td><code>SceneSpace</code> / <code>ObservationSpace</code>, about 30 type tests in 16 files</td><td>good enough</td><td>Half a protocol. Either deletion removes every test, so I would not spend more here before the comparison decides.</td></tr>
-<tr><td>The words a policy can read</td><td>printed catalog (derived) + <code>register_runtime_tokens</code> (hand list) + <code>scene/words.rs</code> (enums)</td><td>no</td><td>The serializer decides what words exist. The hand list has to guess them, and its test writes <code>hybrid: None</code>.</td></tr>
-<tr><td>A game that went wrong</td><td><code>GameErrorPolicy</code> for engine steps; capacity recovery; a raised error for reads</td><td>no</td><td>One idea, three treatments. The read is the only one that ends the run.</td></tr>
-<tr><td>"Is Scene learning?"</td><td>head-to-head against the v11 run of the same seed and update</td><td>no</td><td>The only measure of one arm needs the other arm alive.</td></tr>
-<tr><td>What just happened</td><td>none in Scene</td><td>no</td><td>Carried from the last review as a separate Task. Both arms ran with history off, so the comparison is even.</td></tr>
-</tbody>
-</table>
-
-<h2>Biggest mismatch: an unreadable decision ends the run</h2>
-
-<p>The Task's goal is to "learn reliably and not get stuck". A run that stops at update 37 because one game reached one unregistered word is the opposite, and it is not a v11 accident. The vocabulary is open by construction: every card merge can add a serialized field, and nothing forces the registration.</p>
-
-<lf-file path="managym/src/agent/record_vocabulary.rs" lines="581-594"></lf-file>
-
+<h2>The same decision at collection and learning</h2>
+<p>A recipe author selects Scene and a deck population. The native vector returns viewer-specific nodes and one offered edge per admitted action. The collector samples and saves the complete legal distribution and value. The learner prepares the retained decision again. Its initial probabilities should reproduce the behavior distribution to floating-point tolerance. A fresh categorical draw is appropriate only when selecting the action.</p>
 <lf-component name="before-after">
-<slot name="before">
-<p>Existing. A step failure is settled as one game. A read failure keeps its evidence and stops the update.</p>
-<pre><code>step fails in slot 3      -> GameAttempt(outcome="engine_error"), slot reset,
-                             counted against threshold 0.25, run continues
-64 offers exceed capacity -> recovered, counted, run continues
-read fails in slot 3      -> evidence retained, ValueError / AgentError raised,
-                             update aborted, Etude marks the run failed</code></pre>
-</slot>
-<slot name="after">
-<p>Proposed, not built. A read is settled the same way a step is, under its own outcome and its own tighter bound.</p>
-<pre><code>GameOutcome = Literal[..., "engine_error", "unreadable", ...]
-
-# native: one result per requested slot, not one error for the call
-env.native._scene_rows(mask, ...) -> rows for readable slots,
-                                     (slot, error) for the rest
-
-# collector: the unreadable game is settled and replaced like a failed step
-GameAttempt(outcome="unreadable", error="unadmitted word (1, 0x230ea790)",
-            actions=&lt;committed prefix&gt;, frame_json=&lt;decision frame&gt;)
-
-# receipt: counts by word or projection site, so the fix is a one-line read
-game_errors: {"unreadable": {"(1, 0x230ea790)": 41}}</code></pre>
-<p>The retained evidence R6 built is already the receipt this needs.</p>
-</slot>
-</lf-component>
-
-<p><strong>Tested on a counterexample.</strong> Suppose every game where a hybrid spell is paid is unreadable. Under the recipe's existing 0.25 threshold the run would continue while silently training on a population with no hybrid payments. So the read outcome needs its own bound, far below the engine one, and the SMALL preset should tolerate none. The run then survives a rare word and still stops on a systematic one, naming the word.</p>
-
-<p><strong>Passed over: an "unknown word" embedding row.</strong> It keeps every game and drops no population. But the policy then acts on text it partly cannot read without anyone seeing a count go up, and a later registration changes what an old checkpoint computes for that word. It also does nothing for the 34 projection errors, which have no partial input. One mechanism that covers both is smaller.</p>
-
-<h2>Findings</h2>
-
-<lf-component name="decision" id="f1" title="Settle an unreadable Scene decision as one game, not one run" recommendation="Fix here">
-<p>Scene's read and its abort-with-evidence path are both new in this Task, and the rerun of the comparison depends on runs finishing. It needs the native read to answer per slot, a new <code>GameOutcome</code> value (additive in a stored record), and a separate bound in <code>GameErrorPolicy</code>. Not reversible once receipts carry the new outcome name, so the name is worth a look: I used <code>unreadable</code>.</p>
-<p>v11 should get the same treatment at its preparation boundary, but that is a published path and a separate change; finding 2 unblocks v11 without it.</p>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="main: v11 training stops when a hybrid spell is paid" recommendation="File Task">
-<p>A bug on <code>main</code>, independent of Scene. It takes registering <code>HybridAnnouncement</code> and its closing token in <code>register_runtime_tokens</code>, and changing the registration test to build <code>CastChoices</code> with every optional field set. The debug assertion in <code>into_rules_tokens</code> already catches this class; no debug test pays a hybrid cost and then encodes. One seeded TLA game through the v11 encoder in the debug suite would have failed here and would catch the next field.</p>
-<p>This blocks the plan's "realign the MEDIUM comparison" item. The fresh v11 arm needs it first.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="Give each arm a fixed opponent so one arm's failure does not erase the other's result" recommendation="Fix here">
-<p>Four Scene checkpoints per seed exist through update 400 and say nothing, because their only opponent stopped. The one matched point, 3 of 64 at update 50, cannot tell "Scene learns slower early" from "Scene is not learning" from "Scene's play path differs from its training path".</p>
-<p>Recommendation: before any rental, score the Scene checkpoints that already exist on local CPU against two fixed opponents: the heuristic, and the v11 update-50 checkpoint of seed 40902. Scene 400 against Scene 50 on the same deals answers whether it improves at all. Declare the same anchors in the rerun so each arm has its own curve and the head-to-head becomes a second reading.</p>
-<p>One number to look at while doing it: seed 40902 produced 307 learner rows per completed game against 146 for seed 40901 (1,974,282 over 6,421 games; 979,900 over 6,714). Same recipe, same update count. Games twice as long in one seed is what a stalled policy looks like, and "does not get stuck" is the goal. I did not open the replays, so this is a pointer, not a finding.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="An all-Scene game's receipt claims a v11 layout" recommendation="Fix here">
-<p><code>replay_config</code> builds a default <code>ObservationConfig</code> from the four shared settings so the replay reader needs no change. The stored <code>observation_hypers</code> then states <code>policy_input_version: 11</code> and v11 capacities for a game no v11 policy read.</p>
-<lf-file path="manabot/policy/game_input.py" lines="122-126"></lf-file>
-<p>Small. Either write only the decision settings for such a game and let the reader accept both shapes, or keep the shape and say in the record that it is settings only. Worth doing before the rerun writes more of them; these receipts are kept as evidence.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="Scene history, and one decision reading for Academy and Scene" recommendation="File Task">
-<p>Both carried from the last review, both still separate outcomes. Nothing since changes them.</p>
-</lf-component>
-
-<h2>Questions</h2>
-
-<div data-choice="q1" data-label="1. An unreadable Scene decision">
-<p>1. When Scene cannot read one game's decision, what should the run do?</p>
-<button data-value="1a">1a. Settle that game, count it under its own bound, continue (recommended)</button>
-<button data-value="1b">1b. Read it through an unknown-word row and continue</button>
-<button data-value="1c">1c. Keep stopping the run</button>
+  <div slot="before"><h3>Two draws for one printing</h3>
+    <p>A learned printing vector enters each object and each definition-reference token. Training randomly zeros or doubles whole lookups. The no-gradient collector keeps the model in training mode. Its RNG snapshot covers the action sampler alone.</p>
+    <lf-diff path="manabot/backends/torch/scene_policy.py" lines="299-315"></lf-diff>
 </div>
-
-<div data-choice="q2" data-label="2. Bound on unreadable games">
-<p>2. If 1a: how many unreadable games before the run stops?</p>
-<button data-value="2a">2a. None in SMALL, about 1% of the window in longer runs (recommended)</button>
-<button data-value="2b">2b. Share the engine threshold of 25%</button>
+  <div slot="after"><h3>One meaning derived from the rules</h3>
+    <p>Proposed for Scene. Resolve a printing to its public program through the card bank. Route a reference in an instruction to that same content. Only semantic words, numeric values and the program encoder need learned parameters here. The v11 precedent below expands references, including a guard for recursion.</p>
+    <lf-file path="manabot/policy/catalog.py" lines="102-123"></lf-file>
 </div>
+</lf-component>
+<table>
+<thead><tr><th>Unchanged checkpoint, CPU float32</th><th>Largest absolute difference in legal log probability</th><th>Absolute value difference</th></tr></thead>
+<tbody><tr><td>Training mode</td><td>0.00825429</td><td>0.03472228</td></tr><tr><td>Evaluation mode control</td><td>0.00000024</td><td>0.000000015</td></tr></tbody>
+</table>
+<p>Measured on retained raw Scene u400, seed 40904, SHA-256 <samp>755c60e910623b6ebdf6f587451843f45937435e299c2f6e35978ae4cbbb2ecc</samp>. Reopen with <code>BACKEND.load_policy</code>. Use <code>priority_root(("Opt","Unsummon","Island"), ("Island","Island","Hill Giant"))</code>, one native row, one CPU thread and seed 609 for Torch and <code>CollectionSession</code>. Compare <code>scope.sample</code> with <code>policy_logs(forward_distribution(prepare_admitted(...)), legal)</code> on the same device. All four measured ratios were inside the 0.2 clip on this decision. The discrepancy also changes the value used to build advantages. This diagnostic measures one decision.</p>
 
-<div data-choice="q3" data-label="3. Read the existing Scene checkpoints first">
-<p>3. Score the existing Scene checkpoints against fixed opponents before renting again?</p>
-<button data-value="3a">3a. Yes, local CPU, then decide the rerun (recommended)</button>
-<button data-value="3b">3b. No, rerun the paired comparison as declared</button>
-</div>
+<h2>What the researcher and player can rely on</h2>
+<table>
+<thead><tr><th>Domain concept or action</th><th>Current code</th><th>Match</th></tr></thead><tbody>
+<tr><td>Select two families and cross the seats on identical deals</td><td><code>FrontierConfig.policy_input</code>, native decision settings, mixed evaluation and Command replay</td><td>Yes. The run and each seating identify the family. V11 remains the published input.</td></tr>
+<tr><td>See a printing, see the same printing named inside an instruction</td><td><code>Vocabulary.printed</code>, <code>card_bank</code>, <code>identity_programs</code>, <code>cards.weight</code></td><td>No. The same rules have a second learned identity, with a different lifetime during training.</td></tr>
+<tr><td>Identify the player, object, lasting effect, pending spell and current question</td><td><code>Player</code>, <code>Object</code>, <code>Effect</code>, <code>Turn</code>, holder and instruction span</td><td>Yes. Printed mode order and the particular target’s instruction survive into the offered or committed edge.</td></tr>
+<tr><td>Read a permanent as it plays now</td><td><code>Projection::board</code> reads layered P/T, damage, tap and combat state, counters and owner/controller. Other characteristics rely on printed programs and effect nodes.</td><td>No. A newly controlled creature’s attack restriction and a spent exhaust ability can disappear between choices.</td></tr>
+<tr><td>Assess the position from the chooser’s seat</td><td><code>ScenePolicy.readout</code> feeds two contextualized rows to one affine value head</td><td>No. The board can reach those rows through attention, but v11 also learns per-object value features and pools them directly.</td></tr>
+<tr><td>Sample an offer, then learn from that offer</td><td><code>CollectionScope.sample</code>, <code>SampledRows.log_probabilities</code>, damped-policy update</td><td>No. The action is bound correctly, but rescoring draws a fresh identity mask.</td></tr>
+<tr><td>Count indistinguishable copies and see only disclosed cards</td><td>Unbound occurrences stack, multiplicity enters attention and messages, and pool rows subtract visible or remembered copies.</td><td>Yes on the tested hand, pool, face-down and pile pairs. Preserve the viewer-projected row before adding semantic references.</td></tr>
+<tr><td>Resume the same policy or replay why a game was unreadable</td><td>Architecture receipt, word/column binding, retained failure frame and native Command replay</td><td>Yes for the current writer. Changing the card and critic representations requires a new private architecture receipt.</td></tr>
+</tbody></table>
 
-<div data-choice="q4" data-label="4. v11 on main">
-<p>4. The hybrid-payment stop on <code>main</code></p>
-<button data-lf='{"kind":"task.create","title":"v11 training stops when a hybrid spell is paid: HybridAnnouncement tokens are unregistered"}'>4a. File the bug Task</button>
-<button data-value="4b">4b. Fix it inside MTG-609 with the rerun</button>
-</div>
+<h2>R12 targets against the executed baseline</h2>
+<p>The plan lists these targets under R12. The seed-40904 checkpoint headers confirm width 64, four heads and two board blocks in both arms. The v11 header records masked-mean value aggregation, QK normalization, <code>stream_norm=False</code> and <code>definition_names=False</code>. The Scene header records a two-layer program transformer and 0.5 identity dropout.</p>
+<table><thead><tr><th>Target</th><th>Status and classification</th><th>Decision for realignment</th></tr></thead><tbody>
+<tr><td>Card identity and rollout parity</td><td>Unmet. Accidental stochasticity and a printing shortcut.</td><td>Remove the table and dropout through the writer, reader, saved training binding and both preparation paths. Preserve public names when the <em>name itself</em> is a game choice.</td></tr>
+<tr><td>Value and policy heads</td><td>Unmet. Capacity and initialization confounds.</td><td>Match the order of operations in the v11 critic. Keep the offered-edge actor inputs. Match its ReLU and small output gain.</td></tr>
+<tr><td>Input projection and stream scale</td><td>Unmet. Single affine projection is a confound. Per-stream normalization is a deliberate Scene hypothesis.</td><td>Use v11’s two-linear projection. Normalize meaningful streams separately on Scene. The executed v11 trunk uses post-normalization. Keep the pre-normalized graph trunk and final norm explicit.</td></tr>
+<tr><td>Observable board facts</td><td>Unmet. Missing current state is a representation gap. Duplicating printed costs and types for ease of learning is an ablation.</td><td>Give both seats public land-use and readiness information, and carry the effective card-frame facts and used abilities that affect real TLA choices.</td></tr>
+<tr><td>Program encoder, depth and learning rate</td><td>Partially met. Contextual span pooling is intentional. The transformer confounds the first comparison. Depth and LR are already matched.</td><td>Use contextual GRU, depth 2 and the existing LR cap of 0.0001. V11 takes a final GRU state per definition. Scene needs contextual states at the native instruction boundaries. Hold depth and schedule fixed through the first paired comparison.</td></tr>
+</tbody></table>
 
-<div data-question="q5" data-label="5. Anything the pairing table gets wrong">
-<p>5. Anything in the pairing table that reads wrong to you? (Open since the last review.)</p>
-<textarea></textarea>
-</div>
+<p>The branch’s shared modes mechanism remains the authority. Both <code>spell_mode_selection</code> in <code>flow/play.rs:1496</code> and <code>trigger_mode_selection</code> in <code>flow/triggers.rs:847</code> delegate printed-order choices to <code>Game::mode_selection</code> with their own legality checks. The directed Epiphany example in <code>cards/tests/cards/m21.rs:374</code> commits the bounce and copy to different creatures. The Scene swap test exchanges only their bindings. Keep that distinction across reference expansion and span pooling. The target’s instruction can be correct even when target eligibility is identical.</p>
+
+<h2>What the existing games measured</h2>
+<p>At u400, seed 40904 scored 17/64 against fresh v11 (26.6%, whole-deal 95% interval 17.2–34.4%), 31/32 against its own u50, 14/32 against the retained v11 u50 anchor, and 0/32 against the heuristic. Active time was 6,242.50 s versus 5,204.28 s. The 55% strength prediction failed on this seed. Same-family improvement and valid replays do not establish rollout parity. The evaluator reopens the raw checkpoints in evaluation mode.</p>
+<lf-file path="experiments/reports/tla-scene-v11-medium-rerun.md" lines="48-75"></lf-file>
+<p>The retained R11 profiler readout for seed 40904 gives warm medians of 5.75 versus 4.26 ms per learner row and 1.58 versus 0.68 s for collection preparation per update (Scene, v11). Its training receipts count 146 Scene cutoff decisions and 4,606 dropped offers over 1,098,288 decisions. V11 recorded zero cutoffs on that seed. Both use the same first-64 rule, but generate different trajectories. All 2,400 scheduled evaluation games in the readout replayed without cutoffs. The retained source is <code>.runs/mtg-609-r11/seed-40904-readout.json</code>, <code>timing</code>, <code>training_cutoffs</code> and <code>training_attempts</code>.</p>
+
+<h2>Findings for realignment</h2>
+<lf-component name="decision" id="meaning" title="1. Remove the second representation of a card" recommendation="Fix here">
+<p><code>input.py:54–86,205–219,395–399</code> partitions printed text by the presence of a definition reference. <code>scene_policy.py:299–315,348–422</code> embeds the learned ID both at a node and inside words. <code>scene/checkpoint.py:23–71</code> binds these learned rows, and <code>backends/torch/checkpoint.py:365–384</code> reorders them. Delete the split, <code>node_cards</code> identity channel, dropout config and card-weight rebinding. Keep catalog coordinates for host lookup, the word binding and the digest of actual printed content.</p>
+<p>Build the live reference closure on the host. Encode a referenced printing semantically, using the generic reference marker on a back-edge in the current expansion path. Preserve original native token/span boundaries when gathering contextual states. The current catalog has 295 of 1,616 definitions containing references, including a real self-reference in Hare Apparent. Test a reference reachable solely through a runtime instruction, a new/reordered definition, a self-reference and the existing prepared/face fixtures. Keep inference vectors local to one policy, device, precision and weight version. Differentiated inputs must rebuild the live closure with gradients. A cached vector truncated by its caller’s ancestor path cannot serve as the full definition elsewhere.</p>
+<p>Bear Cub and Runeclaw Bear have byte-identical printed programs in this catalog. Preserve that equality on the board. When a player names a card, however, its public name is the operand. Keep a public naming literal on the name/group endpoints and the committed choice, with the same semantics for catalog and text-only names. Spyglass exercises this path in <code>test_scene_naming.py</code>. Test changing a name between equal-rule printings. V11 already limits its name-candidate path to the context that requests it. A generic per-card vector would undo the simplification.</p>
+<p>Replace the existing dropout-expectation test with the collection-to-learner check above, using mixed packed rows and independent draws. Compare every legal log probability and the value, then repeat after an optimizer step to catch stale cached definitions. Require numerical agreement in matched precision. Switching collection to <code>eval()</code> alone would leave the learner stochastic.</p>
+</lf-component>
+
+<lf-component name="decision" id="readouts" title="2. Give the critic a board summary and the actor a comparable start" recommendation="Fix here">
+<p><code>scene_policy.py:214–217,513–525</code> and <code>policy.py:238–251,991–1015</code> differ in two ways. V11 projects <em>each</em> valid object with a linear layer and ReLU before averaging, then uses a hidden ReLU layer and scalar output. For Scene, compute <code>sum(count * relu(W h + b)) / sum(count)</code> over live nodes, accumulating in float32, and concatenate the result with the viewer and Turn vectors for the hidden layer and scalar readout. This preserves perspective and permutation/stacking equivalence. Pooling unweighted physical rows changes the predicted value when three Islands collapse to one row. Pooling the raw vectors before the nonlinearity also computes a different estimator.</p>
+<p>Keep the actor’s source, target, binding and multiplicative interaction. Reuse <code>layer_init</code> for its hidden linear and set the final gain to 0.01 with zero bias. The current head uses PyTorch default linear initialization, which has no explicit orthogonal gain. Compare per-decision initial entropy and legal logit spread with fresh v11 on the same boards. Keep scalar signed-outcome semantics and the existing legal mask.</p>
+</lf-component>
+
+<lf-component name="decision" id="projection" title="3. Separate the visible facts from the number of text attachments" recommendation="Fix here">
+<p>At <code>scene_policy.py:423–436</code>, the kind embedding, a single linear numeric projection, the printing, and an arbitrary number of text vectors add directly. Keep one two-layer <code>ProjectionLayer</code> per kind and distinguish the printed-card stream, the sum of live text, and node columns at composition. Apply separate LayerNorms and mask absent streams to exact zero so learned biases cannot create text for a hidden card. Leave card counts in the multiplicity path. Test owner/control swaps with identical text and one versus many attached programs. V11 injects a signed perspective vector at its first block. Scene can use its two visible ownership columns if those swaps reach the scorer.</p>
+<p>One deletion worth making here is the nine constant rule names copied onto every Turn at <code>scene/mod.rs:971,1103–1113</code>. They supply the same learned offset on every board. The Turn kind already has a learned embedding. Keep the actual question and its native span. This revisits the design’s fixed rulebook and reduces per-frame preparation without removing a player decision.</p>
+</lf-component>
+
+<lf-component name="decision" id="board" title="4. Put public state on the object or player it belongs to" recommendation="Fix here">
+<p><code>scene/nodes.rs:82–111</code> and <code>scene/mod.rs:522–570</code> omit readiness. Share the effective predicate used by <code>agent/observation.rs:1875</code> (including haste and layered creature status). Put <code>lands_played_this_turn</code> on the active Player and zero on the other, from <code>flow/turn.rs</code> and <code>flow/play.rs:259–264</code>. Feeding a land onto the battlefield via an effect must leave this count alone. V11’s <code>LAND_ENTERED</code> is a different fact. Use two successive priorities across an ordinary land play, and compare a newly controlled creature with one ready to attack.</p>
+<p>Layered P/T, tap, combat edges, counters, pending items and instruction spans already reach the graph. Keep them. Expose effective type and evergreen keyword changes from the same viewer-safe characteristics calculation, including an earthbent land’s creature type and haste. Preserve token status for a Sublime Epiphany copy, which disappears if returned to hand. Keep a spent exhaust marker on Bitter Work or Mai. The frontier has Bitter Work in three main decks and Mai in eight. At a priority with insufficient mana, the absence of an activate offer cannot tell the player whether the ability will be usable next turn. V11 has explicit token and exhaust fields at <code>observation_layout.rs:389,406</code>. Test these differences before the dependent offer appears and repeat the concealed-face pair after projecting them.</p>
+<p>Printed mana symbols and ordinary printed types already enter through catalog text. Treat additional direct mana-value, cost and printed-frame columns as a later one-factor test of learnability. Record the remaining input differences in the experiment. V11 directly encodes public turn counters, typed mana/zone totals and disclosed sideboard rows; Scene uses typed text, visible occurrences and an unseen main-deck pool. Pop Quiz shows why seeing remaining Lessons before casting matters outside the hero roster. A later sideboard projection should use the viewer’s disclosed inventory and preserve the controlled-player Learn fixture. The frozen TLA roster has no Pop Quiz in its main decks.</p>
+</lf-component>
+
+<lf-component name="decision" id="graph" title="5. Keep the graph hypothesis and test its invariants at real initialization" recommendation="Fix here">
+<p>Keep the shared board attention, six relation kinds, offered/committed distinction, contextual instruction spans, and multiplicity correction as the intentional differences. Both trunks use QK normalization at 1.3 and a ReLU feed-forward expansion. Scene adds bidirectional messages and a pre-normalized residual. At <code>scene_policy.py:53–64</code> each receiver has separate degree sums by offer status and direction. Sixty-four offers cannot dilute the one committed edge. The log-count key term and padding preserve head alignment. <code>live_tokens.py:66–86</code> bounds jagged length by the packed total. The existing mixed-precision and stacking checks passed locally. The historical R11 checkpoints are the CUDA evidence for the old path.</p>
+<p>With both message-output matrices initialized to zero, their own gradients were nonzero in both blocks on the first backward of a fresh width-64 policy. Source, target and binding matrix gradients were zero as expected. After one SGD step, all three were nonzero in both blocks on the same row. Keep the zero start. The existing expanded-stack test manually enables messages and compares selected gradients. Extend it to the new critic, column projections and referenced printing gradients with dropout removed. Include one short BF16 CUDA batch after the CPU tests.</p>
+<p>Policy collection and play need the chooser’s actual offers. The legal mask and action-type-uniform reference still come from native action metadata. For a future belief model (MTG-659), deleting offered edges from already contextualized policy states would retain private legality. Derive a viewer-only input before message passing, removing offer-created nodes and spans too, and compare states with different private legal sets. Keep history, belief and search outside this comparison. No history buffer is needed for a land count or spent exhaust marker.</p>
+</lf-component>
+
+<lf-component name="decision" id="experiment" title="6. Compare one repaired Scene with the frozen control" recommendation="Fix here">
+<p>Choose the contextual packed GRU for the first best-v1 run. The earlier width-160 supervised probe had seed-dependent outcomes, including a chance-level priority result, and selected no winner. The GRU choice removes one architectural difference. Its speed and strength remain empirical questions. Preserve instruction spans into the complete program, compact execution and short literal handling. Expanding depth to 4/6 or raising the learning rate while changing the input and heads would make the next result harder to interpret.</p>
+<p>First run a CPU self-play update and reopen the fresh checkpoint in scalar, mixed vector and evaluation-child play. In the architecture reader, detect earlier Scene receipts before parsing the new field layout. Tell the caller to use the writing revision for an R11 checkpoint. Validate new word rebinding, the printed-content digest on resume, and the pinned v11 pilot. The API snapshot and package-boundary suite were checked locally, with the MLX-only boundary test skipped. Scene’s policy/config modules remain outside <code>PUBLIC_MODULES</code>. The optional <code>GameAttempt.scene_settings</code> field is already in the branch’s public snapshot and persisted receipts; preserve its spelling and replay meaning when deleting a family.</p>
+<p>For the next paid comparison, freeze the repaired recipe, prediction and cap first. Match w64, four heads, two board blocks, LR schedule, first-64 action handling, 16-row chunks, BF16 and raw checkpoints. Use a short L4 smoke to verify rollout agreement and per-row preparation/forward/backward cost. Evaluate both seats and both decks, resample whole deals and report each independent seed against v11, the fixed anchors and its own earlier weights. The resulting estimate is for the complete best-v1 family. If it still trails, screen encoder, depth, LR or printed-frame shortcuts one at a time on a development seed, then confirm on fresh seeds. A one-seed screen cannot settle playing strength.</p>
+<p>During this review RunPod reported <samp>mtg344-l4-0e2ac84c8169</samp> running, and R2 reported Scene 40903 running with its latest checkpoint at u300 at 19:14 UTC on December 3. Three other rentals have recorded deletion confirmations. Reconcile this lease and the launcher’s settled spend before allocating R12 from the USD 50 task cap. No new rental was launched for this review.</p>
+</lf-component>
+
+<h2>Numbered questions</h2>
+<div data-choice="scope" data-label="1. Effective board facts"><p>1. Which board facts should the first comparison include?</p><button data-value="a">1a. Include readiness, land plays, effective type and keyword changes, token status and spent exhaust. Test redundant printed columns separately. Recommended.</button><button data-value="b">1b. Include redundant printed mana and frame columns in the first family comparison as well.</button></div>
+<div data-choice="experiment" data-label="2. First comparison"><p>2. Which measurement should use the remaining budget first?</p><button data-value="a">2a. GRU and matched depth/LR, then an independent paired comparison after local and CUDA smoke checks. Recommended.</button><button data-value="b">2b. Reserve a development seed and budget for a one-factor encoder screen before the paired comparison.</button></div>
