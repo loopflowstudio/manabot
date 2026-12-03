@@ -1466,5 +1466,268 @@
     "cost": "{1}{U}{R}",
     "power": 2,
     "toughness": 3
+  },
+  "-14": {
+    "name": "Otter",
+    "scryfall_id": "e6b2c465-c446-4dee-9101-763105dcf813",
+    "scryfall_uri": "https://scryfall.com/card/tblb/25/otter?utm_source=api",
+    "type_line": "Token Creature — Otter",
+    "power": 1,
+    "toughness": 1
+  },
+  "-15": {
+    "name": "Monster // Sorcerer",
+    "scryfall_id": "6b8a810b-8538-41c3-a792-dbd1a1845faa",
+    "scryfall_uri": "https://scryfall.com/card/twoe/15/monster-sorcerer?utm_source=api",
+    "type_line": "Token Enchantment — Aura Role // Token Enchantment — Aura Role"
+  },
+  "95623": {
+    "name": "Cori-Steel Cutter",
+    "scryfall_id": "490eb213-9ae2-4b45-abec-6f1dfc83792a",
+    "scryfall_uri": "https://scryfall.com/card/tdm/103/cori-steel-cutter?utm_source=api",
+    "type_line": "Artifact — Equipment",
+    "cost": "{1}{R}"
+  },
+  "93748": {
+    "name": "Drake Hatcher",
+    "scryfall_id": "bcaf4196-6bf3-47fa-b5c7-0e77f45cf820",
+    "scryfall_uri": "https://scryfall.com/card/fdn/35/drake-hatcher?utm_source=api",
+    "type_line": "Creature — Human Wizard",
+    "cost": "{1}{U}",
+    "power": 1,
+    "toughness": 3
+  },
+  "91668": {
+    "name": "Emberheart Challenger",
+    "scryfall_id": "0035082e-bb86-4f95-be48-ffc87fe5286d",
+    "scryfall_uri": "https://scryfall.com/card/blb/133/emberheart-challenger?utm_source=api",
+    "type_line": "Creature — Mouse Warrior",
+    "cost": "{1}{R}",
+    "power": 2,
+    "toughness": 2
+  },
+  "91674": {
+    "name": "Heartfire Hero",
+    "scryfall_id": "48ace959-66b2-40c8-9bff-fd7ed9c99a82",
+    "scryfall_uri": "https://scryfall.com/card/blb/138/heartfire-hero?utm_source=api",
+    "type_line": "Creature — Mouse Soldier",
+    "cost": "{R}",
+    "power": 1,
+    "toughness": 1
+  },
+  "91676": {
+    "name": "Hired Claw",
+    "scryfall_id": "1ae41080-0d67-4719-adb2-49bf2a268b6c",
+    "scryfall_uri": "https://scryfall.com/card/blb/140/hired-claw?utm_source=api",
+    "type_line": "Creature — Lizard Mercenary",
+    "cost": "{R}",
+    "power": 1,
+    "toughness": 2
+  },
+  "90480": {
+    "name": "Magebane Lizard",
+    "scryfall_id": "62e12566-375f-4f31-aa91-1b13a96d9ece",
+    "scryfall_uri": "https://scryfall.com/card/otj/134/magebane-lizard?utm_source=api",
+    "type_line": "Creature — Lizard",
+    "cost": "{1}{R}",
+    "power": 1,
+    "toughness": 4
+  },
+  "91679": {
+    "name": "Manifold Mouse",
+    "scryfall_id": "db3832b5-e83f-4569-bd49-fb7b86fa2d47",
+    "scryfall_uri": "https://scryfall.com/card/blb/143/manifold-mouse?utm_source=api",
+    "type_line": "Creature — Mouse Soldier",
+    "cost": "{1}{R}",
+    "power": 1,
+    "toughness": 2
+  },
+  "86843": {
+    "name": "Monstrous Rage",
+    "scryfall_id": "eef5a0ae-5907-42c9-a097-3f973737e392",
+    "scryfall_uri": "https://scryfall.com/card/woe/142/monstrous-rage?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "95062": {
+    "name": "Riverpyre Verge",
+    "scryfall_id": "57a93a71-d77c-417f-85d0-cd420f573331",
+    "scryfall_uri": "https://scryfall.com/card/dft/260/riverpyre-verge?utm_source=api",
+    "type_line": "Land"
+  },
+  "92243": {
+    "name": "Screaming Nemesis",
+    "scryfall_id": "ce35e6fb-ff54-44c4-a216-7ddd37f46882",
+    "scryfall_uri": "https://scryfall.com/card/dsk/157/screaming-nemesis?utm_source=api",
+    "type_line": "Creature — Spirit",
+    "cost": "{2}{R}",
+    "power": 3,
+    "toughness": 3
+  },
+  "86758": {
+    "name": "Sleight of Hand",
+    "scryfall_id": "80dea5c0-ada3-488a-9f2b-f895b92c762f",
+    "scryfall_uri": "https://scryfall.com/card/woe/67/sleight-of-hand?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{U}"
+  },
+  "94869": {
+    "name": "Stock Up",
+    "scryfall_id": "0a786855-6eb4-42c0-a528-4842db46809d",
+    "scryfall_uri": "https://scryfall.com/card/dft/67/stock-up?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{2}{U}"
+  },
+  "91611": {
+    "name": "Stormchaser's Talent",
+    "scryfall_id": "a36e682d-b43d-4e08-bf5b-70d7e924dbe5",
+    "scryfall_uri": "https://scryfall.com/card/blb/75/stormchasers-talent?utm_source=api",
+    "type_line": "Enchantment — Class",
+    "cost": "{U}"
+  },
+  "95758": {
+    "name": "Twinmaw Stormbrood // Charring Bite",
+    "scryfall_id": "2999e3b1-6510-42b2-9429-28c07a64a44f",
+    "scryfall_uri": "https://scryfall.com/card/tdm/232/twinmaw-stormbrood-charring-bite?utm_source=api",
+    "type_line": "Creature — Dragon // Sorcery — Omen",
+    "cost": "{5}{W} // {1}{R}",
+    "power": 5,
+    "toughness": 4
+  },
+  "102111": {
+    "name": "Vivi Ornitier",
+    "scryfall_id": "ecc1027a-8c07-44a0-bdde-fa2844cff694",
+    "scryfall_uri": "https://scryfall.com/card/fin/248/vivi-ornitier?utm_source=api",
+    "type_line": "Legendary Creature — Wizard",
+    "cost": "{1}{U}{R}",
+    "power": 0,
+    "toughness": 3
+  },
+  "95653": {
+    "name": "Wild Ride",
+    "scryfall_id": "abc8c6f5-6135-428e-8476-1751f82623f9",
+    "scryfall_uri": "https://scryfall.com/card/tdm/132/wild-ride?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{R}"
+  },
+  "93905": {
+    "name": "Burst Lightning",
+    "scryfall_id": "aec5d380-d354-4750-931a-6c91853e2edc",
+    "scryfall_uri": "https://scryfall.com/card/fdn/192/burst-lightning?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "89029": {
+    "name": "Case of the Crimson Pulse",
+    "scryfall_id": "bb18b1de-bc08-4522-b891-6117a8271534",
+    "scryfall_uri": "https://scryfall.com/card/mkm/114/case-of-the-crimson-pulse?utm_source=api",
+    "type_line": "Enchantment — Case",
+    "cost": "{2}{R}"
+  },
+  "84434": {
+    "name": "Lithomantic Barrage",
+    "scryfall_id": "c45a5f4a-2174-4885-aa5a-c4c24cc732f0",
+    "scryfall_uri": "https://scryfall.com/card/mom/152/lithomantic-barrage?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{R}"
+  },
+  "91795": {
+    "name": "Rockface Village",
+    "scryfall_id": "62799d24-39a6-4e66-8ac3-7cafa99e6e6d",
+    "scryfall_uri": "https://scryfall.com/card/blb/259/rockface-village?utm_source=api",
+    "type_line": "Land"
+  },
+  "96022": {
+    "name": "Self-Destruct",
+    "scryfall_id": "7661003c-bf83-46bb-bcc0-8fbf5819ffa8",
+    "scryfall_uri": "https://scryfall.com/card/fin/157/self-destruct?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{R}"
+  },
+  "94108": {
+    "name": "Soul-Guide Lantern",
+    "scryfall_id": "6d3ff537-86f0-405e-b96b-1250720af031",
+    "scryfall_uri": "https://scryfall.com/card/fdn/680/soul-guide-lantern?utm_source=api",
+    "type_line": "Artifact",
+    "cost": "{1}"
+  },
+  "93846": {
+    "name": "Soulstone Sanctuary",
+    "scryfall_id": "642553a7-6d0f-483d-a873-3a703786db42",
+    "scryfall_uri": "https://scryfall.com/card/fdn/133/soulstone-sanctuary?utm_source=api",
+    "type_line": "Land"
+  },
+  "91691": {
+    "name": "Sunspine Lynx",
+    "scryfall_id": "8995ceaf-b7e0-423c-8f3e-25212d522502",
+    "scryfall_uri": "https://scryfall.com/card/blb/155/sunspine-lynx?utm_source=api",
+    "type_line": "Creature — Elemental Cat",
+    "cost": "{2}{R}{R}",
+    "power": 5,
+    "toughness": 4
+  },
+  "96030": {
+    "name": "Suplex",
+    "scryfall_id": "f61693a2-7042-44e0-85ba-9bf12ab94e7e",
+    "scryfall_uri": "https://scryfall.com/card/fin/164/suplex?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{1}{R}"
+  },
+  "95648": {
+    "name": "Tersa Lightshatter",
+    "scryfall_id": "99e96b34-b1c4-4647-a38e-2cf1aedaaace",
+    "scryfall_uri": "https://scryfall.com/card/tdm/127/tersa-lightshatter?utm_source=api",
+    "type_line": "Legendary Creature — Orc Wizard",
+    "cost": "{2}{R}",
+    "power": 3,
+    "toughness": 3
+  },
+  "86855": {
+    "name": "Torch the Tower",
+    "scryfall_id": "b3d6027c-813f-46df-95b4-e2e305a67620",
+    "scryfall_uri": "https://scryfall.com/card/woe/153/torch-the-tower?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "92126": {
+    "name": "Get Out",
+    "scryfall_id": "5d9471c8-2db9-4ce3-a1e5-42b85134cb8e",
+    "scryfall_uri": "https://scryfall.com/card/dsk/60/get-out?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{U}{U}"
+  },
+  "91588": {
+    "name": "Into the Flood Maw",
+    "scryfall_id": "50b9575a-53d9-4df7-b86c-cda021107d3f",
+    "scryfall_uri": "https://scryfall.com/card/blb/52/into-the-flood-maw?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{U}"
+  },
+  "93661": {
+    "name": "Opt",
+    "scryfall_id": "58d26b54-0093-4e90-a2b1-b57c64340f9c",
+    "scryfall_uri": "https://scryfall.com/card/fdn/512/opt?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{U}"
+  },
+  "91766": {
+    "name": "Ral, Crackling Wit",
+    "scryfall_id": "acfde780-899a-4c5b-a39b-f4a3ff129103",
+    "scryfall_uri": "https://scryfall.com/card/blb/230/ral-crackling-wit?utm_source=api",
+    "type_line": "Legendary Planeswalker — Ral",
+    "cost": "{2}{U}{R}"
+  },
+  "89191": {
+    "name": "Thundering Falls",
+    "scryfall_id": "17260fff-b239-4af4-9306-3236ae3fa5a5",
+    "scryfall_uri": "https://scryfall.com/card/mkm/269/thundering-falls?utm_source=api",
+    "type_line": "Land — Island Mountain"
+  },
+  "92148": {
+    "name": "Unable to Scream",
+    "scryfall_id": "7c59e0cd-10a8-4a32-9c0a-a2c6ef1ed9a6",
+    "scryfall_uri": "https://scryfall.com/card/dsk/78/unable-to-scream?utm_source=api",
+    "type_line": "Enchantment — Aura",
+    "cost": "{U}"
   }
 }

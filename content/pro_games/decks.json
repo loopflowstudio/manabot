@@ -1006,5 +1006,209 @@
         "count": 1
       }
     ]
+  },
+  "https://www.mtgtop8.com/event?e=70252&d=732020&f=ST": {
+    "main": [
+      {
+        "card": 90480,
+        "count": 3
+      },
+      {
+        "card": 91679,
+        "count": 4
+      },
+      {
+        "card": 91668,
+        "count": 4
+      },
+      {
+        "card": 91674,
+        "count": 4
+      },
+      {
+        "card": 91676,
+        "count": 4
+      },
+      {
+        "card": 95758,
+        "count": 4
+      },
+      {
+        "card": 95648,
+        "count": 1
+      },
+      {
+        "card": 92243,
+        "count": 4
+      },
+      {
+        "card": 93905,
+        "count": 4
+      },
+      {
+        "card": 86843,
+        "count": 4
+      },
+      {
+        "card": 96022,
+        "count": 1
+      },
+      {
+        "card": 105037,
+        "count": 1
+      },
+      {
+        "card": 103581,
+        "count": 16
+      },
+      {
+        "card": 91795,
+        "count": 4
+      },
+      {
+        "card": 93846,
+        "count": 2
+      }
+    ],
+    "sideboard": [
+      {
+        "card": 90480,
+        "count": 1
+      },
+      {
+        "card": 94108,
+        "count": 2
+      },
+      {
+        "card": 96030,
+        "count": 2
+      },
+      {
+        "card": 86855,
+        "count": 3
+      },
+      {
+        "card": 84434,
+        "count": 2
+      },
+      {
+        "card": 89029,
+        "count": 2
+      },
+      {
+        "card": 91691,
+        "count": 3
+      }
+    ]
+  },
+  "https://www.mtgtop8.com/event?e=70252&d=732014&f=ST": {
+    "main": [
+      {
+        "card": 102111,
+        "count": 4
+      },
+      {
+        "card": 93748,
+        "count": 3
+      },
+      {
+        "card": 95623,
+        "count": 4
+      },
+      {
+        "card": 93661,
+        "count": 4
+      },
+      {
+        "card": 86843,
+        "count": 3
+      },
+      {
+        "card": 86855,
+        "count": 4
+      },
+      {
+        "card": 91588,
+        "count": 2
+      },
+      {
+        "card": 94866,
+        "count": 1
+      },
+      {
+        "card": 95653,
+        "count": 2
+      },
+      {
+        "card": 94869,
+        "count": 4
+      },
+      {
+        "card": 86758,
+        "count": 4
+      },
+      {
+        "card": 91611,
+        "count": 4
+      },
+      {
+        "card": 89191,
+        "count": 1
+      },
+      {
+        "card": 103579,
+        "count": 6
+      },
+      {
+        "card": 103581,
+        "count": 2
+      },
+      {
+        "card": 95062,
+        "count": 4
+      },
+      {
+        "card": 90617,
+        "count": 4
+      },
+      {
+        "card": 82307,
+        "count": 4
+      }
+    ],
+    "sideboard": [
+      {
+        "card": 94866,
+        "count": 2
+      },
+      {
+        "card": 86734,
+        "count": 1
+      },
+      {
+        "card": 93901,
+        "count": 2
+      },
+      {
+        "card": 92126,
+        "count": 1
+      },
+      {
+        "card": 92148,
+        "count": 3
+      },
+      {
+        "card": 91766,
+        "count": 2
+      },
+      {
+        "card": 94108,
+        "count": 2
+      },
+      {
+        "card": 84434,
+        "count": 2
+      }
+    ]
   }
 }
