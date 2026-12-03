@@ -225,6 +225,11 @@ function validatePresentationKind(value: unknown, seq: number): void {
       requireInteger(value.count, 'kind.count', seq);
       requireInteger(value.total, 'kind.total', seq);
       return;
+    case 'day_night':
+      if (value.to !== 'day' && value.to !== 'night') {
+        throw new Error(`Presentation event ${seq} has invalid kind.to`);
+      }
+      return;
     case 'looked':
       requireInteger(value.player, 'kind.player', seq);
       if (value.action !== 'scry' && value.action !== 'surveil') {
@@ -374,6 +379,7 @@ export function presentationSubjects(event: PresentationEvent): SubjectRef[] {
     case 'activated': case 'triggered': return [object(kind.source), { kind: 'player', id: kind.controller }, { kind: 'stack', id: kind.stack }];
     case 'ability_resolved': return [object(kind.source), { kind: 'stack', id: kind.stack }];
     case 'counters': return [object(kind.object)];
+    case 'day_night': return [];
     case 'turn_started':
     case 'revealed':
     case 'passed':

@@ -172,7 +172,7 @@ def test_player_mana_is_scalar_and_combat_stats_keep_their_thresholds() -> None:
     space = ObservationSpace()
     readings = fresh_readings(space)
     columns = published_columns(space)
-    for key, width, pools in (("agent_player", 101, 31), ("player_turn_state", 35, 6)):
+    for key, width, pools in (("agent_player", 103, 31), ("player_turn_state", 35, 6)):
         mana = [
             r
             for col, r in zip(columns[key], readings[key], strict=True)
@@ -180,6 +180,20 @@ def test_player_mana_is_scalar_and_combat_stats_keep_their_thresholds() -> None:
         ]
         assert mana == ["as_is"] * pools
         assert sum(map(input_width, readings[key])) == width
+    player = {
+        col.name: str(r)
+        for col, r in zip(
+            columns["agent_player"], readings["agent_player"], strict=True
+        )
+    }
+    assert (player["is_day"], player["is_night"]) == ("as_is", "as_is")
+    turn = {
+        col.name: str(r)
+        for col, r in zip(
+            columns["player_turn_state"], readings["player_turn_state"], strict=True
+        )
+    }
+    assert turn["cards_discarded"] == "log"
     for key, names in (
         (
             "agent_permanents",

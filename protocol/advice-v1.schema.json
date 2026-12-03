@@ -3818,6 +3818,22 @@
           "title": "Creature Died This Turn",
           "type": "boolean"
         },
+        "day_night": {
+          "anyOf": [
+            {
+              "enum": [
+                "day",
+                "night"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Day Night"
+        },
         "last_turn_player_id": {
           "anyOf": [
             {
@@ -4383,6 +4399,11 @@
           "minimum": 0,
           "title": "Permanents Sacrificed",
           "type": "integer"
+        },
+        "proliferated": {
+          "default": false,
+          "title": "Proliferated",
+          "type": "boolean"
         },
         "scried": {
           "default": false,

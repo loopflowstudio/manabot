@@ -29,10 +29,11 @@ and have the heuristic supply its inputs from the viewer's observation.
 change's own rule unapplied on a surface callers still reach, or that a test
 works around (an oracle that stops early), is a slice of this Task.
 
-**Close splits the branch extends.** Compare the branch to its base. Clarity,
-simplicity and duplication findings are `Fix here` whenever the diff adds an
-instance to the split or edits its owner. Give each finding one disposition.
-Mark `File Task` or `Drop` only with one of these reasons on the finding:
+**Close splits the branch extends.** Compare the branch to its base. Use
+`Fix here` when the diff duplicates a representation that current callers
+can share. For a card batch, name the card and reachable interaction that
+needs each proposed extension. Drop machinery whose only caller would be a
+hypothetical card. Give other deferred findings a concrete reason:
 
 - Another open Task is changing the same type. Name that Task.
 - The diff neither adds to nor edits the mechanism.
@@ -40,8 +41,6 @@ Mark `File Task` or `Drop` only with one of these reasons on the finding:
   `public_api.py record --allow-break` or `engine_budget.py record`).
   A person decides whether to declare it. A compatible rename entry
   (`token_renames.rs`) is not a break.
-
-Apply this rule regardless of PR size or immediate player-visible gain.
 
 **Verify each new or reshaped shared rules mechanism.** Compare how active
 and recently landed card-coverage and engine work represent the same mechanic.

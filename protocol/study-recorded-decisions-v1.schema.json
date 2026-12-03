@@ -2064,6 +2064,17 @@
         "creature_died_this_turn": {
           "type": "boolean"
         },
+        "day_night": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "day",
+            "night",
+            null
+          ]
+        },
         "last_turn_player_id": {
           "type": [
             "integer",
@@ -3093,6 +3104,28 @@
           "required": [
             "kind",
             "objects"
+          ]
+        },
+        {
+          "description": "It became day or night (CR 732.2).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "day_night"
+            },
+            "to": {
+              "type": "string",
+              "enum": [
+                "day",
+                "night"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "to"
           ]
         },
         {

@@ -341,6 +341,9 @@ impl Game {
                         Some(format!("Sacrifice {name} (bargain)"))
                     }
                     CostComponent::Sacrifice(..) => Some(format!("Sacrifice {name}")),
+                    CostComponent::ExileFromGraveyard { .. } => {
+                        Some(format!("Exile {name} to pay"))
+                    }
                     CostComponent::Forage { .. } => {
                         Some(if self.state.permanent_of(*object_id).is_some() {
                             format!("Sacrifice {name} (forage)")
@@ -1481,6 +1484,11 @@ impl Game {
             CostComponent::ExileFromHand => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.exile_payment_objects(player, payment)),
+                Vec::new(),
+            ),
+            CostComponent::ExileFromGraveyard { .. } => (
+                ActionSpaceKind::LookAndSelect,
+                select(self.graveyard_exile_objects(player, payment)),
                 Vec::new(),
             ),
             CostComponent::Forage { .. } => (
