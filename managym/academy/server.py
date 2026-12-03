@@ -22,6 +22,7 @@ import secrets
 import sqlite3
 import threading
 from typing import Any, Callable, Literal, TypedDict
+from urllib.parse import urlparse
 
 from fastapi import (
     FastAPI,
@@ -4076,8 +4077,28 @@ async def _start_game(
     return live
 
 
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _is_allowed_ws_origin(websocket: WebSocket) -> bool:
+    origin = websocket.headers.get("origin")
+    if not origin:
+        return True
+    parsed = urlparse(origin)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    origin_host = parsed.hostname.lower()
+    if origin_host in _LOOPBACK_HOSTS:
+        return True
+    request_host = (websocket.headers.get("host") or "").split(":")[0].lower()
+    return bool(request_host) and origin_host == request_host
+
+
 @app.websocket("/ws/play")
 async def play_socket(websocket: WebSocket) -> None:
+    if not _is_allowed_ws_origin(websocket):
+        await websocket.close(code=1008)
+        return
     _cleanup_expired_games()
     await websocket.accept()
     # The game this connection last took up or started.
