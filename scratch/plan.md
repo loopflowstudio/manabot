@@ -58,92 +58,88 @@ Before shipping `native-v5`, compare two instant-removal timing policies head-to
 - Version identity & source hash: `manabot/sim/heuristic.py` (`HEURISTIC_VERSION`, `HEURISTIC_COMPUTE_CLASS`, `heuristic_source_paths`).
 - Frozen archived heuristic tournaments: `manabot/recipes/tla_trophy_cohort.py` (`HEURISTIC_ARCHIVE`) and `manabot/recipes/tla_trophy.md`.
 
+## Arm names
+
+The report and code name the arms by what they do: **v4** (baseline, see "Baseline" below), **hold** (Policy A), **hold+exceptions** (Policy B). "Instant removal" means instant *spells* that remove an opposing creature; activated abilities and flash permanents keep v4 timing.
+
 ## Key technical findings (de-risked)
 
-1. **Why `native-v4` currently fires instant removal in own main phase (`managym/src/agent/heuristic/impact.rs:167-172`, `priority.rs:150-177`):** `playable_now` is true during `main_phase()` and `in_combat()` (which includes `BeginningOfCombat`), and `wait_until_after_combat` only defers creatures/draws and `Removal::Tap`. In MTG-659's instant-timing census (`offline_hand_belief.md`), plain `native-v4` cast 21 instants in own Main, 6 in own Combat, 2 in opp Combat, and 0 in End step.
-2. **Non-fallback hazard on `AnyTarget` burn, multi-type exile, and modal instants (`impact.rs:278-289, 444-449`):** Simply zeroing creature `harm()` outside the timing window causes three bugs:
-   - `Lightning Strike` / `Lightning Bolt` falls back to `face_value` (0.81 > 0.65 at 10 life) and domes face in own main phase instead of holding for a 3/3.
-   - `Lost Days` / `Zuko's Exile` / `Airbending Lesson` falls back to a Clue token (`harm = 0.70 > 0.65`) and tucks a Clue for 5 mana in own main phase.
-   - `Sandbenders' Storm` falls back to mode 1 (earthbend 3) instead of holding mode 0 for a 5/5.
-   - **Design:** For an instant spell (`printed.types.is_instant()`) on an empty stack when `!ctx.lethal(effects)`, first evaluate whether its best ungated play is opposing-creature removal (`Destroy|Exile|Bounce|Airbend|Disable|Control`, damage, negative P/T, `fight`, `bite`, or `bite_sources`, excluding `Tap|Freeze|CantBlock`). When it is, require a timing-window-eligible opposing creature target with `impact > 0.65`; otherwise hold (return `None`) without falling back to face burn, non-creature tokens, or weaker modes.
-3. **Rule 2 attack-trigger shapes in TLA (`managym/cards/src/tla.rs`):**
-   - `Fire Nation Cadets` (`tla.rs:3733-3745`) wraps `TriggerCondition::attacks(This)` inside `TriggerCondition::ActiveIf`.
-   - Six TLA cards (including `Fire Navy Trebuchet`, `tla.rs:3924`) use `TriggerCondition::Attacks { subject: TriggerSubject::you_control(...) }` ("whenever you attack / a creature you control attacks"), firing even when the permanent itself has Defender and another opposing creature can attack.
-   - `knowledge.rs` will recursively unwrap `ActiveIf` / `OnceEachTurn` / `AnyOf` / `Prepared` and track both `attacks_trigger` (triggers when `This` attacks -> open if `p` can attack) and `ally_attacks_trigger` (triggers when an opposing creature attacks -> open if opponent has any creature that can attack), plus `p.granted_firebending > 0`, while respecting `!p.abilities_lost && !p.face_down`.
-4. **Rule 3 "shown blue and tapped out" & `playable_now` (`tla.rs`, `impact.rs:167-172`):**
-   - TLA's four blue dual lands (`Airship Engine Room`, `Meditation Pools`, `North Pole Gates`, `Serpent's Pass`) put their mana abilities in `activated_abilities`, which `knowledge.rs:628-632` already folds into `profile.mana_colors` (MTG-659's Python prototype missed them).
-   - Five-color fixing lands (`Jasmine Dragon Tea Shop`, `Tarnished Citadel`, `White Lotus Hideout`) set all 5 WUBRG bits (`0b01_1111`) in `mana_colors`; excluding `(mana_colors & 0b01_1111) == 0b01_1111` prevents false positives in non-blue decks.
-   - `opponent_shown_blue` reads strictly public zones (`opponent_permanents` with `!face_down`, `opponent_cards` in `Graveyard|Exile` with `!face_down`, and opponent `stack_objects`) and never touches `main_counts` or hidden hands.
-   - "Tapped out" is `Mana::visible(board, false).total == 0`.
-   - `playable_now` currently returns `false` in opponent's `Main`, `PostcombatMain`, `Upkeep`, and `Draw`; Policy B must unlock instant creature removal at any empty-stack priority step when `opponent_shown_blue_tapped_out` holds ("cast at the first priority").
-5. **Rule 4 profitable own attack (`managym/src/agent/heuristic/combat.rs:1114-1145`):**
-   - `blocker_relief` already evaluates whether removing an untapped opposing creature unblocks a ready attacker, but its `alternative` check compares only remaining toughness (so a 1/3 falsely looks equivalent to a 4/2, and a 3/2 fails to count as an alternative to a 1/4) and omits `CantAttackOrBlock`.
-   - Add `combat::opens_profitable_attack(board, target)` checking `!target.tapped`, `!attached_restriction(board, target.id, Restriction::CantAttackOrBlock)`, and whether some ready attacker is stopped by `target` (`outcome` kills attacker or leaves blocker alive) and NOT stopped by any other eligible untapped opposing blocker.
-6. **Target selection consistency (`priority.rs:375-397`, `impact.rs:782-930`):**
-   - When an instant creature-removal spell is cast during a narrow timing window (e.g. opp `BeginningOfCombat` for an attack-trigger creature, own `BeginningOfCombat` for a blocker, or opp `DeclareAttackers` for an attacker), `priority::target` restricts opposing-creature candidates to window-eligible targets when at least one offered target is eligible (falling back to normal `harm()` otherwise). This guarantees casting for an attack trigger actually targets the attack-trigger creature rather than a bigger vanilla creature.
-7. **Fixed sampling seeds across arms (`manabot/eval/pairing.py:133-148`, `manabot/eval/match.py:45-66`):**
-   - `admit_pairing` hashes `opponent` into `EvaluationKey.anchor_cohort_sha256`, which changes `derive_seed` for `candidate` whenever the heuristic changes (confirmed in `experiments/reports/native_heuristic_v4.md:46`).
-   - Therefore `experiments/instant_removal_timing.py` drives `RecordedVectorEnv` + `policy_cache` + `checkpoint_sampler` directly with an explicit fixed `player_seed` per `(deal, leg)` shared identically across `v4`, `A`, and `B`, verifies every finished `GameEnd.inputs` via full `managym.Env` replay, and touches zero production `manabot/eval/` seed logic.
-8. **Local assets & speed verified:**
-   - Local corpus (`/Users/jack/src/manabot.train-on-colab/experiments/data/mtg409/pools-v2/corpus.json`, SHA-256 `fcf307a5...`, 873 held-out pools = up to 436 deals) and checkpoint (`/Users/jack/src/manabot.analysis/.runs/v-calibration/policy/00002000-raw.safetensors`, SHA-256 `26ff27b7...`, `w160l8@40902-u2000`) are present locally.
-   - Probe on M4 Max MLX ran 4 held-out deals (16 games) with full replay checks in 6.4 s (~2–3 min per 160-deal arm, ~6–9 min for all 3 arms at USD 0).
-9. **Archived overlays when version bumps (`tests/eval/test_tla_report.py:52-196`):**
-   - `tla_control.heuristic_panel` filters `HEURISTIC_ARCHIVE` by `evaluation.version == HEURISTIC_VERSION`. Bumping to `"native-v5"` keeps `tla-v2` on `"native-v4"` and stops overlaying `tla-v2` heuristic curves on new `native-v5` reports; `tests/eval/test_tla_report.py` tests that relied on `tla-v2` matching `HEURISTIC_VERSION` will use synthetic `HEURISTIC_VERSION` archive entries via its existing `register_heuristic_tournaments` helper, while asserting `tla-v2` (`native-v4`) is omitted just like `tla-v1` (`native-v3`).
+1. **Why `native-v4` casts instant removal in own main (`impact.rs:167-172`, `priority.rs:150-177`):** `playable_now` is true in `main_phase()` and `in_combat()` (incl. `BeginningOfCombat`); `wait_until_after_combat` defers only creatures, draws and `Removal::Tap`. MTG-659's census (`offline_hand_belief.md`): v4 cast 21 instants in own Main, 6 own Combat, 2 opp Combat, 0 End step.
+2. **Non-fallback hazard (`impact.rs:278-289, 444-449`):** zeroing creature `harm()` outside the window makes `Lightning Strike` go face (0.81 > 0.65 at 10 life), `Lost Days`/`Zuko's Exile`/`Airbending Lesson` tuck a Clue (0.70), and `Sandbenders' Storm` pick mode 1. The cast step must hold, not fall back (see Shared mechanisms).
+3. **Attack-trigger shapes (`managym/cards/src/tla.rs`):** `Fire Nation Cadets` (`tla.rs:3733-3745`) wraps `attacks(This)` in `ActiveIf`; six cards incl. `Fire Navy Trebuchet` (`tla.rs:3924`) use `Attacks { subject: you_control(..) }`. Unwrap `ActiveIf`/`OnceEachTurn`/`AnyOf`/`Prepared`; count `granted_firebending > 0`; respect `abilities_lost`/`face_down`.
+4. **Shown blue / tapped out:** the four TLA blue duals keep mana in `activated_abilities`, already folded into `profile.mana_colors` (`knowledge.rs:628-632`). Exclude all-five-colour lands (`mana_colors & 0b01_1111 == 0b01_1111`: `Jasmine Dragon Tea Shop`, `Tarnished Citadel`, `White Lotus Hideout`). Read only public zones: opposing non-face-down permanents, graveyard/exile, stack. `playable_now` is false in opp `Upkeep`/`Draw`/`Main`/`PostcombatMain`; rule 3 opens any empty-stack priority.
+5. **`combat::blocker_relief` (`combat.rs:1114-1145`)** already answers rule 4's question, with two defects: the `alternative` blocker test compares remaining toughness only (a 1/3 looks equivalent to a 4/2; a 3/2 is not counted as an alternative to a 1/4) and ignores `CantAttackOrBlock`. It also feeds `harm` for sorcery-speed removal in every arm.
+6. **Arena seeds stay equal across arms (checked 2026-12-02):** `derive_seed` (`manabot/eval/match.py:45`) hashes the `EvaluationKey`, pair names, deal seed and player id; `anchor_cohort_sha256` (`pairing.py:143`) hashes `register_anchor(players[0], "heuristic", heuristic_actions=max_actions)` — version and `max_actions` only. A timing mode carried in the heuristic `Code.config` therefore leaves the checkpoint's seeds identical across arms while still giving each arm its own match key.
+7. **Local assets & speed:** corpus `/Users/jack/src/manabot.train-on-colab/experiments/data/mtg409/pools-v2/corpus.json` (SHA-256 `fcf307a5...`, 873 held-out pools) and checkpoint `/Users/jack/src/manabot.analysis/.runs/v-calibration/policy/00002000-raw.safetensors` (SHA-256 `26ff27b7...`) are present. Probe: 4 held-out deals (16 games) with replay checks in 6.4 s on MLX; ~6–9 min for 3×160 deals. Expected peak memory: under 4 GiB (one w160l8 MLX policy).
+8. **Archived overlays (`tests/eval/test_tla_report.py:52-196`):** `tla_control.heuristic_panel` filters `HEURISTIC_ARCHIVE` by `HEURISTIC_VERSION`; after the bump `tla-v2` (`native-v4`) is omitted like `tla-v1`. Tests that relied on `tla-v2` matching use synthetic current-version entries via `register_heuristic_tournaments`.
+
+## Shared mechanisms
+
+- **One timing window, one owner.** `EffectContext::window(target) -> bool` in `impact.rs` answers "is this opposing creature a target the current step allows?" for all five rules and is the only reader of `RemovalTiming`. It sits at the per-clause scoring site: the opposing-creature fold in `impact_part` and the `(Harmful, false)` arm of `priority::target` both score through one helper that applies it, so the cast and target prompts cannot disagree and no target fallback exists. `cast` keeps one step: if the ungated best play of an instant spell is an opposing creature and the windowed best is not, return `None` (no face burn, Clue, or weaker mode). A two-clause spell windows only its removal clause. Not lethal → gate applies; lethal → v4 behaviour.
+- **Rule 4 is `blocker_relief(board, target) > 0.0`** after fixing its alternative test (full `outcome` comparison: an alternative blocker must also stop the attacker) and adding `CantAttackOrBlock`. No twin function.
+- **Open mana:** `Board::opponent_open_mana()` over `Mana::visible(board, false)`; rule 3 reads `== 0`. `opponent_tricks` switches to it only if the reproduction count stays zero; otherwise it stays and the report says so.
+- **Profile facts:** `attacks_trigger` keeps one field with the corrected (unwrapped) meaning; `ally_attacks_trigger` is the one new field.
+
+## Baseline (decided headlessly, for review)
+
+The `attacks_trigger` widening and `blocker_relief` fix change choices shared by every arm. Before touching the selector, record v4 self-play choices on the smoke deals at base commit `664509d7c`; afterwards the `Immediate` arm must reproduce them and the report states how many differ and why (the v4 report's refactor check reproduced 77,634 choices). If nonzero, the baseline arm is named "v4 + attack-trigger/blocker fixes". Chosen over gating the fixes per arm (exact v4), which would keep two definitions of each fact through the comparison.
+
+## Review targets
+
+The next concept review passes when:
+
+1. `RemovalTiming` is read in exactly one function (`EffectContext::window`); `priority::target` and `impact_part` score opposing creatures through the same helper, and no window-fallback branch exists in `priority::target`.
+2. `combat.rs` has no `opens_profitable_attack`; `blocker_relief` treats a 3/2 as an alternative blocker to a 1/4 and does not treat a 1/3 as equivalent to a 4/2, and ignores `CantAttackOrBlock` creatures — each a Rust unit test.
+3. A reproduction check (recorded v4 choices at `664509d7c` vs the `Immediate` arm on the smoke deals) runs, and its differing-choice count with causes is in the report draft.
+4. The comparison runs through the ordinary arena (`experiments/instant_removal_timing.py` shaped like `native_heuristic_v4.py` with an arm loop), and a test or smoke assertion shows the checkpoint's derived seeds are identical across the three arms for the same `(deal, leg)`; there is no second replay verifier.
+5. The timing census splits each window into cast / window open without mana / held at game end, per arm.
+6. The 4-deal training smoke shows at least one opponent End-step instant cast in the hold arm (or the frozen prediction states rule 5 is dead), before the opening paragraph is committed.
+7. Rust directed tests cover each rule, non-fallback (`Lightning Strike`, `Lost Days` + Clue, `Sandbenders' Storm`), attack-trigger shapes, blue detection (incl. five-colour exclusion and closed decklists), and cast/target agreement.
 
 ## Bold choices made for review
 
-- **Profile-driven non-fallback gating (not a card-name whitelist):** applies generally across TLA, FDN, M12, and all future sets; passed over hardcoding TLA spell names (as MTG-659 did) or zeroing creature harm inside `impact_part` (causes face-burn / Clue-tuck regressions).
-- **No forced mana reservation:** holding instant removal does not skip developing creatures on curve; passed over MTG-659's synthetic mana-reserve tell, which was designed to leak hand information rather than maximize win rate.
-- **Exclude 5-color any-color lands from "shown blue":** avoids false positives from `Jasmine Dragon Tea Shop` / `White Lotus Hideout` while catching `Island`, `Agna Qel'a`, and all 4 blue dual lands via `profile.mana_colors`.
-- **160 held-out deals (640 games/arm, 1,920 total) & shipping rule:** matches `native_heuristic_v4.md` held-out scale with tight paired deal-bootstrap CIs (~1–2 pp SE) in ~8 minutes locally at USD 0. Shipping rule frozen before scoring: ship Policy B as `native-v5` if B beats `native-v4` and A does not beat B with paired 95% CI strictly > 0; ship Policy A if A beats `native-v4` and beats B with paired 95% CI strictly > 0; stop and record refutation without shipping if both A and B lose to `native-v4` with paired 95% CI strictly < 0.
-- **Delete temporary multi-mode scaffolding before landing `native-v5`:** keep `RemovalTiming` and private `_heuristic_with_timing` only through the frozen comparison commit (Passes 1–2), then collapse `managym::agent::heuristic` to the single winning steady-state path in Pass 3 (matching `native_heuristic_v4.md`'s commit-pinned reproduction model and keeping `heuristic_source_paths()` and `managym.__init__.pyi` free of dead flags).
+- **Profile-driven non-fallback gating**, not a card-name whitelist (MTG-659's approach) and not zeroing `harm` (regressions in finding 2).
+- **No mana reservation** while holding; the census makes the cost visible (Review target 5). If most holds die for lack of mana, a mana-reserving arm becomes a follow-up Task (recommended answer to the review's question 3, taken headlessly).
+- **Exclude five-colour lands from "shown blue".**
+- **160 held-out deals, frozen shipping rule** (`scratch/questions.md` #4).
+- **Arena reuse over a direct driver (reversible):** the temporary timing mode travels as `Code.config["removal_timing"]` → `NativeHeuristic` → a temporary native player-policy suffix (`player_policy.rs`), all deleted in Pass 3. Passed over the plan's earlier direct `RecordedVectorEnv` driver because it re-implemented replay verification and seed handling the arena already owns; passed over changing `derive_seed`, which would move retained tournaments' seeds.
+- **Fold the instant-tapper wait into `window` in Pass 3** if retained choices reproduce (review question 2, recommended answer taken); otherwise leave it.
 
-## Affected surfaces and consumers
+## Affected surfaces
 
-- **Engine selector:** `managym/src/agent/heuristic/{knowledge.rs, combat.rs, impact.rs, priority.rs, mod.rs, tests.rs}`
-- **Temporary comparison binding (Passes 1–2 only, removed in Pass 3):** `managym/src/python/{heuristic_bindings.rs, bindings.rs}` (private `_heuristic_with_timing` via `setattr`, off `managym.__init__.pyi`)
-- **Heuristic version & anchor registration:** `manabot/sim/heuristic.py` (`HEURISTIC_VERSION = "native-v5"`, `HEURISTIC_COMPUTE_CLASS = "heuristic-cpu-v5"`)
-- **Archive & recipe ledger:** `manabot/recipes/tla_trophy_cohort.py` (historical `native-v3` and `native-v4` preserved verbatim), `manabot/recipes/tla_trophy.md` (notes updated for `native-v5` anchor; `Comparisons` table preserved verbatim)
-- **Experiment & report:** `experiments/instant_removal_timing.py`, `experiments/reports/instant_removal_timing.md`
-- **Docs:** `docs/engine.md`, `docs/evaluation.md`
-- **Tests:** `managym/src/agent/heuristic/tests.rs`, `tests/sim/test_heuristic.py`, `tests/eval/test_tla_report.py`, `tests/eval/test_vector_eval.py`, `tests/training/test_tla_trophy_cohort.py`
+- Selector: `managym/src/agent/heuristic/{knowledge,combat,impact,priority,mod,tests}.rs`
+- Temporary (Passes 1–2, removed in 3): `RemovalTiming`, the timing suffix in `managym/src/agent/player_policy.rs`, the `removal_timing` field on `manabot/eval/agents.py::NativeHeuristic`.
+- Version: `manabot/sim/heuristic.py`. Ledger: `manabot/recipes/tla_trophy_cohort.py` (history untouched), `manabot/recipes/tla_trophy.md`.
+- Experiment: `experiments/instant_removal_timing.py`, `experiments/reports/instant_removal_timing.md`. Docs: `docs/engine.md`, `docs/evaluation.md`.
+- Tests: `tests/sim/test_heuristic.py`, `tests/eval/test_tla_report.py`, `tests/eval/test_vector_eval.py`, `tests/training/test_tla_trophy_cohort.py`.
 
-## Absent states, error states, and operational boundary
+## Boundaries
 
-- **Viewer-safety (closed decklists):** `opponent_shown_blue` reads only public battlefield/graveyard/exile/stack objects (never `main_counts`, `unseen_counts`, or `face_down` objects). Tested in Rust and Python.
-- **Target fallback:** if a `ChooseTarget` prompt offers no window-eligible opposing creature, `priority::target` falls back to standard `harm()` scoring so it never stalls or targets friendly permanents.
-- **Version mismatch:** `require_heuristic_version` rejects `"native-v4"` and `"native-v3"` with `"Use a new tournament for the current version"`.
-- **Operational limits:** selector mean < 50 µs, max CPU < 1 ms, 128 self-play games < 5 s on M4 Max; 0 invalid / 0 divergent games on replay; local USD 0 cost cap.
-- **Security & privacy:** no credentials, auth, secrets, outbound telemetry, or deployment surfaces touched (`lf security-review` not required).
+- Viewer safety: `opponent_shown_blue` reads public objects only; tested with closed decklists in Rust and Python.
+- `require_heuristic_version` rejects `native-v4`/`native-v3` ("Use a new tournament for the current version").
+- Selector mean < 50 µs, max < 1 ms, 128 self-play games < 5 s on M4 Max; 0 invalid / 0 divergent; USD 0.
+- No credentials or deployment surfaces.
 
 ## Exclusions
 
-- Combat tricks, counterspells, instant card draw, tap/freeze/cant-block effects (`Removal::Tap|Freeze|CantBlock`), flash permanents (`Aang's Iceberg`, `Aang, Swift Savior`), and non-empty-stack Aura 2-for-1 responses stay on `native-v4` behavior.
-- No re-scoring of archived `tla-v1` or `tla-v2` control runs on `native-v5`.
-- No public API changes to `managym.Heuristic` or `tests/public_api.json`.
-
-## What goes
-
-- Pass 3 deletes temporary `RemovalTiming` variants/dispatch and the private `_heuristic_with_timing` PyO3 helper added in Pass 1.
-- Stale `"native-v4"` current-version assertions in `tests/sim/test_heuristic.py`, `tests/eval/test_vector_eval.py`, and `tests/eval/test_tla_report.py` are updated to `"native-v5"`.
-- Own-main instant-removal test setups in `managym/src/agent/heuristic/tests.rs` (`heuristic_combines_two_creatures_to_kill_with_allies_at_last`, `heuristic_priority_holds_removal_for_a_threat_or_a_lane`) are updated to the new timing windows.
+Combat tricks, counterspells, instant draw, `Removal::Tap|Freeze|CantBlock`, flash permanents, activated-ability removal, non-empty-stack responses; no re-scoring of `tla-v1`/`tla-v2`; no public API change.
 
 ## Passes
 
-### Pass 1: Implement Policies A & B, directed tests, comparison harness, and freeze prediction
-- Implement `RemovalTiming::{Immediate, HoldCombatOrEnd, PlayerExceptions}` across `knowledge.rs`, `combat.rs`, `impact.rs`, `priority.rs`, and `mod.rs`, plus private `managym._managym._heuristic_with_timing` (registered via `setattr`, leaving `managym.Heuristic` unchanged during comparison).
-- Add comprehensive Rust unit tests verifying every rule (Rules 1–5), A vs B vs v4 contrast, non-fallback (`Lightning Strike`, `Lost Days` + Clue, `Sandbenders' Storm`), attack triggers (`Fire Nation Cadets`, `Fire Navy Trebuchet`, Firebending, `abilities_lost`), blue detection (Island, dual lands, graveyard/exile, 5-color land exclusion, closed-decklist privacy), `opens_profitable_attack`, and target consistency.
-- Build `experiments/instant_removal_timing.py` (fixed-seed 3-arm matched TLA runner over `RecordedVectorEnv` + `checkpoint_sampler`, full `managym.Env` replay verification, instant-removal timing census, divergent replay example extractor, paired deal-bootstrap CIs, and 32-deal self-play latency benchmark).
-- Smoke-test on 4 **training** deals (16 games/arm) to confirm 0 invalid/divergent games, identical `w160l8` sampling seeds/prefixes across arms, expected timing shift, and low selector latency.
-- Commit the opening paragraph of `experiments/reports/instant_removal_timing.md` (question, numeric prediction, refuting result, shipping rule, USD 0 local cost cap) and the harness BEFORE running held-out deals.
+### Pass 1: window, fixes, arena arms, smoke, freeze
+- Record v4 choices on 4 training smoke deals at `664509d7c` (Review target 3).
+- Fix `blocker_relief`; widen `attacks_trigger`, add `ally_attacks_trigger`, `opponent_shown_blue`, `Board::opponent_open_mana`; add `EffectContext::window` with `RemovalTiming::{Immediate, Hold, HoldWithExceptions}` and route `impact_part`, `priority::target`, `cast` and `playable_now` through it.
+- Carry the mode through `Code.config` → `NativeHeuristic` → player-policy suffix; build `experiments/instant_removal_timing.py` on `native_heuristic_v4.py` with an arm loop, seed-equality assertion, three-way census and bootstrap deltas.
+- Directed Rust tests (Review targets 2, 7); update own-main test setups (`heuristic_combines_two_creatures_to_kill_with_allies_at_last`, `heuristic_priority_holds_removal_for_a_threat_or_a_lane`).
+- Smoke on 4 training deals: reproduction count, End-step cast, 0 invalid/divergent, latency. Then commit the report's opening paragraph (question, numeric prediction, refuting result, shipping rule, USD 0 cap) and harness before held-out scoring.
 
-### Pass 2: Run 160-deal held-out comparison and publish empirical report
-- Run `experiments/instant_removal_timing.py --split held_out --deals 160 --timing-deals 32` locally on MLX against `w160l8@40902-u2000` (1,920 replay-verified games, USD 0).
-- Confirm 0 invalid/divergent games and latency budgets across all 3 arms.
-- Fill `experiments/reports/instant_removal_timing.md` with paired score deltas and 95% deal-bootstrap CIs (`A − v4`, `B − v4`, `B − A`), observed timing breakdowns (turn × step × stack, holds, exception triggers), concrete divergent replay examples, selector latency cost, and the frozen commit + reproduction commands.
+### Pass 2: held-out comparison and report
+- `--split held_out --deals 160 --timing-deals 32` on MLX; fill deltas + CIs (hold−v4, hold+exceptions−v4, hold+exceptions−hold), census, divergent replays, latency, frozen commit and reproduction commands.
 
-### Pass 3: Ship winning policy as `native-v5`, clean scaffolding, update ledger, docs, and tests
-- Collapse `managym/src/agent/heuristic/` to the single winning policy per the frozen decision rule and delete `RemovalTiming` and `_heuristic_with_timing`.
-- Bump `HEURISTIC_VERSION = "native-v5"` and `HEURISTIC_COMPUTE_CLASS = "heuristic-cpu-v5"` in `manabot/sim/heuristic.py`.
-- Keep `HEURISTIC_ARCHIVE` historical entries untouched; update `manabot/recipes/tla_trophy.md`, `docs/engine.md`, `docs/evaluation.md`, and the Rust + Python test suites.
-- Rebuild `managym`, run all acceptance checks (`cargo test`, focused `pytest` including `test_public_api_contract.py` and `test_package_boundaries.py`, `scripts/public_api.py check`, and a final 32-deal `native-v5` self-play latency check), and leave a clean committed tree.
+### Pass 3: ship `native-v5`
+- Collapse to the winner, delete `RemovalTiming` and the temporary suffix/field; fold the tapper wait into `window` if choices reproduce.
+- Bump `HEURISTIC_VERSION`/`HEURISTIC_COMPUTE_CLASS`; update ledger notes, docs and tests; rebuild; run acceptance checks and a 32-deal latency check.
+
+## Deferred findings
+
+None. Every concept-review finding (1–6 and the notes) is scheduled in Pass 1 or Pass 3.
