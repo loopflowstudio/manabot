@@ -91,12 +91,14 @@ With the rebuilt native extension and the three R2 checkpoints fetched locally (
 
 ```bash
 uv run python -c '
+from pathlib import Path
+
 import numpy as np, managym
 from manabot.backends.torch.checkpoint import BACKEND, load_checkpoint
 from manabot.env.observation import encode_policy_batch
 from manabot.model.catalog import inspect_checkpoint
 from manabot.model.interface import model_interface
-from manabot.policy.checkpoint import read_saved_container
+from manabot.policy.checkpoint import read_container, read_saved_container
 
 for path in (
     "/tmp/mtg681-champion-u800.safetensors",
@@ -104,17 +106,19 @@ for path in (
     "/tmp/mtg677-w384.safetensors",
     "/tmp/mtg677-value-050@40902.safetensors",
 ):
+    path = Path(path)
     saved = read_saved_container(path)
     assert model_interface(saved.record(), saved.space) is not None
+    assert read_container(path).report is not None
     summary = inspect_checkpoint(path, backend=BACKEND)
     assert summary.compatible, f"{path}: {summary.incompatibility}"
-    policy, space = load_checkpoint(path)
+    policy, space = load_checkpoint(str(path))
     env = managym.Env(seed=17)
     obs, _ = env.reset([
         managym.PlayerConfig("A", {"Forest": 20, "Gray Ogre": 20}),
         managym.PlayerConfig("B", {"Mountain": 20, "Gray Ogre": 20}),
     ])
-    probs, val = policy.evaluate(policy.prepare(encode_policy_batch(space, [obs])))
+    probs, val = policy.evaluate_probabilities(policy.prepare(encode_policy_batch(space, [obs])))
     assert np.isfinite(probs).all() and np.isfinite(val).all()
     print("OK", path, summary.model, val.tolist())
 '
@@ -123,7 +127,7 @@ for path in (
 Expected result: all four checkpoints print `OK` with `summary.compatible == True` and finite probabilities/values, and the offline suite passes:
 
 ```bash
-cargo test --manifest-path managym/Cargo.toml --locked token_renames
+cargo test --manifest-path managym/Cargo.toml --locked -p managym-engine --lib token_renames
 uv run pytest tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py
 ```
 
@@ -140,13 +144,24 @@ The next concept review passes when:
 
 ## Passes
 
-1. **Binder decides rename vs fold; ledger guards; champion key fixture; docs.** (next, one pass)
-   - `manabot/policy/binding.py`: hoist `learned`; retire an old key whose successor the writer learned.
-   - `managym/src/cards/token_renames.rs`: `SpellsCastLastTurn` variant and `/EffectValue::SpellsCastLastTurn` to `None`; keep the other five `Some`; unique-successor assertions in both ledger tests; legacy-token classification test; module comment on `Some` semantics. `cargo fmt --manifest-path managym/Cargo.toml --all`, `cargo test --manifest-path managym/Cargo.toml --locked token_renames`, rebuild the release wheel and atomically install `_managym.cpython-313-darwin.so`.
-   - Fetch the champion from R2 (`r2://manabot/jobs/tla_fdn_champion/w384l8@65501/out/policies/00000800-raw.safetensors`; not in `/tmp`, credentials via Doppler) and commit only its two key arrays as a small JSON fixture under `tests/fixtures/`; add the classification test.
-   - Tests from review targets 1–2; align `managym/src/cards/token_renames.rs` module comment with `docs/observation-and-model.md#the-rename-table` (target 5).
-   - Run `uv run pytest tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py`, `uv run python scripts/public_api.py check`, ruff on touched files, and the acceptance check (three checkpoints in `/tmp`, champion fetched to `/tmp/mtg681-champion-u800.safetensors`).
-   - Teaches: whether the f1 path leaves the pilot and all four checkpoints exactly as the all-`None` probe did.
+1. `776022e7d` completes the binder, ledger checks, champion fixture and docs on top of `0b5eaf491`.
+
+The pass reused all four local checkpoint copies. The champion fixture holds the
+3,464 token and 1,841 name keys recorded by writer `0625cde56f` at update 800.
+`verify_plan.py plan --base 0b5eaf491` selected all 17 card test binaries for the
+ledger diff. The pass ran the ledger and checkpoint checks directly. The full
+card matrix goes to CI.
+
+- The focused `token_renames` Rust run passed all five tests in 0.12s after a
+  cold build (27m23s total).
+- Maturin built and atomically installed the CPython 3.13 dev extension in 14m19s.
+- All 21 checkpoint binding and pinned-pilot tests passed in 53.55s on the
+  rebuilt extension. The public API snapshot check passed in 7.91s.
+- The four checkpoints passed `model_interface`, `read_container`,
+  `inspect_checkpoint` and Torch `load_checkpoint` in 22.02s total. A live
+  opening observation produced normalized finite probabilities and a finite
+  value for each policy. The pinned replay passed using the committed recording.
+- Ruff and `rustfmt --check` passed on the touched Python and Rust files.
 
 ## Deferred findings
 

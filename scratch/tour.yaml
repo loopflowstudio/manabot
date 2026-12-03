@@ -1,0 +1,14 @@
+at: 776022e7d6e3ec3cdee6f8f72f2f93e7a03e1e61
+first:
+  - path: docs/observation-and-model.md
+    why: Explains how checkpoint keys survive token changes
+  - path: docs/development.md
+    why: Explains when to add another champion's keys
+  - path: managym/src/cards/token_renames.rs
+    why: Shows retirements and checks successor uniqueness
+  - path: manabot/policy/binding.py
+    why: Binds the writer's runtime and stored program vectors
+  - path: tests/model/test_checkpoint_binding.py
+    why: Checks both rename cases and the champion vocabulary
+  - path: tests/fixtures/checkpoint-vocabulary-tla-fdn-champion-u800.json
+    why: Records the champion's original key arrays
