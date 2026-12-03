@@ -2887,6 +2887,51 @@ mod cache_tests {
     }
 
     #[test]
+    fn announcing_a_spell_updates_power_read_through_a_graveyard_card() {
+        use crate::state::ability::Actor;
+
+        let player = PlayerId(0);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Maro".into(), 40)].into()),
+                PlayerConfig::new("b", [("Gray Ogre".into(), 40)].into()),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        let ogre = game
+            .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+            .unwrap();
+        let maro = game.state.zones.top(ZoneType::Library, player).unwrap();
+        game.move_object(maro, ZoneType::Graveyard);
+        let affected = game.affected_permanent(ogre).unwrap();
+        // The Ogre reads the graveyard. Maro, the only creature card there,
+        // defines its power from its owner's current hand even in that zone.
+        let power = ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::creature())
+            .property(ObjectProperty::Power, Aggregate::Sum);
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
+            Modification::GrantStatic(Box::new(StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::SetBasePt {
+                    power: Some(power),
+                    toughness: None,
+                }],
+            ))),
+            EffectDuration::Indefinite,
+        );
+        let hand_size = game.hand_size(player);
+        assert_eq!(game.characteristics(ogre).power, hand_size);
+        let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        game.push_spell_to_stack(card, player, vec![], vec![], Default::default());
+        assert_eq!(game.characteristics(ogre).power, hand_size - 1);
+    }
+
+    #[test]
     fn recording_creature_damage_reuses_the_layer_board() {
         use crate::flow::proposed_event::ProposedDamageTarget;
 
