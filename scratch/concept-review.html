@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: instant-removal timing in the native heuristic (MTG-672 plan)</title>
+<title>Concept review: instant-removal timing, as the branch stands (MTG-672)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,200 +848,171 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: instant-removal timing in the native heuristic (MTG-672 plan)</h1>
+<h1>Concept review: instant-removal timing, as the branch stands (MTG-672)</h1>
 
-<p><strong>Area taken:</strong> how the native heuristic decides <em>when</em> to cast a spell
-(<code>managym/src/agent/heuristic/{priority,impact,combat,knowledge}.rs</code>), and the paired
-comparison that decides which timing ships as <code>native-v5</code>. Nothing is built yet, so this
-reviews the whole plan and its first pass. The use it serves: one person on one laptop comparing three
-heuristic variants against a fixed checkpoint, then everyone who plays or evaluates against the built-in
-heuristic. The plan has no <code>## Review targets</code> section.</p>
+<p><strong>Area taken:</strong> the whole branch against its base. The earlier page reviewed the plan to
+build <code>native-v5</code>; since then the comparison ran, both hold policies lost, and the selector arms,
+the comparison command and the draft v5 docs were removed. The branch now adds one file to <code>main</code>:
+<code>experiments/reports/instant_removal_timing.md</code>. So the area is the record this work leaves: what
+someone who later asks "should the heuristic hold its removal?" finds, and whether it tells them the right
+thing. The use it serves: one person deciding whether to keep, retry or close the Task, and whoever next
+changes the evaluation anchor. The plan has no <code>## Review targets</code> section.</p>
 
-<p><strong>Verdict:</strong> the experiment design and the version handling are sound. The selector design
-adds a third and fourth place where "not now, later" is decided, and three of its new facts duplicate facts
-the heuristic already owns. Two of those duplicates also change what the <code>native-v4</code> arm plays,
-which the plan does not check.</p>
+<p><strong>Verdict:</strong> the cleanup is right. <code>native-v4</code>, <code>HEURISTIC_ARCHIVE</code> and
+every heuristic source are untouched against the base, so no retained comparison moved. The gap is in the
+report. It states a clean refutation of "holding removal", but its own census shows that neither arm played
+the way the Task describes a player timing removal. As written, the report will read as "tried, worse" when
+what it shows is narrower.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a player knows</th><th>What the code has / the plan adds</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a person asks</th><th>What the branch leaves</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
 <tr>
-  <td>"Hold this until a better moment"</td>
-  <td>Today: <code>playable_now</code> (step gate) and <code>wait_until_after_combat</code> (a flag that already holds instant tappers before combat). Plan adds a "best ungated play is creature removal" gate in <code>cast</code>, a candidate restriction in <code>priority::target</code>, and <code>RemovalTiming</code>.</td>
-  <td>No</td>
-  <td>One idea in four places, decided separately at the cast prompt and the target prompt. Finding 1.</td>
-</tr>
-<tr>
-  <td>"That creature has an attack trigger"</td>
-  <td><code>Profile.attacks_trigger</code>, read by attack declaration (<code>combat.rs:923</code>). Plan widens it (unwrap <code>ActiveIf</code>…) and adds <code>ally_attacks_trigger</code>.</td>
-  <td>Yes, with a leak</td>
-  <td>Widening the shared field changes which attacks the <code>v4</code> arm declares. Finding 2.</td>
-</tr>
-<tr>
-  <td>"Killing that blocker opens my attack"</td>
-  <td><code>combat::blocker_relief</code>, already added to removal's value in own Main and BeginningOfCombat. Plan adds <code>combat::opens_profitable_attack</code> beside it.</td>
-  <td>No</td>
-  <td>Two functions for one question; the plan names two defects in the old one and leaves them. Finding 3.</td>
-</tr>
-<tr>
-  <td>"They are tapped out"</td>
-  <td><code>Board::opponent_tricks</code> counts untapped lands and floating mana; the plan uses <code>Mana::visible(board, false).total == 0</code>, which also counts mana creatures and rocks.</td>
-  <td>No</td>
-  <td>Two readings of the opponent's open mana. Finding 4.</td>
-</tr>
-<tr>
-  <td>"They have shown blue"</td>
-  <td>New <code>opponent_shown_blue</code> over public zones only.</td>
+  <td>"Which heuristic is the anchor?"</td>
+  <td><code>HEURISTIC_VERSION = "native-v4"</code>, archive entries and selector sources identical to the base.</td>
   <td>Yes</td>
   <td></td>
 </tr>
 <tr>
-  <td>"Is the target worth a card?"</td>
-  <td><code>harm() &gt; 0.65</code> with its <code>scarcity</code> term, reused unchanged.</td>
+  <td>"Did holding removal help?"</td>
+  <td>Held-out table: both hold arms 31.25% against 33.75%, both paired upper bounds below zero.</td>
   <td>Yes</td>
-  <td></td>
+  <td>The answer sits at line 52, under a frozen opening paragraph. Finding 1.</td>
 </tr>
 <tr>
-  <td>"Same games, three heuristics"</td>
-  <td>The arena derives the checkpoint's sampling seed from the opponent's identity. Plan writes a separate runner with its own replay check.</td>
+  <td>"Was that the timing a player uses?"</td>
+  <td>The census table, with no reading of it.</td>
   <td>No</td>
-  <td>Second time this blocks a paired heuristic comparison. Finding 5.</td>
+  <td>Hold left 190 copies in hand at game end (immediate: 12). Hold with exceptions made 208 of its 578
+  casts in its own upkeep or draw step. Finding 1.</td>
 </tr>
 <tr>
-  <td>"Which heuristic is this?"</td>
-  <td><code>HEURISTIC_VERSION</code>, compute class, source hash, <code>HEURISTIC_ARCHIVE</code>.</td>
+  <td>"Where do I find that this was tried?"</td>
+  <td>Nothing on <code>main</code> links the report.</td>
+  <td>No</td>
+  <td>The heuristic section of <code>docs/engine.md</code> and the experiments index both omit it. Finding 2.</td>
+</tr>
+<tr>
+  <td>"Two things in v4 were wrong; were they fixed?"</td>
+  <td>One sentence saying the fixes "are part of the frozen comparison".</td>
+  <td>No</td>
+  <td>They were removed with the arms. The report does not say so, or what they cost. Finding 3.</td>
+</tr>
+<tr>
+  <td>"Can I rerun it?"</td>
+  <td>Commands pinned to <code>fa10a1408</code>, where the experiment file and the three arms live.</td>
   <td>Yes</td>
-  <td>Bump and archive handling are right; scaffolding is deleted before landing.</td>
+  <td>That commit is on this branch only. Note below.</td>
 </tr>
 <tr>
-  <td>"I held it and never got to cast it"</td>
-  <td>Nothing. The plan deliberately reserves no mana.</td>
-  <td>Not modelled</td>
-  <td>Fine as a choice, but the report must be able to see it. Finding 6.</td>
+  <td>"Is the Task done?"</td>
+  <td>The Task is named for shipping a new heuristic version; the branch ships none.</td>
+  <td>Open</td>
+  <td>A person decides. Question 1.</td>
 </tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: "hold" has no single owner</h2>
+<h2>The biggest mismatch: the report refutes more than the arms tested</h2>
 
-<p>The heuristic already holds one kind of instant. A cheap instant-speed tapper is kept out of the first
-main phase by a flag on the play, and <code>harm</code> already pays extra for a blocker removed just before
-combat:</p>
+<p>The Task asked for a player's timing. The census the report already carries shows two ways the arms
+departed from that, and the report draws neither out.</p>
 
-<div class="lf-codeblock" data-path="managym/src/agent/heuristic/priority.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/heuristic/priority.rs:158-176</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>        // A second main has the same mana. Only develop before combat</td></tr>
-<tr class="lf-code-row" data-line="159"><td class="lf-ln lf-ln-single">159</td><td>        // when short on creatures or when the play can affect this attack.</td></tr>
-<tr class="lf-code-row" data-line="160"><td class="lf-ln lf-ln-single">160</td><td>        let wait = board.precombat_main() &amp;&amp; {</td></tr>
-<tr class="lf-code-row" data-line="161"><td class="lf-ln lf-ln-single">161</td><td>            let ready = p.printed.keywords.has(Keyword::Haste)</td></tr>
-<tr class="lf-code-row" data-line="162"><td class="lf-ln lf-ln-single">162</td><td>                || p.entry_interacts</td></tr>
-<tr class="lf-code-row" data-line="163"><td class="lf-ln lf-ln-single">163</td><td>                || p.attachment.present() &amp;&amp; p.printed.subtypes.iter().any(|s| s == &quot;Aura&quot;)</td></tr>
-<tr class="lf-code-row" data-line="164"><td class="lf-ln lf-ln-single">164</td><td>                || p.spell.parts().any(|e| e.lasting)</td></tr>
-<tr class="lf-code-row" data-line="165"><td class="lf-ln lf-ln-single">165</td><td>                || p.entry_bonus &gt;= 1.35;</td></tr>
-<tr class="lf-code-row" data-line="166"><td class="lf-ln lf-ln-single">166</td><td>            let development_can_wait = !ready</td></tr>
-<tr class="lf-code-row" data-line="167"><td class="lf-ln lf-ln-single">167</td><td>                &amp;&amp; board.creatures(true).take(2).count() == 2</td></tr>
-<tr class="lf-code-row" data-line="168"><td class="lf-ln lf-ln-single">168</td><td>                &amp;&amp; (body &gt; 0.0 || effects.parts().any(|e| e.cards &gt; 0.0));</td></tr>
-<tr class="lf-code-row" data-line="169"><td class="lf-ln lf-ln-single">169</td><td>            development_can_wait</td></tr>
-<tr class="lf-code-row" data-line="170"><td class="lf-ln lf-ln-single">170</td><td>                || (p.printed.is_instant_speed()</td></tr>
-<tr class="lf-code-row" data-line="171"><td class="lf-ln lf-ln-single">171</td><td>                    &amp;&amp; impact &lt;= 1.3</td></tr>
-<tr class="lf-code-row" data-line="172"><td class="lf-ln lf-ln-single">172</td><td>                    &amp;&amp; effects</td></tr>
-<tr class="lf-code-row" data-line="173"><td class="lf-ln lf-ln-single">173</td><td>                        .parts()</td></tr>
-<tr class="lf-code-row" data-line="174"><td class="lf-ln lf-ln-single">174</td><td>                        .any(|e| matches!(e.removal, Some(Removal::Tap))))</td></tr>
-<tr class="lf-code-row" data-line="175"><td class="lf-ln lf-ln-single">175</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="176"><td class="lf-ln lf-ln-single">176</td><td>        (impact, wait)</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/agent/heuristic/impact.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/heuristic/impact.rs:167-181</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="167"><td class="lf-ln lf-ln-single">167</td><td>    pub(super) fn playable_now(&amp;self, effects: &amp;Effects) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="168"><td class="lf-ln lf-ln-single">168</td><td>        self.board.main_phase()</td></tr>
-<tr class="lf-code-row" data-line="169"><td class="lf-ln lf-ln-single">169</td><td>            || self.board.raw.turn.step == StepKind::End</td></tr>
-<tr class="lf-code-row" data-line="170"><td class="lf-ln lf-ln-single">170</td><td>            || self.lethal(effects)</td></tr>
-<tr class="lf-code-row" data-line="171"><td class="lf-ln lf-ln-single">171</td><td>            || self.board.in_combat() &amp;&amp; self.combat_play(effects)</td></tr>
-<tr class="lf-code-row" data-line="172"><td class="lf-ln lf-ln-single">172</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="173"><td class="lf-ln lf-ln-single">173</td><td></td></tr>
-<tr class="lf-code-row" data-line="174"><td class="lf-ln lf-ln-single">174</td><td>    fn combat_play(&amp;self, effects: &amp;Effects) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="175"><td class="lf-ln lf-ln-single">175</td><td>        effects.parts().any(|e| {</td></tr>
-<tr class="lf-code-row" data-line="176"><td class="lf-ln lf-ln-single">176</td><td>            e.polarity == Polarity::Harmful</td></tr>
-<tr class="lf-code-row" data-line="177"><td class="lf-ln lf-ln-single">177</td><td>                || e.self_pump</td></tr>
-<tr class="lf-code-row" data-line="178"><td class="lf-ln lf-ln-single">178</td><td>                || e.pump.present()</td></tr>
-<tr class="lf-code-row" data-line="179"><td class="lf-ln lf-ln-single">179</td><td>                || e.tokens &gt; 0.0 &amp;&amp; self.board.raw.turn.step == StepKind::DeclareAttackers</td></tr>
-<tr class="lf-code-row" data-line="180"><td class="lf-ln lf-ln-single">180</td><td>        }) || effects.modes.iter().any(|mode| self.combat_play(mode))</td></tr>
-<tr class="lf-code-row" data-line="181"><td class="lf-ln lf-ln-single">181</td><td>    }</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/agent/heuristic/impact.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/heuristic/impact.rs:687-704</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="687"><td class="lf-ln lf-ln-single">687</td><td>        let tempo = if clears_lane</td></tr>
-<tr class="lf-code-row" data-line="688"><td class="lf-ln lf-ln-single">688</td><td>            &amp;&amp; board.own_turn()</td></tr>
-<tr class="lf-code-row" data-line="689"><td class="lf-ln lf-ln-single">689</td><td>            &amp;&amp; matches!(</td></tr>
-<tr class="lf-code-row" data-line="690"><td class="lf-ln lf-ln-single">690</td><td>                board.raw.turn.step,</td></tr>
-<tr class="lf-code-row" data-line="691"><td class="lf-ln lf-ln-single">691</td><td>                StepKind::Main | StepKind::BeginningOfCombat</td></tr>
-<tr class="lf-code-row" data-line="692"><td class="lf-ln lf-ln-single">692</td><td>            ) {</td></tr>
-<tr class="lf-code-row" data-line="693"><td class="lf-ln lf-ln-single">693</td><td>            combat::blocker_relief(board, p)</td></tr>
-<tr class="lf-code-row" data-line="694"><td class="lf-ln lf-ln-single">694</td><td>        } else {</td></tr>
-<tr class="lf-code-row" data-line="695"><td class="lf-ln lf-ln-single">695</td><td>            0.0</td></tr>
-<tr class="lf-code-row" data-line="696"><td class="lf-ln lf-ln-single">696</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="697"><td class="lf-ln lf-ln-single">697</td><td>        // The option is worth keeping when it removes only a small body.</td></tr>
-<tr class="lf-code-row" data-line="698"><td class="lf-ln lf-ln-single">698</td><td>        let scarcity =</td></tr>
-<tr class="lf-code-row" data-line="699"><td class="lf-ln lf-ln-single">699</td><td>            if kills &amp;&amp; p.power &lt; 3 &amp;&amp; board.raw.agent.life &gt; 7 &amp;&amp; tempo &lt;= 0.0 &amp;&amp; combat &lt;= 0.0 {</td></tr>
-<tr class="lf-code-row" data-line="700"><td class="lf-ln lf-ln-single">700</td><td>                1.5</td></tr>
-<tr class="lf-code-row" data-line="701"><td class="lf-ln lf-ln-single">701</td><td>            } else {</td></tr>
-<tr class="lf-code-row" data-line="702"><td class="lf-ln lf-ln-single">702</td><td>                0.0</td></tr>
-<tr class="lf-code-row" data-line="703"><td class="lf-ln lf-ln-single">703</td><td>            };</td></tr>
-<tr class="lf-code-row" data-line="704"><td class="lf-ln lf-ln-single">704</td><td>        material + tempo + combat - scarcity - 0.38 * p.ward_cost as f32</td></tr>
+<div class="lf-codeblock" data-path="experiments/reports/instant_removal_timing.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/reports/instant_removal_timing.md:80-92</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="80"><td class="lf-ln lf-ln-single">80</td><td>| Priority window | Immediate | Hold | Hold with exceptions |</td></tr>
+<tr class="lf-code-row" data-line="81"><td class="lf-ln lf-ln-single">81</td><td>| --- | ---: | ---: | ---: |</td></tr>
+<tr class="lf-code-row" data-line="82"><td class="lf-ln lf-ln-single">82</td><td>| Own other priority | 0 / 0 / 10 | 0 / 0 / 0 | 208 / 359 / 0 |</td></tr>
+<tr class="lf-code-row" data-line="83"><td class="lf-ln lf-ln-single">83</td><td>| Own main | 479 / 1,299 / 0 | 0 / 0 / 110 | 36 / 388 / 35 |</td></tr>
+<tr class="lf-code-row" data-line="84"><td class="lf-ln lf-ln-single">84</td><td>| Own beginning of combat | 62 / 586 / 0 | 0 / 0 / 4 | 144 / 294 / 0 |</td></tr>
+<tr class="lf-code-row" data-line="85"><td class="lf-ln lf-ln-single">85</td><td>| Own combat | 15 / 1,172 / 0 | 0 / 0 / 47 | 8 / 665 / 7 |</td></tr>
+<tr class="lf-code-row" data-line="86"><td class="lf-ln lf-ln-single">86</td><td>| Own end | 1 / 606 / 0 | 0 / 0 / 14 | 0 / 179 / 3 |</td></tr>
+<tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td>| Opponent other priority | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 16 / 0 |</td></tr>
+<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>| Opponent main | 0 / 0 / 1 | 0 / 0 / 1 | 25 / 639 / 0 |</td></tr>
+<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td>| Opponent beginning of combat | 38 / 876 / 0 | 0 / 0 / 8 | 21 / 449 / 1 |</td></tr>
+<tr class="lf-code-row" data-line="90"><td class="lf-ln lf-ln-single">90</td><td>| Opponent combat | 42 / 1,996 / 1 | 267 / 1,866 / 1 | 91 / 2,273 / 2 |</td></tr>
+<tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td>| Opponent end | 1 / 841 / 0 | 132 / 1,476 / 0 | 45 / 964 / 0 |</td></tr>
+<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>| **Total** | **638 / 7,376 / 12** | **399 / 3,342 / 190** | **578 / 6,226 / 48** |</td></tr>
 </tbody></table></div></div>
 
-<p>The plan adds the new hold as a classification inside <code>cast</code> and then, because the target
-prompt is a separate stateless call, a second window test inside <code>priority::target</code> so the spell
-cast "for the attack-trigger creature" does not land on a bigger vanilla body. That is the same question
-asked twice, with a fallback to plain <code>harm</code> if the two disagree.</p>
+<p><strong>Hold.</strong> It cast 399 times where immediate cast 638, and ended games with 190 castable
+copies still in hand. The design reserved no mana for a held spell, so the heuristic spent its mana
+developing and the window opened with nothing left (1,866 mana misses in opposing combat alone). A player
+who holds removal leaves the mana up. This arm measured "hold, and cast it if mana happens to be left".</p>
+
+<p><strong>Hold with exceptions.</strong> The largest single window is "Own other priority": 208 casts and
+359 mana misses in the arm's own upkeep and draw steps, where the other arms cast nothing. The frozen window
+function shows why. The shown-blue clause has no step condition and no turn condition:</p>
+
+<pre>// managym/src/agent/heuristic/impact.rs at fa10a1408, EffectContext::window
+Some(
+    exceptions
+        &amp;&amp; (board.own_turn()
+            &amp;&amp; step == StepKind::BeginningOfCombat
+            &amp;&amp; combat::blocker_relief(board, target) &gt; 0.0
+            || score &gt; 0.65
+                &amp;&amp; board.opponent_shown_blue()
+                &amp;&amp; board.opponent_open_mana() == 0),
+)</pre>
+
+<p>An opponent who spent their mana on their own turn is still tapped out at my upkeep. So against any deck
+that has shown blue, this arm casts its removal at upkeep, before its land drop, with the previous turn's
+lands. The filed rule ("cast at the first priority") was implemented as written; what a player means by it is
+"stop holding: they cannot counter it", which on your own turn is the main phase after the land. More than a
+third of this arm's casts are that case. I did not replay games to measure what it cost; the counts are from
+the report's table and the cause is from the frozen source.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Plan as written</strong></p>
+<p><strong>Report as written</strong></p>
 <ul>
-<li><code>playable_now</code>: step gate (widened for rule 3).</li>
-<li><code>wait_until_after_combat</code>: holds tappers.</li>
-<li><code>cast</code>: "is the best ungated play opposing-creature removal?" then "is a window-eligible target above 0.65?"</li>
-<li><code>priority::target</code>: restrict candidates to window-eligible ones, fall back otherwise.</li>
-<li><code>RemovalTiming</code> consulted in each.</li>
+<li>Opening paragraph: the frozen prediction.</li>
+<li>Results: "The results refute all three predicted gains."</li>
+<li>Census table and one paragraph describing where casts moved.</li>
+<li>No statement of what the arms did not test.</li>
 </ul>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Proposed (not built)</strong></p>
+<p><strong>Proposed (not written)</strong></p>
 <ul>
-<li>One function in <code>impact.rs</code>, <code>EffectContext::window(target) -&gt; bool</code>: is this opposing creature a target the current step allows? It holds all five rules and is the only reader of <code>RemovalTiming</code>.</li>
-<li>The opposing-creature fold in <code>impact_part</code> and the <code>(Harmful, false)</code> arm of <code>target</code> both score through one helper that applies <code>window</code>. Cast and target prompts cannot disagree, so the fallback goes.</li>
-<li><code>cast</code> keeps one extra step: if the ungated best is an opposing creature and the windowed best is not, return <code>None</code> (no face burn, no Clue, no weaker mode).</li>
-<li>Pass 3: the tapper clause in <code>wait_until_after_combat</code> becomes a row of the same function if the retained choices reproduce.</li>
+<li>Frozen paragraph unchanged, then one line: both hold arms lost 2.5 points; <code>native-v4</code> stays.</li>
+<li>A <code>## Limits</code> section: no mana was reserved, so hold stranded 190 copies; the shown-blue
+exception fired in upkeep and draw; one opponent checkpoint, against which the heuristic wins a third of
+its games; instant spells only.</li>
+<li>One sentence saying what the result does and does not rule out: these two selectors, not held removal
+with mana kept up.</li>
 </ul>
 
   </div>
 </div>
 
 
-<p>Tested on the normal path: Lightning Strike in own main against a 3/3. Ungated best is the 3/3, windowed
-best is nothing, hold. At the opponent's DeclareAttackers the 3/3 attacks, <code>window</code> is true for it,
-<code>impact</code> scores it with <code>live_gain</code>, the target prompt scores the same creature through
-the same helper. Counterexample kept: a two-clause spell (one target clause removal, one not) must window
-only the removal clause, so <code>window</code> has to sit at the per-clause scoring site, not on the spell.</p>
+<p>Tested against the likely reader: someone re-filing "the heuristic should hold its removal" in three
+months. With the report as written they read "refuted" and stop, or rebuild the same two arms. With the
+limits stated they know the untested version is the one with a mana reserve and a main-phase shown-blue
+rule. Counterexample kept: the frozen rule and its verdict must not be softened. Both arms were rejected by
+the rule committed before scoring, and <code>native-v4</code> stays whatever the limits say.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Give the hold one owner read by both the cast and target prompts</span>
+    <span class="lf-decision-title">1. State the answer after the frozen paragraph and add the limits the census shows</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>As above. Passed over: zeroing <code>harm</code> outside the window (the plan correctly rejects it: it
-makes burn go face and exile hit a Clue) and the plan's two-site test with a fallback (the fallback exists
-only because the two sites can disagree). This shapes Pass 1.</p>
+<p>As above. Report text only; the frozen opening paragraph and every number stay. Passed over: leaving the
+census to speak for itself (it is a 10-row table of triples; the two readings above are not visible without
+the source at <code>fa10a1408</code>), and rerunning with corrected arms on this branch (new behaviour, so a
+new experiment with its own prediction, question 2).</p>
 </div>
-  <div data-choice="f1" data-label="1. Give the hold one owner read by both the cast and target prompts">
+  <div data-choice="f1" data-label="1. State the answer after the frozen paragraph and add the limits the census shows">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1051,32 +1022,22 @@ only because the two sites can disagree). This shapes Pass 1.</p>
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Prove the baseline arm still plays native-v4</span>
+    <span class="lf-decision-title">2. Link the report from the places a reader starts</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><code>Profile</code> is shared by every arm. Unwrapping <code>ActiveIf</code> in
-<code>attacks_trigger</code> changes the attack masks the <code>Immediate</code> arm tries for Fire Nation
-Cadets and similar cards, so "A minus v4" would include a declaration change nobody asked about.</p>
-<div class="lf-codeblock" data-path="managym/src/agent/heuristic/combat.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/heuristic/combat.rs:915-924</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="915"><td class="lf-ln lf-ln-single">915</td><td>            .fold(0, |mask, (i, _)| mask | (1 &lt;&lt; i));</td></tr>
-<tr class="lf-code-row" data-line="916"><td class="lf-ln lf-ln-single">916</td><td>        let triggers = candidates</td></tr>
-<tr class="lf-code-row" data-line="917"><td class="lf-ln lf-ln-single">917</td><td>            .iter()</td></tr>
-<tr class="lf-code-row" data-line="918"><td class="lf-ln lf-ln-single">918</td><td>            .enumerate()</td></tr>
-<tr class="lf-code-row" data-line="919"><td class="lf-ln lf-ln-single">919</td><td>            .filter(|(_, p)| {</td></tr>
-<tr class="lf-code-row" data-line="920"><td class="lf-ln lf-ln-single">920</td><td>                !p.body.abilities_lost</td></tr>
-<tr class="lf-code-row" data-line="921"><td class="lf-ln lf-ln-single">921</td><td>                    &amp;&amp; (p.body.granted_firebending &gt; 0</td></tr>
-<tr class="lf-code-row" data-line="922"><td class="lf-ln lf-ln-single">922</td><td>                        || profile(p.body.registry_key, 0)</td></tr>
-<tr class="lf-code-row" data-line="923"><td class="lf-ln lf-ln-single">923</td><td>                            .is_some_and(|profile| profile.attacks_trigger))</td></tr>
-<tr class="lf-code-row" data-line="924"><td class="lf-ln lf-ln-single">924</td><td>            })</td></tr>
+<div class="lf-codeblock" data-path="docs/engine.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/engine.md:666-668</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="666"><td class="lf-ln lf-ln-single">666</td><td>On held-out TLA trophy decks, `native-v4` scored 33.9% against sampled</td></tr>
+<tr class="lf-code-row" data-line="667"><td class="lf-ln lf-ln-single">667</td><td>`w160l8`. The earlier revision won 82.0% against `native-v3`. See the</td></tr>
+<tr class="lf-code-row" data-line="668"><td class="lf-ln lf-ln-single">668</td><td>[strength and latency results](../experiments/reports/native_heuristic_v4.md).</td></tr>
 </tbody></table></div></div>
-<p>Keep one field with the corrected meaning (a second field for the same fact would be a split to clean up
-later), and add one acceptance check to Pass 1: before touching the selector, record v4 self-play choices on
-the smoke deals at the base commit; afterwards the <code>Immediate</code> arm must reproduce them, and the
-report states the count that differ and why. The v4 report used the same check for its refactor (77,634
-choices reproduced). If the count is not zero, the report names the baseline as v4 plus that fix.</p>
+<p>Nothing on <code>main</code> would reference the new report. Add an entry to the index in
+<code>experiments/README.md</code> (status, the −2.50 result, USD 0), and one sentence after the lines above
+saying two hold timings were compared and lost. Passed over: the index alone. The
+<code>native-v4</code> report is itself missing from that index and is found through
+<code>docs/engine.md</code>, so that is where a person reading about the heuristic looks.</p>
 </div>
-  <div data-choice="f2" data-label="2. Prove the baseline arm still plays native-v4">
+  <div data-choice="f2" data-label="2. Link the report from the places a reader starts">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1086,51 +1047,26 @@ choices reproduced). If the count is not zero, the report names the baseline as 
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Rule 4 is blocker_relief; do not add opens_profitable_attack</span>
+    <span class="lf-decision-title">3. Say that the two v4 valuation fixes were not kept, and why</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<div class="lf-codeblock" data-path="managym/src/agent/heuristic/combat.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/heuristic/combat.rs:1113-1145</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1113"><td class="lf-ln lf-ln-single">1113</td><td>/// Estimate how much tempo removing one untapped threat buys before combat.</td></tr>
-<tr class="lf-code-row" data-line="1114"><td class="lf-ln lf-ln-single">1114</td><td>pub(super) fn blocker_relief(board: &amp;Board&lt;&#39;_&gt;, target: &amp;PermanentData) -&gt; f32 {</td></tr>
-<tr class="lf-code-row" data-line="1115"><td class="lf-ln lf-ln-single">1115</td><td>    let blocker = Fighter::new(target);</td></tr>
-<tr class="lf-code-row" data-line="1116"><td class="lf-ln lf-ln-single">1116</td><td>    if target.tapped || !value::is_creature(target) {</td></tr>
-<tr class="lf-code-row" data-line="1117"><td class="lf-ln lf-ln-single">1117</td><td>        return 0.0;</td></tr>
-<tr class="lf-code-row" data-line="1118"><td class="lf-ln lf-ln-single">1118</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="1119"><td class="lf-ln lf-ln-single">1119</td><td>    let mut best = 0.0_f32;</td></tr>
-<tr class="lf-code-row" data-line="1120"><td class="lf-ln lf-ln-single">1120</td><td>    for attacker in board</td></tr>
-<tr class="lf-code-row" data-line="1121"><td class="lf-ln lf-ln-single">1121</td><td>        .creatures(true)</td></tr>
-<tr class="lf-code-row" data-line="1122"><td class="lf-ln lf-ln-single">1122</td><td>        .map(Fighter::new)</td></tr>
-<tr class="lf-code-row" data-line="1123"><td class="lf-ln lf-ln-single">1123</td><td>        .filter(|f| f.attacks())</td></tr>
-<tr class="lf-code-row" data-line="1124"><td class="lf-ln lf-ln-single">1124</td><td>        .take(BOARD_WIDTH)</td></tr>
-<tr class="lf-code-row" data-line="1125"><td class="lf-ln lf-ln-single">1125</td><td>    {</td></tr>
-<tr class="lf-code-row" data-line="1126"><td class="lf-ln lf-ln-single">1126</td><td>        if !blocker.can_block(attacker) || attacker.power == 0 {</td></tr>
-<tr class="lf-code-row" data-line="1127"><td class="lf-ln lf-ln-single">1127</td><td>            continue;</td></tr>
-<tr class="lf-code-row" data-line="1128"><td class="lf-ln lf-ln-single">1128</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="1129"><td class="lf-ln lf-ln-single">1129</td><td>        let held = outcome(attacker, &amp;[blocker], true, &amp;mut [false]);</td></tr>
-<tr class="lf-code-row" data-line="1130"><td class="lf-ln lf-ln-single">1130</td><td>        if !held.attacker_died &amp;&amp; held.blocker_losses &gt; 0.0 {</td></tr>
-<tr class="lf-code-row" data-line="1131"><td class="lf-ln lf-ln-single">1131</td><td>            continue;</td></tr>
-<tr class="lf-code-row" data-line="1132"><td class="lf-ln lf-ln-single">1132</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="1133"><td class="lf-ln lf-ln-single">1133</td><td>        let alternative = board.creatures(false).any(|p| {</td></tr>
-<tr class="lf-code-row" data-line="1134"><td class="lf-ln lf-ln-single">1134</td><td>            p.id != target.id</td></tr>
-<tr class="lf-code-row" data-line="1135"><td class="lf-ln lf-ln-single">1135</td><td>                &amp;&amp; !p.tapped</td></tr>
-<tr class="lf-code-row" data-line="1136"><td class="lf-ln lf-ln-single">1136</td><td>                &amp;&amp; p.toughness - p.damage &gt;= target.toughness - target.damage</td></tr>
-<tr class="lf-code-row" data-line="1137"><td class="lf-ln lf-ln-single">1137</td><td>                &amp;&amp; Fighter::new(p).can_block(attacker)</td></tr>
-<tr class="lf-code-row" data-line="1138"><td class="lf-ln lf-ln-single">1138</td><td>        });</td></tr>
-<tr class="lf-code-row" data-line="1139"><td class="lf-ln lf-ln-single">1139</td><td>        if !alternative {</td></tr>
-<tr class="lf-code-row" data-line="1140"><td class="lf-ln lf-ln-single">1140</td><td>            best =</td></tr>
-<tr class="lf-code-row" data-line="1141"><td class="lf-ln lf-ln-single">1141</td><td>                best.max(0.35 * attacker.power as f32 + if held.attacker_died { 0.8 } else { 0.0 });</td></tr>
-<tr class="lf-code-row" data-line="1142"><td class="lf-ln lf-ln-single">1142</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="1143"><td class="lf-ln lf-ln-single">1143</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="1144"><td class="lf-ln lf-ln-single">1144</td><td>    best</td></tr>
-<tr class="lf-code-row" data-line="1145"><td class="lf-ln lf-ln-single">1145</td><td>}</td></tr>
+<div class="lf-codeblock" data-path="experiments/reports/instant_removal_timing.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/reports/instant_removal_timing.md:52-56</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td>Both timing arms scored 31.25%, 2.50 percentage points below the immediate</td></tr>
+<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td>arm. Both paired upper bounds are below zero, so the frozen rule keeps</td></tr>
+<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>`native-v4`. The results refute all three predicted gains. The retained</td></tr>
+<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>selector uses the original `native-v4` rules. The shared attack-trigger and</td></tr>
+<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td>blocker valuation changes are part of the frozen comparison.</td></tr>
 </tbody></table></div></div>
-<p>The plan found that the <code>alternative</code> test compares toughness only and ignores
-<code>CantAttackOrBlock</code>, then wrote a corrected twin. Correct the one function and make rule 4
-<code>blocker_relief(board, target) &gt; 0.0</code>. It also feeds <code>harm</code> for sorcery-speed removal
-in every arm, so the reproduction count in finding 2 covers it.</p>
+<p>The comparison corrected two things in the heuristic all arms share: attack-trigger recognition and the
+blocker-relief comparison. They changed 2 of 4,370 recorded choices, and the arm carrying them scored
+216 of 640 against the <code>native-v4</code> report's 217 of 640 on the same split and checkpoint (I did not
+confirm the deals are identical). Removing them with the arms is the right call: keeping them means a
+version bump and a split archive for no measured gain. But "part of the frozen comparison" does not tell a
+reader they are gone from <code>main</code>. One sentence in the report fixes that. The code change itself is
+not this work: the diff does not touch the heuristic.</p>
 </div>
-  <div data-choice="f3" data-label="3. Rule 4 is blocker_relief; do not add opens_profitable_attack">
+  <div data-choice="f3" data-label="3. Say that the two v4 valuation fixes were not kept, and why">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1140,77 +1076,18 @@ in every arm, so the reproduction count in finding 2 covers it.</p>
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. One reading of the opponent&#39;s open mana</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">4. A hold arm that keeps its mana up is a separate experiment</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<div class="lf-codeblock" data-path="managym/src/agent/heuristic/mod.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/heuristic/mod.rs:108-116</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="108"><td class="lf-ln lf-ln-single">108</td><td>    fn opponent_tricks(&amp;self) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="109"><td class="lf-ln lf-ln-single">109</td><td>        self.raw.opponent.zone_counts[ZoneType::Hand as usize] &gt; 0</td></tr>
-<tr class="lf-code-row" data-line="110"><td class="lf-ln lf-ln-single">110</td><td>            &amp;&amp; (self.raw.opponent.mana.iter().any(|&amp;n| n &gt; 0)</td></tr>
-<tr class="lf-code-row" data-line="111"><td class="lf-ln lf-ln-single">111</td><td>                || self</td></tr>
-<tr class="lf-code-row" data-line="112"><td class="lf-ln lf-ln-single">112</td><td>                    .permanents(false)</td></tr>
-<tr class="lf-code-row" data-line="113"><td class="lf-ln lf-ln-single">113</td><td>                    .iter()</td></tr>
-<tr class="lf-code-row" data-line="114"><td class="lf-ln lf-ln-single">114</td><td>                    .any(|p| !p.tapped &amp;&amp; p.card_types.is_land))</td></tr>
-<tr class="lf-code-row" data-line="115"><td class="lf-ln lf-ln-single">115</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="116"><td class="lf-ln lf-ln-single">116</td><td></td></tr>
-</tbody></table></div></div>
-<p>Rule 3's "tapped out" and <code>opponent_tricks</code> should read the same number. Add
-<code>Board::opponent_open_mana()</code> over <code>Mana::visible(board, false)</code> for rule 3 and have
-<code>opponent_tricks</code> call it only if finding 2's count stays zero; otherwise leave
-<code>opponent_tricks</code> alone and say so in the report.</p>
+<p>The note recorded before scoring said a mana-reserving arm becomes a follow-up if the census shows holds
+dying without mana. It does: 190 stranded copies against 12. That arm changes how the heuristic develops
+(it must leave lands untapped on its own turn), which touches <code>priority::select</code> and is a new
+question with its own prediction. Reason for not fixing here: the diff neither adds to nor edits the
+selector. It should carry the shown-blue rule restricted to the main phase on the arm's own turn.</p>
+<button data-lf='{"kind":"task.create","directory":"/Users/jack/src/manabot.mtg-672-teach-the-standard","request_id":"__LF_REQUEST_ID__","title":"Compare a mana-reserving hold for instant removal against native-v4","request":null,"wave":null,"parent":null,"graph":null,"session":null,"run":false}'>File this Task</button>
 </div>
-  <div data-choice="f4" data-label="4. One reading of the opponent&#39;s open mana">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Run the three arms through the arena if one shared registration gives equal seeds</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<div class="lf-codeblock" data-path="experiments/reports/native_heuristic_v4.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/reports/native_heuristic_v4.md:44-48</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="44"><td class="lf-ln lf-ln-single">44</td><td>The prompt and payment revision went 47W–81L in the screen and 210W–430L</td></tr>
-<tr class="lf-code-row" data-line="45"><td class="lf-ln lf-ln-single">45</td><td>(32.8%) in the full run. The per-clause revision changed 25 of the 128 game</td></tr>
-<tr class="lf-code-row" data-line="46"><td class="lf-ln lf-ln-single">46</td><td>outcomes from that screen. Its source digest changed the checkpoint sampling</td></tr>
-<tr class="lf-code-row" data-line="47"><td class="lf-ln lf-ln-single">47</td><td>seed for every game in the screen, so the change in score includes sampling</td></tr>
-<tr class="lf-code-row" data-line="48"><td class="lf-ln lf-ln-single">48</td><td>variation.</td></tr>
-</tbody></table></div></div>
-<p>The plan's answer is a new runner that drives <code>RecordedVectorEnv</code> and re-implements replay
-verification. All three arms run at one commit, so their heuristic source digest is identical; if the timing
-mode travels in the <code>Code</code> seat's config beside an unchanged anchor registration, the arena may
-already hand the checkpoint equal seeds, and <code>native_heuristic_v4.py</code>'s shape (arena, replay
-check, behaviour counts, deal bootstrap) is reused with an arm loop. I did not verify whether
-<code>Code.config</code> enters <code>anchor_cohort_sha256</code>; check that first in Pass 1. If it does,
-keep the plan's direct driver but call the arena's replay check rather than a second one. Passed over:
-changing <code>derive_seed</code> in <code>manabot/eval/</code>, which would move seeds for retained
-tournaments.</p>
-</div>
-  <div data-choice="f5" data-label="5. Run the three arms through the arena if one shared registration gives equal seeds">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">6. Count holds that never found mana</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>With no mana reserved, a held spell is cast only when mana is left after <code>select</code> develops.
-Policy A can lose to v4 because the spell sits in hand, not because the window is wrong. The timing census
-already planned should split each window into: cast, window open without mana, and held at game end. That is
-three counters in the experiment, no selector change, and it makes a null result readable.</p>
-</div>
-  <div data-choice="f6" data-label="6. Count holds that never found mana">
+  <div data-choice="f4" data-label="4. A hold arm that keeps its mana up is a separate experiment">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1220,34 +1097,36 @@ three counters in the experiment, no selector change, and it makes a null result
 
 <h2>Notes (speculative, no change asked)</h2>
 <ul>
-<li>MTG-659's census saw zero v4 casts in the End step although <code>playable_now</code> has always allowed
-it. The Pass 1 smoke should show an opponent End-step cast before anything is frozen; if the engine never
-offers that priority with an empty stack, rule 5 is dead and the prediction should say so.</li>
-<li>Instant-speed removal on permanents (activated abilities) and flash creatures stay on v4 timing. The
-report should say "instant spells" where it says "instant removal".</li>
-<li>Name the arms in the report by what they do ("hold", "hold with exceptions"), not A and B.</li>
+<li><code>fa10a1408</code> is on this branch and will not be on <code>main</code> after a squash merge. It
+stays fetchable through the pull request's head ref, and the branch is pushed, so reproduction works today.
+After the PR opens, run the report's <code>git fetch origin fa10a14087731f95c33461eb52d008405a8385ff</code>
+once from a clean clone before deleting the branch.</li>
+<li>Receipts are local only (<code>.runs/mtg672/</code>, 225 MB). That matches the <code>native-v4</code>
+report and the run costs nothing to repeat, so no change.</li>
+<li>The earlier review's finding about "hold" having several owners in the selector is moot: the code it
+described is gone, and <code>main</code> keeps the two gates it had (<code>playable_now</code>,
+<code>wait_until_after_combat</code>).</li>
 </ul>
 
 <h2>Questions</h2>
-<div data-choice="q1" data-label="1. Baseline arm">
-<p>1. If the corrected <code>attacks_trigger</code> and <code>blocker_relief</code> change some baseline
-choices, which baseline do you want?</p>
-<button data-value="a">1a. v4 plus those two fixes, count reported (recommended)</button>
-<button data-value="b">1b. Exact v4; the arms switch the fixes too</button>
+<div data-choice="q1" data-label="1. Task outcome">
+<p>1. The Task is named for shipping a new heuristic version. The frozen rule says keep
+<code>native-v4</code>. How should the Task end?</p>
+<button data-value="a">1a. Land the report as a refutation of these two selectors and complete the Task (recommended)</button>
+<button data-value="b">1b. Land the report, keep the Task open for a corrected arm</button>
 </div>
-<div data-choice="q2" data-label="2. Tapper hold">
-<p>2. Fold the existing instant-tapper wait into the same window function in Pass 3?</p>
-<button data-value="a">2a. Yes, if retained choices reproduce (recommended)</button>
-<button data-value="b">2b. Leave it</button>
+<div data-choice="q2" data-label="2. Corrected arm">
+<p>2. Is a mana-reserving hold with a main-phase shown-blue rule worth a second comparison?</p>
+<button data-value="a">2a. Yes, as its own Task with a new prediction (recommended)</button>
+<button data-value="b">2b. No, the heuristic keeps immediate timing</button>
 </div>
-<div data-choice="q3" data-label="3. Mana reserve">
-<p>3. If the census shows most holds die for lack of mana, is a mana-reserving arm a follow-up Task or out
-of interest?</p>
-<button data-value="a">3a. Follow-up Task</button>
-<button data-value="b">3b. Not interested</button>
+<div data-choice="q3" data-label="3. Valuation fixes">
+<p>3. The two shared valuation fixes changed 2 of 4,370 choices and one game in 640. Drop them?</p>
+<button data-value="a">3a. Drop; mention in the report (recommended)</button>
+<button data-value="b">3b. Carry them into the next heuristic version, whenever one ships</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-672"},"directory":"/Users/jack/src/manabot.mtg-672-teach-the-standard","base":"664509d7ce635fa19dc31854123f61d57b6828fd","head":"afbf7a982","path":"scratch/concept-review.html","build_id":"c77ed17b91c84174","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-672"},"directory":"/Users/jack/src/manabot.mtg-672-teach-the-standard","base":"865fe8975ff451d55e69978f68aeb9adbf4135b6","head":"60c0fdc2a","path":"scratch/concept-review.html","build_id":"b8f581147f992cda","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

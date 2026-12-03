@@ -1,203 +1,198 @@
-<h1>Concept review: instant-removal timing in the native heuristic (MTG-672 plan)</h1>
+<h1>Concept review: instant-removal timing, as the branch stands (MTG-672)</h1>
 
-<p><strong>Area taken:</strong> how the native heuristic decides <em>when</em> to cast a spell
-(<code>managym/src/agent/heuristic/{priority,impact,combat,knowledge}.rs</code>), and the paired
-comparison that decides which timing ships as <code>native-v5</code>. Nothing is built yet, so this
-reviews the whole plan and its first pass. The use it serves: one person on one laptop comparing three
-heuristic variants against a fixed checkpoint, then everyone who plays or evaluates against the built-in
-heuristic. The plan has no <code>## Review targets</code> section.</p>
+<p><strong>Area taken:</strong> the whole branch against its base. The earlier page reviewed the plan to
+build <code>native-v5</code>; since then the comparison ran, both hold policies lost, and the selector arms,
+the comparison command and the draft v5 docs were removed. The branch now adds one file to <code>main</code>:
+<code>experiments/reports/instant_removal_timing.md</code>. So the area is the record this work leaves: what
+someone who later asks "should the heuristic hold its removal?" finds, and whether it tells them the right
+thing. The use it serves: one person deciding whether to keep, retry or close the Task, and whoever next
+changes the evaluation anchor. The plan has no <code>## Review targets</code> section.</p>
 
-<p><strong>Verdict:</strong> the experiment design and the version handling are sound. The selector design
-adds a third and fourth place where "not now, later" is decided, and three of its new facts duplicate facts
-the heuristic already owns. Two of those duplicates also change what the <code>native-v4</code> arm plays,
-which the plan does not check.</p>
+<p><strong>Verdict:</strong> the cleanup is right. <code>native-v4</code>, <code>HEURISTIC_ARCHIVE</code> and
+every heuristic source are untouched against the base, so no retained comparison moved. The gap is in the
+report. It states a clean refutation of "holding removal", but its own census shows that neither arm played
+the way the Task describes a player timing removal. As written, the report will read as "tried, worse" when
+what it shows is narrower.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a player knows</th><th>What the code has / the plan adds</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a person asks</th><th>What the branch leaves</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
 <tr>
-  <td>"Hold this until a better moment"</td>
-  <td>Today: <code>playable_now</code> (step gate) and <code>wait_until_after_combat</code> (a flag that already holds instant tappers before combat). Plan adds a "best ungated play is creature removal" gate in <code>cast</code>, a candidate restriction in <code>priority::target</code>, and <code>RemovalTiming</code>.</td>
-  <td>No</td>
-  <td>One idea in four places, decided separately at the cast prompt and the target prompt. Finding 1.</td>
-</tr>
-<tr>
-  <td>"That creature has an attack trigger"</td>
-  <td><code>Profile.attacks_trigger</code>, read by attack declaration (<code>combat.rs:923</code>). Plan widens it (unwrap <code>ActiveIf</code>…) and adds <code>ally_attacks_trigger</code>.</td>
-  <td>Yes, with a leak</td>
-  <td>Widening the shared field changes which attacks the <code>v4</code> arm declares. Finding 2.</td>
-</tr>
-<tr>
-  <td>"Killing that blocker opens my attack"</td>
-  <td><code>combat::blocker_relief</code>, already added to removal's value in own Main and BeginningOfCombat. Plan adds <code>combat::opens_profitable_attack</code> beside it.</td>
-  <td>No</td>
-  <td>Two functions for one question; the plan names two defects in the old one and leaves them. Finding 3.</td>
-</tr>
-<tr>
-  <td>"They are tapped out"</td>
-  <td><code>Board::opponent_tricks</code> counts untapped lands and floating mana; the plan uses <code>Mana::visible(board, false).total == 0</code>, which also counts mana creatures and rocks.</td>
-  <td>No</td>
-  <td>Two readings of the opponent's open mana. Finding 4.</td>
-</tr>
-<tr>
-  <td>"They have shown blue"</td>
-  <td>New <code>opponent_shown_blue</code> over public zones only.</td>
+  <td>"Which heuristic is the anchor?"</td>
+  <td><code>HEURISTIC_VERSION = "native-v4"</code>, archive entries and selector sources identical to the base.</td>
   <td>Yes</td>
   <td></td>
 </tr>
 <tr>
-  <td>"Is the target worth a card?"</td>
-  <td><code>harm() &gt; 0.65</code> with its <code>scarcity</code> term, reused unchanged.</td>
+  <td>"Did holding removal help?"</td>
+  <td>Held-out table: both hold arms 31.25% against 33.75%, both paired upper bounds below zero.</td>
   <td>Yes</td>
-  <td></td>
+  <td>The answer sits at line 52, under a frozen opening paragraph. Finding 1.</td>
 </tr>
 <tr>
-  <td>"Same games, three heuristics"</td>
-  <td>The arena derives the checkpoint's sampling seed from the opponent's identity. Plan writes a separate runner with its own replay check.</td>
+  <td>"Was that the timing a player uses?"</td>
+  <td>The census table, with no reading of it.</td>
   <td>No</td>
-  <td>Second time this blocks a paired heuristic comparison. Finding 5.</td>
+  <td>Hold left 190 copies in hand at game end (immediate: 12). Hold with exceptions made 208 of its 578
+  casts in its own upkeep or draw step. Finding 1.</td>
 </tr>
 <tr>
-  <td>"Which heuristic is this?"</td>
-  <td><code>HEURISTIC_VERSION</code>, compute class, source hash, <code>HEURISTIC_ARCHIVE</code>.</td>
+  <td>"Where do I find that this was tried?"</td>
+  <td>Nothing on <code>main</code> links the report.</td>
+  <td>No</td>
+  <td>The heuristic section of <code>docs/engine.md</code> and the experiments index both omit it. Finding 2.</td>
+</tr>
+<tr>
+  <td>"Two things in v4 were wrong; were they fixed?"</td>
+  <td>One sentence saying the fixes "are part of the frozen comparison".</td>
+  <td>No</td>
+  <td>They were removed with the arms. The report does not say so, or what they cost. Finding 3.</td>
+</tr>
+<tr>
+  <td>"Can I rerun it?"</td>
+  <td>Commands pinned to <code>fa10a1408</code>, where the experiment file and the three arms live.</td>
   <td>Yes</td>
-  <td>Bump and archive handling are right; scaffolding is deleted before landing.</td>
+  <td>That commit is on this branch only. Note below.</td>
 </tr>
 <tr>
-  <td>"I held it and never got to cast it"</td>
-  <td>Nothing. The plan deliberately reserves no mana.</td>
-  <td>Not modelled</td>
-  <td>Fine as a choice, but the report must be able to see it. Finding 6.</td>
+  <td>"Is the Task done?"</td>
+  <td>The Task is named for shipping a new heuristic version; the branch ships none.</td>
+  <td>Open</td>
+  <td>A person decides. Question 1.</td>
 </tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: "hold" has no single owner</h2>
+<h2>The biggest mismatch: the report refutes more than the arms tested</h2>
 
-<p>The heuristic already holds one kind of instant. A cheap instant-speed tapper is kept out of the first
-main phase by a flag on the play, and <code>harm</code> already pays extra for a blocker removed just before
-combat:</p>
+<p>The Task asked for a player's timing. The census the report already carries shows two ways the arms
+departed from that, and the report draws neither out.</p>
 
-<lf-file path="managym/src/agent/heuristic/priority.rs" lines="158-176"></lf-file>
-<lf-file path="managym/src/agent/heuristic/impact.rs" lines="167-181"></lf-file>
-<lf-file path="managym/src/agent/heuristic/impact.rs" lines="687-704"></lf-file>
+<lf-file path="experiments/reports/instant_removal_timing.md" lines="80-92"></lf-file>
 
-<p>The plan adds the new hold as a classification inside <code>cast</code> and then, because the target
-prompt is a separate stateless call, a second window test inside <code>priority::target</code> so the spell
-cast "for the attack-trigger creature" does not land on a bigger vanilla body. That is the same question
-asked twice, with a fallback to plain <code>harm</code> if the two disagree.</p>
+<p><strong>Hold.</strong> It cast 399 times where immediate cast 638, and ended games with 190 castable
+copies still in hand. The design reserved no mana for a held spell, so the heuristic spent its mana
+developing and the window opened with nothing left (1,866 mana misses in opposing combat alone). A player
+who holds removal leaves the mana up. This arm measured "hold, and cast it if mana happens to be left".</p>
+
+<p><strong>Hold with exceptions.</strong> The largest single window is "Own other priority": 208 casts and
+359 mana misses in the arm's own upkeep and draw steps, where the other arms cast nothing. The frozen window
+function shows why. The shown-blue clause has no step condition and no turn condition:</p>
+
+<pre>// managym/src/agent/heuristic/impact.rs at fa10a1408, EffectContext::window
+Some(
+    exceptions
+        &amp;&amp; (board.own_turn()
+            &amp;&amp; step == StepKind::BeginningOfCombat
+            &amp;&amp; combat::blocker_relief(board, target) &gt; 0.0
+            || score &gt; 0.65
+                &amp;&amp; board.opponent_shown_blue()
+                &amp;&amp; board.opponent_open_mana() == 0),
+)</pre>
+
+<p>An opponent who spent their mana on their own turn is still tapped out at my upkeep. So against any deck
+that has shown blue, this arm casts its removal at upkeep, before its land drop, with the previous turn's
+lands. The filed rule ("cast at the first priority") was implemented as written; what a player means by it is
+"stop holding: they cannot counter it", which on your own turn is the main phase after the land. More than a
+third of this arm's casts are that case. I did not replay games to measure what it cost; the counts are from
+the report's table and the cause is from the frozen source.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Plan as written</strong></p>
+<p><strong>Report as written</strong></p>
 <ul>
-<li><code>playable_now</code>: step gate (widened for rule 3).</li>
-<li><code>wait_until_after_combat</code>: holds tappers.</li>
-<li><code>cast</code>: "is the best ungated play opposing-creature removal?" then "is a window-eligible target above 0.65?"</li>
-<li><code>priority::target</code>: restrict candidates to window-eligible ones, fall back otherwise.</li>
-<li><code>RemovalTiming</code> consulted in each.</li>
+<li>Opening paragraph: the frozen prediction.</li>
+<li>Results: "The results refute all three predicted gains."</li>
+<li>Census table and one paragraph describing where casts moved.</li>
+<li>No statement of what the arms did not test.</li>
 </ul>
 </slot>
 <slot name="after">
-<p><strong>Proposed (not built)</strong></p>
+<p><strong>Proposed (not written)</strong></p>
 <ul>
-<li>One function in <code>impact.rs</code>, <code>EffectContext::window(target) -&gt; bool</code>: is this opposing creature a target the current step allows? It holds all five rules and is the only reader of <code>RemovalTiming</code>.</li>
-<li>The opposing-creature fold in <code>impact_part</code> and the <code>(Harmful, false)</code> arm of <code>target</code> both score through one helper that applies <code>window</code>. Cast and target prompts cannot disagree, so the fallback goes.</li>
-<li><code>cast</code> keeps one extra step: if the ungated best is an opposing creature and the windowed best is not, return <code>None</code> (no face burn, no Clue, no weaker mode).</li>
-<li>Pass 3: the tapper clause in <code>wait_until_after_combat</code> becomes a row of the same function if the retained choices reproduce.</li>
+<li>Frozen paragraph unchanged, then one line: both hold arms lost 2.5 points; <code>native-v4</code> stays.</li>
+<li>A <code>## Limits</code> section: no mana was reserved, so hold stranded 190 copies; the shown-blue
+exception fired in upkeep and draw; one opponent checkpoint, against which the heuristic wins a third of
+its games; instant spells only.</li>
+<li>One sentence saying what the result does and does not rule out: these two selectors, not held removal
+with mana kept up.</li>
 </ul>
 </slot>
 </lf-component>
 
-<p>Tested on the normal path: Lightning Strike in own main against a 3/3. Ungated best is the 3/3, windowed
-best is nothing, hold. At the opponent's DeclareAttackers the 3/3 attacks, <code>window</code> is true for it,
-<code>impact</code> scores it with <code>live_gain</code>, the target prompt scores the same creature through
-the same helper. Counterexample kept: a two-clause spell (one target clause removal, one not) must window
-only the removal clause, so <code>window</code> has to sit at the per-clause scoring site, not on the spell.</p>
+<p>Tested against the likely reader: someone re-filing "the heuristic should hold its removal" in three
+months. With the report as written they read "refuted" and stop, or rebuild the same two arms. With the
+limits stated they know the untested version is the one with a mana reserve and a main-phase shown-blue
+rule. Counterexample kept: the frozen rule and its verdict must not be softened. Both arms were rejected by
+the rule committed before scoring, and <code>native-v4</code> stays whatever the limits say.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Give the hold one owner read by both the cast and target prompts" recommendation="Fix here">
-<p>As above. Passed over: zeroing <code>harm</code> outside the window (the plan correctly rejects it: it
-makes burn go face and exile hit a Clue) and the plan's two-site test with a fallback (the fallback exists
-only because the two sites can disagree). This shapes Pass 1.</p>
+<lf-component name="decision" id="f1" title="1. State the answer after the frozen paragraph and add the limits the census shows" recommendation="Fix here">
+<p>As above. Report text only; the frozen opening paragraph and every number stay. Passed over: leaving the
+census to speak for itself (it is a 10-row table of triples; the two readings above are not visible without
+the source at <code>fa10a1408</code>), and rerunning with corrected arms on this branch (new behaviour, so a
+new experiment with its own prediction, question 2).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Prove the baseline arm still plays native-v4" recommendation="Fix here">
-<p><code>Profile</code> is shared by every arm. Unwrapping <code>ActiveIf</code> in
-<code>attacks_trigger</code> changes the attack masks the <code>Immediate</code> arm tries for Fire Nation
-Cadets and similar cards, so "A minus v4" would include a declaration change nobody asked about.</p>
-<lf-file path="managym/src/agent/heuristic/combat.rs" lines="915-924"></lf-file>
-<p>Keep one field with the corrected meaning (a second field for the same fact would be a split to clean up
-later), and add one acceptance check to Pass 1: before touching the selector, record v4 self-play choices on
-the smoke deals at the base commit; afterwards the <code>Immediate</code> arm must reproduce them, and the
-report states the count that differ and why. The v4 report used the same check for its refactor (77,634
-choices reproduced). If the count is not zero, the report names the baseline as v4 plus that fix.</p>
+<lf-component name="decision" id="f2" title="2. Link the report from the places a reader starts" recommendation="Fix here">
+<lf-file path="docs/engine.md" lines="666-668"></lf-file>
+<p>Nothing on <code>main</code> would reference the new report. Add an entry to the index in
+<code>experiments/README.md</code> (status, the −2.50 result, USD 0), and one sentence after the lines above
+saying two hold timings were compared and lost. Passed over: the index alone. The
+<code>native-v4</code> report is itself missing from that index and is found through
+<code>docs/engine.md</code>, so that is where a person reading about the heuristic looks.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Rule 4 is blocker_relief; do not add opens_profitable_attack" recommendation="Fix here">
-<lf-file path="managym/src/agent/heuristic/combat.rs" lines="1113-1145"></lf-file>
-<p>The plan found that the <code>alternative</code> test compares toughness only and ignores
-<code>CantAttackOrBlock</code>, then wrote a corrected twin. Correct the one function and make rule 4
-<code>blocker_relief(board, target) &gt; 0.0</code>. It also feeds <code>harm</code> for sorcery-speed removal
-in every arm, so the reproduction count in finding 2 covers it.</p>
+<lf-component name="decision" id="f3" title="3. Say that the two v4 valuation fixes were not kept, and why" recommendation="Fix here">
+<lf-file path="experiments/reports/instant_removal_timing.md" lines="52-56"></lf-file>
+<p>The comparison corrected two things in the heuristic all arms share: attack-trigger recognition and the
+blocker-relief comparison. They changed 2 of 4,370 recorded choices, and the arm carrying them scored
+216 of 640 against the <code>native-v4</code> report's 217 of 640 on the same split and checkpoint (I did not
+confirm the deals are identical). Removing them with the arms is the right call: keeping them means a
+version bump and a split archive for no measured gain. But "part of the frozen comparison" does not tell a
+reader they are gone from <code>main</code>. One sentence in the report fixes that. The code change itself is
+not this work: the diff does not touch the heuristic.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. One reading of the opponent's open mana" recommendation="Fix here">
-<lf-file path="managym/src/agent/heuristic/mod.rs" lines="108-116"></lf-file>
-<p>Rule 3's "tapped out" and <code>opponent_tricks</code> should read the same number. Add
-<code>Board::opponent_open_mana()</code> over <code>Mana::visible(board, false)</code> for rule 3 and have
-<code>opponent_tricks</code> call it only if finding 2's count stays zero; otherwise leave
-<code>opponent_tricks</code> alone and say so in the report.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Run the three arms through the arena if one shared registration gives equal seeds" recommendation="Fix here">
-<lf-file path="experiments/reports/native_heuristic_v4.md" lines="44-48"></lf-file>
-<p>The plan's answer is a new runner that drives <code>RecordedVectorEnv</code> and re-implements replay
-verification. All three arms run at one commit, so their heuristic source digest is identical; if the timing
-mode travels in the <code>Code</code> seat's config beside an unchanged anchor registration, the arena may
-already hand the checkpoint equal seeds, and <code>native_heuristic_v4.py</code>'s shape (arena, replay
-check, behaviour counts, deal bootstrap) is reused with an arm loop. I did not verify whether
-<code>Code.config</code> enters <code>anchor_cohort_sha256</code>; check that first in Pass 1. If it does,
-keep the plan's direct driver but call the arena's replay check rather than a second one. Passed over:
-changing <code>derive_seed</code> in <code>manabot/eval/</code>, which would move seeds for retained
-tournaments.</p>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="6. Count holds that never found mana" recommendation="Fix here">
-<p>With no mana reserved, a held spell is cast only when mana is left after <code>select</code> develops.
-Policy A can lose to v4 because the spell sits in hand, not because the window is wrong. The timing census
-already planned should split each window into: cast, window open without mana, and held at game end. That is
-three counters in the experiment, no selector change, and it makes a null result readable.</p>
+<lf-component name="decision" id="f4" title="4. A hold arm that keeps its mana up is a separate experiment" recommendation="File Task">
+<p>The note recorded before scoring said a mana-reserving arm becomes a follow-up if the census shows holds
+dying without mana. It does: 190 stranded copies against 12. That arm changes how the heuristic develops
+(it must leave lands untapped on its own turn), which touches <code>priority::select</code> and is a new
+question with its own prediction. Reason for not fixing here: the diff neither adds to nor edits the
+selector. It should carry the shown-blue rule restricted to the main phase on the arm's own turn.</p>
+<button data-lf='{"kind":"task.create","title":"Compare a mana-reserving hold for instant removal against native-v4"}'>File this Task</button>
 </lf-component>
 
 <h2>Notes (speculative, no change asked)</h2>
 <ul>
-<li>MTG-659's census saw zero v4 casts in the End step although <code>playable_now</code> has always allowed
-it. The Pass 1 smoke should show an opponent End-step cast before anything is frozen; if the engine never
-offers that priority with an empty stack, rule 5 is dead and the prediction should say so.</li>
-<li>Instant-speed removal on permanents (activated abilities) and flash creatures stay on v4 timing. The
-report should say "instant spells" where it says "instant removal".</li>
-<li>Name the arms in the report by what they do ("hold", "hold with exceptions"), not A and B.</li>
+<li><code>fa10a1408</code> is on this branch and will not be on <code>main</code> after a squash merge. It
+stays fetchable through the pull request's head ref, and the branch is pushed, so reproduction works today.
+After the PR opens, run the report's <code>git fetch origin fa10a14087731f95c33461eb52d008405a8385ff</code>
+once from a clean clone before deleting the branch.</li>
+<li>Receipts are local only (<code>.runs/mtg672/</code>, 225 MB). That matches the <code>native-v4</code>
+report and the run costs nothing to repeat, so no change.</li>
+<li>The earlier review's finding about "hold" having several owners in the selector is moot: the code it
+described is gone, and <code>main</code> keeps the two gates it had (<code>playable_now</code>,
+<code>wait_until_after_combat</code>).</li>
 </ul>
 
 <h2>Questions</h2>
-<div data-choice="q1" data-label="1. Baseline arm">
-<p>1. If the corrected <code>attacks_trigger</code> and <code>blocker_relief</code> change some baseline
-choices, which baseline do you want?</p>
-<button data-value="a">1a. v4 plus those two fixes, count reported (recommended)</button>
-<button data-value="b">1b. Exact v4; the arms switch the fixes too</button>
+<div data-choice="q1" data-label="1. Task outcome">
+<p>1. The Task is named for shipping a new heuristic version. The frozen rule says keep
+<code>native-v4</code>. How should the Task end?</p>
+<button data-value="a">1a. Land the report as a refutation of these two selectors and complete the Task (recommended)</button>
+<button data-value="b">1b. Land the report, keep the Task open for a corrected arm</button>
 </div>
-<div data-choice="q2" data-label="2. Tapper hold">
-<p>2. Fold the existing instant-tapper wait into the same window function in Pass 3?</p>
-<button data-value="a">2a. Yes, if retained choices reproduce (recommended)</button>
-<button data-value="b">2b. Leave it</button>
+<div data-choice="q2" data-label="2. Corrected arm">
+<p>2. Is a mana-reserving hold with a main-phase shown-blue rule worth a second comparison?</p>
+<button data-value="a">2a. Yes, as its own Task with a new prediction (recommended)</button>
+<button data-value="b">2b. No, the heuristic keeps immediate timing</button>
 </div>
-<div data-choice="q3" data-label="3. Mana reserve">
-<p>3. If the census shows most holds die for lack of mana, is a mana-reserving arm a follow-up Task or out
-of interest?</p>
-<button data-value="a">3a. Follow-up Task</button>
-<button data-value="b">3b. Not interested</button>
+<div data-choice="q3" data-label="3. Valuation fixes">
+<p>3. The two shared valuation fixes changed 2 of 4,370 choices and one game in 640. Drop them?</p>
+<button data-value="a">3a. Drop; mention in the report (recommended)</button>
+<button data-value="b">3b. Carry them into the next heuristic version, whenever one ships</button>
 </div>
