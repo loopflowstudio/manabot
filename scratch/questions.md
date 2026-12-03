@@ -2,3 +2,5 @@
 
 1. **Stack on MTG-578 (PR #718) or wait for merge?** Taken: sync `main` if #718 has merged by Pass 1, else `lf sync MTG-578` (reversible with `lf sync main`). Passed over: printed-only on main (leaves Olivia unproven, conflicts in `check_state_triggers`).
 2. **If the `TriggerIndex.kinds` guard measures over the Engine Budget:** taken: conservative permanent-only board hint that falls through to the index, no parity assertion. Passed over: making the index build cheaper first.
+3. **Abilities stay on the stack through resolution (review 2 Q1)?** Taken: 1a, file it separately and measure first; this Task builds the `resolving_state_trigger` field written to be deleted whole by that change. Passed over: doing it here (moves every digest and mid-resolution policy input, person decisions).
+4. **`docs/engine.md` hunk ahead of the code (review 2 Q2)?** Taken: 2a, keep and correct in Pass 1; revert if the Task stops before the code exists.

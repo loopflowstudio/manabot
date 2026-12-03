@@ -1,34 +1,17 @@
 # MTG-678: Fire state triggers whose source leaves and returns within one resolution (CR 603.8)
 
-## Pass 1 finding: keep a resolving state trigger's occurrence visible to matching
+## Pass 1 result (no engine code landed)
 
-The boundary-only design fails CR 603.8. `Game::resolve_top_of_stack` in
-`managym/src/flow/resolution.rs` pops triggered abilities before their first
-instruction. `Game::state_trigger_waiting` in `managym/src/flow/triggers.rs`
-checks only unplaced occurrences and the stack. At the first frame boundary,
-the condition can still hold while the resolving occurrence is absent from
-both. The resulting duplicate stays queued after the original resolves and
-clears the condition. Skipping the first instruction boundary would leave the
-same problem when the condition holds through a later instruction or batch.
-
-The temporary two-site patch reproduced the failure in the existing
-`m21::mazemind_tome_exiles_itself_once_its_fourth_page_counter_is_paid` test.
-After the Tome exiles itself, the stack has two entries where the waiting
-Scry ability should be alone. The unignored
-`cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness` test also
-leaves an extra trigger after the original draws a card. The Maro test and
-`mazemind_tome_state_trigger_is_not_held_by_another_trigger_of_the_tome` passed.
-The four focused tests ran in 0.24 s on the warm build. The patch was removed.
-
-Realign the design in `resolution.rs`, `decision.rs` and `triggers.rs` before
-trying these boundaries again. Preserve the exact resolving occurrence for
-matching until resolution ends, including through nested frames, choices and
-restore. A different source or grant remains eligible at the same boundaries.
-Check both existing failure witnesses and a trigger whose condition stays true
-through a committed event and a suspended choice of its own resolution.
-The assumption below that the current unplaced and stack lookup is sufficient,
-and the review target that permits only a guard in that code, need revisiting.
-Candidate benchmarks, the extension rebuild and passes 2–3 are deferred.
+Pass 1 (sync at `60d69f4e2`, baseline numbers below) tried the two-site
+boundary and found it double-triggers: `resolve_top_of_stack`
+(`flow/resolution.rs:659-667`) pops an ability before its first instruction,
+so at the first frame boundary `state_trigger_waiting` (`flow/triggers.rs:2291`)
+finds the occurrence neither unplaced nor stacked. Witnesses:
+`m21::mazemind_tome_exiles_itself_once_its_fourth_page_counter_is_paid`
+(two stack entries after exile) and the unignored CR 603.8 empty-hand test
+(extra trigger after the draw). The trial patch was removed. Concept review 2
+(`scratch/concept-review.html`, commit `dd6055782`) keeps the boundary design
+and adds one field, below.
 
 ## User-visible outcome
 
@@ -104,10 +87,40 @@ No `SourceSeed`/`LayerBoard` flag and no parity assertion. Store the union of ev
 
 PR #718 (MTG-578, Olivia + granted state triggers via `TriggerAbility::{Printed, Granted}`, `state_trigger_waiting(source, origin, granted)`) rewrites `check_state_triggers` and is in `deliver` (`land --wait-and-fix`) as of 2026-12-03. This Task does not re-implement any of it. Pass 1 starts by `lf sync main` if #718 has merged, else `lf sync MTG-578`. **Choice for review:** stacking passed over proceeding printed-only, which leaves Olivia unproven and guarantees a conflict in the same function.
 
+### The resolving state trigger has a home in `GameState` (review 2 finding 1, Fix here)
+
+CR 608.2 keeps a resolving ability on the stack until its last step; the engine
+pops abilities first. CR 603.8's "until it has left the stack" therefore needs
+a third place. One writer, one clearer, one reader:
+
+```rust
+// GameState
+/// The state-triggered ability now resolving. The rules keep a resolving
+/// ability on the stack until the final part of its resolution (CR 608.2);
+/// the engine pops it first, so CR 603.8's "until it has left the stack"
+/// reads this too. Cleared when pre-priority stabilization begins.
+pub resolving_state_trigger: Option<Box<TriggeredAbilityOnStack>>,
+```
+
+- Writer: `resolve_triggered_ability` (`resolution.rs`), state conditions only.
+- Clearer: first line of `stabilize_before_priority` (`stabilization.rs`), with
+  `debug_assert!(suspended_decision.is_none() && cast_caller.is_none())` to
+  prove nothing reaches stabilization while a resolution is parked (CR 608.2g).
+- Reader: third arm of `state_trigger_waiting`, same `same` closure as #718.
+- Serialized and hashed only when set (`state/hash.rs`, `skip_serializing_if`),
+  so games with no state trigger keep digests. Classify it in
+  `interchangeable.rs`'s exhaustive `GameState` destructure like
+  `suspended_decision`. Snapshots, search clones and payment rollback carry it.
+- Retrigger after resolution still works: stabilization clears, then
+  `collect_waiting_triggers` rechecks (`a_state_trigger_loop_draws_while_its_condition_stays_true`).
+
+Passed over (review 2): identity threaded on `EffectFrame` (every completion arm
+must clear it; batches cannot see frames); skipping the first boundary (condition
+can hold later); holding every popped ability on the stack (finding 4, its own Task).
+
 ### Unchanged and verified
 
-- `GameState::pending_triggers` / `PendingTrigger` hold captures with `source_lki`, `inline_effects`, `acquired`, `program`; cloned by `GameSnapshot` (`agent/env/snapshot.rs`), hashed (`state/hash.rs`), restored by payment rollback. No new field, no hash bump.
-- `state_trigger_waiting` already derives CR 603.8 "already triggered" from unplaced triggers and the stack.
+- `GameState::pending_triggers` / `PendingTrigger` hold captures with `source_lki`, `inline_effects`, `acquired`, `program`; cloned by `GameSnapshot` (`agent/env/snapshot.rs`), hashed (`state/hash.rs`), restored by payment rollback.
 - SBAs stay at `stabilize_before_priority`; placement stays at priority.
 - No observation, token, wire or public API change. Captured-but-unplaced triggers stay invisible to viewers mid-resolution, as waiting event triggers are.
 
@@ -120,31 +133,29 @@ PR #718 (MTG-578, Olivia + granted state triggers via `TriggerAbility::{Printed,
 The next concept review checks these first:
 
 1. `settle_day_night` no longer exists; `settle_event_boundary` is the only function pairing day/night with state-trigger capture, with exactly two callers (`advance_event_batch`, the `run_payment_frame` loop) plus priority's `collect_waiting_triggers`.
-2. No `has_state_triggers` field on `SourceSeed` or `LayerBoard`; the fast path reads `TriggerIndex` kinds (or, only if measured over budget, a hint documented as a cache of the index).
-3. The branch is synced to main-with-#718 or MTG-578; `check_state_triggers` / `state_trigger_waiting` diff against #718 contains only the guard, no parallel granted-trigger logic.
-4. Done-when 1–3 tests exist and pass; release `bench_steps` before/after numbers and `trigger_indexes` counts recorded in this plan.
+2. `GameState::resolving_state_trigger` has one writer (`resolve_triggered_ability`, state conditions only), one clearer (start of `stabilize_before_priority`, with the parked-resolution `debug_assert!`), one reader (`state_trigger_waiting`); it is absent from serialization/hash when `None`.
+3. The diff against #718 in `check_state_triggers` / `state_trigger_waiting` is the `TriggerIndex.kinds` guard and the resolving arm; no parallel granted-trigger logic; no `has_state_triggers` flag on `SourceSeed`/`LayerBoard`.
+4. Mazemind Tome tests, the loop test, and both CR tests (un-ignored) pass; release `bench_steps` digest and `trigger_indexes` count before/after recorded here.
+5. `docs/engine.md` matches the code: "waiting, on the stack, or resolving", and the field named in "Event boundaries".
 
 ## Passes
 
-### Pass 1: Boundary + index guard on MTG-578
+### Pass 1 (redo): Resolving field + boundary + index guard
 
-The pass started at `60d69f4e247bcae7022a91316b20c37884b27bfe` after
-`lf sync MTG-578`. PR #718 was open, and the recorded Engine Budget reference
-was unchanged by the sync.
+Baseline (instrumented release at `60d69f4e2`): `bench_steps` 512 games /
+117,146 steps, digest `14376018159429316568`, 188,684 trigger index builds,
+2,775.5 steps/s over 42.21 s. `bench_search` seed 1 digest
+`10922039126271956452`, 2,602,048 index builds, 189.15 s; seeds 2–3 left to the
+Engine Budget job (local run stopped at 334 s on the shared host).
 
-The instrumented local release baseline ran `bench_steps` across 512 games
-and 117,146 steps. Its digest was `14376018159429316568`, with 188,684 trigger
-index builds and 2,775.5 steps/s over 42.21 s. Search seed 1 matched digest
-`10922039126271956452`, with 2,602,048 trigger index builds and 189.15 s total.
-The search run was stopped after 334 s on the shared host before seed 2
-reported. Use the paired Engine Budget job to assess timing and seeds 2–3.
-
-- `lf sync main` (if #718 merged) or `lf sync MTG-578`; rebuild the extension.
-- `settle_event_boundary` replacing `settle_day_night`; two callers; delete the `decision.rs:1696` duplicate.
+- Sync: #718 still open on 2026-12-03; stay on MTG-578 (`lf sync MTG-578` if it moved).
+- Add `GameState::resolving_state_trigger` (writer, clearer + assert, reader arm, hash/serde skip, `interchangeable.rs`).
+- `settle_event_boundary` replacing `settle_day_night`; two callers; delete the `decision.rs` `FrameCompletion::Decision` duplicate.
 - `TriggerIndex.kinds` and the guard in `check_state_triggers`.
-- Un-ignore the two CR tests.
-- Release `bench_steps`/`bench_search` and `trigger_indexes` counts before/after; record here.
-- **Teaches:** whether the index guard fits the Engine Budget (decides the hint choice above).
+- Un-ignore the two CR tests; run them with the Tome, loop and Maro tests in debug.
+- Correct `docs/engine.md` (review 2 finding 2).
+- Release `bench_steps` after numbers and `trigger_indexes` count; record here. Rebuild the extension.
+- **Teaches:** whether the index guard fits the Engine Budget (decides the hint choice above), and whether the parked-resolution assert ever fires.
 
 ### Pass 2: Witness coverage
 
@@ -159,6 +170,8 @@ reported. Use the paired Engine Budget job to assess timing and seeds 2–3.
 
 ## Deferred findings
 
+- **Keep resolving abilities on the stack until their final step (CR 608.2)** (review 2 finding 4): File Task. Truer model; deletes `resolving_state_trigger`; but moves every digest and policy input at mid-resolution ability decisions (`pinned_pilot.py record`, `engine_budget.py record`, both person decisions) and clones a stack object per ability resolution. Needs its own measurement.
+- **Bespoke witness: condition holds through a choice of its own resolution** (review 2 finding 3): Drop. No installed state trigger has a choice while its condition holds; the field lives in `GameState`, so choices and restore carry it. Add with the first such card.
 - **Untap-step capture site** (finding 1): Drop until a card makes a condition true by expiry/phase-in and false by untap.
 - **Cast-window and `continue_resolution` parking sites** (finding 1): Drop; the loop boundary covers them. Re-add with a failing test.
 - **Double mutation within one instruction** (finding 1 counterexample): Drop; no listed card.
