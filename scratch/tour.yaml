@@ -1,13 +1,17 @@
-at: 80cfdeab30c2ea43d9f11c3232c7631186c60b48
+at: 2dd665e6c29632b53289fb954ab29d2de9fa3a32
 first:
   - path: docs/engine.md
-    why: Explains Countersculpt’s choices and reveal lifetime
-  - path: managym/src/scene/nodes.rs
-    why: Names the behold prompt, offers, and receipt edge
-  - path: managym/src/scene/offers.rs
-    why: Projects the native options and remaining price
-  - path: managym/src/scene/mod.rs
-    why: Links the paid object through payment and priority
-  - path: tests/model/test_scene_optional_payments.py
-    why: Scores all three paths and checks opposing visibility
+    why: Describes Scene inputs and offer identity during self-play
+  - path: manabot/scene/rows.py
+    why: Keeps native scenes and offer metadata in rollout order
+  - path: managym/src/python/vector_env_bindings.rs
+    why: Separates buffered outcomes from v11 row encoding
+  - path: manabot/training/rollout/collection.py
+    why: Collects whole games and stores Scene decisions
+  - path: manabot/backends/torch/scene_policy.py
+    why: Prepares and scores the learner's Scene batches
+  - path: tests/training/test_scene_self_play.py
+    why: Runs a TLA collection and checks optimizer progress
+  - path: scratch/scene-activation-x.json
+    why: Replays the first unsupported TLA prompt during training
 hide: []

@@ -478,3 +478,12 @@ Scene uses separate offer roles for choosing a permanent and revealing a
 hand card, keyed by the selected object's native zone. One `Behold` prompt
 holds the predicate and remaining mana. The native receipt and shared
 visible-card walk govern the exact-object link and how long it is public.
+
+## Scene self-play admission
+
+The first training slice uses both-seat complete games and carries the native
+action kinds into the existing action-type-uniform reference. I disabled
+Scene's supervised identity dropout for the frontier smoke so collection and
+the learner see the same initial behavior distribution. The CPU diagnostic
+used two streams and 32-row logical minibatches to find projection gaps at
+zero rental cost. Reuse the confirmed TLA workload for the CUDA timing pass.
