@@ -27,7 +27,8 @@ use crate::{
         card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
         effect::{ContinuousEffect, Modification},
         game_object::{
-            AbilitySource, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId, PublicId,
+            AbilitySource, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
+            PublicId, Target,
         },
         permanent::{CounterKind, Counters, SpellEntry},
         predicate::{CardPredicate, PredicateSource},
@@ -1803,7 +1804,9 @@ impl Game {
     }
 
     /// CR 303.4f–g: an Aura put onto the battlefield without a specified
-    /// attachment chooses among existing legal permanents as it enters.
+    /// attachment chooses among the legal permanents or players as it
+    /// enters. It isn't cast, so hexproof and shroud don't apply; protection
+    /// does (CR 303.4d, 702.16c).
     fn enter_attached_choice(&self, pending: &mut PendingEvent) -> Option<Decision> {
         let ProposedEvent::ZoneMove {
             object_id,
@@ -1832,18 +1835,25 @@ impl Game {
             return None;
         }
         let aura = super::resolution::TargetingSource::printed(player, face);
+        let seats = [self.active_player(), self.non_active_player()];
         let candidates: Vec<_> = face
             .enchant()
             .filter(|_| !face.types.is_creature())
             .into_iter()
             .flat_map(|enchant| {
-                [self.active_player(), self.non_active_player()]
+                let players = seats
+                    .into_iter()
+                    .filter(|&seat| self.can_enchant_player(seat, enchant, player))
+                    .map(Target::Player);
+                let permanents = seats
                     .into_iter()
                     .flat_map(|seat| self.iter_battlefield_permanents(seat))
                     .filter(|&id| {
                         self.permanent_matches_spec(id, enchant, player, Asker::Source(object_id))
                             && !self.protected_from(id, |quality| aura.matches(quality))
                     })
+                    .map(Target::Permanent);
+                players.chain(permanents)
             })
             .collect();
         if candidates.is_empty() {

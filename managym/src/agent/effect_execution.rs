@@ -2157,8 +2157,8 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             aura, candidates, ..
         } => {
             out.object_id("entering Aura", *aura);
-            for &id in candidates {
-                out.target("legal attachment", Target::Permanent(id));
+            for &target in candidates {
+                out.target("legal attachment", target);
             }
         }
         Decision::EachPlayerMay { accepting, .. } => {

@@ -217,6 +217,11 @@ impl Game {
                         Restriction::AttacksEachCombat,
                         self.must_attack(id),
                     ),
+                    (
+                        PermanentRestriction::CantAttackAlone,
+                        Restriction::CantAttackAlone,
+                        self.has_restriction(id, Restriction::CantAttackAlone),
+                    ),
                 ]
                 .into_iter()
                 .filter(|(_, _, active)| *active)

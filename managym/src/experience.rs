@@ -454,6 +454,7 @@ pub enum PermanentRestriction {
     CantAttackOrBlock,
     DoesntUntap,
     MustAttack,
+    CantAttackAlone,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]

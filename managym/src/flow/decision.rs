@@ -748,10 +748,12 @@ pub enum Decision {
         accepting: Vec<PlayerId>,
         effects: Vec<Effect>,
     },
+    /// CR 303.4f: the legal objects or players an Aura entering without
+    /// being cast may enchant.
     AttachOnEntry {
         player: PlayerId,
         aura: ObjectId,
-        candidates: Vec<PermanentId>,
+        candidates: Vec<Target>,
     },
     Proliferate {
         player: PlayerId,
@@ -2529,9 +2531,9 @@ impl Game {
                 kind: ActionSpaceKind::ChooseTarget,
                 actions: candidates
                     .iter()
-                    .map(|&candidate| Action::ChooseTarget {
+                    .map(|&target| Action::ChooseTarget {
                         player: *player,
-                        target: Target::Permanent(candidate),
+                        target,
                     })
                     .collect(),
                 focus: self.object_focus(&[*aura]),
@@ -3494,23 +3496,24 @@ impl Game {
                 }
                 Ok(())
             }
-            (
-                Decision::AttachOnEntry { candidates, .. },
-                Action::ChooseTarget {
-                    target: Target::Permanent(id),
-                    ..
-                },
-            ) if candidates.contains(id) => {
-                let attachment = self.permanent_object(*id).expect("pending attachment");
+            (Decision::AttachOnEntry { candidates, .. }, Action::ChooseTarget { target, .. })
+                if candidates.contains(target) =>
+            {
+                use crate::state::game_object::AttachmentTarget;
+                let attachment = match *target {
+                    Target::Permanent(id) => AttachmentTarget::Permanent(
+                        self.permanent_object(id).expect("pending attachment"),
+                    ),
+                    Target::Player(player) => AttachmentTarget::of_player(player),
+                    _ => unreachable!("entry attachments are permanents or players"),
+                };
                 suspended
                     .frame
                     .batch
                     .as_mut()
                     .expect("entry batch")
                     .cursor_entry_mut()
-                    .attached_to = Some(crate::state::game_object::AttachmentTarget::Permanent(
-                    attachment,
-                ));
+                    .attached_to = Some(attachment);
                 self.run_frame(suspended.frame);
                 Ok(())
             }

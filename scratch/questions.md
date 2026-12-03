@@ -6,11 +6,11 @@
 - Disturb mechanism test placed in `managym/cards/tests/cards/vow.rs` (catalog
   cards) rather than `rules_tests`, per "test a CR example with the catalog
   cards it names".
-- Slice 2: `Decision::AttachOnEntry` still offers only permanents. An Enchant
-  player Aura put onto the battlefield without a stated attachment (no card in
-  this cohort does that) is prevented and stays in its zone rather than
-  choosing a player (CR 303.4f). Extending the decision to `Target::Player`
-  candidates touches action encoding; left for a later Task.
+- Slice 11: `Decision::AttachOnEntry` candidates are `Target`s, so an
+  enchant-player Aura entering without a stated attachment offers the legal
+  players (CR 303.4f) through the ordinary `ChooseTarget` player actions; no
+  observation column changed. No catalog card reaches it, so the directed test
+  strips Radiant Grace's "attached to target opponent".
 - Slice 7 folded the three enters-tapped statics into
   `StaticAbility::EntersTapped { under: EntersUnder, predicate }`
   (`AnyPlayer`, `Opponent`, `EnchantedPlayer`; named after `Actor::AnyPlayer`
@@ -21,9 +21,8 @@
   `Target`/`ExactIds` (plan said permanent.rs). It stores the seat as `u32` so
   `Permanent` stays within its 168-byte inline ceiling; a permanent
   attachment serializes exactly as the old `ObjectId`, so existing digests hold.
-- Slice 4: Academy's `PermanentRestriction` projection (permanent_details.rs,
-  protocol schemas, UI badges) does not list `CantAttackAlone`; the card's
-  text box shows it. Adding a badge needs schema + UI edits; left out.
+- Slice 11: `PermanentRestriction::CantAttackAlone` badge added (no short
+  label; "Can't attack alone" fits like "Must attack").
 - Slice 4: no new `PaymentCost::Exile { count }`: the existing
   `PaymentCost::ExileFromGraveyard { predicate, count }` (Kessig Wolfrider)
   already pays Fleeting Spirit's cost with reservation and batch exile.

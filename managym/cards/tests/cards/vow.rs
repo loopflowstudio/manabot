@@ -4549,6 +4549,71 @@ fn radiant_grace_returns_as_restraints_on_the_opponent() {
     assert!(!permanent(&s, permanent_of(&s, mine).unwrap()).tapped);
 }
 
+/// CR 303.4f: an enchant-player Aura put onto the battlefield without a
+/// stated attachment enters attached to a player its controller chooses.
+/// Radiant Grace's return, stripped of "attached to target opponent", asks
+/// which player Radiant Restraints enchants; either seat can be chosen, a
+/// player with protection from everything can't, and the suspended choice
+/// survives an exact restore.
+#[test]
+fn radiant_restraints_returned_without_an_attachment_chooses_a_player() {
+    // (player chosen, whether player 0 has protection from everything)
+    for (enchanted, protected) in [
+        (PlayerId(0), false),
+        (PlayerId(1), false),
+        (PlayerId(1), true),
+    ] {
+        let mut s = five_color_setup(&["Radiant Grace", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let grace = cast(&mut s, "Radiant Grace");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let aura = permanent_of(&s, grace).expect("Radiant Grace resolves");
+        let object = permanent(&s, aura).object;
+        for Ability::Triggered { effects, .. } in &mut s.game_mut().state[object].abilities {
+            for effect in effects {
+                if let Effect::Move { attach_to, .. } = effect {
+                    *attach_to = None;
+                }
+            }
+        }
+        if protected {
+            player_effect(
+                &mut s,
+                0,
+                Modification::ProtectionFromEverything,
+                EffectDuration::EndOfTurn,
+            );
+        }
+
+        let host = card_of(&s, ogre);
+        move_card(&mut s, host, ZoneType::Graveyard);
+        s.pass_priority();
+        if protected {
+            // The one legal player is chosen without asking.
+            settle(&mut s);
+        } else {
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert_eq!(
+                inspect::offered_targets(&s),
+                [Target::Player(PlayerId(0)), Target::Player(PlayerId(1))]
+            );
+            s.assert_exact_restore(|s| {
+                assert!(s.choose_target(Target::Player(enchanted)));
+            });
+            settle(&mut s);
+        }
+        let restraints = permanent_of(&s, grace).expect("Radiant Grace returns");
+        assert_eq!(current_object(&s, grace).name, "Radiant Restraints");
+        assert_eq!(
+            permanent(&s, restraints).attached_player(),
+            Some(enchanted),
+            "{enchanted:?} {protected}"
+        );
+    }
+}
+
 /// Radiant Grace stays in the graveyard when it is exiled before its
 /// return resolves, and the trigger does nothing.
 #[test]
@@ -4888,6 +4953,16 @@ fn militia_rallier_never_attacks_alone() {
         "{asked:?}"
     );
     assert!(declared_attackers(&s).is_empty());
+    let rallier_id = permanent(&s, rallier).id.0;
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        assert_eq!(
+            s.game().permanent_details(viewer)[&rallier_id].restrictions,
+            vec![managym::experience::RestrictionView {
+                kind: managym::experience::PermanentRestriction::CantAttackAlone,
+                source: None,
+            }]
+        );
+    }
 
     for partner_name in ["Gray Ogre", "Militia Rallier"] {
         for wanted in [vec![0], vec![1], vec![0, 1], vec![]] {

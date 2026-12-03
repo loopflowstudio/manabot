@@ -498,6 +498,7 @@ class PermanentRestriction(str, Enum):
     CANT_ATTACK_OR_BLOCK = "cant_attack_or_block"
     DOESNT_UNTAP = "doesnt_untap"
     MUST_ATTACK = "must_attack"
+    CANT_ATTACK_ALONE = "cant_attack_alone"
 
 
 class RestrictionView(ProtocolModel):

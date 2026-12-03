@@ -1597,8 +1597,8 @@ impl<'a> ReferenceCensus<'a> {
                 aura, candidates, ..
             } => {
                 self.mark_object(*aura);
-                for &id in candidates {
-                    self.mark_permanent(id);
+                for &target in candidates {
+                    self.mark_target(target);
                 }
             }
             Decision::EachPlayerMay { .. } => {}

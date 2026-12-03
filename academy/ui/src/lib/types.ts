@@ -114,7 +114,8 @@ export type PermanentRestriction =
   | 'cant_block'
   | 'cant_attack_or_block'
   | 'doesnt_untap'
-  | 'must_attack';
+  | 'must_attack'
+  | 'cant_attack_alone';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
