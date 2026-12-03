@@ -471,19 +471,8 @@ The following shares locate work under contention. Savings require a
 separate retired-instruction measurement. Profiles and search receipts
 are in `/private/tmp/mtg543-review.xengJ7P0/`.
 
-1. **Classify mana activations once.** No samples in either profile showed
-   selector destruction under an activation method. However, `mana_parts`
-   still accounted for 57/23,463 optimized samples (0.24%) against
-   25/31,983 on base (0.08%). In `managym/state/src/card.rs`, the branch
-   walks the payment list repeatedly before checking whether the leading
-   effect produces mana. In `managym/src/flow/mana.rs`, `payment_sources`
-   classifies an ability, then `is_simple_mana_tap` can classify it again.
-   Test rejecting non-mana outputs first and reusing a successful
-   classification within that call. Keep one authored cost list. Check
-   Loot's dynamic mana, loyalty mana using the stack, simple taps, and
-   sacrifice and counter costs.
-2. **If search is still above the gate, move predicate inspection outside
-   the zone scan.** In `managym/src/flow/layers.rs`, `Eval::zone_cards`
+1. **Mana classification complete in `1cb270da3`.** Against `db4a42d21`, search retired 633,675,261,016 → 631,312,543,269 instructions (−0.37%, +2.51% over the gate base) and steps retired 36,345,145,272 → 36,307,726,574 (−0.10%, +1.47% over base). The 117,146 steps, 120 search decisions, score digests, simulation counts and zero caps matched the base. All 195 FRA stress rows and the combined digest matched. Loot used five payment calls and three expanded states at each size. Its whole-process instructions rose by 0.55%, 0.01% and 0.16% at sizes 4, 8 and 16. All 13 focused debug tests passed, including loyalty on the stack, dynamic outputs, simple taps, sacrifice and counter costs, and the benchmark self-tests. Raw receipts are in `/private/tmp/mtg543-mana.XmM8tdGk/`.
+2. **Next, move predicate inspection outside the zone scan.** In `managym/src/flow/layers.rs`, `Eval::zone_cards`
    uses one predicate for every object. Of 118 candidate samples in its
    predicate-read checks, 42 were in the branch's `reads_mana_value`.
    The base's corresponding graveyard scan spent 97 samples in the other

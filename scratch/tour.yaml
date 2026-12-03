@@ -1,4 +1,4 @@
-at: db4a42d21d484fa5387df7a9ad7a128a502ccf84
+at: 1cb270da3ce68b4cd579955327ded965aafb3956
 first:
   - path: scratch/plan.md
     why: Cohorts, decisions, and verification for the 77 cards
@@ -13,7 +13,9 @@ first:
   - path: managym/state/src/effect.rs
     why: Latest temporary copy and timestamp per appearance
   - path: managym/state/src/card.rs
-    why: Activation cost queries borrow source and grantor selectors
+    why: Classifies mana outputs before reading activation costs
+  - path: managym/src/flow/mana.rs
+    why: Reuses tap and counter costs when building payment sources
   - path: managym/src/flow/payment.rs
     why: Reads source costs in payment order
   - path: managym/src/flow/selection_sampling.rs
