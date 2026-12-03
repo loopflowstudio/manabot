@@ -1,9 +1,9 @@
-at: 6c023385435b39a8810ab171fdc811c68dbeb5d8
+at: c7dfc9476424cc91e944c2c1cbac7b041aba103f
 first:
   - path: docs/engine.md
-    why: Describes what players see on cast and decline
+    why: Describes Etali's repeated offers and Planetarium's private look
   - path: managym/src/scene/offers.rs
-    why: Projects native free casts and Solstice's return destination
+    why: Links the exile group and inspected library card
   - path: tests/model/test_scene_faces.py
-    why: Plays both sources through Torch and native resolution
+    why: Scores repeat offers, confirms privacy, and executes casts
 hide: []

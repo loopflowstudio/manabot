@@ -431,3 +431,11 @@ names the same exiled card as the cast and carries the hand destination.
 For the Solstice fixture, removing both other nonlands from the library
 makes Twinmaw Stormbrood the first nonland regardless of the number of
 Mountains exiled.
+
+## Etali and Planetarium
+
+Etali's prompt links the remaining visible exile group. The native offers
+determine which cards and faces can be cast. Planetarium reuses the resolving
+trigger's inspected-card edge and the engine's library visibility. Both
+declines leave the relevant cards in their current zone, so the existing
+plain decline offer covers them.
