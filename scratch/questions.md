@@ -402,3 +402,10 @@ and the native offers for the cards still available. The split prompt
 caps its remaining count at the number of revealed candidates, including
 when the searcher finishes after one pick. Three Dreams uses the same
 search prompt and its own hand destination.
+
+## Manifest Dread
+
+I reused the inspected-card edges and one focus per offer. The offer's program
+records face-down entry and the other card's graveyard destination. A native
+face-down column distinguishes the manifested permanent from a face-up copy of
+its nameless form. The printing still follows the existing viewer entitlement.

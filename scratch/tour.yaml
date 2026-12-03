@@ -1,13 +1,15 @@
-at: 60ef71645e4e4358b0d24ee72a4dcef671ce4ffb
+at: a6e3c81db81ae8d43b4c83131ea88e2ae31af118
 first:
   - path: docs/engine.md
-    why: Describes the search, reveal, and split
+    why: Explains private inspection and the visible result
   - path: managym/src/scene/nodes.rs
-    why: Defines both prompt words
+    why: Declares the prompt word and permanent flag
   - path: managym/src/scene/offers.rs
-    why: Projects picked names, remaining counts, and published choices
-  - path: managym/cards/tests/cards/tla.rs
-    why: Checks that split choices commit one at a time
-  - path: tests/model/test_scene_library_search.py
-    why: Scores both prompts and checks visibility and destinations
+    why: Links the inspected cards and projects their destinations
+  - path: managym/src/scene/mod.rs
+    why: Reads the native face-down state and viewer entitlement
+  - path: tests/model/test_scene_manifest_dread.py
+    why: Scores and executes both offers
+  - path: tests/semantic/test_manifest_two_roots.py
+    why: Compares complete opponent Scenes across concealed printings
 hide: []
