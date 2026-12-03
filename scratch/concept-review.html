@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: MTG-659 offline hand benchmark, as built</title>
+<title>Concept review: MTG-659 offline hand benchmark, after the cleanup pass</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,33 +848,33 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: MTG-659 offline hand benchmark, as built</h1>
+<h1>Concept review: MTG-659 offline hand benchmark, after the cleanup pass</h1>
 
 <p><strong>Area taken.</strong> The whole branch as it would land on <code>main</code>: the finished
 experiment (<code>experiments/offline_hand_belief.py</code>, its four helper files and the report) and the
-library surface it leaves behind in <code>manabot/belief/</code> and
+library surface it leaves in <code>manabot/belief/</code> and
 <code>manabot/backends/torch/hand_history.py</code>. <strong>Use served.</strong> One person reads the
-report to decide PR 3, and PR 3 builds a recurrent belief on the history types. The scored runs are done,
-so the experiment files are evidence; the library types are what the next change inherits. The previous
-page reviewed the plan before anything was built; this one replaces it.</p>
+report to decide PR 3, and PR 3 builds a recurrent belief on the history types. This page replaces the
+review of the build at <code>b18cfd5b0</code>; since then pass 11 (<code>8fd98df1b</code>) changed how a
+root finds its history.</p>
 
-<p><strong>Verdict.</strong> The concepts mostly line up. The earlier targets hold. One library mismatch
-is worth fixing here (how a root finds its history), plus three small ones. Nothing here asks for a rerun
-or changes a reported number.</p>
+<p><strong>Verdict.</strong> All four review targets hold. The person's concepts and the code's now line
+up everywhere this diff owns the code. Nothing further is asked of this branch; one deferred finding (f3)
+goes to PR 3. No reported number changed.</p>
 
 <h2>Review targets from the plan</h2>
 
 <table>
 <thead><tr><th>#</th><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>Per-decision <code>since=</code> reads in the existing extractor; no truncation, no mirrored IntEnums; leak test</td><td>Yes</td>
-<td><code>extract_hand_trajectory(capture_history=True)</code> reads <code>read_public_groups(env, layout, viewer, cursors[viewer])</code> at each own decision. <code>test_replay_suffix_cannot_change_root_tokens</code> exists. No IntEnums, but <code>LogSource</code> hard-codes their sizes (f3).</td></tr>
-<tr><td>2</td><td>Every arm through one <code>HandHistoryPredictor</code>; an arm is a tuple of sources</td><td>Yes, with a seam</td>
-<td>One predictor, one head, three sources. The arm name still branches in four places (<code>make_history_model</code>, <code>history_prefix</code>, and <code>current_only</code> in fit and score). Note n1.</td></tr>
-<tr><td>3</td><td>No second extractor, root type or scoring harness; root carries <code>step</code></td><td>Partly</td>
-<td>One extractor. The root carries <code>step</code>, and also <code>viewer</code>, and the experiment adds <code>Seat</code>, <code>HeldRoot</code> and a second join by <code>decision_index</code>. This is f1. Scoring shares <code>paired_game_nll</code>, <code>hand_prefix_loss</code> and <code>conditional_hand_logp</code>.</td></tr>
-<tr><td>4</td><td>Slice predicates live in the experiment</td><td>Yes</td><td><code>tag_roots</code> and <code>suspicious_combat</code> in <code>experiments/offline_hand_belief.py</code>.</td></tr>
-<tr><td>5</td><td>First scored result before <code>BoardSource</code> exists</td><td>Yes</td><td><code>BoardSource</code> was never built; the report closes the board gate.</td></tr>
+<tr><td>1</td><td>One join key: root back to its <code>main</code> shape; every reader joins on <code>decision_index</code></td><td>Yes</td>
+<td><code>HandTrajectoryRoot</code> has no <code>viewer</code>, <code>step</code> or sentinel. <code>seats()</code>, <code>tag_roots</code>, <code>history_prefix</code> and <code>root_ends</code> all look up <code>decision_index</code>. No <code>root.step</code> or <code>root.viewer</code> left in code, tests or docs.</td></tr>
+<tr><td>2</td><td>One instant-rich fact</td><td>Yes</td>
+<td><code>Config.enrich_planted_control</code> sets <code>instant_rich</code> for <code>planted</code>; four readers use the field. <code>tag_roots(seat)</code> takes no flag and records pass mana for every root.</td></tr>
+<tr><td>3</td><td>Guide states the finding</td><td>Yes</td>
+<td><code>docs/belief-and-memory.md</code> Track 2 item 2 is four sentences: the log's intervals span zero on both learned producers, the planted control recovers 0.014 nats per card, PR 3 keeps keyframes, with the report linked.</td></tr>
+<tr><td>4</td><td>Leak test, smoke tests, public API and package boundaries pass; <code>tests/public_api.json</code> unchanged</td><td>Yes</td>
+<td>Recorded in <code>scratch/questions.md</code> against <code>d51eb5c22</code>; <code>tests/public_api.json</code> is not in the branch diff. Not rerun for this page: nothing changed since.</td></tr>
 </tbody>
 </table>
 
@@ -884,78 +884,28 @@ or changes a reported number.</p>
 <thead><tr><th>What a person knows</th><th>Code</th><th>Lines up</th><th>What is wrong</th></tr></thead>
 <tbody>
 <tr><td>A seat's game: its decisions in order, some of them scored</td>
-<td><code>HandTrajectory.roots</code> (flat) + <code>.history</code> (pair) + <code>root.viewer</code>/<code>root.step</code> back-pointers + experiment <code>Seat</code></td>
-<td><strong>No</strong></td><td>One relationship stored twice and joined by two keys; <code>-1</code> stands for "not recorded" even when the viewer is known. f1.</td></tr>
-<tr><td>What a seat saw between decisions</td><td><code>HistoryStep(observation, delta)</code>, <code>PublicGroups</code></td><td>Yes</td>
-<td>A step belongs to the acting seat. Reading the other seat's steps is the experiment's choice (<code>history_prefix</code>), and it is tested.</td></tr>
-<tr><td>How much history the model reads (an arm)</td><td>tuple of <code>TokenSource</code>s + <code>Arm</code> literal</td><td>Yes</td><td>See n1.</td></tr>
-<tr><td>Which object a public role names</td><td><code>PublicGroups.role_objects</code></td><td>Yes</td>
-<td>Python walks <code>OBJECT_KEYS</code> offsets to resolve the native coordinate. It is the only such resolver; fine while one reader exists.</td></tr>
+<td><code>HandTrajectory.roots</code> + <code>.history</code>, joined by <code>decision_index</code>; experiment <code>Seat</code></td>
+<td>Yes</td><td>Was the biggest mismatch. Fixed; see below.</td></tr>
+<tr><td>What a seat saw between decisions</td><td><code>HistoryStep(observation, delta)</code>, <code>PublicGroups</code></td><td>Yes</td><td></td></tr>
+<tr><td>How much history the model reads (an arm)</td><td>tuple of <code>TokenSource</code>s + <code>Arm</code> literal</td><td>Yes</td><td><code>none</code> keeps its own forward path (n1).</td></tr>
+<tr><td>Which object a public role names</td><td><code>PublicGroups.role_objects</code></td><td>Yes</td><td>One resolver, one reader.</td></tr>
 <tr><td>Group kinds, roles, choices</td><td><code>nn.Embedding(7)</code>, <code>(8)</code>, <code>(7)</code>, <code>(4)</code> in <code>LogSource</code></td><td><strong>No</strong></td>
-<td>Sizes of native enums copied by hand. f3.</td></tr>
-<tr><td>Who played the games</td><td><code>Config.policy</code>, <code>Producer</code>, <code>teacher_policy</code>, <code>teacher_input</code></td><td>Mostly</td>
-<td>One idea, three words. "Teacher" is a distillation term; nothing distils here. n2.</td></tr>
-<tr><td>A comparison I launch and read (gate, diagnostics, QK, planted)</td>
-<td><code>training_jobs(comparison=…)</code> if-chain + name dict + <code>Config</code> booleans</td><td>Mostly</td>
-<td><code>instant_rich</code> and <code>policy == "planted"</code> say one thing in two places. f2.</td></tr>
-<tr><td>The planted control</td><td><code>experiments/planted_hand_tell.py</code></td><td>Yes</td>
-<td>Card-name lists and a printed-cost fitter, kept in the experiment where they belong. Not library machinery.</td></tr>
-<tr><td>What was found</td><td>the report; <code>docs/belief-and-memory.md</code></td><td><strong>No</strong></td>
-<td>The guide describes the machinery and a pending gate; the report has the answer. f4.</td></tr>
+<td>Native enum sizes copied by hand. f3, deferred to PR 3 because the owner is PR 1's layout.</td></tr>
+<tr><td>Who played the games</td><td><code>Config.policy</code>, <code>Producer</code>, <code>teacher_policy</code></td><td>Mostly</td><td>"Teacher" is a recorded Etude input name (n2).</td></tr>
+<tr><td>Games on instant-rich decks</td><td><code>Config.instant_rich</code></td><td>Yes</td><td>One field; the planted producer implies it at validation.</td></tr>
+<tr><td>What was found</td><td>the report; the guide's item 2</td><td>Yes</td><td></td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: a root finds its history two ways</h2>
-
-<p>The last review asked for <code>HandTrajectoryRoot.step</code>. Once the leak ceiling merged two seats'
-steps, an index into one seat's list stopped being enough, and the experiment grew a second join on
-<code>decision_index</code>. Both now exist, and the root also gained <code>viewer</code>, which is written
-as <code>-1</code> unless history is captured even though the extractor always knows it.</p>
-
-<div class="lf-codeblock" data-path="manabot/belief/hand_trajectories.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/belief/hand_trajectories.py:27-35</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -29,6 +30,23 @@ class HandTrajectoryRoot:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="29" data-line="30"><td class="lf-ln lf-ln-old">29</td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign"> </td><td>    observation: ObservationSelection</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="30" data-line="31"><td class="lf-ln lf-ln-old">30</td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign"> </td><td>    conditions: HandConditions</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="31" data-line="32"><td class="lf-ln lf-ln-old">31</td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign"> </td><td>    target: np.ndarray  # Unknown copies only, on the root card axis</td></tr>
-<tr class="lf-add lf-code-row" data-line="33"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign">+</td><td>    viewer: int = -1</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Known at every root, yet stored as -1 when history capture is off.</td></tr>
-<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td>    step: int = -1</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">An index into one seat's steps. <code>root_ends</code> cannot use it once opponent steps are merged in.</td></tr>
-<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="32" data-line="50"><td class="lf-ln lf-ln-old">32</td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="33" data-line="51"><td class="lf-ln lf-ln-old">33</td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="34" data-line="52"><td class="lf-ln lf-ln-old">34</td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign"> </td><td>@dataclass(frozen=True, slots=True)</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="experiments/offline_hand_belief.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/offline_hand_belief.py:155-161</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="155"><td class="lf-ln lf-ln-single">155</td><td>def seats(trajectories: Sequence[HandTrajectory]) -&gt; list[Seat]:</td></tr>
-<tr class="lf-code-row" data-line="156"><td class="lf-ln lf-ln-single">156</td><td>    return [</td></tr>
-<tr class="lf-code-row" data-line="157"><td class="lf-ln lf-ln-single">157</td><td>        Seat(game.game_key, steps, roots, game.history[1 - viewer])</td></tr>
-<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>        for game in trajectories</td></tr>
-<tr class="lf-code-row" data-line="159"><td class="lf-ln lf-ln-single">159</td><td>        for viewer, steps in enumerate(game.history)</td></tr>
-<tr class="lf-code-row" data-line="160"><td class="lf-ln lf-ln-single">160</td><td>        if (roots := tuple(root for root in game.roots if root.viewer == viewer))</td></tr>
-<tr class="lf-code-row" data-line="161"><td class="lf-ln lf-ln-single">161</td><td>    ]</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="experiments/offline_hand_belief.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/offline_hand_belief.py:361-368</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="361"><td class="lf-ln lf-ln-single">361</td><td>def root_ends(</td></tr>
-<tr class="lf-code-row" data-line="362"><td class="lf-ln lf-ln-single">362</td><td>    tokens: Tensor, roots: Sequence[HandTrajectoryRoot], history: Sequence[HistoryStep]</td></tr>
-<tr class="lf-code-row" data-line="363"><td class="lf-ln lf-ln-single">363</td><td>) -&gt; Tensor:</td></tr>
-<tr class="lf-code-row" data-line="364"><td class="lf-ln lf-ln-single">364</td><td>    steps = {step.decision_index: i for i, step in enumerate(history)}</td></tr>
-<tr class="lf-code-row" data-line="365"><td class="lf-ln lf-ln-single">365</td><td>    root_steps = torch.as_tensor(</td></tr>
-<tr class="lf-code-row" data-line="366"><td class="lf-ln lf-ln-single">366</td><td>        [steps[root.decision_index] for root in roots], device=tokens.device</td></tr>
-<tr class="lf-code-row" data-line="367"><td class="lf-ln lf-ln-single">367</td><td>    )</td></tr>
-<tr class="lf-code-row" data-line="368"><td class="lf-ln lf-ln-single">368</td><td>    return torch.searchsorted(tokens, root_steps, right=True)</td></tr>
-</tbody></table></div></div>
+<h2>The mismatch that was fixed: one key from root to history</h2>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Now.</strong> Three places hold "which step is this root":</p>
+<p><strong>At <code>b18cfd5b0</code>.</strong></p>
 <pre>HandTrajectoryRoot.viewer / .step      # -1 when not captured
-HistoryStep.decision_index             # always
-Seat(steps, roots, opponent_steps)     # experiment regroup by root.viewer
-
+HistoryStep.decision_index
 tag_roots       joins on root.step
 history_prefix  joins on root.step, then decision_index
 root_ends       joins on decision_index</pre>
@@ -964,77 +914,53 @@ root_ends       joins on decision_index</pre>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Proposed.</strong> <code>decision_index</code> is the one key. It is already on both sides and
-unique within a game.</p>
-<pre>HandTrajectoryRoot                     # unchanged from main
+<p><strong>At <code>HEAD</code>.</strong></p>
+<pre>HandTrajectoryRoot                     # same fields as main
 HistoryStep.decision_index
-Seat(steps, roots, opponent_steps)     # built by: root.decision_index in
-                                       #   {step.decision_index for step in steps}
-
-every reader joins on decision_index</pre>
-<p>The root type returns to its shape on <code>main</code>, so co-training and saved buffers are plainly
-untouched, and the sentinels go.</p>
+seats()         root belongs to the seat whose steps hold its decision
+every reader    joins on decision_index</pre>
 
   </div>
 </div>
 
 
-<p><strong>Tested against use.</strong> Normal path: <code>seats()</code> assigns each root to the seat
-whose steps contain its decision; <code>tag_roots</code> walks steps and looks roots up by decision.
-Likely failure: a game that overflows capacity returns no roots and no history, as today.
-Counterexample that would break it: a root whose decision has no step. That cannot happen, because the
-step is appended before the root is considered. This reverses half of the previous review's target 3; the
-reason is that the build showed the index is not the key readers end up using.</p>
+<div class="lf-codeblock" data-path="manabot/belief/hand_trajectories.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/belief/hand_trajectories.py:26-32</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="26"><td class="lf-ln lf-ln-single">26</td><td>@dataclass(frozen=True, slots=True)</td></tr>
+<tr class="lf-code-row" data-line="27"><td class="lf-ln lf-ln-single">27</td><td>class HandTrajectoryRoot:</td></tr>
+<tr class="lf-code-row" data-line="28"><td class="lf-ln lf-ln-single">28</td><td>    decision_index: int</td></tr>
+<tr class="lf-code-row" data-line="29"><td class="lf-ln lf-ln-single">29</td><td>    turn: int</td></tr>
+<tr class="lf-code-row" data-line="30"><td class="lf-ln lf-ln-single">30</td><td>    observation: ObservationSelection</td></tr>
+<tr class="lf-code-row" data-line="31"><td class="lf-ln lf-ln-single">31</td><td>    conditions: HandConditions</td></tr>
+<tr class="lf-code-row" data-line="32"><td class="lf-ln lf-ln-single">32</td><td>    target: np.ndarray  # Unknown copies only, on the root card axis</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="experiments/offline_hand_belief.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/offline_hand_belief.py:160-174</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,1070 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="160"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">160</td><td class="lf-sign">+</td><td>def seats(trajectories: Sequence[HandTrajectory]) -&gt; list[Seat]:</td></tr>
+<tr class="lf-add lf-code-row" data-line="161"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">161</td><td class="lf-sign">+</td><td>    result = []</td></tr>
+<tr class="lf-add lf-code-row" data-line="162"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">162</td><td class="lf-sign">+</td><td>    for game in trajectories:</td></tr>
+<tr class="lf-add lf-code-row" data-line="163"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">163</td><td class="lf-sign">+</td><td>        by_decision = {root.decision_index: root for root in game.roots}</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">The only place a root is matched to a seat. Roots come out in step order, which <code>tag_roots</code> and <code>history_prefix</code> rely on for "last root".</td></tr>
+<tr class="lf-add lf-code-row" data-line="164"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign">+</td><td>        for viewer, steps in enumerate(game.history):</td></tr>
+<tr class="lf-add lf-code-row" data-line="165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign">+</td><td>            roots = tuple(</td></tr>
+<tr class="lf-add lf-code-row" data-line="166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign">+</td><td>                by_decision[step.decision_index]</td></tr>
+<tr class="lf-add lf-code-row" data-line="167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign">+</td><td>                for step in steps</td></tr>
+<tr class="lf-add lf-code-row" data-line="168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign">+</td><td>                if step.decision_index in by_decision</td></tr>
+<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign">+</td><td>            if roots:</td></tr>
+<tr class="lf-add lf-code-row" data-line="171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign">+</td><td>                result.append(</td></tr>
+<tr class="lf-add lf-code-row" data-line="172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign">+</td><td>                    Seat(game.game_key, steps, roots, game.history[1 - viewer])</td></tr>
+<tr class="lf-add lf-code-row" data-line="173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">173</td><td class="lf-sign">+</td><td>                )</td></tr>
+<tr class="lf-add lf-code-row" data-line="174"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign">+</td><td>    return result</td></tr>
+</tbody></table></div></div>
+
+<p><strong>Tested against use.</strong> Normal path: a co-training caller with capture off gets
+<code>history == ((), ())</code> and the same root type as before the branch. Likely failure: a capacity
+overflow during capture returns no roots, so <code>seats()</code> yields nothing for that game.
+Counterexample sought: a root whose decision has no step. The extractor appends the step before it
+considers the root, so there is none.</p>
 
 <h2>Findings</h2>
-
-<div class="lf-decision" data-decision-id="f1">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Join roots to history by decision_index only</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>Remove <code>viewer</code> and <code>step</code> from <code>HandTrajectoryRoot</code>; have
-<code>seats()</code>, <code>tag_roots</code> and <code>history_prefix</code> join on
-<code>decision_index</code>. Passed over: making <code>step: int | None</code> and always recording
-<code>viewer</code>. That fixes the sentinels and keeps two keys. Does not change any score: the same
-steps reach the same roots. The diff adds both fields, so this is this work.</p>
-</div>
-  <div data-choice="f1" data-label="Join roots to history by decision_index only">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f2">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">One field says the games use instant-rich decks</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><code>config.policy == "planted" or config.instant_rich</code> appears twice and is carried as
-<code>read_instants</code> and <code>tag_roots(instant_readout=…)</code>. The deck schedule and the
-producer are two facts; the planted producer needs the schedule. Let a <code>Config</code> validator set
-<code>instant_rich=True</code> for <code>planted</code> and read the one field everywhere.
-<code>mana_at_pass</code> can be computed for every root; the flag on <code>tag_roots</code> then goes.
-The frozen runs reproduce from their commits, so their stored configs are unaffected.</p>
-<div class="lf-codeblock" data-path="experiments/offline_hand_belief.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/offline_hand_belief.py:786-790</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="786"><td class="lf-ln lf-ln-single">786</td><td>        for offset, split in enumerate((&quot;train&quot;, &quot;held_out&quot;))</td></tr>
-<tr class="lf-code-row" data-line="787"><td class="lf-ln lf-ln-single">787</td><td>    ]</td></tr>
-<tr class="lf-code-row" data-line="788"><td class="lf-ln lf-ln-single">788</td><td>    train, held = (seats(trajectories) for trajectories in data)</td></tr>
-<tr class="lf-code-row" data-line="789"><td class="lf-ln lf-ln-single">789</td><td>    read_instants = config.policy == &quot;planted&quot; or config.instant_rich</td></tr>
-<tr class="lf-code-row" data-line="790"><td class="lf-ln lf-ln-single">790</td><td>    tagged_seats = [tag_roots(seat, instant_readout=read_instants) for seat in held]</td></tr>
-</tbody></table></div></div>
-</div>
-  <div data-choice="f2" data-label="One field says the games use instant-rich decks">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
@@ -1042,12 +968,11 @@ The frozen runs reproduce from their commits, so their stored configs are unaffe
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p><code>nn.Embedding(7, …)</code> for six group kinds, and the same for choices, roles and passers.
-A seventh <code>PublicGroupKind</code> in Rust makes the log arm fail with an index error far from the
-cause. The right owner is the native layout exporting those cardinalities, which is PR 1's surface
-(<code>_public_groups</code>), not this diff's. The report keeps keyframes for PR 3, so the log source has
-no second reader yet. File it against PR 3's first change to the fact log: export the sizes, or drop the
-log source if the log is dropped.</p>
+<p>Unchanged from the last page and already in the plan's deferred findings. A new
+<code>PublicGroupKind</code> in Rust makes the log arm fail with an index error far from the cause. The
+owner is the native <code>_public_groups</code> layout exporting cardinalities, which this diff neither
+adds to nor edits. File it against PR 3's first change to the fact log: export the sizes, or drop the log
+source with the log.</p>
 <div class="lf-codeblock" data-path="manabot/backends/torch/hand_history.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/hand_history.py:107-115</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="107"><td class="lf-ln lf-ln-single">107</td><td>    def __init__(self, width: int) -&gt; None:</td></tr>
 <tr class="lf-code-row" data-line="108"><td class="lf-ln lf-ln-single">108</td><td>        super().__init__()</td></tr>
@@ -1068,68 +993,37 @@ log source if the log is dropped.</p>
 </div>
 
 
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">The guide states the mechanism, not the finding</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><code>docs/belief-and-memory.md</code> item 2 lists types, hyperparameters and slices, and ends on "a
-game-specific gain from the log would warrant a fourth arm". The standing fact is shorter: on
-<code>w160l8</code> and <code>w384l8-qk</code> the log did not beat shuffled history; a planted
-hand-dependent policy showed the harness can recover such a signal (−0.014 nats per card overall); PR 3
-keeps keyframes and the board arm is deferred. Say that in three sentences and link the report. The
-mechanism is already in the module docstrings.</p>
-</div>
-  <div data-choice="f4" data-label="The guide states the mechanism, not the finding">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
 <h2>Notes (no change asked)</h2>
 
 <ul>
-<li><strong>n1. <code>none</code> has its own forward path.</strong> <code>contexts(current_only=True)</code>
-runs each root's keyframe as a length-one sequence. A window start per root would fold it into the causal
-path, at the cost of encoding the full prefix for the cheapest arm. Not worth it for a finished run.</li>
-<li><strong>n2. "Teacher" names the journal producer.</strong> <code>teacher.safetensors</code> is a
-recorded Etude input name and stays. Renaming the two functions alone would leave a split, so leave it.</li>
-<li><strong>n3. Two builders of the producer's choice function.</strong> <code>play_journals</code> keeps
-per-seat heuristic state and blue memory for <code>planted</code>; <code>sensitivity_policy</code> uses a
-fresh heuristic per call and no memory. No scored run measured hand sensitivity on <code>planted</code>, so
-no number depends on it. Anyone who turns that combination on should unify them first.</li>
-<li><strong>n4. <code>reuse_vast_journals</code>.</strong> "Play only the journals that are missing" would
-delete the flag and let a retry skip replaying 728 games. It fails on a likely case: the first planted
-attempt died after writing 47 games, and a partial file would be read as complete. Keep the flag unless
-journals are written atomically.</li>
-<li><strong>n5. The losing source stays in the library.</strong> <code>LogSource</code>,
-<code>ChosenActionSource</code> and choice capture have one caller, the experiment. They stay importable
-because the experiment file lives on <code>main</code>; deleting the log later is still one class and one
-module, as planned.</li>
-<li><strong>n6. Five experiment files, one report.</strong> <code>instant_timing</code> →
-<code>planted_hand_tell</code> → <code>instant_readout</code> → <code>offline_hand_belief</code> import in
-a line. Only the last declares jobs, so Etude lists one experiment. Acceptable.</li>
+<li><strong>n1.</strong> <code>none</code> runs each root's keyframe as a length-one sequence
+(<code>current_only</code>). Folding it into the causal path would cost the cheapest arm a full prefix
+encode. Not worth it for a finished run.</li>
+<li><strong>n2.</strong> <code>teacher.safetensors</code> is a recorded Etude input name, so
+<code>teacher_policy</code> / <code>teacher_input</code> stay.</li>
+<li><strong>n3.</strong> <code>play_journals</code> and <code>sensitivity_policy</code> build the planted
+producer differently. No scored run combined them; unify before measuring planted hand sensitivity.</li>
+<li><strong>n4.</strong> Keep <code>reuse_vast_journals</code> unless journals are written atomically; a
+partial file would otherwise read as complete.</li>
+<li><strong>n5.</strong> <code>HistoryTokens.steps</code> is commented "owning decision index", but it
+holds each token's position in the encoded sequence, not the journal <code>decision_index</code> that is
+now the join key. <code>root_ends</code> does the translation correctly. If the file is touched again,
+say "position in the step sequence".</li>
+<li><strong>n6.</strong> The validator reads <code>policy</code> from <code>info.data</code>, so it
+depends on <code>policy</code> being declared before <code>instant_rich</code>. It is, and a planted test
+covers the result.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Root-to-history join">
-<p>1. Reverse the earlier target and join by <code>decision_index</code> only (f1)?</p>
-<button data-value="1a">1a. Yes, remove <code>viewer</code> and <code>step</code> (recommended)</button>
-<button data-value="1b">1b. Keep <code>step</code>; make it <code>int | None</code> and always record <code>viewer</code></button>
-<button data-value="1c">1c. Leave as built</button>
-</div>
-
-<div data-choice="q2" data-label="2. Log source after the null">
-<p>2. The report keeps keyframes. What happens to the log reader in <code>manabot/</code>?</p>
-<button data-value="2a">2a. Keep it for PR 3 to retry; file f3 (recommended)</button>
-<button data-value="2b">2b. Move <code>LogSource</code> and <code>ChosenActionSource</code> into the experiment file</button>
+<div data-choice="q1" data-label="1. Log source after the null">
+<p>1. Still open from the last page, answered 2a headless: the report keeps keyframes, so where does the
+log reader live until PR 3?</p>
+<button data-value="1a">1a. Keep <code>LogSource</code> and <code>ChosenActionSource</code> in <code>manabot/</code>; file f3 with PR 3 (recommended, as built)</button>
+<button data-value="1b">1b. Move both into the experiment file before landing</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-659"},"directory":"/Users/jack/src/manabot.mtg-659-benchmark-offline-hand","base":"865fe8975ff451d55e69978f68aeb9adbf4135b6","head":"08e812135","path":"scratch/concept-review.html","build_id":"197773fca5ea452c","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-659"},"directory":"/Users/jack/src/manabot.mtg-659-benchmark-offline-hand","base":"865fe8975ff451d55e69978f68aeb9adbf4135b6","head":"0324d073e","path":"scratch/concept-review.html","build_id":"ad533e3a16d61ecf","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
