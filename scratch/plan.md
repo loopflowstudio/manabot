@@ -99,8 +99,8 @@ An opt-in on `extract_hand_trajectory` enables public facts on the replay
 and, at each own decision of each seat, appends
 `HistoryStep(observation, delta)` where `delta =
 _public_groups(env, layout, viewer, since=cursor[viewer])` and
-`cursor[viewer] = delta["cursor"]`. `HandTrajectoryRoot` gains `step: int`
-(index into its seat's steps). Self-play co-training leaves the option off;
+`cursor[viewer] = delta["cursor"]`. Roots and history steps join on the
+journal's `decision_index`. Self-play co-training leaves capture off;
 saved buffers keep their shape. No end-of-game slice, no Python truncation,
 no mirrored kind/role/choice IntEnums (arms embed raw integers). Capacity
 overflow on a commit board skips that game's history roots and is counted
@@ -123,7 +123,8 @@ viewer had, and the input shape of PR 3's `Z_j = f(Z_{j-1}, O_j, Δ_j)`.
   `manabot/backends/torch/policy.py`, not in `__all__`).
 - `HandHistoryPredictor`: sources → 2-layer causal Transformer → `K=4`
   readout queries → candidate-to-context cross-attention head, zero-init
-  output so step 0 is the physical deal. Mask is `token.step <= root.step`.
+  output so the initial predictor is the physical deal. Each root reads
+  through the tokens at its joined history step.
   `none` = keyframe source restricted to the root's own step. One seat
   encodes once and serves all its roots.
 - Loss and optimizer as `hand_prediction_fit.py` (hidden-size-weighted
@@ -180,13 +181,12 @@ changes no reported number. Pass 11 must make true:
 2. **One instant-rich fact (f2).** A `Config` validator sets
    `instant_rich=True` when `policy == "planted"`; every reader uses that one
    field; `mana_at_pass` is computed for every root and
-   `tag_roots(instant_readout=...)` is gone.
+   `tag_roots` no longer takes an instant readout flag.
 3. **Guide states the finding (f4).** `docs/belief-and-memory.md` Track 2
-   item 2 says in about three sentences: on `w160l8` and `w384l8-qk` the log
-   did not beat shuffled history; the planted hand-dependent control showed
-   the harness recovers such a signal (−0.014 nats/card overall); PR 3 keeps
-   keyframes and the board arm is deferred; link the report. Mechanism stays
-   in module docstrings.
+   item 2 links the report. The log's intervals against shuffled history
+   span zero on both learned producers. The planted hand-dependent control
+   shows a game-specific signal and reduces loss by 0.014 nats/card versus
+   keyframes overall. PR 3 keeps keyframes and defers the commit-board arm.
 4. Leak test, smoke-sized tests for the experiment, `scripts/public_api.py
    check` and `tests/test_package_boundaries.py` pass; `tests/public_api.json`
    unchanged.
@@ -199,9 +199,8 @@ changes no reported number. Pass 11 must make true:
   commands (`training_jobs()`), `--arms` subset selection, and `--journals <dir>`
   reuse for scoring Pass 3 on the same recorded games.
 - `docs/belief-and-memory.md` (Track 2 item 2, `Offline hand prediction`):
-  per-decision `HistoryStep(observation, delta)` capture, the four nested arms
-  on `HandHistoryPredictor`, scoring slices/controls, and link to
-  `experiments/README.md`.
+  originally described history capture, model arms and scoring. The cleanup
+  records the benchmark finding and links the report.
 
 ## Passes
 
@@ -220,9 +219,7 @@ changes no reported number. Pass 11 must make true:
 8. **Instant timing.** `b6ba1a241` verified all four frozen timing samples. None of the 927 casts occurred at end step.
 9. **Expanded planted control and direct readout.** `b35016956` scored the paired smoke on identical deals. `860c9ba6a` fixed casts from opposing exile.
 10. **Scored control and recommendation.** `136548f85` reports the verified full run, instant probabilities and cast timing. PR 3 keeps keyframes and defers testing commit boards.
-11. **Concept-review cleanup (next).** f1 join by `decision_index` only, f2
-    one instant-rich field, f4 guide states the finding. No rerun; frozen
-    runs reproduce from their commits.
+11. **Concept-review cleanup.** `8fd98df1b` joins on `decision_index`, normalizes the planted config and puts the finding in the guide. Frozen runs reproduce from their commits.
 
 ## Deferred findings
 

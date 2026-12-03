@@ -387,3 +387,16 @@ Testing membership on the board keeps both checks aligned as costs evolve.
   only. Alternative 1b keeps `step: int | None` and always records `viewer`.
 - Q2 → 2a: keep `LogSource` in `manabot/` for PR 3; f3 deferred. Alternative
   2b moves log sources into the experiment file.
+
+### Concept-review cleanup verification
+
+- Pass base `d51eb5c2222a264c9c9a36d8afeb0384ef7550bf`. The scoped
+  verifier built the dev extension and passed 224 tests in 50.956 seconds.
+- The focused history, planted-control and package-boundary checks passed
+  67 tests in 58.62 seconds. The MLX choice-inspection test skipped because
+  this environment lacks MLX. Public API and Ruff checks passed.
+- A planted CPU smoke played two training and two held-out games with
+  one fit step per arm, including the privileged ceiling. It scored all
+  32 held-out roots exactly with zero capacity overflows and wrote finite
+  scores and instant readouts in 68.15 seconds. The report uses the frozen
+  scored runs.

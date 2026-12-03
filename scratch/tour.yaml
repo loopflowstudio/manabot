@@ -1,13 +1,15 @@
-at: 136548f8528a6a7e5c5734b893b862ca2fd992b9
+at: 8fd98df1bb159d76b4a238408573ef88c3be6f91
 first:
   - path: experiments/reports/offline_hand_belief.md
     why: Verified scores, instant timing, and commit-board decision
+  - path: docs/belief-and-memory.md
+    why: Track 2 finding and PR 3 baseline
   - path: experiments/README.md
     why: Smoke, scored launch and journal reuse commands
   - path: managym/src/known_decklist.rs
     why: Physical card evidence at known library ranks
   - path: manabot/belief/hand_trajectories.py
-    why: Root admission and recorded choices during replay
+    why: History capture and shared replay decision index
   - path: manabot/belief/public_history.py
     why: Cursor deltas and commit-board role joins
   - path: manabot/backends/torch/hand_history.py
@@ -21,9 +23,9 @@ first:
   - path: experiments/instant_readout.py
     why: Hand-event probabilities after public priority passes
   - path: experiments/offline_hand_belief.py
-    why: Frozen inputs, producer selection and paired intervals
+    why: Seat and prefix joins, producer settings, paired intervals
   - path: tests/belief/test_hand_history.py
-    why: Replay invariance, draw isolation and planted behavior
+    why: Sparse root joins, suffix independence and planted behavior
   - path: tests/belief/test_planted_hand_tell.py
     why: Native offers across the five removal windows
   - path: tests/belief/test_instant_timing.py
