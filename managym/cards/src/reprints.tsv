@@ -439,6 +439,7 @@ mh2.carth_the_lion	pmh2 prm
 mh2.tireless_provisioner	blc h2r j21 j25 ltc moc plst sld
 mh2.vile_entomber	fdn
 mid.bloodtithe_collector	dbl fdn j25
+mid.bramble_armor	dbl vow
 mid.cathar_commando	dbl fdn inr mb2 sld
 mid.consider	clu dbl ltc mb2 mkc pio pw22 sld spg tdc tle woc
 mid.croaking_counterpart	dbl pmid prm
@@ -590,6 +591,7 @@ sos.vastlands_scavenger	psos
 spm.supportive_parents	om1
 sth.fling	akh dci dka eld j25 jmp m11 m12 otp pal01 pc2 pca plst prm sld
 sth.intruder_alarm	8ed plst sld tle wot
+sth.mulch	c15 cma dbl dsc isd plst tpr vow
 sth.wall_of_tears	plst
 sth.youthful_knight	10e ath e01 eld mm3 plst ps11 tpr
 stx.burrog_befuddler	fdn
@@ -725,6 +727,7 @@ vis.prosperity	6ed c13 olep por tle
 voc.crossway_troublemakers	fdn j25 lcc prm
 vow.aim_for_the_head	dbl
 vow.alluring_suitor	dbl
+vow.ancestral_anger	dbl inr j25 sos
 vow.angelic_quartermaster	dbl
 vow.anje_maid_of_dishonor	dbl pvow
 vow.apprentice_sharpshooter	dbl
@@ -745,6 +748,7 @@ vow.bloodtithe_harvester	dbl inr pio plst
 vow.bloodvial_purveyor	dbl pvow
 vow.bloody_betrayal	dbl sld
 vow.boarded_window	dbl inr
+vow.bramble_wurm	dbl inr
 vow.cartographers_survey	dbl
 vow.catapult_fodder	dbl
 vow.ceremonial_knife	dbl
@@ -755,6 +759,9 @@ vow.cloaked_cadet	dbl
 vow.cobbled_lancer	dbl inr
 vow.concealing_curtains	dbl prm pvow
 vow.courier_bat	dbl
+vow.crawling_infestation	cmm dbl
+vow.dawnhart_disciple	dbl inr
+vow.daybreak_combatants	dbl j25
 vow.desperate_farmer	dbl inr
 vow.diregraf_scavenger	dbl j25
 vow.diver_skaab	dbl
@@ -763,11 +770,14 @@ vow.dormant_grove	dbl
 vow.dreadlight_monstrosity	dbl
 vow.dying_to_serve	dbl prm pvow
 vow.edgar_charmed_groom	dbl pvow
+vow.end_the_festivities	dbl plst sld
 vow.falkenrath_celebrants	dbl j25 plst
 vow.falkenrath_forebear	dbl pvow
 vow.fearful_villager	dbl
 vow.fell_stinger	dbl pio plst prm
+vow.flame_blessed_bolt	dbl j25
 vow.flourishing_hunter	dbl j22
+vow.frenzied_devils	dbl
 vow.geralf_visionary_stitcher	dbl pvow
 vow.gift_of_fangs	dbl j25
 vow.gluttonous_guest	dbl inr j25
@@ -790,6 +800,7 @@ vow.ill_tempered_loner	dbl prm pvow
 vow.infestation_expert	dbl
 vow.innocent_traveler	dbl
 vow.into_the_night	dbl
+vow.kessig_flamebreather	dbl plst
 vow.kessig_wolfrider	dbl prm pvow
 vow.lacerate_flesh	dbl
 vow.laid_to_rest	dbl plst
@@ -800,6 +811,7 @@ vow.magma_pummeler	dbl
 vow.markov_purifier	dbl
 vow.markov_retribution	dbl j25
 vow.markov_waltzer	dbl inr
+vow.massive_might	dbl plst
 vow.mindleech_ghoul	dbl
 vow.moldgraf_millipede	dbl dsc inr j22 j25
 vow.necroduality	dbl inr prm pvow
@@ -817,9 +829,12 @@ vow.patchwork_crawler	dbl prm pvow
 vow.persistent_specimen	dbl j25
 vow.piercing_light	dbl
 vow.pointed_discussion	dbl
+vow.pyre_spawn	dbl
 vow.ragged_recluse	dbl
+vow.reclusive_taxidermist	dbl
 vow.repository_skaab	dbl
 vow.restless_bloodseeker	dbl inr
+vow.retrieve	dbl
 vow.rot_tide_gargantua	dbl
 vow.runebound_wolf	dbl inr
 vow.runo_stromkirk	dbl pvow
@@ -838,11 +853,14 @@ vow.skulking_killer	dbl
 vow.skull_skaab	dbl
 vow.skywarp_skaab	dbl
 vow.snarling_wolf	dbl mid
+vow.spiked_ripsaw	dbl
+vow.spore_crawler	dbl inr j25
 vow.sporeback_wolf	dbl j22
 vow.stitched_assistant	dbl
 vow.syphon_essence	dbl
 vow.thirst_for_discovery	dbl
 vow.torens_fist_of_the_angels	dbl inr pvow
+vow.toxic_scorpion	dbl
 vow.ulvenwald_oddity	dbl prm pvow
 vow.undead_butler	dbl fdc j25 pio
 vow.undying_malice	dbl fdn
@@ -851,6 +869,7 @@ vow.unholy_officiant	dbl
 vow.vampire_slayer	dbl
 vow.vampires_kiss	dbl
 vow.vampires_vengeance	dbl moc plst
+vow.vilespawn_spider	dbl inr
 vow.volatile_arsonist	dbl prm pvow
 vow.voldaren_bloodcaster	dbl inr pvow
 vow.voldaren_epicure	dbl inr j25 plst
@@ -861,6 +880,7 @@ vow.weaver_of_blossoms	dbl
 vow.wedding_invitation	dbl
 vow.wedding_security	dbl
 vow.welcoming_vampire	dbl lcc mkc pvow tdc
+vow.witchs_web	dbl
 vow.wolf_strike	dbl
 vow.wolfkin_outcast	dbl
 vow.wretched_throng	dbl inr
@@ -879,6 +899,7 @@ wwk.dragonmaster_outcast	afc bfz c19 fdc fdn ha2 onc pbfz scd tdc
 wwk.kalastria_highborn	dci fdn plst prm
 wwk.pulse_tracker	ddm fdn
 xln.bishops_soldier	fdn j25
+xln.crushing_canopy	dbl grn jmp plst uma vow
 xln.dive_down	fdn plst
 xln.new_horizons	40k fdn jmp plst war
 xln.pirate_s_cutlass	cmr fdn jmp

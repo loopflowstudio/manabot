@@ -1,0 +1,232 @@
+# MTG-582 Plan — VOW 6: 50-card commons tail, slow lands & reprint batch
+
+Part of the Innistrad: Crimson Vow closure (MTG-576 / MTG-648, Wave 3).
+
+## Cohort audit (50 cards)
+
+Every card was checked directly against `managym/state/src/`, `managym/src/flow/`, `managym/cards/src/`, `reprints.tsv`, `boosters.tsv`, and Scryfall Oracle text + first-printing metadata.
+
+### 1. Already defined with VOW printing metadata (8)
+
+All eight already exist under their first-printing set file and already carry `vow` in `reprints.tsv` (for non-VOW first printings), `boosters.tsv`, and `managym/tests/fixtures/scryfall_cards.json`:
+
+- **Adamant Will** (`dom.adamant_will`, `dom.rs`)
+- **Valorous Stance** (`frf.valorous_stance`, `frf.rs`)
+- **Hero's Downfall** (`ths.heros_downfall`, `ths.rs`)
+- **Undying Malice** (`vow.undying_malice`, `vow.rs`)
+- **Abrade** (`hou.abrade`, `hou.rs`)
+- **Sure Strike** (`bfz.sure_strike`, `bfz.rs`)
+- **Halana and Alena, Partners** (`vow.halana_and_alena_partners`, `vow.rs`)
+- **Evolving Wilds** (`roe.evolving_wilds`, `roe.rs`)
+
+Slice 4 verifies their existing definitions and VOW printing rows (no duplicate definitions).
+
+### 2. Compose directly from today's native rules types (38)
+
+**Earlier first printings (3)** — authored in their first-printing set file, with `vow` printing rows added to `reprints.tsv` and `boosters.tsv`:
+
+- **Bramble Armor** (`mid.bramble_armor`, `mid.rs`, `621b58aa-c809-4baf-b2c8-3a46969598d7`)
+- **Crushing Canopy** (`xln.crushing_canopy`, `xln.rs`, `a66b0e45-e585-44f3-8d2b-e887330ba138`)
+- **Mulch** (`sth.mulch`, `sth.rs`, `4cf9e9a9-325a-4010-acb8-1406adcaeca9`)
+
+**VOW first printings (35)** — authored in `vow.rs`:
+
+- White (3): **Arm the Cathars** (`2004a20c-e434-4691-8ef2-740846ce6a51`), **Piercing Light** (`54cc4e2b-1497-4788-afb4-9e42b7683b5a`), **Sanctify** (`880e071a-6d6c-41c4-b2eb-c9e6626d0c7f`)
+- Blue (4): **Dreadlight Monstrosity** (`16345278-7565-406b-a958-835081082bc8`), **Scattered Thoughts** (`dc5c6675-6e0f-427d-9399-a6e7fc6215f1`), **Serpentine Ambush** (`b8214b1c-29f8-4986-89ac-2d7fc929edf3`), **Thirst for Discovery** (`1ea179e9-9c0d-46c1-9ee8-60be68e1f79c`)
+- Black (3): **Bleed Dry** (`3db65755-f104-4de9-bcc9-0a4a7bc66b51`), **Courier Bat** (`4d9a8dc7-1ee9-4731-bd72-3d02f4e7c6c4`), **Persistent Specimen** (`f7baf973-3202-4fea-8861-a4a5ec228640`)
+- Red (7): **Ancestral Anger** (`5dee47ab-d603-4346-97f4-a25dc3f47765`), **Daybreak Combatants** (`8697a861-0f67-4ed3-bed8-f264fc78565e`), **End the Festivities** (`bec748e6-7245-4a71-aeee-cefed8346948`), **Flame-Blessed Bolt** (`b1771a8f-7bea-4bb0-9949-566ee6613b93`), **Frenzied Devils** (`b7912206-6de3-4085-b5f6-a2e90ea55b90`), **Kessig Flamebreather** (`303ad78a-b02a-44dc-afe6-7f95781a5062`), **Pyre Spawn** (`80255777-de00-4ffa-a8a0-f522bf4198fb`)
+- Green (10): **Bramble Wurm** (`8f16f137-4ceb-469c-a381-e575d58f456b`), **Crawling Infestation** (`0ab55dae-5393-4356-9f81-66d6ea5d23c0`), **Dawnhart Disciple** (`c4bb669c-155e-4002-ba55-7e901760c0e8`), **Massive Might** (`3a5cd50b-4825-4d85-b0f9-e2a51d2a7df1`), **Reclusive Taxidermist** (`10edf37a-ee35-491d-b83a-39035f7df65a`), **Retrieve** (`9e997f78-22a2-4b66-ac10-1adc9a72ce3b`), **Spiked Ripsaw** (`241e95ec-b630-4492-be1d-f66aa19889e5`), **Spore Crawler** (`628dbc4c-3640-44a9-8439-873103989409`), **Toxic Scorpion** (`4cfca481-cf2d-435d-b4b6-07b1fe2a8e5d`), **Witch's Web** (`0d021207-76be-4bc9-bb71-df991a04d8d8`)
+- Multicolor (1): **Vilespawn Spider** (`6ad9ae64-6526-4747-9b0c-77d113f58c33`)
+- Artifacts (2): **Honored Heirloom** (`d3390e4d-9137-40ff-b998-bdb19c90b7d5`), **Lantern of the Lost** (`c2303f11-2c82-44d5-893a-8e71dece7746`)
+- Slow lands (5): **Deathcap Glade** (`d5523659-98a8-4ae2-9ec7-d77e7352c374`), **Dreamroot Cascade** (`eb604455-c411-414d-a2ef-e7567ee86a4d`), **Shattered Sanctum** (`ad44c9aa-eb8f-4200-8dfe-2af728d80083`), **Stormcarved Coast** (`299f1dee-b3d7-472b-aa0b-2f9b46a96da5`), **Sundown Pass** (`8f3fddd7-ede4-41c7-a645-a6af298a3d35`)
+
+Note: **Crawling Infestation** and **Vilespawn Spider** reuse the existing `token.insect_1_1_g` token in `managym/cards/src/tokens.rs` (no new tokens needed). **Thirst for Discovery** composes via `Effect::draw_cards(3)` + `Effect::OptionalPayment { cost: PaymentCost::DiscardMatching(Box::new(CardPredicate::basic_land())), if_paid: vec![], if_declined: vec![Effect::Discard { what: ObjectSelector::You, count: 2 }] }` (verified in `decision.rs:2264` and `payment.rs:1743`: `DiscardDuringResolution` uses `DiscardCause::effect`, offers each basic land plus Decline, and skips straight to Decline under `skip_trivial` when no basic land is in hand). **Dreadlight Monstrosity** composes via `ActivationRestrictions.condition = Some(Condition::compare(ObjectSelector::ZoneMatching { except: None, zone: ZoneType::Exile, owner: Actor::You, predicate: CardPredicate::default() }.count(), CompareOp::Ge, 1))`. **Arm the Cathars** composes via three `TargetClause`s (clauses 1 and 2 using `TargetRelation::DistinctFromEarlier` and `TargetRequirement::up_to(1, TargetSpec::Creature)`) plus `Effect::until_end_of_turn(ObjectSelector::AllTargets, Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])))`. **End the Festivities** composes via `Effect::Simultaneously` over `DealDamageToPlayer(EachOpponent, 1)` and `DealDamage(1, Each(OpponentsControl, creature_or_planeswalker()))` (both bind `EventBinding::Damage { result: None }`). **Mulch** composes via `Effect::Reveal { what: LibraryTop(4) }` + `Move(Matching(CardsThisWay, Land), Hand)` + `Move(Matching(CardsThisWay, nonland()), Graveyard)`. **Scattered Thoughts** composes via `Effect::SelectCards { from: LibraryTop(4), min: 2, max: 2, effects: [Move { unrevealed: true, what: Selected, to: Hand, .. }, Move(Unselected, Graveyard)], if_declined: [Move(Unselected, Graveyard)] }`. **Retrieve** composes via two `TargetRequirement::up_to(1, GraveyardCardYouOwn { .. })` clauses + `return_to_hand(AllTargets)` + `exile(This)`.
+
+### 3. Waiting on a small shared primitive (4) — built in Slices 1–3
+
+None requires a new major rules authority; each extends an existing closed vocabulary cleanly (and Slice 2 deletes two redundant symbols):
+
+- **Boarded Window** (`vow.boarded_window`, `vow.rs`, `f02cf94c-94d3-4c4c-a7ae-b4d48ef5b14e`) — needs `PlayerTurnHistory::damage_taken` / `TurnCount::DamageTaken` and `StaticScope::AttackingYou(CardPredicate)` (Slice 1).
+- **Screaming Swarm** (`vow.screaming_swarm`, `vow.rs`, `3c9faf98-11bb-4407-aec9-d0d43dbaba34`) — needs `LibraryEnd::FromTop(u8)` and `TriggerMember::AttackBatch` in `triggers.rs::event_amount` (Slice 2).
+- **Cartographer's Survey** (`vow.cartographers_survey`, `vow.rs`, `b9a41cfc-f329-4e69-a785-835f69c7d2ba`) — needs `LibraryEnd::BottomRandom` on `Effect::Move` so `SelectCards` puts up to two lands onto the battlefield tapped simultaneously and puts the unselected remainder on the bottom in a random order (Slice 2).
+- **Syncopate** (`ody.syncopate`, `ody.rs`, `b7850794-4c85-4844-a461-650cd4eaec93`) — needs `{X}` substitution from `frame.x` and `exile: bool` on `Effect::CounterUnlessPays` (Slice 3).
+
+### 4. Waiting on an authority another Task owns (0)
+
+None.
+
+---
+
+## Shared mechanisms
+
+### 1. Per-turn player damage dealt (`PlayerTurnHistory::damage_taken` + `TurnCount::DamageTaken`) and defender-scoped static (`StaticScope::AttackingYou`)
+
+- **Comprehensive Rules**:
+  - CR 120.3 / CR 119.7: damage dealt to a player is distinct from life lost; damage dealt while life totals can't change still counts as damage dealt, prevented damage does not, and paying/losing life without damage does not.
+  - CR 603.4: intervening-if condition ("if you were dealt 4 or more damage this turn") is checked both at the beginning of each end step and on resolution.
+  - CR 506.3 / CR 508.5 / CR 613.1g: a creature attacking a planeswalker (or battle) you control is not attacking *you*; layer 7c P/T modification applies only while the creature's combat defender is the static source's controller.
+- **Single engine owner**:
+  - Turn damage counter: `managym/src/flow/turn.rs` (`PlayerTurnHistory::damage_taken: u32`) written exclusively by `managym/src/flow/damage.rs` (`Game::commit_damage`, `ProposedDamageTarget::Player` arm) and read through `TurnCount::DamageTaken` (`managym/state/src/ability.rs`).
+  - Defender-scoped static: `StaticScope::AttackingYou(CardPredicate)` in `managym/state/src/card.rs`, evaluated exclusively in `managym/src/flow/layers.rs` (`LayerBoard::apply_static_scope` / `static_scope_applies_to`) against `CombatState::defender(id) == Some(AttackTarget::Player(source_controller))`.
+- **Wire & observation shapes**:
+  - `PlayerTurnHistory::damage_taken` (`#[serde(default, skip_serializing_if = "crate::state::is_zero")]`): appended as column `28: DAMAGE_TAKEN => ("damage_taken", ValueLayout::COUNT)` in `managym/src/agent/observation_layout.rs` (append-only v11; `managym/src/python/observation_batch/archive.rs::earlier_archive_layout` truncates at `turn_state::DAMAGE_TAKEN` so existing v11 archives restore with 0 and pinned pilots stay green). Exposed in `managym/__init__.pyi`, `managym/experience.py`, `managym/experience_projection.py`, `academy/ui/src/lib/types.ts`, `protocol/*-v1.schema.json`, `manabot/semantic/text_observation.py`, and `managym/src/agent/ability_description.rs`.
+  - `StaticScope::AttackingYou(CardPredicate)`: serialized as a new enum variant on `StaticScope`; no new observation column, no change to `CardPredicate` or existing cards' learning tokens.
+- **Peer engine precedents**:
+  - **Phase**: Tracks per-turn damage events in `crates/engine/src/types/game_state.rs` (`state.damage_dealt_this_turn: VecDeque<DamageRecord>`, CR 120.1 snapshot) and filters attackers by defender in `crates/engine/src/game/filter.rs` (`FilterProp::Attacking { defender: Some(ControllerRef::You) }`, `attacking_defender_matches`, regression tests `attacked_you_this_turn_scopes_to_caster_defender` and `attacking_defender_matches_source_chosen_player`).
+  - **Forge**: Uses `Affected$ Creature.attackingYou` in `forge-gui/res/cardsfolder/b/boarded_window.txt` backed by `forge-game/src/main/java/forge/game/card/CardProperty.java` (`L1511: property.equals("attackingYou") -> combat.isAttacking(card, sourceController)`, distinct from `attackingYouOrYourPW` at `L1527`). However, Forge's `boarded_window.txt` uses `SVar:X:Count$LifeYouLostThisTurn` — a known rules shortcut that fails CR 120.3/119.7 on life loss vs damage, even though `Player.java` separately tracks `damageReceivedThisTurn` (`L2588`).
+  - **XMage**: Uses `BoardedWindowFilter` extending `FilterAttackingCreature` (`Mage.Sets/src/mage/cards/b/BoardedWindow.java`) checking `CombatGroup.getDefenderId().equals(playerId)` (explicitly excluding planeswalkers), and `DamageDoneWatcher` (`Mage/src/main/java/mage/watchers/common/DamageDoneWatcher.java`, `watcher.damageDoneTo(source.getControllerId(), 0, game) >= 4`) rather than life lost. No dedicated `BoardedWindowTest.java` was found in XMage.
+- **Choice for managym**:
+  - Adopt XMage/Phase's exact damage-dealt semantics (rejecting Forge's life-lost shortcut), but store one inline `u32` (`damage_taken`) on `PlayerTurnHistory` instead of Phase's `VecDeque<DamageRecord>` or XMage's per-turn `HashMap` watcher. That adds 4 bytes to `TurnState`, zero heap allocations per damage event, O(1) exact forks, and an append-only v11 observation column.
+  - Place `AttackingYou(CardPredicate)` on `StaticScope` (matching `YouControl`/`OpponentsControl`/`Attached` and Forge's `attackingYou` scope) rather than widening `CardPredicate`, keeping `CardPredicate` controller-free and zero-cost on non-combat scans. Combat mutations already go through `GameState`'s `DerefMut` (`flow/game.rs:985`), invalidating `LayerBoard` automatically.
+- **Affected workload & stress shape**: Combat steps with `Boarded Window` on the battlefield (zero cost when no `StaticScope::AttackingYou` static exists on board because `apply_static_scope` only runs for present statics). Linked stress shape: [`vow6-boarded-window-combat`](#stress-shapes).
+- **Directed Rust tests**:
+  1. `vow::boarded_window_shrinks_only_creatures_attacking_you_not_your_planeswalker`: P0 controls `Boarded Window` and a planeswalker; P1 attacks P0 with one 2/2 and P0's planeswalker with another 2/2. Assert the creature attacking P0 is 1/2 (deals 1 damage) while the creature attacking the planeswalker stays 2/2 (deals 2 loyalty damage).
+  2. `vow::boarded_window_exiles_on_four_damage_not_life_loss_and_counts_locked_life`: Three sub-cases on end step: (a) P0 loses 4 life to a non-damage life-loss effect -> Boarded Window stays; (b) P0 takes 2 combat + 2 noncombat damage -> Boarded Window exiles at end step; (c) P0 controls a `LifeTotalCantChange` effect and is dealt 4 damage -> life stays unchanged, `damage_taken == 4`, Boarded Window still exiles; (d) prevented damage does not increment `damage_taken`.
+
+### 2. General library placement (`LibraryEnd::FromTop(u8)` and `LibraryEnd::BottomRandom`, unifying `Effect::PlaceTargetInLibrary`)
+
+- **Comprehensive Rules**:
+  - CR 401.5: putting a card Nth from the top of a library places it with `N - 1` cards above it, or on the bottom if the library has fewer than `N - 1` cards (e.g., an empty library puts it as the sole card).
+  - CR 401.4 / CR 608.2f: "put up to two land cards from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order" moves the selected lands onto the battlefield simultaneously and tapped, then randomizes the remaining looked-at cards onto the bottom without exposing an ordering decision to the player or leaving known bottom order.
+- **Single engine owner**:
+  - `LibraryEnd` in `managym/state/src/ability.rs`: extend `{ Top, Bottom }` with `FromTop(u8)` (1-based ordinal: `2` = second from top, `3` = third from top) and `BottomRandom`.
+  - Placement execution in `managym/src/flow/resolution.rs` (`Effect::Move`), `managym/src/flow/zones.rs` (`place_library_arrivals` / `reorder_in_library`), and `managym/src/flow/decision.rs` (`place_library_order`).
+  - Unification: replace `Effect::PlaceTargetInLibrary { second_from_top }` and `EventBinding::PlaceInLibrary { second_from_top }` with `Effect::put_in_library(ObjectSelector::Target(target), LibraryEnd::FromTop(2))` / `LibraryEnd::Bottom` inside `Effect::OwnerPutsIntoLibrary` (`resolution.rs:2559`), and delete both obsolete variants.
+- **Wire & observation shapes**:
+  - No new `Decision`, `ActionSpaceKind`, or observation column (`Decision::OrderLibrary` only ever runs for `Top`/`Bottom`, never `FromTop`/`BottomRandom`).
+  - Retire `Effect::PlaceTargetInLibrary` and `EventBinding::PlaceInLibrary` in `managym/src/cards/token_renames.rs` (`None`, matching MTG-580's `CounterAbility` retirement) so pinned pilots remain valid.
+  - Register `LibraryEnd::FromTop(2)` and `LibraryEnd::BottomRandom` in `managym/src/agent/record_vocabulary.rs`, `managym/src/agent/ability_description.rs`, `managym/src/flow/action.rs` (`"Second from the top"` mode label for `OwnerPutsIntoLibrary`), and `managym/cards/tests/cards/observability.rs`.
+  - Keep `managym/src/flow/decision_group/mod.rs::LibraryEnd` strictly `{ Top, Bottom }` (ordering groups never receive `FromTop`/`BottomRandom`, using `TryFrom<StateLibraryEnd>`).
+- **Peer engine precedents**:
+  - **Phase**: Uses `LibraryPosition` in `crates/engine/src/game/effects/change_zone.rs` (`library_placement: Option<LibraryPosition>`) and `game/effects/put_on_top_or_bottom.rs` (`Effect::PutOnTopOrBottom { target, chooser, top_position }`, unifying self-tuck and target-tuck via `resolved_targets`), and `game/effects/dig.rs` (`enter_tapped`, `rest_destination`) with `game/library.rs` deterministic RNG shuffling.
+  - **Forge**: Uses `ChangeZone | Destination$ Library | LibraryPosition$ 1` (0-based depth from top) in `forge-gui/res/cardsfolder/s/screaming_swarm.txt` (`ChangeZoneEffect.java:1357`), and `Dig | DigNum$ 7 | ChangeNum$ 2 | DestinationZone$ Battlefield | Tapped$ True | RestRandomOrder$ True` in `forge-gui/res/cardsfolder/c/cartographers_survey.txt` (`DigEffect.java:395, 455`).
+  - **XMage**: Uses `player.putCardOnTopXOfLibrary(card, game, source, 2, true)` (1-based ordinal `2`) in `Mage.Sets/src/mage/cards/s/ScreamingSwarm.java`, and `LookLibraryAndPickControllerEffect(7, 2, FILTER_CARD_LANDS, PutCards.BATTLEFIELD_TAPPED, PutCards.BOTTOM_RANDOM, false)` in `Mage.Sets/src/mage/cards/c/CartographersSurvey.java` (`Mage/src/main/java/mage/constants/PutCards.java`). No dedicated VOW test files for these two cards were found in XMage.
+- **Choice for managym**:
+  - Extending `LibraryEnd` with `FromTop(u8)` (1-based, matching Magic text and XMage, with `debug_assert!(n >= 2)` or clamping `<= 1` to top) and `BottomRandom` lets `Effect::Move` own **every** library placement (self-tuck from graveyard, `OwnerPutsIntoLibrary` permanent tuck, and `SelectCards` unselected remainder onto bottom in random order).
+  - Using `SelectCards { from: LibraryTop(7), predicate: Land, min: 0, max: 2, effects: [put_onto_battlefield(Selected, true), put_in_library(Unselected, BottomRandom)], if_declined: [put_in_library(Unselected, BottomRandom)] }` for `Cartographer's Survey` puts both chosen lands onto the battlefield **simultaneously** and tapped (fixing `LookAndSelect`'s one-at-a-time battlefield loop at `decision.rs:3609` without adding yet another flag to `LookAndSelect`), and reuses `place_library_order(..., random_order: true)` so the remainder is shuffled onto the bottom and `forget_library_order` clears viewer library-order knowledge.
+  - Deleting `Effect::PlaceTargetInLibrary` and `EventBinding::PlaceInLibrary` removes a single-purpose target-only duplicate and simplifies `OwnerPutsIntoLibrary`.
+- **Affected workload & stress shape**: Library placement on resolution and `SelectCards` over top-7 library prefixes (`skip_trivial` skips selection when 0 lands appear). Linked stress shape: [`vow6-survey-selection`](#stress-shapes).
+- **Directed Rust tests**:
+  1. `vow::screaming_swarm_tucks_second_from_top_and_handles_empty_library`: Activate Screaming Swarm's `{2}{U}` graveyard ability with (a) a 3-card library `[top, mid, bot]` -> new order is `[top, Screaming Swarm, mid, bot]` (draw 1 gets `top`, draw 2 gets `Screaming Swarm`); (b) an empty library -> Screaming Swarm becomes the only/top card (CR 401.5); also verify existing `OwnerPutsIntoLibrary` second-from-top tests (`tla`, `vow`, `fdn`, `fra`) stay green after deleting `PlaceTargetInLibrary`.
+  2. `vow::cartographers_survey_puts_two_lands_in_tapped_simultaneously_and_bottoms_rest`: Top 7 contain 3 lands + 4 nonlands; choose 2 lands (including a slow land / landfall watcher) -> both enter tapped simultaneously in one batch, remaining 5 cards go to the bottom of the library (not top, not graveyard), library size drops by 2, and viewer loses known bottom order. Also test choosing 0 lands -> all 7 go to bottom in random order.
+
+### 3. Attack-batch trigger count (`TriggerMember::AttackBatch` in `event_amount`)
+
+- **Comprehensive Rules**: CR 508.3a — "Whenever you attack with one or more creatures, target player mills that many cards." The count ("that many") is the number of matching creatures declared as attackers when the ability triggered, even if some of those creatures leave the battlefield before the trigger resolves.
+- **Single engine owner**: `managym/src/flow/triggers.rs::event_amount` — add `(_, TriggerMember::AttackBatch(attackers)) => attackers.len() as i32` right beside `(_, TriggerMember::Cards(cards)) => cards.len() as i32` (`triggers.rs:298`).
+- **Wire & observation shapes**: None. `EffectValue::TriggeringAmount` and `PendingTrigger::triggering_amount` already exist and carry the bound `i32` into `EffectFrame::triggering_amount`. Zero schema, token, or observation changes.
+- **Peer engine precedents**:
+  - **Phase**: Computes attack counts from `GameEvent::AttackersDeclared { attacker_ids, .. }` in `crates/engine/src/game/triggers.rs` (`L23459`, `L23745` `TriggerCondition::AttackersDeclaredCount`).
+  - **Forge**: `forge-gui/res/cardsfolder/s/screaming_swarm.txt` uses `T:Mode$ AttackersDeclared | ValidAttackers$ Creature.YouCtrl` with `SVar:X:TriggerObjectsAttackers$Amount` bound on the trigger event.
+  - **XMage**: `Mage/src/main/java/mage/abilities/common/AttacksWithCreaturesTriggeredAbility.java` sets `VALUEKEY_NUMBER_ATTACKERS` (`"number_attackers"`) on the triggered effect at declaration time, read by `ScreamingSwarmValue` in `ScreamingSwarm.java`.
+- **Choice for managym**: Direct 1-line completion of `event_amount` in `triggers.rs`. `TriggerMember::AttackBatch(matching)` already captures the exact matching attackers vector at trigger collection (`triggers.rs:1710`), so reading `matching.len() as i32` costs zero extra memory/allocations, preserves exact LKI count if attackers die before resolution (unlike `EffectValue::AttackingMatching` which recounts live attackers at resolution), and works identically across forks and replays.
+- **Affected workload & stress shape**: Declare Attackers trigger collection when a batch attack trigger is on board. Linked stress shape: [`vow6-swarm-attack-mill`](#stress-shapes).
+- **Directed Rust test**:
+  - `vow::screaming_swarm_mills_declared_attacker_count_even_after_removal`: Attack with 3 creatures (including Screaming Swarm); opponent destroys one attacker with `Lightning Bolt` / `Murder` while the trigger is on the stack -> trigger still mills 3 cards (not 2), and attacking with 0 creatures does not trigger.
+
+### 4. `Effect::CounterUnlessPays` with resolving `{X}` mana cost and `exile: bool`
+
+- **Comprehensive Rules**:
+  - CR 701.6a + CR 614.1a: "Counter target spell unless its controller pays {X}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard." If the spell can't be countered (CR 101.2), it stays on the stack and is not exiled.
+  - CR 107.3a: `{X}` in a spell's text takes the value announced for `X` when the spell was cast.
+  - CR 118.5: even when `X = 0`, paying `{0}` is an optional payment; the spell's controller may choose to pay `{0}` (keeping the spell) or decline (countering and exiling it).
+- **Single engine owner**:
+  - `managym/state/src/ability.rs`: add `#[serde(default, skip_serializing_if = "std::ops::Not::not")] pub exile: bool` to `Effect::CounterUnlessPays { cost: PaymentCost, exile: bool }` (matching `Effect::Counter { what, exile }`).
+  - `managym/src/flow/resolution.rs` (`Effect::CounterUnlessPays` arm): bind `ManaCost.x` in `cost` from `frame.x` (adding `frame.x.max(0) * cost.x` to `generic` and clearing `x = 0`) before calling `CostComponent::resolving`, and record `(target, *exile)` on `PaymentProgress`.
+  - `managym/src/flow/payment.rs` & `managym/src/flow/decision.rs`: carry `exile` alongside `counters_on_decline` so `Action::Decline` calls `self.counter_spells([object_id], suspended.frame.source(), if exile { ZoneType::Exile } else { ZoneType::Graveyard })`.
+- **Wire & observation shapes**:
+  - `exile: false` is skipped during serialization (`skip_serializing_if = "std::ops::Not::not"`), so all existing `CounterUnlessPays` definitions (ward triggers, `It'll Quench Ya!`, FRA counterspells) keep identical content digests and learning tokens.
+  - Update `managym/src/agent/ability_description.rs`, `managym/src/agent/heuristic/knowledge.rs`, `managym/src/permanent_details.rs`, and `managym/cards/tests/cards/observability.rs` (add a witness with `exile: true` so the `exile` field token reaches `catalog_tokens()`).
+  - No new `Decision`, `ActionSpaceKind`, or observation column.
+- **Peer engine precedents**:
+  - **Phase**: Separates `unless_pay: Option<UnlessPayModifier>` (`crates/engine/src/game/effects/mod.rs:31531`, with regression test `unless_pay_bare_x_threads_chosen_x_into_resolved_cost` at `L51677`) from `Effect::Counter { countered_spell_zone, .. }` (`crates/engine/src/game/effects/counter.rs:60`, CR 701.6a + CR 614.1a destination redirect, respecting `spell_cant_be_countered`).
+  - **Forge**: `forge-gui/res/cardsfolder/s/syncopate.txt` uses `A:SP$ Counter | Destination$ Exile | UnlessCost$ X` with `SVar:X:Count$xPaid` handled in `forge-game/src/main/java/forge/game/ability/effects/CounterEffect.java` (`L51`, `L264-275`).
+  - **XMage**: `Mage.Sets/src/mage/cards/s/Syncopate.java` uses `new CounterUnlessPaysEffect(GetXValue.instance, true)` (`Mage/src/main/java/mage/abilities/effects/common/CounterUnlessPaysEffect.java`, `boolean exile` field). No standalone `SyncopateTest.java` was found in XMage.
+- **Choice for managym**: Mirror `Effect::Counter { what, exile }` and XMage's `CounterUnlessPaysEffect(..., exile)` by adding `exile: bool` to `Effect::CounterUnlessPays` and resolving `ManaCost.x` from `frame.x` in `resolution.rs`. This keeps `Game` and `PaymentProgress` compact (no separate modifier pipeline as in Phase), reuses the existing mana payment decision and `counter_spells(..., ZoneType::Exile)` path (which already enforces `CantBeCountered`), and preserves `skip_trivial` behavior when the opponent cannot pay `{X}`.
+- **Affected workload & stress shape**: Mana payment feasibility when resolving `CounterUnlessPays` with dynamic `{X}`. Linked stress shape: [`vow6-syncopate-x-payment`](#stress-shapes).
+- **Directed Rust test**:
+  - `ody::syncopate_counters_and_exiles_unless_x_paid_and_respects_uncounterable`: Three sub-cases: (a) cast Syncopate with `X = 2`; opponent declines (or has `< 2` mana) -> target spell is countered and moved to exile (not graveyard); (b) cast Syncopate with `X = 2`; opponent pays `{2}` -> target spell remains on stack and resolves; (c) cast Syncopate with `X = 0` -> opponent may pay `{0}` (keeps spell) or decline (counters and exiles); (d) cast Syncopate targeting an uncounterable spell (`Howlpack Piper`) with `X = 1` and opponent declines -> spell is NOT countered and NOT exiled.
+
+---
+
+## Stress shapes
+
+All five boards are added to `managym/examples/bench_states/vow.rs` for `card-perf` (each scales by `size` to measure scaling behavior and verify cache ownership):
+
+- `vow6-boarded-window-combat`: `Boarded Window` (N copies, seat 0) + opponent `Gray Ogre` (N attackers, seat 1, split between defending player and a planeswalker) reaching Declare Attackers -> Combat Damage; grows attacker and Boarded Window copy count (tests `LayerBoard` rebuilds and `StaticScope::AttackingYou` defender lookup; `LayerBoard` cache owned by `Game::derived`, invalidated on combat `DerefMut`).
+- `vow6-syncopate-x-payment`: `Syncopate` (`X = N`) targeting an opponent's spell with N `Island`s and N `Honored Heirloom`s reaching `ActionSpaceKind::PayOrNot` / mana payment; grows mana-source count and `X` (tests `CounterUnlessPays` `{X}` resolution and mana-planner payment feasibility; mana-source view cached on `LayerBoard`).
+- `vow6-survey-selection`: `Cartographer's Survey` with N lands (`Deathcap Glade`, `Stormcarved Coast`, basics) in the top 7 cards + `Crawling Infestation` / landfall watchers reaching `ActionSpaceKind::LookAndSelect` (`SelectCards`) and resolution; grows selectable land count `2..=7` and simultaneous battlefield entries (tests sequential selection branching, simultaneous tapped entry replacement evaluation, and `BottomRandom` shuffle).
+- `vow6-swarm-attack-mill`: `Screaming Swarm` + N attacking creatures (with `Crawling Infestation` and `Dawnhart Disciple` on board) reaching Declare Attackers trigger collection and mill resolution; grows declared attacker count and simultaneously milled creature cards (tests `TriggerMember::AttackBatch` collection and `OnceEachTurn` gating on `PutIntoGraveyard` batches; trigger index cached on `Game::derived`).
+- `vow6-arm-the-cathars-targets`: `Arm the Cathars` with N creatures on board reaching `ActionSpaceKind::ChooseTarget` across its three `DistinctFromEarlier` target clauses; grows legal creature target count `N` (verifies sequential O(N) offer enumeration per clause with no O(N^3) upfront combination growth).
+
+---
+
+## Cross-card interactions & synergies
+
+Record and verify these multi-card interactions in `managym/cards/tests/cards/vow.rs` (in addition to each card's directed tests):
+
+1. **Self-mill & graveyard engine (`Mulch` / `Vilespawn Spider` / `Screaming Swarm` + `Crawling Infestation` + `Reclusive Taxidermist` + `Retrieve` + `Persistent Specimen` + `Bramble Wurm`)**:
+   - `Crawling Infestation` upkeep mill or `Mulch` puts multiple creature cards into graveyard during your turn -> `Crawling Infestation` triggers **only once** for the turn (creating one 1/1 green Insect token), `Reclusive Taxidermist` turns on its +3/+2 static at 4+ creature cards, `Vilespawn Spider` sacrifices itself (counting itself in graveyard on resolution!) for Insect tokens, `Retrieve` returns one creature + one noncreature permanent (e.g. `Spiked Ripsaw`) and exiles itself, and `Lantern of the Lost` / `Honored Heirloom` exile cards from graveyards (also turning on `Dreadlight Monstrosity`'s "own a card in exile" activation!).
+2. **Spell-velocity & exile-on-death (`Kessig Flamebreather` + `Frenzied Devils` + `Ancestral Anger` + `Flame-Blessed Bolt` + `Bleed Dry` + `End the Festivities` + `Syncopate`)**:
+   - Casting `Ancestral Anger` triggers `Kessig Flamebreather` (1 damage to opponent) and `Frenzied Devils` (+2/+2); second `Ancestral Anger` sees the first in graveyard (+2/+0 + trample); `Flame-Blessed Bolt` / `Bleed Dry` exiles `Spore Crawler` / `Pyre Spawn` instead of dying (preventing their dies triggers!).
+3. **Combat, equipment & damage-threshold (`Boarded Window` + `Spiked Ripsaw` + `Bramble Armor` + `Piercing Light` + `Arm the Cathars` + `Witch's Web` + `Serpentine Ambush` + `Toxic Scorpion`)**:
+   - `Boarded Window` shrinks creatures attacking you (not your planeswalker) by -1/-0; `End the Festivities` + combat damage totals 4+ damage dealt to you -> `Boarded Window` exiles itself at end step; `Spiked Ripsaw` sacrifices a Forest on attack to grant trample to equipped creature; `Serpentine Ambush` overwrites base P/T to 5/5 in layer 7b before `Bramble Armor`'s +2/+1 (making a 7/6 blue Serpent).
+4. **Slow lands & ramp (`Cartographer's Survey` + VOW slow-land cycle + `Thirst for Discovery`)**:
+   - `Cartographer's Survey` puts two slow lands onto the battlefield tapped simultaneously, then a third slow land played from hand enters **untapped** (controlling two or more other lands); `Thirst for Discovery` discards a basic land (1 card) vs declining to discard 2 cards (e.g. fueling `Reclusive Taxidermist` / `Vilespawn Spider` / `Crawling Infestation`).
+
+---
+
+## Build slices (mechanism-ordered, riskiest first)
+
+### Slice 1 — done (34d1cd66b, fixes in the next commit): `combat_damage_taken` column, `TurnCount::DamageTaken`, `StaticScope::AttackingYou`, Boarded Window. Rust card + observability tests pass; Python checks for the new v11 column (archive, pinned pilot, public API, text) not yet run here (no venv in this checkout) — run them in the handoff pass.
+
+### Slice 2 — done (2cbcf0864): `LibraryEnd::{FromTop(u8), BottomRandom}`, `PlaceTargetInLibrary`/`PlaceInLibrary` deleted and retired, `AttackBatch` amount, Screaming Swarm, Cartographer's Survey. Finding: `Decision::OrderLibrary.end` holds the state `LibraryEnd`, so the decision-group `LibraryEnd` keeps `From` and maps each placement to its nearest end (`FromTop`→top, `BottomRandom`→bottom) instead of `TryFrom`; continuation codes, decision context and action labels read that one mapping. `LookAndSelect.random_order` now places through `LibraryEnd::BottomRandom`. Passing: vow/tla/fdn/fra/observability card roots, engine lib (652). Python pinned-pilot check deferred to handoff. Note: the tla root took 422 s wall time locally; check for a slow test before CI's 5-minute per-test limit.
+
+### Slice 3 — done (93b03d8a1): `Effect::CounterUnlessPays { cost, exile }` (exile skipped when false, so existing digests hold), `PaymentCost::with_x` binds the resolving frame's X (CR 107.3a), `PaymentProgress.exiles_countered` routes a declined counter to exile, Syncopate in `ody.rs` with reprint/booster/fixture rows. Directed tests in `cards/tests/cards/ody.rs` (decline → exile, pay → resolves, one short → decline only, X = 0 pay or decline, uncounterable stays). Heuristic `counter_tax` still reads a printed {X} as 0 (no announced X in static knowledge).
+
+### Slice 4 — done (see the commit after 93b03d8a1): 12 VOW commons in `vow.rs` (Arm the Cathars, Piercing Light, Sanctify, Dreadlight Monstrosity, Scattered Thoughts, Serpentine Ambush, Thirst for Discovery, Bleed Dry, Courier Bat, Persistent Specimen, Honored Heirloom, Lantern of the Lost) with reprint/booster/fixture rows; one new constructor `Effect::put_in_hand_unrevealed` (Scattered Thoughts' private look). The 8 already-defined reprints are verified present with VOW rows. Directed tests in `cards/tests/cards/vow.rs`. Bramble Armor, Crushing Canopy and Mulch belong to Slice 5. No `vow.jsonl` ledger exists in the repository, so there was no ledger to update. A rebuild after a `managym-state` change takes over 10 minutes here, so run test builds in the background.
+
+### Slice 5 — done (see the commit after 5a3540a05): 18 VOW red/green/multicolor commons in `vow.rs`, Bramble Armor (`mid.rs`), Crushing Canopy (`xln.rs`) and Mulch (`sth.rs`), with reprint/booster rows from Scryfall prints (same set-type rules as `refresh_printings.py`) and fixture rows. No new rules types. Directed tests in `cards/tests/cards/{vow,mid,xln,sth}.rs`; vow, m, s_z and catalog roots pass. Test note: `settle` returns at an empty-stack priority without flushing pending triggers, so a test that moves cards with `move_card` passes priority once first (`settle_triggers` in the vow tests).
+
+### Slice 6 — Slow lands, printing tables, stress states, cross-card interactions, fixtures & handoff checks (5 new cards)
+
+- **Shared helper & slow lands** (5):
+  - Lift `slow_land(...)` from `managym/cards/src/mid.rs` into `managym/cards/shared/src/lib.rs` (beside `guildgate` and `temple`) and call it from both `mid.rs` and `vow.rs`.
+  - Add `deathcap_glade`, `dreamroot_cascade`, `shattered_sanctum`, `stormcarved_coast`, `sundown_pass` to `managym/cards/src/vow.rs`.
+  - Directed tests in `managym/cards/tests/cards/vow.rs`: enters tapped with 0 or 1 other lands, enters untapped with 2+ other lands (including nonbasic lands), taps for either color.
+- **Cross-card interaction tests & stress states**:
+  - Add the 4 cross-card interaction scenarios above to `managym/cards/tests/cards/vow.rs`.
+  - Add the 5 stress states from `## Stress shapes` to `managym/examples/bench_states/vow.rs` (and wire into `managym/examples/bench_states.rs`).
+- **Printing tables, fixtures & conformance receipts**:
+  - Update `managym/cards/src/reprints.tsv` and `managym/cards/src/boosters.tsv` for all 42 new definitions (via `scripts/cards/refresh_printings.py` or verified Scryfall printing metadata).
+  - Rebuild and atomically install the native extension.
+  - Run `uv run scripts/refresh_card_fixture.py` (`managym/tests/fixtures/scryfall_cards.json`).
+  - Run `uv run scripts/refresh_academy_fixtures.py` (catalog name-ordered ids shift).
+  - Refresh conformance receipts if content-pack/state-hash identity changed (`conformance/`), keeping frozen evidence untouched.
+- **Obsolete symbols deleted**:
+  - Private `mid::slow_land` helper in `managym/cards/src/mid.rs` (unified into `managym_cards_shared::slow_land`).
+- **Card test roots & handoff checks** (run from `managym/` and repo root per [docs/development.md#card-batch-handoff-checks](docs/development.md#card-batch-handoff-checks)):
+  ```bash
+  # Catalog guard & Rust card roots (including shared slow_land and all 5 touched set files)
+  uv run --no-project python scripts/card_tests.py
+  (cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test vow --test m --test n_r --test s_z --test catalog --test observability)
+
+  # Card-batch handoff checks (Rust)
+  (cd managym && cargo test --test conformance_tests)
+  (cd managym && cargo test -p managym-cards --test catalog scryfall::)
+  (cd managym && cargo test -p managym-engine --lib state_edit)
+
+  # Rebuild & atomically install native extension, then Python handoff & compatibility checks
+  uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
+  uv run --extra dev pytest tests/model/test_input_scales.py -q
+  uv run --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_record_coverage.py tests/model/test_pinned_pilot.py -q
+  uv run --extra dev pytest tests/env/test_named_observation_layout.py tests/env/test_observation_batch_archive.py -q
+  uv run python scripts/public_api.py check
+  uv run --extra dev pytest tests/test_public_api_contract.py tests/infra/test_external_consumer.py -q
+  ```
+
+---
+
+## Handoff verification record
+
+*(Populated by `card-implement` and updated on fixes / `compress` with tested commit SHA and command results.)*

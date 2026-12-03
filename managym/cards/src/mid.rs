@@ -8,9 +8,9 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
         EntryUnless, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, SacrificeCost,
-        StaticAbility,
+        StaticAbility, StaticScope,
     },
-    effect::CopyException,
+    effect::{CopyException, Modification},
     mana::{Color, Mana, ManaCost},
     payment::How,
     permanent::CounterKind,
@@ -57,6 +57,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
             ["U", "B"],
         ),
         search_party_captain(),
+        bramble_armor(),
     ]
 }
 
@@ -324,6 +325,32 @@ fn search_party_captain() -> CardDefinition {
                 condition: None,
             }],
             abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn bramble_armor() -> CardDefinition {
+    let text_box = "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+1.\nEquip {4} ({4}: Attach to target creature you control. Equip only as a sorcery.)";
+    CardDefinition {
+        key: "mid.bramble_armor",
+        scryfall_id: "621b58aa-c809-4baf-b2c8-3a46969598d7",
+        printed: PrintedCharacteristics {
+            name: "Bramble Armor".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            abilities: vec![Ability::enters(vec![Effect::AttachSourceTo {
+                what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
+            }])],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{4}"))],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(2, 1)],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

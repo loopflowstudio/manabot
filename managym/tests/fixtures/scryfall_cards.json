@@ -21951,5 +21951,276 @@
     "power": null,
     "toughness": null,
     "type_line": "Artifact"
+  },
+  "Bramble Armor": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Bramble Armor",
+    "oracle_text": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+1.\nEquip {4} ({4}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Crushing Canopy": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Crushing Canopy",
+    "oracle_text": "Choose one —\n• Destroy target creature with flying.\n• Destroy target enchantment.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Mulch": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Mulch",
+    "oracle_text": "Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Ancestral Anger": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}",
+    "name": "Ancestral Anger",
+    "oracle_text": "Target creature gains trample and gets +X/+0 until end of turn, where X is 1 plus the number of cards named Ancestral Anger in your graveyard.\nDraw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Daybreak Combatants": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Daybreak Combatants",
+    "oracle_text": "Haste (This creature can attack and {T} as soon as it comes under your control.)\nWhen this creature enters, target creature gets +2/+0 until end of turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Warrior"
+  },
+  "End the Festivities": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}",
+    "name": "End the Festivities",
+    "oracle_text": "End the Festivities deals 1 damage to each opponent and each creature and planeswalker they control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Flame-Blessed Bolt": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}",
+    "name": "Flame-Blessed Bolt",
+    "oracle_text": "Flame-Blessed Bolt deals 2 damage to target creature or planeswalker. If that creature or planeswalker would die this turn, exile it instead.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Frenzied Devils": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{4}{R}",
+    "name": "Frenzied Devils",
+    "oracle_text": "Haste\nWhenever you cast a noncreature spell, this creature gets +2/+2 until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Devil"
+  },
+  "Kessig Flamebreather": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Kessig Flamebreather",
+    "oracle_text": "Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Creature — Human Shaman"
+  },
+  "Pyre Spawn": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Pyre Spawn",
+    "oracle_text": "When this creature dies, it deals 3 damage to any target.",
+    "power": "6",
+    "toughness": "4",
+    "type_line": "Creature — Elemental"
+  },
+  "Bramble Wurm": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach",
+      "Trample"
+    ],
+    "mana_cost": "{6}{G}",
+    "name": "Bramble Wurm",
+    "oracle_text": "Reach, trample\nWhen this creature enters, you gain 5 life.\n{2}{G}, Exile this card from your graveyard: You gain 5 life.",
+    "power": "7",
+    "toughness": "6",
+    "type_line": "Creature — Wurm"
+  },
+  "Crawling Infestation": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{2}{G}",
+    "name": "Crawling Infestation",
+    "oracle_text": "At the beginning of your upkeep, you may mill two cards. (You may put the top two cards of your library into your graveyard.)\nWhenever one or more creature cards are put into your graveyard from anywhere during your turn, create a 1/1 green Insect creature token. This ability triggers only once each turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Dawnhart Disciple": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Dawnhart Disciple",
+    "oracle_text": "Whenever another Human you control enters, this creature gets +1/+1 until end of turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Warlock"
+  },
+  "Massive Might": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Massive Might",
+    "oracle_text": "Target creature gets +2/+2 and gains trample until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Reclusive Taxidermist": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Reclusive Taxidermist",
+    "oracle_text": "This creature gets +3/+2 as long as there are four or more creature cards in your graveyard.\n{T}: Add one mana of any color.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Druid"
+  },
+  "Retrieve": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Retrieve",
+    "oracle_text": "Return up to one target creature card and up to one target noncreature permanent card from your graveyard to your hand. Exile Retrieve.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Spiked Ripsaw": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{2}{G}",
+    "name": "Spiked Ripsaw",
+    "oracle_text": "Equipped creature gets +3/+3.\nWhenever equipped creature attacks, you may sacrifice a Forest. If you do, that creature gains trample until end of turn.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Spore Crawler": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Spore Crawler",
+    "oracle_text": "When this creature dies, draw a card.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Fungus"
+  },
+  "Toxic Scorpion": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Deathtouch"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Toxic Scorpion",
+    "oracle_text": "Deathtouch\nWhen this creature enters, another target creature you control gains deathtouch until end of turn.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Scorpion"
+  },
+  "Witch's Web": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Witch's Web",
+    "oracle_text": "Target creature gets +3/+3 and gains reach until end of turn. Untap it.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Vilespawn Spider": {
+    "colors": [
+      "G",
+      "U"
+    ],
+    "keywords": [
+      "Reach",
+      "Mill"
+    ],
+    "mana_cost": "{G}{U}",
+    "name": "Vilespawn Spider",
+    "oracle_text": "Reach\nAt the beginning of your upkeep, mill a card. (Put the top card of your library into your graveyard.)\n{2}{G}{U}, {T}, Sacrifice this creature: Create a 1/1 green Insect creature token for each creature card in your graveyard. Activate only as a sorcery.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Spider"
   }
 }
