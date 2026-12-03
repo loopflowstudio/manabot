@@ -7,12 +7,13 @@ use managym_state::{
         TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationZone, BlockRestriction, CardDefinition, CardType,
-        CardTypes, Keyword, Keywords, LayerCount, LayerValue, ManaAbility, PrintedCharacteristics,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, BlockRestriction, CardDefinition, CardType,
+        CardTypes, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
         SacrificeCost, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction},
+    payment::How,
     permanent::CounterKind,
     predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
@@ -150,13 +151,12 @@ fn blood_token() -> CardPredicate {
 }
 
 /// "Sacrifice two Blood tokens" as an activation cost.
-fn sacrifice_two_blood() -> SacrificeCost {
-    SacrificeCost {
+fn sacrifice_two_blood() -> PaymentCost {
+    PaymentCost::Sacrifice(SacrificeCost {
         predicate: blood_token(),
         another: false,
-        or_mana: None,
         count: 2,
-    }
+    })
 }
 
 /// The Blood token (CR 111.10g) every Blood maker creates.
@@ -201,7 +201,7 @@ fn falkenrath_forebear() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Graveyard,
                 mana_cost: ManaCost::parse("{B}"),
-                sacrifice: Some(sacrifice_two_blood()),
+                costs: vec![sacrifice_two_blood()],
                 effects: vec![Effect::put_onto_battlefield(ObjectSelector::This, false)],
                 ..Default::default()
             }],
@@ -240,8 +240,8 @@ fn restless_bloodseeker() -> CardDefinition {
             toughness: Some(3),
             abilities: vec![end_step_blood.clone()],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice: Some(sacrifice_two_blood()),
-                sorcery_timing: true,
+                costs: vec![sacrifice_two_blood()],
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::TransformSource],
                 ..Default::default()
             }],
@@ -386,6 +386,8 @@ fn runo_stromkirk() -> CardDefinition {
                     condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                     intervening_if: None,
                     effects: vec![Effect::SelectCards {
+                        distinct_names: false,
+                        may: false,
                         from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1))),
                         predicate: CardPredicate::default(),
                         max_mana_value: None,
@@ -812,8 +814,7 @@ fn blood_fountain() -> CardDefinition {
             abilities: vec![Ability::enters(vec![Effect::create_tokens(BLOOD, 1)])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{B}"),
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Tapped), PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(2, creature_cards.clone()),
                     effects: vec![Effect::return_to_hand(ObjectSelector::Targets(
@@ -979,7 +980,7 @@ fn pointed_discussion() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
-                Effect::DrawCards { count: 2.into() },
+                Effect::draw_cards(2.into()),
                 Effect::LoseLife {
                     player: PlayerSelector::You,
                     amount: EffectValue::Fixed(2),
@@ -1427,15 +1428,14 @@ fn anje_maid_of_dishonor() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     predicate: CardPredicate {
                         any_of: vec![CardPredicate::creature(), blood_token()],
                         ..Default::default()
                     },
                     another: true,
-                    or_mana: None,
                     count: 1,
-                }),
+                })],
                 effects: vec![
                     Effect::LoseLife {
                         player: PlayerSelector::EachOpponent,
@@ -1457,6 +1457,7 @@ fn bloodtithe_harvester() -> CardDefinition {
         "When this creature enters, create a Blood token. {BLOOD_REMINDER}\n{{T}}, Sacrifice this creature: Target creature gets -X/-X until end of turn, where X is twice the number of Blood tokens you control. Activate only as a sorcery."
     );
     let minus_twice_blood = || EffectValue::Scaled {
+        divisor: None,
         factor: -2,
         value: Box::new(ObjectSelector::each_you_control(blood_token()).count()),
     };
@@ -1472,9 +1473,8 @@ fn bloodtithe_harvester() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::enters(vec![Effect::create_tokens(BLOOD, 1)])],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                sacrifice_source: true,
-                sorcery_timing: true,
+                costs: vec![PaymentCost::source(How::Tapped), PaymentCost::source(How::Sacrificed)],
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::Creature),
                     Modification::ModifyPt {
@@ -1615,14 +1615,13 @@ fn voldaren_estate() -> CardDefinition {
             }],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
-                    life_cost: 1,
+                    costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Life(1)],
                     effects: vec![vampire_mana],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{5}"),
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     cost_reduction_per: Some(vampire()),
                     effects: vec![Effect::create_tokens(BLOOD, 1)],
                     ..Default::default()
@@ -1658,9 +1657,7 @@ fn welcoming_vampire() -> CardDefinition {
                     }),
                 },
                 intervening_if: None,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -1682,7 +1679,7 @@ fn bloodsworn_activation(then: Vec<Effect>) -> ActivatedAbilityDefinition {
     effects.extend(then);
     ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{1}{B}"),
-        discard_card: Some(Box::default()),
+        costs: vec![PaymentCost::Discard],
         effects,
         ..Default::default()
     }
@@ -1691,10 +1688,13 @@ fn bloodsworn_activation(then: Vec<Effect>) -> ActivatedAbilityDefinition {
 fn bloodsworn_squire() -> CardDefinition {
     let text_box = "{1}{B}, Discard a card: This creature gains indestructible until end of turn. Tap it. Then if there are four or more creature cards in your graveyard, transform this creature. (Damage and effects that say \"destroy\" don't destroy it.)";
     let back_text = "Bloodsworn Knight's power and toughness are each equal to the number of creature cards in your graveyard.\n{1}{B}, Discard a card: This creature gains indestructible until end of turn. Tap it. (Damage and effects that say \"destroy\" don't destroy it.)";
-    let creature_cards = LayerValue::count(LayerCount::Graveyard {
-        who: Actor::You,
+    let creature_cards = ObjectSelector::ZoneMatching {
+        zone: ZoneType::Graveyard,
+        owner: Actor::You,
         predicate: CardPredicate::creature(),
-    });
+        except: None,
+    }
+    .count();
     CardDefinition {
         key: "vow.bloodsworn_squire",
         scryfall_id: "a7cbdd54-7685-4921-ab60-dc36e647a4c5",
@@ -1755,14 +1755,13 @@ fn henrika_domnathi() -> CardDefinition {
                     up_to: None,
                     unchosen: true,
                     modes: vec![
-                        vec![Effect::EachPlayerSacrifices {
-                            predicate: CardPredicate::creature(),
-                            count: 1,
-                        }],
+                        vec![Effect::each_player_sacrifices(
+                            CardPredicate::creature(),
+                            1,
+                            vec![],
+                        )],
                         vec![
-                            Effect::DrawCards {
-                                count: EffectValue::Fixed(1),
-                            },
+                            Effect::draw_cards(EffectValue::Fixed(1)),
                             Effect::LoseLife {
                                 player: PlayerSelector::You,
                                 amount: EffectValue::Fixed(1),
@@ -1970,9 +1969,7 @@ fn markov_purifier() -> CardDefinition {
                 )),
                 effects: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{2}")),
-                    if_paid: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     if_declined: vec![],
                 }],
             }],
@@ -2024,12 +2021,9 @@ fn wedding_invitation() -> CardDefinition {
             name: "Wedding Invitation".into(),
             mana_cost: Some(ManaCost::parse("{2}")),
             types: CardTypes::new([CardType::Artifact]),
-            abilities: vec![Ability::enters(vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }])],
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(EffectValue::Fixed(1))])],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Tapped), PaymentCost::source(How::Sacrificed)],
                 effects: vec![
                     Effect::until_end_of_turn(target(), Modification::CantBeBlocked),
                     Effect::If {

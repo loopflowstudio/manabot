@@ -1,4 +1,6 @@
 //! War of the Spark.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, CompareOp, Condition, Effect, EffectValue, Except, ObjectSelector, PlayerSelector,
@@ -41,7 +43,7 @@ fn paradise_druid() -> CardDefinition {
                 keywords: Keywords::of(&[Keyword::Hexproof]),
             })],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
                 )],
@@ -61,6 +63,7 @@ fn liliana_dreadhorde_general() -> CardDefinition {
         .into_iter()
         .map(|card_type| Effect::remember_chosen(CardPredicate::card_type(card_type)))
         .chain([Effect::Sacrifice {
+            who: PlayerSelector::You,
             what: ObjectSelector::Each {
                 of: Scope::YouControl,
                 predicate: CardPredicate::permanent(),
@@ -86,16 +89,17 @@ fn liliana_dreadhorde_general() -> CardDefinition {
                     subject: TriggerSubject::you_control(CardPredicate::creature()),
                 },
                 intervening_if: None,
-                effects: vec![Effect::DrawCards { count: 1.into() }],
+                effects: vec![Effect::draw_cards(1.into())],
             }],
             activated_abilities: vec![
                 loyalty(1, vec![Effect::create_tokens("token.zombie_2_2_b", 1)]),
                 loyalty(
                     -4,
-                    vec![Effect::EachPlayerSacrifices {
-                        predicate: CardPredicate::creature(),
-                        count: 2,
-                    }],
+                    vec![Effect::each_player_sacrifices(
+                        CardPredicate::creature(),
+                        2,
+                        Vec::new(),
+                    )],
                 ),
                 loyalty(
                     -9,
@@ -130,10 +134,10 @@ fn finale_of_revelation() -> CardDefinition {
                     condition: Condition::compare(EffectValue::X, CompareOp::Ge, 10),
                     then: vec![
                         Effect::ShuffleGraveyardIntoLibrary,
-                        Effect::DrawCards {
-                            count: EffectValue::X,
-                        },
+                        Effect::draw_cards(EffectValue::X),
                         Effect::SelectCards {
+                            may: false,
+                            distinct_names: false,
                             from: ObjectSelector::each(Scope::Battlefield, land),
                             predicate: CardPredicate::default(),
                             max_mana_value: None,
@@ -146,9 +150,7 @@ fn finale_of_revelation() -> CardDefinition {
                         },
                         Effect::indefinitely(ObjectSelector::You, Modification::NoMaximumHandSize),
                     ],
-                    otherwise: vec![Effect::DrawCards {
-                        count: EffectValue::X,
-                    }],
+                    otherwise: vec![Effect::draw_cards(EffectValue::X)],
                 },
                 Effect::exile(ObjectSelector::This),
             ],

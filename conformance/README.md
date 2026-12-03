@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-cr-effects-fra-vow-blood.json`.
+  traces must match the per-case `trace_sha256` in `evidence-fra-rules-examples-vow-blood.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,10 +19,11 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The `cr-effects-fra-vow-blood` receipts bind the rules-example, FRA and VOW
-Blood catalogs together. They use match-state hash version 40, as do the
-earlier `cr-effects-fra-history` receipts. The completed turn records its
-active seat, casts and player histories. The earlier
+The `fra-rules-examples-vow-blood` receipts bind the combined FRA and VOW
+Blood catalogs to the rules examples. They use match-state hash version 41,
+as do the earlier `fra-rules-examples` receipts. The earlier
+`cr-effects-fra-history` receipts retain version 40. The completed turn
+records its active seat, casts and player histories. The earlier
 `cr-effects-cast-counts` and `cr-effects-turn-history` receipts retain
 version 39. The `cr-effects-token-names` and `cr-effects-pending-copies`
 receipts retain version 38. The `cr-effects-announcement` receipts retain

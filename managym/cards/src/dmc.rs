@@ -1,7 +1,7 @@
 //! Dominaria United Commander.
 
 use managym_state::{
-    ability::{Effect, ObjectSelector},
+    ability::{Effect, ObjectSelector, PaymentCost},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
         SacrificeCost,
@@ -29,17 +29,17 @@ fn the_ever_changing_dane() -> CardDefinition {
             toughness: Some(3),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     predicate: CardPredicate::creature(),
                     another: true,
-                    or_mana: None,
                     count: 1,
-                }),
+                })],
                 effects: vec![Effect::BecomeCopy {
                     what: ObjectSelector::This,
                     of: ObjectSelector::Paid(How::Sacrificed),
                     exceptions: vec![],
                     retain_ability: true,
+                    duration: None,
                 }],
                 ..Default::default()
             }],

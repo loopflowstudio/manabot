@@ -1,4 +1,5 @@
 //! The Hobbit cards, expressed in the engine's shared rules vocabulary.
+use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayWindow,
@@ -6,8 +7,8 @@ use managym_state::{
         TurnStep,
     },
     card::{
-        CardDefinition, CardType, CardTypes, InsetSpell, Keyword, Keywords, LayerValue,
-        PrintedCharacteristics, StaticAbility, StaticContinuous, StaticScope,
+        CardDefinition, CardType, CardTypes, InsetSpell, Keyword, Keywords, PrintedCharacteristics,
+        StaticAbility, StaticContinuous, StaticScope,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -56,8 +57,8 @@ fn beorn_the_fierce() -> CardDefinition {
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(2),
-                    toughness: LayerValue::Fixed(2),
+                    power: EffectValue::Fixed(2),
+                    toughness: EffectValue::Fixed(2),
                 }],
             })],
             abilities: vec![Ability::Triggered {
@@ -81,9 +82,7 @@ fn beorn_the_fierce() -> CardDefinition {
                                 count: 3,
                                 predicate: CardPredicate::subtype("Bear"),
                             },
-                            then: vec![Effect::DrawCards {
-                                count: EffectValue::Fixed(2),
-                            }],
+                            then: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                             otherwise: vec![],
                         },
                     ],
@@ -147,10 +146,11 @@ fn bilbo_thief_in_the_night() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![Effect::CastFromGraveyard {
+                effects: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate {card_types_any: vec![CardType::Artifact, CardType::Instant, CardType::Sorcery], ..Default::default()},
-                    exile_instants_and_sorceries: true
-                }]
+                    exile_instead_of_graveyard: true,
+                    ..CastWindow::new(CastFrom::Graveyard)
+                })]
             }],
             text_box: "Spells you cast from anywhere other than your hand cost {1} less to cast.\nWhenever Bilbo attacks, you may cast an artifact, instant, or sorcery spell from your graveyard. If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead.".into(),
             ..Default::default()
@@ -261,9 +261,7 @@ fn bilbo_baggins_burglar() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             inset: Some(InsetSpell::Adventure(inset.into())),
             text_box: "When Bilbo Baggins enters, draw a card.".into(),
@@ -459,16 +457,14 @@ fn the_arkenstone() -> CardDefinition {
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(1),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(1),
+                    toughness: EffectValue::Fixed(1),
                 }],
             })],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             inset: Some(InsetSpell::Adventure(inset.into())),
             ..Default::default()
@@ -516,6 +512,8 @@ fn mill_then_recover(count: i32, predicate: CardPredicate, min: usize, max: i32)
             player: None,
         },
         Effect::SelectCards {
+            may: false,
+            distinct_names: false,
             from: ObjectSelector::CardsThisWay,
             max_mana_value: None,
             min,
@@ -568,8 +566,8 @@ fn most_decrepit_old_bird() -> CardDefinition {
                 }),
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(1),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(1),
+                    toughness: EffectValue::Fixed(1),
                 }],
             })],
             inset: Some(InsetSpell::Adventure(inset.into())),
@@ -616,8 +614,8 @@ fn thranduil_sindarin_liege() -> CardDefinition {
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(1),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(1),
+                    toughness: EffectValue::Fixed(1),
                 }],
             })],
             abilities: vec![Ability::Triggered {
@@ -682,7 +680,7 @@ fn glamdring_foe_hammer() -> CardDefinition {
                 },
             )],
             activated_abilities: vec![managym_state::card::ActivatedAbilityDefinition {
-                sorcery_timing: true,
+                restrictions: managym_state::card::ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::AttachSourceTo {
                     what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
@@ -705,16 +703,15 @@ fn my_precious() -> CardDefinition {
         mana_cost: Some(ManaCost::parse("{1}{B}")),
         types: CardTypes::new([CardType::Instant]),
         subtypes: vec!["Adventure".into()],
-        spell_effects: vec![Effect::DrawCards { count: 2.into() }],
+        spell_effects: vec![Effect::draw_cards(2.into())],
         text_box: adventure_text.into(),
-        additional_costs: vec![managym_state::card::AdditionalCost::Sacrifice(Box::new(
-            managym_state::card::SacrificeCost {
+        additional_costs: vec![managym_state::card::AdditionalCost::Pay(
+            managym_state::ability::PaymentCost::Sacrifice(managym_state::card::SacrificeCost {
+                count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
-                or_mana: None,
-                count: 1,
-            },
-        ))],
+            }),
+        )],
         ..Default::default()
     };
     CardDefinition {
@@ -740,9 +737,9 @@ fn my_precious() -> CardDefinition {
                 }),
             ],
             activated_abilities: vec![managym_state::card::ActivatedAbilityDefinition {
-                sorcery_timing: true,
+                costs: vec![PaymentCost::Life(2)],
+                restrictions: managym_state::card::ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{2}"),
-                life_cost: 2,
                 effects: vec![Effect::AttachSourceTo {
                     what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
                 }],

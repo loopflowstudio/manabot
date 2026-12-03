@@ -1,9 +1,8 @@
 //! Marvel’s Spider-Man.
 use managym_state::{
-    ability::Effect,
+    ability::{Effect, PaymentCost},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
-        TapCost,
     },
     mana::ManaCost,
     predicate::CardPredicate,
@@ -26,10 +25,7 @@ fn supportive_parents() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_cost: Some(TapCost {
-                    predicate: CardPredicate::creature(),
-                    count: 2,
-                }),
+                costs: vec![PaymentCost::tap(CardPredicate::creature(), 2)],
                 effects: vec![Effect::any_color_mana()],
                 ..Default::default()
             }],

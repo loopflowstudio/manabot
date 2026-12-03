@@ -2638,6 +2638,9 @@
           "reach": {
             "kind": "attribute"
           },
+          "split_second": {
+            "kind": "attribute"
+          },
           "trample": {
             "kind": "attribute"
           },
@@ -2696,6 +2699,9 @@
             "kind": "attribute"
           },
           "mana_value": {
+            "kind": "attribute"
+          },
+          "monocolored_hybrid": {
             "kind": "attribute"
           },
           "x": {
@@ -3474,6 +3480,9 @@
             "kind": "attribute"
           },
           "permanents_sacrificed": {
+            "kind": "attribute"
+          },
+          "proliferated": {
             "kind": "attribute"
           },
           "scried": {

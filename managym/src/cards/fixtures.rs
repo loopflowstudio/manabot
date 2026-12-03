@@ -20,9 +20,7 @@ pub(super) fn crossroads_of_destiny() -> CardDefinition {
             spell_effects: vec![Effect::Modal {
                 modes: vec![
                     vec![Effect::gain_life(3)],
-                    vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ],
             }],
             text_box: "Choose one —\n• You gain 3 life.\n• Draw a card.".into(),
@@ -53,9 +51,7 @@ pub(super) fn tidal_errand() -> CardDefinition {
             modal_back: true,
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }],
+            spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             text_box: "Draw a card.".into(),
             ..Default::default()
         },

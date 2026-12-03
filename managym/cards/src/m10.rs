@@ -8,6 +8,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Color, Mana, ManaCost};
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
@@ -51,7 +52,7 @@ fn elvish_archdruid() -> CardDefinition {
             // A mana ability whose amount is read as it is activated (CR
             // 605.1a, 605.3a): characteristics finalize it to concrete mana.
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddMana {
                     mana: Mana::parse("G"),
                     amount: EffectValue::BattlefieldMatching { predicate: elf },
@@ -193,7 +194,7 @@ fn divination() -> CardDefinition {
             name: "Divination".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::DrawCards { count: 2.into() }],
+            spell_effects: vec![Effect::draw_cards(2.into())],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -1175,7 +1175,9 @@ impl Object {
             .iter()
             .any(|kind| kind.eq_ignore_ascii_case("legendary"))
     }
+}
 
+impl PrintedCharacteristics {
     /// An Aura's enchant restriction (CR 303.4a, 702.5c): what its spell
     /// targets and what its attached object must keep matching (CR 704.5m).
     pub fn enchant(&self) -> Option<&TargetSpec> {

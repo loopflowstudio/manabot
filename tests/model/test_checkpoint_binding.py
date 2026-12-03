@@ -83,8 +83,8 @@ def test_checkpoint_keeps_vectors_after_vocabulary_keys_retire(
     # Each historical pair of keys addressed one learned vector.
     memory = "DecisionMemory::Priority"
     tokens[key(3, memory)] = names[key(RecordNamespace.TOKEN, memory)]
-    old = key(6, "kept creature")
-    tokens[old] = tokens.pop(key(6, "kept permanent"))
+    old = key(6, "hand choices remaining")
+    tokens[old] = tokens.pop(key(6, "revealed choices remaining"))
     names[key(RecordNamespace.TOKEN, "execution/6/kept creature")] = tokens[old]
     # Unnamed tokens were once named for their bare subtypes (CR 111.4).
     renamed_names = {

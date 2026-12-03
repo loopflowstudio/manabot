@@ -182,7 +182,7 @@ fn falkenrath_forebear_offers_every_pair_of_distinct_blood_in_either_order() {
 fn falkenrath_forebear_never_sacrifices_the_blood_that_pays_its_mana() {
     use crate::support::game::until_end_of_turn;
     use managym::state::{
-        ability::Effect, card::ActivatedAbilityDefinition, effect::Modification, mana::Mana,
+        ability::{Effect, PaymentCost}, card::ActivatedAbilityDefinition, effect::Modification, mana::Mana, payment::How,
     };
     let mut s = five_color_setup(&["Falkenrath Forebear"]);
     let forebear = move_from_library(&mut s, 0, "Falkenrath Forebear", ZoneType::Graveyard);
@@ -192,8 +192,7 @@ fn falkenrath_forebear_never_sacrifices_the_blood_that_pays_its_mana() {
         &mut s,
         source,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-            tap_source: true,
-            sacrifice_source: true,
+            costs: vec![PaymentCost::source(How::Tapped), PaymentCost::source(How::Sacrificed)],
             effects: vec![Effect::add_mana(Mana::parse("B"))],
             ..Default::default()
         })),
@@ -699,6 +698,8 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         predicate::CardPredicate,
     };
     let select = |from: ObjectSelector, effects: Vec<Effect>| Effect::SelectCards {
+        distinct_names: false,
+        may: false,
         from,
         predicate: CardPredicate::default(),
         max_mana_value: None,

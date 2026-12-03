@@ -1,7 +1,7 @@
 //! Stronghold.
 use managym_state::{
     ability::{
-        Ability, Aggregate, Effect, ObjectProperty, ObjectSelector, Scope, TargetSpec,
+        Ability, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost, Scope, TargetSpec,
         TriggerCondition, TriggerSubject,
     },
     card::{
@@ -114,10 +114,9 @@ fn fling() -> CardDefinition {
             name: "Fling".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
                 predicate: CardPredicate::creature(),
                 another: false,
-                or_mana: None,
                 count: 1,
             }))],
             spell_effects: vec![Effect::deal_damage(

@@ -25,6 +25,7 @@ from manabot.infra.config import ObservationConfig
 from manabot.policy.spans import batch_layout
 from manabot.semantic.text_observation import (
     _OBLIGATIONS,
+    _STAGES,
     RepresentationOverflow,
     TextDecision,
     TextEncodingError,
@@ -63,6 +64,17 @@ from tests.fixtures.observation_rows import observation_arrays
 
 def test_every_native_decision_code_has_a_label() -> None:
     assert len(_OBLIGATIONS) == managym.MAX_DECISION_CODE + 1
+
+
+def test_every_native_continuation_stage_is_admitted() -> None:
+    """A stage the engine publishes but the text agent rejects makes that
+    decision unplayable for a model (Theorist's Sanctum's behold did)."""
+    source = (
+        Path(__file__).parents[2] / "managym" / "src" / "decision_context.rs"
+    ).read_text()
+    native = set(re.findall(r'\(\s*"([a-z_]+)",\s*(?:"|cast_option)', source))
+    assert {"behold", "proliferate", "attach_on_entry", "each_player_may"} <= native
+    assert native <= _STAGES, sorted(native - _STAGES)
 
 
 def test_crew_finish_is_visible_next_to_further_taps() -> None:
@@ -860,12 +872,13 @@ def test_a_prepared_spell_is_told_apart_from_its_copy() -> None:
         ("Forest",) * 3 + ("Mountain",) * 3 + ("Codie, Ravenous Codex",),
     )
     _choose(env, "Cast C1 (Konstrari Improviser)")
+    _choose(env, "Choose {G} for {R/G}")
     _choose(env, "Tap for mana P1 (Forest)")
     _choose(env, "Tap for mana P2 (Forest)")
     _choose(env, "Pass priority")
     _choose(env, "Pass priority")
     _choose(env, "Cast C1 (Soul Tether)")
-    _choose(env, "Tap for mana P3 (Forest)")
+    _choose(env, "Choose {G} for {R/G}")
     _choose(env, "Pass priority")
     _choose(env, "Pass priority")
     text = capture_text_decision(env).text
@@ -1377,6 +1390,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "cards_from_library_to_graveyard": "put N cards into their graveyard from their library",
         "scried": "scried",
         "surveilled": "surveilled",
+        "proliferated": "proliferated",
         "searched_library": "searched their library",
         "noncombat_damage_taken": "took N noncombat damage",
         "bent": "bent",
@@ -3225,7 +3239,7 @@ def test_biogenic_shares_are_announced_in_text_and_visible_on_both_tables() -> N
         assert "1 assigned to Hill Giant" in spell["label"]
 
 
-def test_keep_permanents_surfaces_in_text_and_academy() -> None:
+def test_retarget_and_each_player_chooses_surface_in_text_and_academy() -> None:
     env = priority_root(
         ("Deadly Brew",),
         ("Swamp", "Forest", "Gray Ogre", "Hill Giant"),
@@ -3233,14 +3247,16 @@ def test_keep_permanents_surfaces_in_text_and_academy() -> None:
     )
     _choose(env, "Cast ")
     while (
-        decision_surface_view(env, 0)["decision_context"]["stage"] != "keep_permanents"
+        decision_surface_view(env, 0)["decision_context"]["stage"]
+        != "each_player_chooses"
     ):
         _choose(env, "Pass")
     decision = capture_text_decision(env)
-    assert "Stage: keep permanents." in decision.text
+    assert "Stage: each player chooses." in decision.text
     _assert_policy_input_holds_the_decision(env, decision)
     assert (
-        decision_surface_view(env, 0)["decision_context"]["stage"] == "keep_permanents"
+        decision_surface_view(env, 0)["decision_context"]["stage"]
+        == "each_player_chooses"
     )
 
 
@@ -3255,6 +3271,7 @@ def test_restored_retarget_assignment_binds_viewer_frames(
         opponent=("Wind Drake",),
     )
     _choose(copy_env, "(Teach by Example)")
+    _choose(copy_env, "Choose {U} for {U/R}")
     while not copy_env.is_game_over():
         actions = capture_text_decision(copy_env).actions
         if any("(Biogenic Upgrade)" in a.description for a in actions):
@@ -3561,7 +3578,7 @@ def test_retarget_keep_binds_same_name_permanents(tmp_path: Path) -> None:
         opponent=("Wind Drake",),
     )
     _choose(root, "(Teach by Example)")
-    _choose(root, "Pay the offered cost")
+    _choose(root, "Choose {U} for {U/R}")
     for _ in range(2):
         _choose(root, "Pass priority")
     _choose(root, "(Lightning Bolt)")
@@ -3724,7 +3741,7 @@ def test_retarget_copy_names_a_countered_original() -> None:
     env.scenario_force_card_in_hand(1, "Counterspell")
     env.scenario_refresh()
     _choose(env, "(Teach by Example)")
-    _choose(env, "Tap Island for {U}")
+    _choose(env, "Choose {U} for {U/R}")
     for _ in range(2):
         _choose(env, "Pass priority")
     _choose(env, "(Lightning Bolt)")

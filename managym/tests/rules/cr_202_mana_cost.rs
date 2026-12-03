@@ -123,6 +123,7 @@ fn cr_202_3b_insectile_aberration_copying_ravager_keeps_its_physical_face() {
                 of: ObjectSelector::Target(TargetSpec::Creature),
                 exceptions: vec![],
                 retain_ability: false,
+                duration: None,
             }],
         },
     );

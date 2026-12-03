@@ -1596,7 +1596,7 @@ mod tests {
                 decision: Decision::ChooseEntryValue {
                     player: PlayerId(0),
                     question: EntryQuestion {
-                        object,
+                        object: Some(object),
                         kind: EntryChoiceKind::CreatureType,
                     },
                     scope,

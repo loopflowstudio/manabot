@@ -5,16 +5,17 @@
 use crate::cards::content_pack::default_content_pack;
 use crate::state::{
     ability::{
-        Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, CopyTargets, DamageKind,
-        DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd,
-        Effect, EffectValue, EntryCounters, Except, HistoryTurn, KeywordAction, LinkedChooser,
-        LinkedExile, LinkedGrant, ObjectSelector, PaymentCost, Per, PlayerSelector, Scope,
-        SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerRule,
+        Ability, Actor, Aggregate, AttackSize, CastFrom, CastManaValue, CastWindow, CompareOp,
+        Condition, CopyTargets, DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry,
+        DelayedFrequency, Effect, EffectValue, EntryCounters, Except, HistoryTurn, KeywordAction,
+        LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector, PaymentCost, Per, PlayerSelector,
+        Scope, SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerRule,
         TriggerSubject, TurnCount, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, SpendEffect},
+    payment::How,
     permanent::CounterKind,
     predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
@@ -259,6 +260,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             match attackers {
                 AttackSize::Any => format!("{prefix} {attack}"),
                 AttackSize::Alone => format!("{prefix} {attack} alone"),
+                AttackSize::AloneAtDefender => format!("{prefix} {attack} as that defender’s only attacker"),
                 AttackSize::AtLeast(n) => {
                     format!("{prefix} {attack} with at least {n} attackers")
                 }
@@ -462,6 +464,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             };
             let to = match to {
                 DamageRecipientFilter::Player(who) => actor_noun(*who).to_string(),
+                DamageRecipientFilter::This => "this permanent".to_string(),
                 DamageRecipientFilter::Any => "a player or permanent".to_string(),
                 DamageRecipientFilter::Permanent(recipient) => {
                     subject_description(recipient, attached)
@@ -597,6 +600,7 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
             );
         }
         KeywordAction::Scry => ("scry", "scries"),
+        KeywordAction::Proliferate => ("proliferate", "proliferates"),
         KeywordAction::Surveil => ("surveil", "surveils"),
         KeywordAction::Waterbend => ("waterbend", "waterbends"),
         KeywordAction::Earthbend => ("earthbend", "earthbends"),
@@ -719,6 +723,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
     match condition {
         Condition::YourTurn => "it is your turn".into(),
         Condition::Always => "always".into(),
+        Condition::DuringCombat => "during combat".into(),
         Condition::AnyGraveyardAtLeast { count } => {
             format!("a graveyard has {count} or more cards in it")
         }
@@ -808,6 +813,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                             KeywordAction::Firebend => "firebent".into(),
                             KeywordAction::Airbend => "airbent".into(),
                             KeywordAction::Discard => "discarded a card".into(),
+                            KeywordAction::Proliferate => "proliferated".into(),
                         }
                     })
                     .collect::<Vec<_>>()
@@ -979,11 +985,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         none_of,
         min_power,
         min_toughness,
-        max_toughness,
         card_type: kind,
         card_types_any,
         subtype,
         max_power,
+        max_toughness,
+        attacked_this_turn,
         min_mana_value,
         max_mana_value,
     } = p;
@@ -1069,6 +1076,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if let Some(n) = max_power {
         terms.push(format!("with power at most {n}"));
+    }
+    if *attacked_this_turn {
+        terms.push("that attacked this turn".into());
     }
     if let Some(n) = min_toughness {
         terms.push(format!("with toughness {n} or greater"));
@@ -1255,6 +1265,8 @@ fn player_description(player: &PlayerSelector) -> String {
         PlayerSelector::EachPlayer => "each player".into(),
         PlayerSelector::TriggeringPlayer => "that player".into(),
         PlayerSelector::TriggeringPlayersOpponents => "each of that player's opponents".into(),
+        PlayerSelector::Accepting => "each player who accepts".into(),
+        PlayerSelector::TargetOwner => "its owner".into(),
         PlayerSelector::TargetController => "its controller".into(),
         PlayerSelector::TargetClause(_) => "target player".into(),
         PlayerSelector::Target(target) => target_description(target),
@@ -1267,6 +1279,7 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
         ObjectSelector::AllTargets => "all targets".into(),
         ObjectSelector::ClauseTarget(index) => format!("the targets of clause {}", index + 1),
         ObjectSelector::ExactSource => "this object".into(),
+        ObjectSelector::Affected => "it".into(),
         ObjectSelector::This => "this".into(),
         ObjectSelector::Target(target) => target_description(target),
         ObjectSelector::Targets(target) => format!("each chosen {}", target_description(target)),
@@ -1292,6 +1305,7 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
         ObjectSelector::Paid(how) => {
             format!("the permanent {} to pay", format!("{how:?}").to_lowercase())
         }
+        ObjectSelector::OutsideGame => "cards you own outside the game".into(),
         ObjectSelector::Matching { of, predicate } => format!(
             "all {} among {}",
             predicate_description(predicate, "card"),
@@ -1339,6 +1353,7 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
                 Scope::Battlefield => "",
                 Scope::DamagedBySourceInCombat =>
                     " controlled by a player dealt combat damage by this source this turn",
+                Scope::ChosenPlayerControls => " the chosen player controls",
                 Scope::TargetPlayerControls => " target player controls",
             }
         ),
@@ -1464,8 +1479,16 @@ fn move_description(
 }
 
 fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
+    let each = |values: &[EffectValue]| {
+        values
+            .iter()
+            .map(|value| value_description(triggering, value))
+            .collect::<Vec<_>>()
+    };
     match value {
         EffectValue::Fixed(value) => value.to_string(),
+        EffectValue::Sum(values) => each(values).join(" plus "),
+        EffectValue::Min(values) => format!("the least of {}", each(values).join(" and ")),
         EffectValue::NegativeX => {
             format!("minus {}", value_description(triggering, &EffectValue::X))
         }
@@ -1484,10 +1507,24 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::Toughness => "toughness".into(),
                 ObjectProperty::ManaValue => "mana value".into(),
                 ObjectProperty::Colors => "number of colors".into(),
+                ObjectProperty::BasicLandTypes => "basic land types".into(),
+                ObjectProperty::Subtypes(category) => format!("{category:?} types"),
                 ObjectProperty::Counters(kind) => {
                     format!("number of {} counters", counter_description(*kind))
                 }
+                ObjectProperty::CardTypes => "card types".into(),
             };
+            if *aggregate == Aggregate::Distinct {
+                let property = match property {
+                    ObjectProperty::Colors => "colors".into(),
+                    ObjectProperty::CardTypes => "card types".into(),
+                    _ => format!("different {noun} values"),
+                };
+                return format!(
+                    "the number of {property} among {}",
+                    selector_description(triggering, of)
+                );
+            }
             let how = match of.as_ref() {
                 ObjectSelector::This | ObjectSelector::Target(_) | ObjectSelector::Triggering => "",
                 _ if *aggregate == Aggregate::Sum => "total ",
@@ -1498,10 +1535,6 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 selector_description(triggering, of)
             )
         }
-        EffectValue::DistinctManaValues { of } => format!(
-            "the number of different mana values among {}",
-            selector_description(triggering, of)
-        ),
         EffectValue::DistinctKeywords { of, listed } => format!(
             "the number of abilities from among {} found among {}",
             keywords_description(listed),
@@ -1550,12 +1583,20 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ),
             }
         }
-        EffectValue::Half(value) => format!(
-            "half of {}, rounded down",
-            value_description(triggering, value)
-        ),
-        EffectValue::Scaled { factor, value } => {
-            format!("{factor} times {}", value_description(triggering, value))
+        EffectValue::Scaled {
+            factor,
+            divisor,
+            value,
+        } => {
+            let value = value_description(triggering, value);
+            match (*factor, divisor.map(std::num::NonZeroU16::get)) {
+                (1, Some(2)) => format!("half of {value}, rounded down"),
+                (1, Some(divisor)) => format!("{value} divided by {divisor}, rounded down"),
+                (factor, Some(divisor)) => {
+                    format!("{factor} times {value} divided by {divisor}, rounded down")
+                }
+                (factor, None) => format!("{factor} times {value}"),
+            }
         }
         EffectValue::OwnedPermanentsOpponentsControl => {
             "the number of permanents you own that your opponents control".into()
@@ -1582,6 +1623,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of creatures you attacked with this turn".into()
         }
         EffectValue::CardsInHand => "the number of cards in your hand".into(),
+        EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
         EffectValue::CardsDrawnMinus { subtract } => {
             format!("the number of cards you have drawn this turn minus {subtract} (minimum zero)")
         }
@@ -1665,6 +1707,10 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                     "the most spells cast by any of {} {turn}",
                     player_description(who)
                 ),
+                (who, Aggregate::Distinct) => format!(
+                    "the number of distinct spell counts for {} {turn}",
+                    player_description(who)
+                ),
             }
         }
         EffectValue::TurnHistory {
@@ -1693,6 +1739,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             let prefix = match aggregate {
                 Aggregate::Sum => String::new(),
                 Aggregate::Max => "the greatest count for one of ".into(),
+                Aggregate::Distinct => "the distinct counts for ".into(),
             };
             let who = format!("{prefix}{who}");
             match count {
@@ -1815,15 +1862,69 @@ fn describe_mana_classes(mana: &Mana, text: &mut String) {
 fn payment_description(cost: &PaymentCost) -> String {
     match cost {
         PaymentCost::Mana(cost) => cost_description(cost),
-        PaymentCost::Waterbend { generic } => format!("waterbend {generic}"),
+        PaymentCost::Waterbend { generic, x: 0 } => format!("waterbend {generic}"),
+        PaymentCost::Waterbend { .. } => {
+            format!("waterbend {}", cost.waterbend_symbols().unwrap_or_default())
+        }
+        PaymentCost::Forage => "foraging".into(),
         // Read after "pays" and "You may pay": the amount only.
         PaymentCost::Discard => "a discarded card".into(),
+        PaymentCost::Reveal(predicate) => {
+            format!("Reveal {}", predicate_description(predicate, "card"))
+        }
+        PaymentCost::DiscardMatching(predicate) => {
+            format!(
+                "discarding {}",
+                with_indefinite_article(&predicate_description(predicate, "card"))
+            )
+        }
         PaymentCost::Life(life) => format!("{life} life"),
-        PaymentCost::All(parts) => parts
+        PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
             .map(payment_description)
             .collect::<Vec<_>>()
-            .join(", "),
+            .join(if matches!(cost, PaymentCost::AnyOf(_)) {
+                " or "
+            } else {
+                ", "
+            }),
+        PaymentCost::Sacrifice(cost) => format!("{} sacrificed permanents", cost.count),
+        PaymentCost::RemoveCounters { kind, count, .. } => {
+            format!("{count} removed {} counters", counter_description(*kind))
+        }
+        PaymentCost::Exile { .. } => "an exiled card".into(),
+        PaymentCost::Object { what, how } => {
+            format!("{} {}", paid_object_verb(*how), paid_object_name(what))
+        }
+        PaymentCost::Behold(predicate) => {
+            format!("behold {}", predicate_description(predicate, "a card"))
+        }
+        PaymentCost::Tap(cost, _) => format!("{} tapped permanents", cost.count),
+        PaymentCost::TapPower { power, .. } => format!("tapped creatures with power {power}"),
+        PaymentCost::AddCounters { kind, count } => {
+            format!("{count} added {} counters", counter_description(*kind))
+        }
+        PaymentCost::Loyalty(cost) => format!("loyalty {cost}"),
+    }
+}
+
+/// The imperative for paying with a named object ("Sacrifice this").
+pub(crate) fn paid_object_verb(how: How) -> &'static str {
+    match how {
+        How::Tapped => "Tap",
+        How::Sacrificed => "Sacrifice",
+        How::Exiled => "Exile",
+        How::Discarded => "Discard",
+        How::Returned => "Return to hand",
+        How::Beheld => "Behold",
+    }
+}
+
+/// The object a `PaymentCost::Object` names.
+pub(crate) fn paid_object_name(what: &ObjectSelector) -> &'static str {
+    match what {
+        ObjectSelector::Grantor => "the granting permanent",
+        _ => "this",
     }
 }
 
@@ -1839,6 +1940,9 @@ pub(crate) fn cost_description(cost: &ManaCost) -> String {
     }
     for [a, b] in &cost.hybrid {
         text.push_str(&format!("{{{}/{}}}", a.symbol(), b.symbol()));
+    }
+    for color in cost.monocolored_hybrid() {
+        text.push_str(&format!("{{2/{}}}", color.symbol()));
     }
     if text.is_empty() {
         text.push_str("{0}");
@@ -1937,12 +2041,86 @@ pub(crate) fn token_creation_description(
 
 /// Exhaustive matching makes new effect vocabulary require a human description.
 /// The internal target-clause cursor is not itself an effect a person chooses.
+/// "You may cast ..." as one sentence group: how the cards are found, which
+/// spells may be cast and on what terms, then what happens without a cast.
+fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> String {
+    let spell = predicate_description(&window.predicate, "spell");
+    let (found, cards) = match &window.from {
+        CastFrom::Hand => (String::new(), format!("a {spell} from your hand")),
+        CastFrom::Graveyard => (String::new(), format!("a {spell} from your graveyard")),
+        CastFrom::Exiled(what) => (String::new(), selector_description(triggering, what)),
+        CastFrom::CopiesOf(what) => (
+            format!("Copy {} in exile. ", selector_description(triggering, what)),
+            "a copy".into(),
+        ),
+        CastFrom::ExiledWithSource => (
+            String::new(),
+            format!("a {spell} from among cards you own exiled with this"),
+        ),
+        CastFrom::LibraryTop => ("Look at the top card of your library. ".into(), "it".into()),
+        CastFrom::EachLibraryTop => ("Exile the top card of each library. ".into(), "a spell from among those cards".into()),
+        CastFrom::UntilNonland => (
+            "Exile cards from the top of your library until you exile a nonland card. ".into(),
+            "that card".into(),
+        ),
+        CastFrom::Cascade => (
+            "Cascade: exile cards from the top of your library until you exile a nonland card that costs less. ".into(),
+            "it".into(),
+        ),
+    };
+    let cards = if window.any_number {
+        format!(
+            "any number of spells from among {}",
+            match &window.from {
+                CastFrom::CopiesOf(_) => "the copies",
+                _ => "those cards",
+            }
+        )
+    } else {
+        cards
+    };
+    let bound = match &window.mana_value {
+        Some(CastManaValue::Below(value)) => {
+            format!(
+                " with mana value less than {}",
+                value_description(triggering, value)
+            )
+        }
+        Some(CastManaValue::TotalAtMost(value)) => format!(
+            " with total mana value {} or less",
+            value_description(triggering, value)
+        ),
+        None => String::new(),
+    };
+    let free = match (window.free, window.any_number) {
+        (false, _) => "",
+        (true, false) => " without paying its mana cost",
+        (true, true) => " without paying their mana costs",
+    };
+    let mut text = format!("{found}You may cast {cards}{bound}{free}");
+    if window.exile_instead_of_graveyard {
+        text += ". If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead";
+    }
+    if !window.if_none_cast.is_empty() {
+        text += &format!(
+            ". If you don't, {}",
+            effects_description_in(triggering, &window.if_none_cast)
+        );
+    }
+    match window.from {
+        CastFrom::UntilNonland => text += ". If you don't cast it this way, put it into your hand",
+        CastFrom::Cascade => text += ". Put the exiled cards on the bottom in a random order",
+        _ => {}
+    }
+    text
+}
+
 fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String> {
     use Effect::*;
     Some(match effect {
         SelectTargetRequirement { .. } => return None,
         CreateTokenCopy { of, count, exceptions, tapped_and_attacking } => copy_description(triggering, of, count, exceptions, *tapped_and_attacking),
-        BecomeCopy { what, of, exceptions, retain_ability } => {
+        BecomeCopy { what, of, exceptions, retain_ability, duration } => {
             let model = selector_description(triggering, of);
             let mut text = match what {
                 ObjectSelector::This => format!("This permanent becomes a copy of {model}"),
@@ -1952,11 +2130,17 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             if *retain_ability {
                 text.push_str(if exceptions.is_empty() { ", except it has this ability" } else { " and it has this ability" });
             }
+            if let Some(duration) = duration {
+                text.push_str(duration_text(*duration));
+            }
             text
         }
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
-        Sacrifice { what, optional } => format!("{}acrifice {}", if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
+        Sacrifice { who, what, optional } => match who {
+            PlayerSelector::You => format!("{}acrifice {}", if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
+            _ => format!("{} sacrifices {} they control", player_description(who), selector_description(triggering, what)),
+        },
         Move { what, to, tapped, transformed, attacking, under, with_counter, add_type, linked, library_end, unrevealed, face_down: _ } => {
             if let Some(end) = library_end { format!("Put {} on the {} of its owner's library", selector_description(triggering, what), format!("{end:?}").to_lowercase()) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
@@ -1996,9 +2180,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         MillCards { count, target: None, .. } => format!("Mill {} cards", value_description(triggering, count)),
         MillCards { count, target: Some(target), .. } => format!("{} mills {} cards", target_description(target), value_description(triggering, count)),
         MillUntil { player, predicate } => format!("{} reveals cards from the top of their library until they reveal {}, then puts those cards into their graveyard", player_description(player), predicate_description(predicate, "card")),
-        SelectCards { from, predicate, max_mana_value, min, max, effects, if_declined } => {
+        SelectCards { from, predicate, max_mana_value, min, max, distinct_names, effects, if_declined, .. } => {
             let mv = max_mana_value.as_ref().map(|v| format!(" with mana value {} or less", value_description(triggering, v))).unwrap_or_default();
-            format!("Choose {min}–{} {}{mv} from {}: {}. If none chosen: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined))
+            let names = if *distinct_names { " with different names" } else { "" };
+            format!("Choose {min}–{} {}{names}{mv} from {}: {}. If none chosen: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined))
         }
         TargetClause { requirement, effects } => format!(
             "Choose {}–{} {}{}{}{}{} for this clause: {}",
@@ -2027,6 +2212,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 .unwrap_or_default(),
             effects_description_in(triggering, effects)
         ),
+        ChooseValue { kind, effects } => format!("Choose a {kind:?}. {}", effects_description_in(triggering, effects)),
+        OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
+        EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
+        DiscardAtRandom => "Discard a card at random".into(),
         DiscardHand { who } => format!("Discard the entire hand of {}", player_description(who)),
         Discard { what: ObjectSelector::You, count: 1 } => "Discard a card".into(),
         Discard { what, count } => format!("{} discards {count} card{}", selector_subject(triggering, what), if *count == 1 { "" } else { "s" }),
@@ -2049,11 +2238,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         }
         Remember { what } => format!("Choose {}", selector_description(triggering, what)),
         OpponentsCastOnlyFromHand => "Until your next turn, your opponents can't cast spells from anywhere other than their hands".to_string(),
-        ExileLinked { chooser, zone, predicate, up_to, grant, target } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::TargetPlayer => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", _ => "" }, target_description(target), match grant { LinkedGrant::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", LinkedGrant::FlashAnyMana => "during your turn, you may cast it as though it had flash, spending mana of any type" }),
+        ExileLinked { chooser, zone, predicate, up_to, grant, target } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::TargetPlayer => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, target_description(target), match grant { LinkedGrant::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", LinkedGrant::FlashAnyMana => "during your turn, you may cast it as though it had flash, spending mana of any type", LinkedGrant::AnyMana { .. } => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
         CumulativeUpkeep { each } => format!("Sacrifice this unless you pay {} for each age counter on it", cost_description(each)),
-        ExileEachLibraryTopCastFree => "Exile the top card of each library. You may cast any number of spells from among those cards without paying their mana costs".into(),
-        Cascade => "Cascade: exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order".into(),
-        ExileUntilNonlandCastFree { below } => format!("Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if its mana value is less than {}. If you don't cast it this way, put it into your hand", value_description(triggering, below)),
+        MayCast(window) => cast_window_description(triggering, window),
         TriggerModes { modes, min, up_to, unchosen } => format!(
             "Choose {} — {}",
             match (min, up_to, unchosen) {
@@ -2102,9 +2289,18 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, named),
         ),
         OptionalManaPaymentX { if_paid } => format!("Choose X. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
-        EachPlayerChoosesToExile { predicate } => format!(
-            "Starting with you, each player chooses up to one {} from among permanents your opponents control. Exile those permanents",
-            predicate_description(predicate, "permanent")
+        EachPlayerChooses { from, own, starting_with_you, min, max, max_total_power, effects } => format!(
+            "{}ach player chooses {} from among {}{}{}. Then: {}",
+            if *starting_with_you { "Starting with you, e" } else { "E" },
+            match (min, max) {
+                (_, None) => "any number".to_string(),
+                (min, Some(max)) if min == max => min.to_string(),
+                (_, Some(max)) => format!("up to {max}"),
+            },
+            selector_description(triggering, from),
+            if *own { " they control" } else { "" },
+            max_total_power.map_or_else(String::new, |power| format!(" with total power {power} or less")),
+            effects_description_in(triggering, effects)
         ),
         GainControl { player, what, duration } => format!("{} gains control of {}{}", player_description(player), selector_description(triggering, what), match duration { EffectDuration::EndOfTurn => " until end of turn", _ => "" }),
         CopyTriggeringObject => "Copy it. You may choose new targets for the copy".into(),
@@ -2124,8 +2320,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 CopyTargets::Set(set) => format!("{text}. The copy targets {}", selector_description(triggering, set)),
             }
         }
-        CastFromGraveyard { predicate, exile_instants_and_sorceries } => format!("You may cast a {} from your graveyard.{}", predicate_description(predicate, "spell"), if *exile_instants_and_sorceries { " Exile an instant or sorcery cast this way if it would go to your graveyard." } else { "" }),
-        CastExiledWithSource { predicate } => format!("You may cast a {} from among cards you own exiled with this", predicate_description(predicate, "spell")),
         ChangeTarget { target, may_keep } => {
             if *may_keep {
                 format!("You may choose new targets for {}", target_description(target))
@@ -2133,7 +2327,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 format!("Change the target of {}", target_description(target))
             }
         },
-        WhenYouDo { effects } => format!("When you do: {}", effects_description_in(triggering, effects)),
+        WhenYouDo { effects, .. } => format!("When you do: {}", effects_description_in(triggering, effects)),
         CreateDelayedTrigger { event, frequency, expiry, remember, effects } => format!(
             "{}{}{}{} ({}), {}",
             remember.as_ref().map_or_else(String::new, |what| format!("Remember {}. ", selector_description(triggering, what))),
@@ -2143,7 +2337,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 DelayedEvent::CreatureDies => "a creature dies".into(),
                 DelayedEvent::EndStep { your_turn: false } => "the end step begins".into(),
                 DelayedEvent::EndStep { your_turn: true } => "your end step begins".into(),
-                DelayedEvent::Upkeep => "upkeep begins".into(),
+                DelayedEvent::TappedForMana(predicate) => format!("when you tap {} for mana", predicate_description(predicate, "a permanent")),
+            DelayedEvent::Upkeep => "upkeep begins".into(),
                 DelayedEvent::YouCastSpell(predicate) => format!("you cast a {}", predicate_description(predicate, "spell")),
                 DelayedEvent::Whenever(condition) => condition_description(condition, ""),
             },
@@ -2161,10 +2356,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             effects_description_in(triggering, effects)
         ),
         RestoreController(_) => return None,
-        EachPlayerKeepsCreatures { max_total_power } => format!("Each player chooses any number of creatures they control with total power {max_total_power} or less, then sacrifices all other creatures they control"),
-        EachPlayerSacrifices { predicate, count } => format!("Each player sacrifices {count} of their choice ({})", predicate_description(predicate, "permanent")),
-        CastLibraryTopFree => "Look at the top card of your library. You may cast it without paying its mana cost".into(),
-        CastFromHandFree { predicate } => format!("You may cast a {} from your hand without paying its mana cost", predicate_description(predicate, "spell")),
         ShuffleGraveyardIntoLibrary => "Shuffle your graveyard into your library".to_string(),
         Reveal { what } => format!("Reveal {}", selector_description(triggering, what)),
         RevealUntil { predicate, to } => format!(
@@ -2176,15 +2367,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
         ),
         RevealHandDiscardChosen { target, predicate } => format!("{} reveals their hand. You choose a {} from it; that player discards it", target_description(target), predicate_description(predicate, "card")),
-        SearchDistinctNames { predicate, count, end } => {
-            let search = format!("Search your library for up to {count} {} with different names and reveal them", predicate_description(predicate, "card"));
-            match end {
-                DistinctSearchEnd::OpponentSplits { picks } => format!("{search}. An opponent chooses {picks}; put those into your graveyard and the rest onto the battlefield tapped, then shuffle"),
-                DistinctSearchEnd::Hand => format!("{search}, put them into your hand, then shuffle"),
-            }
-        }
-        OwnerPutsIntoLibrary { target, top: true } => format!("The owner of {} puts it on their choice of the top or bottom of their library", target_description(target)),
-        OwnerPutsIntoLibrary { target, top: false } => format!("The owner of {} puts it into their library second from the top or on the bottom", target_description(target)),
+        OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", target_description(target)),
+        OwnerPutsIntoLibrary { target, top: false, .. } => format!("The owner of {} puts it into their library second from the top or on the bottom", target_description(target)),
         PlaceTargetInLibrary { second_from_top: true } => "Put it into its owner's library second from the top".into(),
         PlaceTargetInLibrary { second_from_top: false } => "Put it on the bottom of its owner's library".into(),
         MayOnceEachTurn { effects } => format!(
@@ -2202,9 +2386,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         DealDamage { amount, what, by: None } => format!("Deal X damage to {}, where X is {}",selector_description(triggering, what),value_description(triggering, amount)),
         CounterSpell { what, exile } => format!("Counter {}{}", selector_description(triggering, what), if *exile { ". If it is countered this way, exile it instead of putting it into its owner's graveyard" } else { "" }),
         CounterAbility { what } => format!("Counter {}",selector_description(triggering, what)),
-        DrawCards { count } => format!("Draw {} cards", value_description(triggering, count)),
+        DrawCards { who: PlayerSelector::You, count } => format!("Draw {} cards", value_description(triggering, count)),
+        DrawCards { who, count } => format!("{} draws {} cards", player_description(who), value_description(triggering, count)),
         LoseLife { player, amount } => format!("{} loses {} life",player_description(player),value_description(triggering, amount)),
-        MayCastExiled { what, if_declined } => format!("You may cast {}. If you don't, {}", selector_description(triggering, what), effects_description_in(triggering, if_declined)),
         CreateEmblem { key } => {
             let pack = default_content_pack();
             let emblem = pack.emblem_id(key).and_then(|id| pack.definition(id)).expect("registered emblem");
@@ -2227,6 +2411,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ManifestDread => "Manifest dread".into(),
         SeparatePiles { look, public: true } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: false } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
+        Proliferate => "Proliferate".into(),
         Surveil { count } => format!("Surveil {count}"),
         LookAndSelect { random_order, reveal, to_battlefield, look, min_select, max_select, predicate, max_mana_value } => format!("{} the top {} cards of your library. Put {min_select}–{max_select} {}{} from among them {} and the rest on the bottom in {} order",if *reveal { "Reveal" } else { "Look at" },value_description(triggering, look),predicate_description(predicate,"cards"), max_mana_value.as_ref().map(|value| format!(" with mana value at most {}", value_description(triggering, value))).unwrap_or_default(), if *to_battlefield { "onto the battlefield" } else { "into your hand" }, if *random_order { "a random" } else { "your chosen" }),
         RevealLibraryTop => "Reveal the top card of your library".into(),
@@ -2355,6 +2540,16 @@ pub(super) fn continuous_description(
     )
 }
 
+fn duration_text(duration: EffectDuration) -> &'static str {
+    match duration {
+        EffectDuration::EndOfTurn => " until end of turn",
+        EffectDuration::Indefinite => "",
+        EffectDuration::WhileYouControlSource => " for as long as you control this",
+        EffectDuration::UntilYourNextTurn => " until your next turn",
+        EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
+    }
+}
+
 fn continuous_description_in(
     triggering: TriggerText,
     affected: &ObjectSelector,
@@ -2363,12 +2558,7 @@ fn continuous_description_in(
 ) -> String {
     let subject = selector_subject(triggering, affected);
 
-    let until = match duration {
-        EffectDuration::EndOfTurn => " until end of turn",
-        EffectDuration::Indefinite => "",
-        EffectDuration::WhileYouControlSource => " for as long as you control this",
-        EffectDuration::UntilYourNextTurn => " until your next turn",
-    };
+    let until = duration_text(duration);
     let amount = |value: &EffectValue| match value {
         EffectValue::Fixed(n) => format!("{n:+}"),
         other => format!("+({})", value_description(triggering, other)),
@@ -2379,6 +2569,13 @@ fn continuous_description_in(
         None => "unchanged".to_string(),
     };
     match modification {
+        Modification::Copy(values) => format!(
+            "{subject} becomes a copy of {}{until}",
+            values.definition.name
+        ),
+        Modification::StateBasedActionDoesntApply(action) => {
+            format!("{action:?} does not apply to permanents {subject} controls{until}")
+        }
         Modification::SetName(name) => format!("{subject} is named {name}{until}"),
         Modification::SetCreatureTypes(types) => {
             format!("{subject} becomes {}{until}", types.join(" "))
@@ -2916,9 +3113,7 @@ mod tests {
             },
             Effect::OptionalPayment {
                 cost: PaymentCost::Mana(ManaCost::parse("1W")),
-                if_paid: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                }],
+                if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 if_declined: vec![Effect::DealDamageToPlayer {
                     by: None,
                     player: PlayerSelector::You,

@@ -201,3 +201,12 @@ Compression decisions
 
 - The firing pass can retain a slot in the captured list of granted abilities. Layer finalization only reprices activated abilities, so the grant order in last-known information is the same as the order used to match the trigger. The pending occurrence keeps its existing ability index.
 - Old Rutstein’s mill test uses one table for Forest, Llanowar Elves, Lightning Bolt and Dryad Arbor. Every row checks the exact milled card and all three token counts.
+
+Publication sync
+
+- Keep main's unified payment choices, entry payments and copy effects. Use
+  the VOW sacrifice feasibility scan for both announced offers and validation.
+- Use VOW's prospective entry row with main's shared EffectValue evaluator.
+  Bloodsworn Knight counts matching graveyard cards through ZoneMatching.
+- Keep main's Academy Command traces and refresh their derived fields. Give
+  combined FRA and VOW conformance evidence its own receipt filenames.

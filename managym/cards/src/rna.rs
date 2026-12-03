@@ -106,9 +106,7 @@ fn gateway_sneak() -> CardDefinition {
                         per: Per::Object,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },
             ],
             text_box: text_box.into(),
@@ -139,6 +137,7 @@ fn archway_angel() -> CardDefinition {
                 // One gain of twice the Gates (CR 119.9), not one per Gate.
                 effects: vec![Effect::gain_life(EffectValue::Scaled {
                     factor: 2,
+                    divisor: None,
                     value: Box::new(
                         ObjectSelector::each_you_control(CardPredicate::subtype("Gate")).count(),
                     ),

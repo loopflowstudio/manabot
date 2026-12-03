@@ -12,7 +12,7 @@ use crate::{
         statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
-        card::{BlockRestriction, Restriction, StaticAbility, ToughnessUse},
+        card::{BlockRestriction, CombatRule, Restriction, StaticAbility},
         game_object::{PermanentId, PlayerId},
     },
 };
@@ -40,13 +40,79 @@ impl Game {
             })
     }
 
+    fn combat_rule(
+        &self,
+        id: PermanentId,
+        view: &Characteristics,
+        controller: PlayerId,
+        wanted: CombatRule,
+    ) -> bool {
+        if !self.layer_board().static_kinds.combat_rules {
+            return false;
+        }
+        self.try_for_each_functioning_static(None, |source, ability| {
+            if let StaticAbility::CombatRule {
+                scope,
+                rule,
+                condition,
+            } = ability
+            {
+                if *rule == wanted
+                    && super::layers::matches_static_scope(
+                        scope,
+                        source.permanent,
+                        source.controller,
+                        source.permanent.and_then(|id| self.attached_permanent(id)),
+                        id,
+                        controller,
+                        |predicate| super::layers::matches_view(self, id, predicate, view, None),
+                    )
+                    && condition.as_ref().is_none_or(|condition| {
+                        self.check_static_condition(condition, source.controller)
+                    })
+                {
+                    return std::ops::ControlFlow::Break(());
+                }
+            }
+            std::ops::ControlFlow::Continue(())
+        })
+        .is_break()
+    }
+
     pub(crate) fn attacks_despite_defender(
         &self,
+        id: PermanentId,
         view: &Characteristics,
         controller: PlayerId,
     ) -> bool {
-        view.keywords.has(Keyword::Defender) && view.static_abilities.iter().any(|ability| matches!(ability,
-            StaticAbility::AttacksDespiteDefender(condition) if self.check_static_condition(condition, controller)))
+        view.keywords.has(Keyword::Defender)
+            && self.combat_rule(id, view, controller, CombatRule::AttacksDespiteDefender)
+    }
+
+    /// The amount assigned in combat (CR 510.1a), keeping the creature's power signed.
+    fn combat_damage_amount(&self, id: PermanentId, view: &Characteristics) -> i32 {
+        let controller = self.live_permanent(id).controller;
+        if view.toughness > view.power
+            && self.combat_rule(
+                id,
+                view,
+                controller,
+                CombatRule::AssignDamageWithToughnessWhenGreater,
+            )
+        {
+            view.toughness.max(0)
+        } else if view.power < 0
+            && self.combat_rule(
+                id,
+                view,
+                controller,
+                CombatRule::AssignDamageWithAbsolutePower,
+            )
+        {
+            view.power.saturating_abs()
+        } else {
+            view.power.max(0)
+        }
     }
 
     /// Prohibitions that apply regardless of the attacker, with their
@@ -315,7 +381,7 @@ impl Game {
             let attacker_ref = self.permanent_object(attacker_id);
             let attacker_deals = self.creature_deals_damage_in_pass(attacker_id, pass);
 
-            let attacker_damage = self.power_for(&board, attacker_id, ToughnessUse::CombatDamage);
+            let attacker_damage = self.combat_damage_amount(attacker_id, board.view(attacker_id));
             let attacker_keywords = board.view(attacker_id).keywords;
             let attacker_has_trample = attacker_keywords.has(Keyword::Trample);
             let attacker_has_deathtouch = attacker_keywords.has(Keyword::Deathtouch);
@@ -337,7 +403,7 @@ impl Game {
                     continue;
                 }
                 let blocker_damage =
-                    self.power_for(&board, *blocker_id, ToughnessUse::CombatDamage);
+                    self.combat_damage_amount(*blocker_id, board.view(*blocker_id));
                 if let Some(target) = attacker_ref {
                     events.push(ProposedEvent::Damage {
                         source: blocker_ref,
@@ -458,7 +524,7 @@ impl Game {
         };
         let view = self.characteristics(permanent_id);
         let defender_applies = view.keywords.has(Keyword::Defender)
-            && !self.attacks_despite_defender(&view, permanent.controller);
+            && !self.attacks_despite_defender(permanent_id, &view, permanent.controller);
         view.is_creature()
             && self.permanent_can_tap(permanent_id)
             && !defender_applies

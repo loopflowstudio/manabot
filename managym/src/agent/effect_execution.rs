@@ -100,6 +100,20 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "X",
     "ability",
     "activation source",
+    "accepted instructions",
+    "can proliferate",
+    "cards drawn this way",
+    "chosen resolution value",
+    "chosen to proliferate",
+    "entering Aura",
+    "legal attachment",
+    "player counter placement",
+    "players accepting",
+    "revealed cards",
+    "chosen revealed cards",
+    "revealed choices remaining",
+    "chosen by earlier players",
+    "players still to choose",
     "after selection",
     "applied replacements",
     "attach to",
@@ -110,7 +124,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "caller frame",
     "captured activation",
     "cascade exiled",
-    "cascade mana value limit",
     "spell mana value limit",
     "cast choices",
     "quota type",
@@ -124,7 +137,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "copy entry counters",
     CHOSEN_INSTRUCTION,
     "chosen object",
-    "chosen to exile",
     "commit completion event",
     "contribution",
     "controller",
@@ -150,7 +162,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "damaged player",
     "discard from hand",
     "discards remaining",
-    "distinct name search",
     "effect execution",
     "end batch",
     "end the turn",
@@ -177,7 +188,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "DamageEvent::Amount",
     "excluded",
     "execution holder",
-    "exile choice",
     "exiled with",
     "finish spell",
     "finish state-based actions",
@@ -188,7 +198,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "second pile",
     "revealed library cards",
     "face-down pile size",
-    "graveyard choices remaining",
     "if declined",
     "discard cost",
     "if none selected",
@@ -197,7 +206,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "inspected",
     "instructions",
     "iteration instructions",
-    "kept permanent",
     KEPT_ON_TOP,
     "last known attacking",
     "last known characteristics",
@@ -226,7 +234,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "spending option",
     "cost sacrifice",
     "maximum total power",
-    "permanents each player sacrifices",
     "may copy",
     "mode",
     "moved",
@@ -273,13 +280,11 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "retarget",
     "retargeted stack object",
     "return",
-    "revealed lands",
     "sacrificed object",
     "sacrifices remaining",
     "sacrificing player",
     "saved decision",
     "selected",
-    "selected distinct names",
     "selected for discard",
     "selected for graveyard",
     "selected so far",
@@ -567,6 +572,7 @@ impl<'a> Projection<'a> {
                 DecisionBranch::NoneSelected => "if none selected",
                 DecisionBranch::Paid => "if paid",
                 DecisionBranch::Declined => "if declined",
+                DecisionBranch::Accepted => "accepted instructions",
                 DecisionBranch::Mode(index) => {
                     self.field("mode", &index);
                     "instructions"
@@ -625,7 +631,9 @@ impl<'a> Projection<'a> {
                 self.field("return", &"finish state-based actions");
                 self.completion(next);
             }
-            FrameCompletion::Frame(_) => self.field("return", &"caller frame"),
+            FrameCompletion::Frame(_) | FrameCompletion::ResolutionPayment(_) => {
+                self.field("return", &"caller frame")
+            }
             FrameCompletion::Decision(_) => self.field("return", &"saved decision"),
             FrameCompletion::ManaOutput(output) => {
                 self.summary(|| "Produce the mana after the remaining costs.".into());
@@ -649,6 +657,7 @@ impl<'a> Projection<'a> {
                 // complete_with_event, not arbitrary serialized game events.
                 match event {
                     GameEvent::Scried { player }
+                    | GameEvent::Proliferated { player }
                     | GameEvent::Surveilled { player }
                     | GameEvent::LibrarySearched { player } => {
                         self.field("event", event);
@@ -1166,6 +1175,14 @@ impl<'a> Projection<'a> {
                         )
                     });
                 }
+                ProposedEvent::PlayerCounterChange {
+                    player,
+                    kind,
+                    delta,
+                } => {
+                    self.field("player counter placement", &(player, kind, delta));
+                    self.note(|| format!("Player {} receives {delta} {kind:?} counters", player.0));
+                }
                 ProposedEvent::LifeChange { player, delta } => {
                     self.field("life change", &(player, delta));
                     self.note(|| format!("Player {} life change {delta}", player.0));
@@ -1337,7 +1354,7 @@ impl<'a> Projection<'a> {
                     actor: *actor,
                     grantee: *grantee,
                     source: None,
-                    grant: *grant,
+                    grant: grant.clone(),
                 };
                 self.field("bind result", &rules);
                 if let Some(source) = source {
@@ -1387,6 +1404,7 @@ pub(crate) fn contribution_phrase(game: &Game, viewer: PlayerId, paid: &Contribu
         How::Exiled => "exiled",
         How::Discarded => "discarded",
         How::Returned => "returned",
+        How::Beheld => "beheld",
     };
     let toward = match paid.toward {
         Toward::Printed => "",
@@ -1717,6 +1735,15 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[Re
     if effect.excess_damage != 0 {
         out.field("excess damage", &effect.excess_damage);
     }
+    if let Some(choice) = &effect.chosen_value {
+        out.field("chosen resolution value", choice.as_ref());
+    }
+    if effect.accepting.iter().any(|&accepted| accepted) {
+        out.field("players accepting", &effect.accepting);
+    }
+    if effect.cards_drawn != 0 {
+        out.field("cards drawn this way", &effect.cards_drawn);
+    }
     if effect.life_lost != 0 {
         out.field("life lost this way", &effect.life_lost);
     }
@@ -1811,10 +1838,18 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             selected,
             min,
             max,
+            walk,
             ..
         } => {
             if *inspected {
                 out.object_ids("inspected", pool);
+            }
+            if let Some(walk) = walk {
+                out.objects("chosen by earlier players", &walk.chosen);
+                out.field("players still to choose", &walk.waiting);
+                if let Some(limit) = walk.max_total_power {
+                    out.field("maximum total power", &limit);
+                }
             }
             out.objects("selected so far", selected);
             out.field("selection limits", &(min, max));
@@ -1882,12 +1917,16 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             after: crate::flow::decision::AfterNaming::Entry { question },
             ..
         } => {
-            out.object_id("entering card", question.object);
+            if let Some(object) = question.object {
+                out.object_id("entering card", object);
+            }
         }
         Decision::ChooseEntryValue {
             question, scope, ..
         } => {
-            out.object_id("entering card", question.object);
+            if let Some(object) = question.object {
+                out.object_id("entering card", object);
+            }
             out.field("entry choice", &(question.kind, scope.start, scope.end));
         }
         Decision::OrderReplacement { candidates, .. } => {
@@ -1958,7 +1997,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             out.field("selection", &(predicate, selected, min_select, max_select));
             out.field("placement", &(random_order, reveal, to_battlefield));
         }
-        Decision::Payment(progress) => {
+        Decision::Payment(progress) | Decision::Behold(progress) => {
             out.field("remaining payment", &progress.owed);
             out.receipt(&progress.receipt, None, || false);
             out.decision_instructions(decision);
@@ -2007,16 +2046,6 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
                 None => format!("named search: {name} (seat {}, all matches)", owner.0 + 1),
             });
         }
-        Decision::SearchDistinctNames {
-            predicate,
-            remaining,
-            selected,
-            end,
-            ..
-        } => {
-            out.object_ids("selected distinct names", selected);
-            out.field("distinct name search", &(predicate, remaining, end));
-        }
         Decision::PartitionPiles {
             player,
             looked,
@@ -2057,11 +2086,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
         Decision::OpponentSplitsRevealed {
             owner,
             revealed,
+            chosen,
             remaining,
             ..
         } => {
-            out.object_ids("revealed lands", revealed);
-            out.field("graveyard choices remaining", &(owner, remaining));
+            out.object_ids("revealed cards", revealed);
+            out.object_ids("chosen revealed cards", chosen);
+            out.field("revealed choices remaining", &(owner, remaining));
+            out.decision_instructions(decision);
         }
         Decision::DiscardFromRevealedHand {
             owner, predicate, ..
@@ -2074,28 +2106,26 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             out.field("discards remaining", remaining);
             out.object_ids("selected for discard", selected);
         }
-        Decision::KeepPermanents { limit, kept, .. } => {
-            match limit {
-                crate::flow::decision::KeepLimit::AllBut { count, predicate } => {
-                    out.field("permanents each player sacrifices", &(count, predicate));
-                }
-                crate::flow::decision::KeepLimit::TotalCreaturePower(max) => {
-                    out.field("maximum total power", max)
-                }
-            }
-            for id in kept {
-                out.target("kept permanent", Target::Permanent(*id));
+        Decision::AttachOnEntry {
+            aura, candidates, ..
+        } => {
+            out.object_id("entering Aura", *aura);
+            for &id in candidates {
+                out.target("legal attachment", Target::Permanent(id));
             }
         }
-        Decision::ChooseToExile {
-            controller,
-            predicate,
-            chosen,
-            ..
+        Decision::EachPlayerMay { accepting, .. } => {
+            out.field("players accepting", accepting);
+            out.decision_instructions(decision);
+        }
+        Decision::Proliferate {
+            candidates, chosen, ..
         } => {
-            out.field("exile choice", &(controller, predicate));
-            for id in chosen {
-                out.target("chosen to exile", Target::Permanent(*id));
+            for &target in candidates {
+                out.target("can proliferate", target);
+            }
+            for &target in chosen {
+                out.target("chosen to proliferate", target);
             }
         }
         Decision::LegendRule { groups, keep, .. } => {
@@ -2164,58 +2194,40 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
                 out.object("linked source", *source);
             }
         }
-        Decision::CastDuringResolution {
-            offer,
-            paid,
-            spends,
-            ..
-        } => {
-            use crate::flow::decision::ResolutionCastOffer;
-            out.field("pay casting costs", paid);
-            match offer {
-                ResolutionCastOffer::Graveyard {
-                    predicate,
-                    exile_instants_and_sorceries,
-                } => {
-                    out.field("cast from graveyard", predicate);
-                    out.field("exile instants and sorceries", exile_instants_and_sorceries);
+        Decision::CastDuringResolution { offer, spends, .. } => {
+            use crate::{
+                flow::decision::{Leftover, OfferedCards},
+                state::zone::ZoneType,
+            };
+            out.field("pay casting costs", &!offer.free);
+            match &offer.cards {
+                OfferedCards::Zone(ZoneType::Graveyard) => {
+                    out.field("cast from graveyard", &offer.predicate)
                 }
-                ResolutionCastOffer::Hand { predicate } => out.field("cast from hand", predicate),
-                ResolutionCastOffer::Exiled {
-                    object: object_id,
-                    below,
-                } => {
-                    out.field("spell mana value limit", below);
-                    out.object_id("cast from exile", *object_id)
-                }
-                ResolutionCastOffer::ChooseExiled { objects, .. } => {
-                    for object in objects {
-                        out.object_id("cast from exile", *object);
-                    }
-                    out.decision_instructions(decision);
-                }
-                ResolutionCastOffer::AmongExiled { objects } => {
+                OfferedCards::Zone(_) => out.field("cast from hand", &offer.predicate),
+                OfferedCards::Exiled(objects) => {
                     for object in objects {
                         out.object_id("cast from exile", *object);
                     }
                 }
-                ResolutionCastOffer::Cascade {
-                    object: object_id,
-                    exiled,
-                    below,
-                } => {
-                    out.field("cascade mana value limit", below);
-                    out.object_id("cast from exile", *object_id);
-                    for exiled in exiled {
-                        out.object_id("cascade exiled", *exiled);
-                    }
-                }
-                ResolutionCastOffer::LibraryTop { object: object_id } => {
+                OfferedCards::LibraryTop(object_id) => {
                     out.object_id("cast from library", *object_id)
                 }
-                ResolutionCastOffer::ExiledWith { source, predicate } => {
+                OfferedCards::ExiledWith(source) => {
                     out.object("exiled with", source.creator);
-                    out.field("cast predicate", predicate);
+                    out.field("cast predicate", &offer.predicate);
+                }
+            }
+            if offer.exile_instead_of_graveyard {
+                out.field("exile instants and sorceries", &true);
+            }
+            for limit in [offer.below, offer.budget].into_iter().flatten() {
+                out.field("spell mana value limit", &limit);
+            }
+            out.decision_instructions(decision);
+            if let Leftover::Bottom(exiled) = &offer.leftover {
+                for exiled in exiled {
+                    out.object_id("cascade exiled", *exiled);
                 }
             }
             out.once_each_turn(*spends);
@@ -2709,10 +2721,10 @@ mod tests {
                     abilities: vec![Ability::Triggered {
                         condition: TriggerCondition::SourceDealsDamage,
                         intervening_if: None,
-                        effects: vec![Effect::DrawCards {
-                            count: ObjectSelector::This
+                        effects: vec![Effect::draw_cards(
+                            ObjectSelector::This
                                 .property(ObjectProperty::ManaValue, Aggregate::Sum),
-                        }],
+                        )],
                     }],
                     ..Default::default()
                 })),
@@ -2771,6 +2783,7 @@ mod tests {
             ),
             (
                 Effect::Sacrifice {
+                    who: crate::state::ability::PlayerSelector::You,
                     what,
                     optional: false,
                 },

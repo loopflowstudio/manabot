@@ -1,6 +1,7 @@
 //! Constructed positions for manual mana activations, their callers and their costs.
 mod coupled_boards;
 
+use crate::state::{ability::PaymentCost, payment::How};
 use crate::{
     agent::action::{Action, AgentError},
     flow::{
@@ -18,8 +19,9 @@ use crate::{
             TurnCount,
         },
         card::{
-            ActivatedAbilityDefinition, CardType, DamageRecipient, DamageSource, DamageTransform,
-            Keyword, ManaAbility, ReplacementEffect, SacrificeCost, StaticAbility, StaticScope,
+            ActivatedAbilityDefinition, ActivationRestrictions, CardType, DamageRecipient,
+            DamageSource, DamageTransform, Keyword, ManaAbility, ReplacementEffect, SacrificeCost, StaticAbility,
+            StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{PermanentId, PlayerId, Target},
@@ -113,160 +115,108 @@ fn cast_only_card(game: &mut Game, player: PlayerId, name: &str) {
 }
 
 #[test]
-fn activation_x_can_pay_the_mana_alternative_to_sacrifice() {
+fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
     let player = PlayerId(0);
     let mut game = payment_game(343, [("Gray Ogre", 4), ("Forest", 36)]);
     game.keep_opening_hands();
+    game.mana_payment[player.0] = ManaPayment::Manual;
     let source = game
         .scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
-    let ability = ActivatedAbilityDefinition {
-        mana_cost: ManaCost::parse("{X}{B}"),
-        sacrifice: Some(SacrificeCost {
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{1}{B}"),
+        waterbend: true,
+        costs: vec![PaymentCost::Sacrifice(SacrificeCost {
             predicate: CardPredicate::creature(),
             another: true,
-            or_mana: Some(ManaCost::parse("{R}")),
-            count: 1,
-        }),
+            count: 2,
+        })],
+        effects: vec![Effect::gain_life(1)],
         ..Default::default()
+    }];
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("B"), None);
+    game.tick().unwrap();
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: source,
+        ability_index: 0,
     };
-    game.state
-        .mana_pool_mut(player)
-        .add(&Mana::parse("1B"), None);
-    assert!(game
-        .legal_activation_x_values(player, source, 0, &ability)
-        .is_empty());
-    game.state
-        .mana_pool_mut(player)
-        .add(&Mana::parse("R"), None);
-    assert_eq!(
-        game.legal_activation_x_values(player, source, 0, &ability),
-        [0, 1]
-    );
-}
+    assert!(!game.action_space().unwrap().actions.contains(&activate));
 
-#[test]
-fn non_x_activation_can_waterbend_with_either_sacrifice_branch() {
-    let player = PlayerId(0);
-    for sacrifice in [true, false] {
-        let mut game = payment_game(343, [("Gray Ogre", 4), ("Forest", 36)]);
-        game.keep_opening_hands();
-        game.mana_payment[player.0] = ManaPayment::Manual;
-        let source = game
-            .scenario_force_battlefield(player, "Gray Ogre", true)
-            .unwrap();
-        let object = game.permanent_object(source).unwrap();
-        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-            mana_cost: ManaCost::parse("{1}{B}"),
-            waterbend: true,
-            sacrifice: Some(SacrificeCost {
-                predicate: CardPredicate::creature(),
-                another: true,
-                or_mana: Some(ManaCost::parse("{R}")),
-                count: 2,
-            }),
-            effects: vec![Effect::gain_life(1)],
-            ..Default::default()
-        }];
-        game.state
-            .mana_pool_mut(player)
-            .add(&Mana::parse("B"), None);
-        game.tick().unwrap();
-        let activate = Action::ActivateAbility {
-            player,
-            permanent: source,
-            ability_index: 0,
-        };
-        assert!(!game.action_space().unwrap().actions.contains(&activate));
-
-        if sacrifice {
-            game.scenario_force_battlefield(player, "Gray Ogre", true)
-                .unwrap();
-            game.scenario_refresh_priority().unwrap();
-            assert!(!game.action_space().unwrap().actions.contains(&activate));
-            game.scenario_force_battlefield(player, "Gray Ogre", true)
-                .unwrap();
-            game.scenario_refresh_priority().unwrap();
-            assert!(game.action_space().unwrap().actions.contains(&activate));
-        }
-        game.state
-            .mana_pool_mut(player)
-            .add(&Mana::parse("R"), None);
-        game.scenario_refresh_priority().unwrap();
-        step_action(&mut game, activate).unwrap();
-        let alternative = Action::PayCost { player };
-        assert!(game.action_space().unwrap().actions.contains(&alternative));
-        let helper = if sacrifice {
-            let first = game
-                .action_space()
-                .unwrap()
-                .actions
-                .iter()
-                .find_map(|action| match action {
-                    Action::SelectCard { object, .. } => Some(*object),
-                    _ => None,
-                })
-                .expect("a first sacrifice is offered");
-            step_action(
-                &mut game,
-                Action::SelectCard {
-                    player,
-                    object: first,
-                },
-            )
-            .unwrap();
-            let [Action::SelectCard { object: second, .. }] =
-                &game.action_space().unwrap().actions[..]
-            else {
-                panic!("only the remaining sacrifice should be offered");
-            };
-            assert_ne!(first, *second);
-            let choice = Action::SelectCard {
-                player,
-                object: *second,
-            };
-            step_action(&mut game, choice).unwrap();
-            game.state
-                .permanent_of(first)
-                .expect("sacrifice waits for mana")
-        } else {
-            assert_eq!(game.action_space().unwrap().actions, [alternative.clone()]);
-            step_action(&mut game, alternative).unwrap();
-            source
-        };
-        let helper_card = game
-            .state
-            .card_of(game.permanent_object(helper).unwrap())
-            .unwrap();
+    game.scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    assert!(!game.action_space().unwrap().actions.contains(&activate));
+    game.scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    assert!(game.action_space().unwrap().actions.contains(&activate));
+    step_action(&mut game, activate).unwrap();
+    let helper = {
+        let first = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .find_map(|action| match action {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .expect("a first sacrifice is offered");
         step_action(
             &mut game,
-            Action::WaterbendTap {
+            Action::SelectCard {
                 player,
-                permanent: helper,
+                object: first,
             },
         )
         .unwrap();
-        while game.pending_choice.is_some() || game.state.suspended_decision.is_some() {
-            assert_eq!(game.action_space().unwrap().actions.len(), 1);
-            game.step(0).unwrap();
-        }
-        assert!(matches!(
-            game.state.stack_objects.last(),
-            Some(StackObject::ActivatedAbility(_))
-        ));
-        assert_eq!(
-            game.pooled_mana(player),
-            Mana::parse(if sacrifice { "R" } else { "" })
-        );
-        assert_eq!(
-            game.state.zones.zone_of(game.state.object_of(helper_card)),
-            Some(if sacrifice {
-                ZoneType::Graveyard
-            } else {
-                ZoneType::Battlefield
-            })
-        );
+        let [Action::SelectCard { object: second, .. }] =
+            &game.action_space().unwrap().actions[..]
+        else {
+            panic!("only the remaining sacrifice should be offered");
+        };
+        assert_ne!(first, *second);
+        let choice = Action::SelectCard {
+            player,
+            object: *second,
+        };
+        step_action(&mut game, choice).unwrap();
+        game.state
+            .permanent_of(first)
+            .expect("sacrifice waits for mana")
+    };
+    let helper_card = game
+        .state
+        .card_of(game.permanent_object(helper).unwrap())
+        .unwrap();
+    step_action(
+        &mut game,
+        Action::WaterbendTap {
+            player,
+            permanent: helper,
+        },
+    )
+    .unwrap();
+    while game.pending_choice.is_some() || game.state.suspended_decision.is_some() {
+        assert_eq!(game.action_space().unwrap().actions.len(), 1);
+        game.step(0).unwrap();
     }
+    assert!(matches!(
+        game.state.stack_objects.last(),
+        Some(StackObject::ActivatedAbility(_))
+    ));
+    assert_eq!(
+        game.pooled_mana(player),
+        Mana::parse("")
+    );
+    assert_eq!(
+        game.state.zones.zone_of(game.state.object_of(helper_card)),
+        Some(ZoneType::Graveyard)
+    );
 }
 
 #[test]
@@ -413,7 +363,7 @@ fn mana_upfront_fee_can_remove_the_activated_ability() {
         vec![Modification::GrantActivated(Box::new(
             ActivatedAbilityDefinition {
                 mana_cost: cost,
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::parse("BB"))],
                 ..Default::default()
             },
@@ -514,7 +464,7 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("1G"),
         cost_reduction_per: Some(powerful.clone()),
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
             condition: Condition::ControlsAtLeast {
                 count: 1,
@@ -588,11 +538,14 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
         source: DamageSource::any(Actor::You),
         recipient: DamageRecipient::any(Actor::You),
         combat: Some(false),
-        transform: DamageTransform::add(EffectValue::this_turn_count(PlayerSelector::You, TurnCount::LifeGained)),
+        transform: DamageTransform::add(EffectValue::this_turn_count(
+            PlayerSelector::You,
+            TurnCount::LifeGained,
+        )),
     }];
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::Life(2)],
         mana_cost: ManaCost::parse("GGR"),
-        life_cost: 2,
         effects: vec![Effect::gain_life(1)],
         ..Default::default()
     }];
@@ -606,7 +559,7 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
     let actions = &game.action_space().unwrap().actions;
     assert!(actions.contains(&activate(citadel)));
     assert!(!actions.contains(&activate(henge)));
-    assert!(game.payment_cache.borrow().coupled_searches > 0);
+    assert!(game.payment_cache.borrow().coupled.searches > 0);
 
     step_action(&mut game, activate(citadel)).unwrap();
     assert_eq!(game.state.players[0].life, 1);
@@ -647,7 +600,7 @@ fn mana_trigger_reads_keyword_changed_by_another_activation() {
         .predicate
         .keyword = Some(Keyword::Trample);
     game.state[mountain_object].activated_abilities = vec![ActivatedAbilityDefinition {
-        remove_counters: Some((CounterKind::Trample, 1)),
+        costs: vec![PaymentCost::remove_counters(CounterKind::Trample, 1)],
         effects: vec![Effect::add_mana(Mana::parse("G"))],
         ..Default::default()
     }];
@@ -710,9 +663,9 @@ fn coupled_payment_memoizes_citadel_orders() {
     }
     assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("5"), None));
     let cache = game.payment_cache.borrow();
-    assert_eq!(cache.coupled_searches, 1);
-    assert!(cache.coupled_states > 0);
-    assert!(cache.coupled_memo_hits > 0);
+    assert_eq!(cache.coupled.searches, 1);
+    assert!(cache.coupled.states > 0);
+    assert!(cache.coupled.memo_hits > 0);
 }
 
 #[test]
@@ -739,8 +692,8 @@ fn coupled_payment_bounds_rejection_with_ten_forests() {
     }
     assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("15"), None));
     let cache = game.payment_cache.borrow();
-    assert_eq!(cache.coupled_searches, 1);
-    assert_eq!(cache.coupled_states, 207);
+    assert_eq!(cache.coupled.searches, 1);
+    assert_eq!(cache.coupled.states, 207);
 }
 
 #[test]
@@ -768,7 +721,7 @@ fn ordinary_mana_boards_stay_on_the_pure_solver() {
             game.can_pay_with_mana_abilities(player, &ManaCost::parse(cost), None),
             "{first}"
         );
-        assert_eq!(game.payment_cache.borrow().coupled_searches, 0, "{first}");
+        assert_eq!(game.payment_cache.borrow().coupled.searches, 0, "{first}");
     }
 }
 
@@ -934,7 +887,7 @@ fn fixed_mana_bonus_choice_resumes_upfront_payment() {
     }];
     game.state[ogre_object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("UR"),
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::add_mana(Mana::parse("G"))],
         ..Default::default()
     }];
@@ -976,7 +929,7 @@ fn repeatable_mana_suffix_uses_the_stack() {
         .unwrap();
     let object = game.permanent_object(permanent).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![
             Effect::add_mana(Mana::parse("G")),
             Effect::create_tokens("token.clue", 1),
@@ -1002,12 +955,17 @@ fn repeatable_mana_suffix_uses_the_stack() {
 #[test]
 fn counter_cost_cannot_be_replenished_by_another_counter_only_mana_ability() {
     let green = || vec![Effect::add_mana(Mana::parse("G"))];
-    let plus = (CounterKind::PlusOnePlusOne, 1);
-    let charge = (CounterKind::Charge, 1);
-    for (remove, add) in [(None, plus), (Some(plus), charge), (Some(charge), plus)] {
+    let plus = CounterKind::PlusOnePlusOne;
+    let charge = CounterKind::Charge;
+    let add = |kind| PaymentCost::AddCounters { kind, count: 1 };
+    let remove = |kind| PaymentCost::remove_counters(kind, 1);
+    for costs in [
+        vec![add(plus)],
+        vec![remove(plus), add(charge)],
+        vec![remove(charge), add(plus)],
+    ] {
         let ability = ActivatedAbilityDefinition {
-            remove_counters: remove,
-            add_counters: Some(add),
+            costs,
             effects: green(),
             ..Default::default()
         };
@@ -1015,7 +973,7 @@ fn counter_cost_cannot_be_replenished_by_another_counter_only_mana_ability() {
         assert!(ability.mana_choices().is_none());
     }
     let ability = ActivatedAbilityDefinition {
-        remove_counters: Some(plus),
+        costs: vec![remove(plus)],
         effects: green(),
         ..Default::default()
     };
@@ -1061,8 +1019,13 @@ fn counter_replacement_mana_setup(output: Effect) -> (Env, PermanentId) {
         .unwrap();
     let object = game.permanent_object(permanent).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
-        add_counters: Some((CounterKind::PlusOnePlusOne, 1)),
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::AddCounters {
+                kind: CounterKind::PlusOnePlusOne,
+                count: 1,
+            },
+        ],
         effects: vec![output],
         ..Default::default()
     }];
@@ -1191,9 +1154,14 @@ fn mana_sacrifice_cost_commits_before_counting_output() {
         };
         let counter = CounterKind::PlusOnePlusOne;
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-            tap_source: true,
-            add_counters: Some((counter, 1)),
-            sacrifice_source: true,
+            costs: vec![
+                PaymentCost::source(How::Tapped),
+                PaymentCost::source(How::Sacrificed),
+                PaymentCost::AddCounters {
+                    kind: counter,
+                    count: 1,
+                },
+            ],
             effects: vec![output],
             ..Default::default()
         }];
@@ -1251,18 +1219,18 @@ fn mana_counter_cost_preserves_enclosing_payment() {
         game.state.change_counters(outer, counter, 1);
         game.state[source].activated_abilities = vec![
             ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::remove_counters(counter, 1)],
                 mana_cost: ManaCost::parse("G"),
-                remove_counters: Some((counter, 1)),
                 effects: vec![Effect::add_mana(Mana::parse("RRR"))],
                 ..Default::default()
             },
             ActivatedAbilityDefinition {
-                remove_counters: Some((counter, 1)),
+                costs: vec![PaymentCost::remove_counters(counter, 1)],
                 effects: vec![Effect::add_mana(Mana::parse("B"))],
                 ..Default::default()
             },
             ActivatedAbilityDefinition {
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::add_mana(Mana::parse("B"))],
                 ..Default::default()
             },
@@ -1434,21 +1402,21 @@ fn pending_mana_activation_reserves_its_counter() {
     let object = game.permanent_object(permanent).unwrap();
     let kind = CounterKind::Charge;
     let activation = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::remove_counters(kind, 1)],
         mana_cost: ManaCost::parse("U"),
-        remove_counters: Some((kind, 1)),
         effects: vec![Effect::add_mana(Mana::parse("GG"))],
         ..Default::default()
     };
     game.state[object].activated_abilities = vec![
         activation.clone(),
         ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::remove_counters(kind, 1)],
             mana_cost: ManaCost::default(),
-            remove_counters: Some((kind, 1)),
             effects: vec![Effect::add_mana(Mana::parse("U"))],
             ..Default::default()
         },
         ActivatedAbilityDefinition {
-            sacrifice_source: true,
+            costs: vec![PaymentCost::source(How::Sacrificed)],
             effects: vec![Effect::add_mana(Mana::parse("U"))],
             ..Default::default()
         },
@@ -1490,12 +1458,15 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
         .unwrap();
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        condition: Some(Condition::ControlsAtLeast {
-            count: 1,
-            distinct_names: false,
-            predicate: CardPredicate::card_type(CardType::Artifact),
-        }),
-        tap_source: true,
+        restrictions: ActivationRestrictions {
+            condition: Some(Condition::ControlsAtLeast {
+                count: 1,
+                distinct_names: false,
+                predicate: CardPredicate::card_type(CardType::Artifact),
+            }),
+            ..Default::default()
+        },
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::add_mana(Mana::parse("G"))],
         ..Default::default()
     }];

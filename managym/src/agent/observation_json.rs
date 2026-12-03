@@ -265,6 +265,14 @@ impl Serialize for ManaCostJson<'_> {
         if !value.hybrid.is_empty() {
             map.serialize_entry("hybrid", &HybridJson(&value.hybrid))?;
         }
+        if !value.monocolored_hybrid().is_empty() {
+            let colors: Vec<_> = value
+                .monocolored_hybrid()
+                .iter()
+                .map(|&color| color as u8)
+                .collect();
+            map.serialize_entry("monocolored_hybrid", &colors)?;
+        }
         map.serialize_entry("mana_value", &i32::from(value.mana_value))?;
         map.end()
     }
@@ -516,22 +524,20 @@ struct CardMana {
     mana_value: u8,
     #[serde(default)]
     hybrid: Vec<[u8; 2]>,
+    #[serde(default)]
+    monocolored_hybrid: Vec<u8>,
 }
 pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost, D::Error> {
     let raw = CardMana::deserialize(deserializer)?;
     let mut cost = [0; 7];
     cost[..6].copy_from_slice(&raw.cost);
-    let colored = raw.cost.iter().map(|v| *v as usize).sum::<usize>() + raw.hybrid.len();
+    let colored = raw.cost.iter().map(|v| *v as usize).sum::<usize>()
+        + raw.hybrid.len()
+        + 2 * raw.monocolored_hybrid.len();
     cost[6] = usize::from(raw.mana_value)
         .checked_sub(colored)
         .ok_or_else(|| serde::de::Error::custom("invalid mana value"))? as u8;
-    let colors = [
-        Color::White,
-        Color::Blue,
-        Color::Black,
-        Color::Red,
-        Color::Green,
-    ];
+    let colors = Color::MANA_TYPES;
     let hybrid = raw
         .hybrid
         .into_iter()
@@ -546,7 +552,19 @@ pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost,
             ])
         })
         .collect::<Result<_, D::Error>>()?;
+    let monocolored_hybrid: Vec<_> = raw
+        .monocolored_hybrid
+        .into_iter()
+        .map(|index| {
+            colors
+                .get(index as usize)
+                .copied()
+                .ok_or_else(|| serde::de::Error::custom("invalid hybrid color"))
+        })
+        .collect::<Result<_, D::Error>>()?;
     Ok(ManaCost {
+        monocolored_hybrid: (!monocolored_hybrid.is_empty())
+            .then(|| std::sync::Arc::new(monocolored_hybrid)),
         cost,
         mana_value: raw.mana_value,
         hybrid,

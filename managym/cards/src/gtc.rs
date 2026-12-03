@@ -5,8 +5,8 @@ use managym_state::ability::{
     TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
-    CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, LayerCount, LayerValue,
-    PrintedCharacteristics, ReplacementEffect, StaticAbility,
+    CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, PrintedCharacteristics,
+    ReplacementEffect, StaticAbility,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
@@ -114,10 +114,7 @@ fn aurelia_the_warleader() -> CardDefinition {
 
 fn consuming_aberration() -> CardDefinition {
     let text_box = "Consuming Aberration's power and toughness are each equal to the number of cards in your opponents' graveyards.\nWhenever you cast a spell, each opponent reveals cards from the top of their library until they reveal a land card, then puts those cards into their graveyard.";
-    let count = LayerValue::count(LayerCount::Graveyard {
-        who: Actor::Opponent,
-        predicate: CardPredicate::default(),
-    });
+    let count = ObjectSelector::graveyard(Actor::Opponent, CardPredicate::default()).count();
     CardDefinition {
         key: "gtc.consuming_aberration",
         scryfall_id: "6354de66-f7f8-4e33-98d0-52624d3d7828",
@@ -248,9 +245,7 @@ fn prime_speaker_zegana() -> CardDefinition {
             }],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::DrawCards {
-                    count: EffectValue::SourcePower,
-                }],
+                vec![Effect::draw_cards(EffectValue::SourcePower)],
             )],
             text_box: text_box.into(),
             ..Default::default()

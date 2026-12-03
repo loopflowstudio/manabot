@@ -333,3 +333,25 @@ The remaining superlinear shapes are the shared engine-performance follow-ups fr
 - **Circle's linked predicate in a continuous scope.** `layers.rs::Eval::predicate_source` passes an empty linked lookup; no card uses it in a scope. Acquired-Circle witness also deferred.
 - **Dynamic `TargetRequirement.max_mana_value` with announced X.** `target_fits_clause` builds a fresh frame, so X reads 0; the source-power graveyard special case returns before checking a maximum. No card here uses X. Fix: pass announcement values into placement, retargeting and resolution.
 - **Damage-trigger role binding.** Changing `DealsDamage.to` from Any to Permanent switches `Triggering` from dealer to recipient; a departed recipient with `This`/`ThisOr` fails in `damaged_permanent_matches`. Correct for Vampire Slayer as printed; general fix binds the damaged object independently of the filter and evaluates live or LKI alike.
+
+## Publication sync
+
+Synced with main's FRA payment and choice change at `ac7e2ee22`. VOW uses
+the shared payment costs and restrictions, with distinct Blood sacrifices
+checked before offers and reserved until payment completes. Prospective
+entry reads use main's shared expression evaluator and keep its entry
+payments, Aura choices and timed copies.
+
+On the combined engine, all 78 VOW tests, 21 catalog tests, 97 observability
+tests and the multi-sacrifice waterbend regression passed. Academy replayed
+its recorded fixture Commands. Its eight choice-navigation tests and 121
+prompt tests passed, along with 124 pinned pilot and text observation tests
+and the public API check. The combined native conformance receipt records 14
+cases and 2,810 commands with the same outcomes and Phase results as main.
+The authored-match receipt covers 174 commands across live, headless and
+replay, including 1,050 viewer checks and the stale-object witness.
+
+The performance measurements above describe the earlier engine. The
+same-runner Engine Budget and full suites are CI checks. Olivia's
+within-resolution leave-and-return timing remains listed under Deferred
+findings for ship review.

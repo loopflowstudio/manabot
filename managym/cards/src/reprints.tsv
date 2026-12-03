@@ -88,6 +88,7 @@ dom.muldrotha_the_gravetide	2x2 cmr ecc fca fdn pdom pfdn plst prm
 dom.run_amok	khm plst tle trc
 dom.tatyova_benthic_druid	cmm dmr dsc fdn lcc m3c pdom plst sds
 dom.tempest_djinn	fdn pdom plst
+dom.tetsuko_umezawa_fugitive	fra
 dom.yargle_glutton_of_urborg	fra
 drk.ball_lightning	4bb 4ed 5ed a25 btd fdn g01 jmp m10 mb2 me1 p30a pd2 prm ren wc98
 dst.darksteel_colossus	fdn m10 pw24 sld
@@ -440,9 +441,14 @@ mid.bloodtithe_collector	dbl fdn j25
 mid.cathar_commando	dbl fdn inr mb2 sld
 mid.consider	clu dbl ltc mb2 mkc pio pw22 sld spg tdc tle woc
 mid.croaking_counterpart	dbl pmid prm
+mid.deserted_beach	fra
 mid.eaten_alive	dbl fdn inr j22 j25
+mid.haunted_ridge	fra
 mid.join_the_dance	dbl inr tle
+mid.overgrown_farmland	fra
+mid.rockfall_vale	fra
 mid.search_party_captain	dbl j25 plst
+mid.shipwreck_marsh	fra
 mid.stromkirk_bloodthief	dbl fdn
 mir.gravebane_zombie	6ed
 mir.maro	6ed 7ed 8ed 9ed plst sld

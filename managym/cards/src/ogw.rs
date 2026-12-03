@@ -1,11 +1,11 @@
 //! Oath of the Gatewatch.
 use managym_state::ability::{
     Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-    PlayerSelector, TargetSpec,
+    PaymentCost, PlayerSelector, TargetSpec,
 };
 use managym_state::card::{
-    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
+    ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+    Keyword, Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
@@ -25,11 +25,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 fn ayli_eternal_pilgrim() -> CardDefinition {
     let text_box = "Deathtouch\n{1}, Sacrifice another creature: You gain life equal to the sacrificed creature's toughness.\n{1}{W}{B}, Sacrifice another creature: Exile target nonland permanent. Activate only if you have at least 10 life more than your starting life total.";
     let another_creature = || {
-        Some(SacrificeCost {
+        PaymentCost::Sacrifice(SacrificeCost {
+            count: 1,
             predicate: CardPredicate::creature(),
             another: true,
-            or_mana: None,
-            count: 1,
         })
     };
     let nonland = TargetSpec::Permanent {
@@ -50,7 +49,7 @@ fn ayli_eternal_pilgrim() -> CardDefinition {
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{1}"),
-                    sacrifice: another_creature(),
+                    costs: vec![another_creature()],
                     // Its toughness as it last existed on the battlefield (CR 608.2h).
                     effects: vec![Effect::gain_life(
                         ObjectSelector::Paid(How::Sacrificed)
@@ -60,12 +59,15 @@ fn ayli_eternal_pilgrim() -> CardDefinition {
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{1}{W}{B}"),
-                    sacrifice: another_creature(),
-                    condition: Some(Condition::compare(
-                        EffectValue::LifeAboveStarting(PlayerSelector::You),
-                        CompareOp::Ge,
-                        10,
-                    )),
+                    costs: vec![another_creature()],
+                    restrictions: ActivationRestrictions {
+                        condition: Some(Condition::compare(
+                            EffectValue::LifeAboveStarting(PlayerSelector::You),
+                            CompareOp::Ge,
+                            10,
+                        )),
+                        ..Default::default()
+                    },
                     effects: vec![Effect::exile(ObjectSelector::Target(nonland))],
                     ..Default::default()
                 },
