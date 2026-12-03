@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-fra-rules-examples.json`.
+  traces must match the per-case `trace_sha256` in `evidence-fra-rules-examples-vow.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,15 +19,17 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The `fra-rules-examples` receipts use match-state hash version 41 and
-bind the rules examples, FRA choices and turn history together. The earlier
-`cr-effects-fra-history` receipts retain version 40. The completed turn
-records its active seat, casts and player histories. The earlier
-`cr-effects-cast-counts` and `cr-effects-turn-history` receipts retain
-version 39. The `cr-effects-token-names` and `cr-effects-pending-copies`
-receipts retain version 38. The `cr-effects-announcement` receipts retain
-version 37. The authored trace takes two explicit keep Commands, then
-follows the seeded priority line.
+The `fra-rules-examples-vow` receipts use match-state hash version 41 and
+bind the FRA rules examples and VOW day/night cards together. The hash binds
+day or night and the completed turn's active seat, casts and player histories.
+The separate `fra-rules-examples` and `vow-day-night` receipts retain their
+original evidence. The earlier `cr-effects-fra-history` receipts retain
+version 40, the
+`cr-effects-cast-counts` and `cr-effects-turn-history` receipts version 39,
+the `cr-effects-token-names` and `cr-effects-pending-copies` receipts
+version 38 and the `cr-effects-announcement` receipts version 37. The
+authored trace takes two explicit keep Commands, then follows the seeded
+priority line.
 Generate its authority with `uv run --extra dev python -m scripts.generate_authored_match_receipt`
 and its parity with `uv run --extra dev python -m conformance.authored_match_parity write`.
 Earlier receipts and public-commitment evidence remain bound to the revisions

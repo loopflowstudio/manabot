@@ -150,9 +150,9 @@ it.
   `lf pr publish` stages tracked edits, including edits left after a path-scoped
   commit. Temporarily preserve unrelated edits outside the checkout and restore
   them after publication.
-- In a Loopflow Graph step, commit your own edits, scratch notes included,
-  before finishing. A clean tree skips the separate commit-message session
-  Loopflow otherwise starts for what a step leaves behind.
+- In a Loopflow Graph step, run builds and tests in the foreground. Split long
+  checks into smaller foreground calls and wait for their results before the
+  final answer. Commit your own edits, scratch notes included, before finishing.
 
 ### Experiments
 

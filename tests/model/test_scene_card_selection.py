@@ -177,3 +177,42 @@ def test_dai_li_indoctrination_discards_from_the_revealed_hand() -> None:
             if c.zone == managym.ZoneEnum.GRAVEYARD
         ] == [name]
     assert discarded == eligible
+
+
+def test_revealing_eye_can_decline_a_revealed_hand_discard() -> None:
+    env = priority_root(
+        ("Gray Ogre",), ("Concealing Curtains", "Swamp", "Swamp", "Swamp")
+    )
+    owner = 1 - env.current_agent_index()
+    env.scenario_clear_hand(owner)
+    for card in ("Gray Ogre", "Swamp"):
+        env.scenario_force_card_in_hand(owner, card)
+    env.scenario_refresh()
+
+    choose(env, "Activate ability of")
+    resolve(env)
+    choose(env, "Target Opponent")
+    resolve(env)
+
+    scene = observe(env)
+    assert scene.prompt_kind == word("PromptKind", "Discard")
+    names = definition_names(env)
+    library = env.observation_for_player(owner).agent.zone_counts[
+        managym.ZoneEnum.LIBRARY
+    ]
+    roles = set()
+    for offer in scene.offers:
+        (operand,) = offer.operands
+        roles.add(operand.role)
+        discarded = operand.role == word("OfferRole", "SelectCard")
+        if discarded:
+            (card,) = offer.focus
+            assert printing(names, scene, card) == "Gray Ogre"
+        else:
+            assert not offer.focus
+        branch = env.clone_env()
+        branch.step(offer.action)
+        after = branch.observation_for_player(owner)
+        assert after.agent.zone_counts[managym.ZoneEnum.LIBRARY] == library - discarded
+        assert after.agent.zone_counts[managym.ZoneEnum.GRAVEYARD] == discarded
+    assert roles == {word("OfferRole", "SelectCard"), word("OfferRole", "Decline")}

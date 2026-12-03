@@ -9,8 +9,8 @@ use crate::agent::{
     observation_extents::{joins, Join},
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
-        detail, effect, fact, history, member, name, permanent, relation, turn_state, ArrayLayout,
-        ObservationLayoutConfig, Storage,
+        detail, effect, fact, history, member, name, permanent, player, relation, turn_state,
+        ArrayLayout, ObservationLayoutConfig, Storage,
     },
     observation_limits::ObservationLimits,
 };
@@ -119,24 +119,56 @@ fn truncate_columns(layout: &mut ObservationLayout, key: &str, width: usize) -> 
     Ok(())
 }
 
-fn prior_layout(
+fn earlier_archive_layout(
     layout: &ObservationLayout,
-    turn_width: usize,
-    permanent_width: usize,
+    writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    let mut saved = layout.clone();
-    for (key, width) in [
-        ("name_candidates", name::ARTIFACT_ONLY),
-        ("player_turn_state", turn_width),
-        ("agent_permanents", permanent_width),
-        ("opponent_permanents", permanent_width),
-    ] {
-        truncate_columns(&mut saved, key, width)?;
+    let mut before_proliferate = layout.clone();
+    truncate_columns(
+        &mut before_proliferate,
+        "player_turn_state",
+        turn_state::PROLIFERATED,
+    )?;
+    if writer_schema == schema(&before_proliferate) {
+        return Ok(before_proliferate);
     }
+
+    let mut saved = layout.clone();
+    for key in ["agent_player", "opponent_player"] {
+        truncate_columns(&mut saved, key, player::IS_DAY)?;
+    }
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+
+    truncate_columns(&mut saved, "player_turn_state", turn_state::PROLIFERATED)?;
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+
+    truncate_columns(&mut saved, "name_candidates", name::ARTIFACT_ONLY)?;
     let facts = saved.arrays.get_mut("facts").unwrap();
     facts.row_kinds.remove(&(FactKind::ChosenOpponent as u8));
     facts.row_kind_names.remove("chosen_opponent");
-    Ok(saved)
+    // Try the FRA layout, then the layout before turn history was extended.
+    for (turn_width, permanent_width) in [
+        (
+            turn_state::SPELLS_CAST_LAST_TURN,
+            permanent::DOUBLE_FACED_ORIENTATION,
+        ),
+        (turn_state::CARDS_DISCARDED, permanent::DEALT_COMBAT_DAMAGE),
+    ] {
+        truncate_columns(&mut saved, "player_turn_state", turn_width)?;
+        for key in ["agent_permanents", "opponent_permanents"] {
+            truncate_columns(&mut saved, key, permanent_width)?;
+        }
+        if writer_schema == schema(&saved) {
+            return Ok(saved);
+        }
+    }
+    Err(PyValueError::new_err(
+        "incompatible packed observation layout",
+    ))
 }
 
 pub(super) fn encode<'py>(
@@ -309,35 +341,7 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
     let saved = if header.schema == schema(&layout) {
         &layout
     } else {
-        let mut before_proliferate = layout.clone();
-        truncate_columns(
-            &mut before_proliferate,
-            "player_turn_state",
-            turn_state::PROLIFERATED,
-        )?;
-        legacy = if header.schema == schema(&before_proliferate) {
-            before_proliferate
-        } else {
-            let fra = prior_layout(
-                &layout,
-                turn_state::SPELLS_CAST_LAST_TURN,
-                permanent::DOUBLE_FACED_ORIENTATION,
-            )?;
-            if header.schema == schema(&fra) {
-                fra
-            } else {
-                let earlier = prior_layout(
-                    &layout,
-                    turn_state::CARDS_DISCARDED,
-                    permanent::DEALT_COMBAT_DAMAGE,
-                )?;
-                require(
-                    header.schema == schema(&earlier),
-                    "incompatible packed observation layout",
-                )?;
-                earlier
-            }
-        };
+        legacy = earlier_archive_layout(&layout, &header.schema)?;
         &legacy
     };
     let mut input = &body[boundary + 1..];

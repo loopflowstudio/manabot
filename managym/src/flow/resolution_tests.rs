@@ -6059,7 +6059,7 @@ fn departed_copy_source_keeps_catalog_faces_only_on_a_transforming_card() {
             .expect("token copy");
         let token = game.state.permanent_of(game.state.now(token)).unwrap();
         assert_eq!(game.characteristics(token).name, "Cecil, Dark Knight");
-        game.transform_permanent(token);
+        game.transform_permanent(token, crate::flow::zones::TransformCause::Instruction);
         game.characteristics(token).name.clone()
     };
     assert_eq!(token_after(false), "Cecil, Redeemed Paladin");

@@ -1250,14 +1250,21 @@ impl<'game> Projection<'game> {
                     return self.select_cards(actions, OfferRole::SelectCard.bare(), None);
                 }
                 Decision::DiscardFromRevealedHand {
-                    owner, predicate, ..
+                    owner,
+                    predicate,
+                    optional,
+                    ..
                 } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     self.scene.prompt_kind = PromptKind::Discard.word();
                     self.prompt_program = program(&(1, ZoneType::Hand, predicate))?;
                     let owner = self.target(Target::Player(*owner));
                     self.prompt_edges.push((EdgeRole::SelectsFrom, owner));
-                    return self.select_cards(actions, OfferRole::SelectCard.bare(), None);
+                    return self.select_cards(
+                        actions,
+                        OfferRole::SelectCard.bare(),
+                        optional.then(|| OfferRole::Decline.bare()),
+                    );
                 }
                 Decision::OpponentSplitsRevealed {
                     owner,

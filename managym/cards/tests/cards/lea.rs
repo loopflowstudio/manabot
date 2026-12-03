@@ -520,7 +520,8 @@ fn cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry() {
         .transforming_faces(&s.game().state[card_of(&s, aang)])
         .is_some());
     assert!(pack.transforming_faces(&s.game().state[token]).is_none());
-    s.game_mut().transform_permanent(copy);
+    s.game_mut()
+        .transform_permanent(copy, managym::flow::zones::TransformCause::Instruction);
     assert_eq!(s.game().state[token].name, "Aang, Swift Savior");
 }
 

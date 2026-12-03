@@ -1208,7 +1208,7 @@ fn coupled_tile_and_kyoshi_count_creatures_before_sacrifice() {
             put(&mut game, "Gray Ogre");
             ("GG", "GGR")
         } else {
-            game.transform_permanent(reader);
+            game.transform_permanent(reader, crate::flow::zones::TransformCause::Instruction);
             game.state
                 .change_counters(sacrifice, CounterKind::PlusOnePlusOne, 4);
             ("GGGGGG", "GGGGGGR")

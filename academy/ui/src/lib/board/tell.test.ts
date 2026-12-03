@@ -201,6 +201,13 @@ describe('tell', () => {
       .toBe('An ability did not resolve · illegal targets');
   });
 
+  it('words day and night changes', () => {
+    expect(segmentText(tell(event(1, { kind: 'day_night', to: 'night' }), EMPTY, PLAYERS)))
+      .toBe('It became night');
+    expect(segmentText(tell(event(2, { kind: 'day_night', to: 'day' }), EMPTY, PLAYERS)))
+      .toBe('It became day');
+  });
+
   it('words searched, looked (scry/surveil), sacrificed and lost with rules', () => {
     expect(segmentText(tell(event(1, { kind: 'searched', player: 0 }), EMPTY, PLAYERS)))
       .toBe('You searched your library');

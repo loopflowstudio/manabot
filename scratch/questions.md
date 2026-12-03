@@ -493,3 +493,11 @@ zero rental cost. Reuse the confirmed TLA workload for the CUDA timing pass.
 Spell and ability announcements share the X prompt and carry the amount
 directly from the native action. The activation node uses the effective
 public program locked in at announcement, including its cost and instructions.
+
+## Sync with Crimson Vow
+
+Dai Li Indoctrination keeps the shared modes rule and its mandatory discard.
+The same Scene prompt exposes Decline when the engine offers it for a
+revealed-hand discard. Payment lookup uses the existing activation object
+shared with Scene. Academy fixtures start from main's retained Commands and
+are replayed against the combined engine for their derived fields.
