@@ -33,7 +33,7 @@ from manabot.policy.prepare import Prepared
 from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
 import managym
 from managym.enums import ActionEnum
-from scripts.credit_assignment_probe import main
+from scripts.credit_assignment_probe import deck_populations, main
 
 
 def test_credit_error_preserves_negative_unbiased_squared_bias() -> None:
@@ -200,8 +200,17 @@ def test_probe_cli_writes_summary(
     checkpoint: Path,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     out = tmp_path / verb
+    population = "elemental"
+    if verb == "filter-replay":
+        (decks,) = deck_populations("elemental")
+        monkeypatch.setattr(
+            "scripts.credit_assignment_probe.deck_populations",
+            lambda _: [decks[:2], decks[2:]],
+        )
+        population = "tla-fdn"
     main(
         [
             verb,
@@ -214,7 +223,7 @@ def test_probe_cli_writes_summary(
             "--device",
             "cpu",
             "--population",
-            "elemental",
+            population,
             *options,
         ]
     )
@@ -222,6 +231,7 @@ def test_probe_cli_writes_summary(
     assert output["checkpoint_sha256"] == file_sha256(checkpoint)
     assert "| own-turn-0.10 |" in capsys.readouterr().out
     if verb == "filter-replay":
+        assert output["deck_group_sizes"] == [2, len(decks) - 2]
         assert output["rows"] == 16
         assert output["bootstrapped_tail_fraction"] == 1
     else:
@@ -329,6 +339,7 @@ def test_timing_callback_keeps_parent_rows_fixed_across_forks(
     changed = play(Match[TimingDeal](config=deal, players=(fork, parent))).tables[
         "timing_kl"
     ][0]
+    assert identical["seat"] == changed["seat"] == 0
     for bucket in CAST_TIMING_BUCKETS:
         assert identical[f"{bucket}_rows"] == changed[f"{bucket}_rows"] > 0
         assert (

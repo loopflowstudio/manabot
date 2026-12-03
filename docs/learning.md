@@ -281,7 +281,9 @@ behaves on a fixed checkpoint with `scripts/credit_assignment_probe.py`. Both
 subcommands write `summary.json` into `--out-dir` and print formatted Markdown
 tables; `--population` chooses held-out trophy deals (`tla-fdn` by default, or
 `tla`/`fdn`, using corpora fetched via `manabot.data`) or `elemental` for the
-built-in ten-deck set:
+built-in ten-deck set. With `tla-fdn`, filter replay draws each seat's set
+independently with equal TLA and FDN probability, then draws uniformly among
+that set's playable held-out pools. Branch probe alternates sets between games.
 
 ```sh
 # 1. Replay every clock and filter variant on one collected batch
@@ -308,6 +310,8 @@ cast timing across four filter variants (global, decoupled
 `decision-0.50` selection, action-type stratified, and stratified by position
 within a round). Each filter keeps ties at the 75th percentile and applies
 the training floor of 0.01. Rounds at a batch boundary can be partial.
+The [credit-assignment fork experiment](../experiments/reports/credit_assignment_forks.md)
+uses these ratios to match the actor surrogate's scale across traces.
 
 ```sh
 # 2. Measure paired cast-vs-pass Q and unbiased per-clock bias/variance/MSE

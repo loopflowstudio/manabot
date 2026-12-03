@@ -189,7 +189,7 @@ def timing_drift(
     if failures:
         raise ValueError(f"fixed timing games failed: {', '.join(failures)}")
 
-    row: dict[str, str | int | float] = {"group": "all"}
+    row: dict[str, int | float] = {"seat": 0}
     for bucket, (count, fwd, reverse, delta) in zip(
         CAST_TIMING_BUCKETS, totals, strict=True
     ):

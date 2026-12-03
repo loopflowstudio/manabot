@@ -291,6 +291,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     groups = deck_populations(args.population)
     source = UniformDecks(
         decks=tuple(deck for group in groups for deck in group),
+        group_sizes=tuple(map(len, groups)) if len(groups) > 1 else (),
         sampling="uniform-independent-v1",
         decklists="closed",
     )
@@ -338,7 +339,12 @@ def main(argv: Sequence[str] | None = None) -> None:
                 for name, row in replay["traces"].items()
             ),
         )
-        summary = {**metadata, "transitions": args.transitions, **replay}
+        summary = {
+            **metadata,
+            "transitions": args.transitions,
+            "deck_group_sizes": list(source.group_sizes),
+            **replay,
+        }
     else:
         with (
             torch_forward_context(args.precision, _torch_device(args.device))
