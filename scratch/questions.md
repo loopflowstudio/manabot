@@ -8,3 +8,4 @@
 6. **How do the tests reach transient type and ability loss?** Use constructed spell programs for those sequences and Airbender Ascension for the printed blink. Compare native snapshot digests at the suspended choice and after resuming it.
 7. **Where do the regenerated receipts go?** Add `state-triggers` receipts alongside the prior recordings and point the current checks at them.
 8. **Which printing rows belong in this pass?** Keep the generated Emperor Crocodile rows. The same Scryfall snapshot also proposes updates for already installed FRA and other cards, which are outside this pass.
+9. **Review 3 Q1 (granted double-trigger assertion and `is_state`)?** Taken: 1a, both in Pass 4. **Q2 (file the stack-through-resolution Task now)?** Taken: 2a, file at ship time from `## Deferred findings`.

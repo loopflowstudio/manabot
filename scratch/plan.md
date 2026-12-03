@@ -121,13 +121,11 @@ can hold later); holding every popped ability on the stack (finding 4, its own T
 
 ## Review targets
 
-The next concept review checks these first:
+Review 3 (`32bae2274`, `scratch/concept-review.html`) found all five earlier targets met. The next review checks:
 
-1. `settle_day_night` no longer exists; `settle_event_boundary` is the only function pairing day/night with state-trigger capture, with exactly two callers (`advance_event_batch`, the `run_payment_frame` loop) plus priority's `collect_waiting_triggers`.
-2. `GameState::resolving_state_trigger` has one writer (`resolve_triggered_ability`, state conditions only), one clearer (start of `stabilize_before_priority`, with the parked-resolution `debug_assert!`), one reader (`state_trigger_waiting`); it is absent from serialization/hash when `None`.
-3. The diff against #718 in `check_state_triggers` / `state_trigger_waiting` is the `TriggerIndex.kinds` guard and the resolving arm; no parallel granted-trigger logic; no `has_state_triggers` flag on `SourceSeed`/`LayerBoard`.
-4. Mazemind Tome tests, the loop test, and both CR tests (un-ignored) pass; release `bench_steps` digest and `trigger_indexes` count before/after recorded here.
-5. `docs/engine.md` matches the code: "waiting, on the stack, or resolving", and the field named in "Event boundaries".
+1. One owner for "is a state trigger": `TriggerCondition::is_state` (`managym/state/src/ability.rs`, beside `leaf()`) is used by `condition_event_kinds`, the capture's skip in `check_state_triggers` and the `resolving_state_trigger` writer in `resolve_triggered_ability` (`resolution.rs:928`); no other hand-written `NoCounters | State` list remains under `managym/src/flow/`.
+2. A granted state trigger's double-trigger fails a test: `olivia_blink_captures_the_exile_trigger_before_she_returns` (`managym/cards/tests/cards/vow.rs`) asserts exactly one triggered ability on the stack and `pending_triggers` empty once the granted trigger is placed, and both empty after it resolves.
+3. Digests, tokens and observations unchanged (no rules type or serialization change); directed Olivia, Crocodile, Tome and CR 603/704 tests pass in debug.
 
 ## Passes
 
@@ -142,6 +140,10 @@ The next concept review checks these first:
 ### Pass 3 complete
 
 `4b8751ae8` refreshes current conformance and Academy fixtures and adds Emperor Crocodile's Scryfall printing and booster rows.
+
+### Pass 4 (next): review 3 finding 1
+
+Add `TriggerCondition::is_state` and route the three spellings through it; add the stack/pending assertions to the Olivia blink test. Teaches whether the granted path records its resolving occurrence (it should, since Olivia's grant carries a `GrantKey`). Passed over (review 3): a captured-as-state flag on `PendingTrigger`/`TriggeredAbilityOnStack` (new serialized field for a keyless grant no card makes; do it with the first static ability granting a state trigger), and recording every resolving triggered ability (review 2 passed over).
 
 ## Pass 1 verification
 
@@ -200,6 +202,8 @@ The pass started at `8dd6f6853`, synced with PR #718 at `ed6fabff3`.
 ## Deferred findings
 
 - **Keep resolving abilities on the stack until their final step (CR 608.2)** (review 2 finding 4): File Task. Truer model; deletes `resolving_state_trigger`; but moves every digest and policy input at mid-resolution ability decisions (`pinned_pilot.py record`, `engine_budget.py record`, both person decisions) and clones a stack object per ability resolution. Needs its own measurement.
+- **Keyless granted state trigger** (review 3 note): Drop until a static ability grants a state trigger; then mark occurrences as state triggers at capture.
+- **State condition under a wrapper (`ActiveIf { State(..) }`)** (review 3 note): Drop; indexed but skipped by capture, as before this branch; decide on `leaf().is_state()` with the first card.
 - **Bespoke witness: condition holds through a choice of its own resolution** (review 2 finding 3): Drop. No installed state trigger has a choice while its condition holds; the field lives in `GameState`, so choices and restore carry it. Add with the first such card.
 - **Untap-step capture site** (finding 1): Drop until a card makes a condition true by expiry/phase-in and false by untap.
 - **Cast-window and `continue_resolution` parking sites** (finding 1): Drop; the loop boundary covers them. Re-add with a failing test.
