@@ -187,3 +187,45 @@ Testing membership on the board keeps both checks aligned as costs evolve.
 - The scoped verifier selected a native rebuild for the report edit. Stopped
   that build and deferred the selected checks to CI for this prose-only pass.
   `git diff --check` passed.
+
+## MTG-659 diagnostics pass
+
+- Started at `c3e5e74d3`. The Vast gate wrote exact scores for 2,003 held-out
+  roots and delivered 600/128 journals before Etude rejected the unclocked
+  table. The report uses the delivered table and records the launcher cost.
+  Both follow-up jobs preserve the original gate run and its source.
+- Chose one planted tell to make this control interpretable. When Quench is
+  held, preserve two untapped basics including an Island, foregoing other
+  mana spends. Leave elective combat tells for a separate manipulation.
+- Compare semantic actions on one native constrained redraw per held-out
+  decision. Count valid interventions, actual hand changes, choice changes
+  when both offers stay legal and agreement with the logged action. Attach
+  benchmark slices to each tagged root's last opposing decision.
+- The `l4_depth_stabilizers/w384l8-qk@40902` raw u200 checkpoint is its newest
+  stored export. Verified the pinned bytes and ran the checkpoint on a real
+  held-out decision with MPS. The scored run uses CUDA.
+- The scoped verifier against `c3e5e74d3` passed 222 tests in 212.336 seconds.
+  The targeted diagnostic tests passed in 23.84 seconds. Package boundaries
+  passed 51 tests with one skip, and the public API check passed without a
+  snapshot change. Both Etude job declarations passed offline admission.
+- The local Etude smoke worker could not deliver its unused teacher input.
+  A direct tracker smoke successfully logged the table at update 1.
+- The 24/8 CPU controls matched all starting decks and seeds. The four-step
+  plain run scored 122 roots and took 421.04 seconds. The planted run scored
+  123 roots and took 294.01 seconds. Full smoke outputs are
+  `/tmp/mtg659-plain-control/scores.json` and `/tmp/mtg659-quench-control/scores.json`.
+  These runs establish the end-to-end path and the intervention coverage.
+  A larger control run is needed for the positive-control prediction.
+- Etude fetch accepts paths relative to `out/`. The first follow-up
+  `w160l8-diagnostics@0` used that spelling for an Input and was stopped.
+  The stored keys include `out/`. Verified the corrected paths, URIs and
+  digests against the frozen run's output membership. The verification
+  scope against `18f94451e` passed 218 tests in 27.631 seconds.
+- Etude rejected the cheaper Vast on-demand quote above its price ceiling,
+  and Lium returned an invalid availability reply. Queued `offline_hand_belief/w384l8-qk@0`
+  on `mtg213-vast5090-097` with a USD 4 reservation. Queued
+  `offline_hand_belief/w160l8-journal-diagnostics@0` on the same on-demand
+  with a USD 2.20 reservation, covering the USD 1.97 quote. The experiment
+  cap stays USD 10. Check both through Etude and read their delivered
+  `scores.json`. The original scored run's journals are already verified at
+  `/tmp/mtg659-vast/{train,held_out}/games.jsonl`.

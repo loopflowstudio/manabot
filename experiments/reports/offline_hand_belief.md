@@ -115,9 +115,42 @@ against either comparison leaves this control inconclusive.
 
 The second learned producer is the latest stored checkpoint of
 `l4_depth_stabilizers/w384l8-qk@40902`, raw update 200. Its run stopped at
-update 228. Use the same pool schedule, seeds, 600/128 split and 2,000 updates
-per arm as the frozen gate. I predict a higher open-mana pass rate, a larger
+update 228. At u200 it scored 50.0% ± 8.9 percentage points against the
+native-v4 heuristic on 32 held-out deals. It is plausibly weaker than the
+u2000 w160l8 checkpoint, which makes playing strength a confound alongside
+patience. [Interim stabilizer report](https://github.com/loopflowstudio/manabot/blob/12d3f9acbba47f60d08b1f7e8121e29c85a56fff/experiments/reports/l4_depth_stabilizers.md)
+
+Use the same pool schedule, seeds, 600/128 split and 2,000 updates per arm
+as the frozen gate. I predict a higher open-mana pass rate, a larger
 choice-change fraction on actual redraws, and a larger log gain than for
 w160l8. If any direction reverses, that part of the prediction fails.
 Width, training age and both stabilizers differ between the checkpoints.
 The overall rental cap stays USD 10.
+
+### CPU control smoke
+
+The plain and Quench-reserve heuristics each played 24 training and eight
+held-out games with identical starting decks and seeds. The planted tell
+changed the recorded action trace in five training and three held-out
+games. All arms and their controls scored 122 plain and 123 planted roots
+exactly, after four optimizer updates per arm.
+
+| Producer | Valid redraws / attempted | Choice changed | Changed with both offers legal | Log − keyframes, open-mana slice |
+| --- | ---: | ---: | ---: | ---: |
+| Plain heuristic | 1,340 / 1,988 | 215 (16.0%) | 12 | −0.00019 [−0.00050, +0.00011] |
+| Quench reserve | 1,405 / 2,070 | 234 (16.7%) | 12 | −0.00009 [−0.00023, +0.00012] |
+
+All choice changes above occurred on different hand multisets. The fresh
+heuristic agreed with the recorded choice on 1,336 plain and 1,400 planted
+positions. The open-mana scores cover 69 and 55 unknown cards respectively.
+Four updates exercise the harness. The positive-control comparison needs
+more held-out coverage and training before it can resolve the log prediction.
+
+### Learned diagnostics status
+
+Etude queued `offline_hand_belief/w384l8-qk@0` at `18f94451e` and
+`offline_hand_belief/w160l8-journal-diagnostics@0` at `d6f1b07e0` on the
+same Vast RTX 5090 on-demand. The earlier diagnostics submission
+`w160l8-diagnostics@0` was stopped after identifying its journal input path
+error. The corrected job uses the exact stored journal paths and verified
+digests. Both scored diagnostic results are pending.

@@ -196,12 +196,13 @@ The next concept review passes when:
 1. **History steps + log arms + smoke.** Built in `46125537e`, with the prediction committed in `b43c32eb1` and all 122 held-out smoke roots scored exactly across the three gate arms.
 2. **Gate run.** Vast run `offline_hand_belief/offline_hand_belief@0` scored
    at `f1a3023a3`. The report gives the result and the journals are delivered.
-3. **Read the gate.** Reuse the 600/128 journals for frozen hand sensitivity
-   and the privileged ceiling. Play the paired plain and Quench-reserve CPU
-   controls and score the same diagnostics. Use the pinned QK-RMSNorm w384l8
-   u200 for the second learned producer, with matching pools, seeds, split
-   sizes and updates. Keep all rental charges under USD 10.
-4. **Boards.** If diagnostics support a game-specific public-history gain,
+3. **Diagnostics harness.** Built in `18f94451e` and the journal staging
+   corrected in `e85eee26a`. Both paired heuristic controls passed the CPU smoke.
+4. **Score diagnostics.** Read the queued Etude
+   `w160l8-journal-diagnostics@0` and `w384l8-qk@0` jobs into
+   `experiments/reports/offline_hand_belief.md` and score the two heuristic
+   controls at a larger sample size. Keep all rental charges under USD 10.
+5. **Boards.** If diagnostics support a game-specific public-history gain,
    add `BoardSource` and its `ObjectEncoder` hook and score the fourth
    arm on the same roots (and the 4-query writer only if boards beat the
    log). Finalize the report with the PR 3 recommendation; run
