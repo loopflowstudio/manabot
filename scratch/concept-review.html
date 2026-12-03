@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: MTG-679 credit-assignment clocks, probe and forks, as built</title>
+<title>Concept review: MTG-679 credit-assignment clocks, probe and forks, third pass</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,45 +848,132 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: MTG-679 credit-assignment clocks, probe and forks, as built</h1>
+<h1>Concept review: MTG-679 credit-assignment clocks, probe and forks, third pass</h1>
 
 <p><strong>Area taken:</strong> how a researcher picks the unit in which an outcome's credit decays
 (the <em>clock</em>), measures it offline on the parent checkpoint, trains a fork arm with it, and reads
 whether cast timing moved. That is the whole branch against its base <code data-no-check>061d013d9</code>
-(MTG-572, PR #708, still open): engine counters, the batch field, the learner settings, the probe,
-the drift readout and the nine-arm declaration.</p>
+(MTG-572, PR #708, still open on 2026-12-03): engine counters, the batch field, the learner settings,
+the probe, the drift readout and the nine-arm declaration.</p>
 
 <p><strong>Setup served:</strong> one researcher; the laptop or <code>mini-r2</code> for the probe; rented GPUs
 for nine short forks of one parent.</p>
 
-<p><strong>Verdict:</strong> the seven review targets hold and the two mismatches the last review found
-(one clock under six names, one cast-timing rule about to have five definitions) are gone. One
-mismatch is left, and it sits on the only hand-off between the probe and the experiment: the
-number the probe prints as the advantage scale is not measured on the rows the scaled arms train
-on, and the experiment stores it under names the probe does not use (finding 1). One choice still
-needs a person before PR #708 merges (question 1).</p>
+<p><strong>Verdict:</strong> the three review targets hold. The probe now measures the scale on the rows a
+scaled arm trains on, under the learner field's name, and the experiment stores it under the probe's
+trace names. Every concept a researcher handles has one owner in the code. One small gap is left at
+the far end of the same hand-off: a fork run does not log the quantity the scale exists to equalize,
+so the report cannot show that it stayed equal (finding 1). The rename question for PR #708 still
+needs a person (question 1).</p>
 
 <h2>Review targets</h2>
 
 <table>
 <thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1. One clock representation per layer</td><td><strong>Yes</strong></td>
-<td>The target's grep finds nothing. One native read <code>_acting_player_clocks</code> (scalar and vector), one batch field <code>clock_readings</code> in <code>OPTIONAL_DECISION_FIELDS</code>, one table in <code>manabot/policy/credit_clock.py</code>, <code>counter=</code> in <code>returns.py</code>, both backends and the protocol.</td></tr>
-<tr><td>2. Phase segments are exact</td><td><strong>Yes</strong></td>
-<td><code>phase_segment_clock_counts_extra_turns_and_combats</code> and <code>phase_segment_clock_counts_cleanup_jump_once</code> in <code>flow/turn.rs</code> assert differences from a start value under an extra turn, an additional combat and a cleanup jump from each phase, twice.</td></tr>
-<tr><td>3. One cast-timing rule</td><td><strong>Yes</strong></td>
-<td><code>cast_timing</code> and its row reader <code>cast_timing_rows</code> in <code>manabot/policy/cast_timing.py</code>; the reducer, training telemetry, root sampler, filter replay and drift readout all call them. <code>test_cast_timing_metrics_agree_with_replay_offers</code> runs one game through both paths.</td></tr>
-<tr><td>4. Selection trace is set whole</td><td><strong>Yes</strong></td>
-<td><code>valid_selection_trace</code> rejects either half alone; <code>targets.py</code> has no fallback.</td></tr>
-<tr><td>5. Resume compares by content, untagged</td><td><strong>Yes</strong></td>
-<td><code>resume_learning</code> validates the saved settings through the model, then compares dumps. No removal tag.</td></tr>
-<tr><td>6. Probe and drift readout are separate</td><td><strong>Yes</strong></td>
-<td>The CLI has <code>filter-replay</code> and <code>branch-probe</code>; <code>manabot.eval.timing_drift.play</code> is the experiment's callback.</td></tr>
-<tr><td>7. Arms say what trains</td><td><strong>Yes</strong></td>
-<td><code>fork-segment-070</code> and module constants; no launch arguments for arms or scales.</td></tr>
+<tr><td>1. The probe measures the scale the arm trains with</td><td><strong>Yes</strong></td>
+<td><code>filter_replay</code> divides the summed <code>|A|</code> of <code>decision-0.50</code> by the trace's on the
+<code>decoupled</code> mask; the field and Markdown column are <code>advantage_scale</code>; whole-batch
+<code>advantage_std</code> stays beside it. <code>test_filter_replay_scales_on_decision_trace_kept_rows</code>
+builds eight rows where the kept-row ratio is <code>2 / 2.25</code>, and asserts it differs from the
+whole-batch std ratio.</td></tr>
+<tr><td>2. Scales are keyed by trace</td><td><strong>Yes</strong></td>
+<td>One <code>ADVANTAGE_SCALES</code> dict with the four probe names; <code>scaled_trace(clock, lam)</code> looks
+up <code>trace_name(clock, lam)</code>, the same function the probe names its output with. The three
+<code>*_SCALE</code> constants are gone. The experiment test binds each scaled arm to its key.</td></tr>
+<tr><td>3. Docs say the same</td><td><strong>Yes</strong></td>
+<td><code>docs/learning.md</code> shows the <code>advantage_scale</code> column and defines it as the mean absolute
+ratio on the rows <code>decision-0.50</code> retains, with the <code>null</code> case. The experiment report tells
+the launcher to copy each value from <code>summary.json</code> under the matching key.</td></tr>
 </tbody>
 </table>
+
+<div class="lf-codeblock" data-path="manabot/eval/credit_assignment_probe.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/credit_assignment_probe.py:540-575</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,583 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="540"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">540</td><td class="lf-sign">+</td><td>    traces = credit.advantages()</td></tr>
+<tr class="lf-add lf-code-row" data-line="541"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">541</td><td class="lf-sign">+</td><td>    all_rows = np.ones(len(action_types), bool)</td></tr>
+<tr class="lf-add lf-code-row" data-line="542"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">542</td><td class="lf-sign">+</td><td>    baseline = traces[BASELINE_TRACE].ravel()</td></tr>
+<tr class="lf-add lf-code-row" data-line="543"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">543</td><td class="lf-sign">+</td><td>    decoupled = select(baseline, [all_rows])</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">The mask a scaled arm selects with.</td></tr>
+<tr class="lf-add lf-code-row" data-line="544"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">544</td><td class="lf-sign">+</td><td>    # Both means use the same retained rows, so their row counts cancel.</td></tr>
+<tr class="lf-add lf-code-row" data-line="545"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">545</td><td class="lf-sign">+</td><td>    baseline_magnitude = float(np.abs(baseline[decoupled]).sum(dtype=np.float64))</td></tr>
+<tr class="lf-add lf-code-row" data-line="546"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">546</td><td class="lf-sign">+</td><td>    readouts: dict[str, FilterTrace] = {}</td></tr>
+<tr class="lf-add lf-code-row" data-line="547"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">547</td><td class="lf-sign">+</td><td>    for name, raw in traces.items():</td></tr>
+<tr class="lf-add lf-code-row" data-line="548"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">548</td><td class="lf-sign">+</td><td>        advantages = raw.ravel()</td></tr>
+<tr class="lf-add lf-code-row" data-line="549"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">549</td><td class="lf-sign">+</td><td>        magnitude = float(np.abs(advantages[decoupled]).sum(dtype=np.float64))</td></tr>
+<tr class="lf-add lf-code-row" data-line="550"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">550</td><td class="lf-sign">+</td><td>        filters: dict[str, FilterResult] = {}</td></tr>
+<tr class="lf-add lf-code-row" data-line="551"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">551</td><td class="lf-sign">+</td><td>        for kind, retained in (</td></tr>
+<tr class="lf-add lf-code-row" data-line="552"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">552</td><td class="lf-sign">+</td><td>            (&quot;global&quot;, select(advantages, [all_rows])),</td></tr>
+<tr class="lf-add lf-code-row" data-line="553"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">553</td><td class="lf-sign">+</td><td>            (&quot;decoupled&quot;, decoupled),</td></tr>
+<tr class="lf-add lf-code-row" data-line="554"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">554</td><td class="lf-sign">+</td><td>            (&quot;action_type&quot;, select(advantages, action_masks.values())),</td></tr>
+<tr class="lf-add lf-code-row" data-line="555"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">555</td><td class="lf-sign">+</td><td>            (&quot;within_round&quot;, select(advantages, position_masks.values())),</td></tr>
+<tr class="lf-add lf-code-row" data-line="556"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">556</td><td class="lf-sign">+</td><td>        ):</td></tr>
+<tr class="lf-add lf-code-row" data-line="557"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">557</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="558"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">558</td><td class="lf-sign">+</td><td>            def slices(masks: dict[str, np.ndarray]) -&gt; dict[str, Retention]:</td></tr>
+<tr class="lf-add lf-code-row" data-line="559"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">559</td><td class="lf-sign">+</td><td>                return {</td></tr>
+<tr class="lf-add lf-code-row" data-line="560"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">560</td><td class="lf-sign">+</td><td>                    key: retention(advantages[mask], retained[mask])</td></tr>
+<tr class="lf-add lf-code-row" data-line="561"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">561</td><td class="lf-sign">+</td><td>                    for key, mask in masks.items()</td></tr>
+<tr class="lf-add lf-code-row" data-line="562"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">562</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="563"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">563</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="564"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">564</td><td class="lf-sign">+</td><td>            filters[kind] = FilterResult(</td></tr>
+<tr class="lf-add lf-code-row" data-line="565"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">565</td><td class="lf-sign">+</td><td>                overall=retention(advantages, retained),</td></tr>
+<tr class="lf-add lf-code-row" data-line="566"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">566</td><td class="lf-sign">+</td><td>                action_type=slices(action_masks),</td></tr>
+<tr class="lf-add lf-code-row" data-line="567"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">567</td><td class="lf-sign">+</td><td>                terminal_distance=slices(distance_masks),</td></tr>
+<tr class="lf-add lf-code-row" data-line="568"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">568</td><td class="lf-sign">+</td><td>                round_position=slices(position_masks),</td></tr>
+<tr class="lf-add lf-code-row" data-line="569"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">569</td><td class="lf-sign">+</td><td>                cast_timing=slices(timing_masks),</td></tr>
+<tr class="lf-add lf-code-row" data-line="570"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">570</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="571"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">571</td><td class="lf-sign">+</td><td>        readouts[name] = FilterTrace(</td></tr>
+<tr class="lf-add lf-code-row" data-line="572"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">572</td><td class="lf-sign">+</td><td>            advantage_std=float(advantages.std(dtype=np.float64)),</td></tr>
+<tr class="lf-add lf-code-row" data-line="573"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">573</td><td class="lf-sign">+</td><td>            advantage_scale=baseline_magnitude / magnitude if magnitude &gt; 0 else None,</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Null when nothing is kept or the trace is zero there.</td></tr>
+<tr class="lf-add lf-code-row" data-line="574"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">574</td><td class="lf-sign">+</td><td>            filters=filters,</td></tr>
+<tr class="lf-add lf-code-row" data-line="575"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">575</td><td class="lf-sign">+</td><td>        )</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="experiments/credit_assignment_forks.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/credit_assignment_forks.py:71-110</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,473 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="71"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign">+</td><td># Replace these noise-model estimates with the parent&#39;s filter-replay advantage_scale</td></tr>
+<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td># before launching the scaled arms.</td></tr>
+<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>ADVANTAGE_SCALES = {</td></tr>
+<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>    &quot;own-turn-0.00&quot;: 0.45,</td></tr>
+<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>    &quot;own-turn-0.10&quot;: 0.45,</td></tr>
+<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>    &quot;own-turn-0.50&quot;: 0.35,</td></tr>
+<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>    &quot;phase-segment-0.70&quot;: 0.55,</td></tr>
+<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="80"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign">+</td><td># Match the frozen champion recipe at the last parent update. Keeping the</td></tr>
+<tr class="lf-add lf-code-row" data-line="81"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign">+</td><td># rates constant prevents the fresh optimizer&#39;s clock from resetting tau.</td></tr>
+<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>PARENT_LEARNING = move_learning(</td></tr>
+<tr class="lf-add lf-code-row" data-line="83"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign">+</td><td>    IterationSchedule(steps=2_000, reference_steps=REFERENCE_UPDATES)</td></tr>
+<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>).model_copy(update={&quot;tau_scale&quot;: 0.1})</td></tr>
+<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td>PARENT_LR, PARENT_TAU = PARENT_LEARNING.rates(PARENT_UPDATE)</td></tr>
+<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>BASE_LEARNING = move_learning().model_copy(</td></tr>
+<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td>    update={</td></tr>
+<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>        &quot;learning_rate_scale&quot;: PARENT_LR,</td></tr>
+<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>        &quot;learning_rate_power&quot;: 0.0,</td></tr>
+<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td>        &quot;tau_scale&quot;: PARENT_TAU,</td></tr>
+<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td>        &quot;tau_power&quot;: 0.0,</td></tr>
+<tr class="lf-add lf-code-row" data-line="92"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign">+</td><td>        &quot;filter_scope&quot;: &quot;actor&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="93"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign">+</td><td>        &quot;logit_z_loss&quot;: 1e-4,</td></tr>
+<tr class="lf-add lf-code-row" data-line="94"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign">+</td><td>        &quot;epochs&quot;: 1,</td></tr>
+<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>        &quot;minibatch_rows&quot;: 256,</td></tr>
+<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>)</td></tr>
+<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>def scaled_trace(clock: Clock, lam: float) -&gt; DampedPolicyLearning:</td></tr>
+<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>    return BASE_LEARNING.model_copy(</td></tr>
+<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>        update={</td></tr>
+<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>            &quot;policy_lambda_clock&quot;: clock,</td></tr>
+<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>            &quot;policy_lambda&quot;: lam,</td></tr>
+<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>            &quot;selection_lambda_clock&quot;: &quot;decision&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>            &quot;selection_lambda&quot;: 0.5,</td></tr>
+<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>            &quot;advantage_scale&quot;: ADVANTAGE_SCALES[trace_name(clock, lam)],</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">An arm for a trace with no entry fails at import.</td></tr>
+<tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>    )</td></tr>
+<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td></td></tr>
+</tbody></table></div></div>
 
 <h2>Do the concepts line up?</h2>
 
@@ -897,26 +984,26 @@ needs a person before PR #708 merges (question 1).</p>
 <td><code>Clock</code> literal (5 values), <code>clock_counter</code>, <code>ENGINE_CLOCKS</code>; <code>RolloutBatch.clock_readings [T,E,3]</code>; <code>_acting_player_clocks</code></td>
 <td><strong>Yes</strong></td><td></td></tr>
 <tr><td><strong>Trace</strong>: a clock and a lambda, for a role</td>
-<td><code>policy_lambda(_clock)</code>, <code>value_lambda(_clock)</code>, optional <code>selection_lambda(_clock)</code> set whole; the probe names a trace <code>&lt;clock&gt;-&lt;lambda&gt;</code> (<code>own-turn-0.10</code>)</td>
-<td><strong>Yes</strong></td><td>The probe's trace name is the natural key; the experiment does not use it (finding 1).</td></tr>
+<td><code>policy_lambda(_clock)</code>, <code>value_lambda(_clock)</code>, optional <code>selection_lambda(_clock)</code> set whole; <code>trace_name(clock, lam)</code> names it in probe output and scale keys</td>
+<td><strong>Yes</strong></td><td></td></tr>
 <tr><td><strong>Cast-timing decision</strong>: a priority decision offering a spell and a pass, in Main 1, Main 2 or the opponent's turn</td>
 <td><code>cast_timing</code>, <code>cast_timing_rows</code>, <code>CAST_TIMING_BUCKETS</code></td>
 <td><strong>Yes</strong></td><td></td></tr>
 <tr><td><strong>Row filter</strong>: which rows the actor learns from</td>
-<td><code>filter_kind</code>, <code>filter_scope</code>, <code>filter_stratify</code>, <code>advantage_quantile</code>; <code>select_sources(..., action_types=)</code></td>
-<td><strong>Yes</strong></td><td></td></tr>
-<tr><td><strong>Advantage scale</strong>: the factor that keeps the surrogate's share of the gradient equal across arms</td>
-<td><code>DampedPolicyLearning.advantage_scale</code>; probe output <code>scale_vs_d050</code>; experiment constants <code>ROUND_SCALE</code>, <code>LOW_ROUND_SCALE</code>, <code>SEGMENT_SCALE</code></td>
-<td><strong>No</strong></td>
-<td>One idea, three names, and the measured one is taken over all rows while the arm trains on the kept quarter. Two traces share one constant though the probe reports each (finding 1).</td></tr>
+<td><code>filter_kind</code>, <code>filter_scope</code>, <code>filter_stratify</code>, <code>advantage_quantile</code>, <code>min_advantage</code>; <code>select_sources(..., action_types=)</code></td>
+<td><strong>Yes</strong></td><td>The probe repeats the quantile and floor as its own constants (note F).</td></tr>
+<tr><td><strong>Advantage scale</strong>: the factor that keeps the surrogate's size on the trained rows equal across arms</td>
+<td><code>DampedPolicyLearning.advantage_scale</code>; probe <code>advantage_scale</code> per trace; <code>ADVANTAGE_SCALES[trace]</code></td>
+<td><strong>Yes</strong> at measure and set; <strong>No</strong> at read-back</td>
+<td>One name on all three surfaces now. A run logs the configured constant and the whole-batch <code>advantage_abs_mean</code>, neither of which says whether the scaled surrogate matched the control's (finding 1).</td></tr>
 <tr><td><strong>Probe</strong>: before spending, what each trace's bias and variance are and what the filter keeps</td>
 <td><code>scripts/credit_assignment_probe.py</code> (two verbs) over <code>manabot/eval/credit_assignment_probe.py</code></td>
 <td><strong>Yes</strong></td><td></td></tr>
 <tr><td><strong>Drift readout</strong>: how far a fork's cast/pass distribution moved from the parent on fixed rows</td>
-<td><code>manabot/eval/timing_drift.py</code>; an Etude seating of (fork, parent) in which the parent plays both seats and the fork only scores</td>
-<td>Mostly</td><td>The seating reads as a match between the two. It is the shape Etude needs to plot a row on the fork's curve, and the callback's docstring says so (note A).</td></tr>
+<td><code>manabot/eval/timing_drift.py</code>; an Etude seating of (fork, parent)</td>
+<td>Mostly</td><td>Reads as a match; explained in the docstring and report (dropped in the plan).</td></tr>
 <tr><td><strong>Fork arm</strong>: the parent at update 400, one change, same seed</td>
-<td><code>WAVES</code> in <code>experiments/credit_assignment_forks.py</code>; constant parent <code>(lr, tau)</code></td>
+<td><code>WAVES</code>; constant parent <code>(lr, tau)</code></td>
 <td><strong>Yes</strong></td><td></td></tr>
 <tr><td><strong>Resume</strong>: a run continues if its learning settings are unchanged</td>
 <td><code>resume_learning</code>, by validated content</td>
@@ -924,124 +1011,84 @@ needs a person before PR #708 merges (question 1).</p>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: the advantage scale between probe and experiment</h2>
+<h2>The remaining mismatch: the scale is measured once and never read back</h2>
 
-<p>Walk the one hand-off this branch exists for. The researcher runs
-<code>filter-replay --population tla-fdn</code> on the parent, reads a table, edits three constants and
-launches Waves 2 and 3. Each scaled arm selects rows by the <code>decision-0.50</code> trace and applies its
-own trace's advantages to those rows only (<code>filter_scope="actor"</code>). The surrogate's gradient is
-therefore set by the size of the trace's advantages <em>on the kept rows</em>.</p>
+<p>Walk the hand-off to its end. The researcher runs <code>filter-replay</code> on the parent, copies four
+numbers and launches Waves 2 and 3. A hundred updates later a scaled arm beats or loses to
+<code>fork-control-a</code>. The first thing to rule out is the confound the scale was added for: did the
+surrogate carry the same weight against the magnet, critic and gradient clip in both arms? The
+scale was fixed on the parent's batch; the fork's policy and critic have moved since.</p>
 
-<p>The probe computes the scale from the standard deviation over every row, kept or not:</p>
+<p>The update logs two advantage numbers:</p>
 
-<div class="lf-codeblock" data-path="manabot/eval/credit_assignment_probe.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/credit_assignment_probe.py:540-547</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="540"><td class="lf-ln lf-ln-single">540</td><td>    traces = credit.advantages()</td></tr>
-<tr class="lf-code-row" data-line="541"><td class="lf-ln lf-ln-single">541</td><td>    all_rows = np.ones(len(action_types), bool)</td></tr>
-<tr class="lf-code-row" data-line="542"><td class="lf-ln lf-ln-single">542</td><td>    baseline = traces[BASELINE_TRACE].ravel()</td></tr>
-<tr class="lf-code-row" data-line="543"><td class="lf-ln lf-ln-single">543</td><td>    baseline_std = float(baseline.std(dtype=np.float64))</td></tr>
-<tr class="lf-code-row" data-line="544"><td class="lf-ln lf-ln-single">544</td><td>    decoupled = select(baseline, [all_rows])</td></tr>
-<tr class="lf-code-row" data-line="545"><td class="lf-ln lf-ln-single">545</td><td>    readouts: dict[str, FilterTrace] = {}</td></tr>
-<tr class="lf-code-row" data-line="546"><td class="lf-ln lf-ln-single">546</td><td>    for name, raw in traces.items():</td></tr>
-<tr class="lf-code-row" data-line="547"><td class="lf-ln lf-ln-single">547</td><td>        advantages = raw.ravel()</td></tr>
+<div class="lf-codeblock" data-path="manabot/training/updates/damped_policy.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/updates/damped_policy.py:198-201</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="198"><td class="lf-ln lf-ln-single">198</td><td>        else:</td></tr>
+<tr class="lf-code-row" data-line="199"><td class="lf-ln lf-ln-single">199</td><td>            targets.check(batch, learning)</td></tr>
+<tr class="lf-code-row" data-line="200"><td class="lf-ln lf-ln-single">200</td><td>        advantage_abs_mean = float(targets.advantages.abs().mean())</td></tr>
+<tr class="lf-code-row" data-line="201"><td class="lf-ln lf-ln-single">201</td><td>    # Which rows the actor trains on, [T,E] on the host.</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="manabot/eval/credit_assignment_probe.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/credit_assignment_probe.py:570-574</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="570"><td class="lf-ln lf-ln-single">570</td><td>        readouts[name] = FilterTrace(</td></tr>
-<tr class="lf-code-row" data-line="571"><td class="lf-ln lf-ln-single">571</td><td>            advantage_std=std,</td></tr>
-<tr class="lf-code-row" data-line="572"><td class="lf-ln lf-ln-single">572</td><td>            scale_vs_d050=baseline_std / std if std &gt; 0 and baseline_std &gt; 0 else None,</td></tr>
-<tr class="lf-code-row" data-line="573"><td class="lf-ln lf-ln-single">573</td><td>            filters=filters,</td></tr>
-<tr class="lf-code-row" data-line="574"><td class="lf-ln lf-ln-single">574</td><td>        )</td></tr>
+<div class="lf-codeblock" data-path="manabot/training/updates/damped_policy.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/updates/damped_policy.py:234-237</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="234"><td class="lf-ln lf-ln-single">234</td><td>        &quot;reference&quot;: learning.reference,</td></tr>
+<tr class="lf-code-row" data-line="235"><td class="lf-ln lf-ln-single">235</td><td>        &quot;advantage_abs_mean&quot;: advantage_abs_mean,</td></tr>
+<tr class="lf-code-row" data-line="236"><td class="lf-ln lf-ln-single">236</td><td>        &quot;advantage_scale&quot;: learning.advantage_scale,</td></tr>
+<tr class="lf-code-row" data-line="237"><td class="lf-ln lf-ln-single">237</td><td>        &quot;bootstrapped_tail_fraction&quot;: batch.bootstrapped_tail_fraction(),</td></tr>
 </tbody></table></div></div>
 
-<p>The kept rows are the top quarter by <code>|A|</code> under a different trace, so the ratio on them need
-not equal the whole-batch ratio. MTG-572's own result is the reason to expect a gap: within a
-round the long trace's <code>|A|</code> is largest early, and the decision filter keeps late and terminal
-rows. The arms would then carry an unmeasured gradient-share difference, which is the confound
-<code>advantage_scale</code> was added to remove. The probe already has the mask (<code>decoupled</code>) on
-the line above.</p>
-
-<p>The experiment then stores the value under names of its own, with two traces sharing one:</p>
-
-<div class="lf-codeblock" data-path="experiments/credit_assignment_forks.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/credit_assignment_forks.py:70-75</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td></td></tr>
-<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td># Replace these noise-model estimates with the parent filter-replay ratios</td></tr>
-<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td># before launching the scaled arms.</td></tr>
-<tr class="lf-code-row" data-line="73"><td class="lf-ln lf-ln-single">73</td><td>ROUND_SCALE = 0.35</td></tr>
-<tr class="lf-code-row" data-line="74"><td class="lf-ln lf-ln-single">74</td><td>LOW_ROUND_SCALE = 0.45</td></tr>
-<tr class="lf-code-row" data-line="75"><td class="lf-ln lf-ln-single">75</td><td>SEGMENT_SCALE = 0.55</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="experiments/credit_assignment_forks.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/credit_assignment_forks.py:116-121</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="116"><td class="lf-ln lf-ln-single">116</td><td>    },</td></tr>
-<tr class="lf-code-row" data-line="117"><td class="lf-ln lf-ln-single">117</td><td>    &quot;wave2&quot;: {</td></tr>
-<tr class="lf-code-row" data-line="118"><td class="lf-ln lf-ln-single">118</td><td>        &quot;fork-round-fixed&quot;: scaled_trace(&quot;own-turn&quot;, 0.5, ROUND_SCALE),</td></tr>
-<tr class="lf-code-row" data-line="119"><td class="lf-ln lf-ln-single">119</td><td>        &quot;fork-round-000&quot;: scaled_trace(&quot;own-turn&quot;, 0.0, LOW_ROUND_SCALE),</td></tr>
-<tr class="lf-code-row" data-line="120"><td class="lf-ln lf-ln-single">120</td><td>        &quot;fork-round-010&quot;: scaled_trace(&quot;own-turn&quot;, 0.1, LOW_ROUND_SCALE),</td></tr>
-<tr class="lf-code-row" data-line="121"><td class="lf-ln lf-ln-single">121</td><td>        &quot;fork-strat&quot;: BASE_LEARNING.model_copy(</td></tr>
-</tbody></table></div></div>
+<p><code>advantage_abs_mean</code> is over every collected row before the filter and before the scale,
+the same whole-batch quantity the last review found was the wrong one for the probe.
+<code>advantage_scale</code> repeats the run's configuration. The quantity that should be flat across
+arms, the scaled mean <code>|A|</code> on the actor's rows, is not logged; the actor mask
+(<code>actor_rows</code>) is on the next line.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
 <p><strong>Built</strong></p>
-<pre><code># probe, per trace
-scale_vs_d050 = std(A_d050, all rows) / std(A_trace, all rows)
-
-# experiment
-ROUND_SCALE = 0.35       # own-turn 0.50
-LOW_ROUND_SCALE = 0.45   # own-turn 0.00 and 0.10
-SEGMENT_SCALE = 0.55     # phase-segment 0.70
-
-"fork-round-000": scaled_trace("own-turn", 0.0, LOW_ROUND_SCALE)</code></pre>
+<pre><code>"advantage_abs_mean": mean|A| over all rows   # unfiltered, unscaled
+"advantage_scale": learning.advantage_scale  # the configured constant</code></pre>
+<p>To check a finished arm: download its checkpoint and run <code>filter-replay</code> on it.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
 <p><strong>Proposed</strong></p>
-<pre><code># probe, per trace: the scale on the rows a scaled arm trains on
-kept = decoupled                       # decision-0.50 top quarter
-advantage_scale = mean|A_d050[kept]| / mean|A_trace[kept]|
-# keep advantage_std as the whole-batch description
-
-# experiment: keyed by the probe's trace name, one value per trace
-ADVANTAGE_SCALES = {
-    "own-turn-0.50": 0.35,
-    "own-turn-0.00": 0.45,
-    "own-turn-0.10": 0.45,
-    "phase-segment-0.70": 0.55,
-}
-"fork-round-000": scaled_trace("own-turn", 0.0)   # looks up its own key</code></pre>
+<pre><code>"advantage_abs_mean": mean|A| over all rows
+"advantage_scale": learning.advantage_scale
+"actor_advantage_abs_mean":                   # what the surrogate saw
+    advantage_scale * mean|A[actor_rows]|</code></pre>
+<p>One overview <code>Series</code> in <code>ML</code>: scaled arms sit on the control's line or they do not.</p>
 
   </div>
 </div>
 
 
-<p><strong>Traced through.</strong> Probe: one more reduction over a mask it already holds; the column in
-the Markdown table and <code>summary.json</code> takes the learner field's name, so the launching commit
-copies four numbers under the keys the probe printed. Experiment: <code>scaled_trace</code> drops its third
-argument; an arm for a trace the probe did not measure fails at import with a <code>KeyError</code> rather
-than borrowing a neighbour's value. Learner: unchanged. Docs: the <code>docs/learning.md</code> table
-header and the sentence "the empirical <code>advantage_scale</code>" become literally true. Counterexample
-checked: <code>fork-round-raw</code>, <code>fork-strat</code> and <code>fork-v095</code> take no scale and no lookup, so
-nothing changes for them. What survives: fixed scalar, no per-batch normalization, values frozen
-at the launching commit.</p>
+<p><strong>Traced through.</strong> Learner: one reduction over a mask it already holds, omitted when no
+row is retained (same rule as the cast-timing means). Metrics: one key through <code>metric_row</code>,
+one line in <code>docs/experiment-metrics.md</code>. Report: the fork report already includes <code>ML</code>.
+Probe and experiment: unchanged. Counterexample checked: the unscaled arms (<code>fork-round-raw</code>,
+<code>fork-strat</code>) log it too, which is the point: <code>fork-round-raw</code> shows how far the raw trace
+sits from control, and <code>fork-strat</code> shows what stratification does to the trained magnitude
+with the trace held fixed. What survives: a fixed scalar, no per-batch normalization.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Measure the advantage scale on the kept rows and key it by trace</span>
+    <span class="lf-decision-title">1. Log the scaled advantage magnitude on the actor&#39;s rows</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>As above. This branch adds both sides of the hand-off. Passed over: leaving whole-batch
-<code>advantage_std</code> as the scale, which is what the Task's motivating 2.9x figure used; that figure
-described the unfiltered confound, and the arms it is now applied to train on a filtered subset.
-Also passed over: per-batch normalization in the learner, which the objective's contract excludes.
-The choice is reversible until Waves 2 and 3 launch; after that the scales are part of the
-frozen arms.</p>
+<p>As above. This branch added the scale and its per-update echo, and the experiment's claim that
+confound 2 is removed rests on a number no run reports. It is a metric and a panel line, not a
+mechanism. Passed over: re-running <code>filter-replay</code> on each fork checkpoint (works today with
+no code, but it is nine downloads and a manual table, and measures the fork's fresh self-play
+rather than the batches it trained on); dropping the echoed constant (other coefficients are
+echoed the same way). Reversible at any time; cheapest before Wave 2 launches, since metrics
+are not back-filled.</p>
 </div>
-  <div data-choice="f1" data-label="1. Measure the advantage scale on the kept rows and key it by trace">
+  <div data-choice="f1" data-label="1. Log the scaled advantage magnitude on the actor&#39;s rows">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1055,10 +1102,10 @@ frozen arms.</p>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>PR #708 is open and publishes <code>RolloutBatch.own_turn_rounds</code>; this branch renames it to
-<code>clock_readings</code> and records it in <code>tests/public_api.json</code>. Nothing in the code is wrong.
-The order of merges decides whether a published name needs a deprecated alias for a release
-(question 1). Irreversible once #708 ships alone.</p>
+<p>Unchanged from the last two reviews. PR #708 is open and publishes
+<code>RolloutBatch.own_turn_rounds</code>; this branch renames it to <code>clock_readings</code> and records it in
+<code>tests/public_api.json</code>. The order of merges decides whether a published name needs a deprecated
+alias for a release (question 1). Irreversible once #708 ships alone.</p>
 </div>
   <div data-choice="f2" data-label="2. The clock_readings rename still needs its landing place chosen">
     <button type="button" data-value="Fix here">Fix here</button>
@@ -1071,24 +1118,23 @@ The order of merges decides whether a published name needs a deprecated alias fo
 <h2>Notes (no change asked)</h2>
 
 <ul>
-<li><strong>A. Drift seating.</strong> <code>timing_job</code> seats <code>(CheckpointSlot(), parent)</code> and the parent
-plays all four legs alone. A reader of the tournament sees a fork-versus-parent match with no
-winner. The report text and the callback docstring both explain it, and Etude attaches a result
-row to a seat. Leave it.</li>
-<li><strong>B. A second vector game loop in eval.</strong> <code>manabot/eval/policy_games.py</code> plays fixed
-starts under one frozen policy with a visitor and snapshot branches. <code>batch_play.play_deals</code>
-plays two seated policies and records replays; neither probe nor drift wants replays or a second
-policy, and both new consumers share the one loop. Not a duplicate today. If a third reader of
-decision waves appears, fold the visitor into the evaluation vector instead of adding a loop.</li>
-<li><strong>C. Experiments importing experiments.</strong> The declaration takes
-<code>trained_checkpoints</code> from <code>experiments/tla_turn_lambda.py</code> and deals from
-<code>experiments/fdn_vs_fdn_tla.py</code>. This follows the existing pattern (<code>tla_frontier.model</code>,
-<code>mana_taps.OBSERVATION</code>); moving the helpers is a separate outcome and nothing here needs it.</li>
-<li><strong>D. Engine counters.</strong> <code>turns_completed</code> and <code>phase_segments_completed</code> are two
-training-only fields on <code>TurnState</code>. The plan defers grouping them until a third is wanted;
-<code>game-turn</code> reads the existing <code>turn_number</code>, so there is still no third.</li>
-<li><strong>E. Unverified on the intended host.</strong> MLX and bf16 on <code>mini-r2</code> have not run for the
-probe or the drift callback; the plan records this. It is execution, not design.</li>
+<li><strong>F. The probe's filter constants.</strong> <code>FILTER_FRACTION = 0.25</code> and <code>FILTER_FLOOR = 0.01</code>
+in the probe equal <code>1 - advantage_quantile</code> and <code>min_advantage</code> in the arms' learning settings,
+and the docs say so. If an arm ever changes either, the measured scale describes a different kept
+set. No arm does; leave until one does, then pass the arm's learning settings to
+<code>filter_replay</code>.</li>
+<li><strong>G. Which side of 1 the scales fall on.</strong> The four provisional entries (0.35 to 0.55)
+came from the whole-batch noise model. The kept rows are chosen for a large
+<code>decision-0.50</code> magnitude, which pushes the kept-row ratio up; the small Elemental fixture in
+the docs prints 1.47. Measured values above 1 on the parent would not be an error. The comment
+and report already require replacing all four at the launching commit; nothing in the file
+stops a Wave 2 launch with the provisional values, and I would not add a guard for one
+researcher.</li>
+<li><strong>H. Trace names round to two decimals.</strong> <code>trace_name</code> formats lambda as
+<code>.2f</code>; two lambdas closer than 0.01 would share a key. No compared trace is.</li>
+<li>Earlier notes A to E (drift seating, second vector loop, experiments importing experiments,
+engine counter grouping, MLX/bf16 on <code>mini-r2</code> unverified) stand as recorded under the plan's
+deferred findings.</li>
 </ul>
 
 <h2>Questions</h2>
@@ -1100,14 +1146,13 @@ probe or the drift callback; the plan records this. It is execution, not design.
 <button data-value="c">(c) #708 merges as is; add a deprecated own_turn_rounds property here</button>
 </div>
 
-<div data-choice="q2" data-label="2. Which rows define the advantage scale">
+<div data-choice="q2" data-label="2. Read the scale back from the run">
 <p>2. Finding 1. Recommended: (a).</p>
-<button data-value="a">(a) kept rows under decision-0.50 selection, keyed by trace name</button>
-<button data-value="b">(b) keep whole-batch std ratio, but key the constants by trace name</button>
-<button data-value="c">(c) leave as built</button>
+<button data-value="a">(a) log the scaled actor-row magnitude and chart it in ML</button>
+<button data-value="b">(b) leave it; re-run filter-replay on fork checkpoints when a result needs explaining</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-679"},"directory":"/Users/jack/src/manabot.mtg-679-add-credit-assignment","base":"061d013d9","head":"613606a5e","path":"scratch/concept-review.html","build_id":"1a4f5dcabb4bd144","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-679"},"directory":"/Users/jack/src/manabot.mtg-679-add-credit-assignment","base":"061d013d973486ec4c2289351eaf60cbb35d8dc4","head":"b65173c9c","path":"scratch/concept-review.html","build_id":"3e2522e105d98bbc","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
