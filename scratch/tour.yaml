@@ -1,19 +1,21 @@
-at: 6112bbea07bdb3f52e9b6145a33518771e47c5aa
+at: 63fddb56011d64ea15954823e23d5ec440e2d904
 first:
   - path: docs/training.md
-    why: Choose a weight-only start or warm optimizer fork
+    why: Set up an arm and choose its schedule
   - path: docs/learning.md
-    why: See how warmup scales the clamped rate
-  - path: manabot/training/state/continuation.py
-    why: Share learner tensors across saves and milestones
-  - path: manabot/training/state/policy_sources.py
-    why: Admit and retain exact fork inputs
-  - path: manabot/training/loops/self_play.py
-    why: Restore learner milestones and keep ordinary resume guards
-  - path: manabot/training/state/run_record.py
-    why: Record changed learning settings and milestone recovery evidence
+    why: Read the warmup formula
   - path: manabot/training/learning.py
-    why: Apply warmup on the absolute update clock
+    why: Apply warmup after the learning rate clamp
+  - path: manabot/training/state/learner_checkpoint.py
+    why: See what a fork writes, checks and inherits
+  - path: manabot/training/state/policy_sources.py
+    why: Stage and retain the exact checkpoint bytes
+  - path: manabot/training/loops/self_play.py
+    why: Follow fork admission and milestone publication
+  - path: manabot/training/state/continuation.py
+    why: Recover a rolling save using the shared tensors
+  - path: manabot/training/state/run_record.py
+    why: Record inherited and changed learning settings
   - path: tests/training/test_warm_fork.py
-    why: Fork and retry after parent recovery advances
+    why: Follow a shipped milestone through fork and retry
 hide: []
