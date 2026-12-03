@@ -1249,7 +1249,7 @@ impl<'a> Projection<'a> {
                             && self.game.state.combat.is_some()
                             && *controller == self.game.active_player());
                     match definition.as_ref() {
-                        TokenSource::Registered(key) => {
+                        TokenSource::Registered { key, .. } => {
                             let content = default_content_pack();
                             self.reference(
                                 "token definition",

@@ -2893,14 +2893,24 @@ impl Game {
                 count,
                 tapped_and_attacking,
                 tapped,
+                base_pt,
             } => {
                 let count = self.effect_value(count, frame).max(0);
+                let base_pt = base_pt.as_deref().map(|(power, toughness)| {
+                    (
+                        self.effect_value(power, frame),
+                        self.effect_value(toughness, frame),
+                    )
+                });
                 frame.batch = Some(self.event_batch(
                     EventBinding::Created {
                         attacking: *tapped_and_attacking,
                     },
                     [ProposedEvent::CreateTokens {
-                        definition: Box::new(TokenSource::Registered(token.clone())),
+                        definition: Box::new(TokenSource::Registered {
+                            key: token.clone(),
+                            base_pt,
+                        }),
                         controller: frame.controller,
                         count,
                         entry: ZoneEntry {

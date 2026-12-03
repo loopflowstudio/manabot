@@ -1926,6 +1926,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "guide_grants_tap_mana_with_sickness_and_removes_it_on_departure",
         ),
+        StaticAbility::HasActivatedAbilitiesOfExiled(_) => witnessed(
+            "StaticAbility::HasActivatedAbilitiesOfExiled",
+            Seen::Actions("abilities of exiled creature cards are offered"),
+            "Patchwork Crawler",
+            "vow",
+            "patchwork_crawler_has_the_abilities_of_creature_cards_it_exiled",
+        ),
         StaticAbility::CantBeBlockedIf(_) => witnessed(
             "StaticAbility::CantBeBlockedIf",
             Seen::Actions("declare-blockers offers omit the attacker"),
@@ -2370,6 +2377,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::CastSpellsAsThoughFlash(CardPredicate::default()),
         StaticAbility::GraveyardSpellsHaveFlashback,
         StaticAbility::GrantsAnyColorManaAbility(creature()),
+        StaticAbility::HasActivatedAbilitiesOfExiled(creature()),
         StaticAbility::CantBeBlockedIf(Condition::YourTurn),
         StaticAbility::PlayersCantGainLife,
         StaticAbility::CantAttackOrBlockUnlessYouControlAnother(creature()),
@@ -7360,6 +7368,10 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             &["ReplacementEffect::ModifyLifeGain"][..],
         ),
         ("Crystal Barricade", &["DamageTransform::PreventAll"][..]),
+        (
+            "Magma Pummeler",
+            &["DamageTransform::PreventAndRemoveCounters"][..],
+        ),
     ] {
         let program = tokens_of(&card_definition(name));
         for variant in variants {

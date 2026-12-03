@@ -274,6 +274,7 @@ fn revenge_of_the_rats() -> CardDefinition {
                 },
                 tapped_and_attacking: false,
                 tapped: true,
+                base_pt: None,
             }],
             text_box: text_box.into(),
             ..Default::default()

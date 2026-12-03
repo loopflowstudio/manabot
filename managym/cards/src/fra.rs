@@ -5208,6 +5208,7 @@ fn tenured_tethermage() -> CardDefinition {
                     count: 2.into(),
                     tapped: true,
                     tapped_and_attacking: false,
+                    base_pt: None,
                 }]),
             ])],
             activated_abilities: vec![ActivatedAbilityDefinition {

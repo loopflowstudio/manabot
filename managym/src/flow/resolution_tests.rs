@@ -4999,7 +4999,10 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                     frame.batch = Some(game.event_batch(
                         EventBinding::Created { attacking: false },
                         [ProposedEvent::CreateTokens {
-                            definition: Box::new(TokenSource::Registered("token.food".into())),
+                            definition: Box::new(TokenSource::Registered {
+                                key: "token.food".into(),
+                                base_pt: None,
+                            }),
                             controller: player,
                             count: choice + 1,
                             entry: ZoneEntry::default(),

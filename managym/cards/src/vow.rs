@@ -8,9 +8,9 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-        CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, PrintedCharacteristics,
-        ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction,
-        StaticScope,
+        CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
+        EntryScope, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
+        SacrificeCost, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, ManaCost},
@@ -74,6 +74,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         cloaked_cadet(),
         rural_recruit(),
         torens_fist_of_the_angels(),
+        magma_pummeler(),
+        patchwork_crawler(),
+        geralf_visionary_stitcher(),
     ]
 }
 
@@ -2060,4 +2063,124 @@ fn torens_fist_of_the_angels() -> CardDefinition {
             )
         },
     )
+}
+
+// ---------------------------------------------------------------------------
+// Counter-removal prevention, linked-exile abilities and sized tokens
+// ---------------------------------------------------------------------------
+
+fn magma_pummeler() -> CardDefinition {
+    let text_box = "This creature enters with X +1/+1 counters on it.\nIf damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage and remove that many +1/+1 counters from it. When one or more counters are removed from this creature this way, it deals that much damage to any target.";
+    CardDefinition {
+        key: "vow.magma_pummeler",
+        scryfall_id: "42f133d6-35c3-49b7-85f6-d6cfa6bac3d9",
+        printed: PrintedCharacteristics {
+            replacement_effects: vec![
+                ReplacementEffect::EntersWithCounters {
+                    on: EntryScope::This,
+                    kind: CounterKind::PlusOnePlusOne,
+                    count: EffectValue::X,
+                    condition: None,
+                },
+                ReplacementEffect::ModifyDamage {
+                    source: DamageSource::any(Actor::AnyPlayer),
+                    recipient: DamageRecipient::this(),
+                    combat: None,
+                    transform: DamageTransform::PreventAndRemoveCounters {
+                        kind: CounterKind::PlusOnePlusOne,
+                        then: vec![Effect::deal_damage(
+                            EffectValue::X,
+                            ObjectSelector::Target(TargetSpec::AnyTarget),
+                        )],
+                    },
+                },
+            ],
+            ..creature("Magma Pummeler", "{X}{R}{R}", &["Elemental"], 0, 0, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn patchwork_crawler() -> CardDefinition {
+    let text_box = "{2}{U}: Exile target creature card from your graveyard and put a +1/+1 counter on this creature.\nThis creature has all activated abilities of all creature cards exiled with it.";
+    CardDefinition {
+        key: "vow.patchwork_crawler",
+        scryfall_id: "6bb86ebf-f145-43c1-8f05-f4b55ded59b6",
+        printed: PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{U}"),
+                effects: vec![
+                    Effect::exile_linked(
+                        ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
+                            predicate: CardPredicate::creature(),
+                        }),
+                        LinkedExile::WithSource,
+                    ),
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                ],
+                ..Default::default()
+            }],
+            statics: vec![StaticAbility::HasActivatedAbilitiesOfExiled(
+                CardPredicate::creature(),
+            )],
+            ..creature(
+                "Patchwork Crawler",
+                "{1}{U}",
+                &["Zombie", "Horror"],
+                1,
+                2,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn geralf_visionary_stitcher() -> CardDefinition {
+    let text_box = "Zombies you control have flying.\n{U}, {T}, Sacrifice another nontoken creature: Create an X/X blue Zombie creature token, where X is the sacrificed creature's toughness.";
+    // The sacrificed creature's toughness as it last existed (CR 608.2h).
+    let toughness = || {
+        ObjectSelector::Paid(How::Sacrificed).property(ObjectProperty::Toughness, Aggregate::Sum)
+    };
+    CardDefinition {
+        key: "vow.geralf_visionary_stitcher",
+        scryfall_id: "69890076-9cc4-434f-8618-63b00fdf4515",
+        printed: PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::YouControl(CardPredicate::subtype("Zombie")),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Flying]),
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{U}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Sacrifice(SacrificeCost {
+                        count: 1,
+                        predicate: CardPredicate {
+                            card_type: Some(CardType::Creature),
+                            ..CardPredicate::nontoken()
+                        },
+                        another: true,
+                    }),
+                ],
+                effects: vec![Effect::create_sized_token(
+                    "token.zombie_x_u",
+                    toughness(),
+                    toughness(),
+                )],
+                ..Default::default()
+            }],
+            ..creature(
+                "Geralf, Visionary Stitcher",
+                "{2}{U}",
+                &["Human", "Wizard"],
+                1,
+                4,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
 }

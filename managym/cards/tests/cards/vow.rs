@@ -2010,3 +2010,179 @@ fn gryffwing_cavalry_pays_to_give_an_attacker_flying() {
     }
     assert!(keywords(&s, ogre).has(Keyword::Flying));
 }
+
+// ---------------------------------------------------------------------------
+// Magma Pummeler, Patchwork Crawler, Geralf, Visionary Stitcher
+// ---------------------------------------------------------------------------
+
+/// Answer each target choice with `target`, take the first non-declining
+/// offer for any other choice, and pass until the stack is empty.
+fn drive(s: &mut Scenario, target: Target) {
+    for _ in 0..40 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => assert!(s.choose_target(target)),
+            ActionSpaceKind::Priority if stack_len(s) == 0 => return,
+            ActionSpaceKind::Priority => s.pass_priority(),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => {
+                let pay = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| !matches!(a, Action::Decline { .. }))
+                    .unwrap();
+                s.step_action(pay);
+            }
+        }
+    }
+    panic!("the stack did not settle");
+}
+
+fn pummeler(s: &mut Scenario, player: usize, plus_ones: i32) -> PermanentId {
+    let pummeler = s.force_permanent_on_battlefield(player, "Magma Pummeler");
+    set_counters(s, pummeler, CounterKind::PlusOnePlusOne, plus_ones);
+    pummeler
+}
+
+/// CR 615.1a: all of the damage is prevented even beyond its counters; it
+/// removes only the counters it has, then deals that many.
+#[test]
+fn magma_pummeler_prevents_all_damage_and_deals_the_counters_it_lost() {
+    let mut s = five_color_setup(&["Magma Pummeler", "Lightning Bolt"]);
+    let pummeler = pummeler(&mut s, 0, 2);
+    bolt(&mut s, pummeler);
+    drive(&mut s, Target::Player(PlayerId(1)));
+    assert!(
+        s.game().state.permanents[pummeler].is_none(),
+        "a 0/0 once its counters are gone"
+    );
+    assert_eq!(s.life(1), 18, "it deals 2, not 3");
+}
+
+/// The prevention applies only while it has a +1/+1 counter.
+#[test]
+fn magma_pummeler_without_counters_takes_damage() {
+    let mut s = five_color_setup(&["Magma Pummeler", "Lightning Bolt"]);
+    let pummeler = pummeler(&mut s, 0, 0);
+    until_end_of_turn(&mut s, pummeler, Modification::pump(0, 5));
+    bolt(&mut s, pummeler);
+    drive(&mut s, Target::Player(PlayerId(1)));
+    assert_eq!(s.game().state.permanents[pummeler].as_ref().unwrap().damage, 3);
+    assert_eq!(s.life(1), 20);
+}
+
+/// Combat damage from two blockers is one simultaneous event (CR 510.2):
+/// both are prevented, three counters come off and one trigger deals 3.
+#[test]
+fn magma_pummeler_double_blocked_removes_counters_once() {
+    let mut s = five_color_setup(&["Magma Pummeler", "Gray Ogre"]);
+    let pummeler = pummeler(&mut s, 0, 3);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    attack(&mut s, &[pummeler]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.declare_block();
+    drive(&mut s, Target::Player(PlayerId(1)));
+    assert!(s.game().state.permanents[pummeler].is_none());
+    assert_eq!(s.life(1), 17, "one trigger for three counters");
+}
+
+/// The affected player orders the prevention with a damage doubler
+/// (CR 616.1): doubling first removes four counters, preventing first three.
+#[test]
+fn magma_pummeler_orders_its_prevention_with_a_doubler() {
+    for double_first in [true, false] {
+        let mut s = five_color_setup(&["Magma Pummeler", "Twinflame Tyrant", "Lightning Bolt"]);
+        let pummeler = pummeler(&mut s, 1, 4);
+        s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+        s.set_player_mana_pool(0, "R");
+        let card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(pummeler)));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        let labels = crate::support::inspect::offer_labels(&s);
+        let double = labels
+            .iter()
+            .position(|label| label.starts_with("Twinflame Tyrant"))
+            .expect("the doubler is offered");
+        choose_mode(&mut s, if double_first { double } else { 1 - double });
+        drive(&mut s, Target::Player(PlayerId(0)));
+        if double_first {
+            assert!(s.game().state.permanents[pummeler].is_none());
+            assert_eq!(s.life(0), 16);
+        } else {
+            assert_eq!(counters(&s, pummeler), 1);
+            assert_eq!(s.life(0), 17);
+        }
+    }
+}
+
+/// CR 607.2a: Patchwork Crawler has the activated abilities, mana
+/// abilities included, of the creature cards its own ability exiled, and
+/// they refer to the Crawler. Losing all abilities later removes them
+/// (CR 613.1f); a new object has no link (CR 400.7).
+#[test]
+fn patchwork_crawler_has_the_abilities_of_creature_cards_it_exiled() {
+    let mut s = five_color_setup(&["Patchwork Crawler", "Llanowar Elves", "Shivan Dragon"]);
+    let crawler = s.force_permanent_on_battlefield(0, "Patchwork Crawler");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let dragon = plant_in_graveyard(&mut s, 0, "Shivan Dragon");
+    let own = s.game().characteristics(crawler).activated_abilities.len();
+    for card in [elves, dragon] {
+        activate(&mut s, crawler, 0);
+        drive(&mut s, Target::GraveyardCard(card));
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    }
+    assert_eq!(counters(&s, crawler), 2);
+    let view = s.game().characteristics(crawler);
+    assert_eq!(view.activated_abilities.len(), own + 1, "Shivan Dragon's pump");
+    assert_eq!(view.mana_abilities.len(), 1, "Llanowar Elves' {{T}}: Add {{G}}");
+    assert_eq!(view.power, 3);
+
+    // Shivan Dragon's "{R}: This creature gets +1/+0" pumps the Crawler.
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, crawler, own);
+    drive(&mut s, Target::Player(PlayerId(1)));
+    assert_eq!(s.game().characteristics(crawler).power, 4);
+
+    until_end_of_turn(&mut s, crawler, Modification::LoseAllAbilities);
+    let view = s.game().characteristics(crawler);
+    assert!(view.activated_abilities.is_empty() && view.mana_abilities.is_empty());
+
+    // A creature card exiled by something else grants nothing.
+    let mut s = five_color_setup(&["Patchwork Crawler", "Shivan Dragon"]);
+    let crawler = s.force_permanent_on_battlefield(0, "Patchwork Crawler");
+    let dragon = plant_in_graveyard(&mut s, 0, "Shivan Dragon");
+    move_card(&mut s, dragon, ZoneType::Exile);
+    assert_eq!(
+        s.game().characteristics(crawler).activated_abilities.len(),
+        own
+    );
+}
+
+/// Geralf's token is X/X for the sacrificed creature's last toughness
+/// (CR 608.2h), including a pump; that size is its copiable value (CR 707.2).
+/// Zombies Geralf's controller controls have flying.
+#[test]
+fn geralf_makes_a_copiable_x_x_zombie_from_the_sacrificed_toughness() {
+    let mut s = five_color_setup(&["Geralf, Visionary Stitcher", "Hill Giant"]);
+    let geralf = s.force_permanent_on_battlefield(0, "Geralf, Visionary Stitcher");
+    clear_summoning_sickness(&mut s, geralf);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    until_end_of_turn(&mut s, giant, Modification::pump(0, 4));
+    activate(&mut s, geralf, 0);
+    drive(&mut s, Target::Permanent(giant));
+    assert!(s.game().state.permanents[giant].is_none());
+    let zombie = only(&s, 0, "Zombie Token");
+    let view = s.game().characteristics(zombie);
+    assert_eq!((view.power, view.toughness), (7, 7));
+    assert!(view.keywords.has(Keyword::Flying));
+    assert_eq!(counters(&s, zombie), 0);
+    assert!(observed(&s, zombie).is_token);
+
+    let object = s.game().permanent_object(zombie).unwrap();
+    let copiable = s.game().state[object].copiable_definition();
+    assert_eq!((copiable.power, copiable.toughness), (Some(7), Some(7)));
+}

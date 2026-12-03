@@ -1145,6 +1145,15 @@ impl Object {
     }
 
     /// Snapshot the current copiable face without copying its ability programs.
+    /// Set the base power and toughness of a token being created, as the
+    /// creating effect defines them (CR 111.3). They are part of its face
+    /// and so of its copiable values (CR 707.2).
+    pub fn define_base_pt(&mut self, power: i32, toughness: i32) {
+        let face = Arc::make_mut(&mut self.definition);
+        face.power = Some(power);
+        face.toughness = Some(toughness);
+    }
+
     pub fn copiable_definition(&self) -> Arc<PrintedCharacteristics> {
         Arc::clone(self.copiable_face())
     }

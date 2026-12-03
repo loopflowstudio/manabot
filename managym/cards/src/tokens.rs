@@ -26,6 +26,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         ballistic_boulder(),
         bat(),
         bear(),
+        zombie_x_u(),
         wolf(),
         cat(),
         cat_2_2_w(),
@@ -984,6 +985,17 @@ fn zombie() -> TokenDefinition {
         "token.zombie",
         "e29a360b-11fd-42ba-82ba-de8f7e136c20",
         creature(base, 2, 2, [Color::Black]),
+    )
+}
+
+/// "an X/X blue Zombie": its creator defines its size (Geralf, Visionary
+/// Stitcher), so the definition's 0/0 is only the unset base.
+fn zombie_x_u() -> TokenDefinition {
+    let base = face([CardType::Creature], &["Zombie"], "");
+    token(
+        "token.zombie_x_u",
+        "d791c7af-1ba7-45ab-ad0c-be9ebc9e51f9",
+        creature(base, 0, 0, [Color::Blue]),
     )
 }
 

@@ -134,6 +134,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CastFromHandWithoutManaCost { .. }
         | StaticAbility::CastSpellsAsThoughFlash(_)
         | StaticAbility::GrantsAnyColorManaAbility(_)
+        | StaticAbility::HasActivatedAbilitiesOfExiled(_)
         | StaticAbility::CantBeBlockedIf(_)
         | StaticAbility::PlayersCantGainLife
         | StaticAbility::CantAttackOrBlockUnlessYouControlAnother(_)

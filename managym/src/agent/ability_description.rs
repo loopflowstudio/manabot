@@ -2407,8 +2407,21 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let emblem = pack.emblem_id(key).and_then(|id| pack.definition(id)).expect("registered emblem");
             format!("Get an emblem with “{}”", emblem.printed.text_box)
         },
-        CreateToken { token, count: EffectValue::Fixed(count), tapped_and_attacking, tapped } => token_creation_description(&count.to_string(), *count != 1, token, *tapped, *tapped_and_attacking),
-        CreateToken { token, count, tapped_and_attacking, tapped } => format!("{}, where X is {}",token_creation_description("X", true, token, *tapped, *tapped_and_attacking),value_description(triggering, count)),
+        CreateToken { token, count: EffectValue::Fixed(1), tapped_and_attacking, tapped, base_pt: Some(size) } => {
+            let (power, toughness) = &**size;
+            let read = |value: &EffectValue, name: &str| match value {
+                EffectValue::Fixed(n) => (n.to_string(), None),
+                value => (name.to_string(), Some(format!("{name} is {}", value_description(triggering, value)))),
+            };
+            let (p, p_where) = read(power, "X");
+            let (t, t_where) = if toughness == power { (p.clone(), None) } else { read(toughness, "Y") };
+            let clauses: Vec<_> = p_where.into_iter().chain(t_where).collect();
+            let created = token_creation_description(&format!("a {p}/{t}"), false, token, *tapped, *tapped_and_attacking);
+            if clauses.is_empty() { created } else { format!("{created}, where {}", clauses.join(" and ")) }
+        }
+        CreateToken { base_pt: Some(_), .. } => unreachable!("a sized creation makes one token"),
+        CreateToken { token, count: EffectValue::Fixed(count), tapped_and_attacking, tapped, base_pt: None } => token_creation_description(&count.to_string(), *count != 1, token, *tapped, *tapped_and_attacking),
+        CreateToken { token, count, tapped_and_attacking, tapped, base_pt: None } => format!("{}, where X is {}",token_creation_description("X", true, token, *tapped, *tapped_and_attacking),value_description(triggering, count)),
         GainLife { amount: EffectValue::Fixed(amount) } => format!("You gain {amount} life"),
         GainLife { amount } => format!("You gain life equal to {}", value_description(triggering, amount)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
@@ -2825,6 +2838,7 @@ mod tests {
                 count,
                 tapped_and_attacking,
                 tapped,
+                base_pt: None,
             }])
         };
         let counted = || EffectValue::GraveyardMatching {

@@ -2726,6 +2726,11 @@ pub enum Effect {
         /// "create a tapped [token]": enters tapped, not attacking.
         #[serde(skip_serializing_if = "std::ops::Not::not", default)]
         tapped: bool,
+        /// "an X/X [token]": base power and toughness the creating effect
+        /// defines, read as it resolves. They replace the definition's and are
+        /// part of the token's copiable values (CR 111.3, 707.2).
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        base_pt: Option<Box<(EffectValue, EffectValue)>>,
     },
     /// Attach the source Equipment to the target creature (CR 701.3). A
     /// resolving Aura spell instead enters attached to it (CR 303.4f).
@@ -4051,6 +4056,22 @@ impl Effect {
             count: count.into(),
             tapped_and_attacking: false,
             tapped: false,
+            base_pt: None,
+        }
+    }
+
+    /// "Create a `power`/`toughness` [token]" whose size the effect defines.
+    pub fn create_sized_token(
+        token: &str,
+        power: impl Into<EffectValue>,
+        toughness: impl Into<EffectValue>,
+    ) -> Self {
+        Effect::CreateToken {
+            token: token.into(),
+            count: 1.into(),
+            tapped_and_attacking: false,
+            tapped: false,
+            base_pt: Some(Box::new((power.into(), toughness.into()))),
         }
     }
 

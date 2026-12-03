@@ -3969,6 +3969,7 @@ fn fire_navy_trebuchet() -> CardDefinition {
                         count: EffectValue::Fixed(1),
                         tapped_and_attacking: true,
                         tapped: false,
+                        base_pt: None,
                     },
                     Effect::CreateDelayedTrigger {
                         remember: Some(ObjectSelector::CreatedThisWay),
@@ -8883,6 +8884,7 @@ fn suki_kyoshi_warrior() -> CardDefinition {
                     count: EffectValue::Fixed(1),
                     tapped_and_attacking: true,
                     tapped: false,
+                    base_pt: None,
                 }],
             }],
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {

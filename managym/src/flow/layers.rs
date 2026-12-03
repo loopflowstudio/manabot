@@ -940,6 +940,8 @@ enum Operation<N = EffectValue> {
     Inherit,
     CatalogTrigger(Box<crate::state::ability::Ability>),
     ExemptStateBasedAction(StateBasedAction),
+    /// The activated abilities of matching cards exiled with the source.
+    ExiledActivated(CardPredicate),
 }
 // Intermediate fields that instructions can read or change. State-only reads
 // (zones, counters, mana, printed mana value) cannot change during
@@ -959,7 +961,10 @@ impl<N> Operation<N> {
         match self {
             Self::Control(_) => CONTROL,
             Self::LandType(_) => SUBTYPES | ABILITIES | KEYWORDS,
-            Self::Inherit | Self::CatalogTrigger(_) | Self::ExemptStateBasedAction(_) => 0,
+            Self::Inherit
+            | Self::CatalogTrigger(_)
+            | Self::ExemptStateBasedAction(_)
+            | Self::ExiledActivated(_) => 0,
             Self::Modify(m) => match m {
                 Modification::Control => CONTROL,
                 Modification::SetName(_) => NAME,
@@ -2624,6 +2629,34 @@ impl Eval<'_, '_, '_> {
                     }
                 }
             }
+            Operation::ExiledActivated(predicate) => {
+                let host = ctx.source.object;
+                let linked = crate::state::ability::LinkedAbilitySource {
+                    creator: host,
+                    set: self.game.printed_ability_set(host),
+                };
+                // Fixed mana abilities are activated abilities too (CR 605.1a).
+                let (mut activated, mut mana) = (Vec::new(), Vec::new());
+                for card in self.game.state.exiled_with(linked).filter(|&card| {
+                    self.game
+                        .object_matches_predicate(card, predicate, Asker::Source(host))
+                }) {
+                    let face = &self.game.state[card];
+                    activated.extend(face.activated_abilities.iter().cloned().map(
+                        |mut ability| {
+                            ability.acquired = acquired;
+                            ability
+                        },
+                    ));
+                    mana.extend(face.mana_abilities.iter().cloned());
+                }
+                if !activated.is_empty() || !mana.is_empty() {
+                    let details = self.view_mut(id).details_mut();
+                    details.activated_abilities.extend(activated);
+                    details.mana_abilities.extend(mana);
+                    self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
+                }
+            }
             Operation::CatalogTrigger(ability) => {
                 self.view_mut(id)
                     .details_mut()
@@ -3077,6 +3110,13 @@ fn build_source_plan(game: &Game, source: NodeSource, entry: &StaticEntry) -> Op
                 Layer::Ability,
                 Modification::GrantActivated(Box::new(tap_for_mana(Effect::any_color_mana()))),
             );
+        }
+        StaticAbility::HasActivatedAbilitiesOfExiled(predicate) => {
+            plan.scope = StaticScope::This;
+            plan.parts.push((
+                Layer::Ability,
+                Operation::ExiledActivated(predicate.clone()),
+            ));
         }
         StaticAbility::StateBasedActionDoesntApply { action, scope } => {
             plan.scope = scope.clone();

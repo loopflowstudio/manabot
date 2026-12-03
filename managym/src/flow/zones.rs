@@ -501,9 +501,10 @@ impl Game {
         let batch = self.event_batch(
             EventBinding::None,
             [ProposedEvent::CreateTokens {
-                definition: Box::new(crate::flow::proposed_event::TokenSource::Registered(
-                    key.into(),
-                )),
+                definition: Box::new(crate::flow::proposed_event::TokenSource::Registered {
+                    key: key.into(),
+                    base_pt: None,
+                }),
                 controller,
                 count: 1,
                 entry,
@@ -532,13 +533,21 @@ impl Game {
         self.functioning_command_objects(None)
     }
 
-    pub(crate) fn prepare_token(&mut self, key: &str, controller: PlayerId) -> Option<ObjectId> {
+    pub(crate) fn prepare_token(
+        &mut self,
+        key: &str,
+        controller: PlayerId,
+        base_pt: Option<(i32, i32)>,
+    ) -> Option<ObjectId> {
         let public_id = self.state.id_gen_mut().next_id();
-        let Some(object) = default_content_pack().instantiate_token(key, controller, public_id)
+        let Some(mut object) = default_content_pack().instantiate_token(key, controller, public_id)
         else {
             debug_assert!(false, "{key:?} is not a key in the token catalog");
             return None;
         };
+        if let Some((power, toughness)) = base_pt {
+            object.define_base_pt(power, toughness);
+        }
 
         Some(self.add_object(object))
     }
