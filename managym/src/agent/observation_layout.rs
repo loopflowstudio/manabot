@@ -288,6 +288,9 @@ columns! { turn_state {
     20: NONCOMBAT_DAMAGE_TAKEN => ("noncombat_damage_taken", ValueLayout::COUNT),
     21: NONCOMBAT_DAMAGE_TAKEN_LAST_TURN => ("noncombat_damage_taken_last_turn", ValueLayout::COUNT),
     22: SEARCHED_LIBRARY => ("searched_library", ValueLayout::FLAG),
+    23: SPELLS_CAST_LAST_TURN => ("spells_cast_last_turn", ValueLayout::COUNT),
+    24: EXHAUST_ABILITIES_ACTIVATED => ("exhaust_abilities_activated", ValueLayout::COUNT),
+    25: WAS_ACTIVE_LAST_TURN => ("was_active_last_turn", ValueLayout::FLAG),
 } }
 
 columns! { card {
@@ -415,6 +418,7 @@ columns! { permanent {
     60: LOYALTY_ACTIVATED_THIS_TURN => ("loyalty_activated_this_turn", ValueLayout::FLAG),
     61: ATTACKED_PERMANENT => ("attacked_permanent", ValueLayout::OBJECT_REFERENCE),
     62: DEALT_COMBAT_DAMAGE => ("dealt_combat_damage", ValueLayout::FLAG),
+    63: DOUBLE_FACED_ORIENTATION => ("double_faced_orientation", ValueLayout::new(ValueKind::Category { size: 3 }, "Physical face up for a double-faced permanent", "0 neither, 1 front, 2 back")),
 } }
 
 // One row per spell or ability on the stack, top first (input v11). The
@@ -513,6 +517,7 @@ columns! { name {
     1: DEFINITION => ("definition", ValueLayout::DEFINITION),
     2: GROUP_FIRST => ("group_first", ValueLayout::new(ValueKind::Reference, "Inclusive naming_catalog row + 1; 0 absent", "nonnegative integers; 0 absent")),
     3: GROUP_LAST => ("group_last", ValueLayout::new(ValueKind::Reference, "Inclusive naming_catalog row + 1; 0 absent", "nonnegative integers; 0 absent")),
+    4: ARTIFACT_ONLY => ("artifact_only", ValueLayout::FLAG),
 } }
 
 columns! { known_library {
@@ -895,6 +900,7 @@ fn fact_row_kind(kind: FactKind) -> (&'static str, &'static str) {
         FactKind::ChosenColor => ("chosen_color","id: chosen color token; value: 1"),
         FactKind::ChosenSubtype => ("chosen_subtype","id: chosen creature type token; value: 1"),
         FactKind::ChosenName => ("chosen_name","id: chosen card name; value: 1"),
+        FactKind::ChosenOpponent => ("chosen_opponent", "id: viewer-relative chosen opponent token; value: 1"),
         FactKind::SetName => ("set_name", "id: set-name token; value: 1"),
         FactKind::Keyword => ("keyword", "id: keyword token; value: 1"),
         FactKind::SetCreatureType => ("set_creature_type", "id: creature-type token; value: 1"),
@@ -1185,8 +1191,8 @@ mod tests {
             for (key, width, abi) in [
                 ("agent_player", player::WIDTH, 76),
                 ("agent_cards", card::WIDTH, 58),
-                ("agent_permanents", permanent::WIDTH, 63),
-                ("player_turn_state", turn_state::WIDTH, 23),
+                ("agent_permanents", permanent::WIDTH, 64),
+                ("player_turn_state", turn_state::WIDTH, 26),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",
@@ -1202,7 +1208,7 @@ mod tests {
                 ("effects", effect::WIDTH, 18),
                 ("effect_details", detail::WIDTH, 3),
                 ("effect_members", member::WIDTH, 2),
-                ("name_candidates", name::WIDTH, 4),
+                ("name_candidates", name::WIDTH, 5),
                 ("decklists", decklist::WIDTH, 5),
                 ("known_hand", known_hand::WIDTH, 2),
             ] {

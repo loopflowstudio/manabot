@@ -1792,6 +1792,11 @@ fn lost_days_copies_keep_waterbend_receipts_within_512_facts() {
     );
     move_card(&mut s, payer, ZoneType::Graveyard);
     resolve_top(&mut s);
+    for remaining in (1..=4).rev() {
+        let recipients = offered_cards(&s);
+        assert_eq!(recipients.len(), remaining);
+        select_card(&mut s, recipients[0]);
+    }
     assert_eq!(
         s.game().state.stack_objects.len(),
         5,
@@ -7472,6 +7477,42 @@ fn spirit_water_revival_waterbends_its_additional_cost() {
     assert_ne!(zone_of(&s, binned), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, second), Some(ZoneType::Exile));
     assert!(s.game().has_no_maximum_hand_size_effect(PlayerId(0)));
+}
+
+#[test]
+fn cr_701_67b_spirit_water_revival_taps_only_for_waterbend() {
+    let mut s = five_color_unfunded_setup(&["Spirit Water Revival", "Gray Ogre", "Sol Ring"]);
+    let helpers: Vec<_> = ["Gray Ogre", "Sol Ring"]
+        .into_iter()
+        .flat_map(|name| [name; 3])
+        .map(|name| s.force_permanent_on_battlefield(0, name))
+        .collect();
+    for &helper in &helpers {
+        // Disable mana production so each Sol Ring only contributes its tap.
+        if s.game().characteristics(helper).types.is_artifact() {
+            until_end_of_turn(&mut s, helper, Modification::LoseAllAbilities);
+        }
+    }
+    let spell = move_to_hand(&mut s, "Spirit Water Revival");
+    s.set_player_mana_pool(0, "UU");
+    assert!(
+        !castable(&mut s, spell),
+        "creatures or artifacts cannot pay the printed generic mana"
+    );
+    s.set_player_mana_pool(0, "1UU");
+    cast_card(&mut s, spell);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    for &helper in &helpers {
+        assert!(s.choose_waterbend_tap(helper));
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    let spent = &top_spell(&s).spent;
+    assert_eq!(spent.total(), 3);
+    assert_eq!(spent.contributed(How::Tapped, Toward::Waterbend).count(), 6);
+    assert!(helpers.into_iter().all(|id| tapped(&s, id)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
 }
 
 #[test]
@@ -16891,6 +16932,137 @@ fn cast_bloodbending(s: &mut Scenario, caster: usize, paid: bool) {
 }
 
 #[test]
+fn cr_724_4_turn_controller_inspects_hand_and_face_down_permanent() {
+    let mut s = bloodbending_setup(0, true);
+    let card = force_new_card_in_hand(&mut s, 1, "Lightning Strike");
+    let hidden = library_card(&s, 1, "Gray Ogre");
+    let face = s.game().state[hidden].definition_id.0 as i32;
+    let manifested = s.game_mut().manifest(hidden, PlayerId(1));
+    let id = s.game().lookup_current_permanent(manifested).unwrap();
+    let id = permanent(&s, id).id.0 as i32;
+    let check_visibility = |s: &Scenario, can_see| {
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        let row = observation
+            .opponent_permanents
+            .iter()
+            .find(|p| p.id == id)
+            .unwrap();
+        assert!(row.face_down);
+        assert_eq!(row.registry_key, if can_see { face } else { -1 });
+        assert_eq!(
+            observation
+                .opponent_cards
+                .iter()
+                .any(|c| c.zone == ZoneType::Hand && c.name == "Lightning Strike"),
+            can_see
+        );
+        assert_eq!(zone_of(s, card), Some(ZoneType::Hand));
+    };
+    check_visibility(&s, false);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    check_visibility(&s, true);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    check_visibility(&s, false);
+}
+
+#[test]
+fn cr_724_5_turn_controller_chooses_spells_targets_and_resolution_choices() {
+    let mut s = bloodbending_setup(0, true);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "1R");
+    let strike = force_new_card_in_hand(&mut s, 1, "Lightning Strike");
+    assert_eq!(s.game().agent_player(), PlayerId(0));
+    cast_card(&mut s, strike);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    s.assert_life(1, 17);
+    // The controlled player still owns and casts the spell.
+    assert_eq!(zone_of(&s, strike), Some(ZoneType::Graveyard));
+
+    s.set_player_mana_pool(1, "1U");
+    let wisdom = force_new_card_in_hand(&mut s, 1, "Accumulate Wisdom");
+    cast_card(&mut s, wisdom);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let chosen = offered_cards(&s)[0];
+    select_card(&mut s, chosen);
+    settle(&mut s);
+    assert!(hand(&s, 1).contains(&now(&s, chosen)));
+}
+
+#[test]
+fn cr_724_5_turn_controller_selects_attackers_defenders_and_damage() {
+    use managym::flow::combat::AttackTarget;
+    const JACE: &str = "The Theorist, Jace Beleren";
+    let mut s = five_color_setup(&[
+        "Secret of Bloodbending",
+        "War Mammoth",
+        "Gray Ogre",
+        "Hill Giant",
+        "Llanowar Elves",
+        JACE,
+    ]);
+    cast_bloodbending(&mut s, 0, true);
+    let jace = s.force_permanent_on_battlefield(0, JACE);
+    set_counters(&mut s, jace, CounterKind::Loyalty, 3);
+    let defender = card_of(&s, jace);
+    let blocker = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let mammoth = s.force_permanent_on_battlefield(1, "War Mammoth");
+    let player_attacker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let stays = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let declarations = [
+        (mammoth, Some(AttackTarget::Permanent(defender))),
+        (player_attacker, Some(AttackTarget::Player(PlayerId(0)))),
+        (stays, None),
+    ];
+    for _ in declarations {
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareAttacker { player: PlayerId(1), permanent, attack }
+                if declarations.contains(&(*permanent, *attack)))
+        });
+    }
+    s.advance_to_active_step(1, StepKind::DeclareBlockers);
+    choose(&mut s, |a| {
+        matches!(a,
+            Action::DeclareBlocker { blocker: b, attacker: Some(a), .. } if *b == blocker && *a == mammoth
+        )
+    });
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    choose_mode(&mut s, 2);
+    assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 2);
+    assert!(!tapped(&s, stays));
+    s.assert_life(0, 18);
+}
+
+#[test]
+fn cr_724_5a_discard_cost_uses_the_controlled_players_hand() {
+    let mut s = five_color_setup(&[
+        "Secret of Bloodbending",
+        "Thrill of Possibility",
+        "Gray Ogre",
+    ]);
+    cast_bloodbending(&mut s, 0, true);
+    s.advance_to_active_step(1, StepKind::Main);
+    clear_hand(&mut s, 1);
+    let controller_card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let controlled_card = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 1, "Thrill of Possibility");
+    s.set_player_mana_pool(1, "1R");
+    cast_card(&mut s, spell);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(offered_cards(&s), [controlled_card]);
+    select_card(&mut s, controlled_card);
+    assert_eq!(zone_of(&s, controlled_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, controller_card), Some(ZoneType::Hand));
+    assert_eq!(top_spell(&s).controller, PlayerId(1));
+}
+
+#[test]
 fn secret_of_bloodbending_controls_only_the_next_combat_in_either_seat() {
     for caster in [0, 1] {
         let victim = 1 - caster;
@@ -17694,7 +17866,7 @@ fn combat_assignment_deals_all_five_damage_as_one_lifelink_gain() {
 }
 
 #[test]
-fn two_lifelink_attackers_trigger_pridemate_twice_in_one_damage_step() {
+fn cr_702_15e_two_lifelink_attackers_trigger_pridemate_twice() {
     let mut s = five_color_setup(&["Foggy Swamp Spirit Keeper", "Ajani's Pridemate"]);
     let small = s.force_permanent_on_battlefield(0, "Foggy Swamp Spirit Keeper");
     let large = s.force_permanent_on_battlefield(0, "Foggy Swamp Spirit Keeper");

@@ -415,3 +415,40 @@ fn myojin_discards_two_lieges_into_play_together() {
         assert_eq!(s.game().characteristics(liege).pt(), (6, 6));
     }
 }
+
+#[test]
+fn cr_713_8c_otherworldly_journey_returns_both_meld_cards_with_counters() {
+    use crate::support::{
+        cards::meld_chittering_host,
+        game::five_color_setup,
+        inspect::{counters, permanent, permanent_of, zone_of},
+        play::{cast_card, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Graf Rats", "Midnight Scavengers", "Otherworldly Journey"]);
+    let (host, cards) = meld_chittering_host(&mut s, 0);
+    let journey = crate::support::game::force_new_card_in_hand(&mut s, 1, "Otherworldly Journey");
+    s.set_player_mana_pool(1, "1W");
+    s.pass_priority();
+    cast_card(&mut s, journey);
+    assert!(s.choose_target(Target::Permanent(host)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    for card in cards {
+        let returned = permanent_of(&s, card).unwrap();
+        assert_eq!(permanent(&s, returned).controller, PlayerId(0));
+        assert_eq!(counters(&s, returned), 1);
+    }
+}

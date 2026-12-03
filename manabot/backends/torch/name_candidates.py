@@ -7,10 +7,9 @@ for a checkpoint that adds names onto definitions); padding is zero. Definition 
 joins and are never treated as numerical magnitudes.
 
 Input v9 also offers naming *groups*: ordinary native choices that narrow the
-pending prompt to a contiguous span of sorted names. A group's vector is the
-mean of its members' name vectors, computed exactly from a prefix sum over the
-name table, so every member receives gradient and distinct spans stay distinct
-without encoding member programs on each step.
+pending prompt to a span of eligible sorted names. A group's vector is the
+mean of its members' name vectors, computed from a prefix sum over the name
+table and, when needed, its artifact subsequence.
 """
 
 import numpy as np
@@ -54,6 +53,8 @@ class NameCandidateEncoder(nn.Module):
         """Embed legal names and the mean member vector of each naming group."""
         embedded = self.embedding(batch.name_rows)
         names = self.embedding.weight[1:]
+        if batch.artifact_name_rows.numel():
+            names = torch.cat([names, self.embedding(batch.artifact_name_rows)])
         prefix = torch.cat([names.new_zeros((1, names.shape[1])), names.cumsum(0)])
         totals = prefix[batch.group_last] - prefix[batch.group_first]
         groups = torch.where(

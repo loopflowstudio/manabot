@@ -186,3 +186,63 @@ fn condemn_can_target_paradise_druid_as_soon_as_it_attacks() {
     cast_card(&mut s, condemn);
     assert_eq!(offered_targets(&s), [Target::Permanent(druid)]);
 }
+
+#[test]
+fn cr_701_24d_loaming_shaman_shuffles_without_card_targets() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{command, enter_until_target, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Loaming Shaman"]);
+    let opponent = PlayerId(1);
+    let ours = plant_in_graveyard(&mut s, 0, "Island");
+    let theirs = plant_in_graveyard(&mut s, 1, "Plains");
+    let library = |s: &crate::support::game::Scenario| {
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, opponent)
+            .to_vec()
+    };
+    let before = library(&s);
+    enter_until_target(&mut s, "Loaming Shaman");
+    assert!(s.choose_target(Target::Player(opponent)));
+    let offers = s.action_space();
+    assert!(offers.actions.iter().any(|action|
+        matches!(action, Action::ChooseTarget { target: Target::GraveyardCard(card), .. } if *card == theirs)));
+    assert!(offers.actions.iter().all(|action|
+        !matches!(action, Action::ChooseTarget { target: Target::GraveyardCard(card), .. } if *card == ours)));
+
+    let mut with_card = s.clone();
+    assert!(with_card.choose_target(Target::GraveyardCard(theirs)));
+    settle(&mut with_card);
+    assert_eq!(library(&with_card).len(), before.len() + 1);
+    assert_eq!(
+        with_card
+            .game()
+            .state
+            .zones
+            .size(ZoneType::Graveyard, opponent),
+        0
+    );
+
+    let (mut replay, _) = command(&mut s, |action| matches!(action, Action::Decline { .. }));
+    for branch in [&mut s, &mut replay] {
+        settle(branch);
+        assert_eq!(library(branch).len(), before.len());
+        assert_ne!(library(branch), before);
+        assert!(branch
+            .game()
+            .state
+            .zones
+            .contains(theirs, ZoneType::Graveyard, opponent));
+    }
+}

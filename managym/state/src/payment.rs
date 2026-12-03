@@ -178,6 +178,20 @@ impl PaymentReceipt {
         &self.paid().mana
     }
 
+    /// CR 707.10: a spell copy carries the original's contributing objects
+    /// but was never cast with the original's mana.
+    pub fn without_mana(&self) -> Self {
+        if self.mana().is_empty() {
+            return self.clone();
+        }
+        let mut receipt = Self::default();
+        for paid in self.contributions() {
+            receipt.contribute(paid.object, paid.how, paid.toward);
+        }
+        receipt.pay_life(self.life());
+        receipt
+    }
+
     /// Append the units one spending choice committed.
     pub fn record_mana(&mut self, units: impl IntoIterator<Item = SpentMana>) {
         let mut units = units.into_iter().peekable();

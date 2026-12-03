@@ -1175,8 +1175,13 @@ class MLXActorCritic(nn.Module):
             + _take(names, mx.array(batch.name_rows))
             * self._floating(batch.name_mask)[:, None]
         )
+        group_names = names[1:]
+        if batch.artifact_name_rows.size:
+            group_names = mx.concatenate(
+                [group_names, _take(names, mx.array(batch.artifact_name_rows))]
+            )
         prefix = mx.concatenate(
-            [mx.zeros((1, hidden), names.dtype), mx.cumsum(names[1:], axis=0)]
+            [mx.zeros((1, hidden), names.dtype), mx.cumsum(group_names, axis=0)]
         )
         totals = _take(prefix, mx.array(batch.group_last)) - _take(
             prefix, mx.array(batch.group_first)

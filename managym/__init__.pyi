@@ -1103,6 +1103,7 @@ class Player:
     noncombat_damage_taken_last_turn: int
     # Spells this player cast this turn.
     spells_cast: int
+    spells_cast_last_turn: int
     # Extra turns this player will take after this one (CR 500.7).
     extra_turns: int
     # Additional combat phases still to come this turn (active player only).
@@ -1135,6 +1136,7 @@ class PlayerTurnHistory:
     nonland_permanents_left: int
     warped_this_turn: bool
     loyalty_abilities_activated: int
+    exhaust_abilities_activated: int
     cards_discarded: int
     cards_from_library_to_graveyard: int
     scried: bool
@@ -1287,6 +1289,7 @@ class Permanent:
     is_token: bool
     colors: list[str] | None
     keyword_counter_timestamps: dict[str, int]
+    back_face_up: bool | None
     transforms: int
     id: int
     registry_key: int
@@ -1347,6 +1350,7 @@ class Turn:
     step: StepEnum
     active_player_id: int
     agent_player_id: int
+    last_turn_player_id: int | None
 
 class Action:
     action_type: ActionEnum
@@ -1358,6 +1362,7 @@ class Action:
     name_index: int | None
     # First and last vocabulary rows of a naming group choice.
     name_group: tuple[int, int] | None
+    name_group_artifact_only: bool
     ability_index: int | None
     continuation_index: int | None
     # The tap pays part of the cost itself (convoke, improvise, waterbend)

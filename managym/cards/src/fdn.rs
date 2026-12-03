@@ -1339,10 +1339,7 @@ fn midnight_snack() -> CardDefinition {
                 sacrifice_source: true,
                 effects: vec![Effect::LoseLife {
                     player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
-                    amount: EffectValue::TurnHistory {
-                        who: PlayerSelector::You,
-                        count: TurnCount::LifeGained,
-                    },
+                    amount: EffectValue::this_turn_count(PlayerSelector::You, TurnCount::LifeGained),
                 }],
                 ..Default::default()
             }],
@@ -3670,6 +3667,7 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                         transformed: false,
                         under: None,
                         with_counter: Some(CounterKind::Stash.into()),
+                        add_type: None,
                         linked: None,
                     }],
                     otherwise: vec![],
@@ -3983,6 +3981,7 @@ fn nine_lives_familiar() -> CardDefinition {
                                 subtract: 1,
                             },
                         }),
+                        add_type: None,
                         linked: None,
                         library_end: None,
                     }],
@@ -4232,7 +4231,7 @@ fn curator_of_destinies() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
                 intervening_if: None,
-                effects: vec![Effect::SeparatePiles { look: 5 }],
+                effects: vec![Effect::SeparatePiles { look: 5, public: false }],
             }],
             text_box: "This spell can't be countered.\nFlying\nWhen this creature enters, look at the top five cards of your library and separate them into a face-down pile and a face-up pile. An opponent chooses one of those piles. Put that pile into your hand and the other into your graveyard.".into(),
             ..Default::default()
