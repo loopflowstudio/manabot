@@ -63,3 +63,5 @@
 - Slice 18 classifies one fixed power/toughness bonus with a bound target or a battlefield subtype predicate and, optionally, a graveyard subtype threshold. Comparing the whole predicate to the subtype constructor keeps compound and future fields conservative. The pass uses `6a55a8d17` as its paired control.
 
 - Pass 9 takes the two type-counting power expressions as one experiment in layer dependencies. Their boards account for 2,889 net extra rebuilds on matched casts. Whether certifying those counts saves release instructions is still open.
+
+- Slice 19 admits a count of controlled permanents or graveyard cards with a card-type requirement or simple card-type exclusions. Other selectors and compound exclusions keep their existing hand dependency. The paired control is `6964d8953`.

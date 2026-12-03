@@ -880,6 +880,29 @@ The 3,117 Swarm/Suki casts account for 2,889 net extra rebuilds and used 434M / 
 
 All 17 directed cache tests, 28 coupled-payment tests, 17 Wolfrider/daybound/night tests and four debug benchmark self-tests passed. Full debug Rust, the CI Engine Budget and Academy end-to-end remain deferred to CI.
 
+#### Card-type counts across a cast, Slice 19
+
+Pass base `6964d8953`, engine `d77514370`. Performance review located 2,889 net extra rebuilds on 3,117 casts with Dragonfly Swarm or Suki. The layer plan now certifies a base-power count over controlled permanents or graveyard cards when the selector tests only card types. Other plans on the same board still contribute their own hand dependencies. In the directed test, the warmed board and trigger index survive hand casts, Swarm gains power when a Lesson enters the graveyard, and Suki gains power when Maro enters the battlefield. A subsequent cast reduces Maro's power. A second test counts creatures in a graveyard with a power-based exclusion and sees Maro enter the count as the hand shrinks.
+
+| Locked default-feature release workload | Pass base / slice, billion retired instructions | Change | Base / slice wall, seconds |
+|---|---:|---:|---:|
+| Four search decisions, base first | 30.682 / 30.654 | −0.09% | 5.57 / 8.38 |
+| Same prefix, slice first | 30.677 / 30.562 | −0.38% | 8.06 / 6.60 |
+| All 512 games | 36.279 / 36.053 | −0.62% | 79.29 / 6.73 |
+| All 120 search decisions | 681.289 / 676.952 | −0.64% | 695.33 / 263.74 |
+
+Both arms used rustc 1.98.1 on the same M4 Max. Both prefix orders reproduced 768 simulations, zero cap hits, 2/2/6/2 offers and score digest `1444c945…`. The games reproduced 116,980 steps and digest `14244426205035033196`. All three full search score digests, offer counts, simulation counts and cap hits matched. The host was contended throughout.
+
+The benchmark-feature comparison reproduced all 768 post-root offer/index traces, lengths and winners (trace-list SHA-256 `8b5df520…a27fe4`). The 761 traces shared with the stack parent cover 180,587 steps and 19,140 casts. Each of the 3,117 targeted casts saved one rebuild (6,351 → 3,234). Each of the other 16,023 casts kept its original count (34,317 combined). At 37,551 rebuilds across all matched casts, the candidate now builds 198 fewer boards than the stack parent (37,749). The previous review had identified the board shapes. It had not measured this saving.
+
+All 60 payment rows, eight night-entry rows, 20 Feed rows and 15 Wolfrider shortfall rows matched their pass-base outputs, counts and ordered witnesses (combined digests `f67f90ca…`, `676a0ed5…`, `3f64fdb0…` and `43c5610d…`). All 51 observation, continuation and decision capture records matched byte for byte (SHA-256 `bce8f560…d13628`). The Wolfrider cold priority call at 8/16/32 Clones still built 8/16/32 boards and allocated 0.86/2.12/5.98 MB.
+
+Directed debug checks passed for 46 cache and coupled-payment tests (2m 24s build, 1.20s tests) and four benchmark self-tests (9m 09s build, 71.61s tests).
+
+Against stack parent `fe619c490`, the same prefix used 29.980B / 30.593B instructions parent first (+2.05%, 6.54 / 6.46 seconds) and 29.974B / 30.531B candidate first (+1.86%, 22.69 / 8.38 seconds), listing the parent first in both pairs. Both reproduced the prefix digest. The cast rebuild reduction is measured. Attribution of the remaining instruction excess and the separate cold Wolfrider cost returns to performance review.
+
+The pass verifier against `6964d8953` passed at `d77514370` in 1,117.473 seconds with 2,386 Rust and 218 Python tests. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -921,7 +944,9 @@ All 17 directed cache tests, 28 coupled-payment tests, 17 Wolfrider/daybound/nig
 
 ### Slice 17 — done (`765593fdf`). Reuse counter and earthbend boards across hand changes. Performance review owns the remaining matched cast overhead.
 
-### Slice 18 — done (`55bb8e349`). Fixed subtype bonuses reuse the board across a cast. Pass 9 traced 2,889 net extra rebuilds to casts on boards with type-counting power abilities. The next slice tests those hand dependencies.
+### Slice 18 — done (`55bb8e349`). Fixed subtype bonuses reuse the board across a cast. Pass 9 traced 2,889 net extra rebuilds to casts on boards with type-counting power abilities.
+
+### Slice 19 — done (`d77514370`). Card-type counts reuse the board across hand casts. Performance review owns the remaining matched search overhead and cold Wolfrider scaling.
 
 ---
 
