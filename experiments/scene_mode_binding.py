@@ -80,13 +80,14 @@ def shuffle_scene(scene: SceneInput[Tensor], seed: int) -> SceneInput[Tensor]:
         node_kind=scene.node_kind[nodes],
         node_count=scene.node_count[nodes],
         value_nodes=tuple(node_index[group] for group in scene.value_nodes),
-        node_cards=scene.node_cards[nodes],
+        printed_text=scene.printed_text[nodes],
         edge_source=node_index[scene.edge_source[edges]],
         edge_target=node_index[scene.edge_target[edges]],
         edge_kind=scene.edge_kind[edges],
         edge_slot=scene.edge_slot[edges],
         edge_offered=scene.edge_offered[edges],
         edge_span=scene.edge_span[edges],
+        edge_label=scene.edge_label[edges],
         edge_literal=scene.edge_literal[edges],
         viewer_player=int(node_index[scene.viewer_player]),
         turn=int(node_index[scene.turn]),
@@ -153,7 +154,6 @@ def boards(
 class Arm:
     depth: int = 8
     encoder: Encoder = "transformer"
-    identity_dropout: float = 0.5
 
 
 ARMS = {
@@ -161,7 +161,6 @@ ARMS = {
     **{f"depth-{depth}": Arm(depth=depth) for depth in (3, 6, 12)},
     "gru": Arm(encoder="gru"),
     "separate-gru": Arm(encoder="separate-gru"),
-    "no-dropout": Arm(identity_dropout=0),
 }
 SEEDS = (609, 612, 614)
 
@@ -199,9 +198,7 @@ def run_seed(name: str, seed: int, device: str, fixture: bool) -> None:
     started = perf_counter()
     torch.manual_seed(seed)
     arm = ARMS[name]
-    policy = ScenePolicy(
-        depth=arm.depth, encoder=arm.encoder, identity_dropout=arm.identity_dropout
-    ).to(device)
+    policy = ScenePolicy(depth=arm.depth, encoder=arm.encoder).to(device)
     rng = Random(seed)
     train = (
         list(examples(policy, EPIPHANY, TRAIN[:2], rng))

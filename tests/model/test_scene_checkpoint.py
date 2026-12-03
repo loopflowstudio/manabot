@@ -3,7 +3,6 @@
 import json
 from pathlib import Path
 
-import numpy as np
 import pytest
 import torch
 
@@ -48,6 +47,8 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
     BACKEND.save_policy(policy, space, path, player_configs=players)
     meta = read_metadata(path)
     assert meta["policy_input"] == "scene"
+    assert "cards" not in meta["writer_catalog"]
+    assert "cards.weight" not in read_safetensors(path)[0]
     assert "policy_input_version" not in meta["hypers"]["observation_hypers"]
     restored, restored_space = BACKEND.load_policy(path)
     assert isinstance(restored, ScenePolicy)
@@ -60,11 +61,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
     arrays, metadata = read_safetensors(path)
     catalog = json.loads(metadata["writer_catalog"])
     catalog["words"].reverse()
-    catalog["cards"].reverse()
     arrays["words.weight"] = arrays["words.weight"][::-1].copy()
-    arrays["cards.weight"] = np.concatenate(
-        (arrays["cards.weight"][:1], arrays["cards.weight"][:0:-1])
-    )
     metadata["writer_catalog"] = json.dumps(catalog)
     write_safetensors(path, arrays, metadata)
     rebound, _ = BACKEND.load_policy(path)
@@ -81,17 +78,14 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
     catalog["columns"] = columns
     metadata["writer_catalog"] = json.dumps(catalog)
     architecture = dict(meta["architecture"])
-    del architecture["node_attention"]
+    del architecture["card_content"]
+    legacy = json.loads(metadata["hypers"])
+    legacy["agent_hypers"]["identity_dropout"] = 0.5
     metadata["architecture"] = json.dumps(architecture)
+    metadata["hypers"] = json.dumps(legacy)
+    metadata["source"] = json.dumps({"commit": "256cd61df"})
     write_safetensors(path, arrays, metadata)
-    with pytest.raises(UnsupportedPolicy, match="predates node multiplicity"):
-        BACKEND.load_policy(path)
-
-    architecture = dict(meta["architecture"])
-    del architecture["edge_labels"]
-    metadata["architecture"] = json.dumps(architecture)
-    write_safetensors(path, arrays, metadata)
-    with pytest.raises(UnsupportedPolicy, match="predates typed edge labels"):
+    with pytest.raises(UnsupportedPolicy, match="written at revision 256cd61df"):
         BACKEND.load_policy(path)
 
     metadata["architecture"] = json.dumps(meta["architecture"])

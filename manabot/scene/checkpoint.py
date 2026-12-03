@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.identity import canonical_sha256
+from manabot.model.world import written_at
 from manabot.policy.checkpoint import (
     ParameterArrays,
     UnsupportedPolicy,
@@ -26,7 +27,6 @@ class SceneVocabulary(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     words: tuple[Word, ...]
-    cards: tuple[str, ...]
     columns: tuple[
         tuple[Word, tuple[tuple[str, str, int | None, int | None], ...]], ...
     ]
@@ -35,7 +35,6 @@ class SceneVocabulary(BaseModel):
     def from_vocabulary(cls, vocabulary: Vocabulary) -> "SceneVocabulary":
         return cls(
             words=tuple(sorted(vocabulary.words, key=vocabulary.words.__getitem__)),
-            cards=vocabulary.card_keys,
             columns=tuple(
                 (
                     kind,
@@ -56,6 +55,10 @@ def scene_architecture(model: SceneConfig) -> dict[str, object]:
         "edge_messages": "committed_and_offered",
         "node_attention": "log_count",
         "edge_labels": "separate",
+        "card_content": "expanded_programs",
+        "node_projection": "normalized_streams",
+        "actor": "relu",
+        "critic": "count_weighted_relu",
     }
 
 
@@ -65,8 +68,7 @@ def training_input(model: SceneConfig, vocabulary: Vocabulary) -> str:
         {
             "architecture": scene_architecture(model),
             "vocabulary": SceneVocabulary.from_vocabulary(vocabulary).model_dump(),
-            "printed": vocabulary.printed,
-            "cards": vocabulary.cards,
+            "printed": vocabulary.card_bank,
         }
     )
 
@@ -95,19 +97,15 @@ def scene_family(record: Mapping[str, Any]) -> bool:
 def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpoint:
     if not scene_family(record):
         raise UnsupportedPolicy("checkpoint does not name the Scene input")
+    architecture = record["architecture"]
+    if isinstance(architecture, Mapping) and "card_content" not in architecture:
+        raise UnsupportedPolicy(
+            f"Scene checkpoint predates the printed-program architecture; {written_at(record)}"
+        )
     hypers = record["hypers"]
     if record.keys() & {"belief_schema_identity", "belief_content_manifest_identity"}:
         raise UnsupportedPolicy("this Scene checkpoint requires belief input")
     model = TypeAdapter(SceneConfig).validate_python(hypers["agent_hypers"])
-    architecture = record["architecture"]
-    if isinstance(architecture, Mapping) and "node_attention" not in architecture:
-        raise UnsupportedPolicy(
-            "Scene checkpoint predates node multiplicity; use its writing revision"
-        )
-    if isinstance(architecture, Mapping) and "edge_labels" not in architecture:
-        raise UnsupportedPolicy(
-            "Scene checkpoint predates typed edge labels. Open it from its writing revision."
-        )
     if architecture != scene_architecture(model):
         raise ValueError(
             "Scene architecture receipt differs from its model configuration"
@@ -118,9 +116,7 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpo
         != SceneVocabulary.from_vocabulary(program_vocabulary()).columns
     ):
         raise UnsupportedPolicy("Scene checkpoint uses a different node layout")
-    if len(set(vocabulary.words)) != len(vocabulary.words) or len(
-        set(vocabulary.cards)
-    ) != len(vocabulary.cards):
+    if len(set(vocabulary.words)) != len(vocabulary.words):
         raise ValueError("duplicate learned row key in Scene checkpoint")
     if record.get("bc", {}).get("value_semantic", "signed_outcome") != "signed_outcome":
         raise UnsupportedPolicy("Scene checkpoints require a signed-outcome critic")
@@ -143,20 +139,15 @@ def rebind_embeddings[K](
     saved: tuple[K, ...],
     current: tuple[K, ...],
     weights: np.ndarray,
-    *,
-    reserved: int = 0,
 ) -> np.ndarray:
     """Copy matching learned rows and give new keys a zero embedding."""
-    if weights.ndim != 2 or weights.shape[0] != len(saved) + reserved:
+    if weights.ndim != 2 or weights.shape[0] != len(saved):
         raise ValueError("Scene embedding rows differ from their key table")
     if saved == current:
         return weights
-    rows = {key: row for row, key in enumerate(saved, reserved)}
-    matches = [
-        (row, rows[key]) for row, key in enumerate(current, reserved) if key in rows
-    ]
-    weights_bound = np.zeros((len(current) + reserved, weights.shape[1]), weights.dtype)
-    weights_bound[:reserved] = weights[:reserved]
+    rows = {key: row for row, key in enumerate(saved)}
+    matches = [(row, rows[key]) for row, key in enumerate(current) if key in rows]
+    weights_bound = np.zeros((len(current), weights.shape[1]), weights.dtype)
     if matches:
         destination, source = zip(*matches, strict=True)
         weights_bound[list(destination)] = weights[list(source)]

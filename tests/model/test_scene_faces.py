@@ -1,6 +1,6 @@
 """Follow alternate faces from a legal offer to the zone their spell reaches."""
 
-from dataclasses import fields
+from dataclasses import fields, replace
 
 import pytest
 import torch
@@ -621,13 +621,22 @@ def test_modal_creature_faces_with_empty_spell_text_score_differently(
         and back_id != scene.nodes[offer_focus(back)[0]].definition
     )
     position = policy.prepare(scene)
+    numbers = position.programs.numbers.detach().requires_grad_()
+    table = position.programs._replace(numbers=numbers)
+    position = replace(position, programs=table)
     logits, _ = policy(position)
     difference = logits[back.offered] - logits[front.offered]
     assert difference != 0
-    # Photon is present only in the offer. Its catalog embedding must affect
-    # the choice even though both casts have the same focus and effect text.
-    (gradient,) = torch.autograd.grad(difference, policy.cards.weight)
-    assert gradient[policy.vocabulary.cards[back_id]].norm() > 0
+    # Photon appears only inside the back-face offer. Verify that its expanded
+    # printed text is present there and receives gradient through the scorer.
+    row = position.edge_literal[position.offer_edges[back.offered]]
+    tokens = table.pool_tokens[table.pool_rows == row]
+    printed = policy.vocabulary.expand_word((kind, back_id))
+    words = torch.tensor(policy.vocabulary.bind(printed).words)
+    starts = (table.words[tokens].unfold(0, len(words), 1) == words).all(1)
+    (start,) = starts.nonzero().flatten()
+    (gradient,) = torch.autograd.grad(difference, numbers)
+    assert gradient[tokens[start : start + len(words)]].count_nonzero()
     env.step(position.actions[back.offered])
     paying = observe(env)
     assert paying.nodes[about(paying)].definition == back_id

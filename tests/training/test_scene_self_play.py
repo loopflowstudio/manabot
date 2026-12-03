@@ -10,15 +10,18 @@ import pytest
 import torch
 
 from experiments import tla_frontier
+from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
+from manabot.infra.profiler import Profiler
 from manabot.scene import rows as scene_rows
-from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.training.loops.self_play import root_match
 from manabot.training.rollout.collection import close_collector, collect, open_collector
 from manabot.training.state.game_errors import (
@@ -30,11 +33,56 @@ from manabot.training.state.game_errors import (
     replay_attempt,
 )
 from manabot.training.updates.damped_policy import update_damped_iteration
+from manabot.verify.scene_modes import choose, pay
+from manabot.verify.text_observation import priority_root
 import managym
+from managym._managym import _scene
 from managym.recording import GameRecord
 
 WORD = "(1, 1234567)"
 ERROR = f"unadmitted Scene program word {WORD}"
+
+
+def test_train_mode_collection_and_learner_agree_before_and_after_update() -> None:
+    env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
+    before = _scene(env)
+    choose(env, "(Opt)")
+    pay(env)
+    packed = PackedScenes.from_scenes([before, _scene(env)])
+    rows = SceneRows((packed.row(0), packed.row(1)), 64)
+    with TorchBackend().runtime.scoped(1, "float32", "cpu"):
+        torch.manual_seed(609)
+        model = ScenePolicy(32, 4, depth=2).train()
+        learner = Learner(model, "cpu", minibatch_rows=2, execution_rows=2)
+        session = CollectionSession(device="cpu", seed=609)
+        with session.scope(model) as collection:
+            original = model.words.weight.detach().clone()
+            for step in range(2):
+                sampled = collection.sample(rows, Profiler())
+                admitted = on_device(model.prepare_admitted(rows), "cpu")
+                with learner.forward_precision():
+                    logits, values = model.forward_distribution(admitted)
+                logs = policy_logs(logits, admitted.legal, check_numerics=True)
+                torch.testing.assert_close(
+                    torch.from_numpy(sampled.log_probabilities)[admitted.legal],
+                    logs[admitted.legal],
+                    atol=2e-6,
+                    rtol=1e-6,
+                )
+                torch.testing.assert_close(
+                    torch.from_numpy(sampled.values),
+                    values[:, 0],
+                    atol=2e-6,
+                    rtol=1e-6,
+                )
+                if step == 0:
+                    actions = torch.from_numpy(sampled.actions)
+                    (
+                        values.square().mean()
+                        - logs[torch.arange(len(rows)), actions].mean()
+                    ).backward()
+                    learner.optimizer.step()
+                    assert not torch.equal(original, model.words.weight)
 
 
 def test_scene_trains_on_complete_tla_games(
@@ -51,7 +99,6 @@ def test_scene_trains_on_complete_tla_games(
             settings.model.hidden_dim,
             settings.model.num_attention_heads,
             depth=settings.model.attention_layers,
-            identity_dropout=0,
         )
         learner = Learner(agent, "cpu", minibatch_rows=32, execution_rows=16)
         numerics = CollectionSession(device="cpu", seed=50902)
@@ -96,13 +143,14 @@ def test_scene_trains_on_complete_tla_games(
             np.count_nonzero(scene.edges["offered"] == action) == 1
             for scene, action in zip(rows.scenes, batch.actions.ravel(), strict=True)
         )
-        before = learner.agent.value.weight.detach().clone()
+        critic = learner.agent.value_node.weight
+        before = critic.detach().clone()
         result = update_damped_iteration(
             TorchBackend(), learner, batch, tla_frontier.learning(tla_frontier.SMALL), 1
         )
         assert result["numerical"]["optimizer_steps"] > 0
-        assert learner.agent.value.weight.isfinite().all()
-        assert not torch.equal(learner.agent.value.weight, before)
+        assert critic.isfinite().all()
+        assert not torch.equal(critic, before)
         attempts = [
             GameAttempt.model_validate(json.loads(line)["attempt"])
             for line in ledger.path.read_text().splitlines()

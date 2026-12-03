@@ -193,12 +193,9 @@ def test_lower_copy_program_reaches_counter_or_pass(
         position = policy.prepare(scene)
         # Both copies retain their creature's catalog join. Isolate the
         # lower spell's effect text at an otherwise identical priority choice.
-        cards = position.node_cards.clone()
-        cards[copy] = 0
-        text = position.node_text.clone()
-        slots = (position.text_node == copy).nonzero().flatten()
-        text[slots[len(scene.nodes[copy].programs) :]] = 0
-        isolated = replace(position, node_cards=cards, node_text=text)
+        printed = position.printed_text.clone()
+        printed[copy] = 0
+        isolated = replace(position, printed_text=printed)
         blank = isolated.node_text.clone()
         blank[isolated.text_node == copy] = 0
         readings.append(

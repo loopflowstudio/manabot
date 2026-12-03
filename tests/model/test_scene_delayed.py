@@ -89,13 +89,11 @@ def test_delayed_predicate_and_body_reach_counter_or_pass(
     for scene in priority_pair:
         (watcher,) = watchers(scene)
         prepared = policy.prepare(scene)
-        body, predicate, _, _, *printing = (
-            (prepared.text_node == watcher).nonzero().flatten()
-        )
+        body, predicate, _, _ = (prepared.text_node == watcher).nonzero().flatten()
         # The two branches name different source cards. Remove just that join
         # before attributing any change to the watcher's text.
-        cards = prepared.node_cards.clone()
-        cards[watcher] = 0
+        printed = prepared.printed_text.clone()
+        printed[watcher] = 0
         branch = {"native": read_priority(policy, prepared, watcher)}
         for label, hide in [
             ("intact", []),
@@ -104,17 +102,21 @@ def test_delayed_predicate_and_body_reach_counter_or_pass(
             ("blank", [body, predicate]),
         ]:
             text = prepared.node_text.clone()
-            for slot in [*hide, *printing]:
+            for slot in hide:
                 text[slot] = 0  # shared empty program
             branch[label] = read_priority(
-                policy, replace(prepared, node_cards=cards, node_text=text), watcher
+                policy, replace(prepared, printed_text=printed, node_text=text), watcher
             )
         readings.append(branch)
     left, right = readings
-    torch.testing.assert_close(left["blank"], right["blank"], atol=1e-7, rtol=0)
+    # The actor's output gain is 0.01, so its logits need a tighter
+    # tolerance than unit-gain node states and values.
+    tolerances = (1e-7, 1e-9, 1e-7)
+    for a, b, atol in zip(left["blank"], right["blank"], tolerances, strict=True):
+        torch.testing.assert_close(a, b, atol=atol, rtol=0)
     for label in ("native", "intact", "body", "predicate"):
-        for a, b in zip(left[label], right[label], strict=True):
-            assert (a - b).abs().max() > 1e-7, (seed, label)
+        for a, b, atol in zip(left[label], right[label], tolerances, strict=True):
+            assert (a - b).abs().max() > atol, (seed, label)
 
 
 def test_death_watcher_fires_or_expires_beside_an_earthbent_land() -> None:

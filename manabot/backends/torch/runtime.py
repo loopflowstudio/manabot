@@ -81,7 +81,6 @@ def create_scene_policy(space: SceneSpace, config: SceneConfig) -> ScenePolicy:
         config.heads,
         depth=config.depth,
         encoder=config.encoder,
-        identity_dropout=config.identity_dropout,
         space=space,
     )
 

@@ -9,11 +9,13 @@ import torch
 from manabot.backends.torch.scene_policy import ScenePolicy, message_weights
 from manabot.scene.config import Encoder
 from manabot.scene.input import ProgramRanges, SceneInput
+from manabot.scene.rows import PackedScenes
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import AZULA, announce, choices, choose, pay
 from manabot.verify.text_observation import priority_root
+import managym
 from managym._managym import _scene as observe
-from tests.fixtures.scene_nodes import enable_messages
+from tests.fixtures.scene_nodes import enable_messages, offer_edges, offer_focus
 
 
 @pytest.mark.parametrize("encoder", ["transformer", "gru", "separate-gru"])
@@ -25,12 +27,12 @@ def test_span_reads_the_preceding_context_only_in_contextual_encoders(
     kind = TOKEN_KINDS["integer"]
     tail = ((kind, 2), (kind, 3), (kind, 4))
     left, right = ((kind, 1), *tail), ((kind, -1), *tail)
-    text = ProgramRanges(encoder)
+    text = ProgramRanges(encoder, model.vocabulary)
     whole = text.reference(left)
     assert text.reference(left, (0, len(left))) == whole
     spans = [text.reference(program, (1, 4)) for program in (left, right)]
     short = text.reference(tail[:2])
-    table = text.table(model.vocabulary, torch.from_numpy)
+    table = text.table(torch.from_numpy)
     assert bool(table.buckets) == (encoder == "transformer")
     assert (table.gru_gather is None) == (encoder == "transformer")
     result = model.encode_programs(table)
@@ -48,18 +50,6 @@ def test_span_reads_the_preceding_context_only_in_contextual_encoders(
     selected = table.pool_tokens[table.pool_rows == short]
     torch.testing.assert_close(result[short], tokens[selected].sum(0))
     assert torch.count_nonzero(result[0]) == 0
-
-
-def test_identity_dropout_removes_whole_lookups_only_while_training() -> None:
-    model = ScenePolicy(32, 4, depth=3)
-    indices = torch.ones(64, dtype=torch.long)
-    full = model.cards(indices)
-    torch.manual_seed(609)
-    masked = model.card_identity(indices)
-    kept = (masked == 2 * full).all(1)
-    removed = (masked == 0).all(1)
-    assert kept.any() and removed.any() and (kept | removed).all()
-    torch.testing.assert_close(model.eval().card_identity(indices), full)
 
 
 def test_live_target_offers_read_context_from_the_holders_program() -> None:
@@ -89,11 +79,114 @@ def test_live_target_offers_read_context_from_the_holders_program() -> None:
     assert grad[before_span] != 0
 
 
+def test_definition_references_use_printed_content_in_contextual_spans() -> None:
+    model = ScenePolicy(32, 4, depth=1)
+    vocabulary = model.vocabulary
+    catalog = managym.catalog_tokens()
+    hare = catalog["registry_names"].index("Hare Apparent")
+    hare_reference = (TOKEN_KINDS["definition_ref"], hare)
+    marker = (hare_reference[0], 0)
+    expanded_hare = vocabulary.expand_word(hare_reference)
+    assert hare_reference in {
+        word for text in vocabulary.printed[hare] for word in text
+    }
+    assert expanded_hare.count(marker) == 1 and len(expanded_hare) > 2
+    assert all(kind != marker[0] or value == 0 for kind, value in expanded_hare)
+
+    # Exercise a printing introduced by a runtime instruction, with an
+    # unrelated catalog row inserted before it and its reference remapped.
+    body = tuple((TOKEN_KINDS["integer"], n) for n in (2, 3, 4))
+    prefix, suffix = (TOKEN_KINDS["integer"], 1), (TOKEN_KINDS["integer"], 5)
+    results = []
+    for definitions in (((body,),), (((suffix,),), (body,))):
+        current = replace(vocabulary, printed=definitions)
+        ranges = ProgramRanges("gru", current)
+        runtime = (prefix, (marker[0], len(definitions) - 1), suffix)
+        referenced = ranges.reference(runtime, (1, 2))
+        assert referenced == ranges.reference((prefix, *body, suffix), (1, 4))
+        assert ranges.reference(runtime, (2, 3)) == ranges.reference(
+            (prefix, *body, suffix), (4, 5)
+        )
+        table = ranges.table(torch.from_numpy)
+        results.append(model.encode_programs(table)[referenced])
+        (gradient,) = torch.autograd.grad(results[-1][0], model.number.weight)
+        assert gradient.count_nonzero()
+    torch.testing.assert_close(*results, atol=0, rtol=0)
+
+
+def test_node_normalization_keeps_printed_live_text_and_columns_separate() -> None:
+    env = priority_root(("Opt",), ("Island", "Hill Giant"))
+    policy = ScenePolicy(32, 4, depth=1)
+    scene = policy.prepare(observe(env))
+    programs = policy.encode_programs(scene.programs)
+    empty = replace(scene, node_text=scene.node_text[:0], text_node=scene.text_node[:0])
+    references = scene.printed_text[scene.printed_text != 0].unique()[:2]
+    one = replace(
+        empty,
+        node_text=references[:1],
+        text_node=torch.tensor([scene.turn]),
+    )
+    many = replace(
+        one, node_text=references, text_node=one.text_node.repeat(len(references))
+    )
+
+    def text_stream(scene: SceneInput[torch.Tensor]) -> torch.Tensor:
+        text = programs.new_zeros((len(scene.node_kind), programs.shape[-1]))
+        return policy.text_norm(
+            text.index_add(0, scene.text_node, programs[scene.node_text])
+        )
+
+    baseline = policy.encode_nodes(empty, programs)
+    assert not text_stream(empty).count_nonzero()
+    assert not torch.allclose(text_stream(one), text_stream(many))
+    for supplied in (one, many):
+        torch.testing.assert_close(
+            policy.encode_nodes(supplied, programs) - baseline,
+            text_stream(supplied),
+            atol=5e-7,
+            rtol=1e-5,
+        )
+    printed = replace(empty, printed_text=torch.zeros_like(scene.printed_text))
+    torch.testing.assert_close(
+        baseline - policy.encode_nodes(printed, programs),
+        policy.printed_norm(programs[scene.printed_text]),
+        atol=5e-7,
+        rtol=1e-5,
+    )
+
+
+def test_owner_and_controller_columns_reach_the_scorer() -> None:
+    env = priority_root(
+        ("Unsummon",), ("Island", "Hill Giant"), opponent=("Gray Ogre",)
+    )
+    choose(env, "(Unsummon)")
+    native = observe(env)
+    target = offer_focus(offer_edges(native)[0])[0]
+    packed = PackedScenes.from_scenes([native])
+    node = packed.nodes[target]
+    torch.manual_seed(609)
+    model = ScenePolicy(32, 4, depth=2).eval()
+    layout = model.vocabulary.column_kinds[node["kind"], node["value"]]
+    cases = [packed.row(0)]
+    for column in ("viewer_owns", "viewer_controls"):
+        index = node["value_start"] + next(
+            i for i, field in enumerate(layout) if field.name == column
+        )
+        values = packed.values.copy()
+        values[index] = 1 - values[index]
+        cases.append(replace(packed, values=values).row(0))
+    base, owner, controller = model.prepare_many(cases)
+    (logits, value), *alternatives = model.forward_many([base, owner, controller])
+    for alternative_logits, alternative_value in alternatives:
+        assert not torch.allclose(logits, alternative_logits, atol=1e-7, rtol=0)
+        assert not torch.allclose(value, alternative_value, atol=1e-7, rtol=0)
+
+
 def test_card_bank_reuses_inference_states_and_refreshes_after_weight_changes() -> None:
     env = priority_root(("Unsummon", "Opt"), ("Island", "Hill Giant"))
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        model = ScenePolicy(32, 4, depth=1).eval()
+        model = ScenePolicy(32, 4, depth=1, encoder="transformer").eval()
     scene = model.prepare(observe(env))
 
     with (

@@ -414,11 +414,11 @@ def test_banishing_light_holds_the_exiled_card_until_it_leaves(
     assert names[scene.nodes[link.target].definition] == "Gray Ogre"
     assert columns(scene, link.target)["zone"] == int(managym.ZoneEnum.EXILE) + 1
     position = local_policy.prepare(scene)
-    cards = position.node_cards.clone()
-    cards[link.target] = 0
+    printed = position.printed_text.clone()
+    printed[link.target] = 0
     programs = local_policy.encode_programs(position.programs)
     intact, blank = local_policy.encode_scenes(
-        [position, replace(position, node_cards=cards)], programs
+        [position, replace(position, printed_text=printed)], programs
     )
     assert not torch.allclose(intact.nodes[link.source], blank.nodes[link.source])
 

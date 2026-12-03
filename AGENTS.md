@@ -439,7 +439,9 @@ change already touches it; do not rewrite a module only for style. Rust in
   last revision supporting v1-v8.
 - Private Scene self-play writes Torch checkpoint containers with
   `policy_input: "scene"`, its model and decision settings, and the writer's
-  learned word and card keys. Reopen those through the Torch backend.
+  learned word keys. Catalog definition coordinates select printed programs
+  during host preparation. Scene names cards in naming decisions with public
+  text tokens. Reopen the checkpoints through the Torch backend.
   Scene owns its native projection in `managym/src/scene/`. Its edge labels,
   prompt terms and constructed text declare their words in `scene/words.rs`.
 Scene admits its vocabulary after projection, while each decision still owns

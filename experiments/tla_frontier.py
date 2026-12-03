@@ -386,8 +386,7 @@ def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPla
             network.hidden_dim,
             network.num_attention_heads,
             network.attention_layers,
-            encoder="transformer",
-            identity_dropout=0.5,
+            encoder="gru",
         )
         if config.policy_input == "scene"
         else None

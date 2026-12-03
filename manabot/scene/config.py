@@ -11,8 +11,7 @@ class SceneConfig:
     width: int
     heads: int
     depth: int
-    encoder: Encoder
-    identity_dropout: float
+    encoder: Encoder = "gru"
     value_kind: ClassVar[Literal["scalar"]] = "scalar"
 
     def __post_init__(self) -> None:
@@ -27,5 +26,3 @@ class SceneConfig:
             raise ValueError("Scene depth must be nonnegative")
         if self.encoder not in ("transformer", "gru", "separate-gru"):
             raise ValueError(f"unknown Scene program encoder {self.encoder!r}")
-        if not 0 <= self.identity_dropout <= 1:
-            raise ValueError("Scene identity dropout must be between zero and one")

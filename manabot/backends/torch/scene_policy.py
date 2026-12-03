@@ -2,7 +2,7 @@
 
 Nodes attend within their own game. At every depth, committed and offered
 edges exchange messages conditioned on their binding. The actor scores the
-offered edges and the critic reads the viewer and turn.
+offered edges and the critic reads the board, viewer, and turn.
 """
 
 from collections.abc import Sequence
@@ -18,7 +18,7 @@ from manabot.backends.torch.arrays import from_numpy, on_device
 from manabot.backends.torch.live_tokens import attend_jagged
 from manabot.backends.torch.object_attention import qk_rms_norm
 from manabot.backends.torch.packed_gru import packed_gru
-from manabot.backends.torch.policy import layer_init
+from manabot.backends.torch.policy import ProjectionLayer, layer_init
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import input_width
 from manabot.scene.config import Encoder, SceneConfig
@@ -169,25 +169,20 @@ class ScenePolicy(nn.Module):
         heads: int | None = None,
         *,
         depth: int = 8,
-        encoder: Encoder = "transformer",
-        identity_dropout: float = 0.5,
+        encoder: Encoder = "gru",
         space: SceneSpace | None = None,
     ) -> None:
         super().__init__()
         if heads is None:
             head_width = next(d for d in (64, 32, 16, 8, 4, 1) if width % d == 0)
             heads = width // head_width
-        self.config = SceneConfig(width, heads, depth, encoder, identity_dropout)
+        self.config = SceneConfig(width, heads, depth, encoder)
         self.observation_space = space or SceneSpace()
         self.world_binding: dict | None = None
         self.value_semantic = "signed_outcome"
         self.vocabulary = program_vocabulary()
         self.words = nn.Embedding(len(self.vocabulary.words), width)
-        self.cards = nn.Embedding(
-            len(self.vocabulary.card_keys) + 1, width, padding_idx=0
-        )
         self.number = nn.Linear(1, width, bias=False)
-        self.identity_dropout = nn.Dropout(identity_dropout)
         self.gru = (
             None if encoder == "transformer" else nn.GRU(width, width, batch_first=True)
         )
@@ -202,19 +197,30 @@ class ScenePolicy(nn.Module):
             10000 ** (-torch.arange(0, width, 2) / width),
             persistent=False,
         )
-        self.values = nn.ModuleList(
-            nn.Linear(sum(map(input_width, readings)), width, bias=False)
+        self.columns = nn.ModuleList(
+            ProjectionLayer(sum(map(input_width, readings)), width)
             for readings in self.vocabulary.columns.values()
         )
+        # Zero input denotes an absent text stream, even after training.
+        self.printed_norm = nn.LayerNorm(width, bias=False)
+        self.text_norm = nn.LayerNorm(width, bias=False)
+        self.column_norm = nn.LayerNorm(width)
         self.operand = nn.Linear(1, width, bias=False)
         self.offered = nn.Embedding(2, width)
         self.edge_norm = nn.LayerNorm(width)
         self.blocks = nn.ModuleList(SceneBlock(width, heads) for _ in range(depth))
         self.norm = nn.LayerNorm(width)
         self.score = nn.Sequential(
-            nn.Linear(4 * width, width), nn.Tanh(), nn.Linear(width, 1)
+            layer_init(nn.Linear(4 * width, width)),
+            nn.ReLU(),
+            layer_init(nn.Linear(width, 1), gain=0.01),
         )
-        self.value = nn.Linear(2 * width, 1)
+        self.value_node = layer_init(nn.Linear(width, width))
+        self.value = nn.Sequential(
+            layer_init(nn.Linear(3 * width, width)),
+            nn.ReLU(),
+            layer_init(nn.Linear(width, 1)),
+        )
         self._bank_signature: tuple[object, ...] = ()
         self._bank_tokens: dict[Program, Tensor] = {}
         self._bank_cards: dict[int, Tensor] = {}
@@ -296,10 +302,6 @@ class ScenePolicy(nn.Module):
             prepare_cards=torch.is_grad_enabled(),
         )
 
-    def card_identity(self, indices: Tensor) -> Tensor:
-        cards = self.cards(indices)
-        return cards * self.identity_dropout(torch.ones_like(cards[..., :1]))
-
     def encode_programs(self, table: ProgramTable[Tensor]) -> Tensor:
         pooled = self.pool_programs(table, self.encode_program_tokens(table))
         if table.card_definitions:
@@ -308,11 +310,7 @@ class ScenePolicy(nn.Module):
         return pooled
 
     def encode_program_tokens(self, table: ProgramTable[Tensor]) -> Tensor:
-        tokens = (
-            self.words(table.words)
-            + self.number(table.numbers.unsqueeze(-1))
-            + self.card_identity(table.word_cards)
-        )
+        tokens = self.words(table.words) + self.number(table.numbers.unsqueeze(-1))
         states = tokens
         if self.gru is not None:
             if table.gru_gather is not None:
@@ -346,8 +344,8 @@ class ScenePolicy(nn.Module):
         )
 
     def encode_card_bank(self, table: ProgramTable[Tensor]) -> Tensor:
-        # Only printed programs without an identity draw use the cache. The
-        # differentiated path rebuilds those states once per live catalog slice.
+        # The differentiated path rebuilds printed states once per live catalog
+        # slice. The collection cache is scoped to the current encoder weights.
         device = self.words.weight.device
         definitions = table.card_definitions
         if torch.is_grad_enabled():
@@ -365,7 +363,6 @@ class ScenePolicy(nn.Module):
         parameters = (
             self.words.weight,
             self.number.weight,
-            self.cards.weight,
             self.frequencies,
             *self.transformer.parameters(),
             *(self.gru.parameters() if self.gru is not None else ()),
@@ -389,13 +386,13 @@ class ScenePolicy(nn.Module):
         missing = [definition for definition in definitions if definition not in cards]
         if missing:
             bank = self.vocabulary.card_bank
-            ranges = ProgramRanges(self.config.encoder)
+            ranges = ProgramRanges(self.config.encoder, self.vocabulary)
             for definition in missing:
                 for text in bank[definition]:
                     if text and text not in tokens:
-                        ranges.reference(text)
+                        ranges.expanded_reference(text, 0, len(text))
             if ranges.programs:
-                table = ranges.table(self.vocabulary, lambda a: from_numpy(a, device))
+                table = ranges.table(lambda a: from_numpy(a, device))
                 states = self.encode_program_tokens(table)
                 tokens.update(
                     zip(
@@ -421,19 +418,21 @@ class ScenePolicy(nn.Module):
         return torch.stack([cards[definition] for definition in definitions])
 
     def encode_nodes(self, scene: SceneNodes[Tensor], programs: Tensor) -> Tensor:
-        nodes = self.words(scene.node_kind) + self.card_identity(scene.node_cards)
-        nodes = nodes.index_add(0, scene.text_node, programs[scene.node_text])
+        nodes = self.words(scene.node_kind)
+        printed = self.printed_norm(programs[scene.printed_text])
+        text = nodes.new_zeros(nodes.shape).index_add(
+            0, scene.text_node, programs[scene.node_text]
+        )
         # Each kind projects only its own columns; attention sees all nodes together.
-        projected = torch.cat(
+        columns = torch.cat(
             [
                 layer(values)
-                for layer, values in zip(self.values, scene.node_values, strict=True)
+                for layer, values in zip(self.columns, scene.node_values, strict=True)
             ]
         )
-        nodes = nodes.index_add(
-            0, torch.cat(scene.value_nodes), projected.to(nodes.dtype)
+        return (nodes + printed + self.text_norm(text)).index_add(
+            0, torch.cat(scene.value_nodes), self.column_norm(columns).to(nodes.dtype)
         )
-        return nodes
 
     def forward(self, scene: SceneInput[Tensor]) -> tuple[Tensor, Tensor]:
         return self.forward_many([scene])[0]
@@ -519,7 +518,14 @@ class ScenePolicy(nn.Module):
         logits = self.score(
             torch.cat((source, target, binding, source * binding), dim=1)
         )
+        # Apply the nonlinearity per occurrence before multiplying by its
+        # equivalence-class size. Both reductions accumulate in fp32.
+        live = self.value_node(encoded.nodes).relu().float()
+        count = scene.node_count.float()
+        pooled = (live * count[:, None]).sum(0) / count.sum()
         value = self.value(
-            torch.cat((encoded.nodes[scene.viewer_player], encoded.nodes[scene.turn]))
+            torch.cat(
+                (pooled, encoded.nodes[scene.viewer_player], encoded.nodes[scene.turn])
+            )
         )
         return logits.squeeze(-1), value.squeeze(-1)

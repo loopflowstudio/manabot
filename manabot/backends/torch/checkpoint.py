@@ -367,13 +367,9 @@ def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:
     saved = checkpoint.vocabulary
     current = SceneVocabulary.from_vocabulary(agent.vocabulary)
     parameters = dict(checkpoint.parameters)
-    for name, saved_keys, current_keys, reserved in (
-        ("words.weight", saved.words, current.words, 0),
-        ("cards.weight", saved.cards, current.cards, 1),
-    ):
-        parameters[name] = rebind_embeddings(
-            saved_keys, current_keys, parameters[name], reserved=reserved
-        )
+    parameters["words.weight"] = rebind_embeddings(
+        saved.words, current.words, parameters["words.weight"]
+    )
     agent.load_state_dict(
         {
             torch_name(name): torch.from_numpy(value.copy())

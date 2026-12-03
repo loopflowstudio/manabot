@@ -8,6 +8,7 @@ import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy, multiplicity_keys
 from manabot.scene.rows import PackedScenes
+from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
@@ -44,7 +45,9 @@ def test_disclosed_pool_counts_uncertain_locations_once(disclosure: str) -> None
 
 
 def test_native_stacks_expand_to_same_logits_value_and_gradients() -> None:
-    env = priority_root(("Opt",), ("Island", "Island", "Island", "Hill Giant"))
+    env = priority_root(
+        ("Opt",), ("Island", "Island", "Island", "Hill Giant", "Hare Apparent")
+    )
     scene = observe(env)
     packed = PackedScenes.from_scenes([scene])
     island = next(
@@ -93,12 +96,18 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients() -> None:
         policy.blocks[0].qkv.weight,
         policy.blocks[0].forward_message.weight,
         policy.blocks[0].reverse_message.weight,
+        policy.value_node.weight,
+        policy.value[0].weight,
+        policy.columns[0].projection[0].weight,
+        policy.words.weight,
     )
     grads = [
         torch.autograd.grad(logits.sum() + value, weights, retain_graph=True)
         for logits, value in scores
     ]
     assert all(grad.count_nonzero() for grad in grads[0])
+    cycle_marker = policy.vocabulary.words[TOKEN_KINDS["definition_ref"], 0]
+    assert grads[0][-1][cycle_marker].count_nonzero()
     torch.testing.assert_close(*grads, atol=4e-6, rtol=1e-4)
 
 
