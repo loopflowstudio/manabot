@@ -1,18 +1,18 @@
-at: 1619d60592f29001cbc0f0544c83fbe4c5f31265
+at: 376f12067e50d78d2f5b0873d461018797042d91
 first:
   - path: scratch/plan.md
     why: Card coverage, deferred rulings and measured costs
-  - path: managym/cards/src/vow.rs
-    why: Printed faces and abilities of the 32 cards
-  - path: managym/cards/src/tokens.rs
   - path: managym/state/src/ability.rs
     why: Day and night, triggers, conditions and effect values
   - path: managym/state/src/card.rs
     why: Keyword vocabulary and graveyard activation costs
+  - path: managym/cards/src/vow.rs
+    why: Printed faces and abilities of the 32 cards
+  - path: managym/cards/src/tokens.rs
   - path: managym/src/flow/day_night.rs
-    why: Initial designation, simultaneous transforms and night entry
+    why: Initial designation, night entry and simultaneous transform selection
   - path: managym/src/flow/zones.rs
-    why: Transform eligibility, simultaneous face changes and control refresh
+    why: Legal destination faces, control refresh and ordered transform events
   - path: managym/src/flow/turn.rs
   - path: managym/src/flow/event.rs
   - path: managym/src/flow/triggers.rs
@@ -20,7 +20,7 @@ first:
   - path: managym/src/flow/resolution.rs
     why: Exact source and ability set for linked exile
   - path: managym/src/flow/payment.rs
-    why: Offered exiles and committed costs
+    why: Graveyard choices, reservations and batch exile
   - path: managym/src/agent/observation.rs
     why: Visible turn state and keyword names
   - path: managym/src/agent/observation_layout.rs
@@ -31,8 +31,6 @@ first:
     why: Day and night changes in history
   - path: managym/cards/tests/cards/vow.rs
     why: Card interactions, ordered transformations and Command replay
-  - path: managym/src/flow/mana/tests/manual_payment.rs
-    why: Which graveyard choices leave payment possible
   - path: managym/cards/tests/cards/observability.rs
 hide:
   - path: managym/academy/fixtures/
