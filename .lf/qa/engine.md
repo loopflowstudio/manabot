@@ -480,3 +480,22 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   steps (6/6 seeds in MTG-616). The Scryfall fixture refresh and online check
   scripts contact Scryfall; compare pool names against
   `managym/tests/fixtures/scryfall_cards.json` (a name-keyed object) offline instead.
+- State triggers (CR 603.8, Emperor Crocodile, Mazemind Tome, Olivia's granted
+  trigger): the real-play transient is **Stroke of Midnight** on your own Gray
+  Ogre beside a lone Crocodile (destroy, then a Human token in one
+  resolution); the Crocodile must be sacrificed, read from
+  `decision_context_json(actor)["recent_facts"]` ("Seat N sacrificed …", seats
+  one-based). Controls: Stroke the Crocodile, Stroke with a second companion,
+  Stroke an opponent's creature. Skycoach Conductor's All Aboard is no witness:
+  it is cast from the prepared creature, which is itself a companion. Construct
+  with `scenario_clear_hand` / `scenario_force_battlefield` (the card must be
+  in that seat's deck) at the active player's main-phase priority. With
+  skip-trivial on, the trigger is usually resolved before anyone sees it, so
+  check the invariant at every decision from both viewers: a player whose only
+  creature is a Crocodile has exactly one `TriggeredAbility` on the stack with
+  `source_permanent_id == crocodile.id` (`source_card_registry_key` is an
+  integer, not the key string). 80 biased random games of Crocodile, Gray
+  Ogre, Savannah Lions, Stroke, Bolt, Tome and Conductor took 85 s in debug;
+  replay-JSON snapshot round-trips at trigger-on-stack positions, then 25
+  shared random steps, check restore. Priority offer labels are raw enum
+  names (`PriorityCastSpell`); name cards through `decision_offer_subjects_json`.

@@ -254,6 +254,8 @@ struct CanonicalMatchState<'a> {
     observation_events: &'a [crate::flow::event::GameEvent],
     pending_triggers: &'a [crate::flow::trigger::PendingTrigger],
     trigger_placement: Option<&'a crate::flow::trigger::TriggerPlacement>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    resolving_state_trigger: Option<&'a crate::state::stack_object::TriggeredAbilityOnStack>,
     delayed_triggers: &'a [crate::flow::trigger::DelayedTrigger],
     exile_links: &'a [crate::flow::trigger::ExileLink],
     /// Omitted when empty, keeping hashes of states without them unchanged.
@@ -301,6 +303,7 @@ impl<'a> CanonicalMatchState<'a> {
             observation_events,
             pending_triggers,
             trigger_placement,
+            resolving_state_trigger,
             delayed_triggers,
             exile_links,
             object_counters,
@@ -373,6 +376,7 @@ impl<'a> CanonicalMatchState<'a> {
             observation_events,
             pending_triggers,
             trigger_placement: trigger_placement.as_deref(),
+            resolving_state_trigger: resolving_state_trigger.as_deref(),
             delayed_triggers,
             exile_links,
             object_counters: object_counters
