@@ -1,0 +1,31 @@
+<h1>QA: offline hand benchmark after the compress pass</h1>
+<p>I ran the real CLI after <code>79fe23a8d</code> (shared keyframe encoding, direct per-decision scoring), driving it as the README documents.</p>
+
+<h2>1. First run: the documented heuristic smoke</h2>
+<pre>uv run --no-sync python -m experiments.offline_hand_belief run --policy heuristic \
+  --games 24 --held-out-games 8 --steps 40 --device cpu --seed 0 --out .runs/qa/smoke</pre>
+<pre>Extracted 371 train roots (0 overflows), 122 held-out roots (0 overflows)
+Held-out exact multiset NLL per unknown hand card (122/122 roots exact)
+Slice      Cards  physical  reference  none     keyframes  keyframes_shuffled  keyframes_plus_log  keyframes_plus_log_shuffled
+all        393    2.26161   2.23361    2.20154  2.19628    2.20289             2.19933             2.20182
+...
+keyframes - none                                  -0.00525 [-0.01472, +0.00755]
+keyframes_plus_log - keyframes                    +0.00305 [-0.00876, +0.01260]
+Wrote .runs/qa/smoke/scores.json</pre>
+<p>502 s wall time, 2.3 GB peak RSS. <code>scores.json</code> has no non-finite values. Root counts match the pass-1 smoke (122 held-out).</p>
+
+<h2>2. Returning user: reuse journals with an arm subset</h2>
+<pre>... --out .runs/qa/reuse --journals .runs/qa/smoke --arms none keyframes</pre>
+<p>Same roots. <code>physical</code>, <code>reference</code> and <code>none</code> match exactly, and keyframes differs by at most 3e-5 (CPU float order). Takes 4:17 because replay extraction dominates.</p>
+
+<h2>3. Wrong input: a mistyped <code>--journals</code> path (fixed)</h2>
+<p>Before the fix, the CLI extracted nothing, printed "0 train roots (0 overflows)" and failed with a traceback: <code>ValueError: training journals supplied no admissible hand roots</code>, which reads as a data problem. Now it fails at argument parsing:</p>
+<pre>offline_hand_belief.py: error: --journals needs an earlier run's output directory; no journals in .runs/qa/nope/train, .runs/qa/nope/held_out</pre>
+<lf-diff path="experiments/offline_hand_belief.py"></lf-diff>
+
+<h2>Result</h2>
+<ul>
+<li>Works: the smoke, finite scores, journal reuse with arm selection, and the public API check. Hand-history, instant-timing and package-boundary tests pass.</li>
+<li>Not reached: the scored <code>w160l8</code> CUDA path (Etude L4). It is already recorded at <code>136548f85</code>, and the compress pass did not rerun it.</li>
+<li>Still rough: journal reuse spends about 4 minutes re-extracting trajectories. That is acceptable at smoke size, and nothing is wrong.</li>
+</ul>

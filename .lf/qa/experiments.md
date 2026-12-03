@@ -60,3 +60,11 @@ Read when the change touches experiment launches or reports (`experiments/`).
   takes 3 s. To check MLX, replace `experiments.hand_belief.load_hand_predictor`
   with the MLX loader before calling `demo(path, 7, "mps")`: the printed hands
   and scores must match Torch exactly.
+- Offline hand belief (`experiments/offline_hand_belief.py`): the README's
+  `run --policy heuristic --games 24 --held-out-games 8 --steps 40 --device cpu`
+  smoke takes about 8.5 minutes on the M4 Max at 2.3 GB peak RSS and must print
+  122/122 exact held-out roots, 371 train roots, 0 overflows and the
+  arm × slice table. Rerun with `--journals <first --out> --arms none keyframes`
+  to check reuse: about 4 minutes, since replay extraction dominates. It must
+  reproduce the first run's `physical`, `reference` and `none` columns and stay
+  within 1e-4 elsewhere (CPU float order).

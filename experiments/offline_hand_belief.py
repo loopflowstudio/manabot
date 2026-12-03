@@ -1008,7 +1008,17 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--arms", choices=(*ARMS, "leak_ceiling"), nargs="+", default=ARMS)
     args = parser.parse_args(argv)
     path = corpus_path()
-    if args.journals is None and not path.is_file():
+    if args.journals is not None:
+        missing = [
+            str(args.journals / split)
+            for split in ("train", "held_out")
+            if not any((args.journals / split).glob("*.jsonl"))
+        ]
+        if missing:
+            parser.error(
+                f"--journals needs an earlier run's output directory; no journals in {', '.join(missing)}"
+            )
+    elif not path.is_file():
         parser.error(
             f"fetch the trophy corpus with `uv run --extra artifacts python -m manabot.data fetch {POOLS}`"
         )
