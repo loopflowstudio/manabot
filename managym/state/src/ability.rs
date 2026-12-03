@@ -1798,11 +1798,18 @@ impl serde::Serialize for EntryCounters {
     }
 }
 
-/// Which end of a library receives a moved or ordered card.
+/// Where in a library a moved or ordered card goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum LibraryEnd {
     Top,
     Bottom,
+    /// "Nth from the top": `n - 1` cards stay above it, or it goes on the
+    /// bottom of a library with fewer cards (CR 401.5). Counts from 1, so
+    /// `FromTop(2)` is "second from the top".
+    FromTop(u8),
+    /// "On the bottom of your library in a random order": nobody chooses or
+    /// learns the order (CR 401.4).
+    BottomRandom,
 }
 
 /// Which objects a verb acts on, read as the instruction resolves
@@ -2624,8 +2631,8 @@ pub enum Effect {
     /// Shuffle your graveyard into your library.
     ShuffleGraveyardIntoLibrary,
     /// The target's owner chooses where in their library it goes: second
-    /// from the top or the bottom (modes of [`Effect::PlaceTargetInLibrary`]),
-    /// or with `top`, the top or the bottom.
+    /// from the top or the bottom, or with `top`, the top or the bottom.
+    /// Each mode is an [`Effect::Move`] to the chosen [`LibraryEnd`].
     OwnerPutsIntoLibrary {
         target: TargetSpec,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -2663,11 +2670,6 @@ pub enum Effect {
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         optional: bool,
-    },
-    /// Put the primary target into its owner's library, second from the top
-    /// or on the bottom.
-    PlaceTargetInLibrary {
-        second_from_top: bool,
     },
     /// "You may [effects]. Do this only once each turn." Offered only while
     /// the exact source has not taken this ability's option this turn; only
@@ -3797,7 +3799,6 @@ impl Effect {
             | Effect::WhenYouDo { .. }
             | Effect::TriggerModes { .. }
             | Effect::ShuffleGraveyardIntoLibrary
-            | Effect::PlaceTargetInLibrary { .. }
             | Effect::CreateEmblem { .. }
             | Effect::CreateToken { .. }
             | Effect::ExileMeldPair { .. }

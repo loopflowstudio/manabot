@@ -343,6 +343,15 @@ pub struct TargetIteration {
     pub effects: Vec<Effect>,
 }
 
+/// Where looked-at cards go "on the bottom", in an order chosen or random.
+fn bottom(random_order: bool) -> LibraryEnd {
+    if random_order {
+        LibraryEnd::BottomRandom
+    } else {
+        LibraryEnd::Bottom
+    }
+}
+
 fn is_no_acceptance(accepting: &[bool; 2]) -> bool {
     !accepting.iter().any(|&accepted| accepted)
 }
@@ -1990,11 +1999,6 @@ impl Game {
                 self.record_bending(player, kind);
             }
             EventBinding::Shuffle { player } => self.shuffle_library(player),
-            EventBinding::PlaceInLibrary { second_from_top } => {
-                for result in results {
-                    self.place_library_arrivals(result, second_from_top);
-                }
-            }
             EventBinding::Created { .. } => frame.created = moved.collect(),
             EventBinding::Damage { result: measured } => {
                 // Each damage instruction measures its own excess: prevented
@@ -3631,8 +3635,7 @@ impl Game {
                     self.library_order_decision(
                         player,
                         std::mem::take(looked),
-                        LibraryEnd::Bottom,
-                        *random_order,
+                        bottom(*random_order),
                     )
                 } else {
                     Some(suspended.decision)
@@ -3661,8 +3664,7 @@ impl Game {
                     return Err(err);
                 }
                 let rest = std::mem::take(looked);
-                let decision =
-                    self.library_order_decision(*player, rest, LibraryEnd::Bottom, *random_order);
+                let decision = self.library_order_decision(*player, rest, bottom(*random_order));
                 self.continue_resolution(suspended.frame, decision);
                 Ok(())
             }
@@ -3693,7 +3695,7 @@ impl Game {
                 if *next == object_ids.len() {
                     // The order is chosen one card at a time. Only the whole
                     // placement can expose a new top or retire an appearance.
-                    self.place_library_order(*player, object_ids, *end, false);
+                    self.place_library_order(*player, object_ids, *end);
                     self.run_frame(suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -4452,9 +4454,8 @@ impl Game {
         player: PlayerId,
         mut objects: Vec<ObjectId>,
         end: LibraryEnd,
-        random_order: bool,
     ) -> Option<Decision> {
-        if !random_order && objects.len() > 1 {
+        if end != LibraryEnd::BottomRandom && objects.len() > 1 {
             return Some(Decision::OrderLibrary {
                 player,
                 object_ids: objects,
@@ -4462,32 +4463,34 @@ impl Game {
                 end,
             });
         }
-        self.place_library_order(player, &mut objects, end, random_order);
+        self.place_library_order(player, &mut objects, end);
         None
     }
 
-    fn place_library_order(
+    /// Put `player`'s library cards `objects` at `end`, the first chosen
+    /// drawn first. A random order is shuffled and forgotten (CR 401.4).
+    pub(crate) fn place_library_order(
         &mut self,
         player: PlayerId,
         objects: &mut [ObjectId],
         end: LibraryEnd,
-        random_order: bool,
     ) {
-        if random_order {
-            objects.shuffle(self.state.rng_mut());
-        }
         match end {
+            LibraryEnd::Top => self.put_on_top_of_library(player, objects),
             LibraryEnd::Bottom => {
                 for object in objects.iter_mut() {
                     *object = self.put_on_bottom_of_library(*object);
                 }
+                self.remember_library_objects(player, objects);
             }
-            LibraryEnd::Top => self.put_on_top_of_library(player, objects),
-        }
-        if random_order {
-            self.forget_library_order(player);
-        } else if end == LibraryEnd::Bottom {
-            self.remember_library_objects(player, objects);
+            LibraryEnd::BottomRandom => {
+                objects.shuffle(self.state.rng_mut());
+                for object in objects.iter_mut() {
+                    *object = self.put_on_bottom_of_library(*object);
+                }
+                self.forget_library_order(player);
+            }
+            LibraryEnd::FromTop(_) => unreachable!("ordered cards go to an end of the library"),
         }
     }
 
@@ -4681,10 +4684,7 @@ impl Game {
     /// inverse applies. Index 0 is the bottom; the last card is the top.
     pub(crate) fn reorder_in_library(&mut self, object: ObjectId, end: LibraryEnd) -> ObjectId {
         let owner = self.state[object].owner;
-        let index = match end {
-            LibraryEnd::Bottom => 0,
-            LibraryEnd::Top => usize::MAX,
-        };
+        let index = self.library_index(owner, end, 1);
         self.reposition_library_object(owner, object, index)
     }
 
@@ -6157,10 +6157,7 @@ mod event_result_tests {
             assert_eq!(frame.this_way, [discarded]);
             assert_eq!(frame.moved, [pair[0], pair[1], discarded]);
             let mut second_from_top = game.clone();
-            batch.binding = EventBinding::PlaceInLibrary {
-                second_from_top: true,
-            };
-            second_from_top.bind_event_results(&mut frame, &batch, &results);
+            second_from_top.place_library_arrivals(&results[0], LibraryEnd::FromTop(2));
             assert_eq!(
                 second_from_top.library_top_objects(player, 40),
                 [&library[2..3], &pair, &library[3..]].concat()
@@ -6177,10 +6174,7 @@ mod event_result_tests {
                 }
             };
             check_order_knowledge(&second_from_top, 1);
-            batch.binding = EventBinding::PlaceInLibrary {
-                second_from_top: false,
-            };
-            game.bind_event_results(&mut frame, &batch, &results);
+            game.place_library_arrivals(&results[0], LibraryEnd::Bottom);
             assert_eq!(
                 game.library_top_objects(player, 40),
                 [&library[2..], &pair].concat()

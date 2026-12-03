@@ -8,6 +8,7 @@ use super::{
     observation_rows::{Cell, RowWriter, Table},
 };
 
+use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::state::ability::LibraryEnd;
 use serde::{Deserialize, Serialize};
 
@@ -1326,14 +1327,10 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::Retarget { .. } => 21,
         Decision::ManifestDread { .. } => 33,
         Decision::Surveil { .. } => obligation::SURVEIL,
-        Decision::OrderLibrary {
-            end: LibraryEnd::Bottom,
-            ..
-        } => obligation::ORDER_LIBRARY_BOTTOM,
-        Decision::OrderLibrary {
-            end: LibraryEnd::Top,
-            ..
-        } => obligation::ORDER_LIBRARY_TOP,
+        Decision::OrderLibrary { end, .. } => match OrderedEnd::from(*end) {
+            OrderedEnd::Bottom => obligation::ORDER_LIBRARY_BOTTOM,
+            OrderedEnd::Top => obligation::ORDER_LIBRARY_TOP,
+        },
         Decision::OrderSpellCopies { .. } => obligation::ORDER_SPELL_COPIES,
     }
 }

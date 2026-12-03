@@ -1446,7 +1446,6 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::Damage { .. }
             | EventBinding::Deaths
             | EventBinding::Combat
-            | EventBinding::PlaceInLibrary { .. }
             | EventBinding::Shuffle { .. }
             | EventBinding::Bending { .. }
             | EventBinding::Created { .. } => {}

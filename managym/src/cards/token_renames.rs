@@ -15,6 +15,13 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Effect::CounterAbility", None),
     (Variant, "Effect::CounterSpell", Some("Effect::Counter")),
     (Structure, "/Effect::CounterSpell", Some("/Effect::Counter")),
+    // Every library placement is an `Effect::Move` to a `LibraryEnd`;
+    // "second from the top" is `LibraryEnd::FromTop(2)`.
+    (Variant, "Effect::PlaceTargetInLibrary", None),
+    (Structure, "/Effect::PlaceTargetInLibrary", None),
+    (Variant, "EventBinding::PlaceInLibrary", None),
+    (Structure, "/EventBinding::PlaceInLibrary", None),
+    (Field, "second_from_top", None),
     // Counter removal costs use the existing RemoveCounters token.
     (Variant, "CostComponent::Remove", None),
     (Structure, "/CostComponent::Remove", None),

@@ -151,6 +151,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         markov_waltzer(),
         wedding_invitation(),
         boarded_window(),
+        cartographers_survey(),
+        screaming_swarm(),
     ]
 }
 
@@ -5128,6 +5130,76 @@ fn boarded_window() -> CardDefinition {
                 )),
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
                 effects: vec![Effect::exile(ObjectSelector::This)],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn screaming_swarm() -> CardDefinition {
+    let text_box = "Flying\nWhenever you attack with one or more creatures, target player mills that many cards. (To mill a card, a player puts the top card of their library into their graveyard.)\n{2}{U}: Put this card from your graveyard into your library second from the top.";
+    single_faced(
+        "vow.screaming_swarm",
+        "3c9faf98-11bb-4407-aec9-d0d43dbaba34",
+        PrintedCharacteristics {
+            name: "Screaming Swarm".into(),
+            mana_cost: Some(ManaCost::parse("{5}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Bird".into(), "Horror".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(
+                    TriggerSubject::you_control(CardPredicate::creature()),
+                    Per::Batch,
+                ),
+                intervening_if: None,
+                effects: vec![Effect::MillCards {
+                    count: EffectValue::TriggeringAmount,
+                    target: Some(TargetSpec::Player),
+                    player: None,
+                }],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{U}"),
+                zone: ActivationZone::Graveyard,
+                effects: vec![Effect::put_in_library(
+                    ObjectSelector::This,
+                    LibraryEnd::FromTop(2),
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn cartographers_survey() -> CardDefinition {
+    let text_box = "Look at the top seven cards of your library. Put up to two land cards from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order.";
+    let rest = Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom);
+    single_faced(
+        "vow.cartographers_survey",
+        "b9a41cfc-f329-4e69-a785-835f69c7d2ba",
+        PrintedCharacteristics {
+            name: "Cartographer's Survey".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::SelectCards {
+                may: false,
+                distinct_names: false,
+                from: ObjectSelector::LibraryTop(Box::new(7.into())),
+                predicate: CardPredicate::card_type(CardType::Land),
+                max_mana_value: None,
+                min: 0,
+                max: 2.into(),
+                effects: vec![
+                    Effect::put_onto_battlefield(ObjectSelector::Selected, true),
+                    rest.clone(),
+                ],
+                if_declined: vec![rest],
             }],
             text_box: text_box.into(),
             ..Default::default()

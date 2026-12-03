@@ -267,7 +267,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             &["Scried", "Surveilled", "LibrarySearched", "Proliferated"][..],
         ),
         ("SpellProfile", &["Omen", "BackFace"][..]),
-        ("LibraryEnd", &["Top", "Bottom"][..]),
+        (
+            "LibraryEnd",
+            &["Top", "Bottom", "FromTop", "BottomRandom"][..],
+        ),
         // Supported stack-ability targeting has no printed card program yet.
         ("TargetSpec", &["Ability"][..]),
         // Retained execution can refer to a spell already on the stack;
@@ -294,7 +297,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "Damage",
                 "Deaths",
                 "Combat",
-                "PlaceInLibrary",
                 "Shuffle",
                 "Bending",
                 "Created",
@@ -359,7 +361,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         (
             "Effect",
             &[
-                "PlaceTargetInLibrary",
                 "RestoreController",
                 "SelectTargetRequirement",
                 "HaveAbilitiesOf",
@@ -382,7 +383,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "cause",
         "replaced",
         "result",
-        "second_from_top",
         "remaining",
         "by",
         "index",
@@ -568,9 +568,6 @@ mod tests {
             EventBinding::Deaths,
             EventBinding::Combat,
             EventBinding::Damage { result: Some(1) },
-            EventBinding::PlaceInLibrary {
-                second_from_top: true,
-            },
             EventBinding::Shuffle {
                 player: PlayerId(0),
             },
@@ -613,7 +610,12 @@ mod tests {
             training: true,
             ..CounterProvenance::new(EventCause::Effect)
         });
-        check(&[LibraryEnd::Top, LibraryEnd::Bottom]);
+        check(&[
+            LibraryEnd::Top,
+            LibraryEnd::Bottom,
+            LibraryEnd::FromTop(2),
+            LibraryEnd::BottomRandom,
+        ]);
         check(&CostComponent::Discard);
         check(&CostComponent::DiscardMatching(Box::new(CardPredicate {
             supertype: Some("legendary".into()),

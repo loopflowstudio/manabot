@@ -5972,3 +5972,135 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
         s.assert_life(1, life);
     }
 }
+
+/// Screaming Swarm's graveyard ability puts it second from the top of its
+/// owner's library; a library with fewer than one card above that position
+/// takes it on the bottom (CR 401.5).
+#[test]
+fn screaming_swarm_returns_second_from_the_top() {
+    for kept in [None, Some(1), Some(0)] {
+        let mut s = five_color_setup(&["Screaming Swarm"]);
+        let swarm = plant_in_graveyard(&mut s, 0, "Screaming Swarm");
+        if let Some(kept) = kept {
+            let library = inspect::library(&s, 0);
+            for object in &library[..library.len() - kept] {
+                move_card(&mut s, *object, ZoneType::Exile);
+            }
+        }
+        let before = inspect::library(&s, 0);
+        activate_card(&mut s, swarm, 0);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let after = inspect::library(&s, 0);
+        assert_eq!(after.len(), before.len() + 1, "{kept:?}");
+        let swarm = now(&s, swarm);
+        match before.last() {
+            // Bottom first: the old top stays on top with Swarm beneath it.
+            Some(&top) => assert_eq!(after[after.len() - 2..], [swarm, now(&s, top)]),
+            None => assert_eq!(after, [swarm]),
+        }
+    }
+}
+
+/// "That many" is the number of creatures declared as attackers, even after
+/// one of them leaves before the trigger resolves (CR 508.3a, 603.10).
+#[test]
+fn screaming_swarm_mills_the_declared_attacker_count() {
+    let mut s = five_color_setup(&["Screaming Swarm", "Gray Ogre"]);
+    let attackers = [
+        s.force_permanent_on_battlefield(0, "Screaming Swarm"),
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+    ];
+    for attacker in attackers {
+        clear_summoning_sickness(&mut s, attacker);
+    }
+    let removed = s.game().permanent_object(attackers[2]).unwrap();
+    let library = inspect::library(&s, 1).len();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        choose(&mut s, |action| {
+            matches!(action, Action::DeclareAttacker { permanent, attack, .. }
+                if attackers.contains(permanent)
+                    && *attack == Some(AttackTarget::Player(PlayerId(1))))
+        });
+    }
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    move_card(&mut s, removed, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    assert_eq!(inspect::library(&s, 1).len(), library - 3);
+}
+
+/// Cartographer's Survey puts up to two looked-at lands onto the battlefield
+/// tapped together, and the rest on the bottom in an order nobody knows.
+#[test]
+fn cartographers_survey_lands_enter_tapped_and_the_rest_go_to_the_bottom() {
+    for chosen in [2, 0] {
+        let mut s = five_color_setup(&[
+            "Cartographer's Survey",
+            "Gray Ogre",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
+        let top = pin_top(
+            &mut s,
+            &[
+                "Forest",
+                "Gray Ogre",
+                "Island",
+                "Hill Giant",
+                "Mountain",
+                "Lightning Bolt",
+                "Gray Ogre",
+                "Plains",
+            ],
+        );
+        let survey = game::move_to_hand(&mut s, "Cartographer's Survey");
+        let size = inspect::library(&s, 0).len();
+        let forests = s.battlefield_permanents_named(0, "Forest").len();
+        let islands = s.battlefield_permanents_named(0, "Island").len();
+        cast_card(&mut s, survey);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered: Vec<_> = offered_cards(&s);
+        assert_eq!(offered.len(), 3, "only the three looked-at lands");
+        if chosen == 2 {
+            select_card(&mut s, top[0]);
+            select_card(&mut s, top[2]);
+        } else {
+            choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        }
+        settle(&mut s);
+
+        let library = inspect::library(&s, 0);
+        assert_eq!(library.len(), size - chosen);
+        assert_eq!(
+            *library.last().unwrap(),
+            now(&s, top[7]),
+            "the eighth card is on top"
+        );
+        let rest: Vec<_> = top[..7]
+            .iter()
+            .filter(|object| chosen == 0 || ![top[0], top[2]].contains(object))
+            .map(|object| now(&s, *object))
+            .collect();
+        let mut bottom = library[..7 - chosen].to_vec();
+        bottom.sort();
+        let mut expected = rest.clone();
+        expected.sort();
+        assert_eq!(bottom, expected, "the rest are on the bottom");
+        let knowledge = &s.game().state.players[0].known_library;
+        assert!(
+            knowledge.own.keys().all(|position| *position < size - 7),
+            "the random bottom order is unknown: {knowledge:?}"
+        );
+        if chosen == 2 {
+            for (name, before) in [("Forest", forests), ("Island", islands)] {
+                let lands = s.battlefield_permanents_named(0, name);
+                assert_eq!(lands.len(), before + 1, "{name}");
+                let land = permanent_of(&s, top[if name == "Forest" { 0 } else { 2 }]).unwrap();
+                assert!(s.game().state.permanents[land].as_ref().unwrap().tapped);
+            }
+        }
+    }
+}

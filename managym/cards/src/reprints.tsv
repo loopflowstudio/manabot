@@ -742,6 +742,7 @@ vow.bloodtithe_harvester	dbl inr pio plst
 vow.bloodvial_purveyor	dbl pvow
 vow.bloody_betrayal	dbl sld
 vow.boarded_window	dbl inr
+vow.cartographers_survey	dbl
 vow.catapult_fodder	dbl
 vow.ceremonial_knife	dbl
 vow.child_of_the_pack	dbl
@@ -817,6 +818,7 @@ vow.rural_recruit	dbl
 vow.sanguine_statuette	dbl
 vow.savior_of_ollenbock	dbl prm pvow
 vow.sawblade_slinger	dbl
+vow.screaming_swarm	dbl j25
 vow.selhoff_entomber	dbl
 vow.sigardas_summons	dbl prm pvow
 vow.sigardian_paladin	dbl

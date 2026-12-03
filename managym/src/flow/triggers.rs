@@ -296,6 +296,9 @@ fn event_amount(event: &GameEvent, member: &TriggerMember) -> i32 {
     match (event, member) {
         (_, TriggerMember::CombatHit(hit)) => hit.amount,
         (_, TriggerMember::Cards(cards)) => cards.len() as i32,
+        // "Attack with one or more creatures ... that many": the attackers
+        // declared, even if some leave before resolution (CR 508.3a).
+        (_, TriggerMember::AttackBatch(attackers)) => attackers.len() as i32,
         (_, TriggerMember::CombatTotal(_, total)) => *total as i32,
         (GameEvent::LifeChanged { old, new, .. }, _) if new < old => old - new,
         (GameEvent::DamageDealt { amount, .. }, _) => *amount as i32,

@@ -21766,5 +21766,32 @@
     "power": null,
     "toughness": null,
     "type_line": "Artifact"
+  },
+  "Screaming Swarm": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Mill"
+    ],
+    "mana_cost": "{5}{U}",
+    "name": "Screaming Swarm",
+    "oracle_text": "Flying\nWhenever you attack with one or more creatures, target player mills that many cards. (To mill a card, a player puts the top card of their library into their graveyard.)\n{2}{U}: Put this card from your graveyard into your library second from the top.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Bird Horror"
+  },
+  "Cartographer's Survey": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Cartographer's Survey",
+    "oracle_text": "Look at the top seven cards of your library. Put up to two land cards from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
   }
 }

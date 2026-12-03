@@ -8,9 +8,9 @@ use crate::state::{
         Ability, Actor, Aggregate, AttackSize, CastFrom, CastManaValue, CastWindow, CompareOp,
         Condition, CopyTargets, DamageKind, DamageRecipientFilter, DayNight, DelayedEvent,
         DelayedExpiry, DelayedFrequency, Effect, EffectValue, EntryCounters, Except, HistoryTurn,
-        KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector, PaymentCost, Per,
-        PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier, TargetSpec,
-        TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnStep,
+        KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector,
+        PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
+        TargetSpec, TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -1330,6 +1330,23 @@ fn player_description(player: &PlayerSelector) -> String {
     }
 }
 
+/// "Put X on top of / second from the top of / on the bottom of its owner's library".
+fn library_placement(what: &str, end: LibraryEnd) -> String {
+    match end {
+        LibraryEnd::Top => format!("Put {what} on top of its owner's library"),
+        LibraryEnd::Bottom => format!("Put {what} on the bottom of its owner's library"),
+        LibraryEnd::BottomRandom => {
+            format!("Put {what} on the bottom of its owner's library in a random order")
+        }
+        LibraryEnd::FromTop(n) => {
+            format!(
+                "Put {what} into its owner's library {} from the top",
+                ordinal(n.into())
+            )
+        }
+    }
+}
+
 fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> String {
     match selector {
         ObjectSelector::AllTargets => "all targets".into(),
@@ -2210,7 +2227,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             _ => format!("{} sacrifices {} they control", player_description(who), selector_description(triggering, what)),
         },
         Move { what, to, tapped, transformed, attacking, under, with_counter, add_type, linked, library_end, unrevealed, face_down: _ } => {
-            if let Some(end) = library_end { format!("Put {} on the {} of its owner's library", selector_description(triggering, what), format!("{end:?}").to_lowercase()) }
+            if let Some(end) = library_end { library_placement(&selector_description(triggering, what), *end) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
             else {
                 let mut text = move_description(triggering, what, *to, *tapped, *transformed, *attacking, under.as_ref(), with_counter.as_ref(), *linked);
@@ -2439,8 +2456,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         RevealHandDiscardChosen { target, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", target_description(target), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
         OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", target_description(target)),
         OwnerPutsIntoLibrary { target, top: false, .. } => format!("The owner of {} puts it into their library second from the top or on the bottom", target_description(target)),
-        PlaceTargetInLibrary { second_from_top: true } => "Put it into its owner's library second from the top".into(),
-        PlaceTargetInLibrary { second_from_top: false } => "Put it on the bottom of its owner's library".into(),
         MayOnceEachTurn { effects } => format!(
             "You may: {}. Do this only once each turn",
             effects_description_in(triggering, effects)

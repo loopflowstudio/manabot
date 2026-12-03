@@ -1688,6 +1688,7 @@ impl Game {
                 });
                 let library_top_departure = matches!(what, ObjectSelector::LibraryTop(_));
                 let mut events = Vec::new();
+                let mut random_bottom = Vec::new();
                 for object in selected {
                     let from = self.state.zones.zone_of(object);
                     // "Put that card on top" of the library it is already in
@@ -1695,8 +1696,12 @@ impl Game {
                     if let (Some(ZoneType::Library), ZoneType::Library, Some(end)) =
                         (from, *to, library_end)
                     {
+                        if *end == LibraryEnd::BottomRandom {
+                            random_bottom.push(object);
+                            continue;
+                        }
                         let renewed = self.reorder_in_library(object, *end);
-                        if *end == crate::state::ability::LibraryEnd::Top {
+                        if *end == LibraryEnd::Top {
                             self.remember_placed_top(renewed, object, frame);
                         }
                         continue;
@@ -1741,6 +1746,16 @@ impl Game {
                         }
                     };
                     events.push(self.zone_move_proposal(object, *to, entry));
+                }
+                // "The rest on the bottom in a random order" (Cartographer's
+                // Survey): one shuffle per library, nobody learns the order.
+                while let Some(&first) = random_bottom.first() {
+                    let owner = self.state[first].owner;
+                    let (mut objects, rest): (Vec<_>, Vec<_>) = random_bottom
+                        .into_iter()
+                        .partition(|object| self.state[*object].owner == owner);
+                    random_bottom = rest;
+                    self.place_library_order(owner, &mut objects, LibraryEnd::BottomRandom);
                 }
                 frame.batch = Some(self.event_batch(
                     EventBinding::Moved {
@@ -2544,21 +2559,21 @@ impl Game {
                         vec![Effect::put_in_library(target, LibraryEnd::Bottom)],
                     ]
                 } else if *top {
-                    [
-                        crate::state::ability::LibraryEnd::Top,
-                        crate::state::ability::LibraryEnd::Bottom,
-                    ]
-                    .map(|end| {
-                        vec![Effect::put_in_library(
-                            ObjectSelector::Target(target.clone()),
-                            end,
-                        )]
-                    })
-                    .to_vec()
+                    [LibraryEnd::Top, LibraryEnd::Bottom]
+                        .map(|end| {
+                            vec![Effect::put_in_library(
+                                ObjectSelector::Target(target.clone()),
+                                end,
+                            )]
+                        })
+                        .to_vec()
                 } else {
-                    [true, false]
-                        .map(|second_from_top| {
-                            vec![Effect::PlaceTargetInLibrary { second_from_top }]
+                    [LibraryEnd::FromTop(2), LibraryEnd::Bottom]
+                        .map(|end| {
+                            vec![Effect::put_in_library(
+                                ObjectSelector::Target(target.clone()),
+                                end,
+                            )]
                         })
                         .to_vec()
                 };
@@ -2566,20 +2581,6 @@ impl Game {
                     player: self.state[object_id].owner,
                     modes,
                 })
-            }
-            Effect::PlaceTargetInLibrary { second_from_top } => {
-                let Some(Target::Permanent(id)) = self.present_primary_target(frame) else {
-                    return None;
-                };
-                let permanent = self.state.permanents[id].as_ref()?;
-                let object_id = permanent.object;
-                frame.batch = Some(self.event_batch(
-                    EventBinding::PlaceInLibrary {
-                        second_from_top: *second_from_top,
-                    },
-                    [self.zone_move_proposal(object_id, ZoneType::Library, Default::default())],
-                ));
-                None
             }
             Effect::Remember { what } => {
                 for binding in self.capture_bindings(what, frame) {

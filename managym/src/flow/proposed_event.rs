@@ -617,6 +617,10 @@ impl ReplacementCandidate {
                 let action = match end {
                     Some(LibraryEnd::Top) => "Put on top of owner's library",
                     Some(LibraryEnd::Bottom) => "Put on bottom of owner's library",
+                    Some(LibraryEnd::BottomRandom) => {
+                        "Put on bottom of owner's library in a random order"
+                    }
+                    Some(LibraryEnd::FromTop(_)) => "Put into owner's library from the top",
                     None => "Shuffle into owner's library",
                 };
                 if *reveal && end.is_none() {
@@ -899,9 +903,6 @@ pub(crate) enum EventBinding {
     },
     Deaths,
     Combat,
-    PlaceInLibrary {
-        second_from_top: bool,
-    },
     Shuffle {
         player: PlayerId,
     },
@@ -1593,8 +1594,8 @@ impl Game {
                     EventBinding::Moved { library_end, .. } => library_end,
                     _ => None,
                 });
-                if end == Some(LibraryEnd::Bottom) {
-                    self.place_library_arrivals(&result, false);
+                if let Some(end) = end.filter(|end| *end != LibraryEnd::Top) {
+                    self.place_library_arrivals(&result, end);
                 }
                 if let Some(end) = end {
                     fixed_arrivals.extend(result.arrivals().filter_map(|object| {
@@ -1619,6 +1620,19 @@ impl Game {
             }
             results.push(result);
         }
+        // Cards put on the bottom "in a random order" are shuffled there
+        // together once every arrival has been placed (CR 401.4).
+        let mut random_bottoms: Vec<(PlayerId, Vec<ObjectId>)> = Vec::new();
+        for &(object, _) in fixed_arrivals
+            .iter()
+            .filter(|(_, end)| *end == LibraryEnd::BottomRandom)
+        {
+            let owner = self.state[object].owner;
+            match random_bottoms.iter_mut().find(|(seat, _)| *seat == owner) {
+                Some((_, objects)) => objects.push(object),
+                None => random_bottoms.push((owner, vec![object])),
+            }
+        }
         // Keep only the positions and knowledge that survive the shuffle
         // (CR 701.24g). Use the order already chosen for melded arrivals.
         let mut fixed_positions: Vec<_> = fixed_arrivals
@@ -1642,7 +1656,7 @@ impl Game {
             .collect();
         fixed_positions.sort_by_key(|&(_, _, end, position, _, _)| match end {
             LibraryEnd::Top => usize::MAX - position,
-            LibraryEnd::Bottom => position,
+            LibraryEnd::Bottom | LibraryEnd::BottomRandom | LibraryEnd::FromTop(_) => position,
         });
         // All simultaneous moves have used the pre-shuffle ordering. Include
         // the replacement's same-zone reveals in the shuffle's retirement.
@@ -1658,10 +1672,7 @@ impl Game {
             self.shuffle_library(owner);
         }
         for &(object, owner, end, _, _, _) in &fixed_positions {
-            let index = match end {
-                LibraryEnd::Top => usize::MAX,
-                LibraryEnd::Bottom => 0,
-            };
+            let index = self.library_index(owner, end, 1);
             self.place_library_arrival(owner, object, index);
         }
         for (object, owner, _, _, public, own) in fixed_positions {
@@ -1671,6 +1682,10 @@ impl Game {
             if own {
                 self.remember_library_objects(owner, &[object]);
             }
+        }
+        for (owner, mut objects) in random_bottoms {
+            objects.retain(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Library));
+            self.place_library_order(owner, &mut objects, LibraryEnd::BottomRandom);
         }
         // Derive control once all simultaneous moves are visible. An Aura
         // departing with its host cannot transfer the departing host back.
