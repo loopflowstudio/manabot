@@ -33,7 +33,7 @@ const STATES: &[(&str, &str)] = &[
     ("disturb-offers", "N graveyard cards cycling five disturb Auras, eight creatures and mana for each back face"),
     ("rallier-attack", "N Militia Ralliers, N Gray Ogres and two Flamewake Phoenixes declaring attackers"),
     ("katilda-protection", "Katilda and her disturbed Aura among N Spirits, facing N Vampires and Changelings plus Olivia Voldaren"),
-    ("comber-aura", "Radiant Grace targets Brine Comber under two Brinebound Gifts, Ghastly Mimicry and N Hallowed Hauntings; resolve a Spirit Cleric trigger beside two Nurturing Presences. Cold characteristics work grows superlinearly with Haunting count"),
+    ("comber-aura", "Radiant Grace targets Brine Comber under two Brinebound Gifts, Ghastly Mimicry and N Hallowed Hauntings; resolve a Spirit Cleric trigger beside two Nurturing Presences. Each Haunting grants flying and vigilance to the same five creatures at priority"),
     ("fleeting-exile", "Fleeting Spirit pays with three sequential picks among N distinct graveyard cards"),
     ("blood-payment", "Restless Bloodseeker, N Blood, N cards in hand and one graveyard Falkenrath Forebear; reserve two Blood"),
     ("forebear-graveyard", "Same Blood payment with N graveyard Falkenrath Forebears"),

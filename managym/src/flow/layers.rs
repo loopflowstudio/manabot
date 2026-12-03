@@ -1581,10 +1581,18 @@ pub(super) fn evaluate_board<T>(
                     }
                     pass.instructions.clear();
                     pass.ranges.clear();
+                    // Only this pending batch sees the same immutable board. The
+                    // independent oracle and prospective entry views enumerate afresh.
+                    let mut creature_grants = [None, None];
+                    let share = retain_sources && entry.is_none() && layer == Layer::Ability;
                     for &i in &pass.pending {
-                        let start = pass.instructions.len();
-                        eval.push_instructions(&nodes[i], layer, &mut pass.instructions);
-                        pass.ranges.push(start..pass.instructions.len());
+                        let range = eval.instruction_range(
+                            &nodes[i],
+                            layer,
+                            &mut pass.instructions,
+                            share.then_some(&mut creature_grants),
+                        );
+                        pass.ranges.push(range);
                     }
                     eval.next_effects(nodes, layer, pass);
                     let all_applied = pass.selected.len() == pass.pending.len();
@@ -2131,7 +2139,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         true
                     } else {
                         probe.clear();
-                        after.push_instructions(&nodes[other], layer, probe);
+                        after.instruction_range(&nodes[other], layer, probe, None);
                         instructions[ranges[a].clone()] != *probe.as_slice()
                     };
                     dependencies[a * n + b] = changed;
@@ -2271,7 +2279,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
 
     /// Caller guarantees `self.exists(node)` (verified in `pending` filter and
     /// `next_effects` probe before calling).
-    fn push_instructions(&self, node: &EvalNode, layer: Layer, out: &mut Vec<Instruction>) {
+    fn instruction_range(
+        &self,
+        node: &EvalNode,
+        layer: Layer,
+        out: &mut Vec<Instruction>,
+        creature_grants: Option<&mut [Option<Range<usize>>; 2]>,
+    ) -> Range<usize> {
+        let start = out.len();
         debug_assert!(self.exists(node));
         let (source, plan, bound_targets) = match node {
             EvalNode::Seed {
@@ -2313,7 +2328,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             value,
                         });
                     }
-                    return;
+                    return start..out.len();
                 }
                 DynamicNodeKind::Granted { plan, targets } => {
                     (d.source, plan.as_ref(), targets.as_deref())
@@ -2322,20 +2337,20 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         };
         if let Some(targets) = bound_targets {
             if targets.is_empty() {
-                return;
+                return start..out.len();
             }
             let controller = self.controller_of(source);
             for &id in targets {
                 self.push_target_instructions(source, controller, plan, layer, id, out);
             }
-            return;
+            return start..out.len();
         }
         if plan
             .condition
             .as_ref()
             .is_some_and(|c| !self.condition(c, source))
         {
-            return;
+            return start..out.len();
         }
         let (predicate, only_other, controlled) = match &plan.scope {
             StaticScope::This => {
@@ -2343,7 +2358,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let controller = self.controller(id);
                     self.push_target_instructions(source, controller, plan, layer, id, out);
                 }
-                return;
+                return start..out.len();
             }
             StaticScope::Attached => {
                 if let Some(id) = source
@@ -2354,9 +2369,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let controller = self.controller_of(source);
                     self.push_target_instructions(source, controller, plan, layer, id, out);
                 }
-                return;
+                return start..out.len();
             }
-            StaticScope::SpellsYouControl(_) => return,
+            StaticScope::SpellsYouControl(_) => return start..start,
             StaticScope::OtherYouControl(p) => (p, true, Some(true)),
             StaticScope::YouControl(p) => (p, false, Some(true)),
             StaticScope::OpponentsControl(p) => (p, false, Some(false)),
@@ -2364,6 +2379,25 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             StaticScope::All(p) => (p, false, None),
         };
         let controller = self.controller_of(source);
+        // Each instruction for this exact grant has part 0 and no resolved
+        // value. Only the recipients are shared: apply reads the keywords,
+        // origin and timestamp from the node whose turn it is.
+        let shared = creature_grants
+            .filter(|_| {
+                matches!(plan.scope, StaticScope::YouControl(_))
+                    && matches!(
+                        plan.parts.as_slice(),
+                        [(
+                            Layer::Ability,
+                            Operation::Modify(Modification::AddKeywords(_))
+                        )]
+                    )
+                    && *predicate == CardPredicate::creature()
+            })
+            .map(|ranges| &mut ranges[controller.0]);
+        if let Some(Some(range)) = shared.as_deref() {
+            return range.clone();
+        }
         let pred_source = self.predicate_source(predicate, Some(source));
         let reads_abilities = predicate.reads_abilities();
         for &id in self.targets {
@@ -2374,6 +2408,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 self.push_target_instructions(source, controller, plan, layer, id, out);
             }
         }
+        let range = start..out.len();
+        if let Some(slot) = shared {
+            *slot = Some(range.clone());
+        }
+        range
     }
 
     fn controlled(&self, controller: PlayerId) -> impl Iterator<Item = PermanentId> + '_ {

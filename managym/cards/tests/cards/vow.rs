@@ -5229,20 +5229,36 @@ fn voice_of_the_blessed_gains_keywords_at_four_and_ten_counters() {
 /// you control seven or more enchantments.
 #[test]
 fn hallowed_haunting_grants_flying_and_vigilance_at_seven_enchantments() {
-    let mut s = five_color_setup(&["Hallowed Haunting", "Howling Moon", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Hallowed Haunting",
+        "Fervor",
+        "Garruk's Uprising",
+        "Gray Ogre",
+    ]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    for _ in 0..4 {
+    s.force_permanent_on_battlefield(1, "Garruk's Uprising");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Fervor");
         s.force_permanent_on_battlefield(0, "Hallowed Haunting");
     }
-    for _ in 0..2 {
-        s.force_permanent_on_battlefield(0, "Howling Moon");
-    }
-    assert!(!keywords(&s, ogre).has(Keyword::Flying), "six enchantments");
-    s.force_permanent_on_battlefield(0, "Howling Moon");
+    let six = keywords(&s, ogre);
+    assert!(six.has(Keyword::Haste));
+    assert!(!six.has(Keyword::Flying));
+
+    // Only the seventh enchantment grants its keywords after the loss.
+    until_end_of_turn(&mut s, ogre, Modification::LoseAllAbilities);
+    s.force_permanent_on_battlefield(0, "Hallowed Haunting");
     let held = keywords(&s, ogre);
     assert!(held.has(Keyword::Flying) && held.has(Keyword::Vigilance));
-    assert!(!keywords(&s, enemy).has(Keyword::Flying));
+    assert!(!held.has(Keyword::Haste) && !held.has(Keyword::Trample));
+    let opposing = keywords(&s, enemy);
+    assert!(opposing.has(Keyword::Trample));
+    assert!(!opposing.has(Keyword::Flying) && !opposing.has(Keyword::Haste));
+
+    let entrant = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let fresh = keywords(&s, entrant);
+    assert!(fresh.has(Keyword::Flying) && fresh.has(Keyword::Haste));
 }
 
 /// Whispering Wizard makes one flying Spirit for the turn's first
