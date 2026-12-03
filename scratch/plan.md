@@ -433,24 +433,12 @@ and behavior receipts are in `/private/tmp/mtg543-samples-0nl_dif6/`.
 
 **Off-battlefield graveyard counts complete in `75b339f25`.** Dragonfly Swarm reads the graveyard directly. In the low-contention pair against `a91b46b2e`, default `bench_steps` retired 36,795,003,684 → 36,740,583,296 instructions (−0.15%, still +2.68% over the gate base). The 512 games took 117,146 steps with the same digest and zero caps. Search retired 636,977,545,746 → 636,465,597,634 instructions (−0.08%, +3.35% over the gate base) under uneven load. All 120 search decisions, score digests, simulation counts, nine `herbalist` observation rows and 195 FRA rows matched. Eight focused debug checks passed. Raw receipts are in `/private/tmp/mtg543-swarm.Yzm011SZ/`.
 
-**Collect public objects once per immutable observation or pin calculation.**
-In `managym/src/agent/observation.rs` and `managym/src/flow/selection_sampling.rs`, pending public objects appeared in 35/3,823 candidate step samples, against
-17/6,067 for the base's public-entry lookup. Of the candidate samples, 15
-came directly from `pinned_objects`, eight from `exposed_library` and seven
-from `exposed_opponent_hand`. Search showed 446 samples in the same public
-lookup (0.23%) versus 115 (0.05%) on base. Both `populate_cards` and `pinned_objects`
-already have the public list when they call a visibility reader that rebuilds
-it. Pass the list to those readers within the same calculation to remove
-repeat walks of the stack, decisions and pending batches. Keep the list local
-to the current position. Check the two viewers while Countersculpt is on the
-stack and after it leaves, Extrapolate, public piles and exact pins through
-both samplers. Compare observation row order and the Behold and Extrapolate
-stress receipts. Measure steps and search.
+**Visibility reuse complete in `cc499a3a1`.** Both player rows and the card projection share one viewer’s visibility, and each sampler pin calculation reads public objects once. Against `75b339f25`, default steps retired 36,762,894,494 → 36,435,056,980 instructions (−0.89%, now +1.83% over the gate base). Search in the final pair retired 635,936,463,762 → 636,436,593,238 (+0.08%, still +3.35% over base); all three candidate search runs faced higher contention than their parents. Step and search behavior matched throughout, including all 120 search decisions. Fifteen Behold and Extrapolate projections and captures were byte-identical, 195 FRA benchmark rows matched, and 14 focused debug tests passed. Keep the step improvement. Raw receipts are in `/private/tmp/mtg543-visibility.lUgMOmGe/`.
 
 **Borrow selectors in activation-cost queries.** Search recorded 418
 samples in `ObjectSelector` drop glue on the candidate and 27 on base.
 Of these, 341 candidate samples and zero base samples had an
-`ActivatedAbilityDefinition` method on the stack. `pays_with` takes
+`ActivatedAbilityDefinition` method on the stack. In `managym/state/src/card.rs` and its caller in `managym/src/flow/payment.rs`, `pays_with` takes
 ownership of `This` or `Grantor` solely to compare it with a cost. Borrow
 the selector and compare the payment kind first to remove temporary selector
 destruction in tap, sacrifice, exile and discard checks. Keep one authored

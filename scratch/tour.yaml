@@ -1,4 +1,4 @@
-at: e45614ca1b02ca61d29fe5dab65c5431ee4b97d1
+at: cc499a3a199862b135a52fda85d2eb4b9f0be71e
 first:
   - path: scratch/plan.md
     why: Cohorts, decisions, and verification for the 77 cards
@@ -14,6 +14,10 @@ first:
     why: Latest temporary copy and timestamp per appearance
   - path: managym/state/src/card.rs
     why: Cost, replacement, and characteristics definitions
+  - path: managym/src/flow/selection_sampling.rs
+    why: Exact public objects, hand visibility, and sampler pins
+  - path: managym/src/agent/observation.rs
+    why: Both players’ deck counts share the viewer’s pins
   - path: managym/src/agent/continuation.rs
     why: Decision codes 40-44 and delayed mana trigger code 9
   - path: managym/src/flow/payment.rs
@@ -49,7 +53,7 @@ first:
   - path: managym/cards/src/fut.rs
     why: Tarmogoyf's characteristics and Rites of Flourishing's draw
   - path: managym/cards/tests/cards/fra.rs
-    why: Directed interactions, including Prophesied End across seats
+    why: Both viewers’ Behold rows and exact sampler pins
   - path: managym/cards/tests/cards/lea.rs
     why: Ancestral Recall draws for the chosen player
   - path: managym/cards/tests/cards/ody.rs
