@@ -55,3 +55,5 @@
 - Slice 16 keeps the conservative hand dependency on the cached layer board. Payment feasibility still uses the evaluator's own read set. The experiment narrows the zone move to front-face spells cast from hand.
 
 - Pass 7 prioritizes the matched cast regression. The next experiment covers hand changes on boards with counters and resolved constant effects. Cold Wolfrider priority remains a separate measured cost.
+
+- Slice 17 treats every static layer plan and every unclassified resolved modification as a potential hand read. The measured exception covers counters and the three stored modifications used by earthbend. The existing matched-prefix cohort decides whether to keep it.

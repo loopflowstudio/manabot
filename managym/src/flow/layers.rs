@@ -947,6 +947,9 @@ impl SourcePlan {
                 }
             }
         }
+        // A static plan can reach another card's defining ability through a
+        // selector (for example, the power of a Maro in the graveyard).
+        reads.state.hand = true;
         self.layers = layers;
         self.reads = reads;
         self
@@ -1492,6 +1495,14 @@ pub(super) fn evaluate_board<T>(
                 let Some(layer) = layer(&record.modification) else {
                     continue;
                 };
+                // These resolved records bind their target and all values when
+                // created. Keep the conservative hand read for other operations.
+                reads.hand |= !matches!(
+                    record.modification,
+                    Modification::BecomeCreature
+                        | Modification::SetBasePt { .. }
+                        | Modification::AddKeywords(_)
+                );
                 let operation = if record.modification == Modification::HasAbilitiesOfSource {
                     if Some(record.timestamp) != latest_inherit {
                         continue;

@@ -933,12 +933,7 @@ impl Game {
             LayerBoard {
                 player_modifications,
                 control_changes,
-                // A layer can read another card's power, whose defining
-                // ability in turn reads its owner's hand (e.g. Maro).
-                reads: StateReads {
-                    hand: evaluated.has_layer_effects || evaluated.reads.hand,
-                    ..evaluated.reads
-                },
+                reads: evaluated.reads,
                 dynamic_activations,
                 arithmetic,
                 restrictions,
@@ -2892,34 +2887,55 @@ mod cache_tests {
     }
 
     #[test]
-    fn announcing_a_front_face_from_hand_reuses_an_unmodified_board() {
-        let player = PlayerId(0);
+    fn announcing_a_spell_reuses_boards_with_counters_and_resolved_animation() {
+        fn cast_and_check(game: &mut Game) {
+            let player = PlayerId(0);
+            let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+            let hand_size = game.hand_size(player);
+            let board = game.layer_board();
+            game.snapshot_trigger_sources();
+            let triggers = game.derived.borrow().trigger_index.clone().unwrap();
+
+            let spell = game.push_spell_to_stack(card, player, vec![], vec![], Default::default());
+            assert_eq!(game.state.zones.zone_of(spell), Some(ZoneType::Stack));
+            assert_eq!(game.hand_size(player), hand_size - 1);
+            assert!(Arc::ptr_eq(&board, &game.layer_board()));
+            game.snapshot_trigger_sources();
+            assert!(Arc::ptr_eq(
+                &triggers,
+                game.derived.borrow().trigger_index.as_ref().unwrap()
+            ));
+        }
+
+        let opponent = PlayerId(1);
         let mut game = Game::new(
             vec![
                 PlayerConfig::new("a", [("Gray Ogre".into(), 40)].into()),
-                PlayerConfig::new("b", [("Helpful Hunter".into(), 40)].into()),
+                PlayerConfig::new(
+                    "b",
+                    [("Helpful Hunter".into(), 20), ("Mountain".into(), 20)].into(),
+                ),
             ],
             244,
             false,
         );
         game.keep_opening_hands();
-        game.scenario_force_battlefield(PlayerId(1), "Helpful Hunter", true)
+        game.scenario_force_battlefield(opponent, "Helpful Hunter", true)
             .unwrap();
-        let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
-        let hand_size = game.hand_size(player);
-        let board = game.layer_board();
-        game.snapshot_trigger_sources();
-        let triggers = game.derived.borrow().trigger_index.clone().unwrap();
+        let land = game
+            .scenario_force_battlefield(opponent, "Mountain", true)
+            .unwrap();
+        cast_and_check(&mut game);
 
-        let spell = game.push_spell_to_stack(card, player, vec![], vec![], Default::default());
-        assert_eq!(game.state.zones.zone_of(spell), Some(ZoneType::Stack));
-        assert_eq!(game.hand_size(player), hand_size - 1);
-        assert!(Arc::ptr_eq(&board, &game.layer_board()));
-        game.snapshot_trigger_sources();
-        assert!(Arc::ptr_eq(
-            &triggers,
-            game.derived.borrow().trigger_index.as_ref().unwrap()
-        ));
+        let object = game.permanent_object(land).unwrap();
+        assert!(game.commit_counter_change(object, CounterKind::PlusOnePlusOne, 1, None));
+        cast_and_check(&mut game);
+
+        game.animate_permanent(land, None, opponent);
+        cast_and_check(&mut game);
+        let view = game.characteristics(land);
+        assert!(view.is_creature() && view.keywords.has(Keyword::Haste));
+        assert_eq!(view.pt(), (1, 1));
     }
 
     #[test]
