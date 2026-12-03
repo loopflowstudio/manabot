@@ -955,9 +955,11 @@ keyboard, then press **Confirm** once.
   skipping resolves the final card automatically.
 - **PartitionPiles** (2+ cards, e.g., Curator of Destinies): two buckets,
   **Face-up** (revealed to your opponent) and **Face-down** (hidden count only).
-  Remaining cards start face-down; click any card or press **Swap piles** to
-  adjust the split, and press **Confirm split** once to submit the whole split
-  in one `decision_group_command`.
+  Fact or Fiction reveals both piles and lets the opponent split them. Its
+  buckets are **First** and **Second**, and the library's owner chooses which
+  one to take. Cards start in the second bucket. Click a card or press
+  **Swap piles** to adjust the split, then press **Confirm split** to submit
+  it in one `decision_group_command`.
 
 Combat grouping activates whenever at least one creature can declare, so
 single-creature combat keeps the same drafting and Confirm controls. Scry,
@@ -1005,7 +1007,7 @@ items in the group.
 | Surveil (2+ cards) | graveyard subset | graveyard picks commit; OrderLibrary follows as its own group | Supported |
 | OrderLibrary top / bottom (2+ cards) | ordered list | last card placed | Supported |
 | PartitionPiles (2+ cards) | face-up subset (remaining go face-down) | split finishes (opponent chooses pile next) | Supported |
-| Multi-card subset picks (SelectCards max > 1, SearchDistinctNames, Discard 2+, OpponentSplitsRevealed, KeepCreatures) | subset within engine limits | selection finishes | Planned follow-up |
+| Multi-card subset picks (SelectCards max > 1, Discard 2+, OpponentSplitsRevealed, KeepCreatures) | subset within engine limits | selection finishes | Planned follow-up |
 | Amount distributions (DistributeCounters, DivideAmongTargets, AssignCombatDamage) | amount per recipient | amounts exhausted | Planned follow-up |
 | OrderTriggers | trigger order | only while no trigger asks a mode or target between picks | Planned follow-up |
 | Retarget, ManaUpfront, ManaSpend, OrderEntryChoices, OrderReplacement | — | — | Stays sequential (later options depend on earlier picks) |

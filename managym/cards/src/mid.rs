@@ -1,14 +1,18 @@
 //! Innistrad: Midnight Hunt.
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+        TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility,
+        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
+        EntryUnless, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, SacrificeCost,
+        StaticAbility,
     },
-    mana::ManaCost,
+    effect::CopyException,
+    mana::{Color, Mana, ManaCost},
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
 };
@@ -17,12 +21,75 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         cathar_commando(),
         consider(),
+        croaking_counterpart(),
         eaten_alive(),
         join_the_dance(),
         stromkirk_bloodthief(),
         bloodtithe_collector(),
+        slow_land(
+            "mid.deserted_beach",
+            "38367ee5-154b-44cb-8974-422038d039df",
+            "Deserted Beach",
+            ["W", "U"],
+        ),
+        slow_land(
+            "mid.haunted_ridge",
+            "b200e822-be36-4e59-bd0e-9d0188a68df8",
+            "Haunted Ridge",
+            ["B", "R"],
+        ),
+        slow_land(
+            "mid.overgrown_farmland",
+            "84a76e0f-49fc-4087-8859-98f4a4deacdf",
+            "Overgrown Farmland",
+            ["G", "W"],
+        ),
+        slow_land(
+            "mid.rockfall_vale",
+            "eaff0a1e-b65a-422f-8f9f-65fac037047d",
+            "Rockfall Vale",
+            ["R", "G"],
+        ),
+        slow_land(
+            "mid.shipwreck_marsh",
+            "7579824a-6e46-442b-95ff-03fea4adbba6",
+            "Shipwreck Marsh",
+            ["U", "B"],
+        ),
         search_party_captain(),
     ]
+}
+
+fn croaking_counterpart() -> CardDefinition {
+    let target = TargetSpec::Permanent {
+        predicate: CardPredicate::creature().and_not(CardPredicate::subtype("Frog")),
+    };
+    CardDefinition {
+        key: "mid.croaking_counterpart",
+        scryfall_id: "9847b22f-6660-4654-91a9-e0adb8606bab",
+        printed: PrintedCharacteristics {
+            name: "Croaking Counterpart".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}{U}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::CreateTokenCopy {
+                count: 1.into(),
+                of: ObjectSelector::Target(target),
+                tapped_and_attacking: false,
+                exceptions: vec![
+                    CopyException::SetCreatureTypes(vec!["Frog".into()]),
+                    CopyException::SetColors([Color::Green].into_iter().collect()),
+                    CopyException::SetBasePt {
+                        power: Some(1.into()),
+                        toughness: Some(1.into()),
+                    },
+                ],
+            }],
+            statics: vec![StaticAbility::Flashback { mana: ManaCost::parse("{3}{G}{U}"), extra: Vec::new() }],
+            text_box: "Create a token that's a copy of target non-Frog creature, except it's a 1/1 green Frog.\nFlashback {3}{G}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 /// "if an opponent lost life this turn" (CR 603.4): any loss, damage included.
@@ -109,9 +176,7 @@ fn consider() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::Surveil { count: 1 },
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                },
+                Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -130,7 +195,10 @@ fn join_the_dance() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{G}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::create_tokens("token.human", 2)],
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{3}{G}{W}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{3}{G}{W}"),
+                extra: Vec::new(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -157,7 +225,7 @@ fn cathar_commando() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flash]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::destroy(ObjectSelector::Target(
                     TargetSpec::Permanent {
                         predicate: artifact_or_enchantment,
@@ -181,11 +249,14 @@ fn eaten_alive() -> CardDefinition {
             name: "Eaten Alive".into(),
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
-                predicate: CardPredicate::creature(),
-                another: false,
-                or_mana: Some(ManaCost::parse("{3}{B}")),
-            }))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::creature(),
+                    another: false,
+                }),
+                PaymentCost::Mana(ManaCost::parse("{3}{B}")),
+            ]))],
             spell_effects: vec![Effect::exile(ObjectSelector::Target(
                 TargetSpec::Permanent {
                     predicate: CardPredicate {
@@ -194,6 +265,41 @@ fn eaten_alive() -> CardDefinition {
                     },
                 },
             ))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn slow_land(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    colors: [&str; 2],
+) -> CardDefinition {
+    let [first, second] = colors;
+    let text_box = format!(
+        "This land enters tapped unless you control two or more other lands.\n{{T}}: Add {{{first}}} or {{{second}}}."
+    );
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            types: CardTypes::new([CardType::Land]),
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                EntryUnless::Condition(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 2,
+                    predicate: CardPredicate::card_type(CardType::Land),
+                }),
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
+                ..Default::default()
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -217,7 +323,7 @@ fn search_party_captain() -> CardDefinition {
                 amount: EffectValue::CreaturesAttackedThisTurn,
                 condition: None,
             }],
-            abilities: vec![Ability::enters(vec![Effect::DrawCards { count: 1.into() }])],
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
             text_box: text_box.into(),
             ..Default::default()
         },

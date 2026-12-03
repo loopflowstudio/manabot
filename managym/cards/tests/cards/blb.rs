@@ -69,10 +69,7 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
         inspect::{can_cast, has_action, now, offer_labels, offered_cards, top_spell},
-        play::{
-            cast_card, choose, fork_choosing, fork_selecting, pass_until, pay_rest, select_card,
-            settle,
-        },
+        play::{cast_card, choose_mode, fork_selecting, pass_until, pay_rest, select_card, settle},
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
@@ -110,47 +107,49 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
                 })
                 .collect();
             cast_card(&mut s, feed);
+            // Forage or pay {B} is announced before targets (CR 601.2b).
+            let labels = offer_labels(&s);
+            for label in ["Forage", "Pay {B}"] {
+                assert!(labels.iter().any(|offer| offer == label), "{labels:?}");
+            }
+            choose_mode(&mut s, usize::from(branch == "mana"));
             pass_until(&mut s, ActionSpaceKind::ChooseTarget);
             assert!(s.choose_target(Target::Permanent(victim)));
 
-            assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
-            assert_eq!(offered_cards(&s).len(), 2);
-            let mut offered = crate::support::inspect::offered_cards_with_aliases(&s);
-            offered.sort();
-            let mut expected = cards.clone();
-            expected.push(food);
-            expected.sort();
-            assert_eq!(offered, expected);
-            assert!(has_action(&s, |a| matches!(a, Action::PayCost { .. })));
-            let labels = offer_labels(&s);
-            for label in [
-                "Sacrifice Food Token (forage)",
-                "Exile Hill Giant (forage)",
-                "Pay {B} instead of foraging",
-            ] {
-                assert!(labels.iter().any(|offer| offer == label), "{labels:?}");
-            }
-
-            // A fork at the forage choice: each way to pay is its own line,
-            // and the cost leaves when its payment completes.
-            let finished = |mut fork: crate::support::game::Scenario| {
-                if fork.action_space().kind == ActionSpaceKind::PayOrNot {
-                    pay_rest(&mut fork);
+            if branch != "mana" {
+                assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+                assert_eq!(offered_cards(&s).len(), 2);
+                let mut offered = crate::support::inspect::offered_cards_with_aliases(&s);
+                offered.sort();
+                let mut expected = cards.clone();
+                expected.push(food);
+                expected.sort();
+                assert_eq!(offered, expected);
+                assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })));
+                let labels = offer_labels(&s);
+                for label in ["Sacrifice Food Token (forage)", "Exile Hill Giant (forage)"] {
+                    assert!(labels.iter().any(|offer| offer == label), "{labels:?}");
                 }
-                (
-                    fork.game().state.permanent_of(food).is_some(),
-                    fork.zone_size(0, ZoneType::Exile),
-                )
-            };
-            assert_eq!(finished(fork_selecting(&s, food)), (false, 0));
-            let mut fork = fork_selecting(&s, cards[0]);
-            select_card(&mut fork, cards[1]);
-            select_card(&mut fork, cards[2]);
-            assert_eq!(finished(fork), (true, 3));
-            let pay = |a: &Action| matches!(a, Action::PayCost { .. });
-            assert_eq!(finished(fork_choosing(&s, pay)), (true, 0));
-            assert!(s.game().state.permanent_of(food).is_some());
-            assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+
+                // A fork at the forage choice: each way to forage is its own
+                // line, and the cost leaves when its payment completes.
+                let finished = |mut fork: crate::support::game::Scenario| {
+                    if fork.action_space().kind == ActionSpaceKind::PayOrNot {
+                        pay_rest(&mut fork);
+                    }
+                    (
+                        fork.game().state.permanent_of(food).is_some(),
+                        fork.zone_size(0, ZoneType::Exile),
+                    )
+                };
+                assert_eq!(finished(fork_selecting(&s, food)), (false, 0));
+                let mut fork = fork_selecting(&s, cards[0]);
+                select_card(&mut fork, cards[1]);
+                select_card(&mut fork, cards[2]);
+                assert_eq!(finished(fork), (true, 3));
+                assert!(s.game().state.permanent_of(food).is_some());
+                assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+            }
 
             match branch {
                 "food" => select_card(&mut s, food),
@@ -162,11 +161,10 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
                         crate::support::inspect::offered_cards_with_aliases(&s).len(),
                         2
                     );
-                    assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })));
                     select_card(&mut s, cards[1]);
                     select_card(&mut s, cards[2]);
                 }
-                _ => choose(&mut s, |a| matches!(a, Action::PayCost { .. })),
+                _ => {}
             }
             if s.action_space().kind == ActionSpaceKind::PayOrNot {
                 pay_rest(&mut s);
@@ -459,4 +457,46 @@ fn three_tree_mascot_changeling_and_once_per_turn_mana() {
     s.set_player_mana_pool(0, "1");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(offers_ability(&mut s, mascot, 0));
+}
+
+#[test]
+fn cr_700_14_bark_knuckle_boxer_expends_across_spells() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, permanent_of},
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::{
+        flow::event::GameEvent,
+        state::{card::Keyword, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Bark-Knuckle Boxer", "Divination"]);
+    s.set_player_mana_pool(0, "3GU");
+    let boxer = cast(&mut s, "Bark-Knuckle Boxer");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let boxer = permanent_of(&s, boxer).unwrap();
+    assert!(!keywords(&s, boxer).has(Keyword::Indestructible));
+    cast(&mut s, "Divination");
+    spend_colorless(&mut s);
+    let events = s.drain_events();
+    let spends: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::SpellCast {
+                spend_before,
+                spend_after,
+                ..
+            } => Some((*spend_before, *spend_after)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(spends, [(0, 2), (2, 5)]);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert!(keywords(&s, boxer).has(Keyword::Indestructible));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
 }

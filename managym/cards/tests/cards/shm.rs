@@ -121,3 +121,44 @@ fn wilt_leaf_enters_when_paying_an_opponents_ward_discard() {
     assert_eq!(zone_of(&s, liege), Some(ZoneType::Battlefield));
     assert_eq!(permanent(&s, dragon).damage, 3);
 }
+
+#[test]
+fn cr_707_10_dawnglow_infusion_copy_spent_no_mana() {
+    use crate::support::play::{cast, choose_mode, resolve_top, spend_named};
+    use managym::state::stack_object::StackObject;
+
+    let mut s = five_color_setup(&["Dawnglow Infusion", "Fork"]);
+    s.set_player_mana_pool(0, "GW");
+    cast(&mut s, "Dawnglow Infusion");
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 0);
+    if matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|pending| &pending.decision),
+        Some(managym::flow::decision::Decision::ManaSpend { .. })
+    ) {
+        spend_named(&mut s, |label| label.starts_with("Spend {G}"));
+    }
+    let original = s.game().state.stack_objects.last().unwrap().as_target();
+
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(original));
+    resolve_top(&mut s);
+    let [StackObject::Spell(infusion), StackObject::Spell(copy)] =
+        s.game().state.stack_objects.as_slice()
+    else {
+        panic!("expected Dawnglow Infusion and its copy");
+    };
+    assert_eq!(infusion.spent.total(), 2);
+    assert_eq!(copy.x, 1);
+    assert!(copy.spent.mana().is_empty());
+
+    resolve_top(&mut s);
+    s.assert_life(0, 20);
+    resolve_top(&mut s);
+    s.assert_life(0, 22);
+}

@@ -16,6 +16,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from dataclasses import asdict, dataclass
+from functools import partial
 import os
 from pathlib import Path
 import random
@@ -118,6 +119,10 @@ from manabot.training.state.game_errors import (
     open_ledger,
 )
 from manabot.training.state.incidents import save_incident
+from manabot.training.state.learner_checkpoint import (
+    export_learner_milestone,
+    restore_pretrained_learner,
+)
 from manabot.training.state.policy_sources import (
     admit_policies,
     learner_digest,
@@ -208,9 +213,8 @@ class SelfPlay(BaseModel):
     collection_rows: int | None = Field(default=None, ge=1)
     bootstrap_rows: int | None = Field(default=None, ge=1)
     learner_rows: int | None = Field(default=None, ge=1)
-    # A published policy to start from; only its weights are inherited. Its
-    # model must equal this one, except that a history-enabled control may
-    # seed a decision-memory encoder (`pretrained_memory_branch`).
+    # A published policy contributes weights. A learner milestone also carries
+    # EMA and Adam, with an exact model and policy input contract.
     pretrained: Path | None = None
     # Frozen published checkpoint used as the kickstarting teacher. Independent
     # of `model` (student width, depth and architecture may differ); admitted
@@ -222,6 +226,7 @@ class SelfPlay(BaseModel):
     # Checkpoint at absolute updates 0, n, 2n, …; a continued run keeps the grid.
     checkpoint_every: int | None = Field(default=None, ge=1)
     checkpoint_weights: Literal["ema", "raw"] = "ema"
+    checkpoint_learner: bool = False
     # Optional decoupled opponent-deck hypothesizer co-trained from recorded closed games.
     deck_belief: DeckBeliefTraining | None = None
     hand_belief: HandBeliefTraining | None = None
@@ -662,6 +667,7 @@ def resume_model(saved: ModelConfig, model: ModelConfig) -> None:
 
 
 def resume_learning(saved: dict[str, object], current: dict[str, object]) -> None:
+    # compatibility: remove in 0.4.0 (implicit training saves)
     message = (
         "resumed learning settings differ from the saved run; "
         "resume with the run's learning settings or from the revision "
@@ -730,6 +736,7 @@ def write_milestone(
     counts: Counts,
     backend: SelfPlayBackend,
     *,
+    setup: AdmittedSetup,
     deck_belief: Any | None = None,
     hand_belief: Any | None = None,
 ) -> Path:
@@ -758,6 +765,16 @@ def write_milestone(
         )
         if settings.checkpoint_weights == "ema":
             path = ema_path
+    if settings.checkpoint_learner:
+        export_learner_milestone(
+            run.out / policy_path(counts.updates, "learner"),
+            state=require_continuation(backend),
+            learner=learner,
+            ema=ema,
+            settings=settings,
+            counts=counts,
+            setup=setup,
+        )
     if deck_belief is not None:
         belief_path = run.out / "beliefs" / f"{name}.safetensors"
         backend.deck_hypothesis_fit.publish_checkpoint(deck_belief, belief_path)
@@ -774,6 +791,7 @@ def publish(
     ema: BackendPolicy | None,
     counts: Counts,
     *,
+    setup: AdmittedSetup,
     backend: SelfPlayBackend | None = None,
     deck_belief: Any | None = None,
     hand_belief: Any | None = None,
@@ -786,6 +804,7 @@ def publish(
         ema,
         counts,
         backend,
+        setup=setup,
         deck_belief=deck_belief,
         hand_belief=hand_belief,
     )
@@ -1331,8 +1350,33 @@ def self_play(
             deck_belief=belief_trainer,
             hand_belief=hands,
         )
+        learning_fork = None
+        if restored is None:
+            learning_fork = restore_pretrained_learner(
+                policies.pretrained,
+                backend=backend,
+                learner=learner,
+                ema=ema,
+                settings=settings,
+                setup=setup,
+                counts=counts,
+            )
         if teacher is not None and not kickstart_active(settings, counts):
             teacher = None
+
+        publish_milestone = partial(
+            publish,
+            settings,
+            run,
+            learner,
+            ema,
+            counts,
+            setup=setup,
+            backend=backend,
+            deck_belief=belief_trainer,
+            hand_belief=hands,
+        )
+
         coordinates = {"updates": counts.updates, **clocks(counts)}
         if coordinates.keys() - {clock.name for clock in run.clocks}:
             # An implicit track declares clocks on use. Record the starting
@@ -1373,6 +1417,7 @@ def self_play(
                 recipe=recipe,
                 restored_folder=restored.folder if restored is not None else None,
                 continuation=continuation,
+                learning_fork=learning_fork,
                 snapshot=snapshot_requirements(
                     collector,
                     vector=snapshot_vector,
@@ -1385,16 +1430,7 @@ def self_play(
             counts.producing_run = run.address
             counts.readings = None
             if counts.updates == 0 or is_checkpoint(settings, counts.updates):
-                publish(
-                    settings,
-                    run,
-                    learner,
-                    ema,
-                    counts,
-                    backend=backend,
-                    deck_belief=belief_trainer,
-                    hand_belief=hands,
-                )
+                publish_milestone()
             if counts.updates == 0:
                 log_corpus_setup(
                     run,
@@ -1462,16 +1498,7 @@ def self_play(
                 log_corpus_outcomes(run, collector, **clocks(counts))
                 run.save()
                 if is_checkpoint(settings, update):
-                    publish(
-                        settings,
-                        run,
-                        learner,
-                        ema,
-                        counts,
-                        backend=backend,
-                        deck_belief=belief_trainer,
-                        hand_belief=hands,
-                    )
+                    publish_milestone()
                 if (
                     settings.learner_transitions is not None
                     and counts.learner_transitions >= settings.learner_transitions
@@ -1482,16 +1509,7 @@ def self_play(
                     raise RuntimeError(
                         "update safety ceiling reached before learner-decision target"
                     )
-        return publish(
-            settings,
-            run,
-            learner,
-            ema,
-            counts,
-            backend=backend,
-            deck_belief=belief_trainer,
-            hand_belief=hands,
-        )
+        return publish_milestone()
 
 
 @dataclass(frozen=True)
@@ -1522,6 +1540,18 @@ def fresh_iteration(
         settings_digest = learner_digest(settings, policies=policies)
         counts.teacher_sha256 = policies.teacher.sha256 if policies.teacher else None
         learner, ema = create(loading, seed=seed, backend=backend)
+        setup = admitted_setup(
+            settings, learner.agent, backend.state, policies.references()
+        )
+        learning_fork = restore_pretrained_learner(
+            policies.pretrained,
+            backend=backend,
+            learner=learner,
+            ema=ema,
+            settings=settings,
+            setup=setup,
+            counts=counts,
+        )
         belief_trainer = deck_trainer(settings, backend, seed=seed)
         hands = hand_trainer(settings, learner, backend, seed=seed)
         teacher = (
@@ -1533,12 +1563,6 @@ def fresh_iteration(
             teacher = None
         rng = np.random.default_rng(seed + MINIBATCH_SEED)
         with self_play_games(settings, run, counts, backend=backend) as collector:
-            setup = admitted_setup(
-                settings,
-                learner.agent,
-                backend.state,
-                policies.references(),
-            )
             write_run_record(
                 settings,
                 run,
@@ -1549,6 +1573,7 @@ def fresh_iteration(
                 settings_digest=settings_digest,
                 start_update=counts.updates,
                 target_updates=1,
+                learning_fork=learning_fork,
             )
             row = step(
                 settings,
@@ -1571,6 +1596,7 @@ def fresh_iteration(
             ema,
             counts,
             backend,
+            setup=setup,
             deck_belief=belief_trainer,
             hand_belief=hands,
         )

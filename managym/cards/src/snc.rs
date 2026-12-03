@@ -1,11 +1,12 @@
 //! Streets of New Capenna.
+use managym_state::ability::EffectValue;
 use managym_state::ability::{
     Ability, Effect, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec,
     TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
-    CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerValue, PrintedCharacteristics,
-    StaticAbility, StaticScope,
+    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
+    StaticScope,
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::{Color, ManaCost};
@@ -72,7 +73,7 @@ fn an_offer_you_cant_refuse() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::CounterSpell {
+                Effect::Counter {
                     what: ObjectSelector::Target(TargetSpec::SpellMatching {
                         predicate: CardPredicate::noncreature(),
                     }),
@@ -136,7 +137,7 @@ fn inspiring_overseer() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::gain_life(1), Effect::DrawCards { count: 1.into() }],
+                vec![Effect::gain_life(1), Effect::draw_cards(1.into())],
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -168,8 +169,8 @@ fn witness_protection() -> CardDefinition {
                     Modification::SetColors([Color::Green, Color::White].into_iter().collect()),
                     Modification::LoseAllAbilities,
                     Modification::SetBasePt {
-                        power: Some(LayerValue::Fixed(1)),
-                        toughness: Some(LayerValue::Fixed(1)),
+                        power: Some(EffectValue::Fixed(1)),
+                        toughness: Some(EffectValue::Fixed(1)),
                     },
                 ],
             )],

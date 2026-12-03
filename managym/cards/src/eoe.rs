@@ -4,15 +4,17 @@
 //! conditioned on its charge counters.
 use managym_state::{
     ability::{
-        Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per,
-        PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        Per, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, StaticAbility, StaticKeywordGrant, StaticScope, StaticTypeGrant,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        CombatRule, Keyword, Keywords, PrintedCharacteristics, StaticAbility, StaticKeywordGrant,
+        StaticScope, StaticTypeGrant,
     },
     effect::Modification,
     mana::ManaCost,
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
 };
@@ -24,6 +26,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         virulent_silencer(),
         the_dominion_bracelet(),
         unravel(),
+        tapestry_warden(),
     ]
 }
 
@@ -64,12 +67,12 @@ fn lumen_class_frigate() -> CardDefinition {
                 }),
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                station: true,
-                sorcery_timing: true,
+                costs: vec![PaymentCost::station()],
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::Charge,
-                    EffectValue::PowerTappedToPay,
+                    EffectValue::StationAmount,
                 )],
                 ..Default::default()
             }],
@@ -136,10 +139,10 @@ Equip {1}"#;
                     vec![Modification::pump(1, 1)],
                 ),
                 StaticAbility::AttachedHas(ActivatedAbilityDefinition {
-                    sorcery_timing: true,
+                    restrictions: ActivationRestrictions::sorcery(),
                     mana_cost: ManaCost::parse("{15}"),
                     reduce_by_source_power: true,
-                    exile_grantor: true,
+                    costs: vec![PaymentCost::grantor(How::Exiled)],
                     effects: vec![Effect::ControlPlayer {
                         what: ObjectSelector::Target(TargetSpec::Opponent),
                         duration: PlayerControlDuration::NextTurn,
@@ -167,7 +170,7 @@ fn unravel() -> CardDefinition {
             // Both amounts are the countered spell's as it last existed on
             // the stack (CR 608.2h).
             spell_effects: vec![
-                Effect::CounterSpell {
+                Effect::Counter {
                     what: ObjectSelector::Target(TargetSpec::Spell),
                     exile: false,
                 },
@@ -177,9 +180,7 @@ fn unravel() -> CardDefinition {
                         CompareOp::Lt,
                         EffectValue::SpellManaValue(that_spell()),
                     ),
-                    then: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     otherwise: vec![],
                 },
             ],
@@ -214,6 +215,32 @@ fn plasma_bolt() -> CardDefinition {
                 otherwise: vec![Effect::deal_damage(2, target())],
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tapestry_warden() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.tapestry_warden",
+        scryfall_id: "7cbbab6c-43ae-4e50-97ce-532a3316591a",
+        printed: PrintedCharacteristics {
+            name: "Tapestry Warden".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Robot".into(), "Soldier".into()],
+            power: Some(3),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            statics: [CombatRule::AssignDamageWithToughnessWhenGreater, CombatRule::StationWithToughnessWhenGreater]
+                .map(|rule| StaticAbility::CombatRule {
+                    scope: StaticScope::YouControl(CardPredicate::creature()),
+                    rule,
+                    condition: None,
+                })
+                .into(),
+            text_box: "Vigilance\nEach creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power.\nEach creature you control with toughness greater than its power stations permanents using its toughness rather than its power.".into(),
             ..Default::default()
         },
         ..Default::default()

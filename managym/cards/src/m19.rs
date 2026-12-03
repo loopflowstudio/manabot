@@ -1,7 +1,8 @@
 //! Core Set 2019.
+use managym_state::ability::PaymentCost;
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, Per, TargetSpec,
-    TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
+    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryChoiceKind, Keyword,
@@ -9,6 +10,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::predicate::{CardPredicate, SourceRelation};
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -29,6 +31,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         gigantosaurus(),
         lathliss_dragon_queen(),
         heroic_reinforcements(),
+        lilianas_contract(),
     ]
 }
 
@@ -346,9 +349,7 @@ fn mystic_archaeologist() -> CardDefinition {
             toughness: Some(1),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{U}{U}"),
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -372,7 +373,7 @@ fn vampire_neonate() -> CardDefinition {
             toughness: Some(3),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::DrainLife {
                     amount: EffectValue::Fixed(1),
                 }],
@@ -507,6 +508,40 @@ fn diamond_mare() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::gain_life(1)],
             }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn lilianas_contract() -> CardDefinition {
+    let text_box = "When this enchantment enters, you draw four cards and you lose 4 life.\nAt the beginning of your upkeep, if you control four or more Demons with different names, you win the game.";
+    CardDefinition {
+        key: "m19.lilianas_contract",
+        scryfall_id: "750e6246-c28d-46ed-9966-26706f6d3172",
+        printed: PrintedCharacteristics {
+            name: "Liliana's Contract".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}{B}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![
+                Ability::enters(vec![
+                    Effect::draw_cards(4.into()),
+                    Effect::LoseLife {
+                        player: PlayerSelector::You,
+                        amount: 4.into(),
+                    },
+                ]),
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                    intervening_if: Some(Condition::ControlsAtLeast {
+                        count: 4,
+                        predicate: CardPredicate::subtype("Demon"),
+                        distinct_names: true,
+                    }),
+                    effects: vec![Effect::WinGame],
+                },
+            ],
             text_box: text_box.into(),
             ..Default::default()
         },

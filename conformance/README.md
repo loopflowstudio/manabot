@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-fra-turn-history.json`.
+  traces must match the per-case `trace_sha256` in `evidence-vow-training-exploit.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,10 +19,21 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The current receipts include the FRA catalog additions and match-state hashes
-that bind both the current and previous turn's history. The authored trace
-takes two explicit keep Commands, then follows the seeded priority line.
-Generate its authority with `scripts/generate_authored_match_receipt.py`
+The `vow-training-exploit` receipts bind the catalog with the VOW training,
+exploit, Zombie and counter batch and the engine that captures state triggers
+at committed event boundaries. The `state-triggers` receipts retain the
+original Emperor Crocodile evidence.
+Match-state hash version 41 covers day or night and the completed turn's
+active seat, casts and player histories, including +1/+1 counters put on
+creatures in the combined engine. The `fra-rules-examples-vow-combined`,
+`fra-rules-examples-vow`, `vow-day-night` and `fra-rules-examples` receipts
+retain their original evidence. The earlier `cr-effects-fra-history` receipts
+retain version 40. The `cr-effects-cast-counts` and `cr-effects-turn-history`
+receipts retain version 39, the `cr-effects-token-names` and
+`cr-effects-pending-copies` receipts version 38, and the
+`cr-effects-announcement` receipts version 37. The authored trace takes two
+explicit keep Commands, then follows the seeded priority line.
+Generate its authority with `uv run --extra dev python -m scripts.generate_authored_match_receipt`
 and its parity with `uv run --extra dev python -m conformance.authored_match_parity write`.
 Earlier receipts and public-commitment evidence remain bound to the revisions
 that recorded them.

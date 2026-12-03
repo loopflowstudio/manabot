@@ -1,22 +1,27 @@
 //! Aetherdrift cards expressed in the shared execution and replacement rules.
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, Per, TriggerCondition,
-        TriggerSubject,
+        Ability, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TargetSpec,
+        TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, ReplacementEffect,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
     },
     effect::Modification,
-    mana::ManaCost,
+    mana::{Mana, ManaCost},
     permanent::CounterKind,
     predicate::CardPredicate,
     zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![alacrian_jaguar(), caradora_heart_of_alacria()]
+    vec![
+        alacrian_jaguar(),
+        caradora_heart_of_alacria(),
+        elvish_refueler(),
+        loot_the_pathfinder(),
+    ]
 }
 
 fn caradora_heart_of_alacria() -> CardDefinition {
@@ -41,6 +46,8 @@ fn caradora_heart_of_alacria() -> CardDefinition {
                     modes: vec![
                         vec![
                             Effect::SelectCards {
+                                may: false,
+                                distinct_names: false,
                                 from: ObjectSelector::Zone(ZoneType::Library),
                                 predicate: CardPredicate {
                                     subtypes_any: vec!["Mount".into(), "Vehicle".into()],
@@ -103,8 +110,8 @@ fn alacrian_jaguar() -> CardDefinition {
                 )],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                saddle: Some(1),
-                sorcery_timing: true,
+                costs: vec![PaymentCost::saddle(1)],
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::Saddled,
@@ -112,6 +119,70 @@ fn alacrian_jaguar() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn elvish_refueler() -> CardDefinition {
+    CardDefinition {
+        key: "dft.elvish_refueler",
+        scryfall_id: "25dfbcb6-9b67-4151-b10f-dde70c5fd16d",
+        printed: PrintedCharacteristics {
+            name: "Elvish Refueler".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Druid".into()],
+            power: Some(2),
+            toughness: Some(3),
+            statics: vec![StaticAbility::ReuseExhaustOnceEachTurn],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                restrictions: ActivationRestrictions { exhaust: true, ..Default::default() },
+                mana_cost: ManaCost::parse("{1}{G}"),
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+                ..Default::default()
+            }],
+            text_box: "During your turn, as long as you haven't activated an exhaust ability this turn, you may activate exhaust abilities as though they haven't been activated.\nExhaust — {1}{G}: Put a +1/+1 counter on this creature. (Activate each exhaust ability only once.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn loot_the_pathfinder() -> CardDefinition {
+    let exhaust = |cost, effect| ActivatedAbilityDefinition {
+        restrictions: ActivationRestrictions {
+            exhaust: true,
+            ..Default::default()
+        },
+        costs: vec![PaymentCost::source(managym_state::payment::How::Tapped)],
+        mana_cost: ManaCost::parse(cost),
+        effects: vec![effect],
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "dft.loot_the_pathfinder",
+        scryfall_id: "33c59c04-4c0b-4a60-826e-3a7757d0b2a2",
+        printed: PrintedCharacteristics {
+            name: "Loot, the Pathfinder".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}{U}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Beast".into(), "Noble".into()],
+            power: Some(2),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::DoubleStrike, Keyword::Vigilance, Keyword::Haste]),
+            activated_abilities: vec![
+                exhaust("G", Effect::mana_choice(["WWW", "UUU", "BBB", "RRR", "GGG"].map(Mana::parse))),
+                exhaust("U", Effect::draw_cards(3.into())),
+                exhaust("R", Effect::deal_damage(3, ObjectSelector::Target(TargetSpec::AnyTarget))),
+            ],
+            text_box: "Double strike, vigilance, haste\nExhaust — {G}, {T}: Add three mana of any one color. (Activate each exhaust ability only once.)\nExhaust — {U}, {T}: Draw three cards.\nExhaust — {R}, {T}: Loot deals 3 damage to any target.".into(),
             ..Default::default()
         },
         ..Default::default()

@@ -1,14 +1,16 @@
 //! Scars of Mirrodin.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
         TriggerCondition,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
     },
-    effect::Modification,
+    effect::{CopyException, Modification},
     mana::ManaCost,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -22,6 +24,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         painful_quandary(),
         arc_trail(),
         mimic_vat(),
+        quicksilver_gargantuan(),
     ]
 }
 
@@ -39,6 +42,8 @@ fn genesis_wave() -> CardDefinition {
                     what: ObjectSelector::LibraryTop(Box::new(EffectValue::X)),
                 },
                 Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::LibraryTop(Box::new(EffectValue::X)),
                     predicate: CardPredicate::permanent(),
                     max_mana_value: Some(Box::new(EffectValue::X)),
@@ -112,7 +117,7 @@ fn steel_hellkite() -> CardDefinition {
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{X}"),
-                    once_each_turn: true,
+                    restrictions: ActivationRestrictions::once_each_turn(),
                     effects: vec![Effect::destroy(ObjectSelector::Each {
                         of: Scope::DamagedBySourceInCombat,
                         predicate: CardPredicate::nonland(),
@@ -146,6 +151,8 @@ fn painful_quandary() -> CardDefinition {
                 effects: vec![Effect::ForPlayer {
                     player: PlayerSelector::TriggeringPlayer,
                     effects: vec![Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::Zone(ZoneType::Hand),
                         predicate: CardPredicate::default(),
                         max_mana_value: None,
@@ -230,7 +237,7 @@ fn mimic_vat() -> CardDefinition {
     };
     let create_copy = ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{3}"),
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![
             Effect::create_token_copies(ObjectSelector::ExiledWithSource, 1),
             Effect::If {
@@ -264,6 +271,36 @@ fn mimic_vat() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             abilities: vec![imprint],
             activated_abilities: vec![create_copy],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn quicksilver_gargantuan() -> CardDefinition {
+    let text_box = "You may have this creature enter as a copy of any creature on the battlefield, except it's 7/7.";
+    CardDefinition {
+        key: "som.quicksilver_gargantuan",
+        scryfall_id: "b83f5aea-80f2-4f3d-8508-9619413e0087",
+        printed: PrintedCharacteristics {
+            name: "Quicksilver Gargantuan".into(),
+            mana_cost: Some(ManaCost::parse("{5}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Shapeshifter".into()],
+            power: Some(7),
+            toughness: Some(7),
+            replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                on: managym_state::card::EntryCopyScope::This {
+                    scope: Scope::Battlefield,
+                    predicate: CardPredicate::creature(),
+                },
+                exceptions: vec![CopyException::SetBasePt {
+                    power: Some(7.into()),
+                    toughness: Some(7.into()),
+                }],
+                additional_counters: None,
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

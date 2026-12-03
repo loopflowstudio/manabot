@@ -89,6 +89,161 @@ fn mirrorwing_dragon_redirects_copies_onto_the_casters_creatures() {
     s.assert_life(1, 17);
 }
 
+/// CR 707.10d. The caster orders the copies even though the opponent controls
+/// the Dragon. Choosing a recipient leaves the stack intact until the order is complete.
+#[test]
+fn mirrorwing_dragon_copies_resolve_in_the_casters_chosen_order() {
+    use crate::support::{
+        inspect::{card_of, offered_cards},
+        play::{resolve_top, selection_command},
+    };
+    use managym::{
+        agent::action::Action, decision::SemanticError, flow::event::GameEvent,
+        search_state::witness, state::game_object::PlayerId,
+    };
+
+    let mut s = five_color_setup(&["Mirrorwing Dragon", "Lightning Bolt", "Gray Ogre"]);
+    let dragon = s.force_permanent_on_battlefield(1, "Mirrorwing Dragon");
+    let mine = [
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+    ];
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    resolve_top(&mut s); // Mirrorwing trigger resolves until it needs the order.
+    let frame = s.game().semantic_decision_frame().unwrap();
+    assert_eq!(frame.actor, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(
+        s.game().decision_context(PlayerId(0)).unwrap().stage,
+        "order_spell_copies"
+    );
+    assert!(frame
+        .offers
+        .iter()
+        .all(|offer| { offer.label == "Resolve the copy targeting Gray Ogre next" }));
+    assert_eq!(
+        frame.offers.len(),
+        2,
+        "identical recipients have distinct offers"
+    );
+    let prior_events = s.game().state.events.len();
+    for first in [0, 1] {
+        let mut line = s.clone();
+        let first_object = card_of(&line, mine[first]);
+        let last_object = card_of(&line, mine[1 - first]);
+        let offered_subjects = line.game().decision_offer_subjects(PlayerId(0));
+        let chosen = offered_subjects
+            .iter()
+            .flatten()
+            .find(|offer| {
+                offer.object.display_id
+                    == line.game().state.permanents[mine[first]]
+                        .as_ref()
+                        .unwrap()
+                        .id
+                        .0
+            })
+            .unwrap()
+            .object
+            .subject
+            .clone();
+        let first_choice = selection_command(&line, first_object);
+        line.game_mut()
+            .execute_semantic_command(&first_choice)
+            .unwrap();
+        assert_eq!(offered_cards(&line), [last_object]);
+        let ordered = line
+            .game()
+            .decision_context(PlayerId(0))
+            .unwrap()
+            .copy_order;
+        assert_eq!(ordered.len(), 1);
+        assert_eq!(ordered[0].subject, chosen);
+        assert!(line
+            .game()
+            .decision_context(PlayerId(1))
+            .unwrap()
+            .copy_order
+            .is_empty());
+        assert_eq!(line.game().state.events.len(), prior_events);
+        assert_eq!(
+            line.game().state.stack_objects.len(),
+            1,
+            "no copy published yet"
+        );
+        let before = witness(line.game());
+        assert!(matches!(
+            line.game_mut().execute_semantic_command(&first_choice),
+            Err(SemanticError::StaleRevision { .. })
+        ));
+        assert_eq!(witness(line.game()), before);
+
+        let mut forged = line.clone();
+        let index = forged.action_space().actions.len();
+        forged
+            .game_mut()
+            .action_space_mut()
+            .unwrap()
+            .actions
+            .push(Action::SelectCard {
+                player: PlayerId(0),
+                object: first_object,
+            });
+        let before = witness(forged.game());
+        assert!(forged
+            .game_mut()
+            .step(index)
+            .unwrap_err()
+            .0
+            .contains("remaining copy recipient"));
+        assert_eq!(witness(forged.game()), before);
+
+        let last_choice = selection_command(&line, last_object);
+        let partial = line.snapshot();
+        let mut fork = line.clone();
+        fork.restore(&partial);
+        assert_eq!(
+            fork.game()
+                .decision_context(PlayerId(0))
+                .unwrap()
+                .copy_order[0]
+                .subject,
+            chosen
+        );
+        for branch in [&mut line, &mut fork] {
+            branch
+                .game_mut()
+                .execute_semantic_command(&last_choice)
+                .unwrap();
+            assert_eq!(branch.game().state.stack_objects.len(), 3);
+            let stack = &branch.game().state.stack_objects;
+            assert_eq!(stack[2].targets(), [Target::Permanent(mine[first])]);
+            assert_eq!(stack[1].targets(), [Target::Permanent(mine[1 - first])]);
+            let targeted: Vec<_> = branch
+                .game()
+                .state
+                .events
+                .iter()
+                .skip(prior_events)
+                .filter_map(|event| match event {
+                    GameEvent::PermanentTargeted {
+                        permanent,
+                        by_controller: PlayerId(0),
+                        ..
+                    } => Some(*permanent),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(targeted, [mine[1 - first], mine[first]]);
+            resolve_top(branch);
+            assert!(branch.game().state.permanents[mine[first]].is_none());
+            assert!(branch.game().state.permanents[mine[1 - first]].is_some());
+        }
+        assert_eq!(witness(line.game()), witness(fork.game()));
+    }
+}
+
 /// Cemetery Recruitment returns a creature card and draws only when the
 /// card it returned to the hand is a Zombie.
 #[test]
@@ -157,4 +312,111 @@ fn harmless_offering_requires_both_targets_to_remain_legal() {
     settle(&mut s);
     assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
     assert_eq!(permanent(&s, land).controller, PlayerId(0));
+}
+
+#[test]
+fn cr_701_42c_graf_rats_token_cannot_meld() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::spend_colorless,
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Graf Rats", "Midnight Scavengers", "Rite of Replication"]);
+    let rats = s.force_permanent_on_battlefield(1, "Graf Rats");
+    let scavengers = s.force_permanent_on_battlefield(0, "Midnight Scavengers");
+    let scavengers = card_of(&s, scavengers);
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Rite of Replication");
+    assert!(s.choose_target(Target::Permanent(rats)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Graf Rats")[0];
+    assert!(!s.game().state[card_of(&s, token)].is_card());
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Chittering Host")
+        .is_empty());
+    assert!(s.game().state.permanents[token].is_none());
+    assert_eq!(zone_of(&s, scavengers), Some(ZoneType::Exile));
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+}
+
+#[test]
+fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
+    use crate::support::{
+        cards::meld_chittering_host,
+        game::inject_ability,
+        inspect::{card_of, zone_of},
+        play::enter_until_target,
+    };
+    use managym::{
+        flow::{event::GameEvent, turn::StepKind},
+        state::{
+            ability::{Ability, Actor, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+            predicate::CardPredicate,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Graf Rats", "Midnight Scavengers", "Meteor Golem"]);
+    let (host, cards) = meld_chittering_host(&mut s, 1);
+    s.advance_to_active_step(0, StepKind::Main);
+    let witnesses = ["Forest", "Island"].map(|name| s.force_permanent_on_battlefield(0, name));
+    for (id, (condition, effect)) in witnesses.into_iter().zip([
+        (
+            TriggerCondition::Dies {
+                subject: TriggerSubject::any(CardPredicate::creature()),
+            },
+            Effect::gain_life(1),
+        ),
+        (
+            TriggerCondition::PutIntoGraveyard {
+                whose: Actor::AnyPlayer,
+                predicate: CardPredicate::default(),
+                except_from: None,
+            },
+            Effect::return_to_hand(ObjectSelector::Triggering),
+        ),
+    ]) {
+        let card = card_of(&s, id);
+        inject_ability(
+            &mut s,
+            card,
+            Ability::Triggered {
+                condition,
+                intervening_if: None,
+                effects: vec![effect],
+            },
+        );
+    }
+    s.drain_events();
+    enter_until_target(&mut s, "Meteor Golem");
+    assert!(s.choose_target(Target::Permanent(host)));
+    let in_zone = |s: &crate::support::game::Scenario, zone| {
+        cards
+            .iter()
+            .filter(|&&card| zone_of(s, card) == Some(zone))
+            .count()
+    };
+    s.advance_until(
+        |s| in_zone(s, ZoneType::Graveyard) == 2,
+        "both cards reach the graveyard".into(),
+    );
+    s.advance_until(
+        |s| in_zone(s, ZoneType::Hand) > 0,
+        "one graveyard trigger returns its card".into(),
+    );
+    assert_eq!(in_zone(&s, ZoneType::Hand), 1);
+    settle(&mut s);
+    assert_eq!(in_zone(&s, ZoneType::Hand), 2);
+    let events = s.drain_events();
+    for (id, count) in witnesses.into_iter().zip([1, 2]) {
+        let card = card_of(&s, id);
+        let fired = events.iter().filter(|event| {
+            matches!(event, GameEvent::AbilityTriggered { source_object, .. } if *source_object == card)
+        });
+        assert_eq!(fired.count(), count);
+    }
 }

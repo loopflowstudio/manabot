@@ -2,12 +2,12 @@
 use managym_state::effect::Modification;
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
-        TriggerCondition, TurnCount, TurnStep,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        PlayerSelector, TargetSpec, TriggerCondition, TurnCount, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
-        PrintedCharacteristics,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
+        CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
     },
     mana::ManaCost,
     predicate::CardPredicate,
@@ -21,6 +21,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         feed_the_cycle(),
         lunar_convocation(),
         savor(),
+        bark_knuckle_boxer(),
     ]
 }
 
@@ -77,9 +78,9 @@ fn lunar_convocation() -> CardDefinition {
                 end_step(Condition::AllOf(vec![gained(), you_did(TurnCount::LifeLost)]), Effect::create_tokens("token.bat", 1)),
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Life(2)],
                 mana_cost: ManaCost::parse("{1}{B}"),
-                life_cost: 2,
-                effects: vec![Effect::DrawCards { count: EffectValue::Fixed(1) }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],
             text_box: "At the beginning of your end step, if you gained life this turn, each opponent loses 1 life.\nAt the beginning of your end step, if you gained and lost life this turn, create a 1/1 black Bat creature token with flying.\n{1}{B}, Pay 2 life: Draw a card.".into(),
@@ -124,9 +125,7 @@ fn diresight() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::Surveil { count: 2 },
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                },
+                Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::LoseLife {
                     player: PlayerSelector::You,
                     amount: EffectValue::Fixed(2),
@@ -148,7 +147,10 @@ fn feed_the_cycle() -> CardDefinition {
             name: "Feed the Cycle".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::ForageOr(ManaCost::parse("{B}"))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Forage,
+                PaymentCost::Mana(ManaCost::parse("{B}")),
+            ]))],
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
                 TargetSpec::Permanent {
                     predicate: CardPredicate {
@@ -181,7 +183,7 @@ power: Some(2),
 toughness: Some(1),
 keywords: Keywords::of(&[Keyword::Changeling]),
 activated_abilities: vec![ActivatedAbilityDefinition {
-once_each_turn: true, mana_cost: ManaCost::parse("{1}"),
+ restrictions: ActivationRestrictions::once_each_turn(), mana_cost: ManaCost::parse("{1}"),
 effects: vec![Effect::mana_choice(["W", "U", "B", "R", "G"].map(Mana::parse))],
 ..Default::default()
 }],
@@ -190,4 +192,31 @@ text_box: "Changeling (This card is every creature type.)\n{1}: Add one mana of 
 },
 ..Default::default()
 }
+}
+
+fn bark_knuckle_boxer() -> CardDefinition {
+    let text_box = "Whenever you expend 4, this creature gains indestructible until end of turn. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)";
+    CardDefinition {
+        key: "blb.bark_knuckle_boxer",
+        scryfall_id: "582637a9-6aa0-4824-bed7-d5fc91bda35e",
+        printed: PrintedCharacteristics {
+            name: "Bark-Knuckle Boxer".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Raccoon".into(), "Berserker".into()],
+            power: Some(3),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Expend(4),
+                intervening_if: None,
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                )],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

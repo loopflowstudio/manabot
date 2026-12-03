@@ -14,6 +14,7 @@ use crate::{
     },
     flow::turn::{PhaseKind, StepKind},
     state::{
+        ability::DayNight,
         mana::{Color, ManaCost},
         zone::ZoneType,
     },
@@ -98,6 +99,12 @@ impl Serialize for TurnJson<'_> {
         if value.creature_died_this_turn {
             map.serialize_entry("creature_died_this_turn", &true)?;
         }
+        if let Some(day_night) = value.day_night {
+            map.serialize_entry("day_night", day_night.name())?;
+        }
+        if let Some(id) = value.last_turn_player_id {
+            map.serialize_entry("last_turn_player_id", &id)?;
+        }
         map.serialize_entry("turn_number", &value.turn_number)?;
         map.end()
     }
@@ -142,6 +149,9 @@ impl Serialize for ActionJson<'_> {
         }
         if let Some(name_group) = &value.name_group {
             map.serialize_entry("name_group", name_group)?;
+        }
+        if value.name_group_artifact_only {
+            map.serialize_entry("name_group_artifact_only", &true)?;
         }
         if let Some(name_index) = &value.name_index {
             map.serialize_entry("name_index", name_index)?;
@@ -258,6 +268,14 @@ impl Serialize for ManaCostJson<'_> {
         map.serialize_entry("cost", &cost)?;
         if !value.hybrid.is_empty() {
             map.serialize_entry("hybrid", &HybridJson(&value.hybrid))?;
+        }
+        if !value.monocolored_hybrid().is_empty() {
+            let colors: Vec<_> = value
+                .monocolored_hybrid()
+                .iter()
+                .map(|&color| color as u8)
+                .collect();
+            map.serialize_entry("monocolored_hybrid", &colors)?;
         }
         map.serialize_entry("mana_value", &i32::from(value.mana_value))?;
         map.end()
@@ -493,6 +511,15 @@ pub fn phase<'de, D: Deserializer<'de>>(de: D) -> Result<PhaseKind, D::Error> {
     TurnField::deserialize(de)?.decode(PhaseKind::from_name, PhaseKind::from_legacy_code)
 }
 
+pub fn day_night<'de, D: Deserializer<'de>>(de: D) -> Result<Option<DayNight>, D::Error> {
+    Option::<String>::deserialize(de)?
+        .map(|name| {
+            DayNight::from_name(&name)
+                .ok_or_else(|| serde::de::Error::custom(format!("unknown day_night {name:?}")))
+        })
+        .transpose()
+}
+
 pub fn step<'de, D: Deserializer<'de>>(de: D) -> Result<StepKind, D::Error> {
     TurnField::deserialize(de)?.decode(StepKind::from_name, StepKind::from_legacy_code)
 }
@@ -510,22 +537,20 @@ struct CardMana {
     mana_value: u8,
     #[serde(default)]
     hybrid: Vec<[u8; 2]>,
+    #[serde(default)]
+    monocolored_hybrid: Vec<u8>,
 }
 pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost, D::Error> {
     let raw = CardMana::deserialize(deserializer)?;
     let mut cost = [0; 7];
     cost[..6].copy_from_slice(&raw.cost);
-    let colored = raw.cost.iter().map(|v| *v as usize).sum::<usize>() + raw.hybrid.len();
+    let colored = raw.cost.iter().map(|v| *v as usize).sum::<usize>()
+        + raw.hybrid.len()
+        + 2 * raw.monocolored_hybrid.len();
     cost[6] = usize::from(raw.mana_value)
         .checked_sub(colored)
         .ok_or_else(|| serde::de::Error::custom("invalid mana value"))? as u8;
-    let colors = [
-        Color::White,
-        Color::Blue,
-        Color::Black,
-        Color::Red,
-        Color::Green,
-    ];
+    let colors = Color::MANA_TYPES;
     let hybrid = raw
         .hybrid
         .into_iter()
@@ -540,7 +565,19 @@ pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost,
             ])
         })
         .collect::<Result<_, D::Error>>()?;
+    let monocolored_hybrid: Vec<_> = raw
+        .monocolored_hybrid
+        .into_iter()
+        .map(|index| {
+            colors
+                .get(index as usize)
+                .copied()
+                .ok_or_else(|| serde::de::Error::custom("invalid hybrid color"))
+        })
+        .collect::<Result<_, D::Error>>()?;
     Ok(ManaCost {
+        monocolored_hybrid: (!monocolored_hybrid.is_empty())
+            .then(|| std::sync::Arc::new(monocolored_hybrid)),
         cost,
         mana_value: raw.mana_value,
         hybrid,
@@ -826,7 +863,7 @@ pub(super) struct WireCardData {
     pub id: i32,
     pub registry_key: i32,
     pub name: String,
-    pub text_box: String,
+    pub text_box: std::sync::Arc<str>,
     pub power: i32,
     pub toughness: i32,
     #[serde(default)]
@@ -883,6 +920,8 @@ pub(super) struct WirePermanentData {
     pub chosen: Option<crate::state::permanent::EntryChoice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub front_mana_value: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_face_up: Option<bool>,
     /// Effective colors when a layer changes the copiable colors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<Vec<String>>,
@@ -922,8 +961,7 @@ pub(super) struct WirePermanentData {
     pub entry_controller_id: Option<i32>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blocked: bool,
-    /// Exhaust abilities this object has activated; each can never be
-    /// activated again by this object (CR 702.177a).
+    /// Exhaust abilities this object has activated at least once.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub exhausted_abilities: i32,
     /// "Once each turn" abilities this object has used this turn: activated
@@ -1107,6 +1145,7 @@ impl From<WirePermanentData> for PermanentData {
         Self {
             chosen: w.chosen,
             front_mana_value: w.front_mana_value,
+            back_face_up: w.back_face_up,
             colors: w.colors,
             keyword_counter_timestamps: w.keyword_counter_timestamps,
             transforms: w.transforms,
@@ -1192,6 +1231,7 @@ impl Serialize for PermanentData {
         WirePermanentData {
             chosen: self.chosen.clone(),
             front_mana_value: self.front_mana_value,
+            back_face_up: self.back_face_up,
             colors: self.colors.clone(),
             keyword_counter_timestamps: self.keyword_counter_timestamps.clone(),
             transforms: self.transforms,

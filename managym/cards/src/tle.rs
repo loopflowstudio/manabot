@@ -1,13 +1,13 @@
 //! Avatar: The Last Airbender Eternal.
+use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, Per, Scope, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, Per, Scope,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
-        TapCost,
     },
     effect::Modification,
     mana::{Mana, ManaCost, SpendEffect},
@@ -87,7 +87,9 @@ fn the_cabbage_merchant() -> CardDefinition {
                         per: Per::Object,
                     },
                     effects: vec![Effect::Sacrifice {
+                        who: managym_state::ability::PlayerSelector::You,
                         optional: false,
+                        exploit: false,
                         what: ObjectSelector::chosen(CardPredicate {
                             subtype: Some("Food".into()),
                             token: true,
@@ -97,10 +99,7 @@ fn the_cabbage_merchant() -> CardDefinition {
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_cost: Some(TapCost {
-                    predicate: CardPredicate::subtype("Food"),
-                    count: 2,
-                }),
+                costs: vec![PaymentCost::tap(CardPredicate::subtype("Food"), 2)],
                 effects: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
                 )],
@@ -170,9 +169,7 @@ fn kindly_customer() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -857,7 +854,7 @@ fn animal_attendant() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 // One mode per color, W through G, each carrying the rider.
                 effects: vec![Effect::mana_choice((0..5).map(|slot| {
                     let mut amounts = [0; 6];
@@ -892,7 +889,7 @@ fn toph_greatest_earthbender() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![Effect::Earthbend {
-                    count: EffectValue::ManaSpentToCast,
+                    count: EffectValue::ManaSpentToCast { color: None },
                     what: ObjectSelector::Target(TargetSpec::LandYouControl),
                 }],
             }],
@@ -923,6 +920,8 @@ fn uncle_s_musings() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::Zone(ZoneType::Graveyard),
                     predicate: CardPredicate::permanent(),
                     max_mana_value: None,

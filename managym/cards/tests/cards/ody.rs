@@ -8,10 +8,11 @@ use crate::support::{
         spend_named,
     },
 };
+use managym::state::payment::How;
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
-        ability::Effect,
+        ability::{Effect, PaymentCost},
         card::ActivatedAbilityDefinition,
         effect::{Affected, EffectDuration, Modification},
         game_object::{PermanentId, PlayerId},
@@ -343,7 +344,7 @@ fn heartbeat_modal_land() -> (crate::support::game::Scenario, PermanentId) {
     s.force_permanent_on_battlefield(0, "Heartbeat of Spring");
     let source = card_of(&s, citadel);
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::mana_choice(["UR", "UG"].map(Mana::parse))],
         ..Default::default()
     }];
@@ -405,8 +406,8 @@ fn the_great_henge_funds_an_announced_life_fee_after_canyon() {
     let henge = s.force_permanent_on_battlefield(0, "The Great Henge");
     let object = s.game().state.permanents[source].as_ref().unwrap().object;
     s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::Life(2)],
         mana_cost: ManaCost::parse("GGR"),
-        life_cost: 2,
         effects: vec![Effect::gain_life(1)],
         ..Default::default()
     }];
@@ -522,4 +523,31 @@ fn foundations_5e_zombify() {
     settle(&mut s);
     let returned = permanent_of(&s, ours).expect("returned");
     assert!(!permanent(&s, returned).tapped);
+}
+
+#[test]
+fn cr_701_24c_recoup_exiles_zenith_and_still_shuffles() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{library, top_spell, zone_of},
+        play::{cast, cast_card, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Recoup", "Black Sun's Zenith"]);
+    let zenith = plant_in_graveyard(&mut s, 0, "Black Sun's Zenith");
+    cast(&mut s, "Recoup");
+    assert!(s.choose_target(Target::GraveyardCard(zenith)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let before = library(&s, 0);
+    s.set_player_mana_pool(0, "1BB");
+    cast_card(&mut s, zenith);
+    choose_mode(&mut s, 1);
+    assert!(top_spell(&s).flashback);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, zenith), Some(ZoneType::Exile));
+    let after = library(&s, 0);
+    assert_eq!(after.len(), before.len());
+    assert!(after != before, "the library must still shuffle");
 }

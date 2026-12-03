@@ -49,9 +49,7 @@ fn garna_bloodfist_of_keld() -> CardDefinition {
                         attacking: true,
                         ..CardPredicate::default()
                     }),
-                    then: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     otherwise: vec![Effect::DealDamageToPlayer {
                         by: None,
                         player: PlayerSelector::EachOpponent,
@@ -203,6 +201,7 @@ fn pilfer() -> CardDefinition {
             spell_effects: vec![Effect::RevealHandDiscardChosen {
                 target: TargetSpec::Opponent,
                 predicate: CardPredicate::nonland(),
+                optional: false,
             }],
             name: "Pilfer".into(),
             types: CardTypes::new([CardType::Sorcery]),

@@ -10,6 +10,7 @@
 
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
+    decision::Command,
     flow::{
         decision::Decision,
         turn::{PhaseKind, StepKind},
@@ -439,6 +440,25 @@ pub fn select_card(s: &mut Scenario, object: ObjectId) {
         |a| matches!(a, Action::SelectCard { .. }),
     );
     s.step_action(i);
+}
+
+/// Bind the exact object and revision for a published card selection.
+pub fn selection_command(s: &Scenario, object: ObjectId) -> Command {
+    let offer_id = s.action_space().actions.iter().position(
+        |action| matches!(action, Action::SelectCard { object: selected, .. } if *selected == object),
+    ).expect("object has a selection offer") as u32;
+    let frame = s.game().semantic_decision_frame().unwrap();
+    Command {
+        command_id: format!("select-{}-{offer_id}", frame.revision),
+        expected_revision: frame.revision,
+        offer_id,
+        answers: vec![],
+        object_preconditions: frame
+            .object_candidates
+            .into_iter()
+            .filter(|address| address.offer_id == offer_id)
+            .collect(),
+    }
 }
 
 /// A copy of the scenario in which the offered action at `index` was taken:
@@ -1052,8 +1072,9 @@ pub fn counter_stacked_ability(s: &mut Scenario) {
     s.game_mut().state[object]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects: vec![Effect::CounterAbility {
+            effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::Ability),
+                exile: false,
             }],
             ..Default::default()
         });

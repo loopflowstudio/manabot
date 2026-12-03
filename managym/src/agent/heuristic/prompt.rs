@@ -112,7 +112,7 @@ impl<'a> Prompt<'a> {
                 }
                 obligation::DISCARD_FROM_REVEALED_HAND
                 | obligation::EXILE_LINKED
-                | obligation::CHOOSE_TO_EXILE => return Self::SelectForLoss,
+                | obligation::EACH_PLAYER_CHOOSES => return Self::SelectForLoss,
                 obligation::DISTRIBUTE_COUNTERS => return Self::Stun,
                 _ => (),
             }

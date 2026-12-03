@@ -342,7 +342,6 @@ fn cr_603_10a_dying_artifact_sees_both_creatures_die() {
 }
 
 #[test]
-#[ignore = "MTG-611: state triggers miss transient conditions during resolution"]
 fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
     use crate::support::game::force_new_card_in_hand;
     use managym::state::ability::{CompareOp, Condition, EffectValue};
@@ -360,7 +359,7 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
                 CompareOp::Eq,
                 0,
             )),
-            effects: vec![Effect::DrawCards { count: 1.into() }],
+            effects: vec![Effect::draw_cards(1.into())],
         },
     );
     let forest = move_to_hand(&mut s, "Forest");
@@ -383,9 +382,7 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
         Effect::DiscardHand {
             who: PlayerSelector::You,
         },
-        Effect::DrawCards {
-            count: ObjectSelector::CardsThisWay.count(),
-        },
+        Effect::draw_cards(ObjectSelector::CardsThisWay.count()),
     ];
     cast_card(&mut discard, spell);
     spend_colorless(&mut discard);

@@ -177,6 +177,7 @@ pub enum DelayedTriggerEvent {
     },
     /// "When you cast a [predicate] spell"; that spell is the context.
     YouCastSpell(Box<CardPredicate>),
+    TappedForMana(Box<CardPredicate>),
     /// "At the beginning of upkeep".
     Upkeep,
     /// Any ordinary [`TriggerCondition`], matched by the shared trigger matcher.

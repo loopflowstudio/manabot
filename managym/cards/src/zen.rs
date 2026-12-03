@@ -12,6 +12,7 @@ use managym_state::{
     },
     effect::Modification,
     mana::{Mana, ManaCost},
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
 };
@@ -277,8 +278,10 @@ fn expedition_map() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::search_library(
                     CardPredicate {
                         card_type: Some(CardType::Land),
@@ -312,9 +315,7 @@ fn into_the_roil() -> CardDefinition {
                 })),
                 Effect::If {
                     condition: Condition::Kicked,
-                    then: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     otherwise: vec![],
                 },
             ],

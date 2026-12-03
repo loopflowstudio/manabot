@@ -5,7 +5,7 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerCondition, TriggerSubject},
-        card::Keyword,
+        card::{Keyword, Keywords},
         game_object::{PermanentId, PlayerId, Target},
         zone::ZoneType,
     },
@@ -778,4 +778,140 @@ fn cr_702_ward_ignores_its_controllers_own_ability() {
     s.advance_to_active_step(0, StepKind::Main);
     activate_weaponize_at(&mut s, 0, aerialist, "2");
     assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+#[test]
+fn cr_702_19b_trample_assigns_lethal_before_protection_prevents_damage() {
+    use crate::support::play::{attack_with, choose_mode};
+    use managym::state::{
+        card::{SourceQuality, StaticAbility},
+        effect::Modification,
+        mana::Color,
+    };
+
+    let mut s = five_color_setup(&["Craw Wurm", "Gray Ogre"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, blocker);
+    s.game_mut().state[card]
+        .statics
+        .push(StaticAbility::Protection(SourceQuality::Color(
+            Color::Green,
+        )));
+    until_end_of_turn(
+        &mut s,
+        attacker,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+    );
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_step(StepKind::CombatDamage);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    let amounts: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .map(|action| match action {
+            Action::ChooseMode { mode, .. } => *mode,
+            _ => panic!("expected a damage amount"),
+        })
+        .collect();
+    assert_eq!(amounts, [2, 3, 4, 5, 6]);
+    for amount in amounts {
+        let mut branch = s.clone();
+        choose_mode(&mut branch, amount);
+        assert_eq!(permanent(&branch, blocker).damage, 0);
+        branch.assert_life(1, 20 - (6 - amount as i32));
+    }
+}
+
+#[test]
+fn cr_702_24a_cumulative_upkeep_pays_each_hybrid_age_counter() {
+    use crate::support::{inspect::counters_of, play::choose};
+    use managym::state::{
+        ability::{Actor, TurnStep},
+        mana::ManaCost,
+        permanent::CounterKind,
+    };
+    for mana in ["WWW", "WWU", "WUU", "UUU"] {
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = card_of(&s, creature);
+        inject_ability(
+            &mut s,
+            card,
+            Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                effects: vec![
+                    Effect::put_counters(ObjectSelector::This, CounterKind::Age, 1),
+                    Effect::CumulativeUpkeep {
+                        each: ManaCost::parse("{W/U}"),
+                    },
+                ],
+            },
+        );
+        set_counters(&mut s, creature, CounterKind::Age, 2);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.set_player_mana_pool(0, mana);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert_eq!(counters_of(&s, creature, CounterKind::Age), 3);
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+        crate::support::play::settle(&mut s);
+        assert!(s.game().state.permanents[creature].is_some());
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+}
+
+fn two_creatures_and_a_phased_out_creature() -> (Scenario, [PermanentId; 3]) {
+    let mut s = five_color_setup(&["Day of Judgment", "Gray Ogre"]);
+    let creatures = [(); 3].map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"));
+    use managym::state::effect::{EffectDuration, Modification};
+    let affected = s.game().affected_permanent(creatures[2]).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::PhasedOut,
+        EffectDuration::Indefinite,
+    );
+    assert!(s.game().is_phased_out(creatures[2]));
+    (s, creatures)
+}
+
+#[test]
+fn cr_702_26b_phased_out_creature_is_omitted_from_draw_count() {
+    use crate::support::play::{cast_card, resolve_top, spend_colorless};
+    use managym::state::{ability::Scope, predicate::CardPredicate};
+    let (mut s, _) = two_creatures_and_a_phased_out_creature();
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![Effect::draw_cards(
+        ObjectSelector::each(Scope::YouControl, CardPredicate::creature()).count(),
+    )];
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    resolve_top(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
+}
+
+#[test]
+fn cr_702_26b_destroy_all_leaves_the_phased_out_creature() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast, resolve_top, spend_colorless},
+    };
+    let (mut s, creatures) = two_creatures_and_a_phased_out_creature();
+    let [first, second, phased_out] = creatures.map(|id| card_of(&s, id));
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    for destroyed in [first, second] {
+        assert_eq!(zone_of(&s, destroyed), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(zone_of(&s, phased_out), Some(ZoneType::Battlefield));
 }

@@ -91,6 +91,8 @@ fn claim_territory() -> PrintedCharacteristics {
             EffectValue::Fixed(2),
             vec![
                 Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::Selected,
                     predicate: CardPredicate::default(),
                     max_mana_value: None,
@@ -225,9 +227,7 @@ fn dirgur_island_dragon() -> CardDefinition {
                 requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
                 effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
             },
-            Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            },
+            Effect::draw_cards(EffectValue::Fixed(1)),
         ],
         text_box: rules_text.into(),
         ..Default::default()
@@ -398,6 +398,7 @@ fn purging_stormbrood() -> CardDefinition {
                     requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
                     effects: vec![Effect::RemoveAllCounters {
                         from: ObjectSelector::Target(TargetSpec::Creature),
+                        kind: None,
                     }],
                 }],
             }],
@@ -514,12 +515,7 @@ fn marang_river_regent() -> CardDefinition {
         types: CardTypes::new([CardType::Instant]),
         subtypes: vec!["Omen".into()],
         text_box: spell_text.into(),
-        spell_effects: vec![
-            Effect::DrawCards {
-                count: EffectValue::Fixed(3),
-            },
-            Effect::discard(),
-        ],
+        spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(3)), Effect::discard()],
         ..Default::default()
     };
     CardDefinition {
@@ -570,9 +566,7 @@ fn stormshriek_feral() -> CardDefinition {
                 condition: managym_state::ability::Condition::CardsThisWayMatch(
                     CardPredicate::default(),
                 ),
-                then: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                }],
+                then: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 otherwise: vec![],
             },
         ],
@@ -615,7 +609,7 @@ fn runescale_stormbrood() -> CardDefinition {
         types: CardTypes::new([CardType::Instant]),
         subtypes: vec!["Omen".into()],
         text_box: spell_text.into(),
-        spell_effects: vec![Effect::CounterSpell {
+        spell_effects: vec![Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::SpellMatching {
                 predicate: CardPredicate {
                     max_mana_value: Some(2),
@@ -673,7 +667,7 @@ fn feral_deathgorger() -> CardDefinition {
                 requirement: TargetRequirement::up_to(1,TargetSpec::Creature),
                 effects: vec![Effect::put_counters(ObjectSelector::Target(TargetSpec::Creature), CounterKind::PlusOnePlusOne,1)],
             },
-            Effect::DrawCards { count: 1.into() },
+            Effect::draw_cards(1.into()),
         ],
         ..Default::default()
     };

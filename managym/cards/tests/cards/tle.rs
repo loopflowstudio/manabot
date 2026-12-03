@@ -1022,7 +1022,7 @@ fn toph_nested_filter_fee_is_not_part_of_the_cast_receipt() {
 
 #[test]
 fn toph_cast_receipt_includes_additional_mana_costs() {
-    use managym::state::{card::AdditionalCost, mana::ManaCost};
+    use managym::state::{ability::PaymentCost, card::AdditionalCost};
     let mut s = five_color_unfunded_setup(&["Toph, Greatest Earthbender"]);
     let land = s.force_permanent_on_battlefield(0, "Forest");
     only_pool(&mut s, "4RG");
@@ -1031,7 +1031,7 @@ fn toph_cast_receipt_includes_additional_mana_costs() {
     // additional cost. Toph's printed definition is unchanged.
     s.game_mut().state[card]
         .additional_costs
-        .push(AdditionalCost::RequiredWaterbend(ManaCost::parse("2")));
+        .push(AdditionalCost::Pay(PaymentCost::waterbend(2)));
     s.game_mut().scenario_refresh_priority().unwrap();
     choose(
         &mut s,

@@ -107,8 +107,7 @@ impl Game {
                             fixed.extend(inspected);
                         }
                         let searched = match decision {
-                            Decision::SearchNamed { owner, .. }
-                            | Decision::SearchDistinctNames { player: owner, .. } => Some(*owner),
+                            Decision::SearchNamed { owner, .. } => Some(*owner),
                             Decision::SelectCards {
                                 from,
                                 candidates,
@@ -223,8 +222,7 @@ impl Game {
     ) {
         let viewer = commitments.viewer;
         let slots = commitments.hidden_slots(self, owner);
-        let known_hand = self.shares_information(viewer, owner)
-            || self.inspects_zone(viewer, owner, ZoneType::Hand);
+        let known_hand = self.sees_entire_hand(viewer, owner);
         let library_only = known_hand && slots.len() == 0;
         if library_only
             && self.state.suspended_decision.is_none()
@@ -294,7 +292,6 @@ impl Game {
                                 | Decision::OrderLibrary { .. }
                                 | Decision::Learn { .. }
                                 | Decision::Discard { .. }
-                                | Decision::SearchDistinctNames { .. }
                                 | Decision::SearchNamed { .. }
                                 | Decision::CastDuringResolution { .. }
                         )
@@ -391,14 +388,6 @@ impl Game {
                     }
                     _ => {}
                 },
-                ResolutionRef::Decision(Decision::SearchDistinctNames {
-                    player, selected, ..
-                }) if private_choices && *player == opponent && !selected.is_empty() => {
-                    return Err(AgentError(
-                        "cannot sample after the opponent has selected distinct names in a private search"
-                            .into(),
-                    ));
-                }
                 ResolutionRef::Frame(frame) => {
                     let mut completion = &frame.completion;
                     while let FrameCompletion::StateBased { next } = completion {

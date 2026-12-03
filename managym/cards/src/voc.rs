@@ -40,7 +40,7 @@ fn crossway_troublemakers() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Life(2),
-                    if_paid: vec![Effect::DrawCards { count: 1.into() }],
+                    if_paid: vec![Effect::draw_cards(1.into())],
                     if_declined: vec![],
                 }],
             }],

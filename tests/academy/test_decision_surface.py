@@ -199,36 +199,40 @@ def test_precision_forced_treasure_payment(tmp_path: Path) -> None:
 
 
 def test_precision_four_mana_branch(tmp_path: Path) -> None:
+    """Paying {4} instead of sacrificing is announced as a mode before
+    targets (CR 601.2b); the spell then costs five Swamps and sacrifices
+    nothing for its cost."""
     session = GameSession(tmp_path)
     try:
         frame = ExperienceFrame.model_validate(
             session.new_game({"demo": "precision-mana"})["frame"]
         )
+        revisions = [frame.revision]
         frame = _choose(session, frame, _label(frame, "Cast Deadly Precision"))
+        assert frame.projection.decision_context.stage == "additional_cost"
+        assert {offer.label for offer in frame.offers} == {
+            "Pay {4}",
+            "Sacrifice (artifact or creature) a permanent",
+        }
+        revisions.append(frame.revision)
+        frame = _choose(session, frame, _label(frame, "Pay {4}"))
         if frame.action_space == "CHOOSE_TARGET":
+            revisions.append(frame.revision)
             frame = _choose(
                 session,
                 frame,
-                next(
-                    offer
-                    for offer in frame.offers
-                    if offer.action_type == "CHOOSE_TARGET"
-                ),
+                next(o for o in frame.offers if o.action_type == "CHOOSE_TARGET"),
             )
-        before = len(frame.projection.agent.battlefield)
-        revision = frame.revision
-        alternative = next(
-            offer for offer in frame.offers if offer.action_type == "PAY_COST"
-        )
-        assert "{4}" in alternative.label
-        frame = _choose(session, frame, alternative)
-        assert len(frame.projection.agent.battlefield) == before
-        assert all(
-            card.tapped
-            for card in frame.projection.agent.battlefield
-            if card.name == "Swamp"
-        )
-        _study_every_boundary(session, [revision])
+        agent = frame.projection.agent
+        swamps = [card for card in agent.battlefield if card.name == "Swamp"]
+        assert len(swamps) == 5 and all(card.tapped for card in swamps)
+        assert "Deadly Precision" in [card.name for card in agent.graveyard]
+        # Of the two Inspectors, only the destroyed target died (and
+        # investigated); paying {4} sacrificed nothing.
+        assert [card.name for card in agent.battlefield].count("Callous Inspector") == 1
+        assert [card.name for card in agent.graveyard].count("Callous Inspector") == 1
+        assert "Clue Token" in [card.name for card in agent.battlefield]
+        _study_every_boundary(session, revisions)
     finally:
         session.close("test")
 

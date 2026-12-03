@@ -8,6 +8,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Color, Mana, ManaCost};
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
@@ -17,6 +18,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mold_adder(),
         essence_scatter(),
         runeclaw_bear(),
+        honor_of_the_pure(),
+        act_of_treason(),
+        divination(),
     ]
 }
 
@@ -48,7 +52,7 @@ fn elvish_archdruid() -> CardDefinition {
             // A mana ability whose amount is read as it is activated (CR
             // 605.1a, 605.3a): characteristics finalize it to concrete mana.
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddMana {
                     mana: Mana::parse("G"),
                     amount: EffectValue::BattlefieldMatching { predicate: elf },
@@ -109,7 +113,7 @@ fn essence_scatter() -> CardDefinition {
             name: "Essence Scatter".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::CounterSpell {
+            spell_effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::SpellMatching {
                     predicate: CardPredicate::creature(),
                 }),
@@ -134,6 +138,64 @@ fn runeclaw_bear() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
 
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn honor_of_the_pure() -> CardDefinition {
+    let text_box = "White creatures you control get +1/+1.";
+    CardDefinition {
+        key: "m10.honor_of_the_pure",
+        scryfall_id: "35a40f09-d16a-43c7-b4fd-244f45883a47",
+        printed: PrintedCharacteristics {
+            name: "Honor of the Pure".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::YouControl(CardPredicate {
+                    colors_any: vec![Color::White],
+                    ..CardPredicate::creature()
+                }),
+                None,
+                vec![Modification::pump(1, 1)],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn act_of_treason() -> CardDefinition {
+    let text_box = "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. (It can attack and {T} this turn.)";
+    CardDefinition {
+        key: "m10.act_of_treason",
+        scryfall_id: "8b63bee5-d8e5-4c2f-8514-8c86d025f7c9",
+        printed: PrintedCharacteristics {
+            name: "Act of Treason".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: Effect::gain_control_untap_and_grant_haste(),
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn divination() -> CardDefinition {
+    let text_box = "Draw two cards.";
+    CardDefinition {
+        key: "m10.divination",
+        scryfall_id: "3102cec9-1cdc-4946-a2dd-caf04eaa8b97",
+        printed: PrintedCharacteristics {
+            name: "Divination".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::draw_cards(2.into())],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

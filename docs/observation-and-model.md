@@ -128,13 +128,15 @@ multiplier is exactly 1 throughout training.
 pooled board. The baseline and Elemental self-play recipes enable focus
 scoring. Checkpoints that omit `focus_film` use the additive head.
 
-On the constructed attack decision, the test trains on 100 combinations of
-power and toughness. It counts updates until the model assigns at least 90%
-probability to the correct choice on every board (“attack iff power is at
-least 3”). Across seeds 0, 1 and 2, the additive model took 102, 119 and 108
-updates. Enabling `focus_film` took 88, 90 and 81, and enabling both
-`focus_film` and `stream_norm` took 83, 91 and 80. The totals were 329, 259
-and 254 updates respectively for this supervised decision.
+The test teaches “attack iff power is at least 3” on all 100 combinations of
+power and toughness from 0 to 9. After 60 full-batch Adam updates with default
+attention QK normalization (`attention_qk_norm=True`), it measures mean
+negative log-likelihood across the boards. In a 60-seed sweep, the ratio to
+the additive head's loss averaged 0.577 with `focus_film` and 0.457 with both
+`focus_film` and `stream_norm` (sample standard deviations 0.043 and 0.040).
+Adding cards or observation columns can shift the initial weights for a given
+seed, so the test sums losses over three seeds and requires the two ratios
+to stay below 0.8 and 0.65, respectively.
 
 ### Estimating value
 
@@ -670,8 +672,16 @@ Each player's `turn_history.mana_spent_casting` totals the mana they paid to cas
 spells during the current turn, including spells later countered. Both viewers
 see the total in text and in that seat’s v11 `player_turn_state` row. The row
 also gives separate counts for life-gain events and life gained, creature deaths,
-and permanent and nonland departures under that player’s control. A spell on the
-stack shows its own actual mana expenditure in `stack.mana_spent`.
+permanent and nonland departures under that player’s control, and whether the
+player was dealt noncombat damage. A spell on the stack shows its actual mana
+expenditure in `stack.mana_spent`.
+
+Entry choices are public. A permanent's chosen opponent appears as a
+`chosen_opponent` fact with a viewer-relative player token, and the text
+observation names the seat. Protection from a chosen color appears under
+that color in `protection_from`. Arbiter of the Ideal's manifestation counter
+is a counter fact, and its entrant's added enchantment type is a shared
+continuous-effect record.
 
 The published observation exposes `card.characteristics` and
 `permanent.characteristics` as `ObservationCharacteristics`. Effective P/T,
@@ -710,6 +720,10 @@ Historical captures whose object identity is missing or ambiguous are refused.
 Academy's retained `base_power`/`base_toughness` fields still mean effective
 P/T, matching their existing serialized meaning.
 
+A face-up double-faced permanent reports its physical orientation in
+`back_face_up`, including under a copy effect. The v11 permanent row stores
+`double_faced_orientation` as 1 for front or 2 for back. Other rows use 0.
+
 The object table is players, agent cards, opponent cards, agent permanents,
 opponent permanents, then the stack. The encoder indexes a battlefield object's
 `object_id` and a spell's `object_id` to its permanent or stack row. Selection,
@@ -717,13 +731,26 @@ payment, a spell's costs and modes, and history contexts reach the row that
 holds the object's state. Unambiguous historical JSON is normalized to this
 observation shape before encoding.
 
+A continuation target on the stack joins that stack entry's row, including
+when several abilities came from the same permanent. Each ability's own
+continuation still links its source separately. A pending target change
+records the subject, selected targets in order, and the next inherited target
+in its execution references. A departed appearance has no live row join.
+
 Turn-level state is always present in `player_turn_state` and
-`card_turn_state` (including life lost this turn, spells cast, mana spent
-casting, life-gain/creature-death/departure counts, Powerstone mana that can't
-be spent on nonartifact spells, and graveyard cards put there from the
-battlefield this turn). The model appends each seat's `player_turn_state` row
-to its player row and each `card_turn_state` value to its card row before
-embedding them.
+`card_turn_state` (including life lost this turn, spells cast this turn,
+mana spent casting, life-gain/creature-death/departure counts, Powerstone
+mana that can't be spent on nonartifact spells, and graveyard cards put there
+from the battlefield this turn). The unscaled `spells_cast_last_turn` column
+counts each seat's casts during the preceding turn taken, including an extra
+turn. It includes spells that were countered and spells cast outside their
+caster's own turn. The `was_active_last_turn` flag marks the active seat of
+that turn. Both seats read zero on the opening turn and in v11 archives from
+before these turn-history columns. The `exhaust_abilities_activated` column
+counts each seat's exhaust announcements from the start of activation,
+including an ability whose cost is still being paid. The model appends each seat's
+`player_turn_state` row to its player row and each `card_turn_state` value to
+its card row before embedding them.
 
 ### Layout
 
@@ -734,19 +761,25 @@ are the layout (`managym.observation_layout()` publishes logical column names
 and kinds, and `ObservationLayout.csr_fields` publishes packed CSR record
 dtypes).
 
+`ObservationBatch.from_bytes` also reads the v11 layout from before the
+Comprehensive Rules examples added these fields. Loaded rows have unrestricted
+name groups, zero previous-turn casts and exhaust activations, and no
+recorded previous active seat, double-faced orientation or chosen opponent.
+They can be gathered with live rows using the same layout.
+
 | Key | Default shape (`ObservationLimits` field) | Holds |
 | --- | --- | --- |
 | `agent_player`, `opponent_player` | 1 × 76 | Player state and public game disclosure |
 | `agent_cards`, `opponent_cards` | 60 × 58 (`cards_per_player`) | Cards outside the battlefield and stack |
-| `agent_permanents`, `opponent_permanents` | 256 × 62 (`permanents_per_player`) | Permanents with their characteristics |
+| `agent_permanents`, `opponent_permanents` | 256 × 63 (`permanents_per_player`) | Permanents with their characteristics |
 | `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
-| `player_turn_state`, `card_turn_state` | 2 × 16, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
+| `player_turn_state`, `card_turn_state` | 2 × 19, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
 | `relations` | 256 × 52 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
 | `facts` | 2048 × 12 (`facts`) | One row per object and detail of an open vocabulary |
 | `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |
 | `known_library` | 2 × 20 × 2 | Exact library facts: definition + 1, position from top + 1 |
 | `decklists`, `known_hand`, `semantic_cards` | 2 × 60 × 5, 2 × 60 × 2, 2 × 60 (`cards_per_player`) | Disclosed lists, known-hand minima, definition joins |
-| `actions`, `action_focus`, `name_candidates` | 512 × 31, 512 × 2, 512 × 4 (`actions`; `focus_objects` column width) | Legal actions, the objects each names, name choices |
+| `actions`, `action_focus`, `name_candidates` | 512 × 31, 512 × 2, 512 × 5 (`actions`; `focus_objects` column width) | Legal actions, the objects each names, name choices |
 | `events` | 32 × 7, or 32 × 12 with recent events (`events`) | Public events |
 
 ### Observation limits and compatibility
@@ -1151,9 +1184,9 @@ with the `benchmark` feature also reports Rust allocation counts.
 
 Naming a card is a sequence of ordinary native decisions. A prompt over at most
 `managym.NAME_BRANCHING` (64) names offers those names; a larger prompt offers a
-deterministic, balanced, complete partition of its sorted names into at most 64
-contiguous groups, recursively. With 928 names that is 15 groups of 61 or 62,
-then one name prompt; the installed 344-name catalog uses 6 groups. Choosing a
+deterministic, balanced, complete partition of its eligible names, in sorted
+order, into at most 64 groups recursively. With 928 names that is 15 groups
+of 61 or 62, then one name prompt. Choosing a
 group narrows the pending prompt and commits nothing: no search, inspection or
 exile. Only choosing a name resumes the effect. Each prompt is one learner
 transition through the ordinary policy, value estimate, rollout and learner,
@@ -1163,10 +1196,11 @@ equal one flat choice over every name. Single-option prompts follow the native
 trivial-decision skip. Reconnect, replay and forks restore the actual current
 prompt; Commands bound to an earlier prompt are stale.
 
-`name_candidates[A,4]` at the ordinary action capacity `A = max_actions` holds
+`name_candidates[A,5]` at the ordinary action capacity `A = max_actions` holds
 a one-based public name row, an optional one-based definition reference, then
-the one-based first and last name rows of a group choice (zero means absent).
-Sorted names make the span a viewer-safe identity of every member. No
+the one-based first and last name rows of a group choice (zero means absent),
+and an artifact-only flag. Group bounds always use catalog rows. With the flag
+set, only printed artifact names within the span belong to the group. No
 card/permanent row is fabricated for a name or group. These rows suppress the
 positional mode feature, so identity comes from categorical joins, never from
 magnitude.
@@ -1174,8 +1208,9 @@ magnitude.
 The policy adds a trainable vector per name and, where present, the
 definition's learning-program embedding from the table used by game objects. A
 group's vector is the mean of its members' name vectors, computed exactly from
-a prefix sum over the name table: every member receives the group's gradient,
-and no member programs are encoded for a group prompt. Name vectors score
+a prefix sum over either the full name table or its artifact subsequence. Every
+member receives the group's gradient. Only a leaf name offer joins a
+definition program. Name vectors score
 NameCard candidates only: a card, permanent, known-hand or decklist token's
 definition is its rules program. A unit-variance name vector added onto every
 definition outweighed the rest of an object token at initialization (on
@@ -1661,6 +1696,9 @@ Unless marked, the anchor shows the rule; it is not a paired-observation proof.
   exceptions, not counters, status or effects:
   `ran_and_shaw_copy_records_its_copy_effect_and_exception` and
   `ran_and_shaw_copy_ignores_the_sources_status_counters_and_effects`.
+  When the copy retains an ability, its copy-exception fact carries the
+  granted program. A Clone of an Unstable Shapeshifter can copy another
+  creature when it enters because the trigger is part of its copiable values.
 - **Ability loss.** Effective activated-ability order fixes activation and
   payment indices, so losing a grant can remove an action while power,
   toughness and keywords stay equal. The lost-abilities status alone is paired

@@ -1,7 +1,9 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use crate::state::{
-    ability::{Actor, GrantClock, HistoryTurn, KeywordAction, PlayerControlDuration, TurnCount},
+    ability::{
+        Actor, DayNight, GrantClock, HistoryTurn, KeywordAction, PlayerControlDuration, TurnCount,
+    },
     game_object::{ObjectId, PlayerId},
     predicate::CardPredicate,
 };
@@ -177,6 +179,9 @@ pub struct PlayerTurnHistory {
     /// sources are now.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub loyalty_abilities_activated: u32,
+    /// Exhaust activations this player has begun this turn (CR 702.177b).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub exhaust_abilities_activated: u32,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub cards_discarded: u32,
     /// Committed library-to-graveyard moves, including moves other than mill.
@@ -191,11 +196,18 @@ pub struct PlayerTurnHistory {
     /// Applied noncombat damage, including damage when life totals cannot change.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub noncombat_damage_taken: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub proliferated: bool,
+    /// +1/+1 counters this player put on creatures (CR 122.6), including
+    /// those a creature entered the battlefield with.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub plus_one_counters_put_on_creatures: u32,
 }
 
 impl PlayerTurnHistory {
-    pub fn count(&self, count: TurnCount) -> u32 {
-        match count {
+    fn count(&self, count: TurnCount) -> Option<u32> {
+        Some(match count {
+            TurnCount::SpellsCast => return None,
             TurnCount::LifeGained => self.life_gained,
             TurnCount::LifeLost => self.life_lost,
             TurnCount::LoyaltyActivations => self.loyalty_abilities_activated,
@@ -204,7 +216,8 @@ impl PlayerTurnHistory {
             TurnCount::CreaturesDied => self.creatures_died,
             TurnCount::CardsDrawn => self.cards_drawn,
             TurnCount::PermanentsSacrificed => self.permanents_sacrificed,
-        }
+            TurnCount::PlusOneCountersPutOnCreatures => self.plus_one_counters_put_on_creatures,
+        })
     }
 
     pub fn performed(&self, action: KeywordAction) -> bool {
@@ -212,6 +225,7 @@ impl PlayerTurnHistory {
             KeywordAction::Search => self.searched_library,
             KeywordAction::Scry => self.scried,
             KeywordAction::Surveil => self.surveilled,
+            KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,
             KeywordAction::Waterbend => self.bent & Bending::Water as u8 != 0,
             KeywordAction::Earthbend => self.bent & Bending::Earth as u8 != 0,
@@ -376,6 +390,34 @@ impl serde::Serialize for RecordedCast {
     }
 }
 
+/// Ordered casts by seat for the current and previous turns. Shared by
+/// game snapshots until a spell is cast or the turn changes.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct TurnCasts {
+    #[serde(rename = "spells_cast")]
+    pub this_turn: [Vec<RecordedCast>; 2],
+    #[serde(flatten)]
+    pub previous: Option<Arc<CompletedTurn>>,
+}
+
+/// The preceding turn taken, including an extra turn (CR 500.7).
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct CompletedTurn {
+    #[serde(rename = "last_turn_player")]
+    pub active_player: PlayerId,
+    #[serde(rename = "previous_spells_cast", skip_serializing_if = "no_casts")]
+    pub casts: [Vec<RecordedCast>; 2],
+    #[serde(
+        rename = "previous_history",
+        skip_serializing_if = "crate::state::is_zero"
+    )]
+    pub history: [PlayerTurnHistory; 2],
+}
+
+fn no_casts(casts: &[Vec<RecordedCast>; 2]) -> bool {
+    casts.iter().all(Vec::is_empty)
+}
+
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct TurnState {
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -389,13 +431,10 @@ pub struct TurnState {
     #[serde(skip)]
     pub phase_segments_completed: [u32; 2],
     pub lands_played: u32,
-    /// Each player's casts this turn, in order (CR 601.2).
-    pub spells_cast: [Vec<RecordedCast>; 2],
+    #[serde(flatten)]
+    pub casts: Arc<TurnCasts>,
     /// Each player's history this turn, by player index. Resets every turn.
     pub history: [PlayerTurnHistory; 2],
-    /// The preceding turn's completed player histories, shared by forks.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub previous_history: Option<Arc<[PlayerTurnHistory; 2]>>,
     /// Graveyard objects put there this turn, paired with whether they came
     /// from the battlefield (Brought Back vs Abyssal Harvester), as the exact
     /// graveyard incarnation: leaving the graveyard mints a new object that
@@ -442,6 +481,10 @@ pub struct TurnState {
     /// cloned game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub combat_attackers: Option<Box<CardPredicate>>,
+    /// Day, night, or neither (CR 732.1). Unlike the rest of the turn state
+    /// it persists across turns.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub day_night: Option<DayNight>,
     pub current_phase: usize,
     pub current_step: usize,
     pub step_initialized: bool,
@@ -455,9 +498,13 @@ impl TurnState {
         self.turns_completed[seat] + u32::from(self.turn_number > 0 && self.active_player.0 == seat)
     }
 
+    pub(super) fn casts_mut(&mut self) -> &mut TurnCasts {
+        Arc::make_mut(&mut self.casts)
+    }
+
     /// Earlier casts by this player, bounded by the exact stack appearance.
     pub fn casts_before(&self, caster: PlayerId, spell: ObjectId) -> Option<&[RecordedCast]> {
-        let casts = &self.spells_cast[caster.0];
+        let casts = &self.casts.this_turn[caster.0];
         let index = casts.iter().position(|cast| cast.object == spell)?;
         Some(&casts[..index])
     }
@@ -466,12 +513,36 @@ impl TurnState {
         self.history.iter().any(|seat| seat.creatures_died > 0)
     }
 
-    /// Each player's history for `turn`, by player index. A turn with no
-    /// recorded events keeps no previous history.
+    pub fn last_turn_player(&self) -> Option<PlayerId> {
+        self.casts.previous.as_ref().map(|turn| turn.active_player)
+    }
+
+    pub fn casts_for(&self, player: PlayerId, turn: HistoryTurn) -> &[RecordedCast] {
+        match turn {
+            HistoryTurn::ThisTurn => &self.casts.this_turn[player.0],
+            HistoryTurn::LastTurn => self
+                .casts
+                .previous
+                .as_ref()
+                .map_or(&[], |turn| turn.casts[player.0].as_slice()),
+        }
+    }
+
+    pub fn count(&self, player: PlayerId, turn: HistoryTurn, count: TurnCount) -> u32 {
+        if count == TurnCount::SpellsCast {
+            return self.casts_for(player, turn).len() as u32;
+        }
+        self.histories(turn)
+            .and_then(|histories| histories[player.0].count(count))
+            .unwrap_or_default()
+    }
+
+    /// Each player's history for `turn`, by player index. The game's first
+    /// turn has no preceding turn.
     pub fn histories(&self, turn: HistoryTurn) -> Option<&[PlayerTurnHistory; 2]> {
         match turn {
             HistoryTurn::ThisTurn => Some(&self.history),
-            HistoryTurn::LastTurn => self.previous_history.as_deref(),
+            HistoryTurn::LastTurn => self.casts.previous.as_ref().map(|turn| &turn.history),
         }
     }
 
@@ -521,12 +592,11 @@ impl TurnState {
             turns_completed: [0; 2],
             phase_segments_completed: [0; 2],
             lands_played: 0,
-            spells_cast: [Vec::new(), Vec::new()],
+            casts: Default::default(),
 
             attacks_this_turn: Vec::new(),
             damage_pairs: Default::default(),
             history: Default::default(),
-            previous_history: None,
             graveyard_arrivals: Vec::new(),
             ability_resolutions_this_turn: BTreeMap::new(),
             ability_triggers_this_turn: BTreeMap::new(),
@@ -535,6 +605,7 @@ impl TurnState {
             resume_with: None,
             additional_combats: Vec::new(),
             combat_attackers: None,
+            day_night: None,
             current_phase: 0,
             current_step: 0,
             step_initialized: false,
@@ -706,9 +777,15 @@ impl TurnState {
         self.damage_pairs.0.clear();
         self.attacks_this_turn.clear();
         let history = std::mem::take(&mut self.history);
-        self.previous_history = (!crate::state::is_zero(&history)).then(|| Arc::new(history));
         self.graveyard_arrivals.clear();
-        self.spells_cast = [Vec::new(), Vec::new()];
+        let active_player = self.active_player;
+        let casts = self.casts_mut();
+        let previous = CompletedTurn {
+            active_player,
+            casts: std::mem::take(&mut casts.this_turn),
+            history,
+        };
+        casts.previous = Some(Arc::new(previous));
         self.ability_resolutions_this_turn.clear();
         self.ability_triggers_this_turn.clear();
         self.used_trigger_grants.0.clear();
@@ -741,11 +818,23 @@ mod schedule_tests {
         assert_eq!([turn.own_turn_round(0), turn.own_turn_round(1)], [0, 1]);
         turn.extra_turns.push(PlayerId(1));
         for expected in [[0, 2], [1, 2], [1, 3]] {
-            let previous = turn.turn_number;
-            while turn.turn_number == previous {
-                turn.advance_step();
-            }
+            finish_turn(&mut turn);
             assert_eq!([turn.own_turn_round(0), turn.own_turn_round(1)], expected);
+        }
+    }
+
+    #[test]
+    fn previous_active_seat_tracks_the_turn_taken() {
+        let mut turn = TurnState::new(PlayerId(0));
+        assert_eq!(turn.last_turn_player(), None);
+        turn.extra_turns.push(PlayerId(0));
+        for (previous, current) in [(0, 0), (0, 1), (1, 0)] {
+            turn.current_phase = PHASE_STEPS.len() - 1;
+            turn.current_step = PHASE_STEPS[turn.current_phase].len() - 1;
+            turn.advance_step();
+            assert_eq!(turn.last_turn_player(), Some(PlayerId(previous)));
+            assert_eq!(turn.active_player, PlayerId(current));
+            assert!(no_casts(&turn.casts.previous.as_ref().unwrap().casts));
         }
     }
 
@@ -868,12 +957,15 @@ mod schedule_tests {
         assert_eq!(turn.active_player, PlayerId(0), "extra turn");
         assert_eq!(turn.noncombat_damage_taken_last_turn(PlayerId(1)), 3);
         let last = turn.histories(HistoryTurn::LastTurn).unwrap();
-        assert_eq!(last[0].count(TurnCount::CardsDiscarded), 2);
+        assert_eq!(last[0].cards_discarded, 2);
         assert_eq!(turn.history, [PlayerTurnHistory::default(); 2]);
 
         finish_turn(&mut turn);
         assert_eq!(turn.active_player, PlayerId(1));
         assert_eq!(turn.noncombat_damage_taken_last_turn(PlayerId(1)), 0);
-        assert!(turn.histories(HistoryTurn::LastTurn).is_none());
+        assert_eq!(
+            turn.histories(HistoryTurn::LastTurn),
+            Some(&[PlayerTurnHistory::default(); 2])
+        );
     }
 }

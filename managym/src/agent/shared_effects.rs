@@ -47,7 +47,14 @@ impl EffectObject {
                         .id
                         .0 as i32
                 })
-                .or_else(|| game.spell_on_stack(object).map(|spell| spell.id.0 as i32)),
+                .or_else(|| game.spell_on_stack(object).map(|spell| spell.id.0 as i32))
+                .or_else(|| {
+                    (game.state.zones.zone_of(object) == Some(crate::state::zone::ZoneType::Exile)
+                        && [PlayerId(0), PlayerId(1)]
+                            .into_iter()
+                            .all(|viewer| !game.hides_face_down_exile(object, viewer)))
+                    .then(|| game.state[object].id.0 as i32)
+                }),
             incarnation: Some(
                 game.object_event_ref(object)
                     .map_or(object.generation(), |event| event.incarnation),
@@ -297,6 +304,8 @@ pub(super) fn duration_code(duration: &str) -> Option<i64> {
         "Indefinite" => Some(2),
         "WhileYouControlSource" => Some(3),
         "UntilYourNextTurn" => Some(4),
+        "UntilSourceCastFromExile" => Some(5),
+        "ControllersNextUntapStep" => Some(6),
         _ => None,
     }
 }

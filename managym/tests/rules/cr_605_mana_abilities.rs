@@ -1,3 +1,5 @@
+use managym::state::ability::PaymentCost;
+use managym::state::payment::How;
 use managym::state::{
     ability::{Effect, EffectValue},
     card::ActivatedAbilityDefinition,
@@ -19,7 +21,7 @@ fn cr_605_2_zero_output_or_a_tapped_source_does_not_change_ability_kind() {
     let object = &mut s.game_mut().state[object];
     object.mana_abilities.clear();
     object.activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::AddMana {
             mana: Mana::parse("G"),
             amount: EffectValue::BattlefieldMatching {

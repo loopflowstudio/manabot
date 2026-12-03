@@ -643,7 +643,7 @@ impl HiddenHandConstraints {
                 return Err(MaterializeError::InconsistentWorld);
             }
 
-            if source.inspects_zone(self.viewer, opponent, ZoneType::Hand) {
+            if source.sees_entire_hand(self.viewer, opponent) {
                 new_hand = source
                     .state
                     .zones
@@ -733,10 +733,26 @@ impl HiddenHandConstraints {
                                     | crate::flow::decision::Decision::NameCard { .. }
                                     | crate::flow::decision::Decision::OrderReplacement { .. }
                                     | crate::flow::decision::Decision::AssignCombatDamage { .. }
+                                    | crate::flow::decision::Decision::EachPlayerMay { .. }
                             )
                         }) =>
                 {
                     // These choices keep their public sources and modes.
+                }
+                ActionSpaceKind::ChooseTarget
+                    if branch
+                        .state
+                        .suspended_decision
+                        .as_ref()
+                        .is_some_and(|suspended| {
+                            matches!(
+                                suspended.decision,
+                                crate::flow::decision::Decision::Proliferate { .. }
+                                    | crate::flow::decision::Decision::AttachOnEntry { .. }
+                            )
+                        }) =>
+                {
+                    // Both decisions reference only the public battlefield and players.
                 }
                 ActionSpaceKind::Learn
                 | ActionSpaceKind::Scry

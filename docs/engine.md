@@ -276,6 +276,8 @@ breaking across indistinguishable creatures) and `TurnState.graveyard_arrivals`.
 Version 35 stores pending announced mana activations, and version 36 stores
 announced non-mana activated ability definitions and their acquired grant keys
 across X selection, targeting and payment.
+Version 37 includes the preceding turn's cast records and committed
+transformation events.
 Destructuring the state without `..` makes every new field an explicit decision
 in the hash contract. The digest excludes pointers, capacities, timings and
 observation projections. It reads eight draws from a clone of the RNG.
@@ -957,7 +959,8 @@ raises `ValueError`.
 `ObservationBatch.from_bytes(data)` validates the layout, CSR offsets,
 capacities and native joins once in Rust on load and raises `ValueError` on
 corrupt, truncated, out-of-bounds or non-v11 bytes. The reader requires the same
-packed schema and byte order as the writer. Format-1 archives keep their flat
+packed schema and byte order as the writer, with an upcast for the v11 layout
+that predates the rules example fields. Format-1 archives keep their flat
 `max_*` wire keys and record the batch's action overflow mode. Gathering rows
 encoded under either mode records `first-legal` when any selected row came from
 a batch encoded with that mode. Archives written before the relation and
@@ -1269,9 +1272,23 @@ Monica's activated ability turns the same permanent over to Photon. The
 modal permanent uses the mana value of the face it shows. Moving it to the
 graveyard restores Monica Rambeau.
 
+`TriggerCondition::Transforms` can match the permanent's resulting characteristics
+through a `CardPredicate`. Huntmaster of the Fells uses one ability for entry
+and for transforming back into its named front face. Both Werewolf upkeep
+wordings read `EffectValue::TurnHistory` from the same cast records. The front
+checks the sum across players, and the back checks the most spells any one
+player cast during the preceding turn. The cast record also identifies that
+turn's active player, including when an extra turn keeps the same player active.
+Volcanic Torrent reads the current controller's casts this turn through the
+same value. Its program stores only `who` and `count` because `ThisTurn` and
+`Sum` are the serialization defaults.
+
 - An `Effect` is a verb over an `ObjectSelector`: deal damage to a target, tap
   each creature you control, sacrifice this. New behavior is a new rules
   variant with a directed test, never a special case for one card.
+- `DrawCards { who, count }` names the players receiving cards. `EachPlayer`
+  draws in active-player order. Use `ForPlayer` when an instruction needs a
+  different “you”, such as searching another player's library.
 - Later instructions can read what an earlier instruction accomplished.
   Fumigate counts the creatures its destruction moved, including a creature
   exiled by a finality counter. Exsanguinate reads `LifeLostThisWay` after
@@ -1317,13 +1334,23 @@ graveyard restores Monica Rambeau.
   dealt is "that many". `BecomesTapped` and `BecomesUntapped` fire on a
   transition only: every untap, the untap step's included, goes through
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
-  A state trigger (CR 603.8) is `State(Condition)` ("when there are four or
-  more page counters on this artifact"): it is asked of its source whenever a
-  player would receive priority, never of an event, and doesn't trigger again
-  while its occurrence waits or is on the stack. The ability
-  description ("Whenever an opponent draws their second card each turn, ...")
-  and the learning tokens come from one template per event, so a card that
-  needs a new actor or count needs no new variant.
+  The ability description and learning tokens use the same template for each event.
+- A state trigger (CR 603.8) tests a condition on its source. Emperor
+  Crocodile triggers when its controller has no other creatures.
+
+  ```rust
+  condition: TriggerCondition::State(Condition::compare(
+      ObjectSelector::each_other_you_control(CardPredicate::creature()).count(),
+      CompareOp::Eq,
+      0,
+  )),
+  ```
+
+  When Airbender Ascension exiles your only other creature and returns it,
+  Crocodile triggers while the creature is in exile. You put the sacrifice
+  ability on the stack after the creature returns. The same timing applies to
+  granted abilities. Blinking Olivia, Crimson Bride can trigger her reanimated
+  creature's exile ability while Olivia is away.
 - Learning tokens derive from the same definition
   ([`managym/src/cards/tokens.rs`](../managym/src/cards/tokens.rs)), so the
   policy can read what a card does and a new variant reaches the model without
@@ -1633,7 +1660,8 @@ The trigger remembers kicker if the Cleric dies in response. Exiling and
 returning the Cleric gives it a fresh entry, so it offers no second target.
 
 A copy of a kicked permanent spell enters with the original kicker choice and
-X. Only the cast spell has a payment receipt, including when its cost was zero.
+X. A spell copy carries the objects that paid the original cost, so a Fling
+copy uses the original sacrifice. Mana spent belongs to the original spell.
 A battlefield copy takes its characteristics from the permanent and starts with
 its own entry choices. [Zendikar Rising release notes](https://magic.wizards.com/en/news/feature/zendikar-rising-release-notes-2020-09-10)
 
@@ -1645,12 +1673,19 @@ in the graveyard. Changing the trigger's target uses the same restrictions.
 [Foundations release notes](https://magic.wizards.com/en/news/feature/foundations-release-notes)
 
 Token creation replacements finish before the allocator assigns the token's
-viewer id, owner and kind. Spell copies use `Object::spell_copy`. The zone
+viewer id, owner and kind. Draconic Visitor can replace a token's copiable
+characteristics while Doubling Season can replace the count. The affected
+player chooses the order and every resulting token keeps the entry
+instructions. Spell copies use `Object::spell_copy`. The zone
 allocator supplies each copy's `ObjectId`.
 
-A Clone is still a card. A copy effect changes an object's copiable values
-(CR 707.2) and is recorded on that object (`copy`); it does not make a copy
-object, and it does not survive the object leaving its zone.
+A Clone is still a card. An entry copy changes its copiable form, and a
+duration-limited copy such as Hall of Echoes stores the copied values in a
+layer-1 record bound to the same appearance (CR 707.2). Both supply the base
+before type, color, ability and power/toughness effects. A copy of Hall uses
+the values visible at layer 1 when it copies. At cleanup Hall's record and
+the activating player's legend-rule exemption expire together.
+[Reality Fracture release notes](https://magic.wizards.com/en/news/feature/reality-fracture-release-notes)
 
 ### Identity
 
@@ -1814,14 +1849,38 @@ is exiled as it leaves the stack. Both facts belong to the cast, so a copy of
 the spell has neither. Observations, the v11 stack row (`from_prepared`,
 `flashback`), the text and Academy's stack entries show them to both viewers.
 
-Entry replacements supply instructions for the new object, rather than facts
-carried from the old one. An "enters as a copy" choice (CR 614.1c) supplies
-copiable values before the other entry replacements are considered (CR
-614.12). While those choices are pending, the entering row shows that
-prospective copy to replacements and observations. The pending entry owns it;
-minting consumes those values in place. Without a new copy choice, minting
-uses the retained printing, including any fixture edits, and discards the old
-appearance's copy effect.
+Entry replacements prepare the new object before it enters. Karn, Argent
+Defender suppresses triggers from artifact and creature entries after the
+whole batch has entered and its entry replacements have applied.
+
+Entry replacements supply instructions for the new object. The entering
+permanent's controller orders applicable copy replacements before other
+entry replacements (CR 614.12, 616.1c). Each accepted copy updates the
+prospective copiable values. The engine uses the resulting face to find
+newly applicable replacements and shows its visible characteristics during
+the next choice. A later copy supersedes any extra counters from a previous
+copy replacement (CR 707.9e).
+For example, Essence of the Wild makes Rusted Sentinel enter untapped as a
+6/6 Avatar, and Altered Ego can copy Clone and then copy another creature
+without its X additional counters. Minting uses the pending entry's final
+copy. A manifested card stays face down over the copy, and the two cards
+in a meld permanent stay joined. An entry without a copy uses the retained
+printing.
+
+A permanent that becomes a copy on the battlefield keeps its object identity
+and the noncopy effects already on it (CR 707.4). Unstable Shapeshifter keeps
+Giant Growth's bonus, and a Clone copying the Shapeshifter inherits its
+retained trigger as a copiable ability. The Ever-Changing 'Dane reads the
+sacrificed creature's last known copiable values. Its retained activation
+keeps its written cost of {1} and another creature. The announcement keeps
+that text alongside the cost payable for this activation. Any reduction on
+the next activation is evaluated from the copy's own circumstances (CR 707.9b).
+
+A double-faced permanent keeps the physical face that is up under a copy
+effect. Insectile Aberration copying Ravager of the Fells has mana value
+zero (CR 202.3b) and keeps the copy effect if it transforms again. A token
+created as a copy of Afflicted Deserter inherits both faces and starts with
+the source's face up (CR 707.8a). Transform triggers see the resulting face.
 
 When Zhao, the Moon Slayer has a conqueror counter, Dark Depths enters
 as a Mountain with zero ice counters. Zhao’s separate ability makes it
@@ -1986,6 +2045,10 @@ creature counts. Its trigger can prepare only the battlefield appearance that
 triggered it. Its prepared Swords to Plowshares exiles the target creature
 and uses its last known power for the life its controller gains.
 
+When Croaking Counterpart's Frog copy of Encouraging Aviator attacks, it
+prepares the original blue Jump instant. The copy exceptions for color,
+creature types, and power and toughness apply to the Frog.
+
 An ordinary token or copy that leaves the battlefield or stack is briefly in another
 zone until state-based actions are checked: a token in any zone but the
 battlefield (CR 111.7, 704.5d), a copy of a spell in any zone but the stack, and
@@ -2039,8 +2102,6 @@ zone.
 
 ## Resolution contracts
 
-Three boundaries inside a transition have fixed contracts.
-
 **Pre-priority stabilization.** `Game::stabilize_before_priority` is the sole
 authority before priority is published: collect triggers from committed events,
 commit one simultaneous batch of state-based actions, repeat until none fire,
@@ -2088,6 +2149,25 @@ chooses whether Crystal Barricade prevents a Bolt on another of their creatures
 before a damage doubler applies. Lifelink uses the damage actually dealt by
 each source. Angels of Vitality replace that source's gain before the damage
 batch commits.
+
+**Event boundaries.** `Game::settle_event_boundary` reconciles day and night
+and checks state triggers after a whole event batch commits, before each frame
+instruction, and before frame completion. A wipe that removes Emperor
+Crocodile and its companion together exposes only the final board. Discarding
+a hand and drawing in separate instructions can trigger an empty-hand ability.
+Maro survives because the draw restores its toughness before the next
+state-based check (CR 704.4).
+
+Captured abilities wait in `pending_triggers` through choices, snapshot
+restore, and loss of the source ability (CR 113.7a). Payment rollback restores
+the pre-payment state. Viewers first see a waiting ability at placement during
+pre-priority stabilization. An occurrence blocks the same ability from firing
+again while waiting or on the stack (CR 603.8). The engine pops a resolving
+ability before executing it, so `resolving_state_trigger` retains that
+occurrence until stabilization begins (CR 608.2).
+
+A single instruction can make several changes between checks. The untap step
+also has no mid-step check.
 
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
 with a `PaymentCost` (mana, waterbend taps against a generic obligation, or
@@ -2226,6 +2306,22 @@ engine's definitions. A checkpoint loads when the engine still supplies its reco
 contract ([what a checkpoint is bound to](observation-and-model.md#what-a-checkpoint-is-bound-to));
 keep frozen runs on their recorded revision. New card support does not expand
 saved training corpora or change their split assignments.
+
+## Resolution from the stack
+
+Sphinx's Approach draws two cards before offering its optional exile. With at
+least four other copies in your graveyard, you can select exactly four. They
+stay in the graveyard and the resolving spell stays on the stack until the
+selection commits. All five move together, then you may find a Sphinx creature
+in your library. The printed copy-limit exception applies to Constructed
+deck submission. Limited pools retain their supplied copy counts.
+
+If opponents take combat damage during your turn, Fblthp, Impossibly Lost
+triggers once per damage step. It draws two cards and checks for an empty
+library before the game checks for a loss from an attempted empty draw.
+If the game continues, its owner shuffles that battlefield appearance into
+their library. If Fblthp left before the ability resolved, its owner still
+shuffles.
 
 ## What we know
 

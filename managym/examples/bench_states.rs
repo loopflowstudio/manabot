@@ -4,6 +4,9 @@
 //! JSON lines retain deterministic work beside the median of three timings.
 //! `--allocations` instead counts one operation per row, without timing it;
 //! setup and forks remain outside the counted region.
+#[path = "bench_states/vow.rs"]
+mod vow;
+
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
@@ -30,6 +33,20 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, hint::black_box, sync::Mutex, time::Instant};
 
 const STATES: &[(&str, &str)] = &[
+    ("exploit-watchers", "Rot-Tide Gargantua exploits among N Zombies beside Skull Skaab, two Headless Riders and Necroduality"),
+    ("training-attack", "Torens, Savior, Cloaked Cadet, a 5/5 and N training Soldiers attack together"),
+    ("initiate-payment", "Hopeful Initiate removes two counters from among N creatures"),
+    ("crawler-exile", "Patchwork Crawler has the activated abilities of N linked creature cards, distinct through N=16"),
+    ("necroduality-copies", "Two Necrodualities copy each of N Wretched Throngs beside Archghoul and Headless Rider"),
+    ("pummeler-blockers", "N Gray Ogres under two Gratuitous Violences block a six-counter Magma Pummeler"),
+    ("blood-payment", "Restless Bloodseeker, N Blood, N cards in hand and one graveyard Falkenrath Forebear; reserve two Blood"),
+    ("forebear-graveyard", "Same Blood payment with N graveyard Falkenrath Forebears"),
+    ("blood-listeners", "Sacrifice a Blood among N Gluttonous Guests beside Blood Hypnotist, Sanguine Statuette, Welcoming Vampire and Voldaren Bloodcaster"),
+    ("olivia-grants", "Edgar and N Bloodsworn Squires, one transformed, each carrying Olivia's state trigger and a Gift of Fangs"),
+    ("dominating-vampire", "Dominating Vampire enters beside N Vampires facing N Gray Ogres; enumerate targets within its dynamic mana-value limit"),
+    ("voldaren-estates", "N Voldaren Estates and N Vampires, with a Vampire and a colored non-Vampire in hand"),
+    ("krothuss-attack", "Krothuss, Olivia and Alluring Suitor attack with N other creatures into an opposing planeswalker; choose the defender for an entering attacker"),
+    ("authority-entry", "Authority of the Consuls beside N creatures; Rise of the Dark Realms returns N opposing creatures"),
     ("duplicate-lands", "Forest + Airship Engine Room; interchangeable sources, unpayable Sokka"),
     ("herbalist", "Forest + Hermitic Herbalist; modal and Lesson-only output"),
     ("paid-filter", "Forest + Prophetic Prism; nested unpayable payment"),
@@ -60,6 +77,18 @@ const STATES: &[(&str, &str)] = &[
     ("mixed-life-gain", "Same Food activation with N listeners cycling Cat Collector, Fiendish Panda, Vanguard Seraph and Exemplar of Light"),
     ("fumigate-panda", "Fumigate destroys Panda and N Ogres, leaves N indestructible Oozes, then offers eligible graveyard targets within Panda's last power. Pre-batch listener checks grow quadratically across the departures"),
     ("venom-team", "Venom Connoisseur with N Gray Ogres and two entering Allies; resolve the second ability and grant the whole team deathtouch"),
+    ("karn-twobrid", "Karn announces its five hybrid symbols with basic lands in all five colors and N spare Forests"),
+    ("loot-variable-mana", "Loot and N creatures with repeated and distinct powers competing to fund a cast"),
+    ("molten-mountains", "A prepared Pyre Rhymer and N Mountains; Molten Tide's bonus applies throughout the next payment"),
+    ("uldaros-graveyard", "Cast Uldaros and weigh up to one target per card type amid N graveyard cards"),
+    ("thalia-omnipresence", "N cards in hand, Omnipresence and an opposing Thalia; free routes still owe a spell tax"),
+    ("tam-proliferate", "Tam, two planeswalker types and N creatures with two counter kinds"),
+    ("extrapolate-sideboard", "Extrapolate choosing two distinct names from the sideboard and handing the reveal to the opponent"),
+    ("hall-of-echoes", "Hall of Echoes chooses among N creatures, then becomes a legendary copy without opening a legend choice"),
+    ("karn-batch-entry", "Return to the Light Realms returns Karn with N entry-trigger creatures and counter replacements"),
+    ("return-auras", "Return to the Light Realms bringing back N Auras with legal attachments on the existing battlefield"),
+    ("behold-hand-board", "Theorist's Sanctum entering with one Jace in hand, one already on the board and N creatures in hand and on the board"),
+    ("warrior-equip-counters", "Warrior's Blades targeting N creatures with mixed +1/+1 counts and one available mana"),
     ("blast-discard", "Incinerating Blast damages an Ogre; N individually selectable cards remain in hand beside decline"),
     ("myojin-discard", "Myojin of Night's Reach makes an opponent simultaneously discard N Wilt-Leaf Lieges and N Gray Ogres"),
     ("lathril-elves", "Lathril and N other untapped Elves with distinct +1/+1 counter counts; the planner checks a complete payment per next tap. Defaults 10,11,12"),
@@ -178,6 +207,8 @@ struct Seat {
     battlefield: Vec<String>,
     hand: Vec<String>,
     graveyard: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    sideboard: Vec<String>,
     tokens: Vec<String>,
     /// Library cards manifested face down after the named permanents enter.
     manifests: usize,
@@ -218,6 +249,76 @@ struct Recipe {
 fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
+        "exploit-watchers"
+        | "training-attack"
+        | "initiate-payment"
+        | "crawler-exile"
+        | "necroduality-copies"
+        | "pummeler-blockers" => vow::seats(name, size, &mut seats),
+        "blood-payment" | "forebear-graveyard" => {
+            seats[0].add("Restless Bloodseeker", 1);
+            seats[0].add("Swamp", 1);
+            seats[0].cycle(&["token.blood"], size);
+            seats[0].hand = vec!["Plains".into(); size];
+            let forebears = if name == "forebear-graveyard" {
+                size
+            } else {
+                1
+            };
+            seats[0].graveyard = vec!["Falkenrath Forebear".into(); forebears];
+        }
+        "blood-listeners" => {
+            seats[0].add("Gluttonous Guest", size);
+            seats[0].hand.push("Blood Fountain".into());
+            for card in [
+                "Blood Hypnotist",
+                "Sanguine Statuette",
+                "Welcoming Vampire",
+                "Voldaren Bloodcaster",
+                "Swamp",
+            ] {
+                seats[0].add(card, 1);
+            }
+            seats[0].cycle(&["token.blood"], 1);
+            seats[0].hand.push("Plains".into());
+            seats[1].add("Gray Ogre", 1);
+        }
+        "olivia-grants" => {
+            seats[0].add("Olivia, Crimson Bride", 1);
+            seats[0].add("Edgar, Charmed Groom", 1);
+            seats[0].add("Bloodsworn Squire", size);
+            seats[0].add("Swamp", 1);
+            seats[0].hand.push("Blood Fountain".into());
+            seats[0].add("Gift of Fangs", size);
+        }
+        "dominating-vampire" => {
+            seats[0].add("Belligerent Guest", size);
+            seats[1].add("Gray Ogre", size);
+            seats[0].add("Mountain", 3);
+            seats[0].hand.push("Dominating Vampire".into());
+        }
+        "voldaren-estates" => {
+            seats[0].add("Voldaren Estate", size);
+            seats[0].add("Belligerent Guest", size);
+            seats[0]
+                .hand
+                .extend(["Voldaren Epicure".into(), "Lightning Bolt".into()]);
+        }
+        "krothuss-attack" => {
+            for card in ["Runo Stromkirk", "Olivia, Crimson Bride", "Alluring Suitor"] {
+                seats[0].add(card, 1);
+            }
+            seats[0].cycle(&["Cephalid Inkmage", "Belligerent Guest"], size);
+            seats[0].graveyard.push("Gray Ogre".into());
+            seats[1].add("Ajani, Caller of the Pride", 1);
+        }
+        "authority-entry" => {
+            seats[0].add("Swamp", 9);
+            seats[0].hand.push("Rise of the Dark Realms".into());
+            seats[0].graveyard = vec!["Gray Ogre".into(); size];
+            seats[1].add("Authority of the Consuls", 1);
+            seats[1].add("Gray Ogre", size);
+        }
         "bloom-tender-coupled" => {
             seats[0].add("Bloom Tender", size);
             seats[0].add("Progenitus", 1);
@@ -506,6 +607,100 @@ fn recipe(name: &str, size: usize) -> Recipe {
             seats[0].add("Swamp", 10);
             seats[0].hand.push("Dread Summons".into());
             seats[1].add("Dryad Militant", size);
+        }
+        "karn-twobrid" => {
+            seats[0].cycle(&["Plains", "Island", "Swamp", "Mountain", "Forest"], 5);
+            seats[0].add("Forest", size);
+            seats[0].hand.push("Karn, Gilded Guardian".into());
+        }
+        "loot-variable-mana" => {
+            seats[0].add("Loot, the Nexus", 1);
+            seats[0].add("Gray Ogre", size);
+            seats[0].hand.push("Lightning Strike".into());
+            seats[0].add("Mountain", 1);
+        }
+        "molten-mountains" => {
+            seats[0].entered.push("Pyre Rhymer".into());
+            seats[0].add("Mountain", size.max(2));
+        }
+        "uldaros-graveyard" => {
+            seats[0].hand.push("Uldaros Theorix".into());
+            seats[0].add("Island", 4);
+            seats[0].add("Swamp", 2);
+            seats[0].fill_graveyard(size);
+        }
+        "thalia-omnipresence" => {
+            seats[0].add("Omnipresence", 1);
+            seats[0].add("Gray Ogre", 3);
+            seats[0].add("Island", 1);
+            seats[0].hand.extend(
+                ["Burst Lightning", "Opt", "Lightning Strike"]
+                    .iter()
+                    .cycle()
+                    .take(size)
+                    .map(|name| name.to_string()),
+            );
+            seats[1].add("Thalia, the Survivor", 1);
+        }
+        "tam-proliferate" => {
+            seats[0].add("Tam, the Possibility", 1);
+            seats[0].add("Ajani Resolute", 1);
+            seats[0].add("Chandra, Chill of Compliance", 1);
+            for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+                seats[0].add(land, 1);
+            }
+            seats[1].add("Gray Ogre", size);
+        }
+        "extrapolate-sideboard" => {
+            seats[0].add("Swamp", 2);
+            seats[0].hand.push("Extrapolate the Impossible".into());
+            seats[0].sideboard.extend(
+                CREATURES
+                    .iter()
+                    .cycle()
+                    .take(size.max(2))
+                    .map(|&name| name.into()),
+            );
+        }
+        "hall-of-echoes" => {
+            seats[0].add("Hall of Echoes", 1);
+            seats[0].add("Loot, the Anomaly", 1);
+            seats[0].add("Plains", 5);
+            seats[0].cycle(&["Gray Ogre", "Bear Cub", "Hill Giant"], size);
+        }
+        "karn-batch-entry" => {
+            seats[0].add("Plains", 9);
+            seats[0].hand.push("Return to the Light Realms".into());
+            seats[0].graveyard.push("Karn, Argent Defender".into());
+            seats[0].graveyard.extend(
+                ["Dark Matter Manipulator", "Mossborn Hydra"]
+                    .into_iter()
+                    .cycle()
+                    .take(size)
+                    .map(String::from),
+            );
+        }
+        "return-auras" => {
+            seats[0].add("Plains", 9);
+            seats[0].hand.push("Return to the Light Realms".into());
+            seats[0]
+                .graveyard
+                .extend(std::iter::repeat_n("Pacifism".into(), size));
+            seats[1].cycle(&["Gray Ogre", "Bear Cub"], size.max(2));
+        }
+        "behold-hand-board" => {
+            seats[0].add("The Theorist, Jace Beleren", 1);
+            seats[0].add("Gray Ogre", size);
+            seats[0].hand.push("Theorist's Sanctum".into());
+            seats[0].hand.push("The Theorist, Jace Beleren".into());
+            seats[0]
+                .hand
+                .extend(std::iter::repeat_n("Hill Giant".into(), size));
+        }
+        "warrior-equip-counters" => {
+            seats[0].add("Warrior's Blades", 1);
+            seats[0].add("Mountain", 1);
+            seats[0].add("Gray Ogre", size.max(4));
         }
         "blast-discard" => {
             seats[0].add("Mountain", 5);
@@ -855,8 +1050,20 @@ fn recipe(name: &str, size: usize) -> Recipe {
             | "blast-discard"
             | "myojin-discard"
             | "militant-mill"
+            | "molten-mountains"
+            | "uldaros-graveyard"
+            | "tam-proliferate"
+            | "extrapolate-sideboard"
+            | "return-auras"
+            | "hall-of-echoes"
+            | "karn-batch-entry"
             | "fiend-artisan-search"
             | "tutelage-mill-chain"
+            | "dominating-vampire"
+            | "authority-entry"
+            | "krothuss-attack"
+            | "blood-listeners"
+            | "olivia-grants"
     ) {
         seats[1].add("Mountain", 1);
         seats[1].hand.push("Lightning Bolt".into());
@@ -884,7 +1091,11 @@ fn build(recipe: &Recipe) -> Env {
             {
                 *deck.entry(name.clone()).or_default() += 1;
             }
-            PlayerConfig::new(format!("seat {i}"), deck)
+            let mut sideboard = BTreeMap::new();
+            for name in &seat.sideboard {
+                *sideboard.entry(name.clone()).or_default() += 1;
+            }
+            PlayerConfig::new(format!("seat {i}"), deck).with_sideboard(sideboard)
         })
         .collect();
     let mut setup = GameSetup::from(players);
@@ -958,6 +1169,13 @@ fn build(recipe: &Recipe) -> Env {
             let id = game.create_token(token, PlayerId(i)).unwrap();
             let permanent = game.state.permanents[id].as_mut().unwrap();
             permanent.summoning_sick = false;
+            if matches!(
+                recipe.state.as_str(),
+                "blood-payment" | "forebear-graveyard"
+            ) {
+                // Keep two distinct sacrifice offers despite trivial-decision skipping.
+                permanent.tapped = index % 2 == 1;
+            }
             if recipe.state == "lathril-elves" {
                 permanent.change_counters(CounterKind::PlusOnePlusOne, index as i32);
             }
@@ -1055,6 +1273,114 @@ fn build(recipe: &Recipe) -> Env {
             .unwrap()
             .change_counters(counter, 1);
     }
+    if recipe.state == "olivia-grants" {
+        use managym::state::{
+            ability::{Ability, Effect},
+            effect::Modification,
+        };
+        let game = env.fixture_game_mut();
+        let named = |name: &str| {
+            game.state
+                .permanents
+                .iter()
+                .flatten()
+                .filter(|p| game.state[p.object].name == name)
+                .map(|p| p.object)
+                .collect::<Vec<_>>()
+        };
+        let source = named("Olivia, Crimson Bride")[0];
+        let pairs = named("Bloodsworn Squire")
+            .into_iter()
+            .zip(named("Gift of Fangs"));
+        let Ability::Triggered { effects, .. } = &game.state[source].abilities[0];
+        let Effect::TargetClause { effects, .. } = &effects[0] else {
+            unreachable!()
+        };
+        let Effect::ApplyContinuous {
+            modification: Modification::GrantTriggered(ability),
+            duration,
+            ..
+        } = &effects[1]
+        else {
+            unreachable!()
+        };
+        let grant = Modification::GrantTriggered(ability.clone());
+        let duration = *duration;
+        for (index, (squire, aura)) in pairs.enumerate() {
+            let id = game.lookup_current_permanent(squire).unwrap();
+            if index == 0 {
+                game.transform_permanent(id, managym::flow::zones::TransformCause::Instruction);
+            }
+            let affected = game.affected_permanent(id).unwrap();
+            game.apply_continuous(
+                Some(source),
+                PlayerId(0),
+                [affected],
+                grant.clone(),
+                duration,
+            );
+            let attachment = game.lookup_current_permanent(aura).unwrap();
+            game.state.permanents[attachment]
+                .as_mut()
+                .unwrap()
+                .attached_to = game.state.live(squire);
+        }
+    }
+    if recipe.state == "krothuss-attack" {
+        let game = env.fixture_game_mut();
+        let runo = game
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .find(|p| game.state[p.object].name == "Runo Stromkirk")
+            .unwrap()
+            .object;
+        game.transform_permanent(
+            game.lookup_current_permanent(runo).unwrap(),
+            managym::flow::zones::TransformCause::Instruction,
+        );
+    }
+    if matches!(
+        recipe.state.as_str(),
+        "behold-hand-board" | "warrior-equip-counters" | "loot-variable-mana"
+    ) {
+        let state = &mut *env.fixture_game_mut().state;
+        let mut creatures = 0;
+        for permanent in state.permanents.iter_mut().flatten() {
+            match state.objects[permanent.object.slot()].name.as_str() {
+                "The Theorist, Jace Beleren" => {
+                    permanent.change_counters(CounterKind::Loyalty, 3);
+                }
+                "Gray Ogre"
+                    if matches!(
+                        recipe.state.as_str(),
+                        "warrior-equip-counters" | "loot-variable-mana"
+                    ) =>
+                {
+                    permanent.change_counters(CounterKind::PlusOnePlusOne, creatures % 4);
+                    creatures += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    if recipe.state == "tam-proliferate" {
+        let state = &mut *env.fixture_game_mut().state;
+        for permanent in state.permanents.iter_mut().flatten() {
+            match state.objects[permanent.object.slot()].name.as_str() {
+                "Ajani Resolute" | "Chandra, Chill of Compliance" => {
+                    permanent.change_counters(CounterKind::Loyalty, 3);
+                }
+                "Gray Ogre" => {
+                    permanent.change_counters(CounterKind::PlusOnePlusOne, 1);
+                    permanent.change_counters(CounterKind::Stun, 1);
+                }
+                _ => {}
+            }
+        }
+        state.players[1].counters.change(CounterKind::Poison, 1);
+    }
     if recipe.state == "herald-statics" {
         env.fixture_game_mut().state.players[0].life = 0;
     }
@@ -1064,6 +1390,7 @@ fn build(recipe: &Recipe) -> Env {
             | "divided-damage"
             | "keep-one-each-type"
             | "attack-planeswalkers"
+            | "krothuss-attack"
             | "command-emblems"
     ) {
         let game = env.fixture_game_mut();
@@ -1078,6 +1405,7 @@ fn build(recipe: &Recipe) -> Env {
                 let target = match recipe.state.as_str() {
                     "keep-one-each-type" | "command-emblems" => 9,
                     "way-grants" => 10,
+                    "krothuss-attack" => loyalty,
                     _ => loyalty.max(6),
                 };
                 Some((idx, target))
@@ -1138,6 +1466,7 @@ fn build(recipe: &Recipe) -> Env {
     if recipe.state.starts_with("kuruk-waterbend") {
         benchmark_payments::prepare_kuruk(env.fixture_game_mut());
     }
+    vow::prepare(recipe, &mut env);
     env.scenario_refresh().unwrap();
     env
 }
@@ -1407,7 +1736,196 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
+        "exploit-watchers"
+        | "training-attack"
+        | "initiate-payment"
+        | "crawler-exile"
+        | "necroduality-copies"
+        | "pummeler-blockers" => {
+            result.extend(vow::checkpoints(recipe, root));
+            return result;
+        }
+        "karn-twobrid" => {
+            let hybrid = follow(root, &[("cast", 0)]);
+            assert_eq!(hybrid.action_space_kind(), Some(ActionSpaceKind::Modal));
+            result.push(("hybrid".into(), hybrid));
+            return result;
+        }
+        "molten-mountains" => {
+            let cast = follow(root, &[("cast", 0)]);
+            let resolution = before_resolution(cast, false);
+            let mut funded = follow(&resolution, &[("resolve", 0)]);
+            assert!(funded
+                .fixture_game_mut()
+                .state
+                .delayed_triggers
+                .iter()
+                .any(|trigger| {
+                    matches!(
+                        trigger.event,
+                        managym::flow::trigger::DelayedTriggerEvent::TappedForMana(_)
+                    )
+                }));
+            result.push(("delayed-mana".into(), funded));
+            return result;
+        }
+        "uldaros-graveyard" => {
+            let cast = follow(root, &[("cast", 0)]);
+            let resolution = before_resolution(cast, false);
+            let targets = follow(&resolution, &[("resolve", 0)]);
+            assert_eq!(
+                targets.action_space_kind(),
+                Some(ActionSpaceKind::ChooseTarget)
+            );
+            result.push(("graveyard-targets".into(), targets));
+            return result;
+        }
+        "hall-of-echoes" => {
+            let mut targets = follow(root, &[("activate", 0)]);
+            assert_eq!(
+                targets.action_space_kind(),
+                Some(ActionSpaceKind::ChooseTarget)
+            );
+            let loot = {
+                let game = targets.fixture_game_mut();
+                game.state
+                    .zones
+                    .zone_objects(ZoneType::Battlefield, PlayerId(0))
+                    .iter()
+                    .filter_map(|&object| game.state.permanent_of(object))
+                    .find(|&id| game.characteristics(id).name == "Loot, the Anomaly")
+                    .unwrap()
+            };
+            let index = actions(&mut targets)
+                .iter()
+                .position(|action| {
+                    matches!(action, Action::ChooseTarget {
+                    target: managym::state::game_object::Target::Permanent(id), ..
+                } if *id == loot)
+                })
+                .unwrap();
+            let mut cast = targets.fork().unwrap();
+            cast.step(index as i64).unwrap();
+            let resolution = before_resolution(cast, false);
+            result.push(("copy-targets".into(), targets));
+            result.push(("resolution".into(), resolution));
+            return result;
+        }
+        "karn-batch-entry" => {
+            let cast = follow(root, &[("cast", 0)]);
+            let resolution = before_resolution(cast, false);
+            result.push(("resolution".into(), resolution));
+            return result;
+        }
+        "tam-proliferate" | "extrapolate-sideboard" | "return-auras" => {
+            let (action, label, expected) = match recipe.state.as_str() {
+                "tam-proliferate" => ("activate", "proliferate", ActionSpaceKind::ChooseTarget),
+                "extrapolate-sideboard" => ("cast", "outside-game", ActionSpaceKind::LookAndSelect),
+                _ => ("cast", "attach-aura", ActionSpaceKind::ChooseTarget),
+            };
+            let started = follow(root, &[(action, 0)]);
+            let pending = before_resolution(started, false);
+            let choice = follow(&pending, &[("resolve", 0)]);
+            assert_eq!(choice.action_space_kind(), Some(expected));
+            if recipe.state == "extrapolate-sideboard" {
+                let opponent = follow(&choice, &[("choice", 0), ("choice", 0)]);
+                assert_eq!(
+                    opponent.action_space_kind(),
+                    Some(ActionSpaceKind::LookAndSelect)
+                );
+                result.push(("revealed".into(), opponent));
+            }
+            result.push((label.into(), choice));
+            return result;
+        }
+        "loot-variable-mana" | "thalia-omnipresence" => return result,
+
+        "behold-hand-board" => {
+            result.push(("behold".into(), follow(root, &[("land", 0)])));
+            return result;
+        }
+        "warrior-equip-counters" => {
+            result.push(("equip-targets".into(), follow(root, &[("activate", 0)])));
+            return result;
+        }
         "kuruk-waterbend" | "kuruk-waterbend-ozai" | "bloom-tender-coupled" => return result,
+        "blood-payment" | "forebear-graveyard" if recipe.size < 4 => return result,
+        "blood-payment" | "forebear-graveyard" => {
+            let mut first = root.fork().unwrap();
+            let activate = actions(&mut first)
+                .iter()
+                .position(|a| matches!(a, Action::ActivateCardAbility { .. }))
+                .expect("Forebear can return");
+            first.step(activate as i64).unwrap();
+            let second = follow(&first, &[("choice", 0)]);
+            for (label, mut env) in [("sacrifice-first", first), ("sacrifice-second", second)] {
+                assert!(actions(&mut env)
+                    .iter()
+                    .any(|a| matches!(a, Action::SelectCard { .. })));
+                result.push((label.into(), env));
+            }
+            return result;
+        }
+        "blood-listeners" => {
+            let activated = follow(root, &[("activate", 0)]);
+            result.push(("sacrifice-order".into(), reach(&activated, "order")));
+            let fountain = before_resolution(follow(root, &[("cast", 0)]), false);
+            let create = before_resolution(follow(&fountain, &[("resolve", 0)]), false);
+            result.push(("resolution".into(), create));
+            return result;
+        }
+        "voldaren-estates" => return result,
+        "krothuss-attack" => {
+            use managym::flow::decision::Decision;
+            let mut env = combat(root, false).expect("attackers");
+            result.push(("attack".into(), env.fork().unwrap()));
+            while env.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
+                let i = first_action(&mut env, "attack").expect("attack the defending player");
+                env.step(i as i64).unwrap();
+            }
+            // Krothuss copies an Octopus twice; Olivia returns the Ogre.
+            let mut defenders = 0;
+            let mut resolving = false;
+            for _ in 0..64 {
+                let options = actions(&mut env);
+                let game = env.fixture_game_mut();
+                let decision = game.state.suspended_decision.as_ref().map(|d| &d.decision);
+                if matches!(decision, Some(Decision::EnterAttacking { .. })) {
+                    defenders += 1;
+                    result.push((format!("enter-attacking-{defenders}"), env.fork().unwrap()));
+                    if defenders == 3 {
+                        return result;
+                    }
+                } else if !resolving
+                    && !game.state.stack_objects.is_empty()
+                    && game.state.priority.consecutive_passes == 1
+                    && env.action_space_kind() == Some(ActionSpaceKind::Priority)
+                {
+                    resolving = true;
+                    result.push(("resolution".into(), env.fork().unwrap()));
+                }
+                let game = env.fixture_game_mut();
+                let index = options
+                    .iter()
+                    .position(|a| match a {
+                        Action::ChooseTarget {
+                            target: managym::state::target::Target::Permanent(id),
+                            ..
+                        } => game.state.permanents[*id]
+                            .as_ref()
+                            .is_some_and(|p| game.state[p.object].name == "Cephalid Inkmage"),
+                        _ => false,
+                    })
+                    .or_else(|| {
+                        options
+                            .iter()
+                            .position(|a| matches!(a, Action::PassPriority { .. }))
+                    })
+                    .unwrap_or(0);
+                env.step(index as i64).unwrap();
+            }
+            panic!("expected defender choices for two copies and one reanimated creature");
+        }
         "fiend-artisan-search" => {
             let mut x_choice = follow(root, &[("activate", 0)]);
             assert_eq!(x_choice.action_space_kind(), Some(ActionSpaceKind::Modal));
@@ -1553,9 +2071,10 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             result.push(("after-resolution".into(), resolved));
             return result;
         }
-        "angel-life-gain" | "giada-entry" | "banner-choice" | "collector-food"
-        | "mixed-life-gain" | "fumigate-panda" | "venom-team" | "blast-discard"
-        | "genesis-wave" | "myojin-discard" | "control-auras" | "militant-mill" => {
+        "olivia-grants" | "dominating-vampire" | "authority-entry" | "angel-life-gain"
+        | "giada-entry" | "banner-choice" | "collector-food" | "mixed-life-gain"
+        | "fumigate-panda" | "venom-team" | "blast-discard" | "genesis-wave" | "myojin-discard"
+        | "control-auras" | "militant-mill" => {
             let env = match recipe.state.as_str() {
                 "militant-mill" => follow(root, &[("cast", 0), ("choice", 8)]),
                 "angel-life-gain" | "collector-food" | "mixed-life-gain" | "myojin-discard" => {
@@ -1942,7 +2461,11 @@ fn run(
 ) {
     let actor = root.current_agent_index().unwrap();
     let obs = root.observation_for_player(actor).unwrap();
-    let config = config(&obs);
+    let mut config = config(&obs);
+    if recipe.state == "necroduality-copies" {
+        // The vector step can put the last copy or the land in hand onto the board.
+        config.layout.limits.permanents_per_player += 1;
+    }
     let arrays = configured_arrays(&config.layout).unwrap();
     for &layer in LAYERS {
         if !layers.is_empty()
@@ -2269,6 +2792,31 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use managym::state::card::Keyword;
+
+    #[test]
+    fn authority_taps_every_ogre_returned_together() {
+        for size in [4, 8, 16] {
+            let root = build(&recipe("authority-entry", size));
+            let resolving = before_resolution(follow(&root, &[("cast", 0)]), false);
+            let mut after = follow(&resolving, &[("resolve", 0)]);
+            let game = after.fixture_game_mut();
+            let returned: Vec<_> = game
+                .state
+                .permanents
+                .iter()
+                .flatten()
+                .filter(|p| p.controller == PlayerId(0) && game.state[p.object].name == "Gray Ogre")
+                .collect();
+            assert_eq!(returned.len(), size);
+            assert!(returned.iter().all(|p| p.tapped));
+            assert_eq!(
+                after.action_space_kind(),
+                Some(ActionSpaceKind::OrderTriggers)
+            );
+            assert_eq!(actions(&mut after).len(), size);
+        }
+    }
 
     #[test]
     fn kuruk_land_drop_offers_exhaust_at_twenty_sources() {
@@ -2327,7 +2875,7 @@ mod tests {
                 assert!(view
                     .agent_permanents
                     .iter()
-                    .all(|p| p.characteristics.keywords.deathtouch));
+                    .all(|p| p.characteristics.keywords.has(Keyword::Deathtouch)));
             }
         }
         for size in [10, 12] {

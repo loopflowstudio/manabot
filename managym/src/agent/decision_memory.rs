@@ -991,7 +991,9 @@ pub(crate) fn capture(
                 .map(|pending| &pending.decision)
             {
                 Some(Decision::NameCard { names, scope, .. }) => {
-                    if let Some(crate::cards::names::NameOption::Name(row)) = scope.option(*mode) {
+                    if let Some(crate::cards::names::NameOption::Name(row)) =
+                        names.option(*scope, *mode)
+                    {
                         choice.name_row = Some(row as u32);
                         choice.named = names.get(row).map(|candidate| candidate.name.clone());
                         true
@@ -1420,7 +1422,6 @@ mod tests {
     /// and its actor's own record keeps the definition it now shows.
     #[test]
     fn decision_memory_own_record_keeps_a_turned_up_manifest() {
-        use crate::flow::zones::FormTransition;
         let mut game = game();
         game.decision_memory_include_own = true;
         let card = game
@@ -1432,7 +1433,7 @@ mod tests {
             .find(|&object| game.state[object].name == "Mountain")
             .unwrap();
         let manifest = game.manifest(card, PlayerId(0));
-        assert!(game.turn_over(manifest, FormTransition::TurnFaceUp));
+        assert!(game.state[manifest].turn_face_up());
         let alias = game.observed_object_id(manifest).0;
         assert_ne!(
             alias, game.state[manifest].id.0,
@@ -1594,7 +1595,7 @@ mod tests {
                 decision: Decision::ChooseEntryValue {
                     player: PlayerId(0),
                     question: EntryQuestion {
-                        object,
+                        object: Some(object),
                         kind: EntryChoiceKind::CreatureType,
                     },
                     scope,
@@ -1616,6 +1617,7 @@ mod tests {
         let mut scope = NameScope {
             start: 0,
             end: creature_type_names().len(),
+            artifact_only: false,
         };
         assert!(!scope.is_leaf());
         while !scope.is_leaf() {

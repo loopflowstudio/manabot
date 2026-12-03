@@ -620,6 +620,12 @@ update and declare $S$ as the updates the wall reaches at that cost
 (`fitted_horizon`), capped at 10,000; regimes that omit a schedule keep the
 absolute iteration.
 
+For a positive `warmup_updates` of $N$, update $k \le N$ multiplies its clamped
+learning rate by $\frac{k-1}{N}$. Adam accumulates moments at zero learning
+rate on update 1 and uses the full scheduled rate from update $N+1$.
+Warmup follows the absolute update clock through resume. The default is zero.
+[Starting from trained weights](training.md#reuse-a-published-policy)
+
 The PPO-style `Learning` rule remains as a control. It normalizes advantages
 and shuffles minibatches, and may take several epochs. Its learning rate and
 damping decay with the fraction of a declared `horizon` completed
@@ -787,7 +793,7 @@ outputs are selected explicitly at arena registration.
 | Value representation, S3.4 | Categorical head with CE | Scalar MSE is an explicit ablation |
 | Filtering, S3.4/Table S7 | Inclusive .75 quantile and .01 minimum; ties included | Torch linear quantile; source interpolation unspecified |
 | Optimizer damping, Table S7 | Adam, clip=.2, collection KL=.1, max norm=.267, value weight=1 | Adam betas .9/.999, epsilon 1e-5 (source unspecified) |
-| Schedules, Table S7 | LR clip(.5 / iteration^1.1, 5e-6, 1e-4); tau=.05 / iteration^.3 | One-based iterations; no elapsed-budget substitution |
+| Schedules, Table S7 | LR clip(.5 / iteration^1.1, 5e-6, 1e-4); tau=.05 / iteration^.3 | One-based iterations; no elapsed-budget substitution; optional LR warmup for trained weights |
 | Batch reuse, S3.4 | One epoch, increasing timestep batches, no shuffle | CPU streams replace 202-step GPU batches of 1536 |
 | EMA, S3.4 | .999 per iteration including empty filter; parameters averaged, buffers copied | Initialized from learner; evaluation output by default, `behavior="ema-self"` opts in |
 | S3.3 setup learning | Not implemented | MTG has no learned setup |

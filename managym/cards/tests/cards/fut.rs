@@ -111,6 +111,48 @@ fn printed_creature_thornweald_archer() {
 }
 
 #[test]
+fn tarmogoyf_counts_distinct_types_across_both_graveyards() {
+    use crate::support::{
+        game::{enter_battlefield, plant_in_graveyard},
+        inspect::card_of,
+    };
+    use managym::agent::observation::Observation;
+
+    let mut s = five_color_setup(&["Tarmogoyf", "Traxos, Academy Guardian", "Lightning Bolt"]);
+    let goyf = enter_battlefield(&mut s, "Tarmogoyf");
+    let goyf_object = card_of(&s, goyf);
+    assert_eq!(
+        (
+            s.game().characteristics(goyf).power,
+            s.game().characteristics(goyf).toughness
+        ),
+        (0, 1)
+    );
+    for player in [0, 1] {
+        plant_in_graveyard(&mut s, player, "Traxos, Academy Guardian");
+    }
+    plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    assert_eq!(
+        (
+            s.game().characteristics(goyf).power,
+            s.game().characteristics(goyf).toughness
+        ),
+        (3, 4)
+    );
+    s.game_mut().move_object(goyf_object, ZoneType::Graveyard);
+    let viewer = Observation::for_player(s.game(), PlayerId(0));
+    let goyf = viewer
+        .agent_cards
+        .iter()
+        .find(|card| card.characteristics.name == "Tarmogoyf")
+        .unwrap();
+    assert_eq!(
+        (goyf.characteristics.power, goyf.characteristics.toughness),
+        (3, 4)
+    );
+}
+
+#[test]
 fn akroma_s_memorial_grants_abilities_to_its_controllers_creatures_and_detaches_sources() {
     use crate::support::{
         game::{move_card, move_from_library},
@@ -287,7 +329,7 @@ fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
     assert_eq!(s.game().characteristics(bear).pt(), (4, 4));
     for (modification, pt) in [
         (
-            Modification::<managym::state::card::LayerValue>::AddKeywords(Keywords::of(&[
+            Modification::<managym::state::ability::EffectValue>::AddKeywords(Keywords::of(&[
                 Keyword::Flying,
             ])),
             (2, 2),
@@ -327,7 +369,7 @@ fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
 }
 
 #[test]
-fn dryad_arbor_plays_as_a_land_and_is_subject_to_summoning_sickness() {
+fn cr_205_3c_dryad_arbor_has_distinct_land_and_creature_subtypes() {
     use crate::support::{
         inspect::can_activate,
         play::{play_land, tap_for_mana},
@@ -339,6 +381,8 @@ fn dryad_arbor_plays_as_a_land_and_is_subject_to_summoning_sickness() {
     let arbor = play_land(&mut s, "Dryad Arbor");
     let view = s.game().characteristics(arbor);
     assert!(view.is_land() && view.is_creature());
+    assert!(view.has_subtype("Forest"));
+    assert_eq!(view.creature_types.listed(), ["Dryad"]);
     assert_eq!(view.colors, [Color::Green].into());
     assert!(s.game().state.stack_objects.is_empty());
     assert!(!can_activate(&s, arbor));

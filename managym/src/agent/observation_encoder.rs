@@ -7,6 +7,7 @@ use super::observation_layout::{
     ObservationLayoutConfig,
 };
 use super::observation_rows::{Cell, RowWriter, Table};
+use crate::state::card::Keyword;
 use Cell::{Integer, Scalar, Word};
 
 use std::{
@@ -22,7 +23,10 @@ use crate::{
     },
     cards::{content_pack::default_content_pack, tokens::name_value},
     flow::turn::{PhaseKind, StepKind},
-    state::mana::{ManaCost, ManaRestriction},
+    state::{
+        ability::DayNight,
+        mana::{ManaCost, ManaRestriction},
+    },
 };
 
 // Feature widths. Column indices, names and value encodings live in
@@ -79,6 +83,7 @@ pub enum FactKind {
     ChosenColor = 18,
     ChosenSubtype = 19,
     ChosenName = 20,
+    ChosenOpponent = 21,
 }
 
 impl FactKind {
@@ -90,7 +95,7 @@ impl FactKind {
         }
     }
 
-    pub const ALL: [FactKind; 19] = [
+    pub const ALL: [FactKind; 20] = [
         FactKind::Counter,
         FactKind::AddedSubtype,
         FactKind::SetName,
@@ -110,6 +115,7 @@ impl FactKind {
         FactKind::ChosenColor,
         FactKind::ChosenSubtype,
         FactKind::ChosenName,
+        FactKind::ChosenOpponent,
     ];
 }
 
@@ -310,6 +316,13 @@ pub fn encode_rows(
         check_capacity(field, actual, capacity)?;
     }
     for action in obs.action_space.actions.iter().take(action_count) {
+        if action.name_group_artifact_only
+            && (action.name_group.is_none() || action.name_index.is_some())
+        {
+            return Err(ObservationEncodeError::InvalidName(
+                "artifact scope requires a name group",
+            ));
+        }
         if let Some(definition) = action.name_definition {
             if action.name_index.is_none() || definition as usize > MAX_ACTION_SELECTOR {
                 return Err(ObservationEncodeError::InvalidName(
@@ -415,7 +428,7 @@ pub fn encode_rows(
         encode_player_features(player, &obs.turn, &mut row);
         row[player::DECKLISTS_OPEN] = flag(!obs.decklists_closed);
         out.write(player_table, 0, 0, &row)?;
-        let row = turn_state_row(player);
+        let row = turn_state_row(player, &obs.turn);
         out.write(Table::PlayerTurnState, 0, seat, &row)?;
         for (slot, card) in cards.iter().enumerate() {
             let mut row = [Cell::ZERO; CARD_DIM];
@@ -438,7 +451,8 @@ pub fn encode_rows(
             for (i, card) in obs.agent_sideboard.iter().enumerate() {
                 let slot = cards.len() + i;
                 let mut row = [Cell::ZERO; CARD_DIM];
-                for column in [card::IS_MINE, card::OUTSIDE, card::VALID] {
+                row[card::IS_MINE] = flag(card.owner_id == obs.agent.id);
+                for column in [card::OUTSIDE, card::VALID] {
                     row[column] = Integer(1);
                 }
                 out.write(card_table, 0, slot, &row)?;
@@ -563,7 +577,7 @@ pub(super) fn check_capacity(
     }
 }
 
-fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
+fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM] {
     let mut row = [Cell::ZERO; TURN_STATE_DIM];
     let history = &player.turn_history;
     row[turn_state::LIFE_GAINS] = Integer(i64::from(history.life_gains));
@@ -575,17 +589,24 @@ fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
     row[turn_state::WARPED_THIS_TURN] = flag(history.warped_this_turn);
     row[turn_state::LOYALTY_ABILITIES_ACTIVATED] =
         Integer(i64::from(history.loyalty_abilities_activated));
+    row[turn_state::EXHAUST_ABILITIES_ACTIVATED] =
+        Integer(i64::from(history.exhaust_abilities_activated));
     row[turn_state::CARDS_DISCARDED] = Integer(i64::from(history.cards_discarded));
     row[turn_state::CARDS_FROM_LIBRARY_TO_GRAVEYARD] =
         Integer(i64::from(history.cards_from_library_to_graveyard));
     row[turn_state::SCRIED] = flag(history.scried);
     row[turn_state::SURVEILLED] = flag(history.surveilled);
+    row[turn_state::PROLIFERATED] = flag(history.proliferated);
+    row[turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES] =
+        Integer(i64::from(history.plus_one_counters_put_on_creatures));
     row[turn_state::SEARCHED_LIBRARY] = flag(history.searched_library);
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN] = Integer(i64::from(history.noncombat_damage_taken));
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
         Integer(i64::from(player.noncombat_damage_taken_last_turn));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
     row[turn_state::SPELLS_CAST] = Scalar(player.spells_cast as f32 / 10.0);
+    row[turn_state::SPELLS_CAST_LAST_TURN] = Integer(i64::from(player.spells_cast_last_turn));
+    row[turn_state::WAS_ACTIVE_LAST_TURN] = flag(turn.last_turn_player_id == Some(player.id));
     for class in player
         .restricted_mana
         .iter()
@@ -702,6 +723,8 @@ fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]
     out[player::STEP_FIRST_STRIKE_COMBAT_DAMAGE] =
         flag(turn.step == StepKind::FirstStrikeCombatDamage);
     out[player::TURN] = Scalar(turn.turn_number as f32 / 20.0);
+    out[player::IS_DAY] = flag(turn.day_night == Some(DayNight::Day));
+    out[player::IS_NIGHT] = flag(turn.day_night == Some(DayNight::Night));
     // Seat 0 is on the play.
     out[player::SEAT] = Integer(player.player_index as i64);
     out[player::KEEPS_RED_MANA] = flag(player.keeps_red_mana);
@@ -738,18 +761,18 @@ fn encode_card_features(card: &CardData, is_mine: Cell, context: &CardContext, o
     out[card::IS_ENCHANTMENT] = flag(card.card_types.is_enchantment);
     out[card::IS_PLANESWALKER] = flag(card.card_types.is_planeswalker);
     out[card::IS_BATTLE] = flag(card.card_types.is_battle);
-    out[card::FLYING] = flag(card.keywords.flying);
-    out[card::REACH] = flag(card.keywords.reach);
-    out[card::HASTE] = flag(card.keywords.haste);
-    out[card::VIGILANCE] = flag(card.keywords.vigilance);
-    out[card::TRAMPLE] = flag(card.keywords.trample);
-    out[card::FIRST_STRIKE] = flag(card.keywords.first_strike);
-    out[card::DOUBLE_STRIKE] = flag(card.keywords.double_strike);
-    out[card::DEATHTOUCH] = flag(card.keywords.deathtouch);
-    out[card::LIFELINK] = flag(card.keywords.lifelink);
-    out[card::DEFENDER] = flag(card.keywords.defender);
-    out[card::MENACE] = flag(card.keywords.menace);
-    out[card::FLASH] = flag(card.keywords.flash);
+    out[card::FLYING] = flag(card.keywords.has(Keyword::Flying));
+    out[card::REACH] = flag(card.keywords.has(Keyword::Reach));
+    out[card::HASTE] = flag(card.keywords.has(Keyword::Haste));
+    out[card::VIGILANCE] = flag(card.keywords.has(Keyword::Vigilance));
+    out[card::TRAMPLE] = flag(card.keywords.has(Keyword::Trample));
+    out[card::FIRST_STRIKE] = flag(card.keywords.has(Keyword::FirstStrike));
+    out[card::DOUBLE_STRIKE] = flag(card.keywords.has(Keyword::DoubleStrike));
+    out[card::DEATHTOUCH] = flag(card.keywords.has(Keyword::Deathtouch));
+    out[card::LIFELINK] = flag(card.keywords.has(Keyword::Lifelink));
+    out[card::DEFENDER] = flag(card.keywords.has(Keyword::Defender));
+    out[card::MENACE] = flag(card.keywords.has(Keyword::Menace));
+    out[card::FLASH] = flag(card.keywords.has(Keyword::Flash));
     out[card::IS_TOKEN] = flag(card.is_token);
     out[card::IS_ALLY] = flag(card.is_ally);
     out[card::IS_LESSON] = flag(card.is_lesson);
@@ -758,8 +781,8 @@ fn encode_card_features(card: &CardData, is_mine: Cell, context: &CardContext, o
     out[card::WARD_COST] = Scalar(card.ward_cost as f32 / 10.0);
     out[card::HAS_KICKER] = flag(card.kicker_cost > 0);
     out[card::KICKER_COST] = Scalar(card.kicker_cost as f32 / 10.0);
-    out[card::HEXPROOF] = flag(card.keywords.hexproof);
-    out[card::INDESTRUCTIBLE] = flag(card.keywords.indestructible);
+    out[card::HEXPROOF] = flag(card.keywords.has(Keyword::Hexproof));
+    out[card::INDESTRUCTIBLE] = flag(card.keywords.has(Keyword::Indestructible));
     out[card::IS_LEGENDARY] = flag(card.is_legendary);
     if let Some(permission) = card.cast_permissions.first() {
         out[card::PERMISSION] = Integer(1);
@@ -806,21 +829,21 @@ fn encode_permanent_features(permanent: &PermanentData, is_mine: Cell, out: &mut
     out[permanent::HAS_EXILE_LINK] = flag(permanent.has_exile_link);
     // Effective keywords (printed + until-EOT grants) — agents see what the
     // permanent can do right now, not just what's printed on the card.
-    out[permanent::FLYING] = flag(permanent.keywords.flying);
-    out[permanent::REACH] = flag(permanent.keywords.reach);
-    out[permanent::HASTE] = flag(permanent.keywords.haste);
-    out[permanent::FLASH] = flag(permanent.keywords.flash);
-    out[permanent::VIGILANCE] = flag(permanent.keywords.vigilance);
-    out[permanent::TRAMPLE] = flag(permanent.keywords.trample);
-    out[permanent::FIRST_STRIKE] = flag(permanent.keywords.first_strike);
-    out[permanent::DOUBLE_STRIKE] = flag(permanent.keywords.double_strike);
-    out[permanent::DEATHTOUCH] = flag(permanent.keywords.deathtouch);
-    out[permanent::LIFELINK] = flag(permanent.keywords.lifelink);
-    out[permanent::DEFENDER] = flag(permanent.keywords.defender);
-    out[permanent::MENACE] = flag(permanent.keywords.menace);
-    out[permanent::HEXPROOF] = flag(permanent.keywords.hexproof);
+    out[permanent::FLYING] = flag(permanent.keywords.has(Keyword::Flying));
+    out[permanent::REACH] = flag(permanent.keywords.has(Keyword::Reach));
+    out[permanent::HASTE] = flag(permanent.keywords.has(Keyword::Haste));
+    out[permanent::FLASH] = flag(permanent.keywords.has(Keyword::Flash));
+    out[permanent::VIGILANCE] = flag(permanent.keywords.has(Keyword::Vigilance));
+    out[permanent::TRAMPLE] = flag(permanent.keywords.has(Keyword::Trample));
+    out[permanent::FIRST_STRIKE] = flag(permanent.keywords.has(Keyword::FirstStrike));
+    out[permanent::DOUBLE_STRIKE] = flag(permanent.keywords.has(Keyword::DoubleStrike));
+    out[permanent::DEATHTOUCH] = flag(permanent.keywords.has(Keyword::Deathtouch));
+    out[permanent::LIFELINK] = flag(permanent.keywords.has(Keyword::Lifelink));
+    out[permanent::DEFENDER] = flag(permanent.keywords.has(Keyword::Defender));
+    out[permanent::MENACE] = flag(permanent.keywords.has(Keyword::Menace));
+    out[permanent::HEXPROOF] = flag(permanent.keywords.has(Keyword::Hexproof));
     out[permanent::EXILE_IF_DIES_THIS_TURN] = flag(permanent.exile_if_dies_this_turn);
-    out[permanent::INDESTRUCTIBLE] = flag(permanent.keywords.indestructible);
+    out[permanent::INDESTRUCTIBLE] = flag(permanent.keywords.has(Keyword::Indestructible));
     out[permanent::ADDED_AVATAR] = flag(permanent.temp_subtypes.iter().any(|s| s == "Avatar"));
     out[permanent::ATTACKING] = flag(permanent.attacking);
     out[permanent::DEFINITION] = Integer(i64::from(permanent.registry_key) + 1);
@@ -839,6 +862,12 @@ fn encode_permanent_features(permanent: &PermanentData, is_mine: Cell, out: &mut
     out[permanent::ATTACKED_THIS_TURN] = flag(permanent.attacked_this_turn);
     out[permanent::ENTERED_THIS_TURN] = flag(permanent.entered_this_turn);
     out[permanent::MANA_VALUE] = Scalar(f32::from(permanent.mana_value()) / 10.0);
+    out[permanent::DOUBLE_FACED_ORIENTATION] =
+        Integer(
+            permanent
+                .back_face_up
+                .map_or(0, |back| if back { 2 } else { 1 }),
+        );
     out[permanent::IS_LAND] = flag(card.card_types.is_land);
     out[permanent::IS_CREATURE] = flag(card.card_types.is_creature);
     out[permanent::IS_ARTIFACT] = flag(card.card_types.is_artifact);
@@ -974,27 +1003,26 @@ fn facts(obs: &Observation) -> Vec<Fact> {
         }
     }
     for item in &obs.stack_objects {
-        if item
+        let mut names: Vec<&str> = item
             .spell
-            .as_ref()
-            .is_some_and(|spell| spell.keywords.changeling)
-            || item
-                .granted_keywords
-                .as_ref()
-                .is_some_and(|keywords| keywords.changeling)
-        {
-            push(
-                item.stack_object_id,
-                FactKind::Keyword,
-                name_value("changeling"),
-                1,
-            );
+            .iter()
+            .flat_map(|spell| spell.keywords.open_keywords())
+            .chain(
+                item.granted_keywords
+                    .iter()
+                    .flat_map(|keywords| keywords.open_keywords()),
+            )
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        for name in names {
+            push(item.stack_object_id, FactKind::Keyword, name_value(name), 1);
         }
     }
-    // Counters and changeling on a visible card off the battlefield.
+    // Counters and open keywords on a visible card off the battlefield.
     for card in obs.agent_cards.iter().chain(&obs.opponent_cards) {
-        if card.keywords.changeling {
-            push(card.id, FactKind::Keyword, name_value("changeling"), 1);
+        for name in card.keywords.open_keywords() {
+            push(card.id, FactKind::Keyword, name_value(name), 1);
         }
         for (kind, count) in &card.counters {
             push(
@@ -1008,8 +1036,8 @@ fn facts(obs: &Observation) -> Vec<Fact> {
     let permanents = || obs.agent_permanents.iter().chain(&obs.opponent_permanents);
     for permanent in permanents() {
         let object = permanent.id;
-        if permanent.keywords.changeling {
-            push(object, FactKind::Keyword, name_value("changeling"), 1);
+        for name in permanent.keywords.open_keywords() {
+            push(object, FactKind::Keyword, name_value(name), 1);
         }
         if permanent.plus1_counters > 0 {
             push(
@@ -1052,6 +1080,14 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     Some((FactKind::ChosenColor, name_value(&format!("Color::{c:?}"))))
                 }
                 EntryChoice::CreatureType(s) => Some((FactKind::ChosenSubtype, name_value(s))),
+                EntryChoice::Opponent(player) => Some((
+                    FactKind::ChosenOpponent,
+                    name_value(if player.0 as i32 == obs.agent.player_index {
+                        "ChosenOpponent::Viewer"
+                    } else {
+                        "ChosenOpponent::OtherPlayer"
+                    }),
+                )),
                 EntryChoice::CardName(s) => default_content_pack()
                     .catalog_name(s)
                     .map(|name| (FactKind::ChosenName, name_value(name))),
@@ -1522,6 +1558,7 @@ fn encode_actions(
             (_, Some([first, last])) => {
                 name_row[name::GROUP_FIRST] = Integer(first as i64 + 1);
                 name_row[name::GROUP_LAST] = Integer(last as i64 + 1);
+                name_row[name::ARTIFACT_ONLY] = flag(action.name_group_artifact_only);
             }
             _ => {
                 row[action::MODE] = Integer(action.mode_index.map_or(0, |index| index as i64 + 1));
@@ -1672,6 +1709,7 @@ mod tests {
     fn packed_rows_preserve_full_signed_words_and_event_ids() {
         use crate::agent::{observation_layout::configured_arrays, observation_rows::PackedRows};
         let mut obs = sample_observation();
+        obs.opponent.spells_cast_last_turn = 2;
         obs.agent_permanents[0].characteristics.ward_program =
             vec![(4, -16_777_217), (4, i32::MIN)];
         obs.recent_events[0].source_id = 16_777_217;
@@ -1702,6 +1740,7 @@ mod tests {
         };
         assert_eq!(words("facts", "detail"), [-16_777_217, i32::MIN]);
         assert_eq!(words("events", "source_id")[0], 16_777_217);
+        assert_eq!(words("player_turn_state", "spells_cast_last_turn"), [0, 2]);
         assert_eq!(batch.tables["facts"].offsets, [0, 2]);
         assert_eq!(batch.tables["card_turn_state"].offsets, [0, 1, 2]);
         assert_eq!(batch.tables["card_turn_state"].values, [0, 0]);
@@ -1744,11 +1783,13 @@ mod tests {
             won: false,
             turn: TurnData {
                 creature_died_this_turn: false,
+                day_night: None,
                 turn_number: 1,
                 phase: PhaseKind::Combat,
                 step: StepKind::DeclareAttackers,
                 active_player_id: 10,
                 agent_player_id: 10,
+                last_turn_player_id: None,
             },
             action_space: ActionSpaceData {
                 action_space_type: ActionSpaceKind::Priority,
@@ -1762,6 +1803,7 @@ mod tests {
                         name_definition: None,
                         name_index: None,
                         name_group: None,
+                        name_group_artifact_only: false,
                         ability_index: None,
                         continuation_index: None,
                         pays_directly: false,
@@ -1782,6 +1824,7 @@ mod tests {
                         name_definition: None,
                         name_index: None,
                         name_group: None,
+                        name_group_artifact_only: false,
                         ability_index: None,
                         continuation_index: None,
                         pays_directly: false,
@@ -1802,6 +1845,7 @@ mod tests {
                         name_definition: None,
                         name_index: None,
                         name_group: None,
+                        name_group_artifact_only: false,
                         ability_index: None,
                         continuation_index: None,
                         pays_directly: false,
@@ -1834,6 +1878,7 @@ mod tests {
                 turn_history: Default::default(),
                 noncombat_damage_taken_last_turn: 0,
                 spells_cast: 0,
+                spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
                 combat_mana: 0,
@@ -1876,6 +1921,7 @@ mod tests {
                 turn_history: Default::default(),
                 noncombat_damage_taken_last_turn: 0,
                 spells_cast: 0,
+                spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
                 combat_mana: 0,
@@ -1959,6 +2005,7 @@ mod tests {
                 name_definition: None,
                 name_index: None,
                 name_group: None,
+                name_group_artifact_only: false,
                 ability_index: None,
                 continuation_index: None,
                 pays_directly: false,
@@ -1994,7 +2041,7 @@ mod tests {
             characteristics: crate::agent::observation::CharacteristicsData {
                 name: format!("Card {id}"),
                 printed_loyalty: None,
-                text_box: String::new(),
+                text_box: Default::default(),
                 power,
                 toughness,
                 is_legendary: false,
@@ -2020,11 +2067,8 @@ mod tests {
                 },
                 keywords: KeywordData::default(),
                 mana_cost: ManaCost {
-                    purpose: Default::default(),
-                    cost: [0; 7],
                     mana_value,
-                    hybrid: Vec::new(),
-                    x: 0,
+                    ..Default::default()
                 },
             },
             zone,
@@ -2222,7 +2266,7 @@ mod tests {
                 owner_id: obs.agent.id,
                 registry_key: 7,
                 name: "Accumulate Wisdom".into(),
-                text_box: String::new(),
+                text_box: Default::default(),
             })
             .collect();
         obs.action_space.actions = obs
@@ -2237,6 +2281,7 @@ mod tests {
                 name_definition: None,
                 name_index: None,
                 name_group: None,
+                name_group_artifact_only: false,
                 ability_index: None,
                 continuation_index: None,
                 pays_directly: false,

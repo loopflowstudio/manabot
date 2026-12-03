@@ -1,16 +1,26 @@
 //! Stronghold.
 use managym_state::{
-    ability::{Ability, Effect, ObjectSelector, Scope, TriggerCondition, TriggerSubject},
+    ability::{
+        Ability, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost, Scope, TargetSpec,
+        TriggerCondition, TriggerSubject,
+    },
     card::{
-        CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
-        Restriction, StaticAbility, StaticRestriction, StaticScope,
+        AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords,
+        PrintedCharacteristics, Restriction, SacrificeCost, StaticAbility, StaticRestriction,
+        StaticScope,
     },
     mana::ManaCost,
+    payment::How,
     predicate::CardPredicate,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![intruder_alarm(), youthful_knight(), wall_of_tears()]
+    vec![
+        intruder_alarm(),
+        youthful_knight(),
+        wall_of_tears(),
+        fling(),
+    ]
 }
 
 fn youthful_knight() -> CardDefinition {
@@ -89,6 +99,32 @@ fn wall_of_tears() -> CardDefinition {
                 )],
             }],
             text_box: "Defender (This creature can't attack.)\nWhenever this creature blocks a creature, return that creature to its owner's hand at end of combat.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn fling() -> CardDefinition {
+    let text_box = "As an additional cost to cast this spell, sacrifice a creature.\nFling deals damage equal to the sacrificed creature's power to any target.";
+    CardDefinition {
+        key: "sth.fling",
+        scryfall_id: "6b144452-2e91-4e46-abe9-ed76b39f8314",
+        printed: PrintedCharacteristics {
+            name: "Fling".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+                predicate: CardPredicate::creature(),
+                another: false,
+                count: 1,
+            }))],
+            spell_effects: vec![Effect::deal_damage(
+                ObjectSelector::Paid(How::Sacrificed)
+                    .property(ObjectProperty::Power, Aggregate::Sum),
+                ObjectSelector::Target(TargetSpec::AnyTarget),
+            )],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

@@ -28,6 +28,7 @@ use crate::support::{
 use managym::agent::observation_layout::{
     action, card, fact, permanent, player, relation, stack, turn_state,
 };
+use managym::flow::zones::TransformCause;
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -72,16 +73,17 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
-            DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, Except,
-            KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector, PaymentCost,
-            Per, PlayWindow, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
+            Ability, Actor, Aggregate, AttackSize, CastFrom, CastManaValue, CastWindow, Condition,
+            DamageKind, DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry,
+            DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LinkedChooser,
+            LinkedExile, LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow,
+            PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier, TargetRelation,
             TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
         },
         card::{
-            ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardType, Keyword,
-            Keywords, LayerCount, LayerValue, ObjectDefinition, PrintedCharacteristics,
-            Restriction, SacrificeCost, SetCharacteristics, SpellCostReduction, StaticAbility,
+            ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
+            CardType, Keyword, Keywords, ObjectDefinition, PrintedCharacteristics, Restriction,
+            SacrificeCost, SetCharacteristics, SpellCostReduction, StaticAbility,
             StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
             StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction, TriggeredManaAbility,
             TriggeredManaOutput,
@@ -121,10 +123,13 @@ enum Seen {
     Identity,
 }
 
-/// Evergreen keywords have fixed columns. Changeling uses a keyword fact.
+/// Evergreen keywords have fixed columns. Changeling, daybound and nightbound
+/// use keyword facts.
 fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
     Some(match keyword {
-        Keyword::Changeling => return None,
+        Keyword::Changeling | Keyword::SplitSecond | Keyword::Daybound | Keyword::Nightbound => {
+            return None
+        }
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
         Keyword::Haste => (card::HASTE, permanent::HASTE),
@@ -388,6 +393,8 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::ModeChosen",
             Seen::Actions("a chosen mode is no longer offered"),
         ),
+        Modification::Copy(_) => ("Modification::Copy", Seen::Via("shared-effect row and copiable face")),
+        Modification::StateBasedActionDoesntApply(_) => ("Modification::StateBasedActionDoesntApply", Seen::Via("shared player effect")),
         Modification::HasAbilitiesOfSource => (
             "Modification::HasAbilitiesOfSource",
             Seen::Via("its shared-effect row"),
@@ -445,8 +452,24 @@ fn resolved(modification: &Modification<EffectValue>) -> Modification {
 /// One value of every `Modification` variant, with whether it affects a
 /// player.
 fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
+    let pack = default_content_pack();
+    let definition_id = pack.definition_id("Gray Ogre").unwrap();
+    let copy = std::sync::Arc::new(managym::state::game_object::CopiableValues {
+        definition_id: Some(definition_id),
+        definition: pack.definition(definition_id).unwrap().clone(),
+        faces: None,
+        copy_overrides_faces: false,
+        copy: None,
+    });
     let permanent = |modification| (false, modification);
     vec![
+        permanent(Modification::Copy(copy)),
+        (
+            true,
+            Modification::StateBasedActionDoesntApply(
+                managym::state::card::StateBasedAction::LegendRule,
+            ),
+        ),
         permanent(Modification::SetCreatureTypes(vec!["Bear".into()])),
         permanent(Modification::AddTypes(vec![CardType::Artifact])),
         permanent(Modification::SetTypes {
@@ -459,9 +482,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::GrantTriggered(Box::new(Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
-            effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }],
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
         }))),
         permanent(Modification::GrantStatic(Box::new(
             StaticAbility::NoMaximumHandSize,
@@ -515,6 +536,8 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::Indefinite => 2.0,
         EffectDuration::WhileYouControlSource => 3.0,
         EffectDuration::UntilYourNextTurn => 4.0,
+        EffectDuration::UntilSourceCastFromExile => 5.0,
+        EffectDuration::ControllersNextUntapStep => 6.0,
     }
 }
 
@@ -524,6 +547,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::ExactSource => "ObjectSelector::ExactSource",
         ObjectSelector::This => "ObjectSelector::This",
         ObjectSelector::ClauseTarget(_) => "ObjectSelector::ClauseTarget",
+        ObjectSelector::AllTargets => "ObjectSelector::AllTargets",
         ObjectSelector::Target(_) => "ObjectSelector::Target",
         ObjectSelector::Targets(_) => "ObjectSelector::Targets",
         ObjectSelector::TargetAndSameName(_) => "ObjectSelector::TargetAndSameName",
@@ -537,27 +561,32 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Grantor => "ObjectSelector::Grantor",
         ObjectSelector::Moved => "ObjectSelector::Moved",
         ObjectSelector::CardsThisWay => "ObjectSelector::CardsThisWay",
+        ObjectSelector::DamagedThisWay => "ObjectSelector::DamagedThisWay",
         ObjectSelector::Selected => "ObjectSelector::Selected",
         ObjectSelector::Unselected => "ObjectSelector::Unselected",
         ObjectSelector::Paid(_) => "ObjectSelector::Paid",
         ObjectSelector::Matching { .. } => "ObjectSelector::Matching",
         ObjectSelector::Zone(_) => "ObjectSelector::Zone",
+        ObjectSelector::OutsideGame => "ObjectSelector::OutsideGame",
         ObjectSelector::TargetPlayersZone { .. } => "ObjectSelector::TargetPlayersZone",
         ObjectSelector::You => "ObjectSelector::You",
         ObjectSelector::NextSpellYouCast => "ObjectSelector::NextSpellYouCast",
         ObjectSelector::Chosen { .. } => "ObjectSelector::Chosen",
         ObjectSelector::Each { .. } => "ObjectSelector::Each",
         ObjectSelector::ZoneMatching { .. } => "ObjectSelector::ZoneMatching",
+        ObjectSelector::Affected => "ObjectSelector::Affected",
     }
 }
 
-fn selector_witnesses() -> [ObjectSelector; 27] {
+fn selector_witnesses() -> [ObjectSelector; 31] {
     [
+        ObjectSelector::Affected,
         ObjectSelector::ExactSource,
         ObjectSelector::This,
         ObjectSelector::Target(TargetSpec::Creature),
         ObjectSelector::Targets(TargetSpec::Creature),
         ObjectSelector::ClauseTarget(0),
+        ObjectSelector::AllTargets,
         ObjectSelector::TargetAndSameName(TargetSpec::Creature),
         ObjectSelector::Triggering,
         ObjectSelector::Attached,
@@ -568,6 +597,7 @@ fn selector_witnesses() -> [ObjectSelector; 27] {
         ObjectSelector::Grantor,
         ObjectSelector::Moved,
         ObjectSelector::CardsThisWay,
+        ObjectSelector::DamagedThisWay,
         ObjectSelector::Selected,
         ObjectSelector::Unselected,
         ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
@@ -577,6 +607,7 @@ fn selector_witnesses() -> [ObjectSelector; 27] {
             predicate: CardPredicate::creature(),
         },
         ObjectSelector::Zone(ZoneType::Hand),
+        ObjectSelector::OutsideGame,
         ObjectSelector::TargetPlayersZone {
             spec: Box::new(TargetSpec::Opponent),
             zone: ZoneType::Library,
@@ -608,6 +639,7 @@ fn scope_token(scope: Scope) -> &'static str {
         Scope::Battlefield => "Scope::Battlefield",
         Scope::DamagedBySourceInCombat => "Scope::DamagedBySourceInCombat",
         Scope::TargetPlayerControls => "Scope::TargetPlayerControls",
+        Scope::ChosenPlayerControls => "Scope::ChosenPlayerControls",
     }
 }
 
@@ -635,11 +667,13 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::TargetClause(_) => "PlayerSelector::TargetClause",
         PlayerSelector::Target(_) => "PlayerSelector::Target",
         PlayerSelector::TargetController => "PlayerSelector::TargetController",
+        PlayerSelector::TargetOwner => "PlayerSelector::TargetOwner",
+        PlayerSelector::Accepting => "PlayerSelector::Accepting",
         PlayerSelector::Owner => "PlayerSelector::Owner",
     }
 }
 
-fn player_selector_witnesses() -> [PlayerSelector; 9] {
+fn player_selector_witnesses() -> [PlayerSelector; 11] {
     [
         PlayerSelector::You,
         PlayerSelector::EachOpponent,
@@ -649,12 +683,14 @@ fn player_selector_witnesses() -> [PlayerSelector; 9] {
         PlayerSelector::Target(Box::new(TargetSpec::Player)),
         PlayerSelector::TargetClause(0),
         PlayerSelector::TargetController,
+        PlayerSelector::TargetOwner,
+        PlayerSelector::Accepting,
         PlayerSelector::Owner,
     ]
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 42] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 46] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -662,9 +698,8 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 42] {
         turns_completed: _,
         phase_segments_completed: _,
         lands_played: _,
-        spells_cast: _,
+        casts,
         history,
-        previous_history: _,
         graveyard_arrivals: _,
         ability_triggers_this_turn: _,
         used_trigger_grants: _,
@@ -675,12 +710,24 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 42] {
         resume_with: _,
         additional_combats: _,
         combat_attackers: _,
+        day_night: _,
         current_phase: _,
         current_step: _,
         step_initialized: _,
         turn_based_actions_complete: _,
         cleanup_priority: _,
     } = turn;
+    let managym::flow::turn::TurnCasts {
+        this_turn: _,
+        previous,
+    } = casts.as_ref();
+    if let Some(previous) = previous.as_deref() {
+        let managym::flow::turn::CompletedTurn {
+            active_player: _,
+            casts: _,
+            history: _,
+        } = previous;
+    }
     let PlayerTurnHistory {
         attacked: _,
         permanents_sacrificed: _,
@@ -695,10 +742,13 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 42] {
         nonland_permanents_left: _,
         warped_this_turn: _,
         loyalty_abilities_activated: _,
+        exhaust_abilities_activated: _,
         cards_discarded: _,
         cards_from_library_to_graveyard: _,
         scried: _,
         surveilled: _,
+        proliferated: _,
+        plus_one_counters_put_on_creatures: _,
         searched_library: _,
         noncombat_damage_taken: _,
         life_lost: _,
@@ -717,9 +767,16 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 42] {
             Seen::Via("the land-play action is offered only while one remains"),
         ),
         (
-            "spells_cast",
+            "day_night",
+            Seen::Player(player::IS_DAY, player::IS_NIGHT + 1),
+        ),
+        (
+            "casts.this_turn",
             Seen::Via("player_turn_state column 1 (PlayerData.spells_cast)"),
         ),
+        ("history.exhaust_abilities_activated", Seen::Via("player turn state")),
+        ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
+        ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
         (
             "history",
             Seen::Via("each player's history columns, listed next"),
@@ -780,7 +837,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 42] {
             "history.noncombat_damage_taken", Seen::Via("player turn state"),
         ),
         (
-            "previous_history", Seen::Via("preceding turn's noncombat damage in player turn state"),
+            "casts.previous.history", Seen::Via("preceding turn's noncombat damage in player turn state"),
         ),
         (
             "history.mana_spent_casting",
@@ -845,15 +902,17 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ExileMeldPair { .. } => "Effect::ExileMeldPair",
         Effect::MeldExiled { .. } => "Effect::MeldExiled",
         Effect::TransformSource => "Effect::TransformSource",
+        Effect::SetDayNight(_) => "Effect::SetDayNight",
         Effect::ControlPlayer { .. } => "Effect::ControlPlayer",
         Effect::TakeExtraTurn => "Effect::TakeExtraTurn",
         Effect::WinGame => "Effect::WinGame",
         Effect::LoseGame => "Effect::LoseGame",
         Effect::EndTheTurn => "Effect::EndTheTurn",
         Effect::AdditionalCombatPhase { .. } => "Effect::AdditionalCombatPhase",
-        Effect::EachPlayerChoosesToExile { .. } => "Effect::EachPlayerChoosesToExile",
+        Effect::EachPlayerChooses { .. } => "Effect::EachPlayerChooses",
         Effect::NameAndExileFromTargetPlayer { .. } => "Effect::NameAndExileFromTargetPlayer",
         Effect::ExileNamed { .. } => "Effect::ExileNamed",
+        Effect::SearchAndExileNamed { .. } => "Effect::SearchAndExileNamed",
         Effect::OptionalManaPaymentX { .. } => "Effect::OptionalManaPaymentX",
         Effect::MayExileTriggeringWithSource => "Effect::MayExileTriggeringWithSource",
         Effect::ChooseExiledWithSource { .. } => "Effect::ChooseExiledWithSource",
@@ -876,14 +935,18 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::If { .. } => "Effect::If",
         Effect::RepeatWhile { .. } => "Effect::RepeatWhile",
         Effect::DealDamage { .. } => "Effect::DealDamage",
-        Effect::CounterSpell { .. } => "Effect::CounterSpell",
+        Effect::Counter { .. } => "Effect::Counter",
         Effect::DrawCards { .. } => "Effect::DrawCards",
+        Effect::EachPlayerMay { .. } => "Effect::EachPlayerMay",
+        Effect::ChooseValue { .. } => "Effect::ChooseValue",
+        Effect::OpponentChoosesRevealed { .. } => "Effect::OpponentChoosesRevealed",
         Effect::LoseLife { .. } => "Effect::LoseLife",
         Effect::CreateEmblem { .. } => "Effect::CreateEmblem",
-        Effect::MayCastExiled { .. } => "Effect::MayCastExiled",
+        Effect::MayCast(_) => "Effect::MayCast",
         Effect::CreateToken { .. } => "Effect::CreateToken",
         Effect::PutCounters { .. } => "Effect::PutCounters",
         Effect::PutCountersFrom { .. } => "Effect::PutCountersFrom",
+        Effect::Train => "Effect::Train",
         Effect::Move { .. } => "Effect::Move",
         Effect::Prepare { .. } => "Effect::Prepare",
         Effect::Unprepare { .. } => "Effect::Unprepare",
@@ -897,6 +960,8 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Scry { .. } => "Effect::Scry",
         Effect::ManifestDread => "Effect::ManifestDread",
         Effect::SeparatePiles { .. } => "Effect::SeparatePiles",
+        Effect::Proliferate => "Effect::Proliferate",
+        Effect::DiscardAtRandom => "Effect::DiscardAtRandom",
         Effect::Surveil { .. } => "Effect::Surveil",
         Effect::LookAndSelect { .. } => "Effect::LookAndSelect",
         Effect::RevealLibraryTop => "Effect::RevealLibraryTop",
@@ -915,20 +980,14 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::GrantPlay { .. } => "Effect::GrantPlay",
         Effect::OpponentsCastOnlyFromHand => "Effect::OpponentsCastOnlyFromHand",
         Effect::ExileLinked { .. } => "Effect::ExileLinked",
-        Effect::ExileUntilNonlandCastFree { .. } => "Effect::ExileUntilNonlandCastFree",
-        Effect::ExileEachLibraryTopCastFree => "Effect::ExileEachLibraryTopCastFree",
-        Effect::Cascade => "Effect::Cascade",
         Effect::CumulativeUpkeep { .. } => "Effect::CumulativeUpkeep",
-        Effect::CastFromHandFree { .. } => "Effect::CastFromHandFree",
-        Effect::CastFromGraveyard { .. } => "Effect::CastFromGraveyard",
         Effect::ShuffleLibrary => "Effect::ShuffleLibrary",
+        Effect::ShuffleIntoLibrary { .. } => "Effect::ShuffleIntoLibrary",
         Effect::ShuffleGraveyardIntoLibrary => "Effect::ShuffleGraveyardIntoLibrary",
         Effect::OwnerPutsIntoLibrary { .. } => "Effect::OwnerPutsIntoLibrary",
         Effect::RevealHandDiscardChosen { .. } => "Effect::RevealHandDiscardChosen",
-        Effect::SearchDistinctNames { .. } => "Effect::SearchDistinctNames",
         Effect::PlaceTargetInLibrary { .. } => "Effect::PlaceTargetInLibrary",
         Effect::MayOnceEachTurn { .. } => "Effect::MayOnceEachTurn",
-        Effect::CastLibraryTopFree => "Effect::CastLibraryTopFree",
         Effect::WhenYouDo { .. } => "Effect::WhenYouDo",
         Effect::TriggerModes { .. } => "Effect::TriggerModes",
         Effect::AttachSourceTo { .. } => "Effect::AttachSourceTo",
@@ -938,14 +997,11 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CreateDelayedTrigger { .. } => "Effect::CreateDelayedTrigger",
         Effect::ForPlayer { .. } => "Effect::ForPlayer",
         Effect::RestoreController(_) => "Effect::RestoreController",
-        Effect::EachPlayerKeepsCreatures { .. } => "Effect::EachPlayerKeepsCreatures",
-        Effect::EachPlayerSacrifices { .. } => "Effect::EachPlayerSacrifices",
         Effect::GainControl { .. } => "Effect::GainControl",
         Effect::CopyTriggeringObject => "Effect::CopyTriggeringObject",
-        Effect::CopyTriggeringSpellForEach { .. } => "Effect::CopyTriggeringSpellForEach",
+        Effect::CopySpell { .. } => "Effect::CopySpell",
+        Effect::BecomeCopy { .. } => "Effect::BecomeCopy",
         Effect::ChangeTarget { .. } => "Effect::ChangeTarget",
-        Effect::CounterAbility { .. } => "Effect::CounterAbility",
-        Effect::CastExiledWithSource { .. } => "Effect::CastExiledWithSource",
         Effect::AddOneColorManaValue { .. } => "Effect::AddOneColorManaValue",
         Effect::AddManaPerColor { .. } => "Effect::AddManaPerColor",
         Effect::Fight { .. } => "Effect::Fight",
@@ -955,23 +1011,27 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 106;
+const EFFECT_VARIANTS: usize = 105;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
     let creature = CardPredicate::creature;
     let target = || TargetSpec::Creature;
     let value = || EffectValue::CreaturesWithCounters;
-    let draw = || {
-        vec![Effect::DrawCards {
-            count: EffectValue::Fixed(1),
-        }]
-    };
+    let draw = || vec![Effect::draw_cards(EffectValue::Fixed(1))];
     vec![
         Effect::CreateTokenCopy {
             count: 1.into(),
             of: ObjectSelector::Target(TargetSpec::Creature),
             exceptions: vec![CopyException::Nonlegendary],
+            tapped_and_attacking: false,
+        },
+        Effect::BecomeCopy {
+            what: ObjectSelector::This,
+            of: ObjectSelector::Triggering,
+            exceptions: vec![],
+            retain_ability: true,
+            duration: None,
         },
         Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 1)),
         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
@@ -984,6 +1044,7 @@ fn effect_witnesses() -> Vec<Effect> {
             from: ObjectSelector::Triggering,
             on: ObjectSelector::This,
         },
+        Effect::Train,
         Effect::may_sacrifice(CardPredicate::creature(), true),
         Effect::exile_linked(
             ObjectSelector::Target(target()),
@@ -999,6 +1060,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::RemoveAllCounters {
             from: ObjectSelector::Attached,
+            kind: Some(CounterKind::Bloodline),
         },
         Effect::RemoveCounters {
             from: ObjectSelector::Target(target()),
@@ -1006,7 +1068,7 @@ fn effect_witnesses() -> Vec<Effect> {
             chosen: None,
         },
         Effect::OptionalPayment {
-            cost: PaymentCost::Waterbend { generic: 2 },
+            cost: PaymentCost::waterbend(2),
             if_paid: draw(),
             if_declined: vec![Effect::discard()],
         },
@@ -1028,6 +1090,8 @@ fn effect_witnesses() -> Vec<Effect> {
             },
         },
         Effect::SelectCards {
+            may: false,
+            distinct_names: false,
             from: ObjectSelector::CardsThisWay,
             predicate: creature(),
             max_mana_value: None,
@@ -1063,11 +1127,24 @@ fn effect_witnesses() -> Vec<Effect> {
             otherwise: vec![],
         },
         Effect::deal_damage(value(), ObjectSelector::Target(target())),
-        Effect::CounterSpell {
+        Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::Spell),
             exile: true,
         },
-        Effect::DrawCards { count: value() },
+        Effect::DrawCards {
+            who: PlayerSelector::Accepting,
+            count: value(),
+        },
+        Effect::EachPlayerMay { effects: draw() },
+        Effect::ChooseValue {
+            kind: managym::state::card::EntryChoiceKind::CreatureType,
+            effects: draw(),
+        },
+        Effect::OpponentChoosesRevealed {
+            from: ObjectSelector::Selected,
+            count: 1,
+            effects: draw(),
+        },
         Effect::LoseLife {
             player: PlayerSelector::TriggeringPlayer,
             amount: EffectValue::Fixed(2),
@@ -1075,10 +1152,42 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::CreateEmblem {
             key: "emblem.vivien_reid".into(),
         },
-        Effect::MayCastExiled {
-            what: ObjectSelector::Moved,
-            if_declined: vec![Effect::gain_life(1)],
-        },
+        Effect::MayCast(CastWindow {
+            if_none_cast: vec![Effect::gain_life(1)],
+            ..CastWindow::new(CastFrom::Exiled(ObjectSelector::Moved))
+        }),
+        Effect::MayCast(
+            CastWindow {
+                mana_value: Some(CastManaValue::Below(EffectValue::BattlefieldMatching {
+                    predicate: CardPredicate::subtype("Mountain"),
+                })),
+                ..CastWindow::new(CastFrom::UntilNonland)
+            }
+            .free(),
+        ),
+        Effect::MayCast(CastWindow {
+            any_number: true,
+            ..CastWindow::new(CastFrom::EachLibraryTop).free()
+        }),
+        Effect::MayCast(CastWindow {
+            mana_value: Some(CastManaValue::TotalAtMost(6.into())),
+            any_number: true,
+            ..CastWindow::new(CastFrom::CopiesOf(ObjectSelector::Moved)).free()
+        }),
+        Effect::MayCast(CastWindow::new(CastFrom::Cascade).free()),
+        Effect::MayCast(CastWindow {
+            exile_instead_of_graveyard: true,
+            ..CastWindow::new(CastFrom::Graveyard)
+        }),
+        Effect::MayCast(CastWindow {
+            predicate: CardPredicate::card_type(CardType::Instant),
+            ..CastWindow::new(CastFrom::Hand).free()
+        }),
+        Effect::MayCast(CastWindow::new(CastFrom::LibraryTop).free()),
+        Effect::MayCast(CastWindow {
+            predicate: CardPredicate::subtype("Ally"),
+            ..CastWindow::new(CastFrom::ExiledWithSource)
+        }),
         Effect::create_tokens("token.clue", value()),
         Effect::gain_life(value()),
         Effect::Repeat {
@@ -1091,14 +1200,17 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::OnNthResolutionThisTurn {
             n: 2,
-            effect: Box::new(Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }),
+            effect: Box::new(Effect::draw_cards(EffectValue::Fixed(1))),
         },
         Effect::Scry { count: 1 },
         Effect::ManifestDread,
-        Effect::SeparatePiles { look: 5 },
+        Effect::SeparatePiles {
+            look: 5,
+            public: false,
+        },
         Effect::Surveil { count: 1 },
+        Effect::Proliferate,
+        Effect::DiscardAtRandom,
         Effect::LookAndSelect {
             max_mana_value: None,
             to_battlefield: true,
@@ -1166,35 +1278,17 @@ fn effect_witnesses() -> Vec<Effect> {
             grant: LinkedGrant::FlashAnyMana,
             target: TargetSpec::Opponent,
         },
-        Effect::ExileUntilNonlandCastFree {
-            below: EffectValue::BattlefieldMatching {
-                predicate: CardPredicate {
-                    subtype: Some("Mountain".into()),
-                    ..Default::default()
-                },
-            },
-        },
-        Effect::ExileEachLibraryTopCastFree,
-        Effect::Cascade,
         Effect::CumulativeUpkeep {
             each: ManaCost::parse("{1}"),
         },
-        Effect::CastFromGraveyard {
-            predicate: CardPredicate::default(),
-            exile_instants_and_sorceries: true,
-        },
-        Effect::CastFromHandFree {
-            predicate: CardPredicate {
-                none_of: vec![
-                    CardPredicate::card_type(CardType::Creature),
-                    CardPredicate::card_type(CardType::Land),
-                ],
-                ..Default::default()
-            },
-        },
         Effect::ShuffleLibrary,
+        Effect::ShuffleIntoLibrary {
+            player: PlayerSelector::TargetClause(0),
+            what: ObjectSelector::ClauseTarget(1),
+        },
         Effect::ShuffleGraveyardIntoLibrary,
         Effect::OwnerPutsIntoLibrary {
+            if_top: Vec::new(),
             top: false,
             target: TargetSpec::Permanent {
                 predicate: CardPredicate {
@@ -1213,18 +1307,16 @@ fn effect_witnesses() -> Vec<Effect> {
                 ],
                 ..Default::default()
             },
-        },
-        Effect::SearchDistinctNames {
-            predicate: CardPredicate::subtype("Aura"),
-            count: 3,
-            end: DistinctSearchEnd::Hand,
+            optional: true,
         },
         Effect::PlaceTargetInLibrary {
             second_from_top: true,
         },
         Effect::MayOnceEachTurn { effects: draw() },
-        Effect::CastLibraryTopFree,
-        Effect::WhenYouDo { effects: draw() },
+        Effect::WhenYouDo {
+            x: None,
+            effects: draw(),
+        },
         Effect::TriggerModes {
             min: 0,
             up_to: None,
@@ -1254,10 +1346,19 @@ fn effect_witnesses() -> Vec<Effect> {
             effects: vec![Effect::discard()],
         },
         Effect::RestoreController(PlayerId(0)),
-        Effect::EachPlayerKeepsCreatures { max_total_power: 4 },
-        Effect::EachPlayerSacrifices {
-            predicate: CardPredicate::creature(),
-            count: 13,
+        Effect::EachPlayerChooses {
+            from: ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+            own: true,
+            starting_with_you: true,
+            min: 0,
+            max: Some(1),
+            max_total_power: Some(4),
+            effects: vec![Effect::Sacrifice {
+                who: PlayerSelector::EachPlayer,
+                what: ObjectSelector::Unselected,
+                optional: false,
+                exploit: false,
+            }],
         },
         Effect::ExileMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
@@ -1270,6 +1371,7 @@ fn effect_witnesses() -> Vec<Effect> {
             result: "Ragnarok, Divine Deliverance".into(),
         },
         Effect::TransformSource,
+        Effect::SetDayNight(DayNight::Night),
         Effect::ControlPlayer {
             what: ObjectSelector::Target(TargetSpec::Opponent),
             duration: managym::state::ability::PlayerControlDuration::NextCombat,
@@ -1281,13 +1383,19 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::AdditionalCombatPhase {
             attackers: Some(CardPredicate::creature()),
         },
-        Effect::EachPlayerChoosesToExile {
-            predicate: CardPredicate::creature(),
+        Effect::NameAndExileFromTargetPlayer {
+            count: Some(4),
+            artifact_only: false,
         },
-        Effect::NameAndExileFromTargetPlayer { count: 4 },
+        Effect::SearchAndExileNamed {
+            player: PlayerSelector::TargetController,
+            named: ObjectSelector::Target(TargetSpec::Permanent {
+                predicate: CardPredicate::card_type(CardType::Artifact),
+            }),
+        },
         Effect::ExileNamed {
             name: "Gray Ogre".into(),
-            count: 4,
+            count: Some(4),
         },
         Effect::OptionalManaPaymentX {
             if_paid: vec![Effect::discard()],
@@ -1305,18 +1413,16 @@ fn effect_witnesses() -> Vec<Effect> {
             duration: EffectDuration::EndOfTurn,
         },
         Effect::CopyTriggeringObject,
-        Effect::CopyTriggeringSpellForEach {
-            each: ObjectSelector::each_other_you_control(CardPredicate::creature()),
-        },
-        Effect::CastExiledWithSource {
-            predicate: CardPredicate::subtype("Ally"),
+        Effect::CopySpell {
+            what: ObjectSelector::Triggering,
+            exceptions: Vec::new(),
+            targets: managym::state::ability::CopyTargets::Each(
+                ObjectSelector::each_other_you_control(CardPredicate::creature()),
+            ),
         },
         Effect::ChangeTarget {
             may_keep: false,
             target: TargetSpec::SpellOrAbilityWithSingleTarget,
-        },
-        Effect::CounterAbility {
-            what: ObjectSelector::Target(TargetSpec::Ability),
         },
         Effect::AddOneColorManaValue {
             chosen_color: false,
@@ -1334,7 +1440,10 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
     match condition {
         TriggerCondition::AnyOf(_) => "TriggerCondition::AnyOf",
         TriggerCondition::WasCast { .. } => "TriggerCondition::WasCast",
+        TriggerCondition::WasCreated { .. } => "TriggerCondition::WasCreated",
         TriggerCondition::Sacrificed { .. } => "TriggerCondition::Sacrificed",
+        TriggerCondition::Exploits { .. } => "TriggerCondition::Exploits",
+        TriggerCondition::Trains { .. } => "TriggerCondition::Trains",
         TriggerCondition::OnceEachTurn { .. } => "TriggerCondition::OnceEachTurn",
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
         TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
@@ -1345,8 +1454,10 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::FromZone { .. } => "TriggerCondition::FromZone",
         TriggerCondition::Prepared { .. } => "TriggerCondition::Prepared",
         TriggerCondition::EntersTheBattlefield { .. } => "TriggerCondition::EntersTheBattlefield",
+        TriggerCondition::Transforms { .. } => "TriggerCondition::Transforms",
         TriggerCondition::Dies { .. } => "TriggerCondition::Dies",
         TriggerCondition::Attacks { .. } => "TriggerCondition::Attacks",
+        TriggerCondition::Crews { .. } => "TriggerCondition::Crews",
         TriggerCondition::Blocks { .. } => "TriggerCondition::Blocks",
         TriggerCondition::BecomesBlocked { .. } => "TriggerCondition::BecomesBlocked",
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
@@ -1379,6 +1490,8 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::SourceDealsCombatDamage => "TriggerCondition::SourceDealsCombatDamage",
         TriggerCondition::DealsCombatDamage { .. } => "TriggerCondition::DealsCombatDamage",
         TriggerCondition::DealsDamage { .. } => "TriggerCondition::DealsDamage",
+        TriggerCondition::IsDealtDamage { .. } => "TriggerCondition::IsDealtDamage",
+        TriggerCondition::PlaysExiledWithThis { .. } => "TriggerCondition::PlaysExiledWithThis",
         TriggerCondition::WhileSourceAttacking { .. } => "TriggerCondition::WhileSourceAttacking",
     }
 }
@@ -1392,6 +1505,15 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             TriggerCondition::Dies { subject: this() },
         ]),
         TriggerCondition::YouCycleThis,
+        TriggerCondition::Transforms {
+            subject: this(),
+            into: Some(CardPredicate {
+                named: Some("Huntmaster of the Fells".into()),
+                ..Default::default()
+            }),
+            or_enters: true,
+        },
+        TriggerCondition::Crews { subject: this() },
         TriggerCondition::Blocks {
             subject: this(),
             attacker: None,
@@ -1414,6 +1536,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::WasCast {
             condition: enters(),
         },
+        TriggerCondition::WasCreated {
+            condition: enters(),
+        },
         TriggerCondition::Casts {
             who: Actor::Opponent,
             predicate: CardPredicate::creature(),
@@ -1424,7 +1549,11 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             predicate: CardPredicate::default(),
             nth: None,
-            targets: SpellTargetFilter::TargetsThis,
+            targets: SpellTargetFilter::Matches {
+                quantifier: SpellTargetQuantifier::Any,
+                player: None,
+                permanent: Some(TriggerSubject::This),
+            },
         },
         TriggerCondition::GainsLife {
             who: Actor::You,
@@ -1484,9 +1613,31 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             source: TriggerSubject::you_control(CardPredicate::creature()),
             to: DamageRecipientFilter::Any,
         },
+        TriggerCondition::DealsDamage {
+            kind: DamageKind::Any,
+            source: this(),
+            to: DamageRecipientFilter::Permanent(Box::new(TriggerSubject::any(CardPredicate {
+                subtype: Some("Vampire".into()),
+                ..Default::default()
+            }))),
+        },
+        TriggerCondition::PlaysExiledWithThis { who: Actor::You },
+        TriggerCondition::IsDealtDamage {
+            subject: TriggerSubject::This,
+            kind: DamageKind::Any,
+        },
+        TriggerCondition::IsDealtDamage {
+            subject: TriggerSubject::you_control(CardPredicate::permanent()),
+            kind: DamageKind::Combat,
+        },
         TriggerCondition::Sacrificed {
             subject: TriggerSubject::another_you_control(CardPredicate::creature()),
         },
+        TriggerCondition::Exploits {
+            subject: TriggerSubject::you_control(CardPredicate::creature()),
+            sacrificed: CardPredicate::nontoken(),
+        },
+        TriggerCondition::Trains { subject: this() },
         TriggerCondition::OnceEachTurn {
             condition: enters(),
         },
@@ -1575,6 +1726,8 @@ fn ability_token(ability: &Ability) -> &'static str {
 fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
+        Condition::DayNight(_) => "Condition::DayNight",
+        Condition::DuringCombat => "Condition::DuringCombat",
         Condition::Always => "Condition::Always",
         Condition::GraveyardAtLeast { .. } => "Condition::GraveyardAtLeast",
         Condition::AnyGraveyardAtLeast { .. } => "Condition::AnyGraveyardAtLeast",
@@ -1607,6 +1760,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::TargetDealtDamageThisTurn => "Condition::TargetDealtDamageThisTurn",
         Condition::SourceCountersAtLeast { .. } => "Condition::SourceCountersAtLeast",
         Condition::SourceMatches(_) => "Condition::SourceMatches",
+        Condition::AttachedMatches(_) => "Condition::AttachedMatches",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
         Condition::SourceTapped => "Condition::SourceTapped",
         Condition::SourceSaddled => "Condition::SourceSaddled",
@@ -1626,6 +1780,8 @@ fn condition_token(condition: &Condition) -> &'static str {
 fn condition_witnesses() -> Vec<Condition> {
     vec![
         Condition::YourTurn,
+        Condition::DayNight(DayNight::Day),
+        Condition::DuringCombat,
         Condition::Always,
         Condition::GraveyardAtLeast {
             count: 1,
@@ -1697,6 +1853,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::SourceTapped,
         Condition::SourceSaddled,
         Condition::SourceMatches(CardPredicate::subtype("Scout")),
+        Condition::AttachedMatches(CardPredicate::creature()),
         Condition::TargetCardExiled(CardPredicate::creature()),
         Condition::TriggeringHadCounters,
         Condition::TriggeringMatches(CardPredicate {
@@ -1763,7 +1920,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "hob",
             "beorn_adds_bear_and_keeps_trample_after_kellan_replaces_types",
         ),
-        StaticAbility::CastFromHandWithoutManaCost => witnessed(
+        StaticAbility::CastFromHandWithoutManaCost { .. } => witnessed(
             "StaticAbility::CastFromHandWithoutManaCost", Seen::Actions("paid and free hand casts have distinct prices"), "Omniscience", "fdn", "omniscience_offers_paid_and_free_casts_with_optional_costs",
         ),
         StaticAbility::CastSpellsAsThoughFlash(_) => witnessed(
@@ -1782,6 +1939,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Great Divide Guide",
             "tla",
             "guide_grants_tap_mana_with_sickness_and_removes_it_on_departure",
+        ),
+        StaticAbility::HasActivatedAbilitiesOfExiled(_) => witnessed(
+            "StaticAbility::HasActivatedAbilitiesOfExiled",
+            Seen::Actions("abilities of exiled creature cards are offered"),
+            "Patchwork Crawler",
+            "vow",
+            "patchwork_crawler_has_the_abilities_of_creature_cards_it_exiled",
         ),
         StaticAbility::CantBeBlockedIf(_) => witnessed(
             "StaticAbility::CantBeBlockedIf",
@@ -1906,7 +2070,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "serpent_of_the_pass_is_cheaper_per_graveyard_spell_and_flashes_with_three_lessons",
         ),
-        StaticAbility::Flashback(_) => witnessed(
+        StaticAbility::Flashback { .. } => witnessed(
             "StaticAbility::Flashback",
             Seen::Actions("the graveyard card is offered as a cast"),
             "Rockalanche",
@@ -1940,6 +2104,11 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Waterfall Aerialist",
             "stx",
             "ward_asks_spell_controller_and_counters_on_decline",
+        ),
+        StaticAbility::OpponentsRevealHands => witnessed(
+            "StaticAbility::OpponentsRevealHands",
+            Seen::Via("the opposing hand's exact cards appear in the controller's view"),
+            "Telepathy", "lrw", "cr_701_20c_silvergill_can_reveal_an_already_revealed_card",
         ),
         StaticAbility::RevealLibraryTop => witnessed(
             "StaticAbility::RevealLibraryTop",
@@ -2022,6 +2191,12 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "StaticAbility::SpellsFromOutsideHandCostLess", Seen::Actions("casts a five-mana Adventure with four mana"),
             "Bilbo, Thief in the Night", "hob", "bilbo_graveyard_adventure_replacement_owns_the_exile_permission",
         ),
+        StaticAbility::SpellsCostMore { .. } => witnessed(
+            "StaticAbility::SpellsCostMore", Seen::Actions("the tax applies to a free cast"), "Thalia, the Survivor", "fra", "thalia_taxes_omnipresence_free_casts",
+        ),
+        StaticAbility::Prohibit { .. } => witnessed(
+            "StaticAbility::Prohibit", Seen::Actions("threshold opens the cast"), "Proft, Sinister Mastermind", "fra", "proft_needs_threshold_to_cast_but_not_to_activate",
+        ),
         StaticAbility::SpellsCostLessMana(_) => witnessed(
             "StaticAbility::SpellsCostLessMana",
             Seen::Actions("casts are offered at the reduced cost"),
@@ -2050,6 +2225,9 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "benders_waterskin_untaps_during_the_other_players_untap_step",
         ),
+        StaticAbility::SuppressEntersTriggers(_) => witnessed(
+            "StaticAbility::SuppressEntersTriggers", Seen::Via("affected entry triggers never reach the stack"),
+            "Karn, Argent Defender", "fra", "karn_suppresses_simultaneous_creature_entry_triggers"),
         StaticAbility::TypeGrant(_) => witnessed(
             "StaticAbility::TypeGrant",
             Seen::Via("the granted permanents' card type columns"),
@@ -2057,8 +2235,15 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "toph_makes_your_nontoken_artifacts_lands_and_earthbends_at_your_end_step",
         ),
-        StaticAbility::AttacksDespiteDefender(_) => witnessed(
-            "StaticAbility::AttacksDespiteDefender",
+        StaticAbility::ReuseExhaustOnceEachTurn => witnessed(
+            "StaticAbility::ReuseExhaustOnceEachTurn",
+            Seen::Actions("a spent exhaust is offered once, with a payable announced cost"),
+            "Elvish Refueler",
+            "dft",
+            "cr_702_177b_refueler_cannot_reuse_loots_mana_during_exhaust_payment",
+        ),
+        StaticAbility::CombatRule { .. } => witnessed(
+            "StaticAbility::CombatRule",
             Seen::Actions("the defender is offered as an attacker while it holds"),
             "Platypus-Bear",
             "tla",
@@ -2112,12 +2297,12 @@ fn block_restriction_token(restriction: &BlockRestriction) -> &'static str {
 /// No wildcard: a new `AdditionalCost` must be named here.
 fn cost_seen(cost: &AdditionalCost) -> Witnessed {
     match cost {
-        AdditionalCost::Sacrifice(_) => witnessed(
-            "AdditionalCost::Sacrifice",
-            Seen::Actions("the cast is offered only with a sacrifice available"),
-            "Deadly Precision",
-            "tla",
-            "deadly_precision_sacrifices_artifact_before_destroying_a_different_creature",
+        AdditionalCost::Pay(_) => witnessed(
+            "AdditionalCost::Pay",
+            Seen::Actions("the spell offers each payable way to pay (sacrifice, discard, life, forage, waterbend, mana, behold), then that cost's choices; what paid is a receipt reference"),
+            "Countersculpt",
+            "fra",
+            "countersculpt_announces_payable_additional_costs",
         ),
         AdditionalCost::FlashSurcharge(_) => witnessed("AdditionalCost::FlashSurcharge", Seen::Actions("timing-dependent total casting cost"), "Harbinger of the Tides","fdn","harbinger_requires_its_surcharge_only_for_its_own_flash_permission"),
         AdditionalCost::Kicker(_) => witnessed(
@@ -2133,13 +2318,6 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "Spirit Water Revival",
             "tla",
             "spirit_water_revival_waterbends_its_additional_cost",
-        ),
-        AdditionalCost::PayLifeOrMana { .. } => witnessed(
-            "AdditionalCost::PayLifeOrMana",
-            Seen::Card(card::KICKER_COST),
-            "Redirect Lightning",
-            "tla",
-            "redirect_lightning_moves_a_spell_to_another_target",
         ),
         AdditionalCost::ExileFromHandAlternative { .. } => witnessed(
             "AdditionalCost::ExileFromHandAlternative",
@@ -2183,33 +2361,12 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "woe",
             "archons_glory_gains_flying_and_lifelink_only_when_bargained",
         ),
-        AdditionalCost::ForageOr(_) => witnessed(
-            "AdditionalCost::ForageOr",
-            Seen::Actions("the Food, each graveyard card and the mana are actions of one cost step; what foraged is a receipt reference"),
-            "Feed the Cycle",
-            "blb",
-            "feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black",
-        ),
-        AdditionalCost::Discard => witnessed(
-            "AdditionalCost::Discard",
-            Seen::Actions("the cast is offered only with another card in hand; the discard is an action and a receipt reference"),
-            "Thrill of Possibility",
-            "eld",
-            "thrill_of_possibility_discards_a_chosen_card_as_it_is_cast",
-        ),
         AdditionalCost::AlternativeMana { .. } => witnessed(
             "AdditionalCost::AlternativeMana",
             Seen::Actions("the alternative is a cast choice only while its condition holds; the receipt holds the mana paid"),
             "Blasphemous Edict",
             "fdn",
             "blasphemous_edict_costs_one_black_at_thirteen_creatures",
-        ),
-        AdditionalCost::RequiredWaterbend(_) => witnessed(
-            "AdditionalCost::RequiredWaterbend",
-            Seen::Actions("the cast is offered only while the waterbend total is payable"),
-            "Crashing Wave",
-            "tla",
-            "crashing_wave_waterbends_x_taps_up_to_x_and_distributes_three_stun_counters",
         ),
     }
 }
@@ -2226,14 +2383,15 @@ fn static_witnesses() -> Vec<StaticAbility> {
             condition: None,
             characteristic_defining: false,
             modifications: vec![Modification::ModifyPt {
-                power: managym::state::card::LayerValue::Fixed(2),
-                toughness: managym::state::card::LayerValue::Fixed(2),
+                power: EffectValue::Fixed(2),
+                toughness: EffectValue::Fixed(2),
             }],
         }),
-        StaticAbility::CastFromHandWithoutManaCost,
+        StaticAbility::CastFromHandWithoutManaCost { max_mv: None },
         StaticAbility::CastSpellsAsThoughFlash(CardPredicate::default()),
         StaticAbility::GraveyardSpellsHaveFlashback,
         StaticAbility::GrantsAnyColorManaAbility(creature()),
+        StaticAbility::HasActivatedAbilitiesOfExiled(creature()),
         StaticAbility::CantBeBlockedIf(Condition::YourTurn),
         StaticAbility::PlayersCantGainLife,
         StaticAbility::CantAttackOrBlockUnlessYouControlAnother(creature()),
@@ -2257,16 +2415,16 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::CostsLess {
             amount: EffectValue::Fixed(3),
             condition: Some(Condition::compare(
-                EffectValue::TurnHistory {
-                    who: PlayerSelector::You,
-                    count: TurnCount::LifeGained,
-                },
+                EffectValue::this_turn_count(PlayerSelector::You, TurnCount::LifeGained),
                 managym::state::ability::CompareOp::Ge,
                 3,
             )),
         },
         StaticAbility::FlashIf(Condition::YourTurn),
-        StaticAbility::Flashback(ManaCost::parse("{2}")),
+        StaticAbility::Flashback {
+            mana: ManaCost::parse("{2}"),
+            extra: Vec::new(),
+        },
         StaticAbility::CastFromGraveyardRemovingCounters(6),
         StaticAbility::Foretell(ManaCost::parse("{2}")),
         StaticAbility::NoMaximumHandSize,
@@ -2278,9 +2436,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
             generic: 2,
         },
         StaticAbility::OpponentsCastOnlyFromHand,
-        StaticAbility::Ward(PaymentCost::Waterbend { generic: 4 }),
+        StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::LookAtLibraryTop,
         StaticAbility::RevealLibraryTop,
+        StaticAbility::OpponentsRevealHands,
         StaticAbility::LoyaltyAbilitiesCostAdditional(1),
         StaticAbility::CantCast {
             who: Actor::Opponent,
@@ -2301,6 +2460,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             toughness: 1,
         }),
         StaticAbility::CostsLessIfTargets(TargetCostReduction {
+            per_counter: None,
             predicate: creature(),
             generic: 1,
         }),
@@ -2325,6 +2485,16 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::SpellsFromOutsideHandCostLess(1),
         StaticAbility::SpellsCostLessMana(ManaCost::parse("{W}{U}{B}{R}{G}")),
+        StaticAbility::SpellsCostMore {
+            who: Actor::Opponent,
+            predicate: CardPredicate::noncreature(),
+            mana: ManaCost::parse("{1}"),
+        },
+        StaticAbility::Prohibit {
+            who: Actor::You,
+            what: managym::state::card::ProhibitedAction::CastSource,
+            condition: Condition::DuringCombat,
+        },
         StaticAbility::TypeGrant(StaticTypeGrant {
             scope: StaticScope::This,
             types: vec![CardType::Creature],
@@ -2334,7 +2504,13 @@ fn static_witnesses() -> Vec<StaticAbility> {
                 count: 3,
             }),
         }),
-        StaticAbility::AttacksDespiteDefender(Condition::YourTurn),
+        StaticAbility::ReuseExhaustOnceEachTurn,
+        StaticAbility::CombatRule {
+            scope: StaticScope::This,
+            rule: managym::state::card::CombatRule::AttacksDespiteDefender,
+            condition: Some(Condition::YourTurn),
+        },
+        StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
         StaticAbility::TriggersAdditionalTime(CardPredicate::subtype("Ally")),
         StaticAbility::OpponentsEnterTapped(CardPredicate::creature()),
         StaticAbility::EntersTapped(CardPredicate::creature()),
@@ -2362,34 +2538,41 @@ fn static_witnesses() -> Vec<StaticAbility> {
 
 fn cost_witnesses() -> Vec<AdditionalCost> {
     vec![
-        AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+        AdditionalCost::Pay(PaymentCost::Discard),
+        AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+            count: 1,
             predicate: CardPredicate::creature(),
             another: false,
-            or_mana: None,
         })),
         AdditionalCost::Kicker(ManaCost::parse("{4}")),
         AdditionalCost::FlashSurcharge(ManaCost::parse("{2}")),
         AdditionalCost::Waterbend(ManaCost::parse("{6}")),
-        AdditionalCost::RequiredWaterbend(ManaCost::parse("{X}")),
+        AdditionalCost::Pay(PaymentCost::Waterbend { generic: 0, x: 1 }),
         AdditionalCost::Replicate(ManaCost::parse("{R}")),
         AdditionalCost::Convoke,
         AdditionalCost::Improvise,
         AdditionalCost::Delve,
-        AdditionalCost::PayLifeOrMana {
-            life: 5,
-            mana: ManaCost::parse("{2}"),
-        },
+        AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+            PaymentCost::Life(5),
+            PaymentCost::Mana(ManaCost::parse("{2}")),
+        ])),
         AdditionalCost::ExileFromHandAlternative {
             predicate: CardPredicate::default(),
             not_your_turn: true,
         },
         AdditionalCost::Bargain,
-        AdditionalCost::ForageOr(ManaCost::parse("{B}")),
+        AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+            PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),
+            PaymentCost::Mana(ManaCost::parse("{3}")),
+        ])),
+        AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+            PaymentCost::Forage,
+            PaymentCost::Mana(ManaCost::parse("{B}")),
+        ])),
         AdditionalCost::AlternativeMana {
             cost: ManaCost::parse("{B}"),
             condition: Condition::Always,
         },
-        AdditionalCost::Discard,
     ]
 }
 
@@ -2467,8 +2650,8 @@ fn spell(effects: Vec<Effect>) -> ObjectDefinition {
 
 #[test]
 fn every_effect_variant_reaches_the_learning_tokens() {
+    // `MayCast` has one witness for each place its window finds cards.
     let witnesses = effect_witnesses();
-    assert_eq!(witnesses.len(), EFFECT_VARIANTS);
     let mut names = witnesses.iter().map(effect_token).collect::<Vec<_>>();
     names.sort_unstable();
     names.dedup();
@@ -2507,9 +2690,7 @@ fn every_trigger_condition_and_ability_reaches_the_learning_tokens() {
         let ability = Ability::Triggered {
             intervening_if: None,
             condition: condition.clone(),
-            effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }],
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
         };
         let definition = ObjectDefinition::face(PrintedCharacteristics {
             name: "Gray Ogre".into(),
@@ -2590,6 +2771,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         KeywordAction::Search,
         KeywordAction::Scry,
         KeywordAction::Surveil,
+        KeywordAction::Proliferate,
     ];
     actions.extend(KeywordAction::BENDING);
     let mut conditions = Vec::new();
@@ -2634,19 +2816,28 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         who: Actor::You,
         predicate: CardPredicate::default(),
         nth: None,
-        targets: SpellTargetFilter::TargetsMatching {
+        targets: SpellTargetFilter::Matches {
+            quantifier: SpellTargetQuantifier::Any,
             player: Some(Actor::Opponent),
-            permanent: Some((
+            permanent: Some(TriggerSubject::matching(
                 Actor::Opponent,
-                Box::new(CardPredicate {
+                CardPredicate {
                     max_toughness: Some(1),
                     ..CardPredicate::creature()
-                }),
+                },
+                false,
             )),
         },
     });
-    expected.push("SpellTargetFilter::TargetsMatching".into());
-    for attackers in [AttackSize::Any, AttackSize::Alone, AttackSize::AtLeast(2)] {
+    expected.push("SpellTargetFilter::Matches".into());
+    for attackers in [
+        AttackSize::Any,
+        AttackSize::Alone,
+        AttackSize::AloneAtDefender,
+        AttackSize::AtLeast(2),
+        AttackSize::WithGreaterPower,
+        AttackSize::Exact(2),
+    ] {
         conditions.push(TriggerCondition::Attacks {
             subject: TriggerSubject::you_control(CardPredicate::creature()),
             per: Per::Batch,
@@ -2657,6 +2848,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         });
         expected.push(match attackers {
             AttackSize::AtLeast(_) => "AttackSize::AtLeast".to_string(),
+            AttackSize::Exact(_) => "AttackSize::Exact".to_string(),
             _ => format!("AttackSize::{attackers:?}"),
         });
     }
@@ -2667,9 +2859,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
             .map(|condition| Ability::Triggered {
                 intervening_if: None,
                 condition,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             })
             .collect(),
         ..Default::default()
@@ -2699,9 +2889,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
                             another,
                         ),
                     },
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 }],
                 ..Default::default()
             }));
@@ -2799,6 +2987,14 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         "one witness per observed modification"
     );
     for (on_player, modification) in witnesses {
+        let name = modification_seen(&modification).0;
+        if matches!(modification, Modification::Copy(_)) {
+            // The resolved snapshot is a shared effect, not a card program.
+            assert!(managym::agent::record_vocabulary::runtime_tokens()
+                .iter()
+                .any(|token| token.name == name));
+            continue;
+        }
         let affected = if on_player {
             ObjectSelector::You
         } else {
@@ -2810,7 +3006,6 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
             duration: EffectDuration::EndOfTurn,
         };
         let tokens = tokens_of(&spell(vec![effect]));
-        let name = modification_seen(&modification).0;
         assert!(
             tokens.contains(&(TokenKind::Variant, name_value(name))),
             "{name}"
@@ -2820,6 +3015,8 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         EffectDuration::EndOfTurn,
         EffectDuration::Indefinite,
         EffectDuration::UntilYourNextTurn,
+        EffectDuration::UntilSourceCastFromExile,
+        EffectDuration::ControllersNextUntapStep,
     ] {
         let effect = Effect::ApplyContinuous {
             affected: ObjectSelector::This,
@@ -2835,6 +3032,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         Scope::OpponentsControl,
         Scope::Battlefield,
         Scope::TargetPlayerControls,
+        Scope::ChosenPlayerControls,
         Scope::DamagedBySourceInCombat,
     ];
     let excepts = [
@@ -2905,8 +3103,10 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             to: ZoneType::Battlefield,
             tapped: false,
             transformed: false,
+            attacking: false,
             under: Some(player),
             with_counter: None,
+            add_type: None,
             linked: None,
         };
         assert!(
@@ -2931,6 +3131,7 @@ fn every_target_relation_reaches_the_learning_tokens() {
         TargetRelation::DistinctFromEarlier,
         TargetRelation::AttachedToEarlier(0),
         TargetRelation::DifferentControllerFrom(0),
+        TargetRelation::OwnedByEarlier(0),
     ] {
         let name = format!("TargetRelation::{relation:?}");
         let name = name.split('(').next().unwrap();
@@ -2945,6 +3146,13 @@ fn every_target_relation_reaches_the_learning_tokens() {
             tokens_of(&spell(vec![clause])).contains(&(TokenKind::Variant, name_value(name))),
             "{name}"
         );
+    }
+    let loaming = tokens_of(&card_definition("Loaming Shaman"));
+    for name in [
+        "TargetRelation::OwnedByEarlier",
+        "Effect::ShuffleIntoLibrary",
+    ] {
+        assert!(loaming.contains(&(TokenKind::Variant, name_value(name))));
     }
 }
 
@@ -3023,7 +3231,7 @@ fn sorcery_timing_reaches_the_activated_ability_tokens() {
     let definition = ObjectDefinition::face(PrintedCharacteristics {
         name: "Gray Ogre".into(),
         activated_abilities: vec![ActivatedAbilityDefinition {
-            sorcery_timing: true,
+            restrictions: ActivationRestrictions::sorcery(),
             effects: vec![Effect::Surveil { count: 1 }],
             ..Default::default()
         }],
@@ -3111,7 +3319,7 @@ fn turn_history_moves_each_players_named_column() {
         let Seen::Player(start, end) = seen else {
             continue;
         };
-        if start < player::KEEPS_RED_MANA && field != "turn_number" {
+        if start < player::KEEPS_RED_MANA && field != "turn_number" && field != "day_night" {
             continue; // Phase, step and the active player: the turn structure itself.
         }
         let mut game = base_game.clone();
@@ -3119,6 +3327,7 @@ fn turn_history_moves_each_players_named_column() {
         let history = &mut turn.history[0];
         match field {
             "turn_number" => turn.turn_number += 1,
+            "day_night" => turn.day_night = Some(DayNight::Night),
             "history.cards_drawn" => history.cards_drawn += 1,
             "history.bent" => history.bent = 0b0101,
             "history.attacked" => history.attacked = true,
@@ -3136,7 +3345,7 @@ fn turn_history_moves_each_players_named_column() {
             moved.iter().any(|column| (start..end).contains(column)),
             "{field} moved {moved:?}, expected {start}..{end}"
         );
-        if field != "turn_number" {
+        if field != "turn_number" && field != "day_night" {
             // Player 0's history is not the opponent's.
             assert!(
                 changed(
@@ -3449,7 +3658,7 @@ fn tensor_visible_statics_and_costs_move_their_named_columns() {
         assert!(moved, "{} did not move its column", row.token);
         checked += 1;
     }
-    assert_eq!(checked, 5);
+    assert_eq!(checked, 4);
 }
 
 /// With no maximum hand size, the hand-count column keeps its size through
@@ -3648,9 +3857,10 @@ fn fact_field(kind: FactKind) -> &'static str {
     match kind {
         FactKind::ContinuationProgram => "ContinuationFrame.program",
         FactKind::EffectProgram => "ContinuousEffectData.program",
-        FactKind::ChosenColor | FactKind::ChosenSubtype | FactKind::ChosenName => {
-            "PermanentData.chosen"
-        }
+        FactKind::ChosenColor
+        | FactKind::ChosenSubtype
+        | FactKind::ChosenName
+        | FactKind::ChosenOpponent => "PermanentData.chosen",
         FactKind::EffectiveColor => "PermanentData.colors",
         FactKind::KeywordCounterTimestamp => "PermanentData.keyword_counter_timestamps",
         FactKind::Counter => "PermanentData.counters",
@@ -3726,6 +3936,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
     }));
     fields.extend(encoding!(TurnData {
         creature_died_this_turn => [column(PlayerTurnState, turn_state::CREATURES_DIED)],
+        day_night => [Columns(Player, player::IS_DAY, 2)],
         turn_number => [column(Player, player::TURN)],
         phase => [Columns(Player, player::PHASE_BEGINNING, 5)],
         step => [
@@ -3734,6 +3945,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         ],
         active_player_id => [column(Player, player::IS_ACTIVE)],
         agent_player_id => [Side],
+        last_turn_player_id => [column(PlayerTurnState, turn_state::WAS_ACTIVE_LAST_TURN)],
     }));
     fields.extend(encoding!(PlayerData {
         player_index => [column(Player, player::SEAT)],
@@ -3764,6 +3976,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         turn_history => [Rows("turn history below")],
         noncombat_damage_taken_last_turn => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN)],
         spells_cast => [column(PlayerTurnState, turn_state::SPELLS_CAST)],
+        spells_cast_last_turn => [column(PlayerTurnState, turn_state::SPELLS_CAST_LAST_TURN)],
         extra_turns => [column(Player, player::EXTRA_TURNS)],
         additional_combats => [column(Player, player::ADDITIONAL_COMBATS)],
     }));
@@ -3781,10 +3994,13 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         nonland_permanents_left => [column(PlayerTurnState, turn_state::NONLAND_PERMANENTS_LEFT)],
         warped_this_turn => [column(PlayerTurnState, turn_state::WARPED_THIS_TURN)],
         loyalty_abilities_activated => [column(PlayerTurnState, turn_state::LOYALTY_ABILITIES_ACTIVATED)],
+        exhaust_abilities_activated => [column(PlayerTurnState, turn_state::EXHAUST_ABILITIES_ACTIVATED)],
         cards_discarded => [column(PlayerTurnState, turn_state::CARDS_DISCARDED)],
         cards_from_library_to_graveyard => [column(PlayerTurnState, turn_state::CARDS_FROM_LIBRARY_TO_GRAVEYARD)],
         scried => [column(PlayerTurnState, turn_state::SCRIED)],
         surveilled => [column(PlayerTurnState, turn_state::SURVEILLED)],
+        proliferated => [column(PlayerTurnState, turn_state::PROLIFERATED)],
+        plus_one_counters_put_on_creatures => [column(PlayerTurnState, turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES)],
         searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
         noncombat_damage_taken => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN)],
 
@@ -3926,8 +4142,9 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         text_box => [Definition],
     }));
     fields.extend(encoding!(PermanentData {
-        chosen => [Fact(FactKind::ChosenColor), Fact(FactKind::ChosenSubtype), Fact(FactKind::ChosenName)],
+        chosen => [Fact(FactKind::ChosenColor), Fact(FactKind::ChosenSubtype), Fact(FactKind::ChosenName), Fact(FactKind::ChosenOpponent)],
         front_mana_value => [column(Permanent, permanent::MANA_VALUE)],
+        back_face_up => [column(Permanent, permanent::DOUBLE_FACED_ORIENTATION)],
         colors => [Fact(FactKind::EffectiveColor)],
         keyword_counter_timestamps => [Fact(FactKind::KeywordCounterTimestamp)],
         transforms => [Fact(FactKind::Transforms)],
@@ -4127,6 +4344,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         name_definition => [Rows("name_candidates columns 0-1")],
         name_index => [Rows("name_candidates columns 0-1")],
         name_group => [Rows("name_candidates columns 2-3")],
+        name_group_artifact_only => [Rows("name_candidates column 4")],
         ability_index => [column(Action, action::ABILITY)],
         continuation_index => [column(Action, action::CONTINUATION)],
         pays_directly => [column(Action, action::PAYS_DIRECTLY)],
@@ -4878,22 +5096,29 @@ fn entry_choice_is_public_in_permanent_facts_and_printed_rules() {
             "Heraldic Banner",
             "Green",
             FactKind::ChosenColor,
-            "Color::Green",
+            ["Color::Green"; 2],
             "EntryChoiceKind::Color",
         ),
         (
             "Adaptive Automaton",
             "Atog",
             FactKind::ChosenSubtype,
-            "Atog",
+            ["Atog"; 2],
             "EntryChoiceKind::CreatureType",
         ),
         (
             "Sorcerous Spyglass",
             "Forest",
             FactKind::ChosenName,
-            "Forest",
+            ["Forest"; 2],
             "Restriction::CantActivateNonmanaAbilities",
+        ),
+        (
+            "Lost Order of Jarkeld",
+            "opponent",
+            FactKind::ChosenOpponent,
+            ["ChosenOpponent::OtherPlayer", "ChosenOpponent::Viewer"],
+            "EntryChoiceKind::Opponent",
         ),
     ] {
         let mut s = five_color_setup(&[card]);
@@ -4905,7 +5130,7 @@ fn entry_choice_is_public_in_permanent_facts_and_printed_rules() {
         }
         crate::support::play::choose_entry_value(&mut s, choice);
         let permanent = s.battlefield_permanents_named(0, card)[0];
-        for viewer in 0..2 {
+        for (viewer, id) in id.into_iter().enumerate() {
             let facts = facts_about(&s, viewer, object_index(&s, viewer, permanent));
             fact_row(&facts, kind, name_value(id));
         }
@@ -5072,6 +5297,7 @@ fn delayed_event_seen(event: &DelayedTriggerEvent) -> (u8, bool) {
         DelayedTriggerEvent::YouCastSpell(_) => (5, false),
         DelayedTriggerEvent::Upkeep => (6, false),
         DelayedTriggerEvent::Whenever(_) => (8, false),
+        DelayedTriggerEvent::TappedForMana(_) => (9, false),
     }
 }
 
@@ -5092,6 +5318,7 @@ fn every_delayed_trigger_event_has_its_own_relation_code() {
         DelayedTriggerEvent::EndStep { your_turn: true },
         DelayedTriggerEvent::YouCastSpell(Box::new(CardPredicate::subtype("Lesson"))),
         DelayedTriggerEvent::Upkeep,
+        DelayedTriggerEvent::TappedForMana(Box::new(CardPredicate::subtype("Mountain"))),
         DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::Attacks {
             subject: TriggerSubject::any(CardPredicate::creature()),
             per: Per::Batch,
@@ -6011,11 +6238,13 @@ fn a_station_tap_reaches_the_stack_frame_and_the_definition_tokens() {
         .definition(pack.definition_id("Lumen-Class Frigate").unwrap())
         .unwrap();
     let rules = tokens_of(definition);
-    assert!(rules.contains(&(TokenKind::Field, name_value("station"))));
-    assert!(rules.contains(&(
-        TokenKind::Variant,
-        name_value("EffectValue::PowerTappedToPay")
-    )));
+    for variant in ["PaymentCost::Tap", "Toward::Station"] {
+        assert!(
+            rules.contains(&(TokenKind::Variant, name_value(variant))),
+            "{variant}"
+        );
+    }
+    assert!(rules.contains(&(TokenKind::Variant, name_value("EffectValue::StationAmount"))));
 }
 
 /// A permanent sacrificed to bargain or to forage is a contribution toward
@@ -6356,7 +6585,7 @@ fn a_later_record_has_a_later_order_than_an_earlier_one() {
         managym::agent::observation::Observation::for_player(s.game(), PlayerId(0))
             .opponent_permanents[0]
             .keywords
-            .flying
+            .has(Keyword::Flying)
     );
 }
 
@@ -6365,8 +6594,10 @@ fn transforms_and_scheduled_combat_restrictions_reach_policy_facts() {
     let mut s = five_color_setup(&["Aang, Swift Savior"]);
     let aang = s.force_permanent_on_battlefield(0, "Aang, Swift Savior");
     let baseline = encoded(&s, 0);
-    s.game_mut().transform_permanent(aang);
-    s.game_mut().transform_permanent(aang);
+    s.game_mut()
+        .transform_permanent(aang, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(aang, TransformCause::Instruction);
     let flipped = encoded(&s, 0);
     assert_ne!(
         baseline.rows("facts"),
@@ -6413,7 +6644,7 @@ fn off_battlefield_cda_power_reaches_card_tensor_and_learning_tokens() {
     let row = listed_card_row(&observation, suki.id).unwrap();
     assert_eq!(row[8], 0.2);
     let tokens = tokens_of(&card_definition("Suki, Kyoshi Warrior"));
-    assert!(tokens.contains(&(TokenKind::Variant, name_value("LayerCount::YouControl"))));
+    assert!(tokens.contains(&(TokenKind::Variant, name_value("EffectValue::Objects"))));
 }
 
 #[test]
@@ -6667,7 +6898,12 @@ fn release_and_lita_tokens_preserve_identity_and_expose_their_rules() {
         .definition(pack.token_id("token.zeppelin").unwrap())
         .unwrap();
     assert!(tokens_of(zeppelin).contains(&(TokenKind::Variant, name_value("Keyword::flying"))));
-    assert!(tokens_of(zeppelin).contains(&(TokenKind::Field, name_value("crew"))));
+    for variant in ["PaymentCost::TapPower", "Toward::Crew"] {
+        assert!(
+            tokens_of(zeppelin).contains(&(TokenKind::Variant, name_value(variant))),
+            "{variant}"
+        );
+    }
 
     let release = pack
         .definition(pack.definition_id("Release to Memory").unwrap())
@@ -6766,7 +7002,9 @@ fn lunar_insight_catalog_tokens_describe_its_draw_amount() {
     let tokens = tokens_of(&card_definition("Lunar Insight"));
     for variant in [
         "Effect::DrawCards",
-        "EffectValue::DistinctManaValues",
+        "EffectValue::Property",
+        "ObjectProperty::ManaValue",
+        "Aggregate::Distinct",
         "ObjectSelector::Each",
         "Scope::YouControl",
         "CardType::Land",
@@ -6806,7 +7044,10 @@ fn drake_hatcher_catalog_tokens_bind_damage_and_price_the_drake() {
             "{variant}"
         );
     }
-    assert!(tokens.contains(&(TokenKind::Field, name_value("remove_counters"))));
+    assert!(tokens.contains(&(
+        TokenKind::Variant,
+        name_value("PaymentCost::RemoveCounters")
+    )));
 }
 
 #[test]
@@ -6833,12 +7074,20 @@ fn self_entry_adds_to_the_learning_tokens_for_another_nontoken_cat() {
 #[test]
 fn player_control_card_costs_and_trigger_threshold_reach_learning_tokens() {
     let bracelet = tokens_of(&card_definition("The Dominion Bracelet"));
-    for field in ["exile_grantor", "reduce_by_source_power"] {
-        let at = bracelet
-            .iter()
-            .position(|token| *token == (TokenKind::Field, name_value(field)))
-            .unwrap();
-        assert_eq!(bracelet[at + 1], (TokenKind::Boolean, 1));
+    let at = bracelet
+        .iter()
+        .position(|token| *token == (TokenKind::Field, name_value("reduce_by_source_power")))
+        .unwrap();
+    assert_eq!(bracelet[at + 1], (TokenKind::Boolean, 1));
+    for variant in [
+        "PaymentCost::Object",
+        "ObjectSelector::Grantor",
+        "How::Exiled",
+    ] {
+        assert!(
+            bracelet.contains(&(TokenKind::Variant, name_value(variant))),
+            "{variant}"
+        );
     }
     let cube = tokens_of(&card_definition("Construct a Cosmic Cube"));
     assert!(cube.contains(&(
@@ -6884,7 +7133,7 @@ fn power_batch_catalog_tokens_distinguish_source_target_and_total() {
 fn counter_costs_state_and_untap_triggers_and_counter_counts_reach_the_tokens() {
     let tome = tokens_of(&card_definition("Mazemind Tome"));
     let amulet = tokens_of(&card_definition("Ravenous Amulet"));
-    assert!(tome.contains(&(TokenKind::Field, name_value("add_counters"))));
+    assert!(tome.contains(&(TokenKind::Variant, name_value("PaymentCost::AddCounters"))));
     assert!(tome.contains(&(TokenKind::Variant, name_value("TriggerCondition::State"))));
     assert!(tome.contains(&(
         TokenKind::Variant,
@@ -6892,8 +7141,10 @@ fn counter_costs_state_and_untap_triggers_and_counter_counts_reach_the_tokens() 
     )));
     assert!(amulet.contains(&(TokenKind::Variant, name_value("ObjectProperty::Counters"))));
     let pole = tokens_of(&card_definition("Fishing Pole"));
-    assert!(pole.contains(&(TokenKind::Field, name_value("tap_grantor"))));
     for variant in [
+        "PaymentCost::Object",
+        "ObjectSelector::Grantor",
+        "How::Tapped",
         "TriggerCondition::BecomesUntapped",
         "TriggerSubject::Attached",
     ] {
@@ -7009,6 +7260,29 @@ fn foundations_piles_and_target_shares_are_in_the_card_programs() {
 }
 
 #[test]
+fn daybound_and_nightbound_are_keyword_facts_for_both_viewers() {
+    let mut s = five_color_setup(&["Fearful Villager"]);
+    let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
+    for viewer in [0, 1] {
+        let rows = facts_about(&s, viewer, object_index(&s, viewer, villager));
+        fact_row(&rows, FactKind::Keyword, name_value("daybound"));
+    }
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    for viewer in [0, 1] {
+        let rows = facts_about(&s, viewer, object_index(&s, viewer, villager));
+        fact_row(&rows, FactKind::Keyword, name_value("nightbound"));
+        let encoded = encoded(&s, viewer);
+        for row in ["agent_player", "opponent_player"] {
+            let player = encoded.row(row, 0);
+            assert_eq!(
+                (player[player::IS_DAY], player[player::IS_NIGHT]),
+                (0.0, 1.0)
+            );
+        }
+    }
+}
+
+#[test]
 fn changeling_is_a_keyword_fact_for_both_viewers() {
     let mut s = five_color_setup(&["Taurean Mauler"]);
     let mauler = s.force_permanent_on_battlefield(0, "Taurean Mauler");
@@ -7024,7 +7298,10 @@ fn counted_bonuses_read_counters_on_the_source() {
     let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let recipient = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = card_of(&s, source);
-    let bonus = LayerValue::count(LayerCount::SourceCounters(CounterKind::Charge));
+    let bonus = ObjectSelector::This.property(
+        ObjectProperty::Counters(CounterKind::Charge),
+        Aggregate::Sum,
+    );
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::continuous(
@@ -7053,8 +7330,9 @@ fn counted_bonuses_read_counters_on_the_source() {
 #[test]
 fn graveyard_replacements_encode_the_mover_destination_and_reveal_instruction() {
     for (name, mover, redirect) in [
-        ("Progenitus", "This", "OwnerLibraryShuffled"),
-        ("Darksteel Colossus", "This", "OwnerLibraryShuffled"),
+        ("Progenitus", "This", "OwnerLibrary"),
+        ("Darksteel Colossus", "This", "OwnerLibrary"),
+        ("Gravebane Zombie", "ThisPermanent", "OwnerLibrary"),
         ("Dryad Militant", "Matching", "Exile"),
     ] {
         let tokens = tokens_of(&card_definition(name));
@@ -7068,7 +7346,7 @@ fn graveyard_replacements_encode_the_mover_destination_and_reveal_instruction() 
                 "{name}: {variant}"
             );
         }
-        if mover == "This" {
+        if redirect == "OwnerLibrary" {
             assert!(tokens.contains(&(TokenKind::Field, name_value("reveal"))));
         }
     }
@@ -7109,6 +7387,10 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             &["ReplacementEffect::ModifyLifeGain"][..],
         ),
         ("Crystal Barricade", &["DamageTransform::PreventAll"][..]),
+        (
+            "Magma Pummeler",
+            &["DamageTransform::PreventAndRemoveCounters"][..],
+        ),
     ] {
         let program = tokens_of(&card_definition(name));
         for variant in variants {

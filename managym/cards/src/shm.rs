@@ -1,6 +1,8 @@
 //! Shadowmoor.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
-    ability::{Actor, Effect, ObjectSelector},
+    ability::{Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
         ReplacementEffect, StaticAbility, StaticScope,
@@ -12,7 +14,34 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![wilt_leaf_liege(), rhys_the_redeemed()]
+    vec![wilt_leaf_liege(), rhys_the_redeemed(), dawnglow_infusion()]
+}
+
+fn dawnglow_infusion() -> CardDefinition {
+    CardDefinition {
+        key: "shm.dawnglow_infusion",
+        scryfall_id: "038bec82-24a0-4764-a1a0-671f597ebc35",
+        printed: PrintedCharacteristics {
+            name: "Dawnglow Infusion".into(),
+            mana_cost: Some(ManaCost::parse("{X}{G/W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: [Color::Green, Color::White]
+                .into_iter()
+                .map(|color| Effect::If {
+                    condition: Condition::compare(
+                        EffectValue::ManaSpentToCast { color: Some(color) },
+                        CompareOp::Gt,
+                        0,
+                    ),
+                    then: vec![Effect::GainLife { amount: EffectValue::X }],
+                    otherwise: Vec::new(),
+                })
+                .collect(),
+            text_box: "You gain X life if {G} was spent to cast this spell and X life if {W} was spent to cast this spell. (Do both if {G}{W} was spent.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn rhys_the_redeemed() -> CardDefinition {
@@ -35,13 +64,13 @@ fn rhys_the_redeemed() -> CardDefinition {
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{2}{G/W}"),
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::create_tokens("token.elf_warrior", 1)],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{4}{G/W}{G/W}"),
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::create_token_copies(
                         ObjectSelector::each_you_control(creature_token),
                         1,

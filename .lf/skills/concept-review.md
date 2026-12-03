@@ -29,10 +29,11 @@ and have the heuristic supply its inputs from the viewer's observation.
 change's own rule unapplied on a surface callers still reach, or that a test
 works around (an oracle that stops early), is a slice of this Task.
 
-**Close splits the branch extends.** Compare the branch to its base. Clarity,
-simplicity and duplication findings are `Fix here` whenever the diff adds an
-instance to the split or edits its owner. Give each finding one disposition.
-Mark `File Task` or `Drop` only with one of these reasons on the finding:
+**Close splits the branch extends.** Compare the branch to its base. Use
+`Fix here` when the diff duplicates a representation that current callers
+can share. For a card batch, name the card and reachable interaction that
+needs each proposed extension. Drop machinery whose only caller would be a
+hypothetical card. Give other deferred findings a concrete reason:
 
 - Another open Task is changing the same type. Name that Task.
 - The diff neither adds to nor edits the mechanism.
@@ -41,16 +42,14 @@ Mark `File Task` or `Drop` only with one of these reasons on the finding:
   A person decides whether to declare it. A compatible rename entry
   (`token_renames.rs`) is not a break.
 
-Apply this rule regardless of PR size or immediate player-visible gain.
-
-**Verify each new or reshaped shared rules mechanism.** Read its design note
-under `## Shared mechanisms`. Check the adopt-or-diverge reasoning against the
-cited peer implementation and confirm the directed Rust test exercises the
-source scenario. Consult another engine only for an open rules or scaling
-question. Recover a missing note from the introducing slice's commit. If the
-citation is still missing or unchecked, inspect the closest precedent in
-Phase, Forge or XMage. Supply the checked note, including its directed test,
-in the finding for realignment.
+**Verify each new or reshaped shared rules mechanism.** Compare how active
+and recently landed card-coverage and engine work represent the same mechanic.
+Identify what the implementations can share and which rules require a distinction.
+Read the mechanism's note in `## Shared mechanisms` or recover it from the
+introducing slice's commit. Check its reasoning against Phase, Forge and
+XMage using the [card-batch entry points](card-batch.md). Verify that the
+directed Rust test exercises the cited scenario. Fill any gaps in the
+realignment finding, including where an engine has no precedent.
 
 **Skip a pass that adds no concept.** Review and rewrite the page to match
 `HEAD` if work since the last review added a unification slice to the plan,

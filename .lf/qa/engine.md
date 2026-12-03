@@ -438,7 +438,33 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   name's zones from both viewers and walking `semantic_decision_frame_json()`
   strings for labels that name them; this caught doubled type words in trigger
   text. Snapshot `catalog_tokens()`/`runtime_tokens()` before a description
-  change and compare after the rebuild.
+  change and compare after the rebuild. Build observations from both seats at
+  every step: the debug `TokenWriter` vocabulary check fires only when a row
+  projects (MTG-589 found a copy row carrying an activation's spending context
+  this way). Filter names through `content_pool("world")["definitions"]`
+  (`registry_name`, `eligibility`) to drop back faces; read permanent names
+  from `characteristics.name` (`Permanent.name` is often `None`), and compare
+  `int(action.action_type)` (the enum is unhashable). Sixty-card decks of 16
+  new cards × 3, five of each basic, 80 games took about a minute in debug.
+- Turn-history conditions (Werewolf upkeeps, `TurnHistory`, `last_turn_player_id`):
+  `.runs/qa/werewolf.py` in MTG-589 played four Innistrad front faces
+  (30 Mountain / 14 Forest) against `4 Lightning Bolt / 4 Divination / 30
+  Mountain / 18 Island`. The hero casts Werewolves until one lands, then
+  both players only play lands until a back face appears, then the villain
+  casts everything. Log both viewers' permanents, `turn.last_turn_player_id`
+  and `spells_cast_last_turn`, plus the `Last turn` / `Previous turn's`
+  lines of `capture_text_decision(env).text`, at each turn's first decision.
+  Three of four seeds flipped both ways by turn 9. Seed 0 waited until turn 61
+  for two spells in one turn. `capture_text_decision` needs the checkout on the
+  path: `PYTHONPATH=<site>:.`.
+- Packed observation archives across versions: build `main`'s debug wheel from
+  a detached `/tmp` worktree after `cp -c -R managym/target` (an APFS clone
+  makes the build incremental: minutes, not a cold build). Unzip each wheel
+  into its own `.runs/qa/<site>`. Encode `[opening, env]` with
+  `ObservationLayout(policy_history=True)` and `to_bytes()` under main, then
+  `ObservationBatch.from_bytes` under the branch. Compare
+  `layout.csr_fields[...]` tails, read appended columns as zero and `gather`
+  the restored batch.
 - Local `rustfmt` 1.9.0 reformats files this branch never touched; after
   `cargo fmt --all`, restore every file outside the change with `git checkout`.
 - Catalog kinds, deck admission and meld (`cards/content_pack.rs`, `pool.rs`,
@@ -454,3 +480,22 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   steps (6/6 seeds in MTG-616). The Scryfall fixture refresh and online check
   scripts contact Scryfall; compare pool names against
   `managym/tests/fixtures/scryfall_cards.json` (a name-keyed object) offline instead.
+- State triggers (CR 603.8, Emperor Crocodile, Mazemind Tome, Olivia's granted
+  trigger): the real-play transient is **Stroke of Midnight** on your own Gray
+  Ogre beside a lone Crocodile (destroy, then a Human token in one
+  resolution); the Crocodile must be sacrificed, read from
+  `decision_context_json(actor)["recent_facts"]` ("Seat N sacrificed …", seats
+  one-based). Controls: Stroke the Crocodile, Stroke with a second companion,
+  Stroke an opponent's creature. Skycoach Conductor's All Aboard is no witness:
+  it is cast from the prepared creature, which is itself a companion. Construct
+  with `scenario_clear_hand` / `scenario_force_battlefield` (the card must be
+  in that seat's deck) at the active player's main-phase priority. With
+  skip-trivial on, the trigger is usually resolved before anyone sees it, so
+  check the invariant at every decision from both viewers: a player whose only
+  creature is a Crocodile has exactly one `TriggeredAbility` on the stack with
+  `source_permanent_id == crocodile.id` (`source_card_registry_key` is an
+  integer, not the key string). 80 biased random games of Crocodile, Gray
+  Ogre, Savannah Lions, Stroke, Bolt, Tome and Conductor took 85 s in debug;
+  replay-JSON snapshot round-trips at trigger-on-stack positions, then 25
+  shared random steps, check restore. Priority offer labels are raw enum
+  names (`PriorityCastSpell`); name cards through `decision_offer_subjects_json`.

@@ -24,3 +24,82 @@ fn eladamri_s_call_finds_only_a_creature() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
 }
+
+fn cast_voice_and_replicate(
+    s: &mut crate::support::game::Scenario,
+) -> managym::state::game_object::PermanentId {
+    use crate::support::play::{cast, choose, choose_mode, resolve_top, spend_colorless};
+    use managym::{agent::action::Action, state::game_object::Target};
+
+    cast(s, "Voice of All");
+    spend_colorless(s);
+    resolve_top(s);
+    choose_mode(s, 2); // black, so the blue copy spell can target it
+    let original = s.battlefield_permanents_named(0, "Voice of All")[0];
+    cast(s, "Rite of Replication");
+    choose(s, |action| matches!(action, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(original)));
+    spend_colorless(s);
+    resolve_top(s);
+    original
+}
+
+#[test]
+fn cr_614_12_voice_of_all_copy_chooses_its_own_color() {
+    use crate::support::{
+        inspect::{observed, offered_targets},
+        play::{cast, choose_mode},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Voice of All", "Rite of Replication", "Lightning Bolt"]);
+    let original = cast_voice_and_replicate(&mut s);
+    choose_mode(&mut s, 3); // red
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, "Voice of All")
+        .into_iter()
+        .find(|&id| id != original)
+        .unwrap();
+    assert_eq!(observed(&s, original).protection_from, ["black"]);
+    assert_eq!(observed(&s, copy).protection_from, ["red"]);
+
+    cast(&mut s, "Lightning Bolt");
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(original)));
+    assert!(!targets.contains(&Target::Permanent(copy)));
+}
+
+#[test]
+fn cr_616_1g_doubling_season_doubles_voice_before_either_entry_choice() {
+    use crate::support::{inspect::observed, play::choose_mode};
+
+    let mut s = five_color_setup(&["Voice of All", "Rite of Replication", "Doubling Season"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let original = cast_voice_and_replicate(&mut s);
+
+    // The first offer orders two entrants. Neither token has entered yet.
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Voice of All"),
+        [original]
+    );
+    assert_eq!(s.action_space().actions.len(), 2);
+    choose_mode(&mut s, 1);
+    assert_eq!(s.action_space().actions.len(), 5);
+    choose_mode(&mut s, 3); // red
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Voice of All"),
+        [original]
+    );
+    assert_eq!(s.action_space().actions.len(), 5);
+    choose_mode(&mut s, 4); // green
+    settle(&mut s);
+
+    let mut protections: Vec<_> = s
+        .battlefield_permanents_named(0, "Voice of All")
+        .into_iter()
+        .map(|id| observed(&s, id).protection_from)
+        .collect();
+    protections.sort();
+    assert_eq!(protections, [vec!["black"], vec!["green"], vec!["red"]]);
+}

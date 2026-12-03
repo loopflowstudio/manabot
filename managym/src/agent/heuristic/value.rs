@@ -2,6 +2,7 @@
 
 use super::knowledge::profile;
 use crate::agent::observation::{CharacteristicsData, KeywordData, PermanentData};
+use crate::state::card::Keyword;
 
 pub(super) fn is_creature(p: &PermanentData) -> bool {
     p.is_animated || p.card_types.is_creature
@@ -9,17 +10,41 @@ pub(super) fn is_creature(p: &PermanentData) -> bool {
 
 pub(super) fn body(power: i32, toughness: i32, k: &KeywordData) -> f32 {
     let power = power.max(0) as f32;
-    let attack = if k.defender { 0.35 } else { 0.78 }
-        + if k.flying { 0.4 } else { 0.0 }
-        + if k.double_strike { 0.5 } else { 0.0 }
-        + if k.lifelink { 0.22 } else { 0.0 }
-        + if k.first_strike { 0.2 } else { 0.0 }
-        + if k.trample || k.menace { 0.15 } else { 0.0 };
+    let attack = if k.has(Keyword::Defender) { 0.35 } else { 0.78 }
+        + if k.has(Keyword::Flying) { 0.4 } else { 0.0 }
+        + if k.has(Keyword::DoubleStrike) {
+            0.5
+        } else {
+            0.0
+        }
+        + if k.has(Keyword::Lifelink) { 0.22 } else { 0.0 }
+        + if k.has(Keyword::FirstStrike) {
+            0.2
+        } else {
+            0.0
+        }
+        + if k.has(Keyword::Trample) || k.has(Keyword::Menace) {
+            0.15
+        } else {
+            0.0
+        };
     0.3 + power * attack
         + 0.55 * toughness.max(0) as f32
-        + if k.deathtouch { 1.05 } else { 0.0 }
-        + if k.reach || k.vigilance { 0.4 } else { 0.0 }
-        + if k.indestructible { 1.5 } else { 0.0 }
+        + if k.has(Keyword::Deathtouch) {
+            1.05
+        } else {
+            0.0
+        }
+        + if k.has(Keyword::Reach) || k.has(Keyword::Vigilance) {
+            0.4
+        } else {
+            0.0
+        }
+        + if k.has(Keyword::Indestructible) {
+            1.5
+        } else {
+            0.0
+        }
 }
 
 pub(super) fn permanent(p: &PermanentData) -> f32 {

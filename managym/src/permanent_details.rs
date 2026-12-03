@@ -24,13 +24,52 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
     match cost {
         PaymentCost::Mana(cost) => cost_description(cost),
         PaymentCost::Life(n) => format!("Pay {n} life"),
-        PaymentCost::Discard => "Discard a card".into(),
-        PaymentCost::Waterbend { generic } => format!("Waterbend {{{generic}}}"),
-        PaymentCost::All(parts) => parts
+        PaymentCost::Reveal(_) => "Reveal a card".into(),
+        PaymentCost::Discard | PaymentCost::DiscardMatching(_) => "Discard a card".into(),
+        PaymentCost::Waterbend { .. } => {
+            format!("Waterbend {}", cost.waterbend_symbols().unwrap_or_default())
+        }
+        PaymentCost::Forage => "Forage".into(),
+        PaymentCost::ExileFromGraveyard { count, .. } => {
+            format!("Exile {count} cards from your graveyard")
+        }
+        PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
             .map(payment_cost_part)
             .collect::<Vec<_>>()
-            .join(", "),
+            .join(if matches!(cost, PaymentCost::AnyOf(_)) {
+                " or "
+            } else {
+                ", "
+            }),
+        PaymentCost::Sacrifice(cost) => format!("Sacrifice {} permanents", cost.count),
+        PaymentCost::RemoveCounters { count, kind, .. } => format!(
+            "Remove {count} {} counters",
+            crate::agent::ability_description::counter_description(*kind)
+        ),
+        PaymentCost::Exile { .. } => "Exile a card".into(),
+        PaymentCost::Object { what, how } => format!(
+            "{} {}",
+            crate::agent::ability_description::paid_object_verb(*how),
+            crate::agent::ability_description::paid_object_name(what)
+        ),
+        PaymentCost::Behold(predicate) => format!(
+            "Behold {}",
+            crate::agent::ability_description::predicate_description(predicate, "a card")
+        ),
+        PaymentCost::Tap(cost, _) => format!(
+            "Tap {} untapped {}",
+            cost.count,
+            crate::agent::ability_description::predicate_description(&cost.predicate, "permanents")
+        ),
+        PaymentCost::TapPower { power, .. } => {
+            format!("Tap creatures with total power {power}")
+        }
+        PaymentCost::AddCounters { kind, count } => format!(
+            "Put {count} {} counters on this",
+            crate::agent::ability_description::counter_description(*kind)
+        ),
+        PaymentCost::Loyalty(cost) => cost.to_string(),
     }
 }
 
@@ -195,7 +234,8 @@ impl Game {
                 (
                     permanent.id.0,
                     PermanentDetails {
-                        attacks_despite_defender: self.attacks_despite_defender(&view, controller),
+                        attacks_despite_defender: self
+                            .attacks_despite_defender(id, &view, controller),
                         keyword_abilities,
                         keyword_grants: (view.keywords != Keywords::default()).then(|| {
                             view.keyword_grants

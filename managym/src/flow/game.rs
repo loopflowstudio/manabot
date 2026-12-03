@@ -38,7 +38,7 @@ use crate::{
         knowledge::{LibraryKnowledge, LibraryTopExposure},
         mana::ManaPool,
         permanent::{CounterKind, Permanent, SpellEntry},
-        stack_object::{SpellLki, StackObject},
+        stack_object::{SpellLki, StackObject, TriggeredAbilityOnStack},
         zone::{ZoneManager, ZoneType},
     },
 };
@@ -132,6 +132,10 @@ pub struct GameState {
     pub observation_events: Vec<GameEvent>,
     pub pending_triggers: Vec<PendingTrigger>,
     pub trigger_placement: Option<Box<TriggerPlacement>>,
+    /// The state trigger resolving after the engine popped it from the stack.
+    /// CR 608.2 keeps it on the stack until its last step, so it still blocks
+    /// another occurrence (CR 603.8) until pre-priority stabilization.
+    pub resolving_state_trigger: Option<Box<TriggeredAbilityOnStack>>,
     /// Delayed triggered abilities (CR 603.7) waiting for their events, in
     /// creation order; public, and observed as continuation frames.
     pub delayed_triggers: Vec<DelayedTrigger>,
@@ -396,6 +400,11 @@ pub struct CastChoices {
     /// The announced value of X (CR 107.3, 601.2b).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub x: u8,
+    /// The selected additional-cost branch, if the spell offered a choice.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub additional_cost: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hybrid: Option<HybridAnnouncement>,
     /// Cast without paying its mana cost (CR 118.9): a resolving effect's
     /// free offer or a permission such as Omniscience.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -404,6 +413,25 @@ pub struct CastChoices {
     /// permissions don't apply (CR 608.2g), so no flash surcharge is owed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub resolving: bool,
+}
+
+/// A prefix of the announced hybrid symbols. Only the total obligation of
+/// the chosen sides affects the spell's price (CR 107.4e, 601.2b).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+pub struct HybridAnnouncement {
+    pub count: u16,
+    pub mana: [u8; 7],
+}
+
+impl HybridAnnouncement {
+    pub(crate) fn count(self) -> usize {
+        usize::from(self.count)
+    }
+    pub(super) fn choose(mut self, (color, amount): (crate::state::mana::Color, u8)) -> Self {
+        self.count += 1;
+        self.mana[color as usize] = self.mana[color as usize].saturating_add(amount);
+        self
+    }
 }
 
 /// An activation between announcement and payment. Its finalized ability,
@@ -418,6 +446,8 @@ pub struct ActivatedTargeting<A = Box<ActivatedAbilityDefinition>> {
         bound(serialize = "A: Borrow<ActivatedAbilityDefinition>")
     )]
     pub ability: A,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
     pub chosen: Vec<Target>,
     /// The clause of each chosen target; empty while every target is clause
     /// 0. Clauses are chosen in order, but an optional clause can be left
@@ -578,7 +608,7 @@ pub(super) fn serialize_announced_ability<S: serde::Serializer>(
 }
 
 /// Cast-time / activation-time choice pipeline. Casting a spell walks
-/// AnnounceX? -> KickerChoice? -> SpellMode? -> ChooseTargets (per requirement) -> Pay; activating an
+/// AnnounceX? -> optional costs -> hybrid symbols -> SpellMode? -> ChooseTargets -> Pay; activating an
 /// ability walks ActivationX? -> ActivatedTarget? -> Pay.
 #[derive(Clone, Debug, serde::Serialize)]
 pub enum PendingChoice {
@@ -606,6 +636,16 @@ pub enum PendingChoice {
         #[serde(flatten)]
         cast: CastChoices,
     },
+    AdditionalCost {
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    },
+    AnnounceHybrid {
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    },
     /// Announcing the value of X for an activated ability (CR 602.2b,
     /// 601.2b), with the finalized ability already fixed.
     ActivationX {
@@ -614,6 +654,8 @@ pub enum PendingChoice {
         ability_index: usize,
         #[serde(serialize_with = "serialize_announced_ability")]
         ability: Box<ActivatedAbilityDefinition>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
     },
     SpellMode {
         player: PlayerId,
@@ -654,7 +696,9 @@ impl PendingChoice {
         match self {
             Self::Pay { player, .. }
             | Self::AnnounceX { player, .. }
+            | Self::AnnounceHybrid { player, .. }
             | Self::KickerChoice { player, .. }
+            | Self::AdditionalCost { player, .. }
             | Self::ActivationX { player, .. }
             | Self::SpellMode { player, .. }
             | Self::DivideAmongTargets { player, .. }
@@ -824,6 +868,12 @@ impl TrackedState {
 
     pub(crate) fn trigger_placement_mut(&mut self) -> &mut Option<Box<TriggerPlacement>> {
         &mut self.state.trigger_placement
+    }
+
+    pub(crate) fn resolving_state_trigger_mut(
+        &mut self,
+    ) -> &mut Option<Box<TriggeredAbilityOnStack>> {
+        &mut self.state.resolving_state_trigger
     }
 
     pub(crate) fn trigger_enqueue_counter_mut(&mut self) -> &mut u64 {
@@ -1101,9 +1151,9 @@ impl TrackedState {
     /// Name the stack appearance of the cast `player` recorded last. The
     /// cast was recorded (through `DerefMut`) before its spell moved, so
     /// derivations already saw it; only the entry's generation changes here,
-    /// and no cached derivation reads `spells_cast`.
+    /// and no cached derivation reads the cast appearance.
     pub(crate) fn name_last_cast(&mut self, player: PlayerId, spell: ObjectId) {
-        let cast = self.state.turn.spells_cast[player.0]
+        let cast = self.state.turn.casts_mut().this_turn[player.0]
             .last_mut()
             .expect("a recorded cast");
         debug_assert_eq!(cast.object.slot(), spell.slot(), "the cast's own spell");

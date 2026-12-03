@@ -6,11 +6,12 @@ use managym_state::{
         TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationZone, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords, ManaAbility, PrintedCharacteristics, StaticAbility,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
+        CardType, CardTypes, Keyword, Keywords, ManaAbility, PrintedCharacteristics, StaticAbility,
     },
     effect::{EffectDuration, Modification},
     mana::{Mana, ManaCost},
+    payment::How,
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -52,8 +53,10 @@ fn demolition_field() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![
                     Effect::destroy(ObjectSelector::Target(
                         TargetSpec::PermanentOpponentControls {
@@ -88,7 +91,7 @@ fn unearth(cost: &str) -> ActivatedAbilityDefinition {
     };
     ActivatedAbilityDefinition {
         zone: ActivationZone::Graveyard,
-        sorcery_timing: true,
+        restrictions: ActivationRestrictions::sorcery(),
         mana_cost: ManaCost::parse(cost),
         effects: vec![
             Effect::move_to(ObjectSelector::This, ZoneType::Battlefield),
@@ -126,6 +129,7 @@ fn cityscape_leveler() -> CardDefinition {
                         count: EffectValue::Fixed(1),
                         tapped_and_attacking: false,
                         tapped: true,
+                        base_pt: None,
                     }],
                 },
             ],
@@ -196,8 +200,10 @@ fn goblin_firebomb() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flash]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{7}"),
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::destroy(ObjectSelector::Target(
                     TargetSpec::Permanent {
                         predicate: CardPredicate::default(),

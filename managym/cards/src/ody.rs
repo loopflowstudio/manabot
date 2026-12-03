@@ -1,12 +1,14 @@
 //! Odyssey.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
-        TriggerCondition,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayWindow, PlayerSelector,
+        TargetSpec, TriggerCondition,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, ManaAbility,
-        PrintedCharacteristics,
+        PrintedCharacteristics, StaticAbility,
     },
     mana::{Mana, ManaCost},
     predicate::CardPredicate,
@@ -14,7 +16,13 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![zombify(), entomb(), standstill(), tarnished_citadel()]
+    vec![
+        zombify(),
+        entomb(),
+        standstill(),
+        tarnished_citadel(),
+        recoup(),
+    ]
 }
 
 fn entomb() -> CardDefinition {
@@ -56,11 +64,9 @@ fn standstill() -> CardDefinition {
                 condition: TriggerCondition::casts(Actor::AnyPlayer, CardPredicate::default()),
                 effects: vec![
                     Effect::sacrifice_this(),
-                    Effect::if_you_do(vec![Effect::ForPlayer {
-                        player: PlayerSelector::TriggeringPlayersOpponents,
-                        effects: vec![Effect::DrawCards {
-                            count: EffectValue::Fixed(3),
-                        }],
+                    Effect::if_you_do(vec![Effect::DrawCards {
+                        who: PlayerSelector::TriggeringPlayersOpponents,
+                        count: 3.into(),
                     }]),
                 ],
             }],
@@ -84,7 +90,7 @@ fn tarnished_citadel() -> CardDefinition {
                 mana: Mana::parse("C"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
                     Effect::any_color_mana(),
                     Effect::DealDamageToPlayer {
@@ -117,6 +123,36 @@ fn zombify() -> CardDefinition {
                 }),
                 false,
             )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn recoup() -> CardDefinition {
+    let text_box = "Target sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (Mana cost includes color.)\nFlashback {3}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)";
+    CardDefinition {
+        key: "ody.recoup",
+        scryfall_id: "431145f8-64e9-4e7d-998a-21fe55f49e01",
+        printed: PrintedCharacteristics {
+            name: "Recoup".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::GrantPlay {
+                what: ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
+                    predicate: CardPredicate::card_type(CardType::Sorcery),
+                }),
+                until: PlayWindow::ThisTurn,
+                play_lands: false,
+                flashback: true,
+                face_down: false,
+                condition: None,
+            }],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{3}{R}"),
+                extra: Vec::new(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

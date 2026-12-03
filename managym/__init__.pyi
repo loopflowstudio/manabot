@@ -1041,6 +1041,7 @@ class EventEntityKindEnum(IntEnum):
 
 class ManaCost:
     hybrid: List[tuple[int, int]]
+    monocolored_hybrid: list[int]
     cost: List[int]
     mana_value: int
     # Number of {X} symbols; mana_value counts none of them (CR 202.3e).
@@ -1076,6 +1077,9 @@ class Keywords:
     hexproof: bool
     indestructible: bool
     changeling: bool
+    split_second: bool
+    daybound: bool
+    nightbound: bool
 
 class Player:
     player_index: int
@@ -1103,6 +1107,7 @@ class Player:
     noncombat_damage_taken_last_turn: int
     # Spells this player cast this turn.
     spells_cast: int
+    spells_cast_last_turn: int
     # Extra turns this player will take after this one (CR 500.7).
     extra_turns: int
     # Additional combat phases still to come this turn (active player only).
@@ -1135,10 +1140,13 @@ class PlayerTurnHistory:
     nonland_permanents_left: int
     warped_this_turn: bool
     loyalty_abilities_activated: int
+    exhaust_abilities_activated: int
     cards_discarded: int
     cards_from_library_to_graveyard: int
     scried: bool
     surveilled: bool
+    proliferated: bool
+    plus_one_counters_put_on_creatures: int
     searched_library: bool
     noncombat_damage_taken: int
     life_lost: int
@@ -1287,6 +1295,7 @@ class Permanent:
     is_token: bool
     colors: list[str] | None
     keyword_counter_timestamps: dict[str, int]
+    back_face_up: bool | None
     transforms: int
     id: int
     registry_key: int
@@ -1342,11 +1351,14 @@ class Permanent:
 
 class Turn:
     creature_died_this_turn: bool
+    # "day", "night", or None while it is neither (CR 732.1).
+    day_night: str | None
     turn_number: int
     phase: PhaseEnum
     step: StepEnum
     active_player_id: int
     agent_player_id: int
+    last_turn_player_id: int | None
 
 class Action:
     action_type: ActionEnum
@@ -1358,6 +1370,7 @@ class Action:
     name_index: int | None
     # First and last vocabulary rows of a naming group choice.
     name_group: tuple[int, int] | None
+    name_group_artifact_only: bool
     ability_index: int | None
     continuation_index: int | None
     # The tap pays part of the cost itself (convoke, improvise, waterbend)

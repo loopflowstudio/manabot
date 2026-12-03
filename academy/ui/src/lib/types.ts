@@ -178,6 +178,8 @@ export interface PermanentState {
   hexproof_from?: string[];
   /** Face down (CR 708.2). */
   face_down?: boolean;
+  /** The orientation of a face-up double-faced permanent. */
+  back_face_up?: boolean;
   /** Keywords it has after continuous effects; absent when it has none. */
   keywords?: string[];
   /** Activated abilities (indices in its ability list) whose limit is spent. */
@@ -224,11 +226,14 @@ export interface PlayerTurnHistory {
   nonland_permanents_left?: number;
   warped_this_turn?: boolean;
   loyalty_abilities_activated?: number;
+  exhaust_abilities_activated?: number;
   mana_spent_casting?: number;
   cards_discarded?: number;
   cards_from_library_to_graveyard?: number;
   scried?: boolean;
   surveilled?: boolean;
+  proliferated?: boolean;
+  plus_one_counters_put_on_creatures?: number;
   searched_library?: boolean;
   noncombat_damage_taken?: number;
 }
@@ -274,6 +279,8 @@ export interface PlayerState {
   noncombat_damage_taken_last_turn?: number;
   /** Spells this player cast this turn. */
   spells_cast?: number;
+  /** Spells this player cast during the preceding turn. */
+  spells_cast_last_turn?: number;
   /** Extra turns this player will take after this one. */
   extra_turns?: number;
   /** Additional combat phases still to come this turn. */
@@ -312,6 +319,21 @@ export interface PaidView {
   object?: DecisionObjectView;
 }
 
+export interface KeepTargetView {
+  target: DecisionObjectView | null;
+}
+
+export type RetargetSubjectView =
+  | { kind: 'stack'; id: number; label: string }
+  | { kind: 'copy'; label: string; original?: number | null };
+
+export interface RetargetView {
+  subject: RetargetSubjectView;
+  /** Chosen slots in order, including slots without a live reference. */
+  chosen: (DecisionObjectView | null)[];
+  keep?: KeepTargetView | null;
+}
+
 export interface DecisionContextView {
   pending?: string[];
   recent_facts: string[];
@@ -325,8 +347,11 @@ export interface DecisionContextView {
   chosen_mode: number | null;
   /** `source` is being announced, so it is on the stack by the rules (CR 601.2a, 602.2a). */
   announcing?: 'spell' | 'activated_ability';
-  /** What objects have already paid toward the cost being paid, in paid order. */
+  /** Contributions paid or reserved for the pending cost, in chosen order. */
   paid?: PaidView[];
+  /** Targets of committed spell copies, in resolution order. */
+  copy_order?: DecisionObjectView[];
+  retarget?: RetargetView | null;
 }
 
 export interface StackEntryView {
@@ -388,9 +413,11 @@ export interface Observation {
   turn: {
     turn_number: number;
     creature_died_this_turn?: boolean;
+    day_night?: 'day' | 'night';
     phase: string;
     step: string;
     active_player_id: number;
+    last_turn_player_id?: number | null;
     agent_player_id: number;
   };
   agent: PlayerState;
@@ -596,6 +623,7 @@ export const PRESENTATION_KIND_NAMES = [
   'lost',
   'life',
   'exiled',
+  'day_night',
   'token_created',
   'pt_changed',
   'control_changed',
@@ -752,6 +780,11 @@ export type PresentationKind =
   | {
       kind: 'exiled';
       objects: ObjectRenderId[];
+    }
+  | {
+      /** It became day or night (CR 732.2). */
+      kind: 'day_night';
+      to: 'day' | 'night';
     }
   | {
       kind: 'token_created';

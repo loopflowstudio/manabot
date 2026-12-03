@@ -16844,5 +16844,4917 @@
     "power": "1",
     "toughness": "1",
     "type_line": "Legendary Creature — Dog"
+  },
+  "Act of Treason": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Act of Treason",
+    "oracle_text": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. (It can attack and {T} this turn.)",
+    "type_line": "Sorcery"
+  },
+  "Afflicted Deserter": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Afflicted Deserter",
+    "oracle_text": "At the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Altered Ego": {
+    "artist": "Kev Walker",
+    "artist_ids": [
+      "f366a0ee-a0cd-466d-ba6a-90058c7a31a6"
+    ],
+    "booster": true,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 289114,
+    "cmc": 4.0,
+    "collector_number": "241",
+    "color_identity": [
+      "G",
+      "U"
+    ],
+    "colors": [
+      "G",
+      "U"
+    ],
+    "digital": false,
+    "edhrec_rank": 4013,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "foil": true,
+    "frame": "2015",
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "c05da08d-8fac-47bc-80d8-78a80d1463d2",
+    "illustration_id": "b3d86790-df63-40d7-974e-db46974657ec",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T10:15:15Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.webp?1783937715",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.jpg?1783937715",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.jpg?1783937715",
+      "crop": "https://cards.scryfall.io/crop/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.webp?1783937715",
+      "display": "https://cards.scryfall.io/display/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.webp?1783937715",
+      "grid": "https://cards.scryfall.io/grid/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.webp?1783937715",
+      "jpeg": "https://cards.scryfall.io/normal/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.jpg?1783937715",
+      "large": "https://cards.scryfall.io/large/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.jpg?1783937715",
+      "normal": "https://cards.scryfall.io/normal/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.jpg?1783937715",
+      "png": "https://cards.scryfall.io/png/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.png?1783937715",
+      "small": "https://cards.scryfall.io/small/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.jpg?1783937715",
+      "thumb": "https://cards.scryfall.io/thumb/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.webp?1783937715"
+    },
+    "keywords": [],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "legal",
+      "commander": "legal",
+      "competitivebrawl": "legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "legal",
+      "historic": "legal",
+      "legacy": "legal",
+      "modern": "legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "not_legal",
+      "paupercommander": "not_legal",
+      "penny": "legal",
+      "pioneer": "legal",
+      "predh": "not_legal",
+      "premodern": "not_legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "legal",
+      "tlr": "not_legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{X}{2}{G}{U}",
+    "mtgo_foil_id": 59913,
+    "mtgo_id": 59912,
+    "multiverse_ids": [
+      410005
+    ],
+    "name": "Altered Ego",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "7c35f3fd-c64e-4944-a4d5-37ce916d23c3",
+    "oracle_text": "This spell can't be countered.\nYou may have this creature enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it.",
+    "oversized": false,
+    "penny_rank": 4247,
+    "power": "0",
+    "prices": {
+      "eur": "0.33",
+      "eur_foil": "1.45",
+      "tix": "0.02",
+      "usd": "0.33",
+      "usd_etched": null,
+      "usd_foil": "0.70"
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A7c35f3fd-c64e-4944-a4d5-37ce916d23c3&unique=prints",
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/59912?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=289114&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F116222%3Fpage%3D1"
+    },
+    "rarity": "rare",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=Altered+Ego",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=410005&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DAltered%2BEgo",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DAltered%2BEgo"
+    },
+    "released_at": "2016-04-08",
+    "reprint": false,
+    "reserved": false,
+    "rulings_uri": "https://api.scryfall.com/cards/c05da08d-8fac-47bc-80d8-78a80d1463d2/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/soi?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/soi/241/altered-ego?utm_source=api",
+    "security_stamp": "oval",
+    "set": "soi",
+    "set_id": "5e914d7e-c1e9-446c-a33d-d093c02b2743",
+    "set_name": "Shadows over Innistrad",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Asoi&unique=prints",
+    "set_type": "expansion",
+    "set_uri": "https://api.scryfall.com/sets/5e914d7e-c1e9-446c-a33d-d093c02b2743",
+    "story_spotlight": false,
+    "tcgplayer_id": 116222,
+    "textless": false,
+    "toughness": "0",
+    "type_line": "Creature — Shapeshifter",
+    "uri": "https://api.scryfall.com/cards/c05da08d-8fac-47bc-80d8-78a80d1463d2",
+    "variation": false
+  },
+  "Anointed Procession": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}",
+    "name": "Anointed Procession",
+    "oracle_text": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.",
+    "type_line": "Enchantment"
+  },
+  "Arbiter of the Ideal": {
+    "name": "Arbiter of the Ideal",
+    "mana_cost": "{4}{U}{U}",
+    "type_line": "Creature — Sphinx",
+    "oracle_text": "Flying\nInspired — Whenever this creature becomes untapped, reveal the top card of your library. If it's an artifact, creature, or land card, you may put it onto the battlefield with a manifestation counter on it. That permanent is an enchantment in addition to its other types.",
+    "power": "4",
+    "toughness": "5",
+    "loyalty": null,
+    "keywords": [
+      "Flying",
+      "Inspired"
+    ],
+    "colors": [
+      "U"
+    ]
+  },
+  "Banisher Priest": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}{W}",
+    "name": "Banisher Priest",
+    "oracle_text": "When this creature enters, exile target creature an opponent controls until this creature leaves the battlefield.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Cleric"
+  },
+  "Bark-Knuckle Boxer": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Bark-Knuckle Boxer",
+    "oracle_text": "Whenever you expend 4, this creature gains indestructible until end of turn. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Raccoon Berserker"
+  },
+  "Chimeric Staff": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{4}",
+    "name": "Chimeric Staff",
+    "oracle_text": "{X}: This artifact becomes an X/X Construct artifact creature until end of turn.",
+    "type_line": "Artifact"
+  },
+  "Chittering Host": {
+    "colors": [],
+    "keywords": [
+      "Haste",
+      "Menace"
+    ],
+    "name": "Chittering Host",
+    "oracle_text": "Haste\nMenace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, other creatures you control get +1/+0 and gain menace until end of turn.",
+    "power": "5",
+    "toughness": "6",
+    "type_line": "Creature — Eldrazi Horror"
+  },
+  "Colossus Hammer": {
+    "name": "Colossus Hammer",
+    "mana_cost": "{1}",
+    "type_line": "Artifact — Equipment",
+    "oracle_text": "Equipped creature gets +10/+10 and loses flying.\nEquip {8} ({8}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "loyalty": null,
+    "keywords": [
+      "Equip"
+    ],
+    "colors": []
+  },
+  "Copy Artifact": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Copy Artifact",
+    "oracle_text": "You may have this enchantment enter as a copy of any artifact on the battlefield, except it's an enchantment in addition to its other types.",
+    "type_line": "Enchantment"
+  },
+  "Croaking Counterpart": {
+    "all_parts": [
+      {
+        "component": "combo_piece",
+        "id": "57cbd312-a0ee-4dc8-9d23-9d54aa0a70b3",
+        "name": "Croaking Counterpart",
+        "object": "related_card",
+        "type_line": "Sorcery",
+        "uri": "https://api.scryfall.com/cards/57cbd312-a0ee-4dc8-9d23-9d54aa0a70b3"
+      },
+      {
+        "component": "token",
+        "id": "dd2942a8-68e8-4f73-956f-f19c690fa512",
+        "name": "Copy",
+        "object": "related_card",
+        "type_line": "Token",
+        "uri": "https://api.scryfall.com/cards/dd2942a8-68e8-4f73-956f-f19c690fa512"
+      }
+    ],
+    "arena_id": 78578,
+    "artist": "Yeong-Hao Han",
+    "artist_ids": [
+      "f8e7f8d6-6dde-4059-973c-30f1fd1bbe4e"
+    ],
+    "booster": true,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 574793,
+    "cmc": 3.0,
+    "collector_number": "215",
+    "color_identity": [
+      "G",
+      "U"
+    ],
+    "colors": [
+      "G",
+      "U"
+    ],
+    "digital": false,
+    "edhrec_rank": 6157,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "flavor_text": "Frog is the sincerest form of flattery.",
+    "foil": true,
+    "frame": "2015",
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "arena",
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "9847b22f-6660-4654-91a9-e0adb8606bab",
+    "illustration_id": "e13305f4-ae2f-450b-ae58-329eff26fdde",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T06:52:45Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.webp?1783925565",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.jpg?1783925565",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.jpg?1783925565",
+      "crop": "https://cards.scryfall.io/crop/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.webp?1783925565",
+      "display": "https://cards.scryfall.io/display/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.webp?1783925565",
+      "grid": "https://cards.scryfall.io/grid/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.webp?1783925565",
+      "jpeg": "https://cards.scryfall.io/normal/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.jpg?1783925565",
+      "large": "https://cards.scryfall.io/large/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.jpg?1783925565",
+      "normal": "https://cards.scryfall.io/normal/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.jpg?1783925565",
+      "png": "https://cards.scryfall.io/png/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.png?1783925565",
+      "small": "https://cards.scryfall.io/small/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.jpg?1783925565",
+      "thumb": "https://cards.scryfall.io/thumb/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.webp?1783925565"
+    },
+    "keywords": [
+      "Flashback"
+    ],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "legal",
+      "commander": "legal",
+      "competitivebrawl": "legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "legal",
+      "historic": "legal",
+      "legacy": "legal",
+      "modern": "legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "not_legal",
+      "paupercommander": "not_legal",
+      "penny": "legal",
+      "pioneer": "legal",
+      "predh": "not_legal",
+      "premodern": "not_legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "legal",
+      "tlr": "legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{1}{G}{U}",
+    "mtgo_id": 93428,
+    "multiverse_ids": [
+      535007
+    ],
+    "name": "Croaking Counterpart",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "142b2f24-49f6-4ef8-9731-9ae2e513f796",
+    "oracle_text": "Create a token that's a copy of target non-Frog creature, except it's a 1/1 green Frog.\nFlashback {3}{G}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "oversized": false,
+    "penny_rank": 10066,
+    "preview": {
+      "previewed_at": "2021-09-04",
+      "source": "John Roberts II",
+      "source_uri": "https://twitter.com/JdoubleR2/status/1434162247404867593"
+    },
+    "prices": {
+      "eur": "0.43",
+      "eur_foil": "1.02",
+      "tix": "0.02",
+      "usd": "0.91",
+      "usd_etched": null,
+      "usd_foil": "0.67"
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A142b2f24-49f6-4ef8-9731-9ae2e513f796&unique=prints",
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/93428?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=574793&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F247977%3Fpage%3D1"
+    },
+    "rarity": "rare",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=Croaking+Counterpart",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=535007&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DCroaking%2BCounterpart",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DCroaking%2BCounterpart"
+    },
+    "released_at": "2021-09-24",
+    "reprint": false,
+    "reserved": false,
+    "resource_id": "FED7A772EDFD2062C3F905C028609C9BCC071AA674209E7A26312E9B65023DFB",
+    "rulings_uri": "https://api.scryfall.com/cards/9847b22f-6660-4654-91a9-e0adb8606bab/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/mid?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/mid/215/croaking-counterpart?utm_source=api",
+    "security_stamp": "oval",
+    "set": "mid",
+    "set_id": "44b8eb8f-fa23-401a-98b5-1fbb9871128e",
+    "set_name": "Innistrad: Midnight Hunt",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Amid&unique=prints",
+    "set_type": "expansion",
+    "set_uri": "https://api.scryfall.com/sets/44b8eb8f-fa23-401a-98b5-1fbb9871128e",
+    "story_spotlight": false,
+    "tcgplayer_id": 247977,
+    "textless": false,
+    "type_line": "Sorcery",
+    "uri": "https://api.scryfall.com/cards/9847b22f-6660-4654-91a9-e0adb8606bab",
+    "variation": false
+  },
+  "Daunting Defender": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{W}",
+    "name": "Daunting Defender",
+    "oracle_text": "If a source would deal damage to a Cleric creature you control, prevent 1 of that damage.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Human Cleric"
+  },
+  "Dawnglow Infusion": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{G/W}",
+    "name": "Dawnglow Infusion",
+    "oracle_text": "You gain X life if {G} was spent to cast this spell and X life if {W} was spent to cast this spell. (Do both if {G}{W} was spent.)",
+    "type_line": "Sorcery"
+  },
+  "Delver of Secrets": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{U}",
+    "name": "Delver of Secrets",
+    "oracle_text": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Wizard"
+  },
+  "Dispossess": {
+    "name": "Dispossess",
+    "mana_cost": "{2}{B}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Choose an artifact card name. Search target opponent's graveyard, hand, and library for any number of cards with the chosen name and exile them. Then that player shuffles.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Divination": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Divination",
+    "oracle_text": "Draw two cards.",
+    "type_line": "Sorcery"
+  },
+  "Elvish Refueler": {
+    "name": "Elvish Refueler",
+    "mana_cost": "{2}{G}",
+    "type_line": "Creature — Elf Druid",
+    "power": "2",
+    "toughness": "3",
+    "keywords": [
+      "Exhaust"
+    ],
+    "oracle_text": "During your turn, as long as you haven't activated an exhaust ability this turn, you may activate exhaust abilities as though they haven't been activated.\nExhaust — {1}{G}: Put a +1/+1 counter on this creature. (Activate each exhaust ability only once.)",
+    "colors": [
+      "G"
+    ]
+  },
+  "Emerald Charm": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Emerald Charm",
+    "oracle_text": "Choose one —\n• Untap target permanent.\n• Destroy target non-Aura enchantment.\n• Target creature loses flying until end of turn.",
+    "type_line": "Instant"
+  },
+  "Essence of the Wild": {
+    "artist": "Terese Nielsen",
+    "artist_ids": [
+      "eb55171c-2342-45f4-a503-2d5a75baf752"
+    ],
+    "booster": true,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 250583,
+    "cmc": 6.0,
+    "collector_number": "178",
+    "color_identity": [
+      "G"
+    ],
+    "colors": [
+      "G"
+    ],
+    "digital": false,
+    "edhrec_rank": 25385,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "flavor_text": "Wander too far into the wild and it may take you for its own.",
+    "foil": true,
+    "frame": "2003",
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "dec48cba-1b5d-44e7-9e25-16922dedb67d",
+    "illustration_id": "af7acf1d-dfe8-4630-9710-10b6e9a763a5",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T11:08:40Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.webp?1783940920",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.jpg?1783940920",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.jpg?1783940920",
+      "crop": "https://cards.scryfall.io/crop/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.webp?1783940920",
+      "display": "https://cards.scryfall.io/display/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.webp?1783940920",
+      "grid": "https://cards.scryfall.io/grid/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.webp?1783940920",
+      "jpeg": "https://cards.scryfall.io/normal/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.jpg?1783940920",
+      "large": "https://cards.scryfall.io/large/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.jpg?1783940920",
+      "normal": "https://cards.scryfall.io/normal/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.jpg?1783940920",
+      "png": "https://cards.scryfall.io/png/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.png?1783940920",
+      "small": "https://cards.scryfall.io/small/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.jpg?1783940920",
+      "thumb": "https://cards.scryfall.io/thumb/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.webp?1783940920"
+    },
+    "keywords": [],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "not_legal",
+      "commander": "legal",
+      "competitivebrawl": "not_legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "not_legal",
+      "historic": "not_legal",
+      "legacy": "legal",
+      "modern": "legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "not_legal",
+      "paupercommander": "not_legal",
+      "penny": "legal",
+      "pioneer": "not_legal",
+      "predh": "not_legal",
+      "premodern": "not_legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "not_legal",
+      "tlr": "not_legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{3}{G}{G}{G}",
+    "mtgo_foil_id": 42807,
+    "mtgo_id": 42806,
+    "multiverse_ids": [
+      254133
+    ],
+    "name": "Essence of the Wild",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "9d105f83-583d-438b-8f26-b39e818ed295",
+    "oracle_text": "Creatures you control enter as a copy of this creature.",
+    "oversized": false,
+    "penny_rank": 11174,
+    "power": "6",
+    "prices": {
+      "eur": "0.42",
+      "eur_foil": "1.40",
+      "tix": "0.02",
+      "usd": "0.45",
+      "usd_etched": null,
+      "usd_foil": "1.89"
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A9d105f83-583d-438b-8f26-b39e818ed295&unique=prints",
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/42806?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=250583&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F52211%3Fpage%3D1"
+    },
+    "rarity": "mythic",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=Essence+of+the+Wild",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=254133&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DEssence%2Bof%2Bthe%2BWild",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DEssence%2Bof%2Bthe%2BWild"
+    },
+    "released_at": "2011-09-30",
+    "reprint": false,
+    "reserved": false,
+    "rulings_uri": "https://api.scryfall.com/cards/dec48cba-1b5d-44e7-9e25-16922dedb67d/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/isd?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/isd/178/essence-of-the-wild?utm_source=api",
+    "set": "isd",
+    "set_id": "d1026945-2969-42b9-be53-f941405a58cb",
+    "set_name": "Innistrad",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Aisd&unique=prints",
+    "set_type": "expansion",
+    "set_uri": "https://api.scryfall.com/sets/d1026945-2969-42b9-be53-f941405a58cb",
+    "story_spotlight": false,
+    "tcgplayer_id": 52211,
+    "textless": false,
+    "toughness": "6",
+    "type_line": "Creature — Avatar",
+    "uri": "https://api.scryfall.com/cards/dec48cba-1b5d-44e7-9e25-16922dedb67d",
+    "variation": false
+  },
+  "Fact or Fiction": {
+    "name": "Fact or Fiction",
+    "mana_cost": "{3}{U}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Reveal the top five cards of your library. An opponent separates those cards into two piles. Put one pile into your hand and the other into your graveyard.",
+    "colors": [
+      "U"
+    ]
+  },
+  "False Demise": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "False Demise",
+    "oracle_text": "Enchant creature\nWhen enchanted creature dies, return that card to the battlefield under your control.",
+    "type_line": "Enchantment — Aura"
+  },
+  "Fling": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Fling",
+    "oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nFling deals damage equal to the sacrificed creature's power to any target.",
+    "type_line": "Instant"
+  },
+  "Fork": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}{R}",
+    "name": "Fork",
+    "oracle_text": "Copy target instant or sorcery spell, except that the copy is red. You may choose new targets for the copy.",
+    "type_line": "Instant"
+  },
+  "Frontline Heroism": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Frontline Heroism",
+    "oracle_text": "When this enchantment enters, create a 1/1 red Soldier creature token with haste.\nWhenever you cast a spell that targets only a single creature you control, create a 1/1 red Soldier creature token with haste, then copy that spell. The copy targets that token.",
+    "type_line": "Enchantment"
+  },
+  "Glasspool Mimic": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Glasspool Mimic",
+    "oracle_text": "You may have this creature enter as a copy of a creature you control, except it's a Shapeshifter Rogue in addition to its other types.",
+    "power": "0",
+    "toughness": "0",
+    "type_line": "Creature — Shapeshifter Rogue"
+  },
+  "Glasspool Shore": {
+    "colors": [],
+    "keywords": [],
+    "name": "Glasspool Shore",
+    "oracle_text": "This land enters tapped.\n{T}: Add {U}.",
+    "type_line": "Land"
+  },
+  "Graf Rats": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Meld"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Graf Rats",
+    "oracle_text": "At the beginning of combat on your turn, if you both own and control this creature and a creature named Midnight Scavengers, exile them, then meld them into Chittering Host.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Rat"
+  },
+  "Gravebane Zombie": {
+    "name": "Gravebane Zombie",
+    "mana_cost": "{3}{B}",
+    "type_line": "Creature — Zombie",
+    "power": "3",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "If this creature would die, put it on top of its owner's library instead.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Heartless Summoning": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Heartless Summoning",
+    "oracle_text": "Creature spells you cast cost {2} less to cast.\nCreatures you control get -1/-1.",
+    "type_line": "Enchantment"
+  },
+  "Honor of the Pure": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Honor of the Pure",
+    "oracle_text": "White creatures you control get +1/+1.",
+    "type_line": "Enchantment"
+  },
+  "Howling Mine": {
+    "name": "Howling Mine",
+    "mana_cost": "{2}",
+    "type_line": "Artifact",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "At the beginning of each player's draw step, if this artifact is untapped, that player draws an additional card.",
+    "colors": []
+  },
+  "Huntmaster of the Fells": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{2}{R}{G}",
+    "name": "Huntmaster of the Fells",
+    "oracle_text": "Whenever this creature enters or transforms into Huntmaster of the Fells, create a 2/2 green Wolf creature token and you gain 2 life.\nAt the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Insectile Aberration": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "",
+    "name": "Insectile Aberration",
+    "oracle_text": "Flying",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Human Insect"
+  },
+  "Instigator Gang": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Instigator Gang",
+    "oracle_text": "Attacking creatures you control get +1/+0.\nAt the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Ironfang": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform",
+      "First strike"
+    ],
+    "mana_cost": "",
+    "name": "Ironfang",
+    "oracle_text": "First strike\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Werewolf"
+  },
+  "Liliana's Contract": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{B}{B}",
+    "name": "Liliana's Contract",
+    "oracle_text": "When this enchantment enters, you draw four cards and you lose 4 life.\nAt the beginning of your upkeep, if you control four or more Demons with different names, you win the game.",
+    "type_line": "Enchantment"
+  },
+  "Loaming Shaman": {
+    "name": "Loaming Shaman",
+    "mana_cost": "{2}{G}",
+    "type_line": "Creature — Centaur Shaman",
+    "power": "3",
+    "toughness": "2",
+    "loyalty": null,
+    "keywords": [],
+    "oracle_text": "When this creature enters, target player shuffles any number of target cards from their graveyard into their library.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Lobotomy": {
+    "name": "Lobotomy",
+    "mana_cost": "{2}{U}{B}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Target player reveals their hand, then you choose a card other than a basic land card from it. Search that player's graveyard, hand, and library for all cards with the same name as the chosen card and exile them. Then that player shuffles.",
+    "colors": [
+      "B",
+      "U"
+    ]
+  },
+  "Loot, the Pathfinder": {
+    "name": "Loot, the Pathfinder",
+    "mana_cost": "{2}{G}{U}{R}",
+    "type_line": "Legendary Creature — Beast Noble",
+    "power": "2",
+    "toughness": "4",
+    "keywords": [
+      "Vigilance",
+      "Haste",
+      "Exhaust",
+      "Double strike"
+    ],
+    "oracle_text": "Double strike, vigilance, haste\nExhaust — {G}, {T}: Add three mana of any one color. (Activate each exhaust ability only once.)\nExhaust — {U}, {T}: Draw three cards.\nExhaust — {R}, {T}: Loot deals 3 damage to any target.",
+    "colors": [
+      "G",
+      "R",
+      "U"
+    ]
+  },
+  "Lost Order of Jarkeld": {
+    "name": "Lost Order of Jarkeld",
+    "mana_cost": "{2}{W}{W}",
+    "type_line": "Creature — Human Knight",
+    "oracle_text": "As this creature enters, choose an opponent.\nLost Order of Jarkeld's power and toughness are each equal to 1 plus the number of creatures the chosen player controls.",
+    "power": "1+*",
+    "toughness": "1+*",
+    "loyalty": null,
+    "keywords": [],
+    "colors": [
+      "W"
+    ]
+  },
+  "Master Thief": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}{U}",
+    "name": "Master Thief",
+    "oracle_text": "When this creature enters, gain control of target artifact for as long as you control this creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Rogue"
+  },
+  "Midnight Scavengers": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{B}",
+    "name": "Midnight Scavengers",
+    "oracle_text": "When this creature enters, you may return target creature card with mana value 3 or less from your graveyard to your hand.\n(Melds with Graf Rats.)",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Human Rogue"
+  },
+  "Olivia Voldaren": {
+    "artist": "Eric Deschamps",
+    "artist_ids": [
+      "37970e22-9cee-44c1-af44-5ee27cf26b76"
+    ],
+    "booster": true,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 250411,
+    "cmc": 4.0,
+    "collector_number": "215",
+    "color_identity": [
+      "B",
+      "R"
+    ],
+    "colors": [
+      "B",
+      "R"
+    ],
+    "digital": false,
+    "edhrec_rank": 6547,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "foil": true,
+    "frame": "2003",
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "ed750692-ba6a-4a89-ad6d-92fda7edc2cb",
+    "illustration_id": "78da4c05-b45c-4870-b80f-313ab5e72752",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T11:08:26Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.webp?1783940906",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.jpg?1783940906",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.jpg?1783940906",
+      "crop": "https://cards.scryfall.io/crop/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.webp?1783940906",
+      "display": "https://cards.scryfall.io/display/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.webp?1783940906",
+      "grid": "https://cards.scryfall.io/grid/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.webp?1783940906",
+      "jpeg": "https://cards.scryfall.io/normal/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.jpg?1783940906",
+      "large": "https://cards.scryfall.io/large/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.jpg?1783940906",
+      "normal": "https://cards.scryfall.io/normal/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.jpg?1783940906",
+      "png": "https://cards.scryfall.io/png/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.png?1783940906",
+      "small": "https://cards.scryfall.io/small/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.jpg?1783940906",
+      "thumb": "https://cards.scryfall.io/thumb/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.webp?1783940906"
+    },
+    "keywords": [
+      "Flying"
+    ],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "not_legal",
+      "commander": "legal",
+      "competitivebrawl": "not_legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "not_legal",
+      "historic": "not_legal",
+      "legacy": "legal",
+      "modern": "legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "not_legal",
+      "paupercommander": "not_legal",
+      "penny": "legal",
+      "pioneer": "not_legal",
+      "predh": "not_legal",
+      "premodern": "not_legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "not_legal",
+      "tlr": "not_legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{2}{B}{R}",
+    "mtgo_foil_id": 42765,
+    "mtgo_id": 42764,
+    "multiverse_ids": [
+      247235
+    ],
+    "name": "Olivia Voldaren",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "dd27d0f2-fe1e-4b63-9ba0-6264ca3c70f8",
+    "oracle_text": "Flying\n{1}{R}: Olivia Voldaren deals 1 damage to another target creature. That creature becomes a Vampire in addition to its other types. Put a +1/+1 counter on Olivia Voldaren.\n{3}{B}{B}: Gain control of target Vampire for as long as you control Olivia Voldaren.",
+    "oversized": false,
+    "penny_rank": 2964,
+    "power": "3",
+    "prices": {
+      "eur": "3.66",
+      "eur_foil": "15.64",
+      "tix": "0.02",
+      "usd": "3.27",
+      "usd_etched": null,
+      "usd_foil": "16.71"
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Add27d0f2-fe1e-4b63-9ba0-6264ca3c70f8&unique=prints",
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/42764?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=250411&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F52181%3Fpage%3D1"
+    },
+    "rarity": "mythic",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=Olivia+Voldaren",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=247235&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DOlivia%2BVoldaren",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DOlivia%2BVoldaren"
+    },
+    "released_at": "2011-09-30",
+    "reprint": false,
+    "reserved": false,
+    "rulings_uri": "https://api.scryfall.com/cards/ed750692-ba6a-4a89-ad6d-92fda7edc2cb/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/isd?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/isd/215/olivia-voldaren?utm_source=api",
+    "set": "isd",
+    "set_id": "d1026945-2969-42b9-be53-f941405a58cb",
+    "set_name": "Innistrad",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Aisd&unique=prints",
+    "set_type": "expansion",
+    "set_uri": "https://api.scryfall.com/sets/d1026945-2969-42b9-be53-f941405a58cb",
+    "story_spotlight": false,
+    "tcgplayer_id": 52181,
+    "textless": false,
+    "toughness": "3",
+    "type_line": "Legendary Creature — Vampire",
+    "uri": "https://api.scryfall.com/cards/ed750692-ba6a-4a89-ad6d-92fda7edc2cb",
+    "variation": false
+  },
+  "Orb of Dreams": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{3}",
+    "name": "Orb of Dreams",
+    "oracle_text": "Permanents enter tapped.",
+    "type_line": "Artifact"
+  },
+  "Otherworldly Journey": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Otherworldly Journey",
+    "oracle_text": "Exile target creature. At the beginning of the next end step, return that card to the battlefield under its owner's control with a +1/+1 counter on it.",
+    "type_line": "Instant — Arcane"
+  },
+  "Quicksilver Gargantuan": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{5}{U}{U}",
+    "name": "Quicksilver Gargantuan",
+    "oracle_text": "You may have this creature enter as a copy of any creature on the battlefield, except it's 7/7.",
+    "power": "7",
+    "toughness": "7",
+    "type_line": "Creature — Shapeshifter"
+  },
+  "Quirion Elves": {
+    "artist": "Randy Gallegos",
+    "artist_ids": [
+      "a5048cc7-438a-4378-98e4-da99b78e1db0"
+    ],
+    "booster": true,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 8183,
+    "cmc": 2.0,
+    "collector_number": "234",
+    "color_identity": [
+      "G"
+    ],
+    "colors": [
+      "G"
+    ],
+    "digital": false,
+    "edhrec_rank": 10323,
+    "finishes": [
+      "nonfoil"
+    ],
+    "foil": false,
+    "frame": "1997",
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b",
+    "illustration_id": "9fe0c2ca-6021-4c40-be59-32500fae1f63",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T12:51:01Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.webp?1783947061",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.jpg?1783947061",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.jpg?1783947061",
+      "crop": "https://cards.scryfall.io/crop/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.webp?1783947061",
+      "display": "https://cards.scryfall.io/display/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.webp?1783947061",
+      "grid": "https://cards.scryfall.io/grid/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.webp?1783947061",
+      "jpeg": "https://cards.scryfall.io/normal/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.jpg?1783947061",
+      "large": "https://cards.scryfall.io/large/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.jpg?1783947061",
+      "normal": "https://cards.scryfall.io/normal/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.jpg?1783947061",
+      "png": "https://cards.scryfall.io/png/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.png?1783947061",
+      "small": "https://cards.scryfall.io/small/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.jpg?1783947061",
+      "thumb": "https://cards.scryfall.io/thumb/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.webp?1783947061"
+    },
+    "keywords": [],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "not_legal",
+      "commander": "legal",
+      "competitivebrawl": "not_legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "not_legal",
+      "historic": "not_legal",
+      "legacy": "legal",
+      "modern": "not_legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "legal",
+      "paupercommander": "legal",
+      "penny": "not_legal",
+      "pioneer": "not_legal",
+      "predh": "legal",
+      "premodern": "legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "not_legal",
+      "tlr": "legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{1}{G}",
+    "mtgo_foil_id": 7224,
+    "mtgo_id": 7223,
+    "multiverse_ids": [
+      3403
+    ],
+    "name": "Quirion Elves",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "e2975a88-5a5a-462a-90b9-d8c00150b6d3",
+    "oracle_text": "As this creature enters, choose a color.\n{T}: Add {G}.\n{T}: Add one mana of the chosen color.",
+    "oversized": false,
+    "penny_rank": 5075,
+    "power": "1",
+    "prices": {
+      "eur": "0.17",
+      "eur_foil": null,
+      "tix": "0.04",
+      "usd": "0.15",
+      "usd_etched": null,
+      "usd_foil": null
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Ae2975a88-5a5a-462a-90b9-d8c00150b6d3&unique=prints",
+    "produced_mana": [
+      "B",
+      "G",
+      "R",
+      "U",
+      "W"
+    ],
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/7223?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=8183&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F5189%3Fpage%3D1"
+    },
+    "rarity": "common",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=Quirion+Elves",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=3403&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DQuirion%2BElves",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DQuirion%2BElves"
+    },
+    "released_at": "1996-10-08",
+    "reprint": false,
+    "reserved": false,
+    "rulings_uri": "https://api.scryfall.com/cards/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/mir?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/mir/234/quirion-elves?utm_source=api",
+    "set": "mir",
+    "set_id": "5f06acf3-8123-4a78-b2e7-089b0b775a4a",
+    "set_name": "Mirage",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Amir&unique=prints",
+    "set_type": "expansion",
+    "set_uri": "https://api.scryfall.com/sets/5f06acf3-8123-4a78-b2e7-089b0b775a4a",
+    "story_spotlight": false,
+    "tcgplayer_id": 5189,
+    "textless": false,
+    "toughness": "1",
+    "type_line": "Creature — Elf Druid",
+    "uri": "https://api.scryfall.com/cards/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b",
+    "variation": false
+  },
+  "Ravager of the Fells": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Transform",
+      "Trample"
+    ],
+    "mana_cost": "",
+    "name": "Ravager of the Fells",
+    "oracle_text": "Trample\nWhenever this creature transforms into Ravager of the Fells, it deals 2 damage to target opponent or planeswalker and 2 damage to up to one target creature that player or that planeswalker's controller controls.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Werewolf"
+  },
+  "Recoup": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Recoup",
+    "oracle_text": "Target sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (Mana cost includes color.)\nFlashback {3}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "type_line": "Sorcery"
+  },
+  "Rune of Flight": {
+    "name": "Rune of Flight",
+    "mana_cost": "{1}{U}",
+    "type_line": "Enchantment — Aura Rune",
+    "oracle_text": "Enchant permanent\nWhen this Aura enters, draw a card.\nAs long as enchanted permanent is a creature, it has flying.\nAs long as enchanted permanent is an Equipment, it has \"Equipped creature has flying.\"",
+    "power": null,
+    "toughness": null,
+    "loyalty": null,
+    "keywords": [
+      "Enchant"
+    ],
+    "colors": [
+      "U"
+    ]
+  },
+  "Rusted Sentinel": {
+    "artist": "Jason Felix",
+    "artist_ids": [
+      "af42a44c-8ec3-47a7-9047-5d29ddad186d"
+    ],
+    "booster": true,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 247960,
+    "cmc": 4.0,
+    "collector_number": "215",
+    "color_identity": [],
+    "colors": [],
+    "digital": false,
+    "edhrec_rank": 32296,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "flavor_text": "It has to deliberate a moment on the best way to break your face.",
+    "foil": true,
+    "frame": "2003",
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4",
+    "illustration_id": "e0ee3b04-cf4a-4a40-bfaf-7388f5ed55cf",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T11:10:49Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.webp?1783941049",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.jpg?1783941049",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.jpg?1783941049",
+      "crop": "https://cards.scryfall.io/crop/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.webp?1783941049",
+      "display": "https://cards.scryfall.io/display/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.webp?1783941049",
+      "grid": "https://cards.scryfall.io/grid/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.webp?1783941049",
+      "jpeg": "https://cards.scryfall.io/normal/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.jpg?1783941049",
+      "large": "https://cards.scryfall.io/large/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.jpg?1783941049",
+      "normal": "https://cards.scryfall.io/normal/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.jpg?1783941049",
+      "png": "https://cards.scryfall.io/png/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.png?1783941049",
+      "small": "https://cards.scryfall.io/small/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.jpg?1783941049",
+      "thumb": "https://cards.scryfall.io/thumb/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.webp?1783941049"
+    },
+    "keywords": [],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "not_legal",
+      "commander": "legal",
+      "competitivebrawl": "not_legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "not_legal",
+      "historic": "not_legal",
+      "legacy": "legal",
+      "modern": "legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "not_legal",
+      "paupercommander": "not_legal",
+      "penny": "legal",
+      "pioneer": "not_legal",
+      "predh": "not_legal",
+      "premodern": "not_legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "not_legal",
+      "tlr": "not_legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{4}",
+    "mtgo_foil_id": 41508,
+    "mtgo_id": 41507,
+    "multiverse_ids": [
+      220241
+    ],
+    "name": "Rusted Sentinel",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "bab28608-b388-4c48-92a4-689943bbbf4a",
+    "oracle_text": "This creature enters tapped.",
+    "oversized": false,
+    "power": "3",
+    "prices": {
+      "eur": "0.04",
+      "eur_foil": "0.30",
+      "tix": "0.04",
+      "usd": "0.11",
+      "usd_etched": null,
+      "usd_foil": null
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Abab28608-b388-4c48-92a4-689943bbbf4a&unique=prints",
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/41507?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=247960&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F47655%3Fpage%3D1"
+    },
+    "rarity": "uncommon",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=Rusted+Sentinel",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=220241&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DRusted%2BSentinel",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DRusted%2BSentinel"
+    },
+    "released_at": "2011-07-15",
+    "reprint": false,
+    "reserved": false,
+    "resource_id": "FC52B49331407DE893F0D9D698F4809614348FC8F70995474052FB0E396FEC53",
+    "rulings_uri": "https://api.scryfall.com/cards/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/m12?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/m12/215/rusted-sentinel?utm_source=api",
+    "set": "m12",
+    "set_id": "5cdd2643-229c-4441-a62a-c34e4b531e1c",
+    "set_name": "Magic 2012",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Am12&unique=prints",
+    "set_type": "core",
+    "set_uri": "https://api.scryfall.com/sets/5cdd2643-229c-4441-a62a-c34e4b531e1c",
+    "story_spotlight": false,
+    "tcgplayer_id": 47655,
+    "textless": false,
+    "toughness": "4",
+    "type_line": "Artifact Creature — Golem",
+    "uri": "https://api.scryfall.com/cards/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4",
+    "variation": false
+  },
+  "Siege Wurm": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Trample",
+      "Convoke"
+    ],
+    "mana_cost": "{5}{G}{G}",
+    "name": "Siege Wurm",
+    "oracle_text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nTrample",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Creature — Wurm"
+  },
+  "Silvergill Adept": {
+    "name": "Silvergill Adept",
+    "mana_cost": "{1}{U}",
+    "type_line": "Creature — Merfolk Wizard",
+    "power": "2",
+    "toughness": "1",
+    "loyalty": null,
+    "keywords": [],
+    "oracle_text": "As an additional cost to cast this spell, reveal a Merfolk card from your hand or pay {3}.\nWhen this creature enters, draw a card.",
+    "colors": [
+      "U"
+    ]
+  },
+  "Splinter": {
+    "name": "Splinter",
+    "mana_cost": "{2}{G}{G}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Exile target artifact. Search its controller's graveyard, hand, and library for all cards with the same name as that artifact and exile them. Then that player shuffles.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Svogthos, the Restless Tomb": {
+    "colors": [],
+    "keywords": [],
+    "name": "Svogthos, the Restless Tomb",
+    "oracle_text": "{T}: Add {C}.\n{3}{B}{G}: Until end of turn, this land becomes a black and green Plant Zombie creature with \"This creature's power and toughness are each equal to the number of creature cards in your graveyard.\" It's still a land.",
+    "type_line": "Land"
+  },
+  "Tapestry Warden": {
+    "name": "Tapestry Warden",
+    "mana_cost": "{3}{G}",
+    "type_line": "Artifact Creature — Robot Soldier",
+    "power": "3",
+    "toughness": "4",
+    "keywords": [
+      "Vigilance"
+    ],
+    "oracle_text": "Vigilance\nEach creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power.\nEach creature you control with toughness greater than its power stations permanents using its toughness rather than its power.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Telepathy": {
+    "name": "Telepathy",
+    "mana_cost": "{U}",
+    "type_line": "Enchantment",
+    "power": null,
+    "toughness": null,
+    "loyalty": null,
+    "keywords": [],
+    "oracle_text": "Your opponents play with their hands revealed.",
+    "colors": [
+      "U"
+    ]
+  },
+  "The Ever-Changing 'Dane": {
+    "artist": "Campbell White",
+    "artist_ids": [
+      "d281eab4-463a-4ba8-9039-8943737960a0"
+    ],
+    "booster": false,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 671527,
+    "cmc": 3.0,
+    "collector_number": "30",
+    "color_identity": [
+      "B",
+      "U",
+      "W"
+    ],
+    "colors": [
+      "B",
+      "U",
+      "W"
+    ],
+    "digital": false,
+    "edhrec_rank": 19809,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "flavor_text": "He could be anyone, anywhere, but he'll never again be \"half\" of anything.",
+    "foil": true,
+    "frame": "2015",
+    "frame_effects": [
+      "legendary"
+    ],
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232",
+    "illustration_id": "170ffb6c-540d-4337-9453-c7e59b0cf6ff",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T05:44:26Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.webp?1783921466",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.jpg?1783921466",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.jpg?1783921466",
+      "crop": "https://cards.scryfall.io/crop/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.webp?1783921466",
+      "display": "https://cards.scryfall.io/display/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.webp?1783921466",
+      "grid": "https://cards.scryfall.io/grid/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.webp?1783921466",
+      "jpeg": "https://cards.scryfall.io/normal/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.jpg?1783921466",
+      "large": "https://cards.scryfall.io/large/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.jpg?1783921466",
+      "normal": "https://cards.scryfall.io/normal/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.jpg?1783921466",
+      "png": "https://cards.scryfall.io/png/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.png?1783921466",
+      "small": "https://cards.scryfall.io/small/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.jpg?1783921466",
+      "thumb": "https://cards.scryfall.io/thumb/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.webp?1783921466"
+    },
+    "keywords": [],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "not_legal",
+      "commander": "legal",
+      "competitivebrawl": "not_legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "not_legal",
+      "historic": "not_legal",
+      "legacy": "legal",
+      "modern": "not_legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "not_legal",
+      "paupercommander": "not_legal",
+      "penny": "not_legal",
+      "pioneer": "not_legal",
+      "predh": "not_legal",
+      "premodern": "not_legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "not_legal",
+      "tlr": "legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{W}{U}{B}",
+    "mtgo_id": 103502,
+    "multiverse_ids": [
+      597906
+    ],
+    "name": "The Ever-Changing 'Dane",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "bda0468f-1c72-4d3d-ad94-15d446c75313",
+    "oracle_text": "{1}, Sacrifice another creature: The Ever-Changing 'Dane becomes a copy of the sacrificed creature, except it has this ability.",
+    "oversized": false,
+    "power": "3",
+    "preview": {
+      "previewed_at": "2022-08-18",
+      "source": "Good Games",
+      "source_uri": "https://www.goodgames.com.au/articles/magic-the-gathering/dominaria-united-good-games-spoiler"
+    },
+    "prices": {
+      "eur": "0.23",
+      "eur_foil": "0.37",
+      "tix": "0.25",
+      "usd": "0.25",
+      "usd_etched": null,
+      "usd_foil": "0.34"
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Abda0468f-1c72-4d3d-ad94-15d446c75313&unique=prints",
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/103502?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=671527&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F283112%3Fpage%3D1"
+    },
+    "rarity": "rare",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=The+Ever-Changing+%27Dane",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=597906&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DThe%2BEver-Changing%2B%2527Dane",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DThe%2BEver-Changing%2B%2527Dane"
+    },
+    "released_at": "2022-09-09",
+    "reprint": false,
+    "reserved": false,
+    "rulings_uri": "https://api.scryfall.com/cards/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/dmc?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/dmc/30/the-ever-changing-dane?utm_source=api",
+    "security_stamp": "oval",
+    "set": "dmc",
+    "set_id": "78076b27-f888-4723-b27c-44074accd261",
+    "set_name": "Dominaria United Commander",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Admc&unique=prints",
+    "set_type": "commander",
+    "set_uri": "https://api.scryfall.com/sets/78076b27-f888-4723-b27c-44074accd261",
+    "story_spotlight": false,
+    "tcgplayer_id": 283112,
+    "textless": false,
+    "toughness": "3",
+    "type_line": "Legendary Creature — Shapeshifter",
+    "uri": "https://api.scryfall.com/cards/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232",
+    "variation": false
+  },
+  "Unstable Shapeshifter": {
+    "artist": "Terese Nielsen",
+    "artist_ids": [
+      "eb55171c-2342-45f4-a503-2d5a75baf752"
+    ],
+    "booster": true,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 8835,
+    "cmc": 4.0,
+    "collector_number": "100",
+    "color_identity": [
+      "U"
+    ],
+    "colors": [
+      "U"
+    ],
+    "digital": false,
+    "edhrec_rank": 26230,
+    "finishes": [
+      "nonfoil"
+    ],
+    "flavor_text": "\"In a world of untruths, the living lie rules.\"\n—Oracle *en*-Vec",
+    "foil": false,
+    "frame": "1997",
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "84e8cbd4-f49d-420d-a027-3be64ca58989",
+    "illustration_id": "b7348bd5-97f6-4003-9b6b-8813f87b6204",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T12:44:07Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.webp?1783946647",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.jpg?1783946647",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.jpg?1783946647",
+      "crop": "https://cards.scryfall.io/crop/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.webp?1783946647",
+      "display": "https://cards.scryfall.io/display/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.webp?1783946647",
+      "grid": "https://cards.scryfall.io/grid/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.webp?1783946647",
+      "jpeg": "https://cards.scryfall.io/normal/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.jpg?1783946647",
+      "large": "https://cards.scryfall.io/large/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.jpg?1783946647",
+      "normal": "https://cards.scryfall.io/normal/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.jpg?1783946647",
+      "png": "https://cards.scryfall.io/png/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.png?1783946647",
+      "small": "https://cards.scryfall.io/small/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.jpg?1783946647",
+      "thumb": "https://cards.scryfall.io/thumb/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.webp?1783946647"
+    },
+    "keywords": [],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "not_legal",
+      "commander": "legal",
+      "competitivebrawl": "not_legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "not_legal",
+      "historic": "not_legal",
+      "legacy": "legal",
+      "modern": "not_legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "not_legal",
+      "paupercommander": "not_legal",
+      "penny": "not_legal",
+      "pioneer": "not_legal",
+      "predh": "legal",
+      "premodern": "legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "not_legal",
+      "tlr": "not_legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{3}{U}",
+    "mtgo_foil_id": 9878,
+    "mtgo_id": 9877,
+    "multiverse_ids": [
+      4740
+    ],
+    "name": "Unstable Shapeshifter",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "6a71deb3-6659-47ea-8687-136cf75fa381",
+    "oracle_text": "Whenever another creature enters, this creature becomes a copy of that creature, except it has this ability.",
+    "oversized": false,
+    "power": "0",
+    "prices": {
+      "eur": "0.64",
+      "eur_foil": null,
+      "tix": "0.35",
+      "usd": "1.07",
+      "usd_etched": null,
+      "usd_foil": null
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A6a71deb3-6659-47ea-8687-136cf75fa381&unique=prints",
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/9877?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=8835&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F5781%3Fpage%3D1"
+    },
+    "rarity": "rare",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=Unstable+Shapeshifter",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=4740&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DUnstable%2BShapeshifter",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DUnstable%2BShapeshifter"
+    },
+    "released_at": "1997-10-14",
+    "reprint": false,
+    "reserved": false,
+    "rulings_uri": "https://api.scryfall.com/cards/84e8cbd4-f49d-420d-a027-3be64ca58989/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/tmp?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/tmp/100/unstable-shapeshifter?utm_source=api",
+    "set": "tmp",
+    "set_id": "10df3a67-178e-4363-8668-34f0e6edf2a7",
+    "set_name": "Tempest",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Atmp&unique=prints",
+    "set_type": "expansion",
+    "set_uri": "https://api.scryfall.com/sets/10df3a67-178e-4363-8668-34f0e6edf2a7",
+    "story_spotlight": false,
+    "tcgplayer_id": 5781,
+    "textless": false,
+    "toughness": "1",
+    "type_line": "Creature — Shapeshifter",
+    "uri": "https://api.scryfall.com/cards/84e8cbd4-f49d-420d-a027-3be64ca58989",
+    "variation": false
+  },
+  "Veteran Motorist": {
+    "name": "Veteran Motorist",
+    "mana_cost": "{R}{W}",
+    "type_line": "Creature — Dwarf Pilot",
+    "power": "3",
+    "toughness": "1",
+    "keywords": [
+      "Scry"
+    ],
+    "oracle_text": "When this creature enters, scry 2.\nWhenever this creature crews a Vehicle, that Vehicle gets +1/+1 until end of turn.",
+    "colors": [
+      "R",
+      "W"
+    ]
+  },
+  "Village Ironsmith": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform",
+      "First strike"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Village Ironsmith",
+    "oracle_text": "First strike\nAt the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Voice of All": {
+    "name": "Voice of All",
+    "mana_cost": "{2}{W}{W}",
+    "type_line": "Creature — Angel",
+    "oracle_text": "Flying\nAs this creature enters, choose a color.\nThis creature has protection from the chosen color.",
+    "power": "2",
+    "toughness": "2",
+    "loyalty": null,
+    "keywords": [
+      "Flying"
+    ],
+    "colors": [
+      "W"
+    ]
+  },
+  "Wall of Omens": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Defender"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Wall of Omens",
+    "oracle_text": "Defender\nWhen this creature enters, draw a card.",
+    "power": "0",
+    "toughness": "4",
+    "type_line": "Creature — Wall"
+  },
+  "Werewolf Ransacker": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "",
+    "name": "Werewolf Ransacker",
+    "oracle_text": "Whenever this creature transforms into Werewolf Ransacker, you may destroy target artifact. If that artifact is put into a graveyard this way, this creature deals 3 damage to that artifact's controller.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
+    "power": "5",
+    "toughness": "4",
+    "type_line": "Creature — Werewolf"
+  },
+  "Wildblood Pack": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform",
+      "Trample"
+    ],
+    "mana_cost": "",
+    "name": "Wildblood Pack",
+    "oracle_text": "Trample\nAttacking creatures you control get +3/+0.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Creature — Werewolf"
+  },
+  "Ascendant Packleader": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Ascendant Packleader",
+    "oracle_text": "This creature enters with a +1/+1 counter on it if you control a permanent with mana value 4 or greater.\nWhenever you cast a spell with mana value 4 or greater, put a +1/+1 counter on this creature.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Wolf"
+  },
+  "Avabruck Caretaker": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Daybound",
+      "Hexproof"
+    ],
+    "mana_cost": "{4}{G}{G}",
+    "name": "Avabruck Caretaker",
+    "oracle_text": "Hexproof\nAt the beginning of combat on your turn, put two +1/+1 counters on another target creature you control.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Ballista Watcher": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Daybound"
+    ],
+    "mana_cost": "{2}{R}{R}",
+    "name": "Ballista Watcher",
+    "oracle_text": "{2}{R}, {T}: This creature deals 1 damage to any target.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Creature — Human Soldier Werewolf"
+  },
+  "Ballista Wielder": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Nightbound"
+    ],
+    "mana_cost": "",
+    "name": "Ballista Wielder",
+    "oracle_text": "{2}{R}: This creature deals 1 damage to any target. A creature dealt damage this way can't block this turn.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Creature — Werewolf"
+  },
+  "Blossom-Clad Werewolf": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Nightbound"
+    ],
+    "mana_cost": "",
+    "name": "Blossom-Clad Werewolf",
+    "oracle_text": "{T}: Add two mana of any one color.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Werewolf"
+  },
+  "Cackling Culprit": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Cackling Culprit",
+    "oracle_text": "Whenever this creature or another creature you control dies, you gain 1 life.\n{1}{B}: This creature gains deathtouch until end of turn.",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Creature — Human Rogue"
+  },
+  "Child of the Pack": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Daybound"
+    ],
+    "mana_cost": "{2}{R}{G}",
+    "name": "Child of the Pack",
+    "oracle_text": "{2}{R}{G}: Create a 2/2 green Wolf creature token.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "2",
+    "toughness": "5",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Concealing Curtains": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Defender"
+    ],
+    "mana_cost": "{B}",
+    "name": "Concealing Curtains",
+    "oracle_text": "Defender\n{2}{B}: Transform this creature. Activate only as a sorcery.",
+    "power": "0",
+    "toughness": "4",
+    "type_line": "Creature — Wall"
+  },
+  "Depraved Harvester": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Lifelink"
+    ],
+    "mana_cost": "",
+    "name": "Depraved Harvester",
+    "oracle_text": "Lifelink",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Creature — Human Knight"
+  },
+  "Desperate Farmer": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Lifelink",
+      "Transform"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Desperate Farmer",
+    "oracle_text": "Lifelink\nWhen another creature you control dies, transform this creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Peasant"
+  },
+  "Dire-Strain Anarchist": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste",
+      "Menace",
+      "Nightbound"
+    ],
+    "mana_cost": "",
+    "name": "Dire-Strain Anarchist",
+    "oracle_text": "Menace, haste\nWhenever this creature attacks, it deals 2 damage to each of up to one target creature, up to one target player, and/or up to one target planeswalker.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Creature — Werewolf"
+  },
+  "Fearful Villager": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Daybound",
+      "Menace"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Fearful Villager",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Fearsome Werewolf": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Menace",
+      "Nightbound"
+    ],
+    "mana_cost": "",
+    "name": "Fearsome Werewolf",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Creature — Werewolf"
+  },
+  "Flourishing Hunter": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{G}{G}",
+    "name": "Flourishing Hunter",
+    "oracle_text": "When this creature enters, you gain life equal to the greatest toughness among other creatures you control.",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Creature — Wolf Spirit"
+  },
+  "Hollowhenge Huntmaster": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Hexproof",
+      "Nightbound"
+    ],
+    "mana_cost": "",
+    "name": "Hollowhenge Huntmaster",
+    "oracle_text": "Hexproof\nOther permanents you control have hexproof.\nAt the beginning of combat on your turn, put two +1/+1 counters on each creature you control.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Creature — Werewolf"
+  },
+  "Hookhand Mariner": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Daybound"
+    ],
+    "mana_cost": "{3}{G}",
+    "name": "Hookhand Mariner",
+    "oracle_text": "Daybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Howling Moon": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Howling Moon",
+    "oracle_text": "At the beginning of combat on your turn, target Wolf or Werewolf you control gets +2/+2 until end of turn.\nWhenever an opponent casts their second spell each turn, create a 2/2 green Wolf creature token.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Howlpack Avenger": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Nightbound"
+    ],
+    "mana_cost": "",
+    "name": "Howlpack Avenger",
+    "oracle_text": "Whenever a permanent you control is dealt damage, this creature deals that much damage to any target.\n{1}{R}: This creature gets +2/+0 until end of turn.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Werewolf"
+  },
+  "Howlpack Piper": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Daybound"
+    ],
+    "mana_cost": "{3}{G}",
+    "name": "Howlpack Piper",
+    "oracle_text": "This spell can't be countered.\n{1}{G}, {T}: You may put a creature card from your hand onto the battlefield. If it's a Wolf or Werewolf, untap this creature. Activate only as a sorcery.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Hungry Ridgewolf": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Hungry Ridgewolf",
+    "oracle_text": "As long as you control another Wolf or Werewolf, this creature gets +1/+0 and has trample.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Wolf"
+  },
+  "Ill-Tempered Loner": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Daybound"
+    ],
+    "mana_cost": "{2}{R}{R}",
+    "name": "Ill-Tempered Loner",
+    "oracle_text": "Whenever this creature is dealt damage, it deals that much damage to any target.\n{1}{R}: This creature gets +2/+0 until end of turn.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Infestation Expert": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Daybound"
+    ],
+    "mana_cost": "{4}{G}",
+    "name": "Infestation Expert",
+    "oracle_text": "Whenever this creature enters or attacks, create a 1/1 green Insect creature token.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Infested Werewolf": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Nightbound"
+    ],
+    "mana_cost": "",
+    "name": "Infested Werewolf",
+    "oracle_text": "Whenever this creature enters or attacks, create two 1/1 green Insect creature tokens.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "4",
+    "toughness": "5",
+    "type_line": "Creature — Werewolf"
+  },
+  "Into the Night": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{R}",
+    "name": "Into the Night",
+    "oracle_text": "It becomes night. Discard any number of cards, then draw that many cards plus one.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Kessig Wolfrider": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{R}",
+    "name": "Kessig Wolfrider",
+    "oracle_text": "Menace\n{2}{R}, {T}, Exile three cards from your graveyard: Create a 3/2 red Wolf creature token.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Knight"
+  },
+  "Lambholt Raconteur": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Daybound"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Lambholt Raconteur",
+    "oracle_text": "Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Lambholt Ravager": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Nightbound"
+    ],
+    "mana_cost": "",
+    "name": "Lambholt Ravager",
+    "oracle_text": "Whenever you cast a noncreature spell, this creature deals 2 damage to each opponent.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Werewolf"
+  },
+  "Lightning Wolf": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{R}",
+    "name": "Lightning Wolf",
+    "oracle_text": "{1}{R}: This creature gains first strike until end of turn. Activate only as a sorcery.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Creature — Wolf"
+  },
+  "Moonlit Ambusher": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Nightbound"
+    ],
+    "mana_cost": "",
+    "name": "Moonlit Ambusher",
+    "oracle_text": "Nightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "6",
+    "toughness": "3",
+    "type_line": "Creature — Werewolf"
+  },
+  "Oakshade Stalker": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Daybound"
+    ],
+    "mana_cost": "{2}{G}",
+    "name": "Oakshade Stalker",
+    "oracle_text": "You may cast this spell as though it had flash if you pay {2} more to cast it.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Human Ranger Werewolf"
+  },
+  "Odious Witch": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Odious Witch",
+    "oracle_text": "Whenever this creature attacks, defending player loses 1 life and you gain 1 life.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Human Warlock"
+  },
+  "Packsong Pup": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Packsong Pup",
+    "oracle_text": "At the beginning of combat on your turn, if you control another Wolf or Werewolf, put a +1/+1 counter on this creature.\nWhen this creature dies, you gain life equal to its power.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Wolf"
+  },
+  "Panicked Bystander": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Panicked Bystander",
+    "oracle_text": "Whenever this creature or another creature you control dies, you gain 1 life.\nAt the beginning of your end step, if you gained 3 or more life this turn, transform this creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Peasant"
+  },
+  "Ragged Recluse": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Ragged Recluse",
+    "oracle_text": "At the beginning of your end step, if you discarded a card this turn, transform this creature.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Human Peasant"
+  },
+  "Revealing Eye": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "",
+    "name": "Revealing Eye",
+    "oracle_text": "Menace\nWhen this creature transforms into Revealing Eye, target opponent reveals their hand. You may choose a nonland card from it. If you do, that player discards that card, then draws a card.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Eye Horror"
+  },
+  "Riphook Raider": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Nightbound"
+    ],
+    "mana_cost": "",
+    "name": "Riphook Raider",
+    "oracle_text": "This creature can't be blocked by creatures with power 2 or less.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "6",
+    "toughness": "4",
+    "type_line": "Creature — Werewolf"
+  },
+  "Runebound Wolf": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Runebound Wolf",
+    "oracle_text": "{3}{R}, {T}: This creature deals damage equal to the number of Wolves and Werewolves you control to target opponent.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Wolf"
+  },
+  "Savage Packmate": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Trample",
+      "Nightbound"
+    ],
+    "mana_cost": "",
+    "name": "Savage Packmate",
+    "oracle_text": "Trample\nOther creatures you control get +1/+0.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Creature — Werewolf"
+  },
+  "Snarling Wolf": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Snarling Wolf",
+    "oracle_text": "{1}{G}: This creature gets +2/+2 until end of turn. Activate only once each turn.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Wolf"
+  },
+  "Sporeback Wolf": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Sporeback Wolf",
+    "oracle_text": "During your turn, this creature gets +0/+2.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Wolf"
+  },
+  "Ulvenwald Behemoth": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Haste",
+      "Trample"
+    ],
+    "mana_cost": "",
+    "name": "Ulvenwald Behemoth",
+    "oracle_text": "Trample, haste\nOther creatures you control get +1/+1 and have trample and haste.",
+    "power": "8",
+    "toughness": "8",
+    "type_line": "Creature — Beast Horror"
+  },
+  "Ulvenwald Oddity": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Haste",
+      "Trample"
+    ],
+    "mana_cost": "{2}{G}{G}",
+    "name": "Ulvenwald Oddity",
+    "oracle_text": "Trample, haste\n{5}{G}{G}: Transform this creature.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Beast"
+  },
+  "Volatile Arsonist": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Daybound",
+      "Haste",
+      "Menace"
+    ],
+    "mana_cost": "{3}{R}{R}",
+    "name": "Volatile Arsonist",
+    "oracle_text": "Menace, haste\nWhenever this creature attacks, it deals 1 damage to each of up to one target creature, up to one target player, and/or up to one target planeswalker.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Volt-Charged Berserker": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Volt-Charged Berserker",
+    "oracle_text": "This creature can't block.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Creature — Human Berserker"
+  },
+  "Voltaic Visionary": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Voltaic Visionary",
+    "oracle_text": "{T}: This creature deals 2 damage to you. Exile the top card of your library. You may play that card this turn. Activate only as a sorcery.\nWhen you play a card exiled with this creature, transform this creature.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Human Wizard"
+  },
+  "Weary Prisoner": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Daybound",
+      "Defender"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Weary Prisoner",
+    "oracle_text": "Defender\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "2",
+    "toughness": "6",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Weaver of Blossoms": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Daybound"
+    ],
+    "mana_cost": "{2}{G}",
+    "name": "Weaver of Blossoms",
+    "oracle_text": "{T}: Add one mana of any color.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Wedding Crasher": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Nightbound"
+    ],
+    "mana_cost": "",
+    "name": "Wedding Crasher",
+    "oracle_text": "Whenever this creature or another Wolf or Werewolf you control dies, draw a card.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "6",
+    "toughness": "5",
+    "type_line": "Creature — Werewolf"
+  },
+  "Wildsong Howler": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Nightbound"
+    ],
+    "mana_cost": "",
+    "name": "Wildsong Howler",
+    "oracle_text": "Whenever this creature enters or transforms into Wildsong Howler, look at the top six cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Werewolf"
+  },
+  "Wolf Strike": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Wolf Strike",
+    "oracle_text": "Target creature you control gets +2/+0 until end of turn if it's night. Then it deals damage equal to its power to target creature you don't control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Wolfkin Outcast": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Daybound"
+    ],
+    "mana_cost": "{5}{G}",
+    "name": "Wolfkin Outcast",
+    "oracle_text": "This spell costs {2} less to cast if you control a Wolf or Werewolf.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "5",
+    "toughness": "4",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Wrathful Jailbreaker": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Nightbound"
+    ],
+    "mana_cost": "",
+    "name": "Wrathful Jailbreaker",
+    "oracle_text": "This creature attacks each combat if able.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Creature — Werewolf"
+  },
+  "Emrakul, the Exigent Doom": {
+    "colors": [],
+    "keywords": [
+      "Flying",
+      "Trample",
+      "Ward"
+    ],
+    "mana_cost": "{10}",
+    "name": "Emrakul, the Exigent Doom",
+    "oracle_text": "When you cast this spell, untap all lands you control.\nFlying, trample\nWard—Sacrifice three permanents.\n{3}, Exile this card from your hand: Target land gains \"{T}: Add {C}{C}\" until this card is cast from exile. You may cast this card for as long as it remains exiled.",
+    "power": "12",
+    "toughness": "12",
+    "type_line": "Legendary Creature — Eldrazi"
+  },
+  "Geist of Saint Thalia": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Geist of Saint Thalia",
+    "oracle_text": "Flying\nNoncreature spells you cast cost {1} less to cast.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Spirit Cleric"
+  },
+  "Gideon's Memorial": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Gideon's Memorial",
+    "oracle_text": "Creature tokens you control get +1/+0 and have vigilance.\n{T}: Add one mana of any color. Spend this mana only to cast a planeswalker spell.\n{1}{W}, Discard this card: It deals 4 damage to target attacking or blocking creature.",
+    "type_line": "Legendary Artifact"
+  },
+  "Karn, Gilded Guardian": {
+    "colors": [
+      "B",
+      "G",
+      "R",
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Vigilance",
+      "Trample"
+    ],
+    "mana_cost": "{2/W}{2/U}{2/B}{2/R}{2/G}",
+    "name": "Karn, Gilded Guardian",
+    "oracle_text": "Vigilance, trample\nWhen Karn enters, draw a card for each color among other artifacts you control.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Artifact Creature — Golem"
+  },
+  "Loot, the Nexus": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Loot, the Nexus",
+    "oracle_text": "{T}: Choose a color. Add one mana of that color for each different power among creatures you control.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Beast Noble"
+  },
+  "Null Summoner": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Threshold"
+    ],
+    "mana_cost": "{2}{U}{B}",
+    "name": "Null Summoner",
+    "oracle_text": "When this creature enters, if you cast it, target opponent reveals their hand. You choose a nonland card from it. Exile that card.\nThreshold — As long as there are seven or more cards in your graveyard, you may cast the exiled card, and mana of any type can be spent to cast that spell.",
+    "power": "4",
+    "toughness": "2",
+    "type_line": "Creature — Human Warlock"
+  },
+  "Omnipresence": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{5}{G}{G}{G}",
+    "name": "Omnipresence",
+    "oracle_text": "You may cast spells with mana value less than or equal to the number of creatures you control from your hand without paying their mana costs.",
+    "type_line": "Enchantment"
+  },
+  "Proft, Sinister Mastermind": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Threshold",
+      "Menace"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Proft, Sinister Mastermind",
+    "oracle_text": "Threshold — You can't cast this spell unless there are seven or more cards in your graveyard.\nMenace\n{B}, Discard this card: Target creature gets -3/-1 until end of turn.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Human Rogue"
+  },
+  "Pyre Rhymer": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Prowess",
+      "Prepared"
+    ],
+    "mana_cost": "{1}{R}{R}",
+    "name": "Pyre Rhymer",
+    "oracle_text": "Prowess\nThis creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Elemental Sorcerer"
+  },
+  "Samut, Tyrant of Naktamun": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Samut, Tyrant of Naktamun",
+    "oracle_text": "Instant and sorcery spells you control have split second. (As long as a spell with split second is on the stack, players can't cast spells or activate abilities that aren't mana abilities.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Human Wizard"
+  },
+  "Thalia, the Survivor": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Lifelink"
+    ],
+    "mana_cost": "{3}{W}",
+    "name": "Thalia, the Survivor",
+    "oracle_text": "Lifelink\nNoncreature spells your opponents cast cost {1} more to cast.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Soldier"
+  },
+  "Uldaros Theorix": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{3}{U}{B}{B}",
+    "name": "Uldaros Theorix",
+    "oracle_text": "Flying\nWhen Uldaros Theorix enters, if you cast him, exile up to one target nonland card of each card type from your graveyard. Copy those cards. You may cast any number of spells with total mana value 6 or less from among the copies without paying their mana costs. (Permanent spells cast this way become tokens.)",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Elder Sphinx"
+  },
+  "Yuriko, Blade of the Mighty": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}",
+    "name": "Yuriko, Blade of the Mighty",
+    "oracle_text": "During combat, players can't cast spells or activate abilities that aren't mana abilities.\nWhenever a creature you control attacks a player alone, it gains double strike until end of turn.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Samurai"
+  },
+  "Countersculpt": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Surveil",
+      "Empower Jace",
+      "Behold"
+    ],
+    "mana_cost": "{U}{U}",
+    "name": "Countersculpt",
+    "oracle_text": "As an additional cost to cast this spell, behold a Jace or pay {1}. (To behold a Jace, choose a Jace you control or reveal a Jace card from your hand.)\nCounter target spell. Empower Jace 1. (Put a loyalty counter on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Deserted Beach": {
+    "colors": [],
+    "keywords": [],
+    "name": "Deserted Beach",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {W} or {U}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Gallia, Tragic Host": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Gallia, Tragic Host",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\n{4}{B}, Exile another creature card from your graveyard: Return this card from your graveyard to the battlefield tapped with a +1/+1 counter on her.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Zombie Satyr"
+  },
+  "Guiding Hydra": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{W}",
+    "name": "Guiding Hydra",
+    "oracle_text": "This creature enters with X +1/+1 counters on it.\nAt the beginning of combat on your turn, you may remove a +1/+1 counter from this creature. If you do, put a +1/+1 counter on each other creature you control.",
+    "power": "1",
+    "toughness": "0",
+    "type_line": "Creature — Hydra Horror"
+  },
+  "Haunted Ridge": {
+    "colors": [],
+    "keywords": [],
+    "name": "Haunted Ridge",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {B} or {R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Overgrown Farmland": {
+    "colors": [],
+    "keywords": [],
+    "name": "Overgrown Farmland",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {G} or {W}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Rockfall Vale": {
+    "colors": [],
+    "keywords": [],
+    "name": "Rockfall Vale",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {R} or {G}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Shipwreck Marsh": {
+    "colors": [],
+    "keywords": [],
+    "name": "Shipwreck Marsh",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {U} or {B}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Theorist's Sanctum": {
+    "colors": [],
+    "keywords": [
+      "Empower Jace",
+      "Behold"
+    ],
+    "name": "Theorist's Sanctum",
+    "oracle_text": "({T}: Add {U}.)\nAs this land enters, you may behold a Jace. If you don't, this land enters tapped. (To behold a Jace, choose a Jace you control or reveal a Jace card from your hand.)\n{2}{U}, {T}: Empower Jace 2.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Island"
+  },
+  "Twinned Vision": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{1}{U/R}",
+    "name": "Twinned Vision",
+    "oracle_text": "Draw a card. If this spell wasn't cast from your hand, draw two cards instead.\nFlashback—{1}{U/R}{U/R}, Discard a card. (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Warrior's Blades": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{2}{R}{W}",
+    "name": "Warrior's Blades",
+    "oracle_text": "When this Equipment enters, it deals 3 damage to any target and you gain 3 life.\nEquipped creature gets +2/+1.\nEquip {3}. This ability costs {1} less to activate for each +1/+1 counter on the creature it targets.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Theoretical Necromancer": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Theoretical Necromancer",
+    "oracle_text": "{3}{B}, Exile this card from your graveyard: Return another target creature card from your graveyard to your hand.",
+    "power": "4",
+    "toughness": "1",
+    "type_line": "Creature — Vampire Warlock"
+  },
+  "Ajani's Anguish": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{R}",
+    "name": "Ajani's Anguish",
+    "oracle_text": "When this enchantment enters, it deals X damage to any target.\nCreatures you control have trample.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Stingcaster Mage": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Stingcaster Mage",
+    "oracle_text": "Haste\nWhen this creature enters, target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (You may cast that card from your graveyard for its flashback cost. Then exile it.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Human Wizard"
+  },
+  "Sphinx's Approach": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}{U}",
+    "name": "Sphinx's Approach",
+    "oracle_text": "Draw two cards. Then you may exile this spell and four cards named Sphinx's Approach from your graveyard. If you do, search your library for a Sphinx creature card, put it onto the battlefield, then shuffle.\nA deck can have any number of cards named Sphinx's Approach.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Tenured Tethermage": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}{G}",
+    "name": "Tenured Tethermage",
+    "oracle_text": "When this creature enters, you may sacrifice a land. If you do, create two tapped Heartwood tokens. (They're red and green artifacts with \"{T}: Add {R} or {G}.\")\nTap two untapped artifacts you control: Put two +1/+1 counters on this creature.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Artificer"
+  },
+  "The Echoverse Fulcrum": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{2}",
+    "name": "The Echoverse Fulcrum",
+    "oracle_text": "When The Echoverse Fulcrum enters, draw a card, then discard a card.\n{5}, {T}, Exile The Echoverse Fulcrum: Destroy all creatures. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact"
+  },
+  "Traxos, Academy Guardian": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Prowess",
+      "Vigilance"
+    ],
+    "mana_cost": "{3}{U}",
+    "name": "Traxos, Academy Guardian",
+    "oracle_text": "This spell costs {2} less to cast if you've cast a noncreature spell this turn.\nFlying, vigilance\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)",
+    "power": "1",
+    "toughness": "5",
+    "type_line": "Legendary Artifact Creature — Dragon Construct"
+  },
+  "Marwyn, the Clearcutter": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}",
+    "name": "Marwyn, the Clearcutter",
+    "oracle_text": "{2}, {T}, Sacrifice an artifact or land: Draw a card.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Elf Warrior"
+  },
+  "Winter, Team Player": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Convoke"
+    ],
+    "mana_cost": "{4}{R}",
+    "name": "Winter, Team Player",
+    "oracle_text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nWhenever you cast a noncreature spell, creatures you control get +1/+0 until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Warrior"
+  },
+  "Ghalta the Unstoppable": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{8}{G}",
+    "name": "Ghalta the Unstoppable",
+    "oracle_text": "This spell costs {X} less to cast, where X is the greatest power among creatures you control.\nTrample\nOther creatures you control have trample.",
+    "power": "8",
+    "toughness": "8",
+    "type_line": "Legendary Creature — Elder Dinosaur"
+  },
+  "Tether Technician": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Reach"
+    ],
+    "mana_cost": "{4}{R}",
+    "name": "Tether Technician",
+    "oracle_text": "Reach\nWhen this creature enters, you may discard a card. When you do, this creature deals 2 damage to any target.",
+    "power": "4",
+    "toughness": "5",
+    "type_line": "Creature — Minotaur Artificer"
+  },
+  "Hungering Puppetbeast": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}{G}",
+    "name": "Hungering Puppetbeast",
+    "oracle_text": "When this creature enters, create a Heartwood token. (It's a red and green artifact with \"{T}: Add {R} or {G}.\")\n{1}, Sacrifice another artifact: Put a +1/+1 counter on this creature. It gains your choice of trample, hexproof, or haste until end of turn.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Artifact Creature — Beast Construct"
+  },
+  "Something Worth Saving": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Something Worth Saving",
+    "oracle_text": "Mill four cards. You may put a permanent card from among them into your hand. You gain 1 life. (To mill four cards, put the top four cards of your library into your graveyard.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Primal Witchstalker": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [
+      "Menace",
+      "Mill"
+    ],
+    "mana_cost": "{1}{B}{G}",
+    "name": "Primal Witchstalker",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, mill four cards. When you do, return target land card from your graveyard to the battlefield tapped. (To mill four cards, put the top four cards of your library into your graveyard.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Wolf"
+  },
+  "Eye of Jace": {
+    "colors": [],
+    "keywords": [
+      "Surveil"
+    ],
+    "mana_cost": "{1}",
+    "name": "Eye of Jace",
+    "oracle_text": "At the beginning of your upkeep, surveil 1. Then if there are seven or more cards in your graveyard, sacrifice this artifact, it deals 2 damage to each opponent, and you gain 2 life. (To surveil 1, look at the top card of your library. You may put it into your graveyard.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Room of Refuge": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Room of Refuge",
+    "oracle_text": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{5}, {T}, Sacrifice this land: Put two +1/+1 counters on target creature. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Yuriko, Hope from the Shadows": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Surveil",
+      "Flash"
+    ],
+    "mana_cost": "{U}",
+    "name": "Yuriko, Hope from the Shadows",
+    "oracle_text": "Flash\nWhen Yuriko enters, choose one —\n• Target creature gets -X/-0 until end of turn, where X is the number of cards in your graveyard.\n• Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Human Ninja"
+  },
+  "Pia, Aether Ascetic": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Pia, Aether Ascetic",
+    "oracle_text": "When Pia enters, you may discard a card. If you do, search your library for an enchantment card, reveal it, put it into your hand, then shuffle.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Druid"
+  },
+  "Yoshimaru, Beloved Companion": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}",
+    "name": "Yoshimaru, Beloved Companion",
+    "oracle_text": "If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.\n{6}: Put a +1/+1 counter on target legendary creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Dog"
+  },
+  "Tomik, Izzet Sparkmage": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Prowess"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Tomik, Izzet Sparkmage",
+    "oracle_text": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nIf a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 1 instead.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Wizard"
+  },
+  "Hunter's Axe": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{G}",
+    "name": "Hunter's Axe",
+    "oracle_text": "Equipped creature gets +2/+0 and has \"Whenever this creature attacks, it gains your choice of trample or deathtouch until end of turn.\"\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Puppet Crafting": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Puppet Crafting",
+    "oracle_text": "Enchant artifact or non-Aura enchantment\nEnchanted permanent is a Construct creature with base power and toughness 5/5 in addition to its other types.\n{4}{G}: Return this card from your graveyard to your hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura"
+  },
+  "Verdant Kraken": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{G}{G}{G}",
+    "name": "Verdant Kraken",
+    "oracle_text": "At the beginning of each player's upkeep, you create a 3/3 green Forest Tentacle land creature token. (It has \"{T}: Add {G}.\" It's affected by summoning sickness until your next turn.)",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Creature — Plant Kraken"
+  },
+  "Medic's Kitesail": {
+    "colors": [],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{2}",
+    "name": "Medic's Kitesail",
+    "oracle_text": "Equipped creature gets +1/+0 and has flying and \"Whenever this creature attacks, you gain 1 life.\"\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Fblthp, Impossibly Lost": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Fblthp, Impossibly Lost",
+    "oracle_text": "When one or more of your opponents are dealt combat damage during your turn, draw two cards. If your library has no cards in it, you win the game. Fblthp's owner shuffles him into their library. (If you draw from an empty library this way, you still win the game.)",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Homunculus"
+  },
+  "Bloodline Recollector": {
+    "name": "Bloodline Recollector",
+    "mana_cost": "{1}{B}",
+    "type_line": "Creature — Vampire Warlock",
+    "power": "2",
+    "toughness": "2",
+    "keywords": [
+      "Prepared"
+    ],
+    "oracle_text": "At the beginning of each end step, if three or more creatures died this turn, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",
+    "colors": [
+      "B"
+    ]
+  },
+  "Budding Insurgent": {
+    "name": "Budding Insurgent",
+    "mana_cost": "{2}{G}",
+    "type_line": "Creature — Dryad Scout",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [
+      "Vigilance"
+    ],
+    "oracle_text": "Vigilance\nSacrifice this creature: Destroy target artifact or enchantment. If that permanent was a legendary enchantment, draw a card. Activate only as a sorcery.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Chandra, Chill of Compliance": {
+    "name": "Chandra, Chill of Compliance",
+    "mana_cost": "{1}{U}{U}",
+    "type_line": "Legendary Planeswalker — Chandra",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Surveil"
+    ],
+    "oracle_text": "+1: Surveil 1. If you put a noncreature, nonland card into your graveyard this way, put that card into your hand.\n+1: Add {U}. Spend this mana only to cast a noncreature spell.\n−X: Tap target artifact or creature. Put X stun counters on it.\n−6: You get an emblem with \"Whenever you cast a spell, draw a card.\"",
+    "colors": [
+      "U"
+    ],
+    "loyalty": "3"
+  },
+  "Clash of Elements": {
+    "name": "Clash of Elements",
+    "mana_cost": "{1}{U}{R}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Choose target nonland permanent. Its owner may put it on top of their library. If they do, Clash of Elements deals 2 damage to them. If they didn't put the card on top of their library, they put it on the bottom.",
+    "colors": [
+      "R",
+      "U"
+    ]
+  },
+  "Curse-Marred Demon": {
+    "name": "Curse-Marred Demon",
+    "mana_cost": "{2}{R}{R}",
+    "type_line": "Creature — Demon",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Flying",
+      "Trample"
+    ],
+    "oracle_text": "Flying, trample\nWhen this creature enters, search your library for a card, put it into your hand, shuffle, then discard a card at random.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Dark Matter Manipulator": {
+    "name": "Dark Matter Manipulator",
+    "mana_cost": "{B}",
+    "type_line": "Creature — Human Warlock",
+    "power": "1",
+    "toughness": "2",
+    "keywords": [
+      "Mill"
+    ],
+    "oracle_text": "When this creature enters, mill three cards.\nThis creature gets +2/+0 for every seven cards in your graveyard.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Draconic Visitor": {
+    "name": "Draconic Visitor",
+    "mana_cost": "{3}{R}{R}",
+    "type_line": "Creature — Dragon",
+    "power": "5",
+    "toughness": "5",
+    "keywords": [
+      "Flying"
+    ],
+    "oracle_text": "Flying\nIf one or more artifact tokens would be created under your control, that many 5/5 red Dragon creature tokens with flying are created instead.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Enlightened Confidant": {
+    "name": "Enlightened Confidant",
+    "mana_cost": "{1}{W}",
+    "type_line": "Creature — Kor Cleric",
+    "power": "2",
+    "toughness": "1",
+    "keywords": [
+      "Surveil",
+      "Lifelink"
+    ],
+    "oracle_text": "Lifelink\nAt the beginning of your end step, if you gained life this turn, surveil 1. If you put a card with mana value less than or equal to the amount of life you gained this turn into your graveyard this way, put that card into your hand.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Extrapolate the Impossible": {
+    "name": "Extrapolate the Impossible",
+    "mana_cost": "{1}{B}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "You may reveal exactly two cards you own with different names from outside the game. An opponent chooses one of them. You put that card into your hand.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Fblthp, Knows the Way": {
+    "name": "Fblthp, Knows the Way",
+    "mana_cost": "{X}{G}{G}",
+    "type_line": "Legendary Creature — Homunculus Scout",
+    "power": "*",
+    "toughness": "2",
+    "keywords": [
+      "Domain"
+    ],
+    "oracle_text": "Domain — Fblthp's power is equal to the number of basic land types among lands you control.\nWhen Fblthp enters, search your library for up to X basic land cards with different names, reveal them, put them into your hand, then shuffle.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Ghalta the Immovable": {
+    "name": "Ghalta the Immovable",
+    "mana_cost": "{8}{W}",
+    "type_line": "Legendary Creature — Elder Dinosaur",
+    "power": "0",
+    "toughness": "7",
+    "keywords": [],
+    "oracle_text": "This spell costs {X} less to cast, where X is the greatest toughness among creatures you control.\nCreatures you control can attack as though they didn't have defender.\nEach creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Hall of Echoes": {
+    "name": "Hall of Echoes",
+    "mana_cost": "",
+    "type_line": "Land",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "{T}: Add {C}.\n{5}: This land becomes a copy of target creature you control until end of turn. The \"legend rule\" doesn't apply to permanents you control this turn.",
+    "colors": []
+  },
+  "Hapatra, the Desert Fang": {
+    "name": "Hapatra, the Desert Fang",
+    "mana_cost": "{2}{B}{B}{G}",
+    "type_line": "Legendary Creature — Human Cleric",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "When Hapatra enters, for each opponent, put X -1/-1 counters on up to one target creature that player controls, where X is the greatest mana value among cards in your graveyard.",
+    "colors": [
+      "B",
+      "G"
+    ]
+  },
+  "Hexhaven Dueling Arena": {
+    "name": "Hexhaven Dueling Arena",
+    "mana_cost": "",
+    "type_line": "Land",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Prepared"
+    ],
+    "oracle_text": "{T}: Add {C}.\n{2}, {T}: Target creature that attacked this turn becomes prepared. Activate only as a sorcery. (Only creatures with prepare spells can become prepared.)\n{4}, {T}: Target creature becomes prepared.",
+    "colors": []
+  },
+  "Hexhaven Invigorator": {
+    "name": "Hexhaven Invigorator",
+    "mana_cost": "{G}{G}{G}{G}",
+    "type_line": "Creature — Chimera Horror",
+    "power": "6",
+    "toughness": "6",
+    "keywords": [
+      "Vigilance"
+    ],
+    "oracle_text": "Vigilance\nWhenever this creature is dealt damage, you may search your library for up to that many land cards, put them onto the battlefield tapped, then shuffle.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Karn, Argent Defender": {
+    "name": "Karn, Argent Defender",
+    "mana_cost": "{2}",
+    "type_line": "Legendary Artifact Creature — Golem",
+    "power": "1",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "Artifacts and creatures entering the battlefield don't cause abilities to trigger.",
+    "colors": []
+  },
+  "Kindred Judgment": {
+    "name": "Kindred Judgment",
+    "mana_cost": "{5}{W}{W}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Choose a creature type. Destroy all creatures that aren't of the chosen type.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Loot, the Anomaly": {
+    "name": "Loot, the Anomaly",
+    "mana_cost": "{2}{B}",
+    "type_line": "Legendary Creature — Beast Horror",
+    "power": "-2",
+    "toughness": "4",
+    "keywords": [
+      "Threshold"
+    ],
+    "oracle_text": "If Loot's power is negative, he assigns combat damage as though his power were positive.\nThreshold — Sacrifice another creature or planeswalker: Loot gets -2/-0 until end of turn. Activate only if there are seven or more cards in your graveyard.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Prophesied End": {
+    "name": "Prophesied End",
+    "mana_cost": "{1}{W}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Destroy target creature. If it wasn't attacking, its controller draws a card.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Recursive Recruitment": {
+    "name": "Recursive Recruitment",
+    "mana_cost": "{2}{U}{B}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Flashback"
+    ],
+    "oracle_text": "Create two 2/2 colorless Wizard Soldier creature tokens named Cadet. If this spell was cast from a graveyard, put a +1/+1 counter on each of them for every three cards in your graveyard.\nFlashback {6}{U}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "colors": [
+      "B",
+      "U"
+    ]
+  },
+  "Return to the Light Realms": {
+    "name": "Return to the Light Realms",
+    "mana_cost": "{7}{W}{W}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Return all nonland permanent cards from your graveyard to the battlefield.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Rise of the Deathbringer": {
+    "name": "Rise of the Deathbringer",
+    "mana_cost": "{4}{B}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Choose one —\n• Draw cards equal to the greatest power among creatures you control. You lose life equal to the number of cards drawn this way.\n• All creatures get -3/-3 until end of turn.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Seasoned Cryomancer": {
+    "name": "Seasoned Cryomancer",
+    "mana_cost": "{1}{U}{U}",
+    "type_line": "Creature — Human Wizard",
+    "power": "2",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "When this creature enters, draw two cards, then discard two cards. When you discard one or more nonland cards this way, tap up to that many target creatures and put a stun counter on each of them.\n{3}{U}{U}, Exile this card from your graveyard: Draw two cards.",
+    "colors": [
+      "U"
+    ]
+  },
+  "Tam, the Possibility": {
+    "name": "Tam, the Possibility",
+    "mana_cost": "{1}{G}{U}",
+    "type_line": "Legendary Creature — Gorgon Wizard",
+    "power": "2",
+    "toughness": "4",
+    "keywords": [
+      "Proliferate"
+    ],
+    "oracle_text": "Planeswalker spells you cast cost {1} less to cast.\n{W}{U}{B}{R}{G}, {T}: Proliferate X times, where X is the number of planeswalker types among planeswalkers you control. (To proliferate, choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+    "colors": [
+      "G",
+      "U"
+    ]
+  },
+  "Tetsuko Umezawa, Fugitive": {
+    "name": "Tetsuko Umezawa, Fugitive",
+    "mana_cost": "{1}{U}",
+    "type_line": "Legendary Creature — Human Rogue",
+    "power": "1",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "Creatures you control with power or toughness 1 or less can't be blocked.",
+    "colors": [
+      "U"
+    ]
+  },
+  "Variable Chaser": {
+    "name": "Variable Chaser",
+    "mana_cost": "{2}{U}",
+    "type_line": "Creature — Human Wizard",
+    "power": "2",
+    "toughness": "3",
+    "keywords": [
+      "Flying",
+      "Prowess",
+      "Prepared"
+    ],
+    "oracle_text": "Flying, prowess\nThis creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",
+    "colors": [
+      "U"
+    ]
+  },
+  "Whiplash Wordsmith": {
+    "name": "Whiplash Wordsmith",
+    "mana_cost": "{3}{B/R}",
+    "type_line": "Creature — Vampire Sorcerer",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [
+      "Prepared"
+    ],
+    "oracle_text": "This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)\nAs long as an opponent was dealt noncombat damage this turn, this creature has flying and haste.",
+    "colors": [
+      "B",
+      "R"
+    ]
+  },
+  "Falkenrath Forebear": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Falkenrath Forebear",
+    "oracle_text": "Flying\nThis creature can't block.\nWhenever this creature deals combat damage to a player, create a Blood token.\n{B}, Sacrifice two Blood tokens: Return this card from your graveyard to the battlefield.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Vampire"
+  },
+  "Restless Bloodseeker": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Restless Bloodseeker",
+    "oracle_text": "At the beginning of your end step, if you gained life this turn, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nSacrifice two Blood tokens: Transform this creature. Activate only as a sorcery.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Bloodsoaked Reveler": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "name": "Bloodsoaked Reveler",
+    "oracle_text": "At the beginning of your end step, if you gained life this turn, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\n{4}{B}: Each opponent loses 2 life and you gain 2 life.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Olivia, Crimson Bride": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [
+      "Flying",
+      "Haste"
+    ],
+    "mana_cost": "{4}{B}{R}",
+    "name": "Olivia, Crimson Bride",
+    "oracle_text": "Flying, haste\nWhenever Olivia attacks, return target creature card from your graveyard to the battlefield tapped and attacking. It gains \"When you don't control a legendary Vampire, exile this creature.\"",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Vampire Noble"
+  },
+  "Runo Stromkirk": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Transform"
+    ],
+    "mana_cost": "{1}{U}{B}",
+    "name": "Runo Stromkirk",
+    "oracle_text": "Flying\nWhen Runo enters, put up to one target creature card from your graveyard on top of your library.\nAt the beginning of your upkeep, look at the top card of your library. You may reveal that card. If a creature card with mana value 6 or greater is revealed this way, transform Runo.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Vampire Cleric"
+  },
+  "Krothuss, Lord of the Deep": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "name": "Krothuss, Lord of the Deep",
+    "oracle_text": "Flying\nWhenever Krothuss attacks, create a tapped and attacking token that's a copy of another target attacking creature. If that creature is a Kraken, Leviathan, Octopus, or Serpent, create two of those tokens instead.",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Kraken Horror"
+  },
+  "Alluring Suitor": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Alluring Suitor",
+    "oracle_text": "When you attack with exactly two creatures, transform this creature.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Deadly Dancer": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "name": "Deadly Dancer",
+    "oracle_text": "Trample\nWhen this creature transforms into Deadly Dancer, add {R}{R}. Until end of turn, you don't lose this mana as steps and phases end.\n{R}{R}: This creature and another target creature each get +1/+0 until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Vampire Slayer": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Vampire Slayer",
+    "oracle_text": "Whenever this creature deals damage to a Vampire, destroy that creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Soldier"
+  },
+  "Dominating Vampire": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}{R}",
+    "name": "Dominating Vampire",
+    "oracle_text": "When this creature enters, gain control of target creature with mana value less than or equal to the number of Vampires you control until end of turn. Untap that creature. It gains haste until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Gift of Fangs": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{B}",
+    "name": "Gift of Fangs",
+    "oracle_text": "Enchant creature\nEnchanted creature gets +2/+2 as long as it's a Vampire. Otherwise, it gets -2/-2.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura"
+  },
+  "Circle of Confinement": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Circle of Confinement",
+    "oracle_text": "When this enchantment enters, exile target creature an opponent controls with mana value 3 or less until this enchantment leaves the battlefield.\nWhenever an opponent casts a Vampire spell with the same name as a card exiled with this enchantment, you gain 2 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Odric, Blood-Cursed": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}{W}",
+    "name": "Odric, Blood-Cursed",
+    "oracle_text": "When Odric enters, create X Blood tokens, where X is the number of abilities from among flying, first strike, double strike, deathtouch, haste, hexproof, indestructible, lifelink, menace, reach, trample, and vigilance found among creatures you control. (Count each ability only once.)",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Vampire Soldier"
+  },
+  "Edgar, Charmed Groom": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{2}{W}{B}",
+    "name": "Edgar, Charmed Groom",
+    "oracle_text": "Other Vampires you control get +1/+1.\nWhen Edgar dies, return it to the battlefield transformed under its owner's control.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Vampire Noble"
+  },
+  "Edgar Markov's Coffin": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [],
+    "name": "Edgar Markov's Coffin",
+    "oracle_text": "At the beginning of your upkeep, create a 1/1 white and black Vampire creature token with lifelink and put a bloodline counter on Edgar Markov's Coffin. Then if there are three or more bloodline counters on it, remove those counters and transform it.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact"
+  },
+  "Syphon Essence": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Syphon Essence",
+    "oracle_text": "Counter target creature or planeswalker spell. Create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Blood Fountain": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}",
+    "name": "Blood Fountain",
+    "oracle_text": "When this artifact enters, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\n{3}{B}, {T}, Sacrifice this artifact: Return up to two target creature cards from your graveyard to your hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Bloodcrazed Socialite": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{3}{B}",
+    "name": "Bloodcrazed Socialite",
+    "oracle_text": "Menace\nWhen this creature enters, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nWhenever this creature attacks, you may sacrifice a Blood token. If you do, it gets +2/+2 until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Bloodvial Purveyor": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying",
+      "Trample"
+    ],
+    "mana_cost": "{2}{B}{B}",
+    "name": "Bloodvial Purveyor",
+    "oracle_text": "Flying, trample\nWhenever an opponent casts a spell, that player creates a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nWhenever this creature attacks, it gets +1/+0 until end of turn for each Blood token defending player controls.",
+    "power": "5",
+    "toughness": "6",
+    "type_line": "Creature — Vampire"
+  },
+  "Gluttonous Guest": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Gluttonous Guest",
+    "oracle_text": "When this creature enters, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nWhenever you sacrifice a Blood token, you gain 1 life.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Creature — Vampire"
+  },
+  "Grisly Ritual": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{5}{B}",
+    "name": "Grisly Ritual",
+    "oracle_text": "Destroy target creature or planeswalker. Create two Blood tokens. (They're artifacts with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Pointed Discussion": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Pointed Discussion",
+    "oracle_text": "You draw two cards, lose 2 life, then create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Vampire's Kiss": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Vampire's Kiss",
+    "oracle_text": "Target player loses 2 life and you gain 2 life. Create two Blood tokens. (They're artifacts with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Voldaren Bloodcaster": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying",
+      "Transform"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Voldaren Bloodcaster",
+    "oracle_text": "Flying\nWhenever this creature or another nontoken creature you control dies, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nWhenever you create a Blood token, if you control five or more Blood tokens, transform this creature.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Vampire Wizard"
+  },
+  "Bloodbat Summoner": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "name": "Bloodbat Summoner",
+    "oracle_text": "Flying\nAt the beginning of combat on your turn, up to one target Blood token you control becomes a 2/2 black Bat creature with flying and haste in addition to its other types.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire Wizard"
+  },
+  "Belligerent Guest": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Belligerent Guest",
+    "oracle_text": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nWhenever this creature deals combat damage to a player, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Vampire"
+  },
+  "Blood Hypnotist": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Blood Hypnotist",
+    "oracle_text": "This creature can't block.\nWhenever you sacrifice one or more Blood tokens, target creature can't block this turn. This ability triggers only once each turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Blood Petal Celebrant": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Blood Petal Celebrant",
+    "oracle_text": "This creature has first strike as long as it's attacking.\nWhen this creature dies, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Vampire"
+  },
+  "Bloody Betrayal": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Bloody Betrayal",
+    "oracle_text": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. Create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Falkenrath Celebrants": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{4}{R}",
+    "name": "Falkenrath Celebrants",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, create two Blood tokens. (They're artifacts with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Vampire"
+  },
+  "Lacerate Flesh": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{R}",
+    "name": "Lacerate Flesh",
+    "oracle_text": "Lacerate Flesh deals 4 damage to target creature. Create a number of Blood tokens equal to the amount of excess damage dealt to that creature this way. (They're artifacts with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Olivia's Attendants": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Olivia's Attendants",
+    "oracle_text": "Menace\nWhenever this creature deals damage, create that many Blood tokens. (They're artifacts with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\n{2}{R}: This creature deals 1 damage to any target.",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Creature — Vampire"
+  },
+  "Sanguine Statuette": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Sanguine Statuette",
+    "oracle_text": "When this artifact enters, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nWhenever you sacrifice a Blood token, you may have this artifact become a 3/3 Vampire artifact creature with haste until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Vampires' Vengeance": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Vampires' Vengeance",
+    "oracle_text": "Vampires' Vengeance deals 2 damage to each non-Vampire creature. Create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Voldaren Epicure": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}",
+    "name": "Voldaren Epicure",
+    "oracle_text": "When this creature enters, it deals 1 damage to each opponent. Create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Vampire"
+  },
+  "Anje, Maid of Dishonor": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}{R}",
+    "name": "Anje, Maid of Dishonor",
+    "oracle_text": "Whenever Anje and/or one or more other Vampires you control enter, create a Blood token. This ability triggers only once each turn. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\n{2}, Sacrifice another creature or a Blood token: Each opponent loses 2 life and you gain 2 life.",
+    "power": "4",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Vampire"
+  },
+  "Bloodtithe Harvester": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}{R}",
+    "name": "Bloodtithe Harvester",
+    "oracle_text": "When this creature enters, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\n{T}, Sacrifice this creature: Target creature gets -X/-X until end of turn, where X is twice the number of Blood tokens you control. Activate only as a sorcery.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Vampire"
+  },
+  "Old Rutstein": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}{G}",
+    "name": "Old Rutstein",
+    "oracle_text": "When Old Rutstein enters and at the beginning of your upkeep, mill a card. If a land card is milled this way, create a Treasure token. If a creature card is milled this way, create a 1/1 green Insect creature token. If a noncreature, nonland card is milled this way, create a Blood token.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Peasant"
+  },
+  "Blood Servitor": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{3}",
+    "name": "Blood Servitor",
+    "oracle_text": "When this creature enters, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Artifact Creature — Construct"
+  },
+  "Ceremonial Knife": {
+    "colors": [],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{1}",
+    "name": "Ceremonial Knife",
+    "oracle_text": "Equipped creature gets +1/+0 and has \"Whenever this creature deals combat damage, create a Blood token.\" (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Voldaren Estate": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Voldaren Estate",
+    "oracle_text": "{T}: Add {C}.\n{T}, Pay 1 life: Add one mana of any color. Spend this mana only to cast a Vampire spell.\n{5}, {T}: Create a Blood token. This ability costs {1} less to activate for each Vampire you control. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Welcoming Vampire": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Welcoming Vampire",
+    "oracle_text": "Flying\nWhenever one or more other creatures you control with power 2 or less enter, draw a card. This ability triggers only once each turn.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Bloodsworn Squire": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{3}{B}",
+    "name": "Bloodsworn Squire",
+    "oracle_text": "{1}{B}, Discard a card: This creature gains indestructible until end of turn. Tap it. Then if there are four or more creature cards in your graveyard, transform this creature. (Damage and effects that say \"destroy\" don't destroy it.)",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire Soldier"
+  },
+  "Bloodsworn Knight": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "name": "Bloodsworn Knight",
+    "oracle_text": "Bloodsworn Knight's power and toughness are each equal to the number of creature cards in your graveyard.\n{1}{B}, Discard a card: This creature gains indestructible until end of turn. Tap it. (Damage and effects that say \"destroy\" don't destroy it.)",
+    "power": "*",
+    "toughness": "*",
+    "type_line": "Creature — Vampire Knight"
+  },
+  "Henrika Domnathi": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying",
+      "Transform"
+    ],
+    "mana_cost": "{2}{B}{B}",
+    "name": "Henrika Domnathi",
+    "oracle_text": "Flying\nAt the beginning of combat on your turn, choose one that hasn't been chosen —\n• Each player sacrifices a creature of their choice.\n• You draw a card and you lose 1 life.\n• Transform Henrika.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Vampire"
+  },
+  "Henrika, Infernal Seer": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying",
+      "Deathtouch",
+      "Lifelink"
+    ],
+    "name": "Henrika, Infernal Seer",
+    "oracle_text": "Flying, deathtouch, lifelink\n{1}{B}{B}: Each creature you control with flying, deathtouch, and/or lifelink gets +1/+0 until end of turn.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Vampire"
+  },
+  "Innocent Traveler": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{2}{B}{B}",
+    "name": "Innocent Traveler",
+    "oracle_text": "At the beginning of your upkeep, any opponent may sacrifice a creature of their choice. If no one does, transform this creature.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Creature — Human"
+  },
+  "Malicious Invader": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "name": "Malicious Invader",
+    "oracle_text": "Flying\nThis creature gets +2/+0 as long as an opponent controls a Human.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Skulking Killer": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{B}",
+    "name": "Skulking Killer",
+    "oracle_text": "When this creature enters, target creature an opponent controls gets -2/-2 until end of turn if that opponent controls no other creatures.",
+    "power": "4",
+    "toughness": "2",
+    "type_line": "Creature — Vampire Assassin"
+  },
+  "Markov Retribution": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Markov Retribution",
+    "oracle_text": "Choose one or both —\n• Creatures you control get +1/+0 until end of turn.\n• Target Vampire you control deals damage equal to its power to another target creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Markov Purifier": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [
+      "Lifelink"
+    ],
+    "mana_cost": "{1}{W}{B}",
+    "name": "Markov Purifier",
+    "oracle_text": "Lifelink\nAt the beginning of your end step, if you gained life this turn, you may pay {2}. If you do, draw a card.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Vampire Cleric"
+  },
+  "Markov Waltzer": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [
+      "Flying",
+      "Haste"
+    ],
+    "mana_cost": "{2}{R}{W}",
+    "name": "Markov Waltzer",
+    "oracle_text": "Flying, haste\nAt the beginning of combat on your turn, up to two target creatures you control each get +1/+0 until end of turn.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Wedding Invitation": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{2}",
+    "name": "Wedding Invitation",
+    "oracle_text": "When this artifact enters, draw a card.\n{T}, Sacrifice this artifact: Target creature can't be blocked this turn. If it's a Vampire, it also gains lifelink until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+
+  "Angelic Quartermaster": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{3}{W}{W}",
+    "name": "Angelic Quartermaster",
+    "oracle_text": "Flying\nWhen this creature enters, put a +1/+1 counter on each of up to two other target creatures.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Angel Soldier"
+  },
+  "Gryff Rider": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying",
+      "Training"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Gryff Rider",
+    "oracle_text": "Flying\nTraining (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Human Knight"
+  },
+  "Gryffwing Cavalry": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying",
+      "Training"
+    ],
+    "mana_cost": "{3}{W}",
+    "name": "Gryffwing Cavalry",
+    "oracle_text": "Flying\nTraining (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\nWhenever this creature attacks, you may pay {1}{W}. If you do, target attacking creature without flying gains flying until end of turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Knight"
+  },
+  "Hopeful Initiate": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Training"
+    ],
+    "mana_cost": "{W}",
+    "name": "Hopeful Initiate",
+    "oracle_text": "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\n{2}{W}, Remove two +1/+1 counters from among creatures you control: Destroy target artifact or enchantment.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Warlock"
+  },
+  "Ollenbock Escort": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Vigilance"
+    ],
+    "mana_cost": "{W}",
+    "name": "Ollenbock Escort",
+    "oracle_text": "Vigilance\nSacrifice this creature: Target creature you control with a +1/+1 counter on it gains lifelink and indestructible until end of turn.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Cleric"
+  },
+  "Parish-Blade Trainee": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Training"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Parish-Blade Trainee",
+    "oracle_text": "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\nWhen this creature dies, put its counters on target creature you control.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Soldier"
+  },
+  "Savior of Ollenbock": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Training"
+    ],
+    "mana_cost": "{1}{W}{W}",
+    "name": "Savior of Ollenbock",
+    "oracle_text": "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\nWhenever this creature trains, exile up to one other target creature from the battlefield or creature card from a graveyard.\nWhen this creature leaves the battlefield, put the exiled cards onto the battlefield under their owners' control.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Soldier"
+  },
+  "Sigarda's Summons": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{W}{W}",
+    "name": "Sigarda's Summons",
+    "oracle_text": "Creatures you control with +1/+1 counters on them have base power and toughness 4/4, have flying, and are Angels in addition to their other types.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Unholy Officiant": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Vigilance"
+    ],
+    "mana_cost": "{W}",
+    "name": "Unholy Officiant",
+    "oracle_text": "Vigilance\n{4}{W}: Put a +1/+1 counter on this creature.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Vampire Cleric"
+  },
+  "Chill of the Grave": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Chill of the Grave",
+    "oracle_text": "This spell costs {1} less to cast if you control a Zombie.\nTap target creature. It doesn't untap during its controller's next untap step.\nDraw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Cobbled Lancer": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}",
+    "name": "Cobbled Lancer",
+    "oracle_text": "As an additional cost to cast this spell, exile a creature card from your graveyard.\n{3}{U}, Exile this card from your graveyard: Draw a card.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Zombie Horse"
+  },
+  "Diver Skaab": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Exploit"
+    ],
+    "mana_cost": "{3}{U}{U}",
+    "name": "Diver Skaab",
+    "oracle_text": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, target creature's owner puts it on their choice of the top or bottom of their library.",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Creature — Zombie"
+  },
+  "Geralf, Visionary Stitcher": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Geralf, Visionary Stitcher",
+    "oracle_text": "Zombies you control have flying.\n{U}, {T}, Sacrifice another nontoken creature: Create an X/X blue Zombie creature token, where X is the sacrificed creature's toughness.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Wizard"
+  },
+  "Necroduality": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{U}",
+    "name": "Necroduality",
+    "oracle_text": "Whenever a nontoken Zombie you control enters, create a token that's a copy of that creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Overcharged Amalgam": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Flash",
+      "Exploit"
+    ],
+    "mana_cost": "{2}{U}{U}",
+    "name": "Overcharged Amalgam",
+    "oracle_text": "Flash\nFlying\nExploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, counter target spell, activated ability, or triggered ability.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Zombie Horror"
+  },
+  "Patchwork Crawler": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Patchwork Crawler",
+    "oracle_text": "{2}{U}: Exile target creature card from your graveyard and put a +1/+1 counter on this creature.\nThis creature has all activated abilities of all creature cards exiled with it.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Zombie Horror"
+  },
+  "Repository Skaab": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Exploit"
+    ],
+    "mana_cost": "{3}{U}",
+    "name": "Repository Skaab",
+    "oracle_text": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, return target instant or sorcery card from your graveyard to your hand.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Zombie"
+  },
+  "Selhoff Entomber": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Selhoff Entomber",
+    "oracle_text": "{T}, Discard a creature card: Draw a card.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Creature — Zombie"
+  },
+  "Skywarp Skaab": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{3}{U}{U}",
+    "name": "Skywarp Skaab",
+    "oracle_text": "Flying\nWhen this creature enters, you may exile two creature cards from your graveyard. If you do, draw a card.",
+    "power": "2",
+    "toughness": "5",
+    "type_line": "Creature — Zombie Drake"
+  },
+  "Stitched Assistant": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Exploit",
+      "Scry"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Stitched Assistant",
+    "oracle_text": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, scry 1, then draw a card. (To scry 1, look at the top card of your library, then you may put that card on the bottom.)",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Zombie"
+  },
+  "Wretched Throng": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Wretched Throng",
+    "oracle_text": "When this creature dies, you may search your library for a card named Wretched Throng, reveal it, put it into your hand, then shuffle.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Zombie Horror"
+  },
+  "Aim for the Head": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Aim for the Head",
+    "oracle_text": "Choose one —\n• Exile target Zombie.\n• Target opponent exiles two cards from their hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Archghoul of Thraben": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Archghoul of Thraben",
+    "oracle_text": "Whenever this creature or another Zombie you control dies, look at the top card of your library. If it's a Zombie card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Zombie Cleric"
+  },
+  "Catapult Fodder": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Catapult Fodder",
+    "oracle_text": "At the beginning of combat on your turn, if you control three or more creatures that each have toughness greater than their power, transform this creature.",
+    "power": "1",
+    "toughness": "5",
+    "type_line": "Creature — Zombie"
+  },
+  "Catapult Captain": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Catapult Captain",
+    "oracle_text": "{2}{B}, {T}, Sacrifice another creature: Target opponent loses life equal to the sacrificed creature's toughness.",
+    "power": "2",
+    "toughness": "6",
+    "type_line": "Creature — Zombie"
+  },
+  "Diregraf Scavenger": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Deathtouch"
+    ],
+    "mana_cost": "{3}{B}",
+    "name": "Diregraf Scavenger",
+    "oracle_text": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nWhen this creature enters, exile up to one target card from a graveyard. If a creature card was exiled this way, each opponent loses 2 life and you gain 2 life.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Zombie Bear"
+  },
+  "Doomed Dissenter": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Doomed Dissenter",
+    "oracle_text": "When this creature dies, create a 2/2 black Zombie creature token.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human"
+  },
+  "Dying to Serve": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Dying to Serve",
+    "oracle_text": "Whenever you discard one or more cards, create a tapped 2/2 black Zombie creature token. This ability triggers only once each turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Fell Stinger": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Exploit",
+      "Deathtouch"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Fell Stinger",
+    "oracle_text": "Deathtouch\nExploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, target player draws two cards and loses 2 life.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Zombie Scorpion"
+  },
+  "Graf Reaver": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Exploit"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Graf Reaver",
+    "oracle_text": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, destroy target planeswalker.\nAt the beginning of your upkeep, this creature deals 1 damage to you.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Zombie Warrior"
+  },
+  "Headless Rider": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Headless Rider",
+    "oracle_text": "Whenever this creature or another nontoken Zombie you control dies, create a 2/2 black Zombie creature token.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Zombie"
+  },
+  "Mindleech Ghoul": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Exploit"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Mindleech Ghoul",
+    "oracle_text": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, each opponent exiles a card from their hand.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Zombie"
+  },
+  "Rot-Tide Gargantua": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Exploit"
+    ],
+    "mana_cost": "{3}{B}{B}",
+    "name": "Rot-Tide Gargantua",
+    "oracle_text": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, each opponent sacrifices a creature of their choice.",
+    "power": "5",
+    "toughness": "4",
+    "type_line": "Creature — Zombie Kraken"
+  },
+  "Undead Butler": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Undead Butler",
+    "oracle_text": "When this creature enters, mill three cards. (Put the top three cards of your library into your graveyard.)\nWhen this creature dies, you may exile it. When you do, return target creature card from your graveyard to your hand.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Zombie"
+  },
+  "Unhallowed Phalanx": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{B}",
+    "name": "Unhallowed Phalanx",
+    "oracle_text": "This creature enters tapped.",
+    "power": "1",
+    "toughness": "13",
+    "type_line": "Creature — Zombie Soldier"
+  },
+  "Wedding Security": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{B}{B}",
+    "name": "Wedding Security",
+    "oracle_text": "Whenever this creature attacks, you may sacrifice a Blood token. If you do, put a +1/+1 counter on this creature and draw a card.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Vampire Soldier"
+  },
+  "Magma Pummeler": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{R}{R}",
+    "name": "Magma Pummeler",
+    "oracle_text": "This creature enters with X +1/+1 counters on it.\nIf damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage and remove that many +1/+1 counters from it. When one or more counters are removed from this creature this way, it deals that much damage to any target.",
+    "power": "0",
+    "toughness": "0",
+    "type_line": "Creature — Elemental"
+  },
+  "Apprentice Sharpshooter": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach",
+      "Training"
+    ],
+    "mana_cost": "{2}{G}",
+    "name": "Apprentice Sharpshooter",
+    "oracle_text": "Reach\nTraining (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Creature — Human Archer"
+  },
+  "Cloaked Cadet": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Training"
+    ],
+    "mana_cost": "{4}{G}",
+    "name": "Cloaked Cadet",
+    "oracle_text": "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\nWhenever one or more +1/+1 counters are put on one or more Humans you control, draw a card. This ability triggers only once each turn.",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Creature — Human Ranger"
+  },
+  "Dormant Grove": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{3}{G}",
+    "name": "Dormant Grove",
+    "oracle_text": "At the beginning of combat on your turn, put a +1/+1 counter on target creature you control. Then if that creature has toughness 6 or greater, transform this enchantment.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Gnarled Grovestrider": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Vigilance"
+    ],
+    "mana_cost": "",
+    "name": "Gnarled Grovestrider",
+    "oracle_text": "Vigilance\nOther creatures you control have vigilance.",
+    "power": "3",
+    "toughness": "6",
+    "type_line": "Creature — Treefolk"
+  },
+  "Hamlet Vanguard": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Ward"
+    ],
+    "mana_cost": "{2}{G}",
+    "name": "Hamlet Vanguard",
+    "oracle_text": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nThis creature enters with two +1/+1 counters on it for each other nontoken Human you control.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Warrior"
+  },
+  "Hiveheart Shaman": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Hiveheart Shaman",
+    "oracle_text": "Whenever this creature attacks, you may search your library for a basic land card that doesn't share a land type with a land you control, put that card onto the battlefield, then shuffle.\n{5}{G}: Create a 1/1 green Insect creature token. Put X +1/+1 counters on it, where X is the number of basic land types among lands you control. Activate only as a sorcery.",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Creature — Human Shaman"
+  },
+  "Laid to Rest": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Laid to Rest",
+    "oracle_text": "Whenever a Human you control dies, draw a card.\nWhenever a creature you control with a +1/+1 counter on it dies, you gain 2 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Moldgraf Millipede": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{4}{G}",
+    "name": "Moldgraf Millipede",
+    "oracle_text": "When this creature enters, mill three cards, then put a +1/+1 counter on this creature for each creature card in your graveyard. (To mill three cards, put the top three cards of your library into your graveyard.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Insect Horror"
+  },
+  "Rural Recruit": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Training"
+    ],
+    "mana_cost": "{3}{G}",
+    "name": "Rural Recruit",
+    "oracle_text": "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\nWhen this creature enters, create a 3/1 green Boar creature token.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Peasant"
+  },
+  "Sawblade Slinger": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Fight"
+    ],
+    "mana_cost": "{3}{G}",
+    "name": "Sawblade Slinger",
+    "oracle_text": "When this creature enters, choose up to one —\n• Destroy target artifact an opponent controls.\n• This creature fights target Zombie an opponent controls.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Creature — Human Archer"
+  },
+  "Sigardian Paladin": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}{W}",
+    "name": "Sigardian Paladin",
+    "oracle_text": "As long as you've put one or more +1/+1 counters on a creature this turn, this creature has trample and lifelink.\n{1}{G}{W}: Target creature you control with a +1/+1 counter on it gains trample and lifelink until end of turn.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Human Knight"
+  },
+  "Skull Skaab": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Exploit"
+    ],
+    "mana_cost": "{U}{B}",
+    "name": "Skull Skaab",
+    "oracle_text": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhenever a creature you control exploits a nontoken creature, create a 2/2 black Zombie creature token.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Zombie"
+  },
+  "Torens, Fist of the Angels": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [
+      "Training"
+    ],
+    "mana_cost": "{1}{G}{W}",
+    "name": "Torens, Fist of the Angels",
+    "oracle_text": "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\nWhenever you cast a creature spell, create a 1/1 green and white Human Soldier creature token with training.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Cleric"
+  },
+  "Emperor Crocodile": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Emperor Crocodile",
+    "oracle_text": "When you control no other creatures, sacrifice this creature.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Creature — Crocodile"
   }
 }

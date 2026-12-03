@@ -81,6 +81,9 @@ pub struct SpellLki {
 pub struct ActivatedAbilityOnStack {
     /// Chosen effects, captured before costs; resolution never re-reads a source.
     pub effects: Vec<Effect>,
+    /// The exact activated ability when its effect makes it a copiable value.
+    #[serde(rename = "copy_ability", skip_serializing_if = "Option::is_none")]
+    pub copiable_ability: Option<std::sync::Arc<crate::effect::CopyException>>,
     /// No catalog identity describes this dynamically granted program.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub program: bool,
@@ -300,6 +303,11 @@ impl StackObject {
             Self::ActivatedAbility(ability) => &ability.target_req_indices,
             Self::TriggeredAbility(trigger) => &trigger.target_req_indices,
         }
+    }
+
+    /// Single-clause activations omit the per-slot indices.
+    pub fn target_clause(&self, slot: usize) -> usize {
+        self.target_req_indices().get(slot).copied().unwrap_or(0)
     }
 
     pub fn target_divisions(&self) -> &[i32] {

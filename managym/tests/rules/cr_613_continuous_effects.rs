@@ -3,6 +3,8 @@
 //! (CR 613.7), each duration ends at its boundary (CR 514.2, CR 400.7), and
 //! the records are hashed and forked like the rest of the match state.
 
+use managym::state::ability::{Actor, Aggregate, EffectValue, ObjectProperty, ObjectSelector};
+use managym::state::{ability::PaymentCost, payment::How};
 use std::sync::Arc;
 
 use managym::{
@@ -426,7 +428,7 @@ fn layer_fixture(
 
 fn continuous(
     scope: managym::state::card::StaticScope,
-    modifications: Vec<Modification<managym::state::card::LayerValue>>,
+    modifications: Vec<Modification<managym::state::ability::EffectValue>>,
 ) -> managym::state::card::StaticAbility {
     use managym::state::card::{StaticAbility, StaticContinuous};
     StaticAbility::Continuous(StaticContinuous {
@@ -442,8 +444,7 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
     use managym::state::{
         ability::Condition,
         card::{
-            CardType, CardTypes, LayerValue, PrintedCharacteristics, StaticAbility, StaticLandType,
-            StaticScope,
+            CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticLandType, StaticScope,
         },
         predicate::CardPredicate,
     };
@@ -513,8 +514,14 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
-                        power: Some(LayerValue::ManaValue),
-                        toughness: Some(LayerValue::ManaValue),
+                        power: Some(
+                            ObjectSelector::Affected
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        ),
+                        toughness: Some(
+                            ObjectSelector::Affected
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        ),
                     },
                 ],
             )],
@@ -556,8 +563,64 @@ fn witness(
 }
 
 #[test]
+fn graveyard_count_reads_each_cards_mana_value_cda_power_and_arrival() {
+    use managym::state::{
+        card::{CardType, StaticScope},
+        predicate::CardPredicate,
+    };
+    let mut s = Scenario::new(
+        deck(&[
+            ("Mountain", 12),
+            ("Gray Ogre", 8),
+            ("Runeclaw Bear", 8),
+            ("Dragonfly Swarm", 4),
+            ("Lightning Bolt", 8),
+        ]),
+        deck(&[("Plains", 40)]),
+        613_543,
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    let filter = CardPredicate {
+        any_of: vec![CardPredicate {
+            min_mana_value: Some(3),
+            min_power: Some(2),
+            from_battlefield_this_turn: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let counter = layer_fixture(
+        &mut s,
+        "Gray Ogre",
+        witness(
+            "Graveyard witness",
+            &[CardType::Creature],
+            "{3}",
+            vec![continuous(
+                StaticScope::This,
+                vec![Modification::SetBasePt {
+                    power: Some(ObjectSelector::graveyard(Actor::You, filter).count()),
+                    toughness: Some(EffectValue::Fixed(1)),
+                }],
+            )],
+        ),
+    );
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    for name in ["Runeclaw Bear", "Dragonfly Swarm"] {
+        let permanent = s.force_permanent_on_battlefield(0, name);
+        let object = card_of(&s, permanent);
+        move_card(&mut s, object, ZoneType::Graveyard);
+    }
+    move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(counter).power, 0);
+    // Only the Swarm now has sufficient power, mana value and a battlefield departure.
+    move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(counter).power, 1);
+}
+
+#[test]
 fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
-    use managym::state::card::{CardType, LayerValue, StaticScope};
+    use managym::state::card::{CardType, StaticScope};
     use managym::state::predicate::CardPredicate;
     for humility_first in [false, true] {
         let (mut s, _) = ogre_scenario();
@@ -570,8 +633,8 @@ fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
                 vec![
                     Modification::LoseAllAbilities,
                     Modification::SetBasePt {
-                        power: Some(LayerValue::Fixed(1)),
-                        toughness: Some(LayerValue::Fixed(1)),
+                        power: Some(EffectValue::Fixed(1)),
+                        toughness: Some(EffectValue::Fixed(1)),
                     },
                 ],
             )],
@@ -588,8 +651,14 @@ fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
-                        power: Some(LayerValue::ManaValue),
-                        toughness: Some(LayerValue::ManaValue),
+                        power: Some(
+                            ObjectSelector::Affected
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        ),
+                        toughness: Some(
+                            ObjectSelector::Affected
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        ),
                     },
                 ],
             )],
@@ -619,8 +688,15 @@ fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
                 condition: None,
                 characteristic_defining: true,
                 modifications: vec![Modification::SetBasePt {
-                    power: Some(LayerValue::GraveyardCardTypes { offset: 0 }),
-                    toughness: Some(LayerValue::GraveyardCardTypes { offset: 1 }),
+                    power: Some(
+                        ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::default())
+                            .property(ObjectProperty::CardTypes, Aggregate::Distinct),
+                    ),
+                    toughness: Some(EffectValue::Sum(vec![
+                        ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::default())
+                            .property(ObjectProperty::CardTypes, Aggregate::Distinct),
+                        EffectValue::Fixed(1),
+                    ])),
                 }],
             },
         )],
@@ -655,14 +731,17 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
         ability::{Effect, PaymentCost},
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticScope},
         mana::{Color, ManaCost},
+        payment::How,
         predicate::CardPredicate,
     };
     for aura_first in [false, true] {
         let (mut s, ogre) = ogre_scenario();
         let food = ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("{2}"),
-            tap_source: true,
-            sacrifice_source: true,
+            costs: vec![
+                PaymentCost::source(How::Tapped),
+                PaymentCost::source(How::Sacrificed),
+            ],
             effects: vec![Effect::gain_life(3)],
             ..Default::default()
         };
@@ -695,7 +774,7 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
                     },
                     Modification::LoseAllAbilities,
                     Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-                        tap_source: true,
+                        costs: vec![PaymentCost::source(How::Tapped)],
                         effects: vec![Effect::add_mana(managym::state::mana::Mana::parse("C"))],
                         ..Default::default()
                     })),
@@ -722,7 +801,7 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
         let other = s.game().characteristics(ogre);
         assert!(other.has_subtype("Food") && other.types.is_artifact());
         assert_eq!(other.activated_abilities.len(), 1);
-        assert!(other.activated_abilities[0].sacrifice_source);
+        assert!(other.activated_abilities[0].sacrifices_source());
     }
     let (mut s, ogre) = ogre_scenario();
     let mut painter = witness(
@@ -832,9 +911,9 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
     saga.abilities = vec![Ability::Triggered {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
-        effects: vec![Effect::DrawCards {
-            count: managym::state::ability::EffectValue::Fixed(1),
-        }],
+        effects: vec![Effect::draw_cards(
+            managym::state::ability::EffectValue::Fixed(1),
+        )],
     }];
     let u = layer_fixture(&mut s, "Mountain", saga);
     indefinitely(&mut s, m, Modification::LoseAllAbilities);
@@ -844,7 +923,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         &mut s,
         u,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::add_mana(Mana::parse("C"))],
             ..Default::default()
         })),
@@ -854,7 +933,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         u,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
             mana_cost: managym::state::mana::ManaCost::parse("{2}"),
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             // Existing Construct token witnesses the retained creation program;
             // Saga-specific token sizing is independent of this layer interaction.
             effects: vec![Effect::create_tokens("token.ballistic_boulder", 1)],
@@ -879,7 +958,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
         ability::{
             Ability, Actor, Effect, EffectValue, TriggerCondition, TriggerSubject, TurnStep,
         },
-        card::{CardType, LayerValue, StaticScope},
+        card::{CardType, StaticScope},
         predicate::CardPredicate,
     };
     let (mut s, _) = ogre_scenario();
@@ -898,8 +977,14 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
-                        power: Some(LayerValue::ManaValue),
-                        toughness: Some(LayerValue::ManaValue),
+                        power: Some(
+                            ObjectSelector::Affected
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        ),
+                        toughness: Some(
+                            ObjectSelector::Affected
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        ),
                     },
                 ],
             )],
@@ -920,9 +1005,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
                 subject: TriggerSubject::This,
             },
             intervening_if: None,
-            effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }],
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
         },
         Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
@@ -953,8 +1036,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
     use managym::state::{
         ability::{Condition, Effect},
         card::{
-            ActivatedAbilityDefinition, CardType, LayerValue, StaticAbility, StaticContinuous,
-            StaticScope,
+            ActivatedAbilityDefinition, CardType, StaticAbility, StaticContinuous, StaticScope,
         },
         mana::Mana,
         predicate::CardPredicate,
@@ -970,13 +1052,13 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
             condition: Some(Condition::SourceTapped),
             characteristic_defining: false,
             modifications: vec![Modification::ModifyPt {
-                power: LayerValue::Fixed(2),
-                toughness: LayerValue::Fixed(2),
+                power: EffectValue::Fixed(2),
+                toughness: EffectValue::Fixed(2),
             }],
         })],
     );
     definition.activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::add_mana(Mana::parse("C"))],
         ..Default::default()
     }];
@@ -1071,6 +1153,7 @@ fn cr_613_dependency_loop_keeps_timestamp_order_and_copy_ignores_grants_and_loss
                 count: 1.into(),
                 of: managym::state::ability::ObjectSelector::This,
                 exceptions: vec![],
+                tapped_and_attacking: false,
             }],
             ..Default::default()
         })),
@@ -1104,12 +1187,12 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
     let (mut s, _) = ogre_scenario();
     let grants = [
         ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::add_mana(Mana::parse("C"))],
             ..Default::default()
         },
         ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             mana_cost: ManaCost::parse("{2}"),
             // Existing Construct token witnesses the retained creation program;
             // Saga-specific token sizing is independent of this layer interaction.
@@ -1141,9 +1224,9 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
     saga.abilities.push(Ability::Triggered {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
-        effects: vec![Effect::DrawCards {
-            count: managym::state::ability::EffectValue::Fixed(1),
-        }],
+        effects: vec![Effect::draw_cards(
+            managym::state::ability::EffectValue::Fixed(1),
+        )],
     });
     let old = layer_fixture(&mut s, "Mountain", saga);
     let object = card_of(&s, old);
@@ -1210,14 +1293,18 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
             observation::Observation, observation_encoder::ObservationEncoderConfig,
             observation_rows::InputRows,
         },
-        state::{ability::Effect, card::ActivatedAbilityDefinition},
+        state::{
+            ability::{Effect, PaymentCost},
+            card::ActivatedAbilityDefinition,
+            payment::How,
+        },
     };
     let (mut s, source) = ogre_scenario();
     indefinitely(
         &mut s,
         source,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-            sacrifice_source: true,
+            costs: vec![PaymentCost::source(How::Sacrificed)],
             effects: vec![Effect::discard_draw(1, 1)],
             ..Default::default()
         })),
@@ -1256,7 +1343,7 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
 #[test]
 fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
     use managym::state::{
-        card::{CardType, LayerValue, Restriction, StaticAbility, StaticRestriction, StaticScope},
+        card::{CardType, Restriction, StaticAbility, StaticRestriction, StaticScope},
         predicate::CardPredicate,
     };
     let (mut s, ogre) = ogre_scenario();
@@ -1275,8 +1362,8 @@ fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
                 continuous(
                     scope.clone(),
                     vec![Modification::ModifyPt {
-                        power: LayerValue::Fixed(2),
-                        toughness: LayerValue::Fixed(2),
+                        power: EffectValue::Fixed(2),
+                        toughness: EffectValue::Fixed(2),
                     }],
                 ),
                 StaticAbility::Restriction(StaticRestriction {
@@ -1347,7 +1434,7 @@ fn cr_613_keyword_predicate_dependency_overrides_grant_timestamp() {
 
 #[test]
 fn cr_613_copiable_definition_changes_detach_warmed_forks() {
-    use managym::state::card::{LayerValue, StaticScope};
+    use managym::state::card::StaticScope;
 
     let (s, ogre) = ogre_scenario();
     let object = card_of(&s, ogre);
@@ -1360,8 +1447,8 @@ fn cr_613_copiable_definition_changes_detach_warmed_forks() {
     branch.state[object].statics.push(continuous(
         StaticScope::This,
         vec![Modification::ModifyPt {
-            power: LayerValue::Fixed(2),
-            toughness: LayerValue::Fixed(3),
+            power: EffectValue::Fixed(2),
+            toughness: EffectValue::Fixed(3),
         }],
     ));
     assert_eq!(branch.characteristics(ogre).pt(), (9, 5));
@@ -1391,4 +1478,459 @@ fn cr_613_continuous_static_without_a_layer_is_refused() {
         .statics
         .push(continuous(StaticScope::This, vec![Modification::CantBlock]));
     game.characteristics(ogre);
+}
+
+fn animate_as_one_one(s: &mut Scenario, card_type: managym::state::card::CardType, name: &str) {
+    use managym::state::{
+        card::{CardType, StaticScope},
+        predicate::CardPredicate,
+    };
+    let animation = continuous(
+        StaticScope::All(CardPredicate::card_type(card_type)),
+        vec![
+            Modification::BecomeCreature,
+            Modification::SetBasePt {
+                power: Some(1.into()),
+                toughness: Some(1.into()),
+            },
+        ],
+    );
+    layer_fixture(
+        s,
+        "Gray Ogre",
+        witness(name, &[CardType::Enchantment], "{3}", vec![animation]),
+    );
+}
+
+#[test]
+fn cr_205_1b_205_4b_land_animation_preserves_other_types_and_supertypes() {
+    use managym::state::card::CardType;
+
+    let (mut s, _) = ogre_scenario();
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let artifact_land = layer_fixture(
+        &mut s,
+        "Mountain",
+        witness(
+            "Artifact Land",
+            &[CardType::Artifact, CardType::Land],
+            "{0}",
+            vec![],
+        ),
+    );
+    let mut legendary = witness("Legendary Land", &[CardType::Land], "{0}", vec![]);
+    legendary.supertypes.push("Legendary".into());
+    let legendary = layer_fixture(&mut s, "Mountain", legendary);
+    animate_as_one_one(&mut s, CardType::Land, "Animate Lands");
+    for land in [mountain, artifact_land, legendary] {
+        let view = s.game().characteristics(land);
+        assert!(view.is_land() && view.is_creature());
+        assert_eq!(view.pt(), (1, 1));
+    }
+    let basic = s.game().characteristics(mountain);
+    assert!(
+        basic.has_subtype("Mountain")
+            && s.game().state[card_of(&s, mountain)]
+                .supertypes
+                .iter()
+                .any(|t| t == "basic")
+    );
+    assert!(s.game().characteristics(artifact_land).types.is_artifact());
+    assert!(s.game().characteristics(legendary).is_legendary);
+}
+
+#[test]
+fn cr_205_1b_artifact_animation_preserves_enchantment_type() {
+    use managym::state::card::CardType;
+
+    let (mut s, _) = ogre_scenario();
+    let subject = layer_fixture(
+        &mut s,
+        "Gray Ogre",
+        witness(
+            "Artifact Enchantment",
+            &[CardType::Artifact, CardType::Enchantment],
+            "{2}",
+            vec![],
+        ),
+    );
+    animate_as_one_one(&mut s, CardType::Artifact, "Animate Artifacts");
+    let view = s.game().characteristics(subject);
+    assert!(view.types.is_artifact() && view.types.is_enchantment() && view.is_creature());
+    assert_eq!(view.pt(), (1, 1));
+}
+
+fn white_creatures() -> managym::state::predicate::CardPredicate {
+    use managym::state::{mana::Color, predicate::CardPredicate};
+    CardPredicate {
+        colors_any: vec![Color::White],
+        ..CardPredicate::creature()
+    }
+}
+
+fn white_anthem(s: &mut Scenario) {
+    use managym::state::card::{CardType, StaticScope};
+    layer_fixture(
+        s,
+        "Sol Ring",
+        witness(
+            "White Anthem",
+            &[CardType::Enchantment],
+            "{1}{W}",
+            vec![continuous(
+                StaticScope::All(white_creatures()),
+                vec![Modification::pump(1, 1)],
+            )],
+        ),
+    );
+}
+
+#[test]
+fn cr_611_2c_resolved_boost_keeps_the_original_white_creatures() {
+    use crate::support::play::{cast_card, resolve_top, spend_colorless};
+    use managym::state::{
+        ability::{Effect, ObjectSelector, Scope},
+        mana::Color,
+    };
+
+    let mut s = five_color_setup(&[
+        "Gray Ogre",
+        "Day of Judgment",
+        "Llanowar Elves",
+        "Savannah Lions",
+    ]);
+    let original = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let red = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        original,
+        Modification::SetColors([Color::White].into()),
+    );
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![Effect::ApplyContinuous {
+        affected: ObjectSelector::each(Scope::Battlefield, white_creatures()),
+        modification: Modification::pump(1, 1),
+        duration: EffectDuration::EndOfTurn,
+    }];
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+
+    until_end_of_turn(
+        &mut s,
+        original,
+        Modification::SetColors([Color::Blue].into()),
+    );
+    until_end_of_turn(&mut s, red, Modification::SetColors([Color::White].into()));
+    let newcomer = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    assert_eq!(s.game().characteristics(original).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(red).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(newcomer).pt(), (2, 1));
+}
+
+#[test]
+fn cr_611_3b_static_boost_tracks_creature_color() {
+    use managym::state::mana::Color;
+    let mut s = five_color_setup(&["Sol Ring", "Llanowar Elves"]);
+    let creature = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    white_anthem(&mut s);
+    assert_eq!(s.game().characteristics(creature).pt(), (1, 1));
+    indefinitely(
+        &mut s,
+        creature,
+        Modification::SetColors([Color::White].into()),
+    );
+    assert_eq!(s.game().characteristics(creature).pt(), (2, 2));
+    indefinitely(
+        &mut s,
+        creature,
+        Modification::SetColors([Color::Blue].into()),
+    );
+    assert_eq!(s.game().characteristics(creature).pt(), (1, 1));
+}
+
+#[test]
+fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
+    use crate::support::play::{cast_card, resolve_top, settle};
+    use managym::state::{
+        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_setup(&["Sol Ring", "Healer's Hawk"]);
+    white_anthem(&mut s);
+    let watcher = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let watcher = card_of(&s, watcher);
+    for (min_power, max_power, life) in [(0, 1, 10), (2, 2, 1)] {
+        inject_ability(
+            &mut s,
+            watcher,
+            Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::any(CardPredicate {
+                        min_power: Some(min_power),
+                        max_power: Some(max_power),
+                        ..CardPredicate::creature()
+                    }),
+                },
+                intervening_if: None,
+                effects: vec![Effect::gain_life(life)],
+            },
+        );
+    }
+    let card = move_to_hand(&mut s, "Healer's Hawk");
+    cast_card(&mut s, card);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game()
+            .characteristics(permanent_of(&s, card).unwrap())
+            .pt(),
+        (2, 2)
+    );
+    settle(&mut s);
+    s.assert_life(0, 21);
+}
+
+fn switched_creature() -> (Scenario, PermanentId) {
+    let (mut s, creature) = ogre_scenario();
+    indefinitely(
+        &mut s,
+        creature,
+        Modification::SetBasePt {
+            power: Some(1),
+            toughness: Some(3),
+        },
+    );
+    until_end_of_turn(&mut s, creature, Modification::pump(0, 1));
+    indefinitely(&mut s, creature, Modification::SwitchPt);
+    assert_eq!(s.game().characteristics(creature).pt(), (4, 1));
+    (s, creature)
+}
+
+#[test]
+fn cr_613_4d_power_modifier_applies_before_switch() {
+    let (mut s, creature) = switched_creature();
+    until_end_of_turn(&mut s, creature, Modification::pump(5, 0));
+    assert_eq!(s.game().characteristics(creature).pt(), (4, 6));
+}
+
+#[test]
+fn cr_613_4d_expiring_toughness_modifier_changes_switched_power() {
+    let (mut s, creature) = switched_creature();
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(creature).pt(), (3, 1));
+}
+
+#[test]
+fn cr_613_4d_two_switches_restore_modified_stats() {
+    let (mut s, creature) = switched_creature();
+    indefinitely(&mut s, creature, Modification::SwitchPt);
+    assert_eq!(s.game().characteristics(creature).pt(), (1, 4));
+}
+
+#[test]
+fn cr_613_5_gray_ogre_combines_counters_and_stat_modifiers() {
+    use managym::state::{
+        card::{CardType, StaticScope},
+        permanent::CounterKind,
+        predicate::CardPredicate,
+    };
+    let (mut s, ogre) = ogre_scenario();
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    until_end_of_turn(&mut s, ogre, Modification::pump(4, 4));
+    assert_eq!(s.game().characteristics(ogre).pt(), (7, 7));
+    let boost = continuous(
+        StaticScope::YouControl(CardPredicate::creature()),
+        vec![Modification::pump(0, 2)],
+    );
+    layer_fixture(
+        &mut s,
+        "Gray Ogre",
+        witness(
+            "Toughness Boost",
+            &[CardType::Enchantment],
+            "{3}",
+            vec![boost],
+        ),
+    );
+    assert_eq!(s.game().characteristics(ogre).pt(), (7, 9));
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetBasePt {
+            power: Some(0),
+            toughness: Some(1),
+        },
+    );
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 8));
+}
+
+#[test]
+fn cr_613_6_color_and_power_parts_apply_in_their_layers() {
+    use crate::support::play::{activate, resolve_top};
+    use managym::state::{
+        ability::{Effect, ObjectSelector},
+        card::ActivatedAbilityDefinition,
+        mana::Color,
+    };
+    for color in [Color::White, Color::Blue] {
+        let mut s = five_color_setup(&["Sol Ring", "Gray Ogre"]);
+        white_anthem(&mut s);
+        let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = card_of(&s, creature);
+        // Each branch supplies one possible color choice of the unnamed effect.
+        s.game_mut().state[card]
+            .activated_abilities
+            .push(ActivatedAbilityDefinition {
+                effects: [
+                    Modification::pump(1, 1),
+                    Modification::SetColors([color].into()),
+                ]
+                .map(|modification| Effect::ApplyContinuous {
+                    affected: ObjectSelector::This,
+                    modification,
+                    duration: EffectDuration::EndOfTurn,
+                })
+                .into(),
+                ..Default::default()
+            });
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, creature, 0);
+        resolve_top(&mut s);
+        let view = s.game().characteristics(creature);
+        assert_eq!(view.colors, [color].into());
+        let expected = if color == Color::White { 4 } else { 3 };
+        assert_eq!(view.pt(), (expected, expected));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        let view = s.game().characteristics(creature);
+        assert_eq!(view.colors, [Color::Red].into());
+        assert_eq!(view.pt(), (2, 2));
+    }
+}
+
+#[test]
+fn cr_613_6_base_stats_apply_to_the_artifacts_animated_in_layer_four() {
+    use crate::support::play::{cast_card, resolve_top, spend_colorless};
+    use managym::state::{
+        ability::{Effect, ObjectSelector, Scope},
+        card::CardType,
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_setup(&["Sol Ring", "Adaptive Automaton", "Day of Judgment"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let creature = s.force_permanent_on_battlefield(0, "Adaptive Automaton");
+    indefinitely(&mut s, creature, Modification::pump(1, 1));
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![Effect::Remember {
+        what: ObjectSelector::each(
+            Scope::Battlefield,
+            CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::creature()),
+        ),
+    }];
+    s.game_mut().state[spell].spell_effects.extend(
+        [
+            Modification::BecomeCreature,
+            Modification::SetBasePt {
+                power: Some(2.into()),
+                toughness: Some(2.into()),
+            },
+        ]
+        .map(|modification| Effect::ApplyContinuous {
+            affected: ObjectSelector::Remembered,
+            modification,
+            duration: EffectDuration::EndOfTurn,
+        }),
+    );
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let animated = s.game().characteristics(artifact);
+    assert!(animated.is_creature() && animated.types.is_artifact());
+    assert_eq!(animated.pt(), (2, 2));
+    assert_eq!(s.game().characteristics(creature).pt(), (3, 3));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!s.game().characteristics(artifact).is_creature());
+}
+
+fn layer_aura(
+    s: &mut Scenario,
+    target: PermanentId,
+    title: &str,
+    change: Modification<managym::state::ability::EffectValue>,
+) {
+    use managym::state::card::{CardType, StaticScope};
+    let mut aura = witness(
+        title,
+        &[CardType::Enchantment],
+        "{1}",
+        vec![continuous(StaticScope::Attached, vec![change])],
+    );
+    aura.subtypes.push("Aura".into());
+    let aura = layer_fixture(s, "Gray Ogre", aura);
+    let attached = s.game().permanent_object(target);
+    s.game_mut().state.permanents[aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = attached;
+}
+
+#[test]
+fn cr_613_9_independent_flying_changes_follow_timestamp_order() {
+    for (grant_first, temporary_loss) in
+        [(true, false), (false, false), (true, true), (false, true)]
+    {
+        let (mut s, ogre) = ogre_scenario();
+        let grant = |s: &mut Scenario| {
+            layer_aura(
+                s,
+                ogre,
+                "Flying Aura",
+                Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+            )
+        };
+        let remove = |s: &mut Scenario| {
+            if temporary_loss {
+                until_end_of_turn(
+                    s,
+                    ogre,
+                    Modification::LoseKeywords(Keywords::of(&[Keyword::Flying])),
+                );
+            } else {
+                layer_aura(
+                    s,
+                    ogre,
+                    "Grounding Aura",
+                    Modification::LoseKeywords(Keywords::of(&[Keyword::Flying])),
+                );
+            }
+        };
+        if grant_first {
+            grant(&mut s);
+            remove(&mut s);
+        } else {
+            remove(&mut s);
+            grant(&mut s);
+        }
+        assert_eq!(
+            s.game().characteristics(ogre).keywords.has(Keyword::Flying),
+            !grant_first
+        );
+    }
+}
+
+#[test]
+fn cr_613_9_white_boost_reads_the_enchanted_color() {
+    use managym::state::mana::Color;
+    let mut s = five_color_setup(&["Gray Ogre", "Sol Ring"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    white_anthem(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    layer_aura(
+        &mut s,
+        ogre,
+        "White Aura",
+        Modification::SetColors([Color::White].into()),
+    );
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
 }

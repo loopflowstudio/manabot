@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::flow::layers::StateReads;
-use crate::state::card::{LayerValue, StaticAbility};
+use crate::state::{ability::EffectValue, card::StaticAbility};
 use crate::state::{effect::Modification, predicate::CardPredicate};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,11 +55,11 @@ impl BoardArithmeticProfile {
                     matches!(
                         part,
                         Modification::ModifyPt {
-                            power: LayerValue::Fixed(_),
-                            toughness: LayerValue::Fixed(_)
+                            power: EffectValue::Fixed(_),
+                            toughness: EffectValue::Fixed(_)
                         } | Modification::SetBasePt {
-                            power: None | Some(LayerValue::Fixed(_)),
-                            toughness: None | Some(LayerValue::Fixed(_)),
+                            power: None | Some(EffectValue::Fixed(_)),
+                            toughness: None | Some(EffectValue::Fixed(_)),
                         } | Modification::SwitchPt
                     )
                 });
@@ -104,10 +104,11 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::PreventCombatDamage
             | ReplacementEffect::EntersTapped
-            | ReplacementEffect::EntersTappedUnlessControls { .. }
+            | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
             | ReplacementEffect::MultiplyTokens { .. }
+            | ReplacementEffect::ReplaceTokenCreation { .. }
             | ReplacementEffect::EntersAsCopy { .. } => {}
         }
     }
@@ -144,7 +145,8 @@ impl BoardArithmeticProfile {
     }
 
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
-        facts.counters
+        facts.exhaust_closes_reuse
+            || facts.counters
             || facts.unverified_suffix
             || facts.life
                 && (self.reads.life
@@ -164,6 +166,8 @@ impl BoardArithmeticProfile {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct ActivationFacts {
+    /// This payment step can make previously used exhaust abilities unavailable.
+    pub(super) exhaust_closes_reuse: bool,
     pub(super) counters: bool,
     pub(super) life: bool,
     pub(super) sacrifices: bool,
@@ -175,8 +179,8 @@ pub(super) struct ActivationFacts {
 /// Read the original definition before dynamic output is priced on this board.
 pub(super) fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool {
     ability.has_dynamic_mana_output()
-        || ability.condition.is_some()
-        || ability.tap_cost.is_some()
+        || ability.restrictions.condition.is_some()
+        || ability.tap_cost().is_some()
         || ability.cost_reduction_per.is_some()
         || ability.reduce_by_source_power
 }

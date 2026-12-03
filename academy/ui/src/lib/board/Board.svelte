@@ -539,11 +539,12 @@
   const partitionDownItems = $derived(
     partitionGroup ? partitionGroup.items.filter(entry => !partitionUpSet.has(entry.item.entity)) : [],
   );
+  const partitionLabels = $derived(partitionGroup?.public ? ['First', 'Second'] : ['Face-up', 'Face-down']);
   const partitionCommitted = $derived(
     partitionGroup
       ? [
-          partitionGroup.committed_face_up.length ? `Face-up: ${partitionGroup.committed_face_up.map(card => card.label).join(', ')}` : '',
-          partitionGroup.committed_face_down.length ? `Face-down: ${partitionGroup.committed_face_down.map(card => card.label).join(', ')}` : '',
+          partitionGroup.committed_face_up.length ? `${partitionLabels[0]}: ${partitionGroup.committed_face_up.map(card => card.label).join(', ')}` : '',
+          partitionGroup.committed_face_down.length ? `${partitionLabels[1]}: ${partitionGroup.committed_face_down.map(card => card.label).join(', ')}` : '',
         ].filter(Boolean).join(' · ')
       : '',
   );
@@ -890,6 +891,14 @@
   const owners = $derived(turnOwners(frame, presentation.events));
   const turnNumber = $derived(activeCursor !== null ? turnAt(presentation.events, activeCursor.seq) ?? boardProjection.turn.turn_number : boardProjection.turn.turn_number);
   const turnStep = $derived(turnNumber === boardProjection.turn.turn_number ? boardProjection.turn.step : null);
+  const turnNotes = $derived.by(() => {
+    if (turnStep === null) return '';
+    const { day_night, creature_died_this_turn } = boardProjection.turn;
+    const notes: string[] = [];
+    if (day_night) notes.push(day_night === 'day' ? 'Day' : 'Night');
+    if (creature_died_this_turn) notes.push('A creature died this turn');
+    return notes.join(' · ');
+  });
   const yourTurn = $derived(turnStep !== null ? boardProjection.turn.active_player_id === boardProjection.agent.id : owners.get(turnNumber) === 'you');
   const track = $derived(phaseTrack(turnStep, stops, yourTurn, onceStops));
   const lines = $derived(boardLines(drawn, presentation.events, activeCursor !== null ? [] : recent.resolved, activeCursor !== null ? null : sinceRevision, pointedTarget));
@@ -1709,7 +1718,7 @@
         <span class="cursor-text" data-testid="cursor-reading">{activeCursorReading}</span><span class="cursor-sep" aria-hidden="true">&nbsp;·&nbsp;</span><button type="button" class="esc-now" data-testid="cursor-now" onclick={clearActiveCursor}>Esc for now</button>
       </p>
     {:else}
-      <p class="turn">{#if turnStep !== null && boardProjection.turn.creature_died_this_turn}A creature died this turn{/if}</p>
+      <p class="turn">{turnNotes}</p>
     {/if}
     <div class="right">
       {#if connection}
@@ -1816,7 +1825,7 @@
           <header class="partition-head">
             <div>
               <p class="type-heading text-ink">{partitionSourceName} · Split into two piles</p>
-              <p class="type-caption text-ink-2">Click a card to move it between piles. Your opponent sees the face-up pile and only the count of face-down cards.</p>
+              <p class="type-caption text-ink-2">Click a card to move it between piles. {partitionGroup.public ? 'Your opponent can see both piles and will choose one.' : 'Your opponent sees the face-up pile and only the count of face-down cards.'}</p>
             </div>
             <button type="button" class="fold type-caption" data-testid="partition-fold" onclick={() => (partitionFolded = true)}>Look at the board</button>
           </header>
@@ -1828,22 +1837,22 @@
               {
                 key: 'face_up',
                 testId: 'partition-pile-up',
-                title: 'Face-up',
+                title: partitionLabels[0],
                 hint: 'Opponent sees these',
                 entries: partitionUpItems,
                 draft: 'in' as const,
-                note: 'in the face-up pile; press to move to the face-down pile',
-                empty: 'Empty — click a card below to put it face-up',
+                note: `in the ${partitionLabels[0].toLowerCase()} pile. Press to move to the ${partitionLabels[1].toLowerCase()} pile`,
+                empty: 'Empty. Click a card in the other pile to move it here.',
               },
               {
                 key: 'face_down',
                 testId: 'partition-pile-down',
-                title: 'Face-down',
-                hint: 'Hidden — opponent sees count only',
+                title: partitionLabels[1],
+                hint: partitionGroup.public ? 'Opponent sees these' : 'Opponent sees count only',
                 entries: partitionDownItems,
                 draft: 'can' as const,
-                note: 'in the face-down pile; press to move to the face-up pile',
-                empty: 'Empty — all remaining cards are face-up',
+                note: `in the ${partitionLabels[1].toLowerCase()} pile. Press to move to the ${partitionLabels[0].toLowerCase()} pile`,
+                empty: 'Empty. Click a card in the other pile to move it here.',
               },
             ] as pile (pile.key)}
               <div class="partition-pile" data-testid={pile.testId} role="group" aria-label={`${pile.title} pile, ${pile.entries.length} ${pile.entries.length === 1 ? 'card' : 'cards'}`}>

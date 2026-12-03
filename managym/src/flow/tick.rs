@@ -177,7 +177,7 @@ impl Game {
             self.on_step_start(step);
             self.state.set_step_initialized(true);
             self.state.set_turn_based_actions_complete(false);
-            self.refresh_visible_library_tops();
+            self.refresh_visible_cards();
         }
 
         if let Some(space) = self.suspended_decision_action_space() {
@@ -355,15 +355,23 @@ impl Game {
             StepKind::Untap => {
                 // CR 502.2 — Active player untaps permanents they control.
                 // "Until your next turn" ends as the turn begins, and their
-                // phased-out permanents phase in first (CR 502.1).
+                // phased-out permanents phase in first (CR 502.1), before
+                // the day/night check (CR 502.2). A daybound or nightbound
+                // permanent phasing in is reconciled before that check, and
+                // its turning over is matched against the face it turned to
+                // before the check can turn it back (CR 603.2).
                 let active = self.active_player();
                 self.end_until_your_next_turn_effects(active);
                 self.refresh_control();
                 self.presentation_cut();
                 self.phase_in(active);
+                self.sync_day_night();
+                self.process_game_events();
+                self.check_day_night_at_untap();
                 self.expire_cast_restrictions(active);
                 self.mark_permanents_not_summoning_sick(active);
                 self.untap_all_permanents(active);
+                self.end_controllers_next_untap_step(active);
                 self.untap_during_other_untap_steps(active);
                 None
             }
@@ -618,7 +626,7 @@ impl Game {
                 if !self.stack_is_empty() {
                     // CR 117.4, 405.2 — If all players pass with a nonempty stack, resolve top object.
                     self.resolve_top_of_stack();
-                    self.refresh_visible_library_tops();
+                    self.refresh_visible_cards();
                     self.presentation_cut();
                     if !self.state.turn.step_initialized || self.is_game_over() {
                         // A turn-ending resolution leaves this priority round.

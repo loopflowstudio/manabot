@@ -55,6 +55,8 @@ use crate::{
     python::convert::info_dict_to_pydict,
     search_state::SearchStateWitness,
     state::{
+        ability::DayNight,
+        card::{Keyword, Keywords},
         deck::Deck,
         mana::ManaCost,
         permanent::CounterKind,
@@ -968,6 +970,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub spells_cast: u32,
     #[pyo3(get, set)]
+    pub spells_cast_last_turn: u32,
+    #[pyo3(get, set)]
     pub extra_turns: u32,
     #[pyo3(get, set)]
     pub additional_combats: u32,
@@ -1230,6 +1234,7 @@ impl From<PlayerData> for PyPlayer {
             turn_history: value.turn_history,
             noncombat_damage_taken_last_turn: value.noncombat_damage_taken_last_turn,
             spells_cast: value.spells_cast,
+            spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
             hexproof: value.hexproof,
@@ -1276,6 +1281,7 @@ impl From<PyPlayer> for PlayerData {
             turn_history: value.turn_history,
             noncombat_damage_taken_last_turn: value.noncombat_damage_taken_last_turn,
             spells_cast: value.spells_cast,
+            spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
             hexproof: value.hexproof,
@@ -1301,6 +1307,9 @@ impl From<PyPlayer> for PlayerData {
 pub struct PyTurn {
     #[pyo3(get, set)]
     pub creature_died_this_turn: bool,
+    /// Read and written as `"day"`, `"night"`, or None while it is neither
+    /// (CR 732.1).
+    pub day_night: Option<DayNight>,
     #[pyo3(get, set)]
     pub turn_number: i32,
     #[pyo3(get, set)]
@@ -1311,17 +1320,43 @@ pub struct PyTurn {
     pub active_player_id: i32,
     #[pyo3(get, set)]
     pub agent_player_id: i32,
+    #[pyo3(get, set)]
+    pub last_turn_player_id: Option<i32>,
+}
+
+#[pymethods]
+impl PyTurn {
+    #[getter]
+    fn day_night(&self) -> Option<&'static str> {
+        self.day_night.map(DayNight::name)
+    }
+
+    #[setter]
+    fn set_day_night(&mut self, value: Option<String>) -> PyResult<()> {
+        self.day_night = value
+            .map(|name| {
+                DayNight::from_name(&name).ok_or_else(|| {
+                    PyValueError::new_err(format!(
+                        "day_night must be \"day\", \"night\" or None, not {name:?}"
+                    ))
+                })
+            })
+            .transpose()?;
+        Ok(())
+    }
 }
 
 impl From<TurnData> for PyTurn {
     fn from(value: TurnData) -> Self {
         Self {
             creature_died_this_turn: value.creature_died_this_turn,
+            day_night: value.day_night,
             turn_number: value.turn_number as i32,
             phase: value.phase.into(),
             step: value.step.into(),
             active_player_id: value.active_player_id,
             agent_player_id: value.agent_player_id,
+            last_turn_player_id: value.last_turn_player_id,
         }
     }
 }
@@ -1330,11 +1365,13 @@ impl From<PyTurn> for TurnData {
     fn from(value: PyTurn) -> Self {
         Self {
             creature_died_this_turn: value.creature_died_this_turn,
+            day_night: value.day_night,
             turn_number: value.turn_number.max(0) as u32,
             phase: value.phase.into(),
             step: value.step.into(),
             active_player_id: value.active_player_id,
             agent_player_id: value.agent_player_id,
+            last_turn_player_id: value.last_turn_player_id,
         }
     }
 }
@@ -1387,61 +1424,40 @@ impl From<CardTypeData> for PyCardTypes {
     }
 }
 
-#[pyclass(name = "Keywords")]
-#[derive(Clone)]
-pub struct PyKeywords {
-    #[pyo3(get, set)]
-    pub flying: bool,
-    #[pyo3(get, set)]
-    pub reach: bool,
-    #[pyo3(get, set)]
-    pub haste: bool,
-    #[pyo3(get, set)]
-    pub flash: bool,
-    #[pyo3(get, set)]
-    pub vigilance: bool,
-    #[pyo3(get, set)]
-    pub trample: bool,
-    #[pyo3(get, set)]
-    pub first_strike: bool,
-    #[pyo3(get, set)]
-    pub double_strike: bool,
-    #[pyo3(get, set)]
-    pub deathtouch: bool,
-    #[pyo3(get, set)]
-    pub lifelink: bool,
-    #[pyo3(get, set)]
-    pub defender: bool,
-    #[pyo3(get, set)]
-    pub menace: bool,
-    #[pyo3(get, set)]
-    pub hexproof: bool,
-    #[pyo3(get, set)]
-    pub indestructible: bool,
-    #[pyo3(get, set)]
-    pub changeling: bool,
-}
-
-impl From<KeywordData> for PyKeywords {
-    fn from(value: KeywordData) -> Self {
-        Self {
-            flying: value.flying,
-            reach: value.reach,
-            haste: value.haste,
-            flash: value.flash,
-            vigilance: value.vigilance,
-            trample: value.trample,
-            first_strike: value.first_strike,
-            double_strike: value.double_strike,
-            deathtouch: value.deathtouch,
-            lifelink: value.lifelink,
-            defender: value.defender,
-            menace: value.menace,
-            hexproof: value.hexproof,
-            indestructible: value.indestructible,
-            changeling: value.changeling,
+// One getter/setter per keyword, expanded from the keyword declaration.
+macro_rules! py_keywords {
+    ($( $(#[$meta:meta])* $variant:ident => $name:ident ),+ $(,)?) => {
+        #[pyclass(name = "Keywords")]
+        #[derive(Clone)]
+        pub struct PyKeywords {
+            $( $(#[$meta])* #[pyo3(get, set)] pub $name: bool, )+
         }
-    }
+
+        impl From<KeywordData> for PyKeywords {
+            fn from(value: KeywordData) -> Self {
+                Self { $( $name: value.has(Keyword::$variant), )+ }
+            }
+        }
+
+        impl From<PyKeywords> for KeywordData {
+            fn from(value: PyKeywords) -> Self {
+                let mut keywords = Keywords::default();
+                $( if value.$name { keywords.insert(Keyword::$variant); } )+
+                KeywordData(keywords)
+            }
+        }
+    };
+}
+crate::state::for_each_keyword!(py_keywords);
+
+/// Every keyword's serialized name in declaration order, and how many lead
+/// with fixed policy columns; the rest are open keyword facts.
+#[pyfunction]
+fn _keyword_names() -> (Vec<&'static str>, usize) {
+    (
+        Keyword::NAMES.to_vec(),
+        crate::agent::observation::KEYWORD_COUNT,
+    )
 }
 
 #[pyclass(name = "ManaCost")]
@@ -1449,6 +1465,8 @@ impl From<KeywordData> for PyKeywords {
 pub struct PyManaCost {
     #[pyo3(get)]
     pub hybrid: Vec<(u8, u8)>,
+    #[pyo3(get)]
+    pub monocolored_hybrid: Vec<u8>,
     #[pyo3(get, set)]
     pub cost: Vec<i32>,
     #[pyo3(get, set)]
@@ -1461,6 +1479,11 @@ pub struct PyManaCost {
 impl From<ManaCost> for PyManaCost {
     fn from(value: ManaCost) -> Self {
         Self {
+            monocolored_hybrid: value
+                .monocolored_hybrid()
+                .iter()
+                .map(|&color| color as u8)
+                .collect(),
             hybrid: value
                 .hybrid
                 .iter()
@@ -1485,8 +1508,8 @@ impl PyObservationCharacteristics {
         self.data.name.clone()
     }
     #[getter]
-    fn text_box(&self) -> String {
-        self.data.text_box.clone()
+    fn text_box(&self) -> &str {
+        &self.data.text_box
     }
     #[getter]
     fn power(&self) -> i32 {
@@ -1727,28 +1750,6 @@ impl From<PyCard> for CardData {
     }
 }
 
-impl From<PyKeywords> for KeywordData {
-    fn from(value: PyKeywords) -> Self {
-        Self {
-            flying: value.flying,
-            reach: value.reach,
-            haste: value.haste,
-            flash: value.flash,
-            vigilance: value.vigilance,
-            trample: value.trample,
-            first_strike: value.first_strike,
-            double_strike: value.double_strike,
-            deathtouch: value.deathtouch,
-            lifelink: value.lifelink,
-            defender: value.defender,
-            menace: value.menace,
-            hexproof: value.hexproof,
-            indestructible: value.indestructible,
-            changeling: value.changeling,
-        }
-    }
-}
-
 #[pyclass(name = "Permanent")]
 #[derive(Clone)]
 pub struct PyPermanent {
@@ -1775,6 +1776,14 @@ impl PyPermanent {
     #[setter]
     fn set_keyword_counter_timestamps(&mut self, value: BTreeMap<String, i32>) {
         self.data.keyword_counter_timestamps = value;
+    }
+    #[getter]
+    fn back_face_up(&self) -> Option<bool> {
+        self.data.back_face_up
+    }
+    #[setter]
+    fn set_back_face_up(&mut self, value: Option<bool>) {
+        self.data.back_face_up = value;
     }
     #[getter]
     fn transforms(&self) -> u32 {
@@ -1931,6 +1940,7 @@ impl PyPermanent {
             EntryChoice::Color(c) => format!("color {c:?}"),
             EntryChoice::CreatureType(s) => format!("creature type {s}"),
             EntryChoice::CardName(s) => format!("card name {s}"),
+            EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
         })
     }
     #[getter]
@@ -2135,6 +2145,8 @@ pub struct PyAction {
     #[pyo3(get, set)]
     pub name_group: Option<[usize; 2]>,
     #[pyo3(get, set)]
+    pub name_group_artifact_only: bool,
+    #[pyo3(get, set)]
     pub ability_index: Option<usize>,
     #[pyo3(get)]
     pub continuation_index: Option<usize>,
@@ -2267,6 +2279,7 @@ impl From<ActionOption> for PyAction {
             name_definition: value.name_definition,
             name_index: value.name_index,
             name_group: value.name_group,
+            name_group_artifact_only: value.name_group_artifact_only,
             ability_index: value.ability_index,
             continuation_index: value.continuation_index,
             pays_directly: value.pays_directly,
@@ -2292,6 +2305,7 @@ impl From<PyAction> for ActionOption {
             name_definition: value.name_definition,
             name_index: value.name_index,
             name_group: value.name_group,
+            name_group_artifact_only: value.name_group_artifact_only,
             ability_index: value.ability_index,
             continuation_index: value.continuation_index,
             pays_directly: value.pays_directly,
@@ -2576,8 +2590,15 @@ pub struct PySideboardCard {
     pub registry_key: i32,
     #[pyo3(get)]
     pub name: String,
-    #[pyo3(get)]
-    pub text_box: String,
+    text_box: Arc<str>,
+}
+
+#[pymethods]
+impl PySideboardCard {
+    #[getter]
+    fn text_box(&self) -> &str {
+        &self.text_box
+    }
 }
 
 impl From<SideboardCardData> for PySideboardCard {
@@ -4884,7 +4905,7 @@ fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
         item.set_item("supertypes", &token.supertypes)?;
         item.set_item("subtypes", &token.subtypes)?;
         item.set_item("keywords", token.keywords.names())?;
-        item.set_item("text_box", &token.text_box)?;
+        item.set_item("text_box", token.text_box.as_ref())?;
         definitions.append(item)?;
     }
     Ok(definitions)
@@ -5166,6 +5187,8 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ObservationRead>()?;
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
+    // add_function also appends to __all__, which managym re-exports.
+    m.setattr("_keyword_names", wrap_pyfunction!(_keyword_names, m)?)?;
     Ok(())
 }
 

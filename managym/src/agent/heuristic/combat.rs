@@ -7,7 +7,7 @@ use super::{
     value, Board,
 };
 use crate::{
-    agent::observation::{KeywordData, PermanentData},
+    agent::observation::PermanentData,
     flow::turn::StepKind,
     state::{
         card::{CardType, Keyword, Restriction, SourceQuality},
@@ -69,14 +69,14 @@ impl<'a> Fighter<'a> {
         }
     }
 
-    fn keyword(self, keyword: Keyword, printed: impl FnOnce(&KeywordData) -> bool) -> bool {
-        printed(&self.body.keywords) || self.boost.keywords.has(keyword)
+    fn keyword(self, keyword: Keyword) -> bool {
+        self.body.keywords.has(keyword) || self.boost.keywords.has(keyword)
     }
 
     fn attacks(self) -> bool {
         !self.body.tapped
-            && !self.body.keywords.defender
-            && (!self.body.is_summoning_sick || self.body.keywords.haste)
+            && !self.body.keywords.has(Keyword::Defender)
+            && (!self.body.is_summoning_sick || self.body.keywords.has(Keyword::Haste))
     }
 
     fn protected_from(self, source: Self) -> bool {
@@ -85,6 +85,7 @@ impl<'a> Fighter<'a> {
                 name == quality.wire_name()
                     && match quality {
                         SourceQuality::Everything => true,
+                        SourceQuality::ChosenColor => false,
                         SourceQuality::Color(color) => source.colors & color.bit() != 0,
                         SourceQuality::CardType(kind) => match kind {
                             CardType::Creature => value::is_creature(source.body),
@@ -104,20 +105,18 @@ impl<'a> Fighter<'a> {
     fn can_block(self, attacker: Self) -> bool {
         !attacker.body.cant_be_blocked_this_turn
             && !attacker.protected_from(self)
-            && (!attacker.body.keywords.flying
-                || self.body.keywords.flying
-                || self.body.keywords.reach)
+            && (!attacker.body.keywords.has(Keyword::Flying)
+                || self.body.keywords.has(Keyword::Flying)
+                || self.body.keywords.has(Keyword::Reach))
     }
 
     fn strikes(self, first: bool) -> bool {
-        self.keyword(Keyword::DoubleStrike, |k| k.double_strike)
-            || self.keyword(Keyword::FirstStrike, |k| k.first_strike) == first
+        self.keyword(Keyword::DoubleStrike) || self.keyword(Keyword::FirstStrike) == first
     }
 
     fn destroyed(self, marked: i32, touch: bool) -> bool {
         self.toughness <= 0
-            || (!self.keyword(Keyword::Indestructible, |k| k.indestructible)
-                && (marked >= self.toughness || touch))
+            || (!self.keyword(Keyword::Indestructible) && (marked >= self.toughness || touch))
     }
 }
 
@@ -167,15 +166,14 @@ fn outcome(
             }
             if blocker.strikes(first) && !attacker.protected_from(blocker) {
                 attacker_damage += blocker.power;
-                touch |=
-                    blocker.power > 0 && blocker.keyword(Keyword::Deathtouch, |k| k.deathtouch);
-                if blocker.keyword(Keyword::Lifelink, |k| k.lifelink) {
+                touch |= blocker.power > 0 && blocker.keyword(Keyword::Deathtouch);
+                if blocker.keyword(Keyword::Lifelink) {
                     result.defender_life += blocker.power;
                 }
             }
             let lethal = lethal_damage(attacker, blocker, marked[i]);
             let more = dead[i + 1..].contains(&false);
-            let assigned = if more || attacker.keyword(Keyword::Trample, |k| k.trample) {
+            let assigned = if more || attacker.keyword(Keyword::Trample) {
                 remaining.min(lethal)
             } else {
                 remaining
@@ -185,19 +183,19 @@ fn outcome(
                 marked[i] += assigned;
                 dead[i] = blocker.destroyed(
                     marked[i],
-                    assigned > 0 && attacker.keyword(Keyword::Deathtouch, |k| k.deathtouch),
+                    assigned > 0 && attacker.keyword(Keyword::Deathtouch),
                 );
                 if dead[i] {
                     result.blocker_losses += blocker.value;
                 }
-                if attacker.keyword(Keyword::Lifelink, |k| k.lifelink) {
+                if attacker.keyword(Keyword::Lifelink) {
                     result.attacker_life += assigned;
                 }
             }
         }
-        if !blocked || attacker.keyword(Keyword::Trample, |k| k.trample) {
+        if !blocked || attacker.keyword(Keyword::Trample) {
             result.face_damage += remaining;
-            if attacker.keyword(Keyword::Lifelink, |k| k.lifelink) {
+            if attacker.keyword(Keyword::Lifelink) {
                 result.attacker_life += remaining;
             }
         }
@@ -208,7 +206,7 @@ fn outcome(
 
 fn lethal_damage(attacker: Fighter<'_>, blocker: Fighter<'_>, marked: i32) -> i32 {
     let remaining = (blocker.toughness - marked).max(0);
-    if attacker.keyword(Keyword::Deathtouch, |k| k.deathtouch) {
+    if attacker.keyword(Keyword::Deathtouch) {
         remaining.min(1)
     } else {
         remaining
@@ -250,7 +248,7 @@ pub(super) fn assign_damage(
         *plan = Some(DamageAssignment {
             key,
             assigned: Vec::new(),
-            can_trample: attacker.body.keywords.trample,
+            can_trample: attacker.body.keywords.has(Keyword::Trample),
         });
     }
     let plan = plan.as_mut()?;
@@ -264,7 +262,7 @@ pub(super) fn assign_damage(
     let minimum = amounts().min()?;
     let lethal = lethal_damage(attacker, blocker, blocker.damage);
     let kill = |b: Fighter<'_>| {
-        if b.body.keywords.indestructible || b.protected_from(attacker) {
+        if b.body.keywords.has(Keyword::Indestructible) || b.protected_from(attacker) {
             0.0
         } else {
             b.value
@@ -281,7 +279,7 @@ pub(super) fn assign_damage(
         .filter(|b| {
             board.raw.turn.step == StepKind::FirstStrikeCombatDamage
                 || b.damage < b.toughness
-                || b.body.keywords.indestructible
+                || b.body.keywords.has(Keyword::Indestructible)
         });
     let mut trample_cost = lethal;
     let mut trample_kills = kill(blocker);
@@ -527,7 +525,9 @@ fn best_blocks<'a>(
                 continue;
             }
             candidate.attack = fight.attack;
-            let min = if fight.blockers.is_empty() && fight.attack.fighter.body.keywords.menace {
+            let min = if fight.blockers.is_empty()
+                && fight.attack.fighter.body.keywords.has(Keyword::Menace)
+            {
                 2
             } else {
                 1
@@ -730,7 +730,7 @@ fn attached_restriction(board: &Board<'_>, victim: i32, kind: Restriction) -> bo
 }
 
 fn returns_next_turn(board: &Board<'_>, p: &PermanentData) -> bool {
-    !p.keywords.defender
+    !p.keywords.has(Keyword::Defender)
         && !attached_restriction(board, p.id, Restriction::CantAttackOrBlock)
         && (!p.tapped
             || (p.counters.get("stun").copied().unwrap_or(0) == 0
@@ -759,9 +759,13 @@ mod tests {
     fn heuristic_wide_combat_tests_the_last_lane_with_no_upgrade_budget() {
         let mut attackers: Vec<_> = (1..=12).map(|id| creature(id, 10, 1, 2)).collect();
         attackers[11].characteristics.power = 16;
-        attackers[11].characteristics.keywords.flying = true;
+        attackers[11]
+            .characteristics
+            .keywords
+            .0
+            .insert(Keyword::Flying);
         let mut blocker = creature(13, 20, 0, 1);
-        blocker.characteristics.keywords.reach = true;
+        blocker.characteristics.keywords.0.insert(Keyword::Reach);
         let blockers = [Fighter::new(&blocker)];
         let attacks: Vec<_> = attackers
             .iter()
@@ -909,7 +913,9 @@ fn attacks(board: &Board<'_>) -> Plan {
             .iter()
             .enumerate()
             .filter(|(_, p)| {
-                p.body.keywords.flying || p.body.keywords.menace || p.body.cant_be_blocked_this_turn
+                p.body.keywords.has(Keyword::Flying)
+                    || p.body.keywords.has(Keyword::Menace)
+                    || p.body.cant_be_blocked_this_turn
             })
             .fold(0, |mask, (i, _)| mask | (1 << i));
         let triggers = candidates
@@ -993,7 +999,7 @@ fn attacks(board: &Board<'_>) -> Plan {
                             .find(|f| f.attack.fighter.body.id == p.body.id);
                         !p.body.tapped
                             && fight.is_none_or(|f| {
-                                !f.outcome.attacker_died && p.body.keywords.vigilance
+                                !f.outcome.attacker_died && p.body.keywords.has(Keyword::Vigilance)
                             })
                     })
                     .map(|fighter| Fighter {
@@ -1149,11 +1155,11 @@ pub(super) fn fight_gain(own: &PermanentData, enemy: &PermanentData, fight: bool
     if b.protected_from(a) || a.power <= 0 {
         return 0.0;
     }
-    let won = b.destroyed(b.damage + a.power, own.keywords.deathtouch);
+    let won = b.destroyed(b.damage + a.power, own.keywords.has(Keyword::Deathtouch));
     let lost = fight
         && !a.protected_from(b)
         && b.power > 0
-        && a.destroyed(a.damage + b.power, enemy.keywords.deathtouch);
+        && a.destroyed(a.damage + b.power, enemy.keywords.has(Keyword::Deathtouch));
     (if won { b.value } else { 0.0 }) - if lost { a.value } else { 0.0 }
 }
 
@@ -1161,7 +1167,7 @@ pub(super) fn bite_damage(own: &PermanentData, enemy: &PermanentData) -> i32 {
     let source = Fighter::new(own);
     if source.power == 0 || Fighter::new(enemy).protected_from(source) {
         0
-    } else if own.keywords.deathtouch {
+    } else if own.keywords.has(Keyword::Deathtouch) {
         source.power.max(enemy.toughness - enemy.damage)
     } else {
         source.power

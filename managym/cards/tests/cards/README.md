@@ -24,7 +24,7 @@ target mounts `tests/cards/lea.rs` and runs it with `--test h_l`.
 
 | `--test` root | Mounts (`managym/cards/tests/cards/`) |
 |---|---|
-| `fdn`, `fin`, `fra`, `hob`, `sos`, `tdm`, `tla`, `tle` | That set's test file (`<set>.rs`) |
+| `fdn`, `fin`, `fra`, `hob`, `sos`, `tdm`, `tla`, `tle`, `vow` | That set's test file (`<set>.rs`) |
 | `a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z` | Tests for the sets compiled by the matching bucket crate |
 | `catalog` | `definitions.rs` and `scryfall.rs` |
 | `observability` | `observability.rs` (exhaustive effect witness) |
@@ -75,8 +75,9 @@ Local verification and CI require that test to pass in their nextest JUnit repor
 - Single-card tests referenced by the
   [Comprehensive Rules example ledger](../../../README.md#comprehensive-rules-example-ledger)
   (`cards::<set>::<fn>` in `managym/tests/fixtures/cr_examples.jsonl`) live in
-  their card's set file; update the ledger if you rename or un-ignore one so
-  `cr_examples_ledger` stays green.
+  their card's set file; update the ledger if you rename one so
+  `cr_examples_ledger` stays green. An ignored referenced test must carry
+  `#[ignore = "MTG-<n>: …"]` and needs no ledger edit when un-ignored.
 - A set file is flat and in the card order of its set file's `cards()`. A
   setup used by one card's tests sits just before them; tests that exercise a
   mechanic across many cards follow at the end.

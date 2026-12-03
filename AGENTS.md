@@ -150,9 +150,9 @@ it.
   `lf pr publish` stages tracked edits, including edits left after a path-scoped
   commit. Temporarily preserve unrelated edits outside the checkout and restore
   them after publication.
-- In a Loopflow Graph step, commit your own edits, scratch notes included,
-  before finishing. A clean tree skips the separate commit-message session
-  Loopflow otherwise starts for what a step leaves behind.
+- In a Loopflow Graph step, run builds and tests in the foreground. Split long
+  checks into smaller foreground calls and wait for their results before the
+  final answer. Commit your own edits, scratch notes included, before finishing.
 
 ### Experiments
 
@@ -419,7 +419,7 @@ change already touches it; do not rewrite a module only for style. Rust in
   `scripts/pinned_pilot.py record --reason`. Do not bump the input version for
   a layout change.
 - The engine has no world label. New checkpoints, recordings, decision captures
-  (v6) and evaluation records write none; a reader ignores one in an older file
+  (v6 onward) and evaluation records write none; a reader ignores one in an older file
   (`manabot.model.world.current_binding_form`, optional `world` fields omitted
   when absent) and never rewrites stored data. Matchup ids keep `w17` as the plain string
   `manabot.sim.matchup.SUITE_PREFIX`, and frozen experiment files write the
@@ -508,9 +508,10 @@ change already touches it; do not rewrite a module only for style. Rust in
   `face_down` marker or wait for the grant. `is_face_down_in_exile` reads grants.
 - Naming is ordinary native decisions: `Decision::NameCard` holds a
   `NameScope`; scopes over `NAME_BRANCHING` (64) names offer balanced groups of
-  sorted names, and only a name choice commits. `name_candidates[A,4]` at
+  eligible names, and only a name choice commits. `name_candidates[A,5]` at
   ordinary action capacity holds the name row, an optional definition
-  reference, then a group's first and last name rows, all one-based. Names are
+  reference, then a group's first and last name rows, all one-based, and an
+  artifact-only flag. Policy group means use the eligible name rows. Names are
   not game objects; do not use card slots or invent definitions for them.
 - Fact and shared-effect ids read the card encoder's token rows
   (`ModelConfig.record_vocabulary="catalog"`, the fresh default). Register hashed fact and shared-effect names in native
@@ -723,6 +724,9 @@ admission. Admission-rejection fixtures must mark the config as submitted
   changed digest. A moved digest, accepted cost, kept speedup or broken
   reference build adopts the PR's run with `scripts/engine_budget.py record
   --reason` ([engine performance budget](docs/development.md#engine-performance-budget)).
+  Match Cargo package selection when comparing local release receipts. The
+  workspace's default members enable `fixtures` on these examples, while
+  `-p managym` builds them with only the package's default features.
   To stay under inline `size_of` ceilings in `managym/src/flow/game.rs`, box
   cold or rarely populated fields (`Option<Box<...>>`), never an always-hot
   lookup table (`ZoneManager.slots`), which adds pointer indirection on every
@@ -840,7 +844,9 @@ tokens and every shared observation path; non-evergreen kinds use fact rows.
 
 Learning tokens derive from the same definitions (`cards/tokens.rs`,
 `managym.catalog_tokens`), so a new variant reaches the policy without a
-vocabulary edit. Every mechanic must be observable in both the observation
+vocabulary edit. A registered token key uses the Rust field `token` and
+serializes as `token_name`, which the catalog encoder joins to the token's
+definition row. Every mechanic must be observable in both the observation
 tensor and the tokens: extend the exhaustive guards in
 `managym/cards/tests/cards/observability.rs` (keywords, permanent and player status, `Effect`,
 `TriggerCondition`, `Ability`, `StaticAbility`, `AdditionalCost`) and give the
@@ -869,6 +875,7 @@ minima. Ordinary rules moves update facts through the engine hooks. Viewer-knowl
 `TrackedState`'s narrow accessors: they do not invalidate layered-characteristic
 or mana caches. Keep long printed text in
 a local `text_box` binding so rustfmt can format the definition.
+`Mana::parse` reads production such as `"WU"`. `ManaCost::parse` reads printed costs such as `"{W}{U}"`.
 The default pack registers every definition in name order (`cards/content_pack.rs`).
 Card tests in `managym/cards/tests/cards/<set>.rs` run under the root named
 for the set's crate. Card and rules tests share `managym-test-support`, which
@@ -898,6 +905,10 @@ Funded fixtures must finish native spending decisions before passing priority
 or inspecting a newly cast spell. Call `spend_colorless` explicitly to preserve
 the colors in `five_color_setup`; tests of color, restriction, rider or expiry
 choices select their intended native offer.
+
+Drive a resolving spell or ability to test a zone move with a mandatory
+choice, such as ordering a departing meld pair. Its resolution frame retains
+the move until the choice commits.
 
 An `ObjectId` names one appearance of a card, token or copy in one zone (CR
 109) and goes stale when that object changes zones (CR 400.7), stack to

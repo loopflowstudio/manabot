@@ -16,10 +16,16 @@ import managym
 @pytest.fixture(scope="module")
 def batch() -> managym.ObservationBatch:
     env = managym.Env(seed=111, decision_memory=True, decision_memory_include_own=True)
-    env.reset(Match().to_rust())
-    opening = env.observation_for_player(env.current_agent_index())
-    for _ in range(9):
-        env.step(0)
+    opening, _ = env.reset(Match().to_rust())
+    for _ in range(33):
+        obs = env.step(0)[0]
+        memory = env.decision_memory_counts()[env.current_agent_index()]
+        if obs.turn.turn_number > opening.turn.turn_number and all(memory):
+            break
+    else:
+        pytest.fail(
+            "Expected a later turn with live rows in every decision memory table"
+        )
     layout = managym.ObservationLayout(
         policy_history=True,
         limits=managym.ObservationLimits(
@@ -38,6 +44,13 @@ def batch() -> managym.ObservationBatch:
 def test_archive_roundtrip_preserves_live_rows_and_layout(
     batch: managym.ObservationBatch,
 ) -> None:
+    fields = batch.layout.csr_fields["player_turn_state"]
+    assert fields[-1][:2] == ("plus_one_counters_put_on_creatures", "int32")
+    dtype = np.dtype([(name, kind) for name, kind, _ in fields])
+    values = batch.tables()["player_turn_state"][2]
+    rows = np.frombuffer(values, dtype).reshape(-1, 2)
+    assert rows[0, :]["was_active_last_turn"].sum() == 0
+    assert rows[1, :]["was_active_last_turn"].sum() == 1
     for source in (
         batch,
         batch.blank_decision_memory(),
@@ -83,6 +96,125 @@ def test_format_one_archive_without_new_limits() -> None:
     )
     assert loaded.layout.limits == limits
     assert loaded.tables() == batch.tables()
+
+
+# Each writer stored a prefix of today's packed row. Keep the suffixes in
+# wire order so the fixture also detects a reordered or renamed column.
+TURN_BEFORE_COUNTERS = ("plus_one_counters_put_on_creatures",)
+TURN_BEFORE_PROLIFERATE = ("proliferated", *TURN_BEFORE_COUNTERS)
+TURN_BEFORE_LAST_TURN_FIELDS = (
+    "spells_cast_last_turn",
+    "exhaust_abilities_activated",
+    "was_active_last_turn",
+    *TURN_BEFORE_PROLIFERATE,
+)
+DAY_NIGHT = {
+    "agent_player": ("is_day", "is_night"),
+    "opponent_player": ("is_day", "is_night"),
+}
+FRA_TABLE_SUFFIXES = {
+    **DAY_NIGHT,
+    "name_candidates": ("artifact_only",),
+    "agent_permanents": ("double_faced_orientation",),
+    "opponent_permanents": ("double_faced_orientation",),
+}
+
+
+@pytest.mark.parametrize(
+    ("schema", "added_fields"),
+    [
+        pytest.param(
+            "f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7",
+            {
+                **FRA_TABLE_SUFFIXES,
+                "player_turn_state": (
+                    "cards_discarded",
+                    "cards_from_library_to_graveyard",
+                    "scried",
+                    "surveilled",
+                    "noncombat_damage_taken",
+                    "noncombat_damage_taken_last_turn",
+                    "searched_library",
+                    *TURN_BEFORE_LAST_TURN_FIELDS,
+                ),
+                "agent_permanents": ("dealt_combat_damage", "double_faced_orientation"),
+                "opponent_permanents": (
+                    "dealt_combat_damage",
+                    "double_faced_orientation",
+                ),
+            },
+            id="pre-fra",
+        ),
+        pytest.param(
+            "3861acf3b93fba8c636de929181cb0274297711e532fe0fc002419846e0eae28",
+            {**FRA_TABLE_SUFFIXES, "player_turn_state": TURN_BEFORE_LAST_TURN_FIELDS},
+            id="fra",
+        ),
+        pytest.param(
+            "af9b62781fe2a9588ed776bc070ed2c2225bb8d46c62b4e8fc369024e6b3ed60",
+            {**DAY_NIGHT, "player_turn_state": TURN_BEFORE_PROLIFERATE},
+            id="pre-vow-and-proliferate",
+        ),
+        pytest.param(
+            "df9ded6e1356188c0b90f4cbde667b44f9cb1854accdccc5664796f5668364df",
+            {"player_turn_state": TURN_BEFORE_PROLIFERATE},
+            id="pre-proliferate",
+        ),
+        pytest.param(
+            "90bfdfa6122573b6cbaef97a382586207f4a3242170ff9c0fd46e03a3fae6e13",
+            {**DAY_NIGHT, "player_turn_state": TURN_BEFORE_COUNTERS},
+            id="pre-vow",
+        ),
+        pytest.param(
+            "e126e507e9dc554e4f121a8563c6fb0394a29e7b03b979fe135a2bfb6a15bf73",
+            {"player_turn_state": TURN_BEFORE_COUNTERS},
+            id="pre-counters",
+        ),
+    ],
+)
+def test_archive_reads_historical_v11_rows(
+    batch: managym.ObservationBatch,
+    schema: str,
+    added_fields: dict[str, tuple[str, ...]],
+) -> None:
+    header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
+    # Use the historical shape identity independently of the current encoder.
+    header["schema"] = schema
+    payload = bytearray()
+    expected = batch.tables()
+    for key, (seat_axis, offsets, values) in sorted(expected.items()):
+        payload.extend(offsets)
+        if key in added_fields:
+            fields = batch.layout.csr_fields[key]
+            suffix = added_fields[key]
+            assert tuple(name for name, _, _ in fields[-len(suffix) :]) == suffix
+            dtype = np.dtype([(name, kind) for name, kind, _ in fields])
+            stride = dtype.itemsize
+            old_stride = dtype.fields[suffix[0]][1]
+            rows = np.frombuffer(values, np.uint8).reshape(-1, stride)
+            assert len(rows) > 0
+            prefix = rows[:, :old_stride]
+            values = prefix.tobytes()
+            expected[key] = (
+                seat_axis,
+                offsets,
+                np.pad(prefix, ((0, 0), (0, stride - old_stride))).tobytes(),
+            )
+        payload.extend(values)
+    descriptor = json.dumps(header).encode()
+    restored = managym.ObservationBatch.from_bytes(seal(descriptor, payload))
+    assert restored.layout == batch.layout
+    assert restored.tables() == expected
+    last = batch.batch_size - 1
+    assert (
+        batch.gather([(restored, last), (batch, 0)]).tables()
+        == batch.gather([(batch, last), (batch, 0)]).tables()
+    )
+    with pytest.raises(ValueError, match="truncated"):
+        managym.ObservationBatch.from_bytes(seal(descriptor, payload[:-1]))
+    header["schema"] = "0" * 64
+    with pytest.raises(ValueError, match="incompatible packed observation layout"):
+        managym.ObservationBatch.from_bytes(seal(json.dumps(header).encode(), payload))
 
 
 def test_archive_keeps_the_batch_action_overflow_mode() -> None:

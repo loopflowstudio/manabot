@@ -11,7 +11,7 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![mystic_remora(), pyroclasm()]
+    vec![mystic_remora(), pyroclasm(), lost_order_of_jarkeld()]
 }
 
 fn pyroclasm() -> CardDefinition {
@@ -38,12 +38,7 @@ fn pyroclasm() -> CardDefinition {
 fn mystic_remora() -> CardDefinition {
     let text_box = "Cumulative upkeep {1} (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)\nWhenever an opponent casts a noncreature spell, you may draw a card unless that player pays {4}.";
     let you_may_draw = Effect::Modal {
-        modes: vec![
-            vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }],
-            vec![],
-        ],
+        modes: vec![vec![Effect::draw_cards(EffectValue::Fixed(1))], vec![]],
     };
     CardDefinition {
         key: "ice.mystic_remora",
@@ -84,6 +79,48 @@ fn mystic_remora() -> CardDefinition {
                     }],
                 },
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn lost_order_of_jarkeld() -> CardDefinition {
+    use managym_state::{
+        ability::{EffectValue, ObjectSelector, Scope},
+        card::{EntryChoiceKind, ReplacementEffect, StaticAbility, StaticContinuous, StaticScope},
+        effect::Modification,
+    };
+
+    let size = EffectValue::Sum(vec![
+        1.into(),
+        ObjectSelector::each(Scope::ChosenPlayerControls, CardPredicate::creature()).count(),
+    ]);
+    let text_box = "As this creature enters, choose an opponent.\nLost Order of Jarkeld's power and toughness are each equal to 1 plus the number of creatures the chosen player controls.";
+    CardDefinition {
+        key: "ice.lost_order_of_jarkeld",
+        scryfall_id: "0f8fe1e5-69d2-401f-97cb-3cc01064bad3",
+        printed: PrintedCharacteristics {
+            name: "Lost Order of Jarkeld".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Knight".into()],
+            power: Some(1),
+            toughness: Some(1),
+            replacement_effects: vec![ReplacementEffect::AsEntersChoose {
+                kind: EntryChoiceKind::Opponent,
+                look_at_opponent_hand: false,
+            }],
+            statics: vec![StaticAbility::Continuous(StaticContinuous {
+                scope: StaticScope::This,
+                condition: None,
+                characteristic_defining: true,
+                modifications: vec![Modification::SetBasePt {
+                    power: Some(size.clone()),
+                    toughness: Some(size),
+                }],
+            })],
             text_box: text_box.into(),
             ..Default::default()
         },
