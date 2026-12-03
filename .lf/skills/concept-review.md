@@ -45,12 +45,11 @@ hypothetical card. Give other deferred findings a concrete reason:
 **Verify each new or reshaped shared rules mechanism.** Compare how active
 and recently landed card-coverage and engine work represent the same mechanic.
 Identify what the implementations can share and which rules require a distinction.
-Check the adopt-or-diverge reasoning in `## Shared mechanisms` against its
-cited implementation and the directed Rust test against the source scenario.
-Recover a missing note from the introducing slice's commit. If a citation is
-still missing or unchecked, or the note skips an engine, inspect the closest
-precedent in each of Phase, Forge and XMage. Supply the checked note, including its directed test,
-in the finding for realignment.
+Read the mechanism's note in `## Shared mechanisms` or recover it from the
+introducing slice's commit. Check its reasoning against Phase, Forge and
+XMage using the [card-batch entry points](card-batch.md). Verify that the
+directed Rust test exercises the cited scenario. Fill any gaps in the
+realignment finding, including where an engine has no precedent.
 
 **Skip a pass that adds no concept.** Review and rewrite the page to match
 `HEAD` if work since the last review added a unification slice to the plan,

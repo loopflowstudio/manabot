@@ -123,18 +123,18 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    let mut before_plus_one_counters = layout.clone();
+    let mut saved = layout.clone();
     truncate_columns(
-        &mut before_plus_one_counters,
+        &mut saved,
         "player_turn_state",
         turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES,
     )?;
-    if writer_schema == schema(&before_plus_one_counters) {
-        return Ok(before_plus_one_counters);
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
     }
-    // Every earlier layout also predates the +1/+1 counter column.
-    let layout = &before_plus_one_counters;
-    let mut before_proliferate = layout.clone();
+    // Writers shipped day/night and proliferate independently. Try the
+    // day/night-only layout before removing day/night from the older layouts.
+    let mut before_proliferate = saved.clone();
     truncate_columns(
         &mut before_proliferate,
         "player_turn_state",
@@ -144,7 +144,6 @@ fn earlier_archive_layout(
         return Ok(before_proliferate);
     }
 
-    let mut saved = layout.clone();
     for key in ["agent_player", "opponent_player"] {
         truncate_columns(&mut saved, key, player::IS_DAY)?;
     }
