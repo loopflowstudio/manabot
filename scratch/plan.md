@@ -27,3 +27,9 @@ Stacked on the MTG-609 build branch. A separate build keeps extending Scene cove
 
 ## Done when
 Rename complete; AttachedTo and linked-exile acceptance tests pass; edge sublayer in every block with batched/scalar parity test; focused Scene tests, `cargo check` for touched crates, observability guards and `uv run python scripts/public_api.py check` pass. Commit everything, including scratch notes.
+
+## Verification (2026-12-02, at 4471c0496)
+- Release extension rebuilt from `managym/` and installed as `_managym.cpython-313-darwin.so` (7m14s build).
+- `tests/model/test_scene*.py`: 58 passed in 34s, including the batched/scalar logit and two-direction gradient test in `test_scene_programs.py` and the Pacifism, Banishing Light and Ty Lee board acceptance tests.
+- `cargo test -p managym-cards --test observability` (debug): 97 passed. A successful extension build covers `cargo check` for the touched crates.
+- `uv run python scripts/public_api.py check`: matches `tests/public_api.json`.
