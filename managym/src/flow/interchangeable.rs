@@ -1199,6 +1199,7 @@ impl<'a> ReferenceCensus<'a> {
             moved,
             moved_from,
             selected_revealed: _,
+            selected_library_top: _,
             chosen,
             created,
             targets,

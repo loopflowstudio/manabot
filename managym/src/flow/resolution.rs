@@ -2140,18 +2140,19 @@ impl Game {
                     });
                 }
                 // Revealing shows identity (CR 701.20a). Its library position
-                // becomes public only where the instruction identifies one:
-                // the top cards, or the single card a selection looked at.
-                // Choosing one of several looked-at cards keeps which offset
-                // it holds private.
+                // becomes public only where the instruction names one: the top
+                // cards, or what a selection of exactly the top card chose.
+                // A card chosen from several looked-at cards, even through a
+                // nested one-card selection, keeps its offset private.
                 let positioned = match what {
                     ObjectSelector::LibraryTop(_) => true,
-                    ObjectSelector::Selected => {
-                        frame.selected.len() == 1 && frame.unselected.is_empty()
-                    }
+                    ObjectSelector::Selected => frame.selected_library_top,
                     _ => false,
                 };
-                for owner in [PlayerId(0), PlayerId(1)].into_iter().filter(|_| positioned) {
+                for owner in [PlayerId(0), PlayerId(1)]
+                    .into_iter()
+                    .filter(|_| positioned)
+                {
                     let in_library: Vec<ObjectId> = objects
                         .iter()
                         .copied()

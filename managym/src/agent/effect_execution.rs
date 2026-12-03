@@ -262,6 +262,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "return",
     "revealed lands",
     "sacrificed object",
+    "sacrifices remaining",
     "sacrificing player",
     "saved decision",
     "selected",
@@ -557,8 +558,7 @@ impl<'a> Projection<'a> {
 
     fn finish(mut self, frame: &mut ContinuationFrame) {
         if !self.started {
-            // A text-only line (a count the frame's mode already carries)
-            // retains no fact for the policy.
+            // A text-only line retains no fact for the policy.
             if let Some(text) = self.text.filter(|text| !text.summary.is_empty()) {
                 frame.effect_execution_summary = text.summary;
             }
@@ -1448,15 +1448,12 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
             n => format!("{n} counters left to remove."),
         });
     }
-    if let Some(CostComponent::Sacrifice(cost, toward)) = required {
-        let paid = payment.receipt.contributed(How::Sacrificed, *toward).count();
-        if cost.count + paid > 1 {
-            let count = cost.count;
-            out.summary(|| match count {
-                1 => "1 more permanent to sacrifice.".into(),
-                n => format!("{n} more permanents to sacrifice."),
-            });
-        }
+    if let Some(count) = payment.sacrifices_remaining() {
+        out.field("sacrifices remaining", &count);
+        out.summary(|| match count {
+            1 => "1 more permanent to sacrifice.".into(),
+            n => format!("{n} more permanents to sacrifice."),
+        });
     }
     if let Some(cost @ CostComponent::DiscardMatching(predicate)) = required {
         out.field("discard cost", cost);

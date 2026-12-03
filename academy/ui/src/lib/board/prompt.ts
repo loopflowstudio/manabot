@@ -70,7 +70,14 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
     case 'SCRY':
       return 'Scry: keep each card on top, or put it on the bottom';
     case 'LOOK_AND_SELECT':
-      return `Choose from the revealed cards${source ? ` (${source})` : ''}`;
+      // One family serves private looks, costs and public choices: say which.
+      if (context?.stage === 'private_inspection') return `Choose from the cards you looked at${source ? ` (${source})` : ''}`;
+      if (context?.stage === 'additional_cost') {
+        // A cost of several sacrifices says how many it still owes.
+        const owed = context.pending?.find(line => line.endsWith('to sacrifice.'))?.slice(0, -1);
+        return `Choose what to pay${source ? ` for ${source}` : ''}${owed ? ` (${owed})` : ''}`;
+      }
+      return `Choose from the offered cards${source ? ` (${source})` : ''}`;
     case 'MODAL':
       // Mid-payment, a modal choice is what a tap pays, not a mode of the spell.
       if (context?.stage === 'payment') return `Choose what the tap pays${source ? ` for ${source}` : ''}`;

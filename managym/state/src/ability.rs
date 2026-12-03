@@ -2044,9 +2044,11 @@ pub enum Effect {
     /// Reveal each object `what` names (CR 701.20): its definition becomes
     /// public, and a later library placement in this resolution keeps that
     /// knowledge ("reveal it, then shuffle and put that card on top"). A
-    /// card revealed in its library makes that position public. The
-    /// revealed objects are bound as `CardsThisWay` ("if a creature card is
-    /// revealed this way").
+    /// card revealed in its library makes its position public only where
+    /// the instruction names it: `LibraryTop`, or `Selected` from a
+    /// selection of exactly the top card. A card chosen from several
+    /// looked-at cards keeps its offset private. The revealed objects are
+    /// bound as `CardsThisWay` ("if a creature card is revealed this way").
     Reveal {
         what: ObjectSelector,
     },

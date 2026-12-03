@@ -923,17 +923,6 @@ impl Game {
                     {
                         frame.mode = Some(cost.count);
                     }
-                    // So does a cost of several sacrifices (Falkenrath Forebear).
-                    CostComponent::Sacrifice(cost, toward)
-                        if cost.count
-                            + payment
-                                .receipt
-                                .contributed(How::Sacrificed, *toward)
-                                .count()
-                            > 1 =>
-                    {
-                        frame.mode = Some(cost.count);
-                    }
                     _ => {}
                 }
             }

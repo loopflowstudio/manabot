@@ -266,6 +266,11 @@ pub struct EffectFrame {
     /// is part of `GameState`'s size budget.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub selected_revealed: bool,
+    /// The enclosing selection looked at exactly the top card of a library
+    /// (`LibraryTop` of one), so revealing what it selected discloses that
+    /// card's position. A nested selection names its own pool, never this.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub selected_library_top: bool,
     /// The permanent the resolving player chose for the instruction now
     /// running over a `Chosen` selector; cleared once it has run.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -373,6 +378,7 @@ impl EffectFrame {
             selected: Vec::new(),
             unselected: Vec::new(),
             selected_revealed: false,
+            selected_library_top: false,
             selected_from: None,
             moved: Vec::new(),
             moved_from: Vec::new(),
@@ -399,6 +405,7 @@ impl EffectFrame {
             selected: self.selected.clone(),
             unselected: self.unselected.clone(),
             selected_revealed: self.selected_revealed,
+            selected_library_top: self.selected_library_top,
             selected_from: self.selected_from.clone(),
             remembered: self.remembered.clone(),
             inherited_from: self.inherited_from,
@@ -433,6 +440,7 @@ impl EffectFrame {
         child.selected = selected;
         child.unselected = unselected;
         child.selected_revealed = false;
+        child.selected_library_top = false;
         child.selected_from = from;
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Frame(Box::new(parent));
@@ -4260,11 +4268,13 @@ impl Game {
             from,
             effects,
             if_declined,
+            inspected,
             ..
         } = suspended.decision
         else {
             unreachable!("card selection");
         };
+        let library_top = inspected && pool.len() == 1;
         let unselected: Vec<ObjectId> = pool
             .into_iter()
             .filter(|object| !selected.contains(object) && self.state.live(*object).is_some())
@@ -4276,6 +4286,7 @@ impl Game {
         };
         let mut frame = suspended.frame;
         frame.select_scope(selected, unselected, from, effects);
+        frame.selected_library_top = library_top;
         self.run_frame(frame);
     }
 

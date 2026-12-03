@@ -42,6 +42,22 @@ describe('promptLine', () => {
     }
   });
 
+  it('names a card choice for what it is: a private look, a cost or a public choice', () => {
+    const base = structuredClone(frames[0]);
+    base.action_space = 'LOOK_AND_SELECT';
+    const line = (stage: string) => {
+      const frame = { ...base, projection: { ...base.projection, decision_context: { ...base.projection.decision_context!, stage } } };
+      return promptLine(frame, boardView(frame, PLAYERS));
+    };
+    expect(line('private_inspection')).toMatch(/^Choose from the cards you looked at/);
+    expect(line('additional_cost')).toMatch(/^Choose what to pay/);
+    expect(line('select_cards')).toMatch(/^Choose from the offered cards/);
+    const owing = { ...base, projection: { ...base.projection, decision_context: { ...base.projection.decision_context!,
+      stage: 'additional_cost', pending: ['2 more permanents to sacrifice.'] } } };
+    expect(promptLine(owing, boardView(owing, PLAYERS))).toMatch(/\(2 more permanents to sacrifice\)$/);
+    for (const stage of ['private_inspection', 'additional_cost', 'select_cards']) expect(line(stage)).not.toMatch(/reveal/i);
+  });
+
   it('asks for the cost in the line and says how Space pays it in the hint', () => {
     const pay = frames.find(frame => frame.action_space === 'PAY_OR_NOT' && frame.projection.decision_context?.mana_cost);
     expect(pay).toBeDefined();

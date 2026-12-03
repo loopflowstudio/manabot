@@ -46,23 +46,29 @@ fn sacrifice_offers(s: &Scenario) -> Vec<ObjectId> {
         .collect()
 }
 
-/// The sacrifices a pending payment still owes: the announcement frame's
-/// count and the decision context's line stating it.
-fn sacrifices_owed(s: &Scenario) -> (Option<usize>, String) {
-    let mode = s
-        .game()
-        .continuation_frames(PlayerId(0))
+/// The sacrifices a pending payment still owes, as the decision's instruction
+/// and pending line. The count is its own payment fact on the announcement
+/// frame: the frame has no announced mode, so none is reported as chosen.
+fn sacrifices_owed(s: &Scenario) -> (String, String) {
+    let frames = s.game().continuation_frames(PlayerId(0));
+    let frame = frames
         .iter()
         .find(|frame| frame.kind == 4)
-        .and_then(|frame| frame.mode);
+        .expect("announcement frame");
+    assert_eq!(frame.mode, None, "the remainder is not a mode");
+    assert!(
+        !frame.effect_execution.is_empty(),
+        "the remainder is a retained fact"
+    );
     let context = s.game().decision_context(PlayerId(0)).unwrap();
+    assert_eq!(context.chosen_mode.0, None);
     let line = context
         .pending
         .iter()
         .find(|line| line.contains("to sacrifice"))
         .cloned()
         .unwrap_or_default();
-    (mode, line)
+    (context.instruction, line)
 }
 
 #[test]
@@ -112,17 +118,28 @@ fn falkenrath_forebear_returns_by_sacrificing_two_distinct_blood_tokens() {
         panic!("one offer for two identical Blood tokens")
     };
     assert!(tokens.contains(&chosen));
-    assert_eq!(
-        sacrifices_owed(&s),
-        (Some(2), "2 more permanents to sacrifice.".into())
-    );
+    let (instruction, line) = sacrifices_owed(&s);
+    assert!(instruction.contains("2 still owed"), "{instruction}");
+    assert_eq!(line, "2 more permanents to sacrifice.");
+    let two = s.game().continuation_frames(PlayerId(0));
     select_card(&mut s, chosen);
     // A restored copy of the second choice shows the same progress.
     let restored = s.clone();
     for s in [&s, &restored] {
-        assert_eq!(
-            sacrifices_owed(s),
-            (Some(1), "1 more permanent to sacrifice.".into())
+        let (instruction, line) = sacrifices_owed(s);
+        assert!(instruction.contains("1 still owed"), "{instruction}");
+        assert_eq!(line, "1 more permanent to sacrifice.");
+        let one = s.game().continuation_frames(PlayerId(0));
+        assert_ne!(
+            one.iter()
+                .find(|frame| frame.kind == 4)
+                .unwrap()
+                .effect_execution,
+            two.iter()
+                .find(|frame| frame.kind == 4)
+                .unwrap()
+                .effect_execution,
+            "the fact carries the count"
         );
     }
     let [other] = sacrifice_offers(&s)[..] else {
@@ -562,14 +579,32 @@ fn runo_stromkirk_keeps_a_declined_look_private() {
 }
 
 /// Runo's look-then-reveal over the top two cards: revealing the second
-/// shows what it is, never which of the two it was (CR 701.20a).
-#[test]
-fn revealing_one_of_two_looked_at_cards_keeps_its_position_private() {
+/// shows what it is, never which of the two it was (CR 701.20a). With
+/// `nested`, a second optional selection of the one chosen card asks before
+/// the reveal; its one-card pool says nothing about where that card is.
+fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
     use managym::state::{
         ability::{
             Ability, Actor, Effect, EffectValue, ObjectSelector, TriggerCondition, TurnStep,
         },
         predicate::CardPredicate,
+    };
+    let select = |from: ObjectSelector, effects: Vec<Effect>| Effect::SelectCards {
+        from,
+        predicate: CardPredicate::default(),
+        max_mana_value: None,
+        min: 0,
+        max: EffectValue::Fixed(1),
+        effects,
+        if_declined: Vec::new(),
+    };
+    let reveal = vec![Effect::Reveal {
+        what: ObjectSelector::Selected,
+    }];
+    let inner = if nested {
+        vec![select(ObjectSelector::Selected, reveal)]
+    } else {
+        reveal
     };
     let mut s = five_color_setup(&["Gray Ogre", "Wind Drake", "Craw Wurm"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -580,17 +615,10 @@ fn revealing_one_of_two_looked_at_cards_keeps_its_position_private() {
         Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
-            effects: vec![Effect::SelectCards {
-                from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2))),
-                predicate: CardPredicate::default(),
-                max_mana_value: None,
-                min: 0,
-                max: EffectValue::Fixed(1),
-                effects: vec![Effect::Reveal {
-                    what: ObjectSelector::Selected,
-                }],
-                if_declined: Vec::new(),
-            }],
+            effects: vec![select(
+                ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2))),
+                inner,
+            )],
         },
     );
     let [_, wurm] = pin_top(&mut s, &["Wind Drake", "Craw Wurm"])[..] else {
@@ -605,12 +633,37 @@ fn revealing_one_of_two_looked_at_cards_keeps_its_position_private() {
         s.pass_priority();
     }
     select_card(&mut s, wurm);
-    settle(&mut s);
+    if nested {
+        assert_eq!(offered_cards(&s), [wurm], "the inner selection's one card");
+    }
+    (s, wurm)
+}
+
+fn assert_offset_private(s: &Scenario) {
     let known = &s.game().state.players[0].known_library;
     assert_eq!(known.own.len(), 2, "its owner looked at both");
     assert!(known.public.is_empty(), "{:?}", known.public);
     let opponent = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
     assert!(opponent.opponent.known_library.is_empty());
+}
+
+#[test]
+fn revealing_one_of_two_looked_at_cards_keeps_its_position_private() {
+    let (mut s, _) = reveal_one_of_two_looked_at(false);
+    settle(&mut s);
+    assert_offset_private(&s);
+}
+
+#[test]
+fn a_nested_one_card_selection_keeps_a_looked_at_position_private() {
+    let (s, wurm) = reveal_one_of_two_looked_at(true);
+    let mut revealed = crate::support::play::fork_selecting(&s, wurm);
+    settle(&mut revealed);
+    assert_offset_private(&revealed);
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert_offset_private(&declined);
 }
 
 #[test]

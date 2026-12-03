@@ -449,6 +449,20 @@ impl<A> Payment<A> {
         (cost, help, &mut self.receipt)
     }
 
+    /// How many more permanents the current cost of several sacrifices
+    /// still needs (Falkenrath Forebear's "Sacrifice two Blood tokens");
+    /// `None` for any other cost, including a single sacrifice.
+    pub fn sacrifices_remaining(&self) -> Option<usize> {
+        match self.owed.first() {
+            Some(CostComponent::Sacrifice(cost, toward))
+                if cost.count + self.receipt.contributed(How::Sacrificed, *toward).count() > 1 =>
+            {
+                Some(cost.count)
+            }
+            _ => None,
+        }
+    }
+
     /// Owe `extra` mana as well (a sacrifice cost's "or pay" branch).
     pub(crate) fn owe_mana(&mut self, extra: &ManaCost) {
         let cost = self.mana_step().0;

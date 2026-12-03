@@ -1506,6 +1506,7 @@ class _Renderer:
             "choose_pile",
             "target_shares",
             "retarget",
+            "additional_cost",
         }:
             lines.extend(context.pending)
         if context.chosen_mode is not None:
