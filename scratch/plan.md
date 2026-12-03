@@ -3,7 +3,7 @@
 ## User-visible outcome
 
 Card authors, the rules engine, ability descriptions, and the learning-token
-catalog use one small, compositional `EffectValue` algebra (16 variants, down
+catalog use one small, compositional `EffectValue` algebra (15 variants, down
 from 44) instead of adding per-card arithmetic, aggregate, or single-object
 property variants for each new set:
 
@@ -28,8 +28,8 @@ property variants for each new set:
   into `EffectValue` (concept review, findings 1–2).
 - **Self-describing outputs**: `agent/ability_description.rs` and
   `cards/tokens.rs` derive descriptions and learning tokens compositionally
-  from one template per piece; gameplay behavior is unchanged for every card
-  across all sets.
+  from one template per piece; authored card behavior is preserved across all sets. Filtered counts can
+  also see a sacrificed token through last known information.
 
 ## Acceptance check (demo)
 
@@ -55,7 +55,7 @@ uv run --no-project --python 3.13 python scripts/engine_budget.py compare
 ```
 
 Expected result:
-- `EffectValue` has ~16 variants (0 per-card arithmetic, aggregate, or
+- `EffectValue` has 15 variants (0 per-card arithmetic, aggregate, or
   single-object shortcut variants; no compatibility aliases).
 - No `Condition` or `StaticAbility` variant whose meaning is "a composable
   number compared or subtracted"; `LayerValue`/`LayerCount` no longer exist.
@@ -115,7 +115,7 @@ Inspired by phase-rs's `QuantityExpr` / `QuantityRef` / `PropertyAggregate`
 separation, adapted to `managym`'s compact token vocabulary and zero-allocation
 hot paths.
 
-### Surviving `EffectValue` variants (16 total)
+### Surviving `EffectValue` variants (15 total)
 
 1. `Fixed(i32)`
 2. `Arithmetic { op: ArithmeticOp, left: Box<EffectValue>, right: Box<EffectValue> }`
@@ -125,7 +125,7 @@ hot paths.
      `(l + r - 1).div_euclid(r)` (ceil); both return `0` when `right <= 0`.
    - Ergonomic helpers on `EffectValue`: `.plus(rhs)`, `.minus(rhs)`,
      `.times(rhs)`, `.negated()` (`Sub(Fixed(0), self)`), `.div_down(rhs)`,
-     `.div_up(rhs)`, `.at_least(min)` / `.non_negative()` (`Max(self, Fixed(0))`,
+     `.div_up(rhs)`, `.floor_at(min)` / `.non_negative()` (`Max(self, Fixed(0))`,
      CR 107.1b), `.at_most(max)` (`Min(self, Fixed(max))`).
 3. `Property { of: Box<ObjectSelector>, property: ObjectProperty, aggregate: Aggregate }`
    - `ObjectProperty`: `Power`, `Toughness`, `ManaValue`, `ManaSpent`, `Colors`,
@@ -148,11 +148,12 @@ hot paths.
    - Constructor: `EffectValue::player(who, quantity)`.
    - `PlayerQuantity`: `LifeTotal`, `StartingLife`, `LifeGainedThisTurn`,
      `LifeLostThisTurn`, `LoyaltyActivationsThisTurn`, `CardsDrawnThisTurn`,
-     `PermanentsSacrificedThisTurn`, `SpellsCastThisTurn`, `CardsInHand`.
-6. Flat resolution-frame & turn-event reads (11 variants, unchanged token names):
+     `PermanentsSacrificedThisTurn`, `SpellsCastThisTurn`, `CardsInHand`,
+     `CreaturesAttackedThisTurn`, `CreaturesDiedThisTurn`.
+6. Flat resolution-frame & turn-event reads (10 variants, unchanged token names):
    - `X`, `TargetShare`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
      `LifeLostThisWay`, `CardsDrawnThisWay`, `ManaSpentToCast`,
-     `ColorsSpentToCast`, `CreaturesDiedThisTurn`,
+     `ColorsSpentToCast`,
      `SpellsCastBeforeTriggering(CardPredicate)`.
 
 ### Design choices made for review
@@ -166,16 +167,13 @@ hot paths.
      cards ("power plus toughness", "X minus Y") without new variants.
 2. **One `Player { who, quantity }` variant** (passed over keeping 8 flat
    player/turn-history variants).
-   - Reason: all 8 share one `selected_players(who)` sum loop, one
-     `is_resolution_only` check (`!matches!(who, You | EachOpponent)`), one
-     `Deps::value` check, and now `CardsDrawnThisTurn`,
-     `PermanentsSacrificedThisTurn`, and `SpellsCastThisTurn` work for any
-     `PlayerSelector`.
-3. **Keep the 11 frame/event reads flat on `EffectValue`** (passed over nesting
+   - The quantities share one selection and sum, one availability check
+     in `EffectValue::needs`, and one layer dependency traversal.
+3. **Keep the 10 frame/event reads flat on `EffectValue`** (passed over nesting
    them in `EffectValue::Frame(FrameRead)`).
    - Reason: avoids churning 30+ `EffectValue::X` sites, `heuristic/impact.rs`,
      and `proposed_event.rs`, avoids 2 extra wrapper tokens per `X` in learning
-     programs, and avoids 11 no-op rename entries in `token_renames.rs`.
+     programs, and avoids 10 no-op rename entries in `token_renames.rs`.
 4. **Add `Scope::YouOwnOpponentsControl`** (passed over adding `owned_by_you`
    to player-agnostic `CardPredicate` or keeping `OwnedPermanentsOpponentsControl`).
    - Reason: `matches_view` (`flow/layers.rs:3079`) does not take an asking
@@ -183,18 +181,15 @@ hot paths.
      `resolution.rs` and `layers.rs` and generalizes to battlefield verbs
      (Homeward Path / Brand).
 
-5. **`ValueEnv` reads return `Option`** (review finding 3). Real absence (no
-   attachment, target gone) is `Some(0)`/empty; "this environment cannot
-   answer this read" is `None`, and the layer and static environments
-   `debug_assert!` on `None`. `is_resolution_only` is tested against the
-   environments (every value the layer env answers is not resolution-only and
-   vice versa) rather than trusted as a hand-kept list.
-6. **One spelling for filtered counts** (finding 5): filtered counts use
-   `Matching { of, predicate }` or the predicate inside `Each`. Bare
-   `Moved.count()` counts committed moves. *Changing in Pass 5:*
-   `Moved.matching(predicate)` will test the same population as
-   `Moved.property(..)` (departed objects by LKI, then live arrivals), not
-   only arrivals still present.
+5. **`ValueEnv` reads return `Option`** (review finding 3). A bound read with
+   no subject or result returns zero. `ValueNeeds` records which bindings an
+   expression uses. A missing binding yields `None`, asserts in debug, and
+   evaluates to zero in release.
+6. **One population for filtered counts and property reads** (finding 5).
+   `Moved.matching(predicate).count()` and `Moved.property(..)` read
+   battlefield departures by LKI and other live arrivals by current
+   characteristics. Bare `Moved.count()` counts committed arrivals.
+   Counts qualified by `in_zone` check arrivals still in that zone.
 7. **`Player` sums over selected players, documented** (finding 6). Exact in
    two-player for `You`/`EachOpponent`; `EachPlayer` "a graveyard has N" stays
    `AnyGraveyardAtLeast`. No player aggregate until a card needs one. Drop the
@@ -215,16 +210,16 @@ hot paths.
 | `NegativeX` | `EffectValue::X.negated()` (`Sub(0, X)`) | `tdm.rs:51` | Preserves signed P/T delta (`-X/-X`). |
 | `Half(v)` | `v.div_down(2)` | `tla.rs:10695` (already folded on MTG-543) | `div_euclid(2)` matches floor rounding. |
 | `Scaled { factor, divisor, value }` | `value.times(factor)` / `.div_down(d)` | `rna.rs:138` + MTG-543 FRA cards | Single quantity -> single event (CR 119.9). |
-| `CardsDrawnMinus { subtract }` | `Player(You, CardsDrawnThisTurn)` (when 0) or `.minus(subtract).at_least(0)` | `mh1.rs:112`, `mkm.rs:45` | `mh1.rs` has `subtract: 0`; `mkm.rs` has `subtract: 1`, clamped at 0. |
-| `DeathCountersMinus { kind, subtract }` | `This.property(Counters(kind), Sum).minus(subtract).at_least(0)` | Nine-Lives Familiar | `CreateDelayedTrigger` binds source-property leaves to LKI after departure and folds fixed arithmetic. Other leaves and live source properties keep reading at resolution. |
-| `GreatestPowerYouControl { predicate }` | `each_you_control(creature + predicate).property(Power, Max).at_least(0)` | `eld.rs:175`, `gtc.rs:244`, `tla.rs:9351,9395`, `play.rs:575` | **Trap fixed**: `tla.rs:9351,9395` pass `CardPredicate::default()`, so converted predicates must set `card_type: Some(Creature)`. `.at_least(0)` keeps CR 107.1b clamp when all creatures have negative power. |
+| `CardsDrawnMinus { subtract }` | `Player(You, CardsDrawnThisTurn)` (when 0) or `.minus(subtract).non_negative()` | `mh1.rs:112`, `mkm.rs:45` | `mh1.rs` has `subtract: 0`; `mkm.rs` has `subtract: 1`, clamped at 0. |
+| `DeathCountersMinus { kind, subtract }` | `This.property(Counters(kind), Sum).minus(subtract).non_negative()` | Nine-Lives Familiar | `CreateDelayedTrigger` binds source-property leaves to LKI after departure and folds fixed arithmetic. Other leaves and live source properties keep reading at resolution. |
+| `GreatestPowerYouControl { predicate }` | `each_you_control(creature + predicate).property(Power, Max).non_negative()` | `eld.rs:175`, `gtc.rs:244`, `tla.rs:9351,9395`, `play.rs:575` | **Trap fixed**: `tla.rs:9351,9395` pass `CardPredicate::default()`, so converted predicates must set `card_type: Some(Creature)`. `.non_negative()` keeps CR 107.1b clamp when all creatures have negative power. |
 | `DistinctManaValues { of }` | `of.property(ManaValue, Distinct)` | `fdn.rs:807` (already folded on MTG-543) | Verified in `MTG-543`. |
 | `GreatestSharedCreatureType` | `each_you_control(CardPredicate::default()).property(Subtypes(Creature), MostCommon)` | White Lotus Tile | The live helper counts any controlled permanent with effective creature types, including noncreature Kindred permanents. Preserve that observable behavior in the refactor. The layer helper filters creatures, so check for callers before deleting it. |
 | `SourcePower` | `This.property(Power, Sum)` | 8 cards (`fdn`, `gtc`, `m21`, `pjou`, `tla`) | Signed power preserved; LKI handled by `Property { of: This }`; `ability.rs:3419` already sets `ContextRead::SourcePower`. |
 | `TargetPower`, `TargetToughness` | `Target(spec).property(Power / Toughness, Sum)` | `sos.rs:1089`, `dis.rs:36`, `kld.rs:135` | **Trap fixed**: must use `ObjectSelector::Target(spec)` (not `ClauseTarget(0)`), because `Property` reads `Target(_)` via `primary().and_then(target_property)` which preserves LKI after exile/destroy/library moves. Verified `Effect::find_selector` (`ability.rs:2730`) does not traverse `EffectValue`, so no duplicate target clause is created. |
 | `TriggeringPower`, `TriggeringManaValue` | `Triggering.property(Power / ManaValue, Sum)` | `m12.rs:96`, `tla.rs:1237,1720`, `one.rs:50`, `tdm.rs:207` | Identical to existing `Property { of: Triggering }` (`target_property(frame.context, ...)`). Verified `ObjectSelector::Triggering.reads(TriggeringObject) == true`. |
-| `AttachedCreaturePower` | `Matching { of: Attached, predicate: creature }.property(Power, Sum).at_least(0)` | `hob.rs:679` | **Trap fixed**: bind `source: Some(permanent)` in `StaticValueEnv` and add `Attached` + `Matching` to `LayerValueEnv`/`StaticValueEnv`; deletes `Game::static_value` special case and `attached_creature_power`. |
-| `PowerTappedToPay` | `Paid(How::Tapped).property(Power, Sum).at_least(0)` | `eoe.rs:72` (Station) | Verified `ObjectSelector::Paid(_).reads(PaidCost) == true` (`ability.rs:2451`), so `Effect::paid_cost_amount()` keeps working (`observation.rs:2176`). Clamping sum at 0 matches CR 107.1b. |
+| `AttachedCreaturePower` | `Matching { of: Attached, predicate: creature }.property(Power, Sum).non_negative()` | `hob.rs:679` | **Trap fixed**: bind `source: Some(permanent)` in `StaticValueEnv` and add `Attached` + `Matching` to `LayerValueEnv`/`StaticValueEnv`; deletes `Game::static_value` special case and `attached_creature_power`. |
+| `PowerTappedToPay` | `Paid(How::Tapped).property(Power, Sum).non_negative()` | `eoe.rs:72` (Station) | Verified `ObjectSelector::Paid(_).reads(PaidCost) == true` (`ability.rs:2451`), so `Effect::paid_cost_amount()` keeps working (`observation.rs:2176`). Clamping sum at 0 matches CR 107.1b. |
 | `SpellManaValue(of)`, `SpellManaSpent(of)` | `of.property(ManaValue / ManaSpent, Sum)` | `eoe.rs:176,178`, `tests/cards/fdn.rs:1903,1905` | `target_property` / `spell_info` fallback handles stack spells and countered spell LKI. |
 | `BattlefieldMatching { predicate }` | `each_you_control(predicate).count()` | 22 cards | **Trap fixed**: `ResolutionValueEnv` threads `chosen` (`PredicateSource`) into `ObjectSelector::Each` so `EntersWithCounters` + `AsEntersChoose` (Banner of Kinship, `fdn.rs:5069`) matches the chosen creature type before entry. |
 | `CreaturesWithCounters` | `each_you_control(CardPredicate { with_counter: true, ..creature() }).count()` | `tla.rs:2686` | `layers.rs:3227` checks `counters.get(PlusOnePlusOne) > 0`; `layers.rs:409` sets `state.counters = true`. |
@@ -243,6 +238,7 @@ hot paths.
 | `ControlsAtLeast` (plain), `BattlefieldAtLeast`, `ControlsUnownedAtLeast` | `Each{scope, predicate}.count()` ≥ n (scope/predicate for "you don't own") |
 | `GraveyardAtLeast`, `CardsInHandAtLeast` | `ZoneMatching` count / `PlayerQuantity::CardsInHand` |
 | `LifeAtLeast`, `AtMostHalfStartingLife`, `CardsDrawnAtLeast`, `SacrificedThisTurnAtLeast`, `OpponentLostLifeThisTurnAtLeast` | `Player{who, quantity}` compared; half is `StartingLife.div_down(2)` |
+| `CreatureDiedThisTurn` | `Player(EachPlayer, CreaturesDiedThisTurn)` ≥ 1 |
 | `SourceCountersAtLeast`, `AttachedCountersAtLeast` | `This`/`Attached` `.property(Counters(kind), Sum)` ≥ n |
 | `OpponentControlsMoreCreatures`, `OpponentHasMoreCardsInHand` | Compare `You` and `EachOpponent` with battlefield counts or `PlayerQuantity::CardsInHand`. |
 | `CostsLessPerPermanent`, `…OnBattlefield`, `…PerGraveyardCard`, `…ByGreatestPower` | `CostsLess { amount }` |
@@ -281,7 +277,7 @@ predicate a type-changing effect alters orders the same after conversion.
 - `managym/src/permanent_details.rs:74-80`: Firebending X detection uses
   `!matches!(amount, EffectValue::Fixed(_))`.
 - `managym/src/agent/ability_description.rs`: compositional `value_description`
-  over the 16 variants (one template per piece, with natural phrasing for
+  over the 15 variants (one template per piece, with natural phrasing for
   negation, half rounded down/up, clamp-at-zero, max cap, `MostCommon`, `Distinct`).
 - `managym/src/agent/heuristic/{knowledge.rs, impact.rs}`: verify `Fixed`/`X`
   and `Property` checks remain intact (note: `bite` matches `EffectValue::Property`).
@@ -413,50 +409,7 @@ Not applicable — internal rules AST and deterministic engine evaluation only
   the timing gate is deferred to the CI runner. Samples in
   `.cache/engine-budget/mtg-622-pass4/`.
 
-### Pass 5 — Where a number can be read (concept review at `19559915c`)
-
-Review on the built change (`scratch/concept-review.html`). Taken headless with
-its recommendations: Q1 **a** (keep Raid's `history.attacked` flag; the count
-is 0 off your own turn), Q2 **a** (all three findings here, one retirement
-round). One 30–50 minute pass:
-
-1. **One owner for read availability (finding 1).** Add
-   `ValueNeeds { source, triggering, affected, frame }` and exhaustive
-   `needs()` (no `_` arms) on `EffectValue`, `ObjectSelector`, `Condition`;
-   `is_resolution_only()` → `needs().frame`, `reads_source()` →
-   `needs().source || needs().triggering`, callers unchanged. Extend the
-   catalog guard (`managym/cards/tests/cards/definitions.rs`) from `Compare`
-   keys to every site holding a value or condition, with what each site gives:
-   `CostsLess`/spell cost reduction → `{source}`; continuous modification →
-   `{source, affected}`; intervening-if/state trigger → `{source, triggering}`;
-   `Effect`/`Effect::If` → all but `affected`. Failures name card and JSON
-   pointer. Add one engine test: over the existing exhaustive witnesses, each
-   environment (`flow/value.rs` resolution/static `GameValueEnv`, layer env in
-   `flow/layers.rs`) answers `None` exactly when `needs()` exceeds what it
-   binds. `bind_departed_source` stays as is. Release keeps `unwrap_or(0)`
-   (passed over: hard error — would crash training on an authoring mistake
-   the catalog test already catches).
-2. **Creatures died this turn is a player quantity (finding 2).** Add
-   `PlayerQuantity::CreaturesDiedThisTurn`; write
-   `EffectValue::CreaturesDiedThisTurn` as `player(EachPlayer, …)` and
-   `Condition::CreatureDiedThisTurn` (5 FDN cards) as `Condition::at_least(…, 1)`;
-   delete both variants, classify both in `token_renames.rs`; drop the layer
-   env's `atom` special case so `atom` means frame reads only. Leave the flag
-   conditions (`LandEnteredThisTurn`, `WarpedThisTurn`, `BentAllFourThisTurn`,
-   `WasDealtNoncombatDamageThisTurn`, Raid) and the three kept comparisons.
-3. **`Moved` reads one population (finding 3).** A `Matching` filter over
-   `Moved` tests the same set the unfiltered property read uses (departed
-   objects by LKI, then live arrivals), in that one arm. Add a directed test
-   for "creature sacrificed this way" counting a sacrificed token. Update
-   design choice 6 above and `docs/engine.md` to describe the single
-   population. Re-run the four existing `Moved` card tests.
-4. **Small:** rename the clamp `EffectValue::at_least(n)` (no card caller) —
-   drop it in favor of `.non_negative()` or rename `.floor_at(n)` — so
-   `at_least` means only the `Condition` test.
-
-Checks: focused debug tests for the touched areas, the catalog guard,
-observability witnesses, `token_renames` tests, the rebuilt extension's pinned
-pilot and `scripts/public_api.py check`. No full suite rerun locally.
+- Pass 5 (`dfba864e0`, `ae39ea3a7`). `ValueNeeds` checks authored and evaluated bindings, spell discounts and `ActiveIf` read their source, deaths compose through `PlayerQuantity`, filtered `Moved` reads share the property population, and the lower clamp is `floor_at`. All 137 focused Rust cases passed across the initial run and targeted reruns. The follow-ups also passed Alacrian Jaguar's saddled trigger, Koh's inherited Morbid description and all four token retirement tests. The rebuilt CPython 3.13 debug extension passed the pinned pilot without changes to its fixture and matched the published API snapshot. Full debug and timing checks remain for CI.
 
 ### Pass 6 — Final acceptance
 

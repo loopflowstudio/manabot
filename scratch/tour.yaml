@@ -1,28 +1,32 @@
-at: a36fa43989bc53a317260c65613ff604bf6660b0
+at: ae39ea3a71d7e651b8ecea47c665e57fa85660ea
 first:
   - path: docs/engine.md
-    why: Card author examples for composing numeric expressions
+    why: Card author examples and rules for available bindings
   - path: managym/state/src/ability.rs
-    why: Selectors, numeric expressions, and shared comparisons
+    why: Value algebra and exhaustive binding requirements
   - path: managym/state/src/card.rs
-    why: Continuous effects and spell discounts use EffectValue
+    why: Composed values in continuous effects and spell discounts
   - path: managym/src/flow/value.rs
-    why: Shared evaluation and delayed source binding
+    why: Shared evaluation and player turn history
+  - path: managym/src/flow/resolution.rs
+    why: Live values and last known characteristics for moves
+  - path: managym/src/flow/play.rs
+    why: Both spell discount forms bind their source
   - path: managym/src/flow/layers.rs
     why: Intermediate board reads and dependency tracking
-  - path: managym/src/flow/resolution.rs
-    why: Live reads, resolution bindings, and off-battlefield printings
-  - path: managym/cards/src/tla.rs
-    why: Affected creature types and filtered spell discounts
+  - path: managym/cards/src/fdn.rs
+    why: Morbid uses the shared creature-death quantity
+  - path: managym/cards/src/fra.rs
+    why: Bloodline Recollector uses that quantity with threshold three
   - path: managym/src/agent/ability_description.rs
-    why: Numeric expressions preserve grouping and describe aggregates
+    why: Composed values preserve grouping and Morbid wording
   - path: managym/src/cards/token_renames.rs
     why: Dispositions for the retired program tokens
+  - path: managym/cards/tests/cards/definitions.rs
+    why: Catalog audit reports unavailable reads at their slots
+  - path: managym/src/flow/resolution_tests.rs
+    why: Binding, pricing, and sacrificed-token witnesses
   - path: managym/src/agent/ability_description/value_tests.rs
-    why: Every numeric value form has a token and description
-  - path: managym/tests/rules/cr_613_continuous_effects.rs
-    why: A count condition depends on a type change
+    why: Every numeric value form reaches tokens and descriptions
   - path: managym/cards/tests/cards/observability.rs
     why: Printed program tokens and Station stack text
-  - path: managym/cards/tests/cards/definitions.rs
-    why: Catalog comparisons read their available context
