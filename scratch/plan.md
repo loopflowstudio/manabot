@@ -472,20 +472,9 @@ separate retired-instruction measurement. Profiles and search receipts
 are in `/private/tmp/mtg543-review.xengJ7P0/`.
 
 1. **Mana classification complete in `1cb270da3`.** Against `db4a42d21`, search retired 633,675,261,016 → 631,312,543,269 instructions (−0.37%, +2.51% over the gate base) and steps retired 36,345,145,272 → 36,307,726,574 (−0.10%, +1.47% over base). The 117,146 steps, 120 search decisions, score digests, simulation counts and zero caps matched the base. All 195 FRA stress rows and the combined digest matched. Loot used five payment calls and three expanded states at each size. Its whole-process instructions rose by 0.55%, 0.01% and 0.16% at sizes 4, 8 and 16. All 13 focused debug tests passed, including loyalty on the stack, dynamic outputs, simple taps, sacrifice and counter costs, and the benchmark self-tests. Raw receipts are in `/private/tmp/mtg543-mana.XmM8tdGk/`.
-2. **Next, move predicate inspection outside the zone scan.** In `managym/src/flow/layers.rs`, `Eval::zone_cards`
-   uses one predicate for every object. Of 118 candidate samples in its
-   predicate-read checks, 42 were in the branch's `reads_mana_value`.
-   The base's corresponding graveyard scan spent 97 samples in the other
-   read checks. Determine which properties the predicate reads once per
-   scan, while `off_battlefield_matches` in `managym/src/flow/statics.rs`
-   continues to read each object's values in the current layer. Check
-   Dragonfly Swarm, nested predicates and a predicate that reads mana value.
+2. **Zone predicate reads complete in `900b85496`.** The profile attributed 42 of 118 predicate-read samples in `Eval::zone_cards` to mana-value checks. Each scan now determines its mana-value, power and arrival-history needs up front. Each object supplies its own values in the current layer. Against parent `1cb270da3`, search retired 631,107,218,567 → 628,664,482,337 instructions (−0.39%) and steps retired 36,320,737,060 → 36,201,518,483 (−0.33%). The 117,146 steps, all 120 search decisions, scores, simulation counts and zero caps matched the parent and gate base. Fiend Artisan retained its work counters and witnesses at sizes 4, 8 and 16, with whole-process instructions down 0.01%, 0.45% and 0.50%. All 195 FRA rows and the combined digest matched. Ten focused debug tests passed, including a nested predicate that admits Dragonfly Swarm only after its graveyard power reaches two. Receipts are in `/private/tmp/mtg543-zone.2RTsHgBi/`.
 
-Measure each change against its parent with the default release workloads.
-Keep a gain only if the step and full search receipts, affected stress
-witnesses and focused debug tests agree. Trigger matching/indexing (22.76%
-base, 22.48% optimized) and payment-model construction (10.05%, 10.17%)
-remain broader `engine-performance` work.
+Both profiled changes are built. Against the recorded `c3205c05c` base, steps are +1.18% and search is +2.08% (previously +2.51%). Rerunning the same base binary immediately after the candidate gave +1.14% for steps and +2.14% for search. Review the remaining search gap against the 2% budget. The broader trigger-index and payment-model costs remain with `engine-performance`.
 
 ## Deferred findings
 

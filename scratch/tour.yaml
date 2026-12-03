@@ -1,4 +1,4 @@
-at: 1cb270da3ce68b4cd579955327ded965aafb3956
+at: 900b854969aa51b41b0db652e35fd05eb2d605dd
 first:
   - path: scratch/plan.md
     why: Cohorts, decisions, and verification for the 77 cards
@@ -29,9 +29,9 @@ first:
   - path: managym/src/flow/decision.rs
     why: Resolution payments, entry answers, and child frames
   - path: managym/src/flow/layers.rs
-    why: Counts matching permanents at the current layer
+    why: Reuses predicate checks across each zone scan
   - path: managym/src/flow/statics.rs
-    why: Off-battlefield power counts matching graveyard cards directly
+    why: Reads each matching candidate’s power, mana value and history
   - path: managym/src/flow/zones.rs
     why: Counts cards using the supplied predicate and asker
   - path: managym/src/flow/game.rs
@@ -64,6 +64,8 @@ first:
     why: Hybrid announcements on both faces of Thranduil
   - path: managym/cards/tests/cards/ktk.rs
     why: Prowess stack order after hybrid announcement
+  - path: managym/tests/rules/cr_613_continuous_effects.rs
+    why: Swarm’s graveyard power changes a nested predicate match
   - path: managym/cards/tests/cards/tla.rs
     why: Swarm and Suki track power across zones
   - path: tests/academy/test_decision_surface.py
