@@ -4,6 +4,7 @@ import hashlib
 import json
 import pickle
 import struct
+from typing import Literal
 
 import numpy as np
 import pytest
@@ -45,12 +46,12 @@ def test_archive_roundtrip_preserves_live_rows_and_layout(
     batch: managym.ObservationBatch,
 ) -> None:
     fields = batch.layout.csr_fields["player_turn_state"]
-    assert fields[-1][:2] == ("was_active_last_turn", "uint8")
-    stride = sum(np.dtype(dtype).itemsize for _, dtype, _ in fields)
+    assert fields[-1][:2] == ("proliferated", "uint8")
+    dtype = np.dtype([(name, kind) for name, kind, _ in fields])
     values = batch.tables()["player_turn_state"][2]
-    rows = np.frombuffer(values, np.uint8).reshape(-1, 2, stride)
-    assert rows[0, :, -1].sum() == 0
-    assert rows[1, :, -1].sum() == 1
+    rows = np.frombuffer(values, dtype).reshape(-1, 2)
+    assert rows[0, :]["was_active_last_turn"].sum() == 0
+    assert rows[1, :]["was_active_last_turn"].sum() == 1
     for source in (
         batch,
         batch.blank_decision_memory(),
@@ -99,23 +100,46 @@ def test_format_one_archive_without_new_limits() -> None:
 
 
 @pytest.mark.parametrize(
-    ("schema", "has_fra_history"),
+    ("schema", "history"),
     [
-        ("f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7", False),
-        ("3861acf3b93fba8c636de929181cb0274297711e532fe0fc002419846e0eae28", True),
+        (
+            "f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7",
+            "pre-fra",
+        ),
+        (
+            "3861acf3b93fba8c636de929181cb0274297711e532fe0fc002419846e0eae28",
+            "fra",
+        ),
+        (
+            "af9b62781fe2a9588ed776bc070ed2c2225bb8d46c62b4e8fc369024e6b3ed60",
+            "rules-examples",
+        ),
     ],
-    ids=["pre-fra", "fra"],
+    ids=["pre-fra", "fra", "rules-examples"],
 )
-def test_archive_reads_pre_rules_examples_v11_rows(
-    batch: managym.ObservationBatch, schema: str, has_fra_history: bool
+def test_archive_reads_historical_v11_rows(
+    batch: managym.ObservationBatch,
+    schema: str,
+    history: Literal["pre-fra", "fra", "rules-examples"],
 ) -> None:
-    turn_suffix = (
-        "spells_cast_last_turn",
-        "exhaust_abilities_activated",
-        "was_active_last_turn",
-    )
-    permanent_suffix: tuple[str, ...] = ("double_faced_orientation",)
-    if not has_fra_history:
+    turn_suffix: tuple[str, ...] = ("proliferated",)
+    added_fields: dict[str, tuple[str, ...]] = {}
+    if history != "rules-examples":
+        turn_suffix = (
+            "spells_cast_last_turn",
+            "exhaust_abilities_activated",
+            "was_active_last_turn",
+            *turn_suffix,
+        )
+        permanent_suffix: tuple[str, ...] = ("double_faced_orientation",)
+        if history == "pre-fra":
+            permanent_suffix = ("dealt_combat_damage", *permanent_suffix)
+        added_fields.update(
+            name_candidates=("artifact_only",),
+            agent_permanents=permanent_suffix,
+            opponent_permanents=permanent_suffix,
+        )
+    if history == "pre-fra":
         turn_suffix = (
             "cards_discarded",
             "cards_from_library_to_graveyard",
@@ -126,13 +150,7 @@ def test_archive_reads_pre_rules_examples_v11_rows(
             "searched_library",
             *turn_suffix,
         )
-        permanent_suffix = ("dealt_combat_damage", *permanent_suffix)
-    added_fields = {
-        "name_candidates": ("artifact_only",),
-        "player_turn_state": turn_suffix,
-        "agent_permanents": permanent_suffix,
-        "opponent_permanents": permanent_suffix,
-    }
+    added_fields["player_turn_state"] = turn_suffix
 
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
     # Use the historical shape identity independently of the current encoder.
