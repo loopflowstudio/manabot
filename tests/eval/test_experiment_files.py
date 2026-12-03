@@ -715,19 +715,19 @@ def test_frontier_eval_jobs_declare_one_typed_pass(tmp_path: Path) -> None:
     (job,) = tla_frontier.eval_jobs(state)
     assert isinstance(job, EvalJob)
     plain = job.plain()
-    assert plain.name == "tla-frontier-c5fba4-paired-v1-agents-v1"
+    assert plain.name == f"tla-frontier-c5fba4-paired-{HEURISTIC_VERSION}-agents-v1"
     assert "UV_NO_SYNC" not in {v.name for v in plain.environment}
     assert "--extra evaluation" in plain.command
     assert plain.setup is not None and "--extra evaluation" in plain.setup
     seatings = job.recorded().tournament.seatings
     assert {tag for seating in seatings for tag in seating.tags} >= {
-        "heuristic-w64",
-        "heuristic-w160l8",
+        f"heuristic-w64-{HEURISTIC_VERSION}",
+        f"heuristic-w160l8-{HEURISTIC_VERSION}",
     }
     heuristic = next(
         seating.matches()[0].players[1]
         for seating in job.tournament.seatings
-        if "heuristic-w64" in seating.tags
+        if f"heuristic-w64-{HEURISTIC_VERSION}" in seating.tags
     )
     assert heuristic.config["version"] == HEURISTIC_VERSION
     assert code_seat(heuristic) == NativeHeuristic(max_actions=64)

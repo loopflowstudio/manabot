@@ -863,11 +863,11 @@ def comparison_schedule(
     for update in updates:
         for label in SIZES:
             expect(
-                f"heuristic-{label}",
+                f"heuristic-{label}-{HEURISTIC_VERSION}",
                 label,
                 update,
                 heuristic,
-                f"{label} u{update} vs heuristic",
+                f"{label} u{update} vs heuristic {HEURISTIC_VERSION}",
                 unreached=past_endpoint(label, update),
             )
         if update:
@@ -883,11 +883,11 @@ def comparison_schedule(
         end = endpoints[label]
         if end not in updates:
             expect(
-                f"heuristic-{label}",
+                f"heuristic-{label}-{HEURISTIC_VERSION}",
                 label,
                 end,
                 heuristic,
-                f"{label} final u{end} vs heuristic",
+                f"{label} final u{end} vs heuristic {HEURISTIC_VERSION}",
                 unreached=short(label),
             )
         expect(
@@ -1058,7 +1058,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     protocol = PROTOCOL
     closed = with_launcher_ends(state)
     return evaluation_jobs(
-        "tla-frontier-c5fba4-paired-v1",
+        f"tla-frontier-c5fba4-paired-{HEURISTIC_VERSION}",
         environment(protocol),
         _distinct(
             seating
@@ -1305,8 +1305,12 @@ def report() -> Report:
                 tags=tuple(f"half-training-{label}" for label in SIZES),
             ),
             against_fixed(
-                "Model vs heuristic",
+                "Model vs recorded heuristic",
                 tags=tuple(f"heuristic-{label}" for label in SIZES),
+            ),
+            against_fixed(
+                f"Model vs {HEURISTIC_VERSION} heuristic",
+                tags=tuple(f"heuristic-{label}-{HEURISTIC_VERSION}" for label in SIZES),
             ),
             Curve(
                 title="Large vs Small at fixed training time",

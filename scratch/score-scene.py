@@ -55,7 +55,11 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         late = policy(state, "scene-medium", seed, 400)
         add(f"{seed} u400 vs own u50", late, early)
         for update, candidate in ((50, early), (400, late)):
-            add(f"{seed} u{update} vs heuristic", candidate, heuristic)
+            add(
+                f"{seed} u{update} vs heuristic {HEURISTIC_VERSION}",
+                candidate,
+                heuristic,
+            )
             add(f"{seed} u{update} vs v11 u50@40902", candidate, v11)
 
     match_keys = [key for keys in evidence.values() for key in keys]

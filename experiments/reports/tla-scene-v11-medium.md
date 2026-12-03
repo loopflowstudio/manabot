@@ -135,6 +135,39 @@ Use Torch float32 on local CPU and retain the Etude match keys and Command
 replay results. The endpoint comparisons are on deals from the training
 population.
 
+Scene u400 beat its own u50 checkpoint **28 of 32 games on each seed**.
+The whole-deal 95% bootstrap intervals are 75.0–96.9% for seed 40901 and
+75.0–100% for seed 40902. Scene also gained 10 and 12 wins against the same
+v11 u50 checkpoint. Against the versioned first-64 heuristic, Scene won
+two games at u400 on seed 40901 and zero on seed 40902.
+
+| Scene seed | u50 vs heuristic | u400 vs heuristic | u50 vs v11 u50@40902 | u400 vs v11 u50@40902 | u400 vs own u50 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 40901 | 0/32 | 2/32 | 6/32 | 16/32 | 28/32 |
+| 40902 | 0/32 | 0/32 | 1/32 | 13/32 | 28/32 |
+
+All 320 scheduled games were attempted, valid and Command-replayed, with
+zero draws and zero dropped actions in 45,397 policy decisions. The deal
+seeds were 21591000–21591007. The Scene u50 checkpoint for seed 40901 is
+`69fadff172cc4f213335c50e45690568ee33b2a32855e95cb3a25606361b1112`.
+The other checkpoint digests are recorded above.
+
+The first pass, `mtg-609-scene-medium-endpoints-agents-v1-fbb97490b12a`,
+completed the 48 checkpoint-only matches. Its 32 heuristic matches were
+rejected before play because the frontier declaration omitted the required
+heuristic version. The versioned seating declarations replayed those 32
+matches on `native-v4` in
+`mtg-609-scene-medium-endpoints-agents-v1-ae0440c75f26`. Etude retained
+both attempts in `r2://manabot/jobs` under `mtg-609-scene-v11-medium`.
+The [runner](../../scratch/score-scene.py) writes match keys and local
+replay receipts under `.runs/mtg-609-r9/`, with `--summarize` reading the
+retained results. This pass used no rental.
+
+The self-comparison meets the rerun gate on both seeds. The original
+equal-update comparison still has no v11 u400 endpoint. A fresh matched
+MEDIUM run can measure relative learning with both arms' own u50 checkpoints,
+the same fixed v11 anchor and the versioned heuristic.
+
 ## Host preparation before the rental
 
 On the M4 Max with one Torch thread, collect one complete-games rollout with
