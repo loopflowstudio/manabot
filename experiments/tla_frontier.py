@@ -63,7 +63,7 @@ from pathlib import Path
 from statistics import median
 from typing import TYPE_CHECKING, Any, Literal
 
-from etude.checkpoints import CheckpointRecord
+from etude.checkpoints import CheckpointRecord, CheckpointRef
 from etude.eval.records import (
     Benchmark,
     CheckpointPlayer,
@@ -76,6 +76,7 @@ from etude.eval.records import (
 from etude.eval.result import Row, Tables
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.launch import client
+from etude.records import ArtifactRef
 from etude.report import Curve, Matches, Report, Score
 from etude.storage import Storage
 from etude.train.read import RunData
@@ -129,10 +130,27 @@ ROOT = Path(__file__).resolve().parents[1]
 EXPERIMENT = Path(__file__).stem
 INPUT_COMPARISON = "mtg-609-scene-v11-small"
 MEDIUM_INPUT_COMPARISON = "mtg-609-scene-v11-medium"
+MEDIUM_INPUT_RERUN = "mtg-609-scene-v11-medium-rerun"
 INPUT_COMPARISONS = {
     INPUT_COMPARISON: SMALL_PRESET,
     MEDIUM_INPUT_COMPARISON: MEDIUM_PRESET,
+    MEDIUM_INPUT_RERUN: replace(MEDIUM_PRESET, seeds=(40903, 40904)),
 }
+V11_U50_URI = (
+    f"r2://manabot/jobs/{MEDIUM_INPUT_COMPARISON}/"
+    "v11-medium@40902/out/policies/00000050-raw.safetensors"
+)
+V11_U50_ANCHOR = CheckpointPlayer(
+    name="v11-u50@40902",
+    checkpoint=CheckpointRef(
+        address=V11_U50_URI,
+        artifact=ArtifactRef(
+            uri=V11_U50_URI,
+            sha256="4e3ab109c8795a39739ae3b771da7d3ff748cbd60e345a663ddf12ad965fce9b",
+            size_bytes=14_406_906,
+        ),
+    ),
+)
 # The executed w64 run's saved record. Only its `deck_source`, the 134-deck
 # corpus, is read (`corpus`); every other setting is stated in this file.
 CORPUS = ROOT / "experiments/regimes/tla-frontier-c5fba4-w64.json"
@@ -344,6 +362,9 @@ class FrontierConfig(BaseModel):
     checkpoint_weights: Literal["ema", "raw"] = Field(
         default="ema", exclude_if=lambda value: value == "ema"
     )
+    unreadable_threshold: float = Field(
+        default=0, ge=0, lt=1, exclude_if=lambda value: value == 0
+    )
 
 
 def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPlay:
@@ -389,9 +410,7 @@ def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPla
             warmup=100,
             max_game_actions=40000,
             recover_capacity=True,
-            unreadable_threshold=0.01
-            if scene is not None and config.size != SMALL
-            else 0,
+            unreadable_threshold=config.unreadable_threshold,
         ),
         run_settings=RunSettings(combat_probe_every=0) if capped else RunSettings(),
         device=config.device,
@@ -428,11 +447,12 @@ def training_jobs(
     state: ExperimentState | None = None,
 ) -> list[TrainingJob]:
     """Declare the input comparison, the Scene smoke, or the original frontier."""
-    preset = INPUT_COMPARISONS.get(state.experiment) if state is not None else None
+    name = state.experiment if state is not None else EXPERIMENT
+    preset = INPUT_COMPARISONS.get(name)
     compare_inputs = compare_inputs or preset is not None
     if scene_smoke or compare_inputs:
         preset = preset or SMALL_PRESET
-        medium = preset is MEDIUM_PRESET
+        medium = preset.name == "medium"
         families: tuple[Literal["scene", "v11"], ...] = (
             ("scene", "v11") if compare_inputs else ("scene",)
         )
@@ -462,6 +482,9 @@ def training_jobs(
                     policy_input=family,
                     checkpoint_every=preset.checkpoint_every if medium else None,
                     checkpoint_weights="raw" if medium else "ema",
+                    unreadable_threshold=0.01
+                    if name == MEDIUM_INPUT_RERUN and family == "scene"
+                    else 0,
                 ),
             )
         ]
@@ -1011,7 +1034,7 @@ def comparison_schedule(
 def input_matchups(
     state: ExperimentState, preset: Preset, protocol: Protocol
 ) -> Iterable[Seating]:
-    medium = preset is MEDIUM_PRESET
+    medium = preset.name == "medium"
     for seed in preset.seeds:
         scene = one_run(state, f"scene-{preset.name}", seed=seed if medium else None)
         v11 = one_run(state, f"v11-{preset.name}", seed=seed if medium else None)
@@ -1034,16 +1057,60 @@ def input_matchups(
             )
 
 
+def input_anchor_matchups(
+    state: ExperimentState, preset: Preset, protocol: Protocol
+) -> Iterable[Seating]:
+    """Score each arm as it exports, using the same eight deals as the retained panel."""
+    protocol = protocol.model_copy(update={"pairs": protocol.pairs[:8]})
+    heuristic = trophy_heuristic("native-v4")
+    for family in ("scene", "v11"):
+        for seed in preset.seeds:
+            run = one_run(state, f"{family}-{preset.name}", seed=seed)
+            if run is None:
+                continue
+            first = run.checkpoints.at("updates", preset.checkpoint_every).last
+            for update in range(
+                preset.checkpoint_every, preset.updates + 1, preset.checkpoint_every
+            ):
+                saved = run.checkpoints.at("updates", update).last
+                if saved is None:
+                    continue
+                name = f"{family} u{update} seed {seed}"
+                candidate = checkpoint_player(saved.ref)
+                for label, tag, opponent in (
+                    ("native-v4", "vs-native-v4", heuristic),
+                    ("v11 u50@40902", "vs-retained-v11-u50", V11_U50_ANCHOR),
+                ):
+                    yield from paired_matchup(
+                        f"{name} vs {label}",
+                        (candidate, opponent),
+                        tag,
+                        protocol,
+                        seeds="one",
+                    )
+                if update == preset.updates and first is not None:
+                    yield from paired_matchup(
+                        f"{name} vs own u{preset.checkpoint_every}",
+                        (candidate, checkpoint_player(first.ref)),
+                        "vs-own-u50",
+                        protocol,
+                        seeds="one",
+                    )
+
+
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     """Play the available comparisons; Etude owns already-delivered matches."""
     preset = INPUT_COMPARISONS.get(state.experiment)
     if preset is not None:
-        medium = preset is MEDIUM_PRESET
+        medium = preset.name == "medium"
         protocol = (
             PROTOCOL.model_copy(update={"milestones": (50, 100, 200, preset.updates)})
             if medium
             else PROTOCOL.model_copy(update={"pairs": PROTOCOL.pairs[:2]})
         )
+        matchups = tuple(input_matchups(state, preset, protocol))
+        if state.experiment == MEDIUM_INPUT_RERUN:
+            matchups += tuple(input_anchor_matchups(state, preset, protocol))
         return evaluation_jobs(
             name=state.experiment,
             env=environment(
@@ -1051,7 +1118,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 name=state.experiment,
                 purpose="mixed-input-comparison" if medium else "mixed-input-smoke",
             ),
-            matchups=tuple(input_matchups(state, preset, protocol)),
+            matchups=matchups,
         )
     if state.experiment != EXPERIMENT:
         raise ValueError("frontier evaluation requires this experiment's runs")

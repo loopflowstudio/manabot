@@ -22,6 +22,7 @@ from etude.errors import EtudeError
 from etude.eval.records import (
     TOURNAMENT_FILE,
     CheckpointPlayer,
+    Code,
     Match,
     Tournament,
     TournamentRun,
@@ -788,6 +789,88 @@ def test_frontier_medium_input_training_and_evaluation_use_matched_seeds(
         (40901, 100): 16,
         (40902, 50): 16,
         (40902, 400): 16,
+    }
+
+
+def test_frontier_medium_rerun_scores_available_checkpoints_against_fixed_anchors(
+    tmp_path: Path,
+) -> None:
+    state = ExperimentState(experiment=tla_frontier.MEDIUM_INPUT_RERUN)
+    path = EXPERIMENTS / "tla_frontier.py"
+    jobs = read_training_jobs(path, state=state, local=True)
+    assert {(job.job.name, job.seed) for job in jobs} == {
+        (family, seed)
+        for family in ("scene-medium", "v11-medium")
+        for seed in (40903, 40904)
+    }
+    for job in tla_frontier.training_jobs(state=state):
+        settings = tla_frontier.settings(job.config, compare_inputs=True)
+        assert job.config.updates == 400
+        assert settings.checkpoint_every == 50
+        assert settings.checkpoint_weights == "raw"
+        assert settings.game_errors.unreadable_threshold == (
+            0.01 if job.name == "scene-medium" else 0
+        )
+        assert job.max_usd == Decimal("4.50")
+
+    runs = (
+        _finished_run(tmp_path, updates, name=f"{job}@{seed}", job=job, seed=seed)
+        for job, seed, updates in (
+            ("scene-medium", 40903, (50, 150, 400)),
+            ("v11-medium", 40903, (50,)),
+            ("v11-medium", 40904, (50, 400)),
+        )
+    )
+    runs = tuple(runs)
+    refs = {
+        record.ref.key: (run.job, run.seed, int(record.at["updates"]))
+        for run in runs
+        for record in run.checkpoints
+    }
+    (evaluation,) = asked(read_experiment(path).eval, replace(state, runs=runs))
+    assert isinstance(evaluation, EvalJob)
+    schedules: dict[str, set[int]] = {}
+    keys = set()
+    for seating in evaluation.tournament.seatings:
+        assert seating.seeds == "one"
+        (match,) = seating.matches()
+        assert match.key not in keys
+        keys.add(match.key)
+        name, _, _ = seating.name.rpartition(" group ")
+        schedules.setdefault(name, set()).add(
+            tla_frontier.Pair.model_validate(match.config).deal
+        )
+        candidate, opponent = match.players
+        if "vs-native-v4" in seating.tags:
+            assert isinstance(opponent, Code)
+            assert code_seat(opponent) == NativeHeuristic(max_actions=64)
+            assert opponent.config["version"] == "native-v4"
+        if "vs-retained-v11-u50" in seating.tags:
+            assert opponent == tla_frontier.V11_U50_ANCHOR
+        if "vs-own-u50" in seating.tags:
+            assert isinstance(candidate, CheckpointPlayer)
+            assert isinstance(opponent, CheckpointPlayer)
+            family, seed, update = refs[candidate.checkpoint.key]
+            assert update == 400
+            assert refs[opponent.checkpoint.key] == (family, seed, 50)
+
+    deals = {pair.deal for pair in tla_frontier.PROTOCOL.pairs[:8]}
+    assert schedules == {
+        "Scene vs v11 at update 50 seed 40903": {
+            pair.deal for pair in tla_frontier.PROTOCOL.pairs
+        },
+        "scene u400 seed 40903 vs own u50": deals,
+        "v11 u400 seed 40904 vs own u50": deals,
+        **{
+            f"{family} u{update} seed {seed} vs {anchor}": deals
+            for family, seed, updates in (
+                ("scene", 40903, (50, 150, 400)),
+                ("v11", 40903, (50,)),
+                ("v11", 40904, (50, 400)),
+            )
+            for update in updates
+            for anchor in ("native-v4", "v11 u50@40902")
+        },
     }
 
 
