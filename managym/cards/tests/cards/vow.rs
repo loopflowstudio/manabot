@@ -5381,3 +5381,195 @@ fn sigardas_imprisonment_holds_then_exiles_and_its_blood_loots() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
     assert!(s.battlefield_permanents_named(0, "Blood Token").is_empty());
 }
+
+/// Rending Flame deals 5 to a creature and, only when it is a Spirit, 2 to
+/// that creature's controller, though the 5 is already lethal: state-based
+/// actions wait until the spell has resolved (CR 704.3).
+#[test]
+fn rending_flame_burns_a_spirits_controller_too() {
+    for (target, life) in [("Wanderlight Spirit", 18), ("Gray Ogre", 20)] {
+        let mut s = five_color_setup(&["Rending Flame", target]);
+        let creature = s.force_permanent_on_battlefield(1, target);
+        let card = card_of(&s, creature);
+        cast(&mut s, "Rending Flame");
+        assert!(s.choose_target(Target::Permanent(creature)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard), "{target}");
+        s.assert_life(1, life);
+        s.assert_life(0, 20);
+    }
+}
+
+/// Nature's Embrace gives a creature +2/+2, gives a land "{T}: Add two mana
+/// of any one color", and gives a land creature both.
+#[test]
+fn natures_embrace_pumps_creatures_and_doubles_lands() {
+    for (host, pt, taps_for_two) in [
+        ("Gray Ogre", Some((4, 4)), false),
+        ("Forest", None, true),
+        ("Dryad Arbor", Some((3, 3)), true),
+    ] {
+        let mut s = five_color_setup(&["Nature's Embrace", "Gray Ogre", "Dryad Arbor"]);
+        s.allow_priority_floats();
+        let enchanted = s.force_permanent_on_battlefield(0, host);
+        clear_summoning_sickness(&mut s, enchanted);
+        cast(&mut s, "Nature's Embrace");
+        assert!(s.choose_target(Target::Permanent(enchanted)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        if let Some(pt) = pt {
+            assert_eq!(s.game().characteristics(enchanted).pt(), pt, "{host}");
+        }
+        let granted = s
+            .game()
+            .characteristics(enchanted)
+            .activated_abilities
+            .len();
+        assert_eq!(granted == 1, taps_for_two, "{host}");
+        if taps_for_two {
+            s.set_player_mana_pool(0, "0");
+            activate(&mut s, enchanted, 0);
+            choose_mode(&mut s, 0);
+            assert!(permanent(&s, enchanted).tapped, "{host}");
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 2, "{host}");
+        }
+    }
+}
+
+/// Heron of Hope adds one to each life gain: Dawnhart Geist's 2 becomes 3
+/// when Sheltering Boughs is cast (which then draws and gives +1/+3), and
+/// Traveling Minister's 1 becomes 2, each growing Voice of the Blessed once.
+#[test]
+fn heron_of_hope_adds_one_to_each_life_gain() {
+    let mut s = five_color_setup(&[
+        "Heron of Hope",
+        "Dawnhart Geist",
+        "Voice of the Blessed",
+        "Traveling Minister",
+        "Sheltering Boughs",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Heron of Hope");
+    s.force_permanent_on_battlefield(0, "Dawnhart Geist");
+    let voice = s.force_permanent_on_battlefield(0, "Voice of the Blessed");
+    let minister = s.force_permanent_on_battlefield(0, "Traveling Minister");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, minister);
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Sheltering Boughs");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 23);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 5));
+
+    activate(&mut s, minister, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.assert_life(0, 25);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 5));
+    assert_eq!(counters_of(&s, voice, CounterKind::PlusOnePlusOne), 2);
+}
+
+/// Heron of Hope buys lifelink until end of turn for {1}{W}.
+#[test]
+fn heron_of_hope_gains_lifelink_until_end_of_turn() {
+    let mut s = five_color_setup(&["Heron of Hope"]);
+    let heron = s.force_permanent_on_battlefield(0, "Heron of Hope");
+    activate(&mut s, heron, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(keywords(&s, heron).has(Keyword::Lifelink));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!keywords(&s, heron).has(Keyword::Lifelink));
+}
+
+/// Traveling Minister activates only as a sorcery: not while a spell is on
+/// the stack.
+#[test]
+fn traveling_minister_activates_only_as_a_sorcery() {
+    let mut s = five_color_setup(&["Traveling Minister", "Gray Ogre"]);
+    let minister = s.force_permanent_on_battlefield(0, "Traveling Minister");
+    clear_summoning_sickness(&mut s, minister);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, minister));
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    assert!(!s.game().state.stack_objects.is_empty());
+    assert!(!can_activate(&s, minister));
+}
+
+/// Estwald Shieldbasher's attack trigger offers {1} for indestructible
+/// until end of turn; declining leaves it destructible.
+#[test]
+fn estwald_shieldbasher_may_pay_one_for_indestructible() {
+    for pay in [true, false] {
+        let mut s = five_color_setup(&["Estwald Shieldbasher"]);
+        let basher = s.force_permanent_on_battlefield(0, "Estwald Shieldbasher");
+        clear_summoning_sickness(&mut s, basher);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[basher]);
+        s.set_player_mana_pool(0, "C");
+        resolve_top(&mut s);
+        if pay {
+            choose(&mut s, |a| {
+                !matches!(a, Action::Decline { .. } | Action::PassPriority { .. })
+            });
+        }
+        settle(&mut s);
+        assert_eq!(keywords(&s, basher).has(Keyword::Indestructible), pay);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(!keywords(&s, basher).has(Keyword::Indestructible));
+    }
+}
+
+/// Cruel Witness surveils 1 for each noncreature spell its controller
+/// casts, not for creature spells.
+#[test]
+fn cruel_witness_surveils_on_noncreature_spells() {
+    use managym::flow::event::GameEvent;
+    let surveils = |s: &mut Scenario| {
+        s.drain_events()
+            .iter()
+            .filter(|event| matches!(event, GameEvent::Surveilled { .. }))
+            .count()
+    };
+    let mut s = five_color_setup(&["Cruel Witness", "Sheltering Boughs", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Cruel Witness");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.drain_events();
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(surveils(&mut s), 0);
+    cast(&mut s, "Sheltering Boughs");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(surveils(&mut s), 1);
+}
+
+/// Resistance Squad draws only with another Human, checked as it enters
+/// and again on resolution (CR 603.4): a Human leaving in response stops
+/// the draw.
+#[test]
+fn resistance_squad_draws_with_another_human_at_both_checks() {
+    for (human, leaves) in [(false, false), (true, false), (true, true)] {
+        let mut s = five_color_setup(&["Resistance Squad", "Traveling Minister"]);
+        let minister = human.then(|| s.force_permanent_on_battlefield(0, "Traveling Minister"));
+        cast(&mut s, "Resistance Squad");
+        spend_colorless(&mut s);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        resolve_top(&mut s);
+        if leaves {
+            let card = card_of(&s, minister.unwrap());
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        let drew = human && !leaves;
+        s.assert_zone_size(0, ZoneType::Hand, hand + usize::from(drew));
+    }
+}

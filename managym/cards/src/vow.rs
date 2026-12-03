@@ -136,6 +136,14 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         steelclad_spirit(),
         wanderlight_spirit(),
         whispering_wizard(),
+        rending_flame(),
+        natures_embrace(),
+        sheltering_boughs(),
+        heron_of_hope(),
+        estwald_shieldbasher(),
+        traveling_minister(),
+        cruel_witness(),
+        resistance_squad(),
     ]
 }
 
@@ -4895,6 +4903,246 @@ fn whispering_wizard() -> CardDefinition {
                 3,
                 2,
                 text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lifegain, Humans and the cohort's other colors
+// ---------------------------------------------------------------------------
+
+fn rending_flame() -> CardDefinition {
+    let text_box = "Rending Flame deals 5 damage to target creature or planeswalker. If that permanent is a Spirit, Rending Flame also deals 2 damage to that permanent's controller.";
+    CardDefinition {
+        key: "vow.rending_flame",
+        scryfall_id: "51332c31-41df-4379-aa63-6a734a4df618",
+        printed: PrintedCharacteristics {
+            name: "Rending Flame".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            // State-based actions wait for resolution (CR 704.3), so a
+            // Spirit dealt lethal damage is still a Spirit when the second
+            // instruction reads it.
+            spell_effects: vec![
+                Effect::deal_damage(
+                    5,
+                    ObjectSelector::Target(TargetSpec::Permanent {
+                        predicate: CardPredicate::creature_or_planeswalker(),
+                    }),
+                ),
+                Effect::If {
+                    condition: Condition::TargetMatches(CardPredicate::subtype("Spirit")),
+                    then: vec![Effect::DealDamageToPlayer {
+                        player: PlayerSelector::TargetController,
+                        amount: 2.into(),
+                        by: None,
+                    }],
+                    otherwise: Vec::new(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn natures_embrace() -> CardDefinition {
+    let text_box = "Enchant creature or land\nAs long as enchanted permanent is a creature, it gets +2/+2.\nAs long as enchanted permanent is a land, it has \"{T}: Add two mana of any one color.\"";
+    let enchanted_is = |card_type| {
+        Some(Condition::AttachedMatches(CardPredicate::card_type(
+            card_type,
+        )))
+    };
+    let two_of_one_color = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::AddOneColorManaValue {
+            amount: 2.into(),
+            chosen_color: false,
+            creature_purposes: vec![],
+        }],
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "vow.natures_embrace",
+        scryfall_id: "39d757af-86fd-4f99-a09a-0f3898ed95f6",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            // An animated land is both, and gets both (CR 303.4).
+            statics: vec![
+                StaticAbility::continuous(
+                    StaticScope::Attached,
+                    enchanted_is(CardType::Creature),
+                    vec![Modification::pump(2, 2)],
+                ),
+                StaticAbility::continuous(
+                    StaticScope::Attached,
+                    enchanted_is(CardType::Land),
+                    vec![Modification::GrantActivated(Box::new(two_of_one_color))],
+                ),
+            ],
+            ..aura(
+                "Nature's Embrace",
+                TargetSpec::Permanent {
+                    predicate: CardPredicate {
+                        card_types_any: vec![CardType::Creature, CardType::Land],
+                        ..Default::default()
+                    },
+                },
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn sheltering_boughs() -> CardDefinition {
+    let text_box =
+        "Enchant creature\nWhen this Aura enters, draw a card.\nEnchanted creature gets +1/+3.";
+    CardDefinition {
+        key: "vow.sheltering_boughs",
+        scryfall_id: "915dd4c2-0e9f-440c-8e4c-80db351a5eba",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
+            statics: enchanted(vec![Modification::pump(1, 3)]),
+            ..aura("Sheltering Boughs", TargetSpec::Creature, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn heron_of_hope() -> CardDefinition {
+    let text_box = "Flying\nIf you would gain life, you gain that much life plus 1 instead.\n{1}{W}: This creature gains lifelink until end of turn.";
+    CardDefinition {
+        key: "vow.heron_of_hope",
+        scryfall_id: "fa7e6933-5c64-4fcd-bb7f-740767a149cb",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            replacement_effects: vec![ReplacementEffect::ModifyLifeGain {
+                who: Actor::You,
+                additional: 1,
+            }],
+            activated_abilities: vec![gains_until_end_of_turn("{1}{W}", Keyword::Lifelink)],
+            ..creature("Heron of Hope", "{3}{W}", &["Bird"], 2, 3, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn estwald_shieldbasher() -> CardDefinition {
+    let text_box = "Whenever this creature attacks, you may pay {1}. If you do, it gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)";
+    CardDefinition {
+        key: "vow.estwald_shieldbasher",
+        scryfall_id: "61c7d889-8cc0-4e80-b6d5-d41961820224",
+        printed: PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                effects: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+                    if_paid: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                    )],
+                    if_declined: vec![],
+                }],
+            }],
+            ..creature(
+                "Estwald Shieldbasher",
+                "{3}{W}",
+                &["Human", "Soldier"],
+                4,
+                2,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn traveling_minister() -> CardDefinition {
+    CardDefinition {
+        key: "vow.traveling_minister",
+        scryfall_id: "e672a05c-5f1a-4aa6-9398-e33df01c7c96",
+        printed: PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(TargetSpec::Creature),
+                        Modification::pump(1, 0),
+                    ),
+                    Effect::gain_life(1),
+                ],
+                ..Default::default()
+            }],
+            ..creature(
+                "Traveling Minister",
+                "{W}",
+                &["Human", "Cleric"],
+                1,
+                1,
+                "{T}: Target creature gets +1/+0 until end of turn. You gain 1 life. Activate only as a sorcery.",
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn cruel_witness() -> CardDefinition {
+    let text_box = "Flying\nWhenever you cast a noncreature spell, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)";
+    CardDefinition {
+        key: "vow.cruel_witness",
+        scryfall_id: "5bf2c686-efb0-46c7-b34e-c77987914b96",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                effects: vec![Effect::Surveil { count: 1 }],
+            }],
+            ..creature(
+                "Cruel Witness",
+                "{2}{U}{U}",
+                &["Bird", "Horror"],
+                3,
+                3,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn resistance_squad() -> CardDefinition {
+    CardDefinition {
+        key: "vow.resistance_squad",
+        scryfall_id: "093ae747-350f-4253-b903-8c6892d78c83",
+        printed: PrintedCharacteristics {
+            // An intervening "if" clause, checked as the trigger fires and
+            // again on resolution (CR 603.4).
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: Some(Condition::compare(
+                    ObjectSelector::each_other_you_control(CardPredicate::subtype("Human")).count(),
+                    CompareOp::Ge,
+                    1,
+                )),
+                effects: vec![Effect::draw_cards(1.into())],
+            }],
+            ..creature(
+                "Resistance Squad",
+                "{2}{W}",
+                &["Human", "Soldier"],
+                3,
+                2,
+                "When this creature enters, if you control another Human, draw a card.",
             )
         },
         ..Default::default()
