@@ -1,15 +1,13 @@
 # Ataraxos search budget sweep
 
-Does a completed local search improve TLA play enough to justify a larger
-GPU budget, and can Academy deliver a 16-world answer on the M4 Max in under
-one second? On held-out open-deck TLA deals, I predict the larger finalist will
-score at least 55% against its own unsearched checkpoint across four crossed
-legs per deal. A score below 55% misses the prediction. A deal-level 95%
-interval whose upper bound is below 55% rules out the predicted gain on this
-sample. A laptop probe p95 of at least one second misses the latency target.
-The total rental cap is USD 5, inclusive of startup and cleanup. Paired
-strength and CUDA throughput remain unmeasured. The hosted width-64 policy
-has passed admission and is the checkpoint for the next comparison.
+At the same 16 worlds and depth 12, does loosening beta from 1 to 0.02 improve
+the hosted width-64 policy on open-deck TLA? I predict beta 0.02 will score at
+least 55% against the raw checkpoint and at least five percentage points
+above beta 1 on the same 12 held-out deals. Either observed score below its
+threshold misses the prediction. A deal-level 95% interval whose upper bound
+falls below the corresponding threshold rules out that predicted gain on
+this sample. Alpha stays 0.02 and the prior floor stays 0.01. The total
+rental cap is USD 5, including startup and cleanup.
 
 ## Laptop result
 

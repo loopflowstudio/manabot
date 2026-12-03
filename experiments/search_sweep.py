@@ -14,10 +14,10 @@ from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 from itertools import islice, product
 import json
+from math import ceil
 import os
 from pathlib import Path
 import resource
-import subprocess
 import sys
 from time import perf_counter
 from uuid import uuid4
@@ -32,6 +32,7 @@ from etude.eval.records import (
     checkpoint_player,
 )
 from etude.eval.result import Emit, Result, Tables
+from etude.eval.source import source_commit
 from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
 from etude.report import Anchors, Report, Score
@@ -56,6 +57,7 @@ from manabot.policy.prepare import Prepared
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.matchup import selected_match
 from manabot.sim.policy_provider import BaselineFactory, BaselineSession
+from manabot.sim.registration import EvalPrecision
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
 import managym
 from managym.decision import DecisionFrame
@@ -85,17 +87,19 @@ ALPHA_GRID = (0.0, 0.002, 0.02, 0.1)
 BETA_GRID = (0.01, 0.02, 0.25, 0.5, 1.0)
 GPU_DEALS = 12
 GPU_SLOTS = 8
+GPU_PRECISION: EvalPrecision = "float32"
+ATARAXOS_ROLLOUTS = 1000
 GPU_CHECKPOINT = CheckpointRef(
-    experiment="tla_aligned_bf16",
-    job="screen-ep2",
-    seed=40901,
-    name="out/policies/00000400-raw.safetensors",
+    experiment="tla_trophies_floor",
+    job="tau-x2",
+    seed=40902,
+    name="out/policies/00001000-raw.safetensors",
     artifact=ArtifactRef(
-        uri="r2://manabot/jobs/tla_aligned_bf16/screen-ep2@40901/out/policies/00000400-raw.safetensors",
-        sha256="c4c90b1b86aa223a0c9b15d934646116d9e97038246392d92f3ed2a9901c0d01",
-        size_bytes=33978850,
+        uri="r2://manabot/jobs/tla_trophies_floor/tau-x2@40902/out/policies/00001000-raw.safetensors",
+        sha256="e99899b91d7a20a86ff69645dc094eb475894afb491b9eee5d08f84506a20bbd",
+        size_bytes=5671666,
     ),
-    at={"updates": 400},
+    at={"updates": 1000},
 )
 
 
@@ -108,7 +112,7 @@ class Budget:
     beta: float = 1.0
 
 
-FINALISTS = (Budget(16, 12, 0.01), Budget(64, 12, 0.01))
+FINALISTS = (Budget(16, 12, 0.01, beta=0.02), Budget(16, 12, 0.01, beta=1))
 
 
 class TimedSession(BaselineSession):
@@ -122,7 +126,9 @@ class TimedSession(BaselineSession):
         assert self.evaluator is not None
         forward = self.evaluator.forward
 
-        def timed_forward(prepared: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+        def timed_forward(
+            prepared: Prepared[np.ndarray],
+        ) -> tuple[np.ndarray, np.ndarray]:
             started = perf_counter()
             result = forward(prepared)
             self.forward_seconds += perf_counter() - started
@@ -187,8 +193,6 @@ def open_session(checkpoint: Path) -> Iterator[tuple[PolicyDescriptor, TimedSess
         )
     session = TimedSession(spec, seed=0)
     try:
-        if select_device() == "cuda" and not session.runner_identity.endswith(":bf16"):
-            raise ValueError("CUDA sweep requires bf16 and an aligned checkpoint.")
         yield descriptor, session
     finally:
         session.close()
@@ -284,6 +288,45 @@ def demo(
         }
 
 
+def ataraxos_budget(legal_offers: int) -> Budget:
+    """Give every offer the same number of worlds, rounding up to the target."""
+    return Budget(ceil(ATARAXOS_ROLLOUTS / legal_offers), 40, 0, alpha=0.002, beta=0.02)
+
+
+def ataraxos(
+    descriptor: PolicyDescriptor, session: TimedSession, *, repeats: int
+) -> Iterator[dict[str, object]]:
+    """Time one full-budget Academy stage per decision after warming each shape."""
+    source = search_source_identity()
+    revision = source_commit([__file__])
+    for position in positions((42,), TURNS):
+        offers = len(position.obs.action_space.actions)
+        budget = ataraxos_budget(offers)
+        for repeat in range(repeats + 1):
+            (row,) = demo(
+                position,
+                descriptor,
+                session,
+                budget,
+                probe_worlds=budget.worlds,
+                threads=8,
+                source=source,
+            )
+            if row["rollouts"] != budget.worlds * offers:
+                raise ValueError(
+                    "Ataraxos budget requires rollouts for every native offer."
+                )
+            if repeat:
+                yield {
+                    **row,
+                    "revision": revision,
+                    "source": source,
+                    "policy": descriptor.id,
+                    "legal_offers": offers,
+                    "repeat": repeat,
+                }
+
+
 def record_position(
     position: Position, session: TimedSession, *, worlds: int, depth: int, threads: int
 ) -> Recording:
@@ -321,7 +364,12 @@ def record_position(
     timings = RolloutTimings()
     started = perf_counter()
     (result,) = rollout_values(
-        [root], session.evaluate, layout, depth=depth, threads=threads, check=check,
+        [root],
+        session.evaluate,
+        layout,
+        depth=depth,
+        threads=threads,
+        check=check,
         timings=timings,
     )
     rollout_seconds = perf_counter() - started
@@ -354,9 +402,7 @@ def save_recordings(
     recordings: Sequence[Recording],
 ) -> None:
     metadata = {
-        "revision": subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True
-        ).strip(),
+        "revision": source_commit([__file__]),
         "source": search_source_identity(),
         "policy": descriptor.id,
         "artifacts": descriptor.artifacts,
@@ -491,7 +537,8 @@ def throughput(
             "forward_calls": len(row.evaluation_rows),
             "max_forward_rows": max(row.evaluation_rows, default=0),
             "evaluation_rows": sum(row.evaluation_rows),
-            "preparation_and_checks_seconds": row.evaluation_seconds - row.forward_seconds,
+            "preparation_and_checks_seconds": row.evaluation_seconds
+            - row.forward_seconds,
             "commands_per_second": row.simulated_commands / row.rollout_seconds,
         }
 
@@ -520,7 +567,7 @@ def seatings(
             decision_seconds=120,
             sampling="physical_deal",
         )
-        name = f"search-{arm.worlds}w-{arm.depth}d"
+        name = f"search-beta-{arm.beta:g}"
         player = base.model_copy(
             update={
                 "name": name,
@@ -533,9 +580,9 @@ def seatings(
             Seating[Deal](
                 name=f"{name} deal {i + 1}",
                 players=(player, base),
-                config=held_out_deal(i, "bf16"),
+                config=held_out_deal(i, GPU_PRECISION),
                 games=1,
-                tags=(f"worlds-{arm.worlds}",),
+                tags=(f"beta-{arm.beta:g}",),
             )
             for i in range(deals)
         )
@@ -549,19 +596,25 @@ def play(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
     if select_device() != "cuda":
         raise ValueError("Paired strength is measured on CUDA.")
     output = Path(os.environ["ETUDE_OUTPUT_DIR"])
-    profile = output / f"cuda-throughput-{os.getpid()}.json"
+    profile = output / "cuda-ataraxos.json"
     if not profile.exists():
+        import torch
+
         player = matches[0].players[0]
         assert isinstance(player, CheckpointPlayer)
-        with open_session(player.checkpoint.path) as (_, session):
-            position = next(positions((42,), (3,)))
+        with open_session(player.checkpoint.path) as (descriptor, session):
+            if not session.runner_identity.endswith(f":cuda:{GPU_PRECISION}"):
+                raise ValueError(
+                    f"Unexpected CUDA evaluator: {session.runner_identity}"
+                )
             atomic_json(
                 profile,
-                list(
-                    throughput(
-                        position, session, (16, 64, 128, 512), depth=12, threads=8
-                    )
-                ),
+                {
+                    "gpu": torch.cuda.get_device_name(),
+                    "cuda": torch.version.cuda,
+                    "checkpoint": player.checkpoint.artifact.sha256,
+                    "positions": list(ataraxos(descriptor, session, repeats=3)),
+                },
             )
 
     def emit_result(match: Match[Deal], result: Tables | Result | Exception) -> None:
@@ -573,7 +626,11 @@ def play(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
                 return
             result = replace(
                 result,
-                execution={**result.execution, "device": "cuda", "precision": "bf16"},
+                execution={
+                    **result.execution,
+                    "device": "cuda",
+                    "precision": GPU_PRECISION,
+                },
             )
         emit(match, result)
 
@@ -582,7 +639,7 @@ def play(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
-    """Freeze the same checkpoint and deals for both finalists."""
+    """Freeze the same checkpoint, search budget and deals for both beta arms."""
     from experiments.search_sweep import play
 
     return [
@@ -603,7 +660,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                     config={
                         "pools": corpus_input().sha256,
                         "decks": "open",
-                        "precision": "bf16",
+                        "precision": GPU_PRECISION,
                     },
                 ),
                 seatings=seatings(GPU_CHECKPOINT, FINALISTS, GPU_DEALS),
@@ -658,6 +715,8 @@ def main() -> None:
         "--worlds", type=int, nargs="+", default=(16, 64, 128, 512)
     )
     commands.add_parser("score").add_argument("recording", type=Path)
+    ataraxos_cli = commands.add_parser("ataraxos")
+    ataraxos_cli.add_argument("--checkpoint", required=True, type=Path)
     play_cli = commands.add_parser("play")
     play_cli.add_argument("--checkpoint", required=True, type=Path)
     play_cli.add_argument("--out", required=True, type=Path)
@@ -683,6 +742,10 @@ def main() -> None:
         play(matches, emit)
         return
     with open_session(args.checkpoint) as (descriptor, session):
+        if args.command == "ataraxos":
+            for row in ataraxos(descriptor, session, repeats=3):
+                print(json.dumps(row), flush=True)
+            return
         selected = positions(args.seeds, args.turns)
         if args.command == "demo":
             source = search_source_identity()
