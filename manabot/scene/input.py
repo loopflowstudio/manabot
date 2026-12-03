@@ -414,9 +414,11 @@ def prepare_nodes[A](
     for kind, readings in vocabulary.columns.items():
         selected = by_kind[kind]
         if selected:
-            starts = nodes["value_start"][selected, None]
+            value_starts = nodes["value_start"][selected, None]
             # Native nodes of each kind have the width declared by its layout.
-            raw = batch.values[starts + np.arange(len(readings))].astype(np.float32)
+            raw = batch.values[value_starts + np.arange(len(readings))].astype(
+                np.float32
+            )
             features = read_numeric(raw, readings)
         else:
             features = np.empty((0, sum(map(input_width, readings))), dtype=np.float32)
