@@ -112,19 +112,34 @@ def test_format_one_archive_without_new_limits() -> None:
         ),
         (
             "af9b62781fe2a9588ed776bc070ed2c2225bb8d46c62b4e8fc369024e6b3ed60",
-            "rules-examples",
+            "pre-vow-and-proliferate",
+        ),
+        (
+            "df9ded6e1356188c0b90f4cbde667b44f9cb1854accdccc5664796f5668364df",
+            "pre-proliferate",
+        ),
+        (
+            "90bfdfa6122573b6cbaef97a382586207f4a3242170ff9c0fd46e03a3fae6e13",
+            "pre-vow",
         ),
     ],
-    ids=["pre-fra", "fra", "rules-examples"],
+    ids=["pre-fra", "fra", "pre-vow-and-proliferate", "pre-proliferate", "pre-vow"],
 )
 def test_archive_reads_historical_v11_rows(
     batch: managym.ObservationBatch,
     schema: str,
-    history: Literal["pre-fra", "fra", "rules-examples"],
+    history: Literal[
+        "pre-fra", "fra", "pre-vow-and-proliferate", "pre-proliferate", "pre-vow"
+    ],
 ) -> None:
     turn_suffix: tuple[str, ...] = ("proliferated",)
     added_fields: dict[str, tuple[str, ...]] = {}
-    if history != "rules-examples":
+    if history != "pre-proliferate":
+        added_fields.update(
+            agent_player=("is_day", "is_night"),
+            opponent_player=("is_day", "is_night"),
+        )
+    if history in ("pre-fra", "fra"):
         turn_suffix = (
             "spells_cast_last_turn",
             "exhaust_abilities_activated",
@@ -150,7 +165,8 @@ def test_archive_reads_historical_v11_rows(
             "searched_library",
             *turn_suffix,
         )
-    added_fields["player_turn_state"] = turn_suffix
+    if history != "pre-vow":
+        added_fields["player_turn_state"] = turn_suffix
 
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
     # Use the historical shape identity independently of the current encoder.

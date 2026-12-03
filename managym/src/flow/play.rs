@@ -949,6 +949,12 @@ impl Game {
             if let Some(sink) = game.presentation.as_deref_mut() {
                 sink.land_play = Some(object);
             }
+            if game.state.zones.zone_of(object) == Some(ZoneType::Exile) {
+                game.emit_trigger_event(GameEvent::ExiledCardPlayed {
+                    player,
+                    exiled: object,
+                });
+            }
             let mut frame = EffectFrame::new(player, Vec::new());
             frame.batch = Some(game.event_batch(
                 EventBinding::None,
@@ -2313,12 +2319,12 @@ impl Game {
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);
         }
-        if let Some(CastOrigin {
-            object: origin,
-            zone: ZoneType::Exile,
-        }) = cast.origin
-        {
-            self.end_until_source_cast_from_exile(origin);
+        let exiled = cast
+            .origin
+            .filter(|origin| origin.zone == ZoneType::Exile)
+            .map(|origin| origin.object);
+        if let Some(exiled) = exiled {
+            self.end_until_source_cast_from_exile(exiled);
         }
         if self.state.effects.awaits_spell(player) {
             self.state.effects.bind_next_spell(player, object);
@@ -2345,6 +2351,9 @@ impl Game {
             object_id: object,
             targets: targets.clone(),
         });
+        if let Some(exiled) = exiled {
+            self.emit_trigger_event(GameEvent::ExiledCardPlayed { player, exiled });
+        }
         self.emit_permanents_targeted(&targets, Target::StackSpell(object), player);
         self.complete_announcement(Announcement::Spell);
     }

@@ -55,6 +55,8 @@ use crate::{
     python::convert::info_dict_to_pydict,
     search_state::SearchStateWitness,
     state::{
+        ability::DayNight,
+        card::{Keyword, Keywords},
         deck::Deck,
         mana::ManaCost,
         permanent::CounterKind,
@@ -1305,6 +1307,9 @@ impl From<PyPlayer> for PlayerData {
 pub struct PyTurn {
     #[pyo3(get, set)]
     pub creature_died_this_turn: bool,
+    /// Read and written as `"day"`, `"night"`, or None while it is neither
+    /// (CR 732.1).
+    pub day_night: Option<DayNight>,
     #[pyo3(get, set)]
     pub turn_number: i32,
     #[pyo3(get, set)]
@@ -1319,10 +1324,33 @@ pub struct PyTurn {
     pub last_turn_player_id: Option<i32>,
 }
 
+#[pymethods]
+impl PyTurn {
+    #[getter]
+    fn day_night(&self) -> Option<&'static str> {
+        self.day_night.map(DayNight::name)
+    }
+
+    #[setter]
+    fn set_day_night(&mut self, value: Option<String>) -> PyResult<()> {
+        self.day_night = value
+            .map(|name| {
+                DayNight::from_name(&name).ok_or_else(|| {
+                    PyValueError::new_err(format!(
+                        "day_night must be \"day\", \"night\" or None, not {name:?}"
+                    ))
+                })
+            })
+            .transpose()?;
+        Ok(())
+    }
+}
+
 impl From<TurnData> for PyTurn {
     fn from(value: TurnData) -> Self {
         Self {
             creature_died_this_turn: value.creature_died_this_turn,
+            day_night: value.day_night,
             turn_number: value.turn_number as i32,
             phase: value.phase.into(),
             step: value.step.into(),
@@ -1337,6 +1365,7 @@ impl From<PyTurn> for TurnData {
     fn from(value: PyTurn) -> Self {
         Self {
             creature_died_this_turn: value.creature_died_this_turn,
+            day_night: value.day_night,
             turn_number: value.turn_number.max(0) as u32,
             phase: value.phase.into(),
             step: value.step.into(),
@@ -1395,64 +1424,40 @@ impl From<CardTypeData> for PyCardTypes {
     }
 }
 
-#[pyclass(name = "Keywords")]
-#[derive(Clone)]
-pub struct PyKeywords {
-    #[pyo3(get, set)]
-    pub flying: bool,
-    #[pyo3(get, set)]
-    pub reach: bool,
-    #[pyo3(get, set)]
-    pub haste: bool,
-    #[pyo3(get, set)]
-    pub flash: bool,
-    #[pyo3(get, set)]
-    pub vigilance: bool,
-    #[pyo3(get, set)]
-    pub trample: bool,
-    #[pyo3(get, set)]
-    pub first_strike: bool,
-    #[pyo3(get, set)]
-    pub double_strike: bool,
-    #[pyo3(get, set)]
-    pub deathtouch: bool,
-    #[pyo3(get, set)]
-    pub lifelink: bool,
-    #[pyo3(get, set)]
-    pub defender: bool,
-    #[pyo3(get, set)]
-    pub menace: bool,
-    #[pyo3(get, set)]
-    pub hexproof: bool,
-    #[pyo3(get, set)]
-    pub indestructible: bool,
-    #[pyo3(get, set)]
-    pub changeling: bool,
-    #[pyo3(get, set)]
-    pub split_second: bool,
-}
-
-impl From<KeywordData> for PyKeywords {
-    fn from(value: KeywordData) -> Self {
-        Self {
-            flying: value.flying,
-            reach: value.reach,
-            haste: value.haste,
-            flash: value.flash,
-            vigilance: value.vigilance,
-            trample: value.trample,
-            first_strike: value.first_strike,
-            double_strike: value.double_strike,
-            deathtouch: value.deathtouch,
-            lifelink: value.lifelink,
-            defender: value.defender,
-            menace: value.menace,
-            hexproof: value.hexproof,
-            indestructible: value.indestructible,
-            changeling: value.changeling,
-            split_second: value.split_second,
+// One getter/setter per keyword, expanded from the keyword declaration.
+macro_rules! py_keywords {
+    ($( $(#[$meta:meta])* $variant:ident => $name:ident ),+ $(,)?) => {
+        #[pyclass(name = "Keywords")]
+        #[derive(Clone)]
+        pub struct PyKeywords {
+            $( $(#[$meta])* #[pyo3(get, set)] pub $name: bool, )+
         }
-    }
+
+        impl From<KeywordData> for PyKeywords {
+            fn from(value: KeywordData) -> Self {
+                Self { $( $name: value.has(Keyword::$variant), )+ }
+            }
+        }
+
+        impl From<PyKeywords> for KeywordData {
+            fn from(value: PyKeywords) -> Self {
+                let mut keywords = Keywords::default();
+                $( if value.$name { keywords.insert(Keyword::$variant); } )+
+                KeywordData(keywords)
+            }
+        }
+    };
+}
+crate::state::for_each_keyword!(py_keywords);
+
+/// Every keyword's serialized name in declaration order, and how many lead
+/// with fixed policy columns; the rest are open keyword facts.
+#[pyfunction]
+fn _keyword_names() -> (Vec<&'static str>, usize) {
+    (
+        Keyword::NAMES.to_vec(),
+        crate::agent::observation::KEYWORD_COUNT,
+    )
 }
 
 #[pyclass(name = "ManaCost")]
@@ -1742,29 +1747,6 @@ impl From<CardData> for PyCard {
 impl From<PyCard> for CardData {
     fn from(value: PyCard) -> Self {
         value.data
-    }
-}
-
-impl From<PyKeywords> for KeywordData {
-    fn from(value: PyKeywords) -> Self {
-        Self {
-            flying: value.flying,
-            reach: value.reach,
-            haste: value.haste,
-            flash: value.flash,
-            vigilance: value.vigilance,
-            trample: value.trample,
-            first_strike: value.first_strike,
-            double_strike: value.double_strike,
-            deathtouch: value.deathtouch,
-            lifelink: value.lifelink,
-            defender: value.defender,
-            menace: value.menace,
-            hexproof: value.hexproof,
-            indestructible: value.indestructible,
-            changeling: value.changeling,
-            split_second: value.split_second,
-        }
     }
 }
 
@@ -5190,6 +5172,8 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ObservationRead>()?;
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
+    // add_function also appends to __all__, which managym re-exports.
+    m.setattr("_keyword_names", wrap_pyfunction!(_keyword_names, m)?)?;
     Ok(())
 }
 

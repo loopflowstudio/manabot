@@ -250,6 +250,10 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub this_way: Vec<ObjectId>,
+    /// The permanents the latest damage instruction dealt damage to.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub damaged: Vec<ObjectId>,
     /// Exact objects selected by the enclosing selection operation.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -392,6 +396,7 @@ impl EffectFrame {
             chosen_value: None,
             accepting: [false; 2],
             this_way: Vec::new(),
+            damaged: Vec::new(),
             selected: Vec::new(),
             unselected: Vec::new(),
             selected_revealed: false,
@@ -956,12 +961,14 @@ pub enum Decision {
         next: usize,
     },
     /// `player` chooses a card matching `predicate` from `owner`'s revealed
-    /// hand; `owner` discards it. Candidates are read from the current hand;
-    /// indistinguishable copies fold through the shared action-space folder.
+    /// hand (or, when `optional`, none); `owner` discards it. Candidates are
+    /// read from the current hand; indistinguishable copies fold through the
+    /// shared action-space folder.
     DiscardFromRevealedHand {
         player: PlayerId,
         owner: PlayerId,
         predicate: CardPredicate,
+        optional: bool,
     },
     /// The next unanswered card is looked[next]. The owner splits private
     /// piles, and the owner's opponent splits public piles.
@@ -1686,6 +1693,7 @@ impl Game {
                         continue;
                     }
                     FrameCompletion::Decision(caller) => {
+                        self.settle_day_night();
                         *self.state.suspended_decision_mut() = Some(*caller);
                         return Ok(());
                     }
@@ -1791,7 +1799,7 @@ impl Game {
                     }
                     FrameCompletion::TurnFaceUp(object) => {
                         if self.state.permanent_of(object).is_some() {
-                            self.turn_over(object, super::zones::FormTransition::TurnFaceUp);
+                            self.state[object].turn_face_up();
                         }
                         self.complete_announcement(Announcement::TurnFaceUp);
                         self.state.priority_mut().start_round(frame.controller);
@@ -1893,6 +1901,9 @@ impl Game {
                 self.restart_priority_round();
                 return Ok(());
             };
+            // Day and night follow what the previous instruction changed
+            // before this one reads the board or asks a choice.
+            self.settle_day_night();
             if let Some(decision) = self.execute_frame_effect(&effect, &mut frame) {
                 *self.state.suspended_decision_mut() =
                     Some(SuspendedResolution { frame, decision });
@@ -1987,6 +1998,19 @@ impl Game {
                     .filter_map(|(_, result)| result.excess_damage)
                     .next_back()
                     .unwrap_or(0);
+                frame.damaged = batch
+                    .events
+                    .iter()
+                    .zip(results)
+                    .filter(|(_, result)| result.committed)
+                    .filter_map(|(pending, _)| match pending.event {
+                        super::proposed_event::ProposedEvent::Damage {
+                            target: super::proposed_event::ProposedDamageTarget::Object(object),
+                            ..
+                        } => Some(object),
+                        _ => None,
+                    })
+                    .collect();
             }
             EventBinding::Moved { .. } => {
                 let is_discard = |event: &super::proposed_event::PendingEvent| matches!(&event.event, super::proposed_event::ProposedEvent::ZoneMove { entry, .. } if entry.discard.is_some());
@@ -2369,13 +2393,15 @@ impl Game {
                     .collect(),
                 focus: source_focus,
             },
-            Decision::DiscardFromRevealedHand { player, .. } => ActionSpace {
+            Decision::DiscardFromRevealedHand {
+                player, optional, ..
+            } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Discard,
                 actions: select_objects(
                     *player,
                     self.card_objects(self.revealed_hand_candidates(&suspended.decision)),
-                    false,
+                    *optional,
                 ),
                 focus: source_focus,
             },
@@ -3716,10 +3742,19 @@ impl Game {
                     ));
                 }
                 suspended.frame.batch = Some(self.discard_batch(
-                    EventBinding::None,
+                    EventBinding::Moved {
+                        linked: None,
+                        shuffle: false,
+                        library_end: None,
+                        reveal: false,
+                    },
                     DiscardCause::effect(&suspended.frame),
                     [*object_id],
                 ));
+                self.run_frame(suspended.frame);
+                Ok(())
+            }
+            (Decision::DiscardFromRevealedHand { optional: true, .. }, Action::Decline { .. }) => {
                 self.run_frame(suspended.frame);
                 Ok(())
             }

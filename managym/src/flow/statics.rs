@@ -507,6 +507,10 @@ pub(super) struct LayerBoard {
     /// that leave the board unchanged.
     dynamic_activations: bool,
     pub(super) arithmetic: BoardArithmeticProfile,
+    /// Phased-in permanents with daybound or nightbound (CR 702.145), in
+    /// slot order: the only ones day and night reconcile, so a board
+    /// without any skips that scan.
+    pub(super) day_night_bound: Vec<PermanentId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -738,6 +742,7 @@ impl Game {
                     }
                 };
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
+            let mut day_night_bound = Vec::new();
             for slot in 0..evaluated.len() {
                 let Some(entry) = evaluated.take_slot(slot) else {
                     objects.push(None);
@@ -777,6 +782,12 @@ impl Game {
                     if has_static {
                         battlefield[permanent.controller.0].push(id);
                     }
+                }
+                if (entry.view.keywords.has(Keyword::Daybound)
+                    || entry.view.keywords.has(Keyword::Nightbound))
+                    && !self.is_phased_out(id)
+                {
+                    day_night_bound.push(id);
                 }
                 objects.push(Some(entry.view));
             }
@@ -840,6 +851,7 @@ impl Game {
                 land_type_overwrites: evaluated.land_type_overwrites,
                 objects,
                 play_rules,
+                day_night_bound,
             }
         })
     }
@@ -2182,6 +2194,7 @@ impl Game {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
             Condition::YourTurn => self.active_player() == controller,
+            Condition::DayNight(when) => self.state.turn.day_night == Some(*when),
             Condition::GraveyardAtLeast { count, predicate } => {
                 self.count_graveyard_matching(controller, predicate, asker) >= *count
             }
