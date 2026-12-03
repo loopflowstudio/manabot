@@ -1444,7 +1444,7 @@
           }
         },
         "attached_to": {
-          "description": "The permanent this Aura or Equipment is attached to.",
+          "description": "The permanent or player this Aura or Equipment is attached to (CR 303.4).",
           "type": [
             "integer",
             "null"

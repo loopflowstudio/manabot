@@ -968,7 +968,8 @@ pub struct PermanentData {
     /// Counters other than +1/+1 by kind (CR 122.1; `CounterKind` names in
     /// snake case), only the kinds present.
     pub counters: BTreeMap<String, i32>,
-    /// The permanent this Aura or Equipment is attached to (CR 301.5, 303.4).
+    /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
+    /// 303.4); a player is named by its player id.
     pub attached_to: Option<i32>,
     /// The name a layer 1 effect set (Honest Work, Witness Protection);
     /// absent while the printed one applies.

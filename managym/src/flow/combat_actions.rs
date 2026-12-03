@@ -220,9 +220,7 @@ impl Game {
     /// A creature that can't attack alone needs a partner declared in this
     /// step (CR 506.5): it can't attack when none is declared and none is
     /// left to answer, and the last creature left to answer must join one
-    /// declared alone. A creature that attacks each combat and can't attack
-    /// alone obeys its requirement only with a partner, so the last other
-    /// creature left must attack for it (CR 508.1d).
+    /// declared alone.
     pub(crate) fn attack_obligation(&self, attacker: PermanentId) -> AttackObligation {
         let attacks_each_combat = self.must_attack(attacker);
         let free = if attacks_each_combat {
@@ -247,10 +245,7 @@ impl Game {
         }
         let completes_declared = remaining.is_empty()
             && matches!(declared, [(partner, _)] if cant_attack_alone(*partner));
-        let completes_requirement = declared.is_empty()
-            && matches!(remaining.as_slice(), [partner]
-                if cant_attack_alone(*partner) && self.must_attack(*partner));
-        if completes_declared || completes_requirement {
+        if completes_declared {
             AttackObligation::MustAttack
         } else {
             AttackObligation::Free

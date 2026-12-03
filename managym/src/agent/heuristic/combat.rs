@@ -13,6 +13,7 @@ use crate::{
     state::{
         card::{CardDefId, CardType, Keyword, Restriction, SourceQuality},
         mana::Color,
+        subtype::{is_creature_type, SubtypeSet},
     },
 };
 
@@ -96,12 +97,7 @@ impl<'a> Fighter<'a> {
                     CardType::Kindred => source.body.card_types.is_kindred,
                     CardType::Instant | CardType::Sorcery => false,
                 },
-                // The observation carries no subtypes; the printed row is
-                // close enough for a combat estimate.
-                SourceQuality::Subtype(subtype) => u32::try_from(source.body.registry_key)
-                    .ok()
-                    .and_then(|key| default_content_pack().definition(CardDefId(key)))
-                    .is_some_and(|definition| definition.printed.has_subtype(subtype)),
+                SourceQuality::Subtype(subtype) => subtypes(source.body).contains(subtype),
             })
         })
     }
@@ -122,6 +118,30 @@ impl<'a> Fighter<'a> {
         self.toughness <= 0
             || (!self.keyword(Keyword::Indestructible) && (marked >= self.toughness || touch))
     }
+}
+
+/// A permanent's subtypes as the observation shows them (CR 205.3): the
+/// printed row's, with its creature types replaced by those a layer 4 effect
+/// set, plus subtypes effects added. Changeling counts as every creature type
+/// unless an effect set the creature types.
+fn subtypes(body: &PermanentData) -> SubtypeSet {
+    let printed = u32::try_from(body.registry_key)
+        .ok()
+        .and_then(|key| default_content_pack().definition(CardDefId(key)))
+        .map_or(&[][..], |definition| definition.printed.subtypes.as_slice());
+    let names = match &body.creature_types {
+        Some(set) => printed
+            .iter()
+            .filter(|name| !is_creature_type(name))
+            .chain(set)
+            .chain(&body.temp_subtypes)
+            .collect::<Vec<_>>(),
+        None => printed.iter().chain(&body.temp_subtypes).collect(),
+    };
+    SubtypeSet::new(
+        names,
+        body.creature_types.is_none() && body.keywords.has(Keyword::Changeling),
+    )
 }
 
 #[derive(Clone, Copy, Default)]
@@ -785,6 +805,31 @@ mod tests {
         let fights = best_blocks(&attacks, &blockers, &defense, &mut 0, |_, _| true);
         assert_eq!(fights[11].blockers[0].body.id, 13);
         assert_eq!(exchange(&fights, &defense).player_damage, 11);
+    }
+
+    /// Katilda's protection from Vampires reads the blocker's subtypes as
+    /// effects leave them, not its printed row.
+    #[test]
+    fn heuristic_protection_from_vampires_reads_effect_subtypes() {
+        let mut katilda = creature(1, 10, 3, 3);
+        katilda.protection_from = vec![SourceQuality::Subtype("Vampire").wire_name().into()];
+        let katilda = Fighter::new(&katilda);
+        let plain = creature(2, 20, 2, 2);
+        assert!(Fighter::new(&plain).can_block(katilda));
+
+        let mut added = creature(3, 20, 2, 2);
+        added.temp_subtypes = vec!["Vampire".into()];
+        assert!(!Fighter::new(&added).can_block(katilda));
+
+        let mut set = creature(4, 20, 2, 2);
+        set.creature_types = Some(vec!["Vampire".into()]);
+        assert!(!Fighter::new(&set).can_block(katilda));
+
+        let mut changeling = creature(5, 20, 2, 2);
+        changeling.keywords.0.insert(Keyword::Changeling);
+        assert!(!Fighter::new(&changeling).can_block(katilda));
+        changeling.creature_types = Some(vec!["Human".into()]);
+        assert!(Fighter::new(&changeling).can_block(katilda));
     }
 }
 

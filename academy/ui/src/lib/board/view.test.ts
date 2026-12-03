@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { CardState, ExperienceFrame, PermanentState } from '$lib/types';
-import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, NO_VISIBLE_ZONE_CARDS, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
+import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, fieldItems, NO_VISIBLE_ZONE_CARDS, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
 import { decidesBy, shortName } from '$lib/opponent-name';
 import { counterTerms, inspected, offeredCards, permissionTerms, stackInspection, type InspectBoard, type InspectSelection } from './inspect';
 import { targetNamer } from './recent';
@@ -275,6 +275,23 @@ describe('where decisions land', () => {
     expect(held.attached.map(item => item.permanent.id)).toEqual([9001]);
     const theirs = [...view.opponent.support, ...view.opponent.creatures].flatMap(pile => pile.items);
     expect(theirs.some(item => item.permanent.id === 9001)).toBe(false);
+  });
+
+  it('draws an Aura enchanting a player first in that player\'s support row, naming whom it enchants', () => {
+    const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
+    const { agent, opponent } = frame.projection;
+    const base = agent.battlefield[0];
+    const curse = { ...base, id: 9002, name: "Sinner's Judgment", controller_id: agent.id, attached_to: opponent.id,
+      power: null, toughness: null, base_power: null, base_toughness: null,
+      types: { is_creature: false, is_land: false, is_spell: false, is_artifact: false, is_enchantment: true, is_planeswalker: false, is_battle: false } };
+    agent.battlefield.push(curse);
+    const view = boardView(frame, PLAYERS);
+    const lead = view.opponent.support[0].items;
+    expect(lead.map(item => item.permanent.id)).toEqual([9002]);
+    expect(lead[0].enchanting).toBe(PLAYERS.opponent);
+    const yours = [...view.you.support, ...view.you.creatures].flatMap(pile => pile.items);
+    expect(yours.some(item => item.permanent.id === 9002)).toBe(false);
+    expect(fieldItems(view.opponent).filter(item => item.permanent.id === 9002)).toHaveLength(1);
   });
 
   it('fans identical lands into one pile, keeping each copy', () => {
