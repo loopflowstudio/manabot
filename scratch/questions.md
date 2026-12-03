@@ -25,3 +25,7 @@ Defaults taken headlessly on 2026-12-02 from scratch/concept-review.html; each i
    `ArenaLogGame`/`ArenaGame` names: whichever Task lands second.
    MTG-665's `tests/eval/seventeenlands/test_seventeenlands_gather.py` should
    switch its `state_messages` import to `read_arena_games` on sync.
+10. Format rule for zones (after-Pass-4 review Q1). Taken: no zone row means
+    not recorded; a row always means a known size, so a writer with an unknown
+    count omits the row. Alternatives: explicit marker on the row; MTG-539
+    writes inferred counts. Affects MTG-539's `object_count: None`.

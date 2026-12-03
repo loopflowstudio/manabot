@@ -129,49 +129,43 @@ reviewed it against the steer and every `Fix here` finding is folded in below.
 1. **Real game on screen.** Complete in `5dbf06458`: read full, diff and queued GRE states, import CLI logs into decision-free Watch, and verify two sanitized client games plus an in-test exporter round trip.
 2. **Cards and broadcasts.** Complete in `4aa587e50`: discover card tables, resolve non-engine faces and art, and open the 17Lands and Duke–Steuer fixtures with their recorded visibility.
 3. **Browser and docs.** Complete in `bfbbc9a9f`: import Arena logs with optional card tables from History, select individual games, and verify the client, 17Lands, and final Duke–Steuer fixtures in Chromium.
-4. **Fit the edges.** Complete in `24559f7a7`. History names Arena logs and their players, growing card tables retain recording IDs, card identity lives in `managym`, and Watch distinguishes counters and unobserved zones.
+4. **Fit the edges.** Complete in `24559f7a7`: History names Arena logs and their players, growing card tables retain recording IDs, card identity lives in `managym`, counters are named. Unrecorded-zone rule wrong for client/17Lands logs (review finding 1).
+5. **Zone rule and small removals.** Next: review targets 1–4 below, then targeted Arena Watch tests, `npm run check`, and the Watch Playwright spec.
 
 ## Review targets
 
-The as-built review (`scratch/concept-review.html`) found the earlier seven
-findings met and raised five `Fix here` findings. Pass 4 must make true:
+The after-Pass-4 review (`scratch/concept-review.html`, 2026-12-02) found
+targets 1–4 met and target 5 half met. Pass 5 must make true:
 
-1. **Players are people, History names the source.** An imported log's
-   `RecordedPlayer`s have kind `human`, a per-name id (`arena-log:<name>`),
-   and an empty deck; `mtg_arena_log` is in `ORIGINS` and passed to `save`.
-   History shows the source, "Human", no " · Unknown", and the Bot filter gains
-   no entry from a log. `perspectiveOf` reads `starting_human_seat` before the
-   first human seat. One History assertion in the existing Arena Playwright
-   spec. *Chosen over a new `recorded` kind* (honest, but needs a players-table
-   rebuild that older builds cannot open); 17Lands' "Opponent" and Sparky read
-   "Human", the lesser untruth. Mark for ship-review.
-2. **Stable recording id.** The id hashes the game plus only the card-table
-   rows for ids that game names (equivalently the resolved names), so
-   reopening game 5 after the corpus `cards.json` grows returns the existing
-   recording (after saving faces) without re-projecting; a renamed card in the
-   table still makes a new one. Test: reopen with an extended table → same id.
-3. **Card table beside the reader.** `ArenaCard`, `read_card_table`,
-   `find_card_table` and id resolution (`identify`, `overlayGrpId` rule,
-   `arena_ids.json` fall-through) move from `managym/academy/arena_watch.py`
-   into `managym` beside `arena_log_reader.py`; Academy keeps only
-   `ArenaCard → NameMatch`. `state_messages` is renamed for what it returns
-   (games). Merging with MTG-539's `managym/arena_log.py` (`ArenaGame`,
-   `write_log`) is left to whichever lands second; MTG-539 is not on
-   `origin/main` as of `b47534d91`.
-4. **Counters and narration by name.** Confirm Arena counter enum values
-   against the client fixture; +1/+1 counters fill `plus1_counters`, kinds in
-   the fixtures get names, `Counter #n` stays the fallback. Narration uses
-   player names ("Reid Duke +3 life"), not "Seat 1".
-5. **Unrecorded zones are not empty.** The projection records which zone
-   counts the log omitted (reader stops collapsing `objectCount` absence to 0),
-   and the plate omits the number for them. Duke–Steuer turn 1 shows no
-   library 0. Update the `docs/arena-export.md`/`docs/academy.md` sentence
-   that says omitted zones display zero.
+1. **A zone row is an observation; no row means not recorded.** In
+   `project_board` (`managym/academy/arena_watch.py`, comment near line 189)
+   a zone's count is `zone.get("objectCount", len(ids))`: a row without
+   `objectInstanceIds` is empty, not unrecorded. A shared zone (exile, no
+   `ownerSeatId`) gives every player `setdefault(key, 0)` before the
+   per-card increment. Client and 17Lands logs show Graveyard 0 / Exile 0 on
+   turn 1; Duke–Steuer still shows a blank library and exile (no row) and
+   graveyard 0. Test: the client fixture's opening board has `GRAVEYARD == 0`
+   and `EXILE == 0` for both players; existing Duke–Steuer assertions stay.
+   Docs: `docs/academy.md` and `docs/arena-export.md` say "blank when the log
+   has no row for the zone" and tell writers that a row always carries a known
+   size (write `objectCount`, or omit the row). Taken: review question 1a
+   (stated rule of the format); passed over an explicit marker or inferred
+   counts from MTG-539. Mark for ship-review; MTG-539's record allows
+   `object_count: None`, which must then omit the row.
+2. **`persist_game` computes its own digest.** Drop the digest parameter;
+   callers in `launch.py` and `server.py` stop passing `game_digest(game)`.
+3. **One route saves imported faces.** `save_imported_faces` runs for new and
+   reopened recordings before the early return; `AttemptStore.save` loses
+   `imported_faces=` and `attempts.py` its `card_faces` import.
+4. **The endpoint names the log.** `/api/watch/import/arena` →
+   `/api/watch/import/arena-log`, frontend `kind: 'arena'` → `'arena_log'`
+   (only caller is `GameFileImport.svelte`); Playwright spec updated.
 
-Notes from the review left as-is (small, not fixes): A detect logs by content
-and rename `/api/watch/import/arena` → `arena-log`; B list personal-log games
-by start time and last turn; C read who was on the play for History's
-"on the play" column; D let `card_faces` own `imported_card_faces`; E
+Notes left as-is (small, not fixes): A detect logs by content
+(`[UnityCrossThreadLogger]`) in one place; B list personal-log games by start
+time and last turn; C read who was on the play; D `library_count` still 0 for
+an unrecorded library but unread by the UI (engine board's field to retire);
+E a personal log under a corpus `cards.json` is refused with the id named.
 `Legacy*` board types remain the right target.
 
 ### Verification
