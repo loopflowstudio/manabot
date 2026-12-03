@@ -48966,6 +48966,18 @@
    "sha256": "c034325716cff923c330f01685848260f00cbd78c6589f8854a098d35896e305",
    "bytes": 260014
   },
+  "experiments/data/mtg673/confirmation.tar.gz": {
+   "sha256": "c8a37233a47b11b8111cf34c5c7b0910214804633a8676139db0efd4677ef1b5",
+   "bytes": 2443700
+  },
+  "experiments/data/mtg673/initial-screen.tar.gz": {
+   "sha256": "1dca0a28a7a6770b98f93ddcea7478c5552bbbc0f4f6f1bd18a1f9a969aa30e9",
+   "bytes": 382592
+  },
+  "experiments/data/mtg673/screen.tar.gz": {
+   "sha256": "0f152c45ffae1ec399674b3708e2847eb8c289d3e4cca4d2802915bd6e17d9a5",
+   "bytes": 433953
+  },
   "experiments/data/one_token_layout/costs.json": {
    "sha256": "dbcde3d1ceac7efe618bbdaec50f6605670aa6a650627dd15490d705e1689791",
    "bytes": 553
