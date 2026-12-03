@@ -1,6 +1,6 @@
-at: 001ffc66d856078bac01e4f644d437a92984f8cd
+at: 9f3dbcd29a755fd4fdd50a536116cd8ee66eaa46
 first:
   - path: docs/observation-and-model.md
-    why: Explains why focus scoring helps the constructed attack decision
+    why: Explains the attack rule and measured loss ratios
   - path: tests/model/test_focus_scoring.py
-    why: Measures loss after a fixed budget under default normalization
+    why: Compares three heads on the same native attack boards
