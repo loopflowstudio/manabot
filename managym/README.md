@@ -741,7 +741,12 @@ field as layered or printed by definition).
 The cached raw layer board tracks discovered reads of mana pools and tapped
 state, including nested predicates and granted statics. Independent pool/tap
 writes retain the board and fixed activations; dynamic activation outputs and
-costs refresh separately. On an unchanged position, Voldaren Estates controlled
+costs refresh separately. While the ability layer reads one unchanged board,
+it remembers the last simple card-type threshold it checked. Copies of
+Hallowed Haunting reuse the seven-enchantment result until a different
+controller, card type or count replaces it.
+Each grant still applies in dependency and timestamp order.
+On an unchanged position, Voldaren Estates controlled
 by the same player share one Vampire count. A discount that reads its source
 checks that source separately. Trigger kinds follow raw layer dependencies. Immutable
 scans use `layer_views` (or `characteristics_many` when activation finalization

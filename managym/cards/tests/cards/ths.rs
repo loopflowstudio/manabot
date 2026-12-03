@@ -227,7 +227,7 @@ fn ordeal_on_ogre(counters: i32) -> (crate::support::game::Scenario, PermanentId
         s.game().state.permanents[ordeal]
             .as_ref()
             .unwrap()
-            .attached_to,
+            .attached_object(),
         Some(card_of(&s, ogre))
     );
     set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, counters);

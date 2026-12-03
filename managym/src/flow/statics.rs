@@ -2032,7 +2032,7 @@ impl Game {
     /// The permanent an Aura or Equipment is attached to, if that exact
     /// object is still on the battlefield.
     pub(crate) fn attached_permanent(&self, source: PermanentId) -> Option<PermanentId> {
-        let attached = self.state.permanents[source].as_ref()?.attached_to?;
+        let attached = self.state.permanents[source].as_ref()?.attached_object()?;
         self.lookup_current_permanent(attached).ok()
     }
 
@@ -2069,9 +2069,13 @@ impl Game {
             .count()
     }
 
+    /// Whether any functioning static ability on the board imposes `kind`.
+    fn board_has_restriction(&self, kind: Restriction) -> bool {
+        self.with_layer_board(|board| board.restrictions.iter().any(|(_, _, r)| r.kind == kind))
+    }
+
     pub(crate) fn has_restriction(&self, target: PermanentId, kind: Restriction) -> bool {
-        if self.with_layer_board(|board| !board.restrictions.iter().any(|(_, _, r)| r.kind == kind))
-        {
+        if !self.board_has_restriction(kind) {
             return false;
         }
         self.restriction_sources(&self.layer_board(), target, kind)
@@ -2084,8 +2088,7 @@ impl Game {
         target: PermanentId,
         kind: Restriction,
     ) -> Vec<PermanentId> {
-        if self.with_layer_board(|board| !board.restrictions.iter().any(|(_, _, r)| r.kind == kind))
-        {
+        if !self.board_has_restriction(kind) {
             return Vec::new();
         }
         self.restriction_sources(&self.layer_board(), target, kind)
@@ -2438,6 +2441,16 @@ impl Game {
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| self.prepared_copy(p.object).is_none())
             }
+            // A departed attacker's row stays in `attack_targets`; only
+            // creatures still in combat count (CR 506.4).
+            Condition::SourceAttackingAlone => source_id().is_some_and(|id| {
+                self.state.combat.as_deref().is_some_and(|combat| {
+                    let mut attacking = combat
+                        .attackers()
+                        .filter(|&attacker| self.still_in_combat(attacker));
+                    attacking.next() == Some(id) && attacking.next().is_none()
+                })
+            }),
             Condition::SourceTapped => source_permanent()
                 .map(|permanent| permanent.tapped)
                 .or_else(|| {

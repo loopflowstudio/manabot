@@ -943,6 +943,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             with_counter: None,
             add_type: None,
             linked: None,
+            attach_to: None,
         }],
         2,
     );
