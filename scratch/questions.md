@@ -48,3 +48,7 @@
 - Compress keeps the 32-bit enchanted seat in the attachment enum so the
   permanent row retains its measured size and both host kinds keep their
   recorded identities.
+- The post-Slice 12 performance comparison uses the PR merge base
+  `88a57c219`. Its engine and content match the last synced main
+  `caa8ecef3`. The Rallier control replaces only Militia Ralliers with
+  Hill Giants, preserving the number of attackers and both forced attackers.

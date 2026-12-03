@@ -598,6 +598,59 @@ at 32 and 64 remain unverified for the fixture limits recorded above.
 
 ---
 
+### Card performance after Slice 12 — clean
+
+Compared candidate `6d0d8a498` with PR merge base `88a57c219` on the
+same arm64 Mac with Rust 1.98.1. Both locked release builds used the workspace
+default members, with matching features, profile and flags. The two curated
+examples ran with default arguments and the benchmark feature disabled.
+
+| Workload | Base retired instructions | Candidate retired instructions | Change | Matching behavior digest |
+|---|---:|---:|---:|---|
+| `bench_steps` | 35,816,098,568 | 36,211,270,320 | +1.10% | `14376018159429316568` |
+| `bench_search` | 638,772,417,574 | 645,590,560,781 | +1.07% | Seeds 1–3: `10922039126271956452`, `8584956419611041454`, `2451713630975542384` |
+
+Counts came from `/usr/bin/time -l` on each executable. Every non-timing field
+matched, including the full BLAKE3 score digests and per-decision action
+counts. Steps played 512 uncapped games in 117,146 steps. Search made 40
+decisions per seed with 8,640 / 7,360 / 6,784 simulations and zero cap hits.
+
+All five stress recipes completed every applicable layer at sizes 4, 8 and
+16 (357 rows, digest `8f3ba753e366def2bf4ddb4a442913b2538a13b33b428777b0d308ea92d26f48`).
+For the operations below, a temporary copy of the harness bracketed each
+operation with macOS process retired-instruction reads. Values are medians
+of three samples and include counter overhead. Its 117 selected work rows
+and behavior digest matched the ordinary harness
+(`2c081378c1e003f3053befdf392994de084dd539ed048351749bfc19c905c7b3`).
+
+| Recipe and operation | 4 | 8 | 16 |
+|---|---:|---:|---:|
+| Disturb — enumerate priority offers | 69,179 | 121,859 | 226,373 |
+| Rallier — declare an attacker | 67,287 | 96,240 | 160,465 |
+| Katilda — activate Olivia and open targeting | 111,478 | 159,816 | 250,470 |
+| Katilda — enumerate legal blocks | 15,523 | 21,183 | 32,451 |
+| Comber — cold characteristics at priority | 52,515 | 71,752 | 119,678 |
+| Comber — target with Radiant Grace | 353,682 | 472,149 | 701,148 |
+| Comber — resolve Spirit Cleric creation | 465,354 | 566,868 | 783,936 |
+| Fleeting Spirit — first exile pick | 69,944 | 91,717 | 123,910 |
+| Fleeting Spirit — second exile pick | 76,448 | 94,159 | 130,045 |
+| Fleeting Spirit — final pick and payment | 160,794 | 195,345 | 229,869 |
+
+The two controls bound the observed curvature. With only the Rallier
+declaration selected, sizes 4/8/16/24 took 67,507 / 96,162 / 155,066 /
+220,249 instructions. Substituting Hill Giants for the Ralliers took 64,047 /
+88,121 / 137,005 / 200,884. On the cold Comber board, substituting Fervor
+for Hallowed Haunting took 46,163 / 64,758 / 109,935 at 4/8/16. Marginal
+cost rose from 4,809 to 5,991 instructions per Haunting and from 4,649 to
+5,647 per Fervor, consistent with the shared dependency checks identified
+in the earlier review. Each Haunting added exactly one trigger-order choice.
+
+The exact planned boards also completed, including six Ralliers, five
+trigger-order choices with two Hauntings, and 24/23/22 successive exile
+offers for Fleeting Spirit. Both curated costs stayed below 2%. The controls
+and decision measurements show no new card-specific scaling issue over the
+measured sizes.
+
 ## Implementation Slices (Build Order, Riskiest Primitive First)
 
 ### Slice 1 — Disturb + VOW test root + 9 disturb DFCs — DONE `fe001efad`
