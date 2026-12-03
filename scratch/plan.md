@@ -764,11 +764,30 @@ The driver recorded printed statics on battlefield objects, layer-relevant count
 
 The previous pass did not measure the frequency of these board shapes. A constructed `thrill-payment` cast with eight Mountains isolated the hand change. With a Gray Ogre across the table, it rebuilt zero boards. Giving the Ogre a +1/+1 counter cost one rebuild. A plain opposing Mountain likewise cost zero and the same land with one counter and the three native animation records cost one. White Lotus Reinforcements also cost one. Each position had seven offers before casting and five afterward. These controls locate an avoidable invalidation. The rollout counts alone cannot predict an instruction saving.
 
-**Next slice.** In `managym/src/flow/layers.rs`, distinguish power/toughness counters and resolved constant modifications from layer plans that can consult another object. Use that dependency in `flow/statics.rs` when deciding whether a hand change invalidates the board. Keep the conservative hand dependency for unevaluated or unclassified reads, including printed, granted and command-zone plans that can reach Maro. Counters alone and counters with the three animation modifications accounted for 2,910 matched casts. Test the counter-only and animated-land controls alongside the graveyard-Maro negative and the trigger-index oracle. Retain the change only if the uninstrumented prefix gets cheaper while all offer traces, witnesses and observations still match its pass base.
+The counter and resolved-animation experiment is recorded in Slice 17.
 
 **Other payment costs.** The 60 payment rows, eight night-entry rows and five-size Feed curve reproduced their recorded digests (`f67f90ca…`, `676a0ed5…`, `3f64fdb0…`). At 8/16/32 Clones, cold Wolfrider priority allocated 0.86/2.12/5.98 MB and rebuilt 8/16/32 boards. The funded control rebuilt zero at every size. Both offered two actions. On the 32-Clone shortfall, 381 of 402 main-thread samples in the cold priority call included `CoupledSearch::fund_upfront`. The priority witness digest matched the stock driver (`5339893095597248240`). The earlier 2.22× instruction growth at 32→64 Foods was measured on selection. This review reproduced its digest and measured 334,450 and 665,404 allocated bytes on those two selection steps, with one rebuild each. General layer evaluation and priority enumeration remain separate `engine-performance` follow-ups.
 
 All 43 directed debug layer-cache and coupled-payment tests, 19 Wolfrider and day/night checks, and four debug benchmark self-tests passed in this review. Slice 16's verifier reported 2,386 Rust and 218 Python tests. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
+#### Hand changes on counter and earthbend boards, Slice 17
+
+Pass base `44039cc45`. Every static layer plan retains a conservative hand dependency, including printed, granted and command-zone plans. Power/toughness counters apply directly. The resolved BecomeCreature, SetBasePt and AddKeywords records already contain their target and values. Other resolved layer modifications retain the conservative dependency.
+
+| Default-feature release workload | Base / slice, billion retired instructions | Change | Base / slice wall, s |
+|---|---:|---:|---:|
+| Four matched search decisions, base first | 30.861 / 30.765 | −0.31% | 7.26 / 5.68 |
+| Same prefix, slice first | 30.852 / 30.744 | −0.35% | 11.29 / 3.85 |
+| All 512 games | 36.294 / 36.250 | −0.12% | 21.08 / 14.12 |
+| All 120 search decisions | 683.057 / 682.008 | −0.15% | 146.93 / 116.78 |
+
+Both locked builds used rustc 1.98.1 on the same M4 Max. The 512 games finished in 116,980 steps with digest `14244426205035033196`. All three full search digests, simulation counts and per-decision action counts matched. Both prefix orders reproduced offers 2/2/6/2, 768 simulations, zero cap hits and score digest `1444c945…`. The release prefix remains about 2.7–2.8% above the previous review's stack-parent readings. This pass measured the slice against its own base.
+
+In separate benchmark-feature builds, all 768 post-root offer/index traces, lengths and winners matched (trace-list SHA-256 `8b5df520…a27fe4`). Across the 761 traces shared with the stack parent, the same 19,140 casts rebuilt 46,875 boards, down from 49,785. The reduction of 2,910 matches the preceding review's count of casts on counter-only and earthbend boards. The stack parent rebuilt 37,749 boards on these casts. Attribution of the remaining 9,126 rebuilds belongs to performance review.
+
+The 60 payment rows, eight night-entry rows, five-size Feed curve and three-size Wolfrider shortfall retained their outputs, plan counts and ordered witnesses. Their combined digests reproduced `f67f90ca…`, `676a0ed5…`, `3f64fdb0…` and `43c5610d…`. All 51 checkpoint observations, continuations and decision captures across the seven recipes at sizes 4/8/16 matched byte for byte (SHA-256 `bce8f56093ed8cb42aedadc0fb8f625139db49dfb19d8de7e8483257c9d13628`).
+
+All 43 directed cache and coupled-payment tests passed (119 s build, 1.213 s tests), including the warmed trigger index, animated land and graveyard Maro. All four debug `bench_states` self-tests passed (121 s build, 2.810 s tests). The pass verifier against `44039cc45` passed at `765593fdf` in 369.134 s with 2,386 Rust and 218 Python tests. The full debug Rust suite, CI Engine Budget and Academy end-to-end remain deferred to CI.
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
@@ -808,6 +827,8 @@ All 43 directed debug layer-cache and coupled-payment tests, 19 Wolfrider and da
 ### Slice 15 — done (`3f5dde1cf`). Share feasibility across interchangeable graveyard-shortfall mana sources. See the alias, witness and fork comparisons above.
 
 ### Slice 16 — done (`3c5aa7d1f`). Reuse the cached board for ordinary front-face casts while preserving Maro's indirect hand dependency. See the matched cast and release measurements above.
+
+### Slice 17 — done (`765593fdf`). Reuse counter and earthbend boards across hand changes. Performance review owns the remaining matched cast overhead.
 
 ---
 

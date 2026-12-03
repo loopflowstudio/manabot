@@ -1,9 +1,11 @@
-at: 3c5aa7d1f13710c2d5a637fcf4c9abf38e907adf
+at: 765593fdf7d5786d22379d487c388e25b5677e36
 first:
   - path: managym/README.md
     why: Mana choices for Feed the Cycle and Wolfrider
   - path: scratch/plan.md
     why: Rules scope, search measurements and sized payment witnesses
+  - path: managym/src/flow/layers.rs
+    why: Hand dependencies for static plans and resolved modifications
   - path: managym/src/flow/statics.rs
     why: Board reuse and the indirect Maro hand dependency
   - path: managym/src/flow/zones.rs
