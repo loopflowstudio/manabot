@@ -1,0 +1,45 @@
+<h1>MTG-622 QA: composed <code>EffectValue</code> in real games</h1>
+
+<p>This change rewrites how 167 world-pool cards express their numbers. Nothing a player does should change; only the learning tokens and some generated text should. I played the same seeded games on this branch and on its base, the MTG-543 tip <code>46994a5e3</code>, and compared every decision. I also ran the token-coverage sweep on a debug engine and played one Academy game against the fixed engine.</p>
+
+<h2>What works now</h2>
+<ul>
+  <li><strong>Play is unchanged.</strong> 411 of 416 paired games match at every decision once text is stripped from both seats' observations. The other 5 differ only in <code>copy.exceptions[].program</code>, the learning tokens of a copied card's rules program (39 → 51 tokens). Offers, life totals, zones and game length match. I replayed each of the 5 to its first differing decision to confirm this.</li>
+  <li><strong>The decks:</strong> 96 authored Elemental and UR Lessons/GW Allies pairings, 200 random decks built from the rewritten cards (5 of each basic plus 3 each of 12 changed cards), and 120 TLA pool human builds. All 120 pool games match, with no errors on either engine.</li>
+  <li><strong>Tokens:</strong> <code>manabot.verify.record_coverage --games 40 --seed 501</code> on the debug wheel, with the <code>into_rules_tokens</code> guard active, played 7,921 decisions. Every id has a catalog row. <code>tests/model/test_pinned_pilot.py</code> and <code>scripts/public_api.py check</code> pass on the final extension.</li>
+  <li><strong>Academy:</strong> I played a Fabled Passage deck through 43 turns in the browser. After each fetch with four or more lands out, the land was untapped. All 16 fetched Forests are untapped below.</li>
+</ul>
+<img src="qa/academy-fabled-passage.png" alt="Academy board after 43 turns: 16 untapped Forests fetched by Fabled Passage" width="900">
+
+<h2>Fixed: comparisons rendered as notation</h2>
+<p>The retired comparison variants had their own prose. Their composed replacement printed an operator symbol and the raw value reading. This text reaches Academy stack and trigger-order labels, and the LLM text observation:</p>
+<lf-component name="before-after">
+  <div slot="before"><pre>If the number of lands you control ≥ 4: Untap it
+if life gained this turn by you &gt; 0
+if the number of quest counters of this ≥ 4
+the number of cards in the hand of each opponent &gt; the number of cards in your hand
+life total of you ≥ 40</pre></div>
+  <div slot="after"><pre>If you control 4 or more lands: Untap it
+if the life you gained this turn is greater than 0
+if this has 4 or more quest counters
+the number of cards in each opponent's hand is greater than the number of cards in your hand
+your life total is at least 40</pre></div>
+</lf-component>
+<p>Comparisons now read their operator in words. Control thresholds keep the base's "you control N or more …", and counter thresholds on this or the attached permanent read "has N or more … counters". Player quantities read in second person for you and possessive otherwise. <code>CompareOp::symbol</code> had no other caller, so I deleted it.</p>
+<lf-diff path="managym/src/agent/ability_description.rs"></lf-diff>
+<lf-diff path="managym/src/agent/ability_description/value_tests.rs"></lf-diff>
+
+<p>Every other text change in the 416 games is neutral or better. For example, "creature permanents you control" became "creatures you control", and "0 plus the number of Lesson cards" became "the number of Lesson cards" (Bumi, Master Pakku; the definition was always <code>base: 0</code>). Some wordings are still clumsy, but none is wrong: "Draw the greatest power of non-Human creatures you control, to a minimum of 0 cards", "Add {R} for each of the power of this" (base: "for each of this permanent's power") and Station's "the total power of the permanent tapped to pay, to a minimum of 0".</p>
+
+<h2>Still wrong (both engines, not caused by this change)</h2>
+<ol>
+  <li><strong>Engine hang with unbounded memory, filed as MTG-671.</strong> Four of the 200 changed-card games never return from one <code>env.step()</code>. Each reached about 2 GB within 33–300 s on both engines before my runner killed it. Every one has Teval, Arbiter of Virtue in a deck (seeds 5048, 5063, 5090, 5143). With seed 5048, the hang comes when Teval declines to block an attacking Theorix Metamage. With seed 5063, it comes on a land play with Teval on the battlefield. Both cards are on <code>main</code>. Training or evaluation games that reach this state would hang their worker.</li>
+  <li>"you loses the mana value of that spell life" (Teval) and similar "you loses" text predate this branch.</li>
+</ol>
+
+<h2>Not reached</h2>
+<ul>
+  <li>Academy shows no generated text for Fabled Passage's ability (the offer reads "Activate ability: Fabled Passage"). The wording fix is verified at the engine, where Academy's labels come from, and by <code>comparisons_read_as_prose</code>, not on screen.</li>
+  <li>The head comparison engine was built before the counter-threshold wording. The final extension and the unit test cover that wording.</li>
+  <li>Timing: the host load was 40–107, so speed is left to CI's Engine Budget.</li>
+</ul>
