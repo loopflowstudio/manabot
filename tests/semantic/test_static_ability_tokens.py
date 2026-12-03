@@ -24,7 +24,7 @@ VARIANTS = [
     ("token.spirit", "BlockRestriction::CantBeBlockedBy"),
     ("Juggernaut", "Restriction::AttacksEachCombat"),
     ("Gran-Gran", "StaticAbility::SpellsCostLess"),
-    ("Allies at Last", "StaticAbility::CostsLessPerPermanent"),
+    ("Allies at Last", "StaticAbility::CostsLess"),
     ("Proft's Eidetic Memory", "StaticAbility::NoMaximumHandSize"),
     ("First-Time Flyer", "StaticAbility::Continuous"),
     ("Suki, Kyoshi Warrior", "Modification::SetBasePt"),
