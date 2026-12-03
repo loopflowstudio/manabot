@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-02).** All 278 ledger rows are classified (138 tested, 84 needs, 56 out-of-scope). Pass 11 synced main, converged the Werewolf and copy rules, recorded the preceding active seat, and refreshed the v39 receipts. Pass 12 unified cast counts, preserved the two-field learning token form, and reduced archive decoding to the retained v11 layouts; its concept review found nothing to change. No implementation work remains; next is ship-review and landing (delete `scratch/` first). The decision memory and Academy Keep rail findings from `f85e4a4d1` remain deferred.
+**Status (2026-12-02).** All 278 ledger rows are classified (138 tested, 84 needs, 56 out-of-scope). Pass 11 synced main, converged the Werewolf and copy rules, recorded the preceding active seat, and refreshed the v39 receipts. Pass 12 unified cast counts, preserved the two-field learning token form, and reduced archive decoding to the retained v11 layouts; its concept review found nothing to change. The publication sync with FRA combined the two turn-history implementations and refreshed the v40 receipts. Landing retains the existing instruction to delete `scratch/` first. The decision memory and Academy Keep rail findings from `f85e4a4d1` remain deferred.
 
 ## User-visible outcome
 

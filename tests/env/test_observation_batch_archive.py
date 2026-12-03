@@ -98,12 +98,25 @@ def test_format_one_archive_without_new_limits() -> None:
     assert loaded.tables() == batch.tables()
 
 
+@pytest.mark.parametrize(
+    ("schema", "has_fra_history"),
+    [
+        ("f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7", False),
+        ("3861acf3b93fba8c636de929181cb0274297711e532fe0fc002419846e0eae28", True),
+    ],
+    ids=["pre-fra", "fra"],
+)
 def test_archive_reads_pre_rules_examples_v11_rows(
-    batch: managym.ObservationBatch,
+    batch: managym.ObservationBatch, schema: str, has_fra_history: bool
 ) -> None:
-    added_fields = {
-        "name_candidates": ("artifact_only",),
-        "player_turn_state": (
+    turn_suffix = (
+        "spells_cast_last_turn",
+        "exhaust_abilities_activated",
+        "was_active_last_turn",
+    )
+    permanent_suffix: tuple[str, ...] = ("double_faced_orientation",)
+    if not has_fra_history:
+        turn_suffix = (
             "cards_discarded",
             "cards_from_library_to_graveyard",
             "scried",
@@ -111,19 +124,19 @@ def test_archive_reads_pre_rules_examples_v11_rows(
             "noncombat_damage_taken",
             "noncombat_damage_taken_last_turn",
             "searched_library",
-            "spells_cast_last_turn",
-            "exhaust_abilities_activated",
-            "was_active_last_turn",
-        ),
-        "agent_permanents": ("dealt_combat_damage", "double_faced_orientation"),
-        "opponent_permanents": ("dealt_combat_damage", "double_faced_orientation"),
+            *turn_suffix,
+        )
+        permanent_suffix = ("dealt_combat_damage", *permanent_suffix)
+    added_fields = {
+        "name_candidates": ("artifact_only",),
+        "player_turn_state": turn_suffix,
+        "agent_permanents": permanent_suffix,
+        "opponent_permanents": permanent_suffix,
     }
 
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
-    # Use the archived schema identity independently of the current encoder.
-    header["schema"] = (
-        "f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7"
-    )
+    # Use the historical shape identity independently of the current encoder.
+    header["schema"] = schema
     payload = bytearray()
     expected = batch.tables()
     for key, (seat_axis, offsets, values) in sorted(expected.items()):

@@ -189,16 +189,21 @@ fn meaningful_mutable_facts_change_the_hash() {
     Arc::make_mut(&mut previous_cast.state.turn.casts).previous =
         Some(Arc::new(managym::flow::turn::CompletedTurn {
             active_player: PlayerId(0),
-            casts: [
-                vec![RecordedCast {
-                    object,
-                    profile: SpellProfile::Front,
-                }],
-                Vec::new(),
-            ],
+            casts: Default::default(),
             history: Default::default(),
         }));
-    assert_ne!(baseline, previous_cast.state.deterministic_hash());
+    let without_previous_cast = previous_cast.state.deterministic_hash();
+    assert_ne!(baseline, without_previous_cast);
+    let casts = Arc::make_mut(&mut previous_cast.state.turn.casts);
+    let previous = Arc::make_mut(casts.previous.as_mut().unwrap());
+    previous.casts[0].push(RecordedCast {
+        object,
+        profile: SpellProfile::Front,
+    });
+    assert_ne!(
+        without_previous_cast,
+        previous_cast.state.deterministic_hash()
+    );
     assert_eq!(baseline, game.state.deterministic_hash());
 
     let mut rng = game.clone();

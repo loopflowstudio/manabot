@@ -956,3 +956,30 @@ Unstable Shapeshifter. Huntmaster and Village Ironsmith passed with the
 paired upkeep triggers. The rebuilt CPython 3.13 debug extension matched
 the active v39 content digest, and all 16 archive tests passed, including
 the retained v11 fingerprint, the current round trip and corrupt inputs.
+
+## Publication sync with FRA
+
+Main advanced to `b47534d91` before publication. The merge uses the same
+`TurnHistory` query for Werewolf and FRA counts, the same spell-target
+filter for both Danithas, and one completed-turn record for the preceding
+active seat, casts and player histories. The merged v11 layout keeps
+main's columns as a prefix. The archive checks pin both earlier layouts.
+
+The combined v40 native receipt retains main's 14 replay scenarios,
+2,916 Commands, outcomes and 15 Phase rows. The catalog digest and the
+replay and state hashes reflect the combined rules. Three seeded traces
+were already different on main from the branch's v39 receipt. The Rust
+protocol exporters reproduced the merged schemas byte for byte. Svelte
+reported zero errors and warnings, and all 809 Academy frontend tests
+passed.
+
+The rebuilt CPython 3.13 extension and the native receipt report the same
+catalog digest. The public API snapshot matched. Bounded fuzzing passed
+all 32 cases and 7,257 Commands from seed 24301.
+
+The refreshed Academy fixtures replay all four demo decisions and five
+choice-navigation prompts with the recorded offers. The authored match
+keeps all 174 Commands and the preceding receipt's summary. Live,
+headless and replay execution agree at 175 checkpoints with 1,050
+viewer projection checks. The stale object and stale revision witnesses
+still reject. All 14 Python Experience protocol checks passed.
