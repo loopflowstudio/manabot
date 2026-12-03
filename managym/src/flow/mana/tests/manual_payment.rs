@@ -20,8 +20,8 @@ use crate::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, CardType, DamageRecipient,
-            DamageSource, DamageTransform, Keyword, ManaAbility, ReplacementEffect, SacrificeCost, StaticAbility,
-            StaticScope,
+            DamageSource, DamageTransform, Keyword, ManaAbility, ReplacementEffect, SacrificeCost,
+            StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{PermanentId, PlayerId, Target},
@@ -174,8 +174,7 @@ fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
             },
         )
         .unwrap();
-        let [Action::SelectCard { object: second, .. }] =
-            &game.action_space().unwrap().actions[..]
+        let [Action::SelectCard { object: second, .. }] = &game.action_space().unwrap().actions[..]
         else {
             panic!("only the remaining sacrifice should be offered");
         };
@@ -209,10 +208,7 @@ fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
         game.state.stack_objects.last(),
         Some(StackObject::ActivatedAbility(_))
     ));
-    assert_eq!(
-        game.pooled_mana(player),
-        Mana::parse("")
-    );
+    assert_eq!(game.pooled_mana(player), Mana::parse(""));
     assert_eq!(
         game.state.zones.zone_of(game.state.object_of(helper_card)),
         Some(ZoneType::Graveyard)

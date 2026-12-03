@@ -1159,7 +1159,11 @@ impl Game {
             let candidates =
                 self.sacrifice_candidates(player, &additional.predicate, Asker::Source(object));
             return self.can_pay_mana_with_sacrifices(
-                player, cost, candidates, additional.count, life,
+                player,
+                cost,
+                candidates,
+                additional.count,
+                life,
             );
         }
         if cast.kicked && card.bargain() {

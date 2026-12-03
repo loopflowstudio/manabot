@@ -21073,5 +21073,676 @@
     "power": null,
     "toughness": null,
     "type_line": "Artifact"
+  },
+
+  "Angelic Quartermaster": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{3}{W}{W}",
+    "name": "Angelic Quartermaster",
+    "oracle_text": "Flying\nWhen this creature enters, put a +1/+1 counter on each of up to two other target creatures.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Angel Soldier"
+  },
+  "Gryff Rider": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying",
+      "Training"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Gryff Rider",
+    "oracle_text": "Flying\nTraining (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Human Knight"
+  },
+  "Gryffwing Cavalry": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying",
+      "Training"
+    ],
+    "mana_cost": "{3}{W}",
+    "name": "Gryffwing Cavalry",
+    "oracle_text": "Flying\nTraining (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\nWhenever this creature attacks, you may pay {1}{W}. If you do, target attacking creature without flying gains flying until end of turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Knight"
+  },
+  "Hopeful Initiate": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Training"
+    ],
+    "mana_cost": "{W}",
+    "name": "Hopeful Initiate",
+    "oracle_text": "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\n{2}{W}, Remove two +1/+1 counters from among creatures you control: Destroy target artifact or enchantment.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Warlock"
+  },
+  "Ollenbock Escort": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Vigilance"
+    ],
+    "mana_cost": "{W}",
+    "name": "Ollenbock Escort",
+    "oracle_text": "Vigilance\nSacrifice this creature: Target creature you control with a +1/+1 counter on it gains lifelink and indestructible until end of turn.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Cleric"
+  },
+  "Parish-Blade Trainee": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Training"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Parish-Blade Trainee",
+    "oracle_text": "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\nWhen this creature dies, put its counters on target creature you control.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Soldier"
+  },
+  "Savior of Ollenbock": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Training"
+    ],
+    "mana_cost": "{1}{W}{W}",
+    "name": "Savior of Ollenbock",
+    "oracle_text": "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\nWhenever this creature trains, exile up to one other target creature from the battlefield or creature card from a graveyard.\nWhen this creature leaves the battlefield, put the exiled cards onto the battlefield under their owners' control.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Soldier"
+  },
+  "Sigarda's Summons": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{W}{W}",
+    "name": "Sigarda's Summons",
+    "oracle_text": "Creatures you control with +1/+1 counters on them have base power and toughness 4/4, have flying, and are Angels in addition to their other types.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Unholy Officiant": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Vigilance"
+    ],
+    "mana_cost": "{W}",
+    "name": "Unholy Officiant",
+    "oracle_text": "Vigilance\n{4}{W}: Put a +1/+1 counter on this creature.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Vampire Cleric"
+  },
+  "Chill of the Grave": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Chill of the Grave",
+    "oracle_text": "This spell costs {1} less to cast if you control a Zombie.\nTap target creature. It doesn't untap during its controller's next untap step.\nDraw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Cobbled Lancer": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}",
+    "name": "Cobbled Lancer",
+    "oracle_text": "As an additional cost to cast this spell, exile a creature card from your graveyard.\n{3}{U}, Exile this card from your graveyard: Draw a card.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Zombie Horse"
+  },
+  "Diver Skaab": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Exploit"
+    ],
+    "mana_cost": "{3}{U}{U}",
+    "name": "Diver Skaab",
+    "oracle_text": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, target creature's owner puts it on their choice of the top or bottom of their library.",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Creature — Zombie"
+  },
+  "Geralf, Visionary Stitcher": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Geralf, Visionary Stitcher",
+    "oracle_text": "Zombies you control have flying.\n{U}, {T}, Sacrifice another nontoken creature: Create an X/X blue Zombie creature token, where X is the sacrificed creature's toughness.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Wizard"
+  },
+  "Necroduality": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{U}",
+    "name": "Necroduality",
+    "oracle_text": "Whenever a nontoken Zombie you control enters, create a token that's a copy of that creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Overcharged Amalgam": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Flash",
+      "Exploit"
+    ],
+    "mana_cost": "{2}{U}{U}",
+    "name": "Overcharged Amalgam",
+    "oracle_text": "Flash\nFlying\nExploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, counter target spell, activated ability, or triggered ability.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Zombie Horror"
+  },
+  "Patchwork Crawler": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Patchwork Crawler",
+    "oracle_text": "{2}{U}: Exile target creature card from your graveyard and put a +1/+1 counter on this creature.\nThis creature has all activated abilities of all creature cards exiled with it.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Zombie Horror"
+  },
+  "Repository Skaab": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Exploit"
+    ],
+    "mana_cost": "{3}{U}",
+    "name": "Repository Skaab",
+    "oracle_text": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, return target instant or sorcery card from your graveyard to your hand.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Zombie"
+  },
+  "Selhoff Entomber": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Selhoff Entomber",
+    "oracle_text": "{T}, Discard a creature card: Draw a card.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Creature — Zombie"
+  },
+  "Skywarp Skaab": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{3}{U}{U}",
+    "name": "Skywarp Skaab",
+    "oracle_text": "Flying\nWhen this creature enters, you may exile two creature cards from your graveyard. If you do, draw a card.",
+    "power": "2",
+    "toughness": "5",
+    "type_line": "Creature — Zombie Drake"
+  },
+  "Stitched Assistant": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Exploit",
+      "Scry"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Stitched Assistant",
+    "oracle_text": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, scry 1, then draw a card. (To scry 1, look at the top card of your library, then you may put that card on the bottom.)",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Zombie"
+  },
+  "Wretched Throng": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Wretched Throng",
+    "oracle_text": "When this creature dies, you may search your library for a card named Wretched Throng, reveal it, put it into your hand, then shuffle.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Zombie Horror"
+  },
+  "Aim for the Head": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Aim for the Head",
+    "oracle_text": "Choose one —\n• Exile target Zombie.\n• Target opponent exiles two cards from their hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Archghoul of Thraben": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Archghoul of Thraben",
+    "oracle_text": "Whenever this creature or another Zombie you control dies, look at the top card of your library. If it's a Zombie card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Zombie Cleric"
+  },
+  "Catapult Fodder": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Catapult Fodder",
+    "oracle_text": "At the beginning of combat on your turn, if you control three or more creatures that each have toughness greater than their power, transform this creature.",
+    "power": "1",
+    "toughness": "5",
+    "type_line": "Creature — Zombie"
+  },
+  "Catapult Captain": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Catapult Captain",
+    "oracle_text": "{2}{B}, {T}, Sacrifice another creature: Target opponent loses life equal to the sacrificed creature's toughness.",
+    "power": "2",
+    "toughness": "6",
+    "type_line": "Creature — Zombie"
+  },
+  "Diregraf Scavenger": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Deathtouch"
+    ],
+    "mana_cost": "{3}{B}",
+    "name": "Diregraf Scavenger",
+    "oracle_text": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nWhen this creature enters, exile up to one target card from a graveyard. If a creature card was exiled this way, each opponent loses 2 life and you gain 2 life.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Zombie Bear"
+  },
+  "Doomed Dissenter": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Doomed Dissenter",
+    "oracle_text": "When this creature dies, create a 2/2 black Zombie creature token.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human"
+  },
+  "Dying to Serve": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Dying to Serve",
+    "oracle_text": "Whenever you discard one or more cards, create a tapped 2/2 black Zombie creature token. This ability triggers only once each turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Fell Stinger": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Exploit",
+      "Deathtouch"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Fell Stinger",
+    "oracle_text": "Deathtouch\nExploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, target player draws two cards and loses 2 life.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Zombie Scorpion"
+  },
+  "Graf Reaver": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Exploit"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Graf Reaver",
+    "oracle_text": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, destroy target planeswalker.\nAt the beginning of your upkeep, this creature deals 1 damage to you.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Zombie Warrior"
+  },
+  "Headless Rider": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Headless Rider",
+    "oracle_text": "Whenever this creature or another nontoken Zombie you control dies, create a 2/2 black Zombie creature token.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Zombie"
+  },
+  "Mindleech Ghoul": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Exploit"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Mindleech Ghoul",
+    "oracle_text": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, each opponent exiles a card from their hand.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Zombie"
+  },
+  "Rot-Tide Gargantua": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Exploit"
+    ],
+    "mana_cost": "{3}{B}{B}",
+    "name": "Rot-Tide Gargantua",
+    "oracle_text": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, each opponent sacrifices a creature of their choice.",
+    "power": "5",
+    "toughness": "4",
+    "type_line": "Creature — Zombie Kraken"
+  },
+  "Undead Butler": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Undead Butler",
+    "oracle_text": "When this creature enters, mill three cards. (Put the top three cards of your library into your graveyard.)\nWhen this creature dies, you may exile it. When you do, return target creature card from your graveyard to your hand.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Zombie"
+  },
+  "Unhallowed Phalanx": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{B}",
+    "name": "Unhallowed Phalanx",
+    "oracle_text": "This creature enters tapped.",
+    "power": "1",
+    "toughness": "13",
+    "type_line": "Creature — Zombie Soldier"
+  },
+  "Wedding Security": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{B}{B}",
+    "name": "Wedding Security",
+    "oracle_text": "Whenever this creature attacks, you may sacrifice a Blood token. If you do, put a +1/+1 counter on this creature and draw a card.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Vampire Soldier"
+  },
+  "Magma Pummeler": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{R}{R}",
+    "name": "Magma Pummeler",
+    "oracle_text": "This creature enters with X +1/+1 counters on it.\nIf damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage and remove that many +1/+1 counters from it. When one or more counters are removed from this creature this way, it deals that much damage to any target.",
+    "power": "0",
+    "toughness": "0",
+    "type_line": "Creature — Elemental"
+  },
+  "Apprentice Sharpshooter": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach",
+      "Training"
+    ],
+    "mana_cost": "{2}{G}",
+    "name": "Apprentice Sharpshooter",
+    "oracle_text": "Reach\nTraining (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Creature — Human Archer"
+  },
+  "Cloaked Cadet": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Training"
+    ],
+    "mana_cost": "{4}{G}",
+    "name": "Cloaked Cadet",
+    "oracle_text": "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\nWhenever one or more +1/+1 counters are put on one or more Humans you control, draw a card. This ability triggers only once each turn.",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Creature — Human Ranger"
+  },
+  "Dormant Grove": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{3}{G}",
+    "name": "Dormant Grove",
+    "oracle_text": "At the beginning of combat on your turn, put a +1/+1 counter on target creature you control. Then if that creature has toughness 6 or greater, transform this enchantment.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Gnarled Grovestrider": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Vigilance"
+    ],
+    "mana_cost": "",
+    "name": "Gnarled Grovestrider",
+    "oracle_text": "Vigilance\nOther creatures you control have vigilance.",
+    "power": "3",
+    "toughness": "6",
+    "type_line": "Creature — Treefolk"
+  },
+  "Hamlet Vanguard": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Ward"
+    ],
+    "mana_cost": "{2}{G}",
+    "name": "Hamlet Vanguard",
+    "oracle_text": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nThis creature enters with two +1/+1 counters on it for each other nontoken Human you control.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Warrior"
+  },
+  "Hiveheart Shaman": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Hiveheart Shaman",
+    "oracle_text": "Whenever this creature attacks, you may search your library for a basic land card that doesn't share a land type with a land you control, put that card onto the battlefield, then shuffle.\n{5}{G}: Create a 1/1 green Insect creature token. Put X +1/+1 counters on it, where X is the number of basic land types among lands you control. Activate only as a sorcery.",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Creature — Human Shaman"
+  },
+  "Laid to Rest": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Laid to Rest",
+    "oracle_text": "Whenever a Human you control dies, draw a card.\nWhenever a creature you control with a +1/+1 counter on it dies, you gain 2 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Moldgraf Millipede": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{4}{G}",
+    "name": "Moldgraf Millipede",
+    "oracle_text": "When this creature enters, mill three cards, then put a +1/+1 counter on this creature for each creature card in your graveyard. (To mill three cards, put the top three cards of your library into your graveyard.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Insect Horror"
+  },
+  "Rural Recruit": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Training"
+    ],
+    "mana_cost": "{3}{G}",
+    "name": "Rural Recruit",
+    "oracle_text": "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\nWhen this creature enters, create a 3/1 green Boar creature token.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Peasant"
+  },
+  "Sawblade Slinger": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Fight"
+    ],
+    "mana_cost": "{3}{G}",
+    "name": "Sawblade Slinger",
+    "oracle_text": "When this creature enters, choose up to one —\n• Destroy target artifact an opponent controls.\n• This creature fights target Zombie an opponent controls.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Creature — Human Archer"
+  },
+  "Sigardian Paladin": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}{W}",
+    "name": "Sigardian Paladin",
+    "oracle_text": "As long as you've put one or more +1/+1 counters on a creature this turn, this creature has trample and lifelink.\n{1}{G}{W}: Target creature you control with a +1/+1 counter on it gains trample and lifelink until end of turn.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Human Knight"
+  },
+  "Skull Skaab": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Exploit"
+    ],
+    "mana_cost": "{U}{B}",
+    "name": "Skull Skaab",
+    "oracle_text": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhenever a creature you control exploits a nontoken creature, create a 2/2 black Zombie creature token.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Zombie"
+  },
+  "Torens, Fist of the Angels": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [
+      "Training"
+    ],
+    "mana_cost": "{1}{G}{W}",
+    "name": "Torens, Fist of the Angels",
+    "oracle_text": "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\nWhenever you cast a creature spell, create a 1/1 green and white Human Soldier creature token with training.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Cleric"
   }
 }

@@ -11,8 +11,8 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
         DamageTransform, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticKeywordGrant,
-        StaticRestriction, StaticScope,
+        ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticContinuous,
+        StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     effect::{EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction},
@@ -83,6 +83,28 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         catapult_fodder(),
         hiveheart_shaman(),
         sigardian_paladin(),
+        angelic_quartermaster(),
+        ollenbock_escort(),
+        sigardas_summons(),
+        unholy_officiant(),
+        cobbled_lancer(),
+        necroduality(),
+        selhoff_entomber(),
+        skywarp_skaab(),
+        wretched_throng(),
+        aim_for_the_head(),
+        archghoul_of_thraben(),
+        diregraf_scavenger(),
+        dying_to_serve(),
+        headless_rider(),
+        undead_butler(),
+        unhallowed_phalanx(),
+        wedding_security(),
+        dormant_grove(),
+        hamlet_vanguard(),
+        laid_to_rest(),
+        moldgraf_millipede(),
+        sawblade_slinger(),
         falkenrath_forebear(),
         restless_bloodseeker(),
         olivia_crimson_bride(),
@@ -4339,4 +4361,755 @@ fn wedding_invitation() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+// ---------------------------------------------------------------------------
+// Zombies, Humans and +1/+1 counters
+// ---------------------------------------------------------------------------
+
+fn zombie() -> CardPredicate {
+    CardPredicate::subtype("Zombie")
+}
+
+fn creature_with_plus_one_counter() -> CardPredicate {
+    CardPredicate {
+        with_counter: true,
+        ..CardPredicate::creature()
+    }
+}
+
+fn plain_creature(
+    key: &'static str,
+    scryfall_id: &'static str,
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed,
+        back_face: None,
+    }
+}
+
+fn angelic_quartermaster() -> CardDefinition {
+    let others = TargetSpec::Creature;
+    plain_creature(
+        "vow.angelic_quartermaster",
+        "41d81b88-c19b-4148-89ba-ae8fb53843e1",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    another: true,
+                    ..TargetRequirement::up_to(2, others.clone())
+                },
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::Targets(others),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            }])],
+            ..creature(
+                "Angelic Quartermaster",
+                "{3}{W}{W}",
+                &["Angel", "Soldier"],
+                3,
+                3,
+                "Flying\nWhen this creature enters, put a +1/+1 counter on each of up to two other target creatures.",
+            )
+        },
+    )
+}
+
+fn ollenbock_escort() -> CardDefinition {
+    let countered = TargetSpec::PermanentYouControl {
+        predicate: creature_with_plus_one_counter(),
+    };
+    plain_creature(
+        "vow.ollenbock_escort",
+        "f7a659bf-9d85-4011-980e-c3a8dc4513e9",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(countered),
+                    Modification::AddKeywords(Keywords::of(&[
+                        Keyword::Lifelink,
+                        Keyword::Indestructible,
+                    ])),
+                )],
+                ..Default::default()
+            }],
+            ..creature(
+                "Ollenbock Escort",
+                "{W}",
+                &["Human", "Cleric"],
+                1,
+                1,
+                "Vigilance\nSacrifice this creature: Target creature you control with a +1/+1 counter on it gains lifelink and indestructible until end of turn.",
+            )
+        },
+    )
+}
+
+fn sigardas_summons() -> CardDefinition {
+    CardDefinition {
+        key: "vow.sigardas_summons",
+        scryfall_id: "a27f647a-d48e-4f53-ae5b-64c76f4fc745",
+        printed: PrintedCharacteristics {
+            name: "Sigarda's Summons".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::Continuous(StaticContinuous {
+                scope: StaticScope::YouControl(creature_with_plus_one_counter()),
+                condition: None,
+                characteristic_defining: false,
+                modifications: vec![
+                    Modification::SetBasePt {
+                        power: Some(EffectValue::Fixed(4)),
+                        toughness: Some(EffectValue::Fixed(4)),
+                    },
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                    Modification::AddSubtypes(vec!["Angel".into()]),
+                ],
+            })],
+            text_box: "Creatures you control with +1/+1 counters on them have base power and toughness 4/4, have flying, and are Angels in addition to their other types.".into(),
+            ..Default::default()
+        },
+        back_face: None,
+    }
+}
+
+fn unholy_officiant() -> CardDefinition {
+    plain_creature(
+        "vow.unholy_officiant",
+        "8a4c04a4-e68b-4d3d-89c8-29cdaaac36b2",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{W}"),
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+                ..Default::default()
+            }],
+            ..creature(
+                "Unholy Officiant",
+                "{W}",
+                &["Vampire", "Cleric"],
+                1,
+                2,
+                "Vigilance\n{4}{W}: Put a +1/+1 counter on this creature.",
+            )
+        },
+    )
+}
+
+fn cobbled_lancer() -> CardDefinition {
+    plain_creature(
+        "vow.cobbled_lancer",
+        "4a2d3ba4-07c7-46bd-8241-0fa41105b771",
+        PrintedCharacteristics {
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::ExileFromGraveyard {
+                predicate: CardPredicate::creature(),
+                count: 1,
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{3}{U}"),
+                costs: vec![PaymentCost::source(How::Exiled)],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                ..Default::default()
+            }],
+            ..creature(
+                "Cobbled Lancer",
+                "{U}",
+                &["Zombie", "Horse"],
+                3,
+                3,
+                "As an additional cost to cast this spell, exile a creature card from your graveyard.\n{3}{U}, Exile this card from your graveyard: Draw a card.",
+            )
+        },
+    )
+}
+
+fn necroduality() -> CardDefinition {
+    CardDefinition {
+        key: "vow.necroduality",
+        scryfall_id: "9b674053-1f0f-436d-b106-f91f41cf3959",
+        printed: PrintedCharacteristics {
+            name: "Necroduality".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            // The copy is a token, so it doesn't trigger this again.
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(zombie().and_not(CardPredicate::token())),
+                vec![Effect::create_token_copies(ObjectSelector::Triggering, 1)],
+            )],
+            text_box: "Whenever a nontoken Zombie you control enters, create a token that's a copy of that creature.".into(),
+            ..Default::default()
+        },
+        back_face: None,
+    }
+}
+
+fn selhoff_entomber() -> CardDefinition {
+    plain_creature(
+        "vow.selhoff_entomber",
+        "f8805db2-5a26-43cf-9b74-f882c283e5e4",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::DiscardMatching(Box::new(CardPredicate::creature())),
+                ],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                ..Default::default()
+            }],
+            ..creature(
+                "Selhoff Entomber",
+                "{1}{U}",
+                &["Zombie"],
+                1,
+                3,
+                "{T}, Discard a creature card: Draw a card.",
+            )
+        },
+    )
+}
+
+fn skywarp_skaab() -> CardDefinition {
+    plain_creature(
+        "vow.skywarp_skaab",
+        "73168804-3c22-4fcb-907a-2f08999c0cea",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            // With fewer than two creature cards there is nothing to choose:
+            // exiling one would not be "if you do".
+            abilities: vec![Ability::enters(vec![Effect::SelectCards {
+                may: true,
+                distinct_names: false,
+                from: ObjectSelector::Zone(ZoneType::Graveyard),
+                predicate: CardPredicate::creature(),
+                max_mana_value: None,
+                min: 2,
+                max: EffectValue::Fixed(2),
+                effects: vec![
+                    Effect::move_to(ObjectSelector::Selected, ZoneType::Exile),
+                    Effect::draw_cards(EffectValue::Fixed(1)),
+                ],
+                if_declined: Vec::new(),
+            }])],
+            ..creature(
+                "Skywarp Skaab",
+                "{3}{U}{U}",
+                &["Zombie", "Drake"],
+                2,
+                5,
+                "Flying\nWhen this creature enters, you may exile two creature cards from your graveyard. If you do, draw a card.",
+            )
+        },
+    )
+}
+
+fn wretched_throng() -> CardDefinition {
+    let named = CardPredicate {
+        named: Some("Wretched Throng".into()),
+        ..Default::default()
+    };
+    plain_creature(
+        "vow.wretched_throng",
+        "eb3991f0-76b8-4f77-9d67-0e2b11fda750",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                effects: vec![Effect::Modal {
+                    modes: vec![
+                        vec![Effect::search_library(
+                            named,
+                            EffectValue::Fixed(1),
+                            vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                        )],
+                        Vec::new(),
+                    ],
+                }],
+            }],
+            ..creature(
+                "Wretched Throng",
+                "{1}{U}",
+                &["Zombie", "Horror"],
+                2,
+                1,
+                "When this creature dies, you may search your library for a card named Wretched Throng, reveal it, put it into your hand, then shuffle.",
+            )
+        },
+    )
+}
+
+fn aim_for_the_head() -> CardDefinition {
+    CardDefinition {
+        key: "vow.aim_for_the_head",
+        scryfall_id: "1174e8e1-2e8e-4070-9871-7d5d93e0dd56",
+        printed: PrintedCharacteristics {
+            name: "Aim for the Head".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::Modal {
+                modes: vec![
+                    vec![Effect::exile(ObjectSelector::Target(TargetSpec::Permanent {
+                        predicate: zombie(),
+                    }))],
+                    // The opponent chooses the cards they exile.
+                    vec![Effect::ForPlayer {
+                        player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
+                        effects: vec![Effect::SelectCards {
+                            may: false,
+                            distinct_names: false,
+                            from: ObjectSelector::Zone(ZoneType::Hand),
+                            predicate: CardPredicate::default(),
+                            max_mana_value: None,
+                            min: 2,
+                            max: EffectValue::Fixed(2),
+                            effects: vec![Effect::move_to(
+                                ObjectSelector::Selected,
+                                ZoneType::Exile,
+                            )],
+                            if_declined: Vec::new(),
+                        }],
+                    }],
+                ],
+            }],
+            text_box: "Choose one —\n• Exile target Zombie.\n• Target opponent exiles two cards from their hand.".into(),
+            ..Default::default()
+        },
+        back_face: None,
+    }
+}
+
+fn archghoul_of_thraben() -> CardDefinition {
+    let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
+    plain_creature(
+        "vow.archghoul_of_thraben",
+        "0cf81c9d-ddb2-470e-8a4a-590049713e95",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::ThisOr(Box::new(
+                        TriggerSubject::another_you_control(zombie()),
+                    )),
+                },
+                intervening_if: None,
+                // Looking is private; only a Zombie card put into the hand is
+                // revealed. A card left on top may still go to the graveyard.
+                effects: vec![Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
+                    from: top(),
+                    predicate: zombie(),
+                    max_mana_value: None,
+                    min: 0,
+                    max: EffectValue::Fixed(1),
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    if_declined: vec![Effect::Modal {
+                        modes: vec![vec![Effect::move_to(top(), ZoneType::Graveyard)], Vec::new()],
+                    }],
+                }],
+            }],
+            ..creature(
+                "Archghoul of Thraben",
+                "{2}{B}",
+                &["Zombie", "Cleric"],
+                3,
+                2,
+                "Whenever this creature or another Zombie you control dies, look at the top card of your library. If it's a Zombie card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard.",
+            )
+        },
+    )
+}
+
+fn diregraf_scavenger() -> CardDefinition {
+    let card = TargetSpec::GraveyardCard {
+        predicate: CardPredicate::default(),
+    };
+    plain_creature(
+        "vow.diregraf_scavenger",
+        "f72eb127-3f4c-42ed-8ba6-b6d83ea18545",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, card.clone()),
+                effects: vec![
+                    Effect::exile(ObjectSelector::Target(card)),
+                    Effect::If {
+                        condition: Condition::TargetCardExiled(CardPredicate::creature()),
+                        then: vec![Effect::DrainLife {
+                            amount: EffectValue::Fixed(2),
+                        }],
+                        otherwise: Vec::new(),
+                    },
+                ],
+            }])],
+            ..creature(
+                "Diregraf Scavenger",
+                "{3}{B}",
+                &["Zombie", "Bear"],
+                2,
+                3,
+                "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nWhen this creature enters, exile up to one target card from a graveyard. If a creature card was exiled this way, each opponent loses 2 life and you gain 2 life.",
+            )
+        },
+    )
+}
+
+fn dying_to_serve() -> CardDefinition {
+    CardDefinition {
+        key: "vow.dying_to_serve",
+        scryfall_id: "c2ea16cd-801e-478a-b924-5431582b70d1",
+        printed: PrintedCharacteristics {
+            name: "Dying to Serve".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::Discards {
+                        who: Actor::You,
+                        per: Per::Batch,
+                        card: TriggerSubject::any(CardPredicate::default()),
+                    }),
+                },
+                intervening_if: None,
+                effects: vec![Effect::CreateToken {
+                    token: "token.zombie".into(),
+                    count: EffectValue::Fixed(1),
+                    tapped_and_attacking: false,
+                    tapped: true,
+                    base_pt: None,
+                }],
+            }],
+            text_box: "Whenever you discard one or more cards, create a tapped 2/2 black Zombie creature token. This ability triggers only once each turn.".into(),
+            ..Default::default()
+        },
+        back_face: None,
+    }
+}
+
+fn headless_rider() -> CardDefinition {
+    plain_creature(
+        "vow.headless_rider",
+        "c24018e8-b8f1-44a5-9355-8b79f363569d",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::ThisOr(Box::new(
+                        TriggerSubject::another_you_control(
+                            zombie().and_not(CardPredicate::token()),
+                        ),
+                    )),
+                },
+                intervening_if: None,
+                effects: vec![Effect::create_tokens("token.zombie", 1)],
+            }],
+            ..creature(
+                "Headless Rider",
+                "{2}{B}",
+                &["Zombie"],
+                3,
+                1,
+                "Whenever this creature or another nontoken Zombie you control dies, create a 2/2 black Zombie creature token.",
+            )
+        },
+    )
+}
+
+fn undead_butler() -> CardDefinition {
+    plain_creature(
+        "vow.undead_butler",
+        "2c9b8582-8887-4652-82e2-f9b11ee21545",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::enters(vec![Effect::MillCards {
+                    count: EffectValue::Fixed(3),
+                    target: None,
+                    player: None,
+                }]),
+                // Exiled before its reflexive trigger targets, it can't
+                // return itself.
+                Ability::Triggered {
+                    condition: TriggerCondition::Dies {
+                        subject: TriggerSubject::This,
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(ManaCost::default()),
+                        if_paid: vec![
+                            Effect::move_to(ObjectSelector::This, ZoneType::Exile),
+                            Effect::if_you_do(vec![Effect::WhenYouDo {
+                                x: None,
+                                effects: vec![Effect::return_to_hand(ObjectSelector::Target(
+                                    TargetSpec::GraveyardCardYouOwn {
+                                        predicate: CardPredicate::creature(),
+                                    },
+                                ))],
+                            }]),
+                        ],
+                        if_declined: Vec::new(),
+                    }],
+                },
+            ],
+            ..creature(
+                "Undead Butler",
+                "{1}{B}",
+                &["Zombie"],
+                1,
+                2,
+                "When this creature enters, mill three cards. (Put the top three cards of your library into your graveyard.)\nWhen this creature dies, you may exile it. When you do, return target creature card from your graveyard to your hand.",
+            )
+        },
+    )
+}
+
+fn unhallowed_phalanx() -> CardDefinition {
+    plain_creature(
+        "vow.unhallowed_phalanx",
+        "d5ec541b-1799-4c0e-a3fb-c008cf2eb911",
+        PrintedCharacteristics {
+            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            ..creature(
+                "Unhallowed Phalanx",
+                "{4}{B}",
+                &["Zombie", "Soldier"],
+                1,
+                13,
+                "This creature enters tapped.",
+            )
+        },
+    )
+}
+
+fn wedding_security() -> CardDefinition {
+    plain_creature(
+        "vow.wedding_security",
+        "1ddfdd10-2a99-4376-abee-f868b0d5e7c1",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                effects: vec![
+                    Effect::may_sacrifice(blood_token(), false),
+                    Effect::if_you_do(vec![
+                        Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                        Effect::draw_cards(EffectValue::Fixed(1)),
+                    ]),
+                ],
+            }],
+            ..creature(
+                "Wedding Security",
+                "{3}{B}{B}",
+                &["Vampire", "Soldier"],
+                4,
+                4,
+                "Whenever this creature attacks, you may sacrifice a Blood token. If you do, put a +1/+1 counter on this creature and draw a card.",
+            )
+        },
+    )
+}
+
+fn dormant_grove() -> CardDefinition {
+    let yours = TargetSpec::CreatureYouControl;
+    CardDefinition {
+        key: "vow.dormant_grove",
+        scryfall_id: "e7d3012e-1798-4f72-8d9a-b2d16f817502",
+        printed: PrintedCharacteristics {
+            name: "Dormant Grove".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(yours.clone()),
+                    effects: vec![
+                        Effect::put_counters(
+                            ObjectSelector::Target(yours),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        ),
+                        Effect::If {
+                            condition: Condition::TargetMatches(CardPredicate {
+                                min_toughness: Some(6),
+                                ..Default::default()
+                            }),
+                            then: vec![Effect::TransformSource],
+                            otherwise: Vec::new(),
+                        },
+                    ],
+                }],
+            }],
+            text_box: "At the beginning of combat on your turn, put a +1/+1 counter on target creature you control. Then if that creature has toughness 6 or greater, transform this enchantment.".into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            statics: vec![StaticAbility::Continuous(StaticContinuous {
+                scope: StaticScope::OtherYouControl(CardPredicate::creature()),
+                condition: None,
+                characteristic_defining: false,
+                modifications: vec![Modification::AddKeywords(Keywords::of(&[
+                    Keyword::Vigilance,
+                ]))],
+            })],
+            ..back_face(
+                "Gnarled Grovestrider",
+                &[Color::Green],
+                &["Treefolk"],
+                3,
+                6,
+                "Vigilance\nOther creatures you control have vigilance.",
+            )
+        })),
+    }
+}
+
+fn hamlet_vanguard() -> CardDefinition {
+    plain_creature(
+        "vow.hamlet_vanguard",
+        "f31e108b-8cb5-4f30-b68b-274aa7ac2a81",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}")))],
+            // Counted as it enters, before it is on the battlefield, so
+            // "other" needs no exception (CR 614.1c).
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::PlusOnePlusOne,
+                count: EffectValue::Scaled {
+                    factor: 2,
+                    divisor: None,
+                    value: Box::new(EffectValue::BattlefieldMatching {
+                        predicate: CardPredicate::subtype("Human")
+                            .and_not(CardPredicate::token()),
+                    }),
+                },
+                condition: None,
+            }],
+            ..creature(
+                "Hamlet Vanguard",
+                "{2}{G}",
+                &["Human", "Warrior"],
+                1,
+                1,
+                "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nThis creature enters with two +1/+1 counters on it for each other nontoken Human you control.",
+            )
+        },
+    )
+}
+
+fn laid_to_rest() -> CardDefinition {
+    CardDefinition {
+        key: "vow.laid_to_rest",
+        scryfall_id: "141f7948-3140-40f2-95dd-ab6c79f2a821",
+        printed: PrintedCharacteristics {
+            name: "Laid to Rest".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::Dies {
+                        subject: TriggerSubject::you_control(CardPredicate::subtype("Human")),
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::Dies {
+                        subject: TriggerSubject::you_control(creature_with_plus_one_counter()),
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::gain_life(2)],
+                },
+            ],
+            text_box: "Whenever a Human you control dies, draw a card.\nWhenever a creature you control with a +1/+1 counter on it dies, you gain 2 life.".into(),
+            ..Default::default()
+        },
+        back_face: None,
+    }
+}
+
+fn moldgraf_millipede() -> CardDefinition {
+    plain_creature(
+        "vow.moldgraf_millipede",
+        "5252ea27-63d1-4b80-beae-8e016373d004",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![
+                Effect::MillCards {
+                    count: EffectValue::Fixed(3),
+                    target: None,
+                    player: None,
+                },
+                Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    EffectValue::GraveyardMatching {
+                        base: 0,
+                        predicate: CardPredicate::creature(),
+                    },
+                ),
+            ])],
+            ..creature(
+                "Moldgraf Millipede",
+                "{4}{G}",
+                &["Insect", "Horror"],
+                2,
+                2,
+                "When this creature enters, mill three cards, then put a +1/+1 counter on this creature for each creature card in your graveyard. (To mill three cards, put the top three cards of your library into your graveyard.)",
+            )
+        },
+    )
+}
+
+fn sawblade_slinger() -> CardDefinition {
+    let their_zombie = TargetSpec::PermanentOpponentControls {
+        predicate: CardPredicate {
+            subtype: Some("Zombie".into()),
+            ..CardPredicate::creature()
+        },
+    };
+    plain_creature(
+        "vow.sawblade_slinger",
+        "225773f9-1843-4ee0-8564-8e4a5dfef775",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes {
+                min: 0,
+                up_to: Some(1.into()),
+                unchosen: false,
+                modes: vec![
+                    vec![Effect::destroy(ObjectSelector::Target(
+                        TargetSpec::PermanentOpponentControls {
+                            predicate: CardPredicate {
+                                card_type: Some(CardType::Artifact),
+                                ..Default::default()
+                            },
+                        },
+                    ))],
+                    vec![Effect::Fight {
+                        first: ObjectSelector::ExactSource,
+                        second: ObjectSelector::Target(their_zombie),
+                    }],
+                ],
+            }])],
+            ..creature(
+                "Sawblade Slinger",
+                "{3}{G}",
+                &["Human", "Archer"],
+                4,
+                3,
+                "When this creature enters, choose up to one —\n• Destroy target artifact an opponent controls.\n• This creature fights target Zombie an opponent controls.",
+            )
+        },
+    )
 }

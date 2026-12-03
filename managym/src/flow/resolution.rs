@@ -2804,6 +2804,14 @@ impl Game {
                         }
                         _ => return None,
                     }],
+                    // The permanent that triggered the ability, or what it
+                    // last was if it has left (CR 608.2h, 707.2).
+                    ObjectSelector::Triggering => match frame.context {
+                        Some(Target::Permanent(id)) => vec![self
+                            .permanent_object(id)
+                            .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object))?],
+                        _ => self.select(of, frame),
+                    },
                     selector => self.select(selector, frame),
                 };
                 if copied.is_empty() {

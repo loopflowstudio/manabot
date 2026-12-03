@@ -1,0 +1,8 @@
+# MTG-580 questions
+
+- Slice 1: Skull Skaab creates `token.zombie` (plain 2/2 black Zombie, Oracle has no decayed). Assumed either existing 2/2 black Zombie token key is acceptable; `token.zombie` chosen.
+- Slice 1: no VOW set ledger exists under `.lf/wave/coverage/research/`; none created (VOW is off-Standard, tracked by MTG-576).
+- Slice 1: exploit text description prefixes "Exploit: " to the sacrifice instruction; change if Academy copy wants reminder text only.
+- Slice 5: Doomed Dissenter, Dying to Serve and Headless Rider create `token.zombie` (same as Skull Skaab), not `token.zombie_2_2_b`; the two keys are identical 2/2 black Zombies.
+- Slice 5: Wedding Security's test uses a real `token.blood` (now on this branch from the VOW Blood merge) instead of a subtype-granted stand-in.
+- Slice 5: Wretched Throng's "you may search" is a two-mode Modal (search / decline) like Micromancer; declining doesn't shuffle.

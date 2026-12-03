@@ -1205,21 +1205,30 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
     ) -> Vec<ObjectId> {
-        let (
-            CostComponent::ExileFromGraveyard {
-                predicate,
-                remaining,
-            },
-            Operation::Activation {
-                source, ability, ..
-            },
-        ) = (&payment.owed[0], &payment.operation)
+        let CostComponent::ExileFromGraveyard {
+            predicate,
+            remaining,
+        } = &payment.owed[0]
         else {
             return Vec::new();
         };
+        // A spell being cast is no card its own cost can exile (CR 601.2a);
+        // an ability's source is excluded only when the cost moves it.
+        let (object, excluded) = match &payment.operation {
+            Operation::Activation {
+                source, ability, ..
+            } => {
+                let object = self.activation_source_object(*source);
+                let excluded =
+                    object.filter(|_| ability.source_leaves() || ability.discards_source());
+                (object, excluded)
+            }
+            Operation::Spell(_) => {
+                let spell = payment.operation.spell();
+                (spell, spell)
+            }
+        };
         let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
-        let object = self.activation_source_object(*source);
-        let excluded = object.filter(|_| ability.source_leaves() || ability.discards_source());
         let matches = self
             .graveyard_exile_matches(player, object, excluded, predicate)
             .filter(|card| !reserved.contains(card))
