@@ -1,9 +1,11 @@
-at: 1dee2f0c61880fc2c8fcb0f326478cfde156c931
+at: c608496d69ff691e238fe00230450971c64e16dc
 first:
   - path: managym/README.md
     why: Mana choices for Feed the Cycle and Wolfrider
   - path: scratch/plan.md
     why: Rules scope, search measurements and sized payment witnesses
+  - path: managym/src/flow/statics.rs
+    why: Graveyard Maro exposes the rejected cache shortcut
   - path: managym/src/flow/play.rs
     why: Move and price the announced spell
   - path: managym/src/flow/payment.rs

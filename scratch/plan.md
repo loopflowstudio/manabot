@@ -626,9 +626,25 @@ Counting the first reader on each cache miss located the full net difference. Tr
 
 **Behavior checks.** All 41 payment and layer-cache debug checks, 12 Wolfrider and night-entry checks, three Feed checks and four benchmark self-tests passed in this review. Full debug, CI Engine Budget and Academy end-to-end remain deferred to CI.
 
-**Next pass.** Start with ordinary spell announcement in `managym/src/flow/zones.rs`. After `mint_appearance` records the zone change, `commit_zone_move` takes a mutable object through `TrackedState` for `show_profile`. That borrow advances every revision in `flow/game.rs`, even for the front profile for which `Object::show_inset` writes nothing. Test skipping this no-op borrow on front-face stack entry. Preserve the CR 601.2a move, zone-dependent invalidation, actual face changes, events and pending choices. Recheck the debug cache oracle, the per-cast build counts, all 768 candidate playout traces, and the uninstrumented matched prefix. This tests a branch-local cause without changing trigger or day/night semantics.
+#### Front-profile experiment, Slice 14 — return to review
 
-For the remaining Wolfrider growth, test one Boolean activation proof per interchangeable source class in `mana_ability_actions_with` (`managym/src/flow/mana.rs`). Use the native permanent-equivalence check in `flow/interchangeable.rs`, accounting for ability, reservations and obligations. Emit each physical source in its original order and compare each shared answer with its own native search in debug. Use `managym/examples/bench_states.rs` at 8/16/32 to verify the opening, first Swamp tap, aliases, all color replies, ordered witnesses and replay. General layer evaluation and priority enumeration remain `engine-performance` follow-ups.
+Pass base `df5653dfc`. Skipping the mutable object borrow for the front spell profile in `commit_zone_move` isolated the invalidation cost. The experiment reproduced the base's 768 playout traces, step counts and winners (trace-list SHA-256 `8b5df520…a27fe4`). Across the 761 playouts shared with the stack parent, the 19,140 cast steps rebuilt the layer board 34,161 times, down from 55,849. The stack parent took 37,749 rebuilds.
+
+| Default-feature release workload | Base / experiment, billion retired instructions | Change | Base / experiment, wall seconds |
+|---|---:|---:|---:|
+| Seed 1, first four search decisions | 30.867 / 29.777 | −3.53% | 2.33 / 2.26 |
+| 512 games | 36.156 / 35.452 | −1.95% | 2.64 / 2.59 |
+| 120 search decisions | 683.497 / 658.526 | −3.65% | 60.23 / 73.84 |
+
+The examples retained all recorded action counts, simulation counts, cap counts and digests. The 60 payment and eight night-entry benchmark rows retained all outputs, witness counts, ordered witness digests and the two combined digests. At sizes 4, 8 and 16, announcing Thrill and Altar's Reap took zero layer rebuilds (base one), and casting Feed took ten (base eleven).
+
+**Counterexample.** Give Gray Ogre a static ability setting its power to the sum of creature card powers in graveyards. Maro is the sole creature card there and its owner holds seven cards. When that player announces a spell from hand, Maro's power falls to six. The experiment left the Ogre at seven. The debug oracle recomputed six and failed with `stale layer context`. The probe uses a constructed continuous effect and the registered Maro definition. It exercises the same stack-placement authority as an ordinary cast.
+
+The zone move advances the hand revision, but the layer board reports `reads.hand == false` for this position. In `flow/layers.rs`, `ReadSet::value` records the outer property and selector. Evaluation in `card_property` also reads Maro's characteristic-defining ability. Its hand dependency is absent from the recorded reads. Skipping the write even just on a front-profile hand-to-stack move therefore serves stale characteristics. The shortcut was reverted; the regression test remains in `flow/statics.rs`. The timings above describe the rejected experiment.
+
+**Checks on the retained test (`c608496d6`).** The Maro witness and 40 other layer-cache and coupled-payment checks passed (47.74 s including compilation). All four debug `bench_states` self-tests passed (43.64 s including compilation). The pass verifier against `df5653dfc` passed in 222.099 s, with 2,386 Rust and 218 Python tests. Full debug, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
+**Review decision.** Replan zone-move invalidation around indirect reads before retrying the front-profile change. Reuse the graveyard-Maro test, the 768-trace prefix and the two sized commands above. The independent Wolfrider proposal in `flow/mana.rs::mana_ability_actions_with` remains untested this pass. Its last measured 16→32 Clone opening cost was 2.78×. Its separate acceptance check uses `bench_states wolfrider-shortfall` at 8/16/32, retaining each physical alias, color reply, ordered witness and replay.
 
 ---
 
@@ -664,6 +680,8 @@ For the remaining Wolfrider growth, test one Boolean activation proof per interc
 ### Slice 12 — done (`c23e62239`). Prove the colored remainder of each delve payment on its reserved fixed sources. See five-size Food and curated results above.
 
 ### Slice 13 — done (`1dee2f0c6`). Defer reserved sources until a coupled payment needs them. Performance review owns the remaining Wolfrider scaling and matched search attribution.
+
+### Slice 14 — rejected shortcut, regression test retained (`c608496d6`). Review the indirect hand-size dependency before another cast-performance pass.
 
 ---
 
