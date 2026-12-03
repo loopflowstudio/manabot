@@ -178,6 +178,19 @@ impl<'a> TriggerRule<'a> {
 /// The event that causes a triggered ability to trigger (CR 603.1).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum TriggerCondition {
+    /// "Whenever [who] discards [card]" (CR 701.9): once for each matching
+    /// card (`Object`), or once for one or more matching cards discarded
+    /// together (`Batch`). `card: This` is "when you discard this card": the
+    /// discarded card is its own source, functioning from the hand it left
+    /// (CR 113.6m, 603.10a), and only if everyone saw it (CR 603.2f).
+    Discards {
+        who: Actor,
+        per: Per,
+        card: TriggerSubject,
+    },
+    /// Alternative events for one ability. Overlapping matches to one event
+    /// use the first matching alternative's bindings and trigger once.
+    AnyOf(Vec<TriggerCondition>),
     /// The entering source must have been cast, rather than created or returned.
     WasCast {
         condition: Box<TriggerCondition>,
@@ -465,9 +478,6 @@ pub enum Condition {
     OpponentControlsMoreCreatures,
     OpponentHasMoreCardsInHand,
     Always,
-    CardsDrawnAtLeast {
-        count: u32,
-    },
     /// "as long as there are `count` or more [predicate] cards in your
     /// graveyard".
     GraveyardAtLeast {
@@ -515,7 +525,6 @@ pub enum Condition {
     AttackedThisTurn,
     /// "if a land entered the battlefield under your control this turn".
     LandEnteredThisTurn,
-    WasDealtNoncombatDamageThisTurn(Actor),
     /// "if a [nonland] permanent [who] controlled left the battlefield this
     /// turn" (disappear, void): read from each matching player's turn
     /// history, counted under the controller it last had.
@@ -534,15 +543,6 @@ pub enum Condition {
     /// "if you've done all four this turn": waterbent, earthbent, firebent
     /// and airbent.
     BentAllFourThisTurn,
-    /// "if you've sacrificed `count` or more permanents this turn".
-    SacrificedThisTurnAtLeast {
-        count: u32,
-    },
-    /// "if an opponent lost `amount` or more life this turn" (Bloodchief
-    /// Ascension): any one opponent's total loss this turn.
-    OpponentLostLifeThisTurnAtLeast {
-        amount: u32,
-    },
     /// At least one alternative holds ("as long as you control a land
     /// creature or a land entered the battlefield under your control this
     /// turn").
@@ -551,7 +551,18 @@ pub enum Condition {
     /// The condition does not hold ("during an opponent's turn" is not
     /// `YourTurn`).
     Not(Box<Condition>),
-    CreatureDiedThisTurn,
+    /// Whether a matching player performed any of these keyword actions this turn.
+    PerformedThisTurn {
+        who: Actor,
+        any_of: Vec<KeywordAction>,
+    },
+    /// Whether a matching player was dealt positive noncombat damage.
+    DealtNoncombatDamage {
+        who: Actor,
+        turn: HistoryTurn,
+    },
+    /// Whether this exact battlefield incarnation has dealt combat damage.
+    SourceDealtCombatDamage,
     /// The spell or the spell that became this permanent was kicked (CR 702.33).
     Kicked,
     /// The entering or resolving spell was cast (not a copy), optionally from
@@ -667,11 +678,18 @@ impl AttackedKind {
 }
 
 /// What a cast spell targets, for a cast trigger.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SpellTargetFilter {
     Any,
     /// At least one of its targets is the trigger's source permanent.
     TargetsThis,
+    /// At least one announced target matches either of these restrictions.
+    TargetsMatching {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        player: Option<Actor>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        permanent: Option<(Actor, Box<CardPredicate>)>,
+    },
 }
 
 impl SpellTargetFilter {
@@ -744,6 +762,18 @@ impl Condition {
             op,
             right: Box::new(right.into()),
         }
+    }
+
+    /// "if [who] [did `count`] `at_least` or more times this turn", summed
+    /// over the selected players: "if a creature died this turn" is
+    /// `(EachPlayer, CreaturesDied, 1)`. With two players, "an opponent lost
+    /// N or more life" is the one opponent's `EachOpponent` sum.
+    pub fn this_turn_at_least(who: PlayerSelector, count: TurnCount, at_least: i32) -> Self {
+        Self::compare(
+            EffectValue::TurnHistory { who, count },
+            CompareOp::Ge,
+            at_least,
+        )
     }
 
     fn reads(&self, read: ContextRead) -> bool {
@@ -819,7 +849,6 @@ impl Condition {
             | Condition::OpponentHasMoreCardsInHand
             | Condition::YourTurn
             | Condition::Always
-            | Condition::CardsDrawnAtLeast { .. }
             | Condition::DuringCombat
             | Condition::GraveyardAtLeast { .. }
             | Condition::AnyGraveyardAtLeast { .. }
@@ -829,16 +858,15 @@ impl Condition {
             | Condition::CardsInHandAtLeast { .. }
             | Condition::LifeAtLeast { .. }
             | Condition::UnspentManaAtLeast { .. }
-            | Condition::CreatureDiedThisTurn
-            | Condition::WasDealtNoncombatDamageThisTurn(_)
+            | Condition::PerformedThisTurn { .. }
+            | Condition::DealtNoncombatDamage { .. }
+            | Condition::SourceDealtCombatDamage
             | Condition::AttackedThisTurn
             | Condition::LandEnteredThisTurn
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }
             | Condition::CastThisTurn(_)
-            | Condition::BentAllFourThisTurn
-            | Condition::SacrificedThisTurnAtLeast { .. }
-            | Condition::OpponentLostLifeThisTurnAtLeast { .. } => false,
+            | Condition::BentAllFourThisTurn => false,
         }
     }
 }
@@ -907,8 +935,36 @@ pub enum TurnStep {
     EndOfCombat,
 }
 
+/// A per-player count of this turn's committed events, as
+/// `PlayerTurnHistory` records it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum TurnCount {
+    /// Total life gained (CR 119.3).
+    LifeGained,
+    /// Total life lost (CR 119.3), from damage, payment or a lower set total.
+    LifeLost,
+    /// Loyalty abilities activated (CR 606), wherever their sources are now.
+    LoyaltyActivations,
+    CardsDiscarded,
+    /// Actual moves from the player's library to their graveyard.
+    CardsFromLibraryToGraveyard,
+    /// Creatures that died under the player's control (CR 700.4).
+    CreaturesDied,
+    /// Cards drawn (CR 121.1).
+    CardsDrawn,
+    /// Permanents sacrificed (CR 701.21).
+    PermanentsSacrificed,
+}
+
+/// The turn whose completed events a condition reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum HistoryTurn {
+    ThisTurn,
+    LastTurn,
+}
+
 /// A keyword action a `TriggerCondition::Performs` event watches.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum KeywordAction {
     /// Searching one's library (CR 701.23).
     Search,
@@ -1189,6 +1245,13 @@ impl Aggregate {
 /// A resolution-time quantity relative to the effect controller.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EffectValue {
+    /// A count from this turn's history, summed over the selected players
+    /// ("life you gained this turn"; "creatures that died this turn" sums
+    /// every player's).
+    TurnHistory {
+        who: PlayerSelector,
+        count: TurnCount,
+    },
     /// The amount assigned to this target as the spell was cast.
     TargetShare,
     Property {
@@ -1197,11 +1260,6 @@ pub enum EffectValue {
         aggregate: Aggregate,
     },
     LifeTotal(PlayerSelector),
-    LifeGainedThisTurn(PlayerSelector),
-    LifeLostThisTurn(PlayerSelector),
-    /// Loyalty abilities the players activated this turn (CR 606,
-    /// `PlayerTurnHistory::loyalty_abilities_activated`).
-    LoyaltyActivationsThisTurn(PlayerSelector),
     /// How much more life the players have than their starting life totals
     /// (CR 103.4): "at least 10 life more than your starting life total";
     /// negative when below it.
@@ -1254,11 +1312,8 @@ pub enum EffectValue {
     AttackingMatching {
         predicate: CardPredicate,
     },
-    /// Permanents `controller` has sacrificed this turn.
-    PermanentsSacrificedThisTurn,
     /// "The number of spells you've cast this turn."
     SpellsCastThisTurn,
-    CreaturesDiedThisTurn,
     /// Matching casts by the controller strictly before the triggering spell.
     SpellsCastBeforeTriggering(CardPredicate),
     /// The total power of the creatures tapped to pay the resolving
@@ -1344,6 +1399,8 @@ pub enum PaymentCost {
     },
     Life(u32),
     Discard,
+    /// Discard a card from hand matching the predicate.
+    DiscardMatching(Box<CardPredicate>),
     /// Forage (CR 701.61a): exile three cards from your graveyard or
     /// sacrifice a Food, chosen as the cost is paid.
     Forage,
@@ -1471,6 +1528,7 @@ impl PaymentCost {
             }),
             Self::Life(_)
             | Self::Discard
+            | Self::DiscardMatching(_)
             | Self::Forage
             | Self::AnyOf(_)
             | Self::Sacrifice(_)
@@ -1707,6 +1765,8 @@ pub enum Scope {
 pub enum Except {
     /// "another": the source permanent.
     This,
+    /// "other": the permanent whose event triggered the ability.
+    Triggering,
     /// Exact arrivals of the preceding movement ("another permanent card").
     Moved,
     /// "all other": the clause's chosen target (Avatar's Wrath).
@@ -2419,10 +2479,12 @@ pub enum Effect {
         kind: CounterKind,
         count: i32,
     },
-    /// The source deals `amount` damage to the selected players.
+    /// The source (or the object specified by `by`) deals damage to the selected players.
     DealDamageToPlayer {
         player: PlayerSelector,
         amount: EffectValue,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        by: Option<ObjectSelector>,
     },
     /// Create the emblem with these catalog abilities in your command zone.
     CreateEmblem {
@@ -2858,7 +2920,7 @@ pub enum TargetRelation {
 impl ObjectSelector {
     fn reads_source(&self) -> bool {
         let excepts_source = |except: &Option<Except>| {
-            matches!(except, Some(Except::This))
+            matches!(except, Some(Except::This | Except::Triggering))
                 || matches!(except, Some(Except::Matching { predicate, .. }) if predicate.reads_source())
         };
         match self {
@@ -2896,13 +2958,22 @@ impl ObjectSelector {
             Self::Matching { of, .. } => of.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::Each {
+                except,
                 exact_mana_value,
                 max_mana_value,
                 ..
-            } => [exact_mana_value, max_mana_value]
-                .into_iter()
-                .flatten()
-                .any(|value| value.reads(read)),
+            } => {
+                (read == ContextRead::TriggeringObject
+                    && matches!(except, Some(Except::Triggering)))
+                    || [exact_mana_value, max_mana_value]
+                        .into_iter()
+                        .flatten()
+                        .any(|value| value.reads(read))
+            }
+            Self::Chosen {
+                except: Some(Except::Triggering),
+                ..
+            } => read == ContextRead::TriggeringObject,
             _ => {
                 read == ContextRead::SourcePower
                     && self
@@ -3186,6 +3257,7 @@ impl Effect {
                 second: on,
             } => f(from).or_else(|| f(on)),
             Effect::DealDamage { what, by, .. } => f(what).or_else(|| by.as_ref().and_then(f)),
+            Effect::DealDamageToPlayer { by, .. } => by.as_ref().and_then(f),
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
@@ -3966,12 +4038,14 @@ impl EffectValue {
         match self {
             Self::Scaled { value: inner, .. } => inner.is_resolution_only(),
             Self::Sum(values) | Self::Min(values) => values.iter().any(Self::is_resolution_only),
-            Self::LifeTotal(who)
-            | Self::LifeLostThisTurn(who)
-            | Self::LifeGainedThisTurn(who)
-            | Self::LoyaltyActivationsThisTurn(who)
-            | Self::LifeAboveStarting(who) => {
-                !matches!(who, PlayerSelector::You | PlayerSelector::EachOpponent)
+            // Player reads outside a resolution name players by their
+            // relation to the controller; a target names one only as the
+            // ability resolves.
+            Self::LifeTotal(who) | Self::LifeAboveStarting(who) | Self::TurnHistory { who, .. } => {
+                !matches!(
+                    who,
+                    PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer
+                )
             }
             Self::Property { of, .. } | Self::Objects { of, .. } => match of.as_ref() {
                 ObjectSelector::This
@@ -4184,7 +4258,8 @@ impl TriggerCondition {
             | Self::Prepared { condition }
             | Self::InGraveyard { condition }
             | Self::ActiveIf { condition, .. } => Some(condition),
-            Self::Sacrificed { .. }
+            Self::AnyOf(_)
+            | Self::Sacrificed { .. }
             | Self::NoCounters { .. }
             | Self::State(_)
             | Self::YouCastThis
@@ -4212,6 +4287,7 @@ impl TriggerCondition {
             | Self::LosesLife { .. }
             | Self::BeginningOf { .. }
             | Self::Performs { .. }
+            | Self::Discards { .. }
             | Self::ActivatesLoyaltyAbility { .. }
             | Self::PutIntoGraveyard { .. }
             | Self::DealsCombatDamage { .. }
@@ -4232,7 +4308,11 @@ impl TriggerCondition {
     }
 
     pub fn once_each_turn(&self) -> bool {
-        matches!(self, Self::OnceEachTurn { .. }) || self.inner().is_some_and(Self::once_each_turn)
+        match self {
+            Self::OnceEachTurn { .. } => true,
+            Self::AnyOf(alternatives) => alternatives.iter().any(Self::once_each_turn),
+            _ => self.inner().is_some_and(Self::once_each_turn),
+        }
     }
 }
 

@@ -231,6 +231,7 @@ fn ravenous_giant() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::You,
                     amount: 1.into(),
                 }],

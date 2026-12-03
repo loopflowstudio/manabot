@@ -98,6 +98,9 @@ pub struct CardPredicate {
     /// "tapped": only permanents are tapped.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tapped: bool,
+    /// "That entered this turn": the exact battlefield incarnation (CR 400.7).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub entered_this_turn: bool,
     /// "card in a graveyard that was put there from the battlefield this
     /// turn" (Brought Back): game history, so card-only matching refuses it
     /// and the game supplies the arrival history.
@@ -120,7 +123,7 @@ pub struct CardPredicate {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub even_mana_value: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub supertype: Option<String>,
+    pub supertype: Option<Box<str>>,
     /// At least one alternative must match ("artifact or Lesson").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub any_of: Vec<CardPredicate>,
@@ -133,6 +136,9 @@ pub struct CardPredicate {
     /// on the battlefield.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_toughness: Option<u8>,
+    /// Card's toughness must be this value or less.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_toughness: Option<i32>,
     /// Card must have this card type.
     pub card_type: Option<CardType>,
     /// Card must have at least one of these card types ("artifact,
@@ -143,8 +149,6 @@ pub struct CardPredicate {
     /// Card's power must be `max_power` or less ("power N or less").
     /// Checked against effective power when a permanent is in play.
     pub max_power: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_toughness: Option<i32>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attacked_this_turn: bool,
     /// Card's mana value must be `min_mana_value` or greater ("with mana
@@ -390,6 +394,7 @@ impl CardPredicate {
                 && !p.attacking
                 && !p.attacked_this_turn
                 && !p.tapped
+                && !p.entered_this_turn
                 && (!p.from_battlefield_this_turn || arrival.from_battlefield_this_turn)
                 && (!p.put_into_graveyard_this_turn || arrival.put_into_graveyard_this_turn)
                 && (!p.no_abilities || !object.has_abilities())

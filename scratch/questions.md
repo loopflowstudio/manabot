@@ -144,3 +144,12 @@
 - The CR 608.2h lock on dynamic quantities and costs is deferred to a follow-up. The steer of 2026-12-02 said: no new scope, finish 12c-ii and 12d only.
 
 - The main sync records public resolution payments after any retained sacrifice batch and its followups. A surveil with a subsequent library order carries the graveyard results through that choice and publishes the counts at completion.
+
+## MTG-542 sync
+
+- Kept main's committed damage counts and history revisions. Wordsmith uses
+  the same current-turn damage condition as the incoming FRA cards.
+- Jiang Yanggu and Yuriko share the existing defender-specific attack count.
+  Incoming filtered discard activations use `PaymentCost::DiscardMatching`.
+- Proliferate has a committed turn-history flag appended after main's v11
+  columns. The main and branch opening fixture tapes picked the same offers.

@@ -1098,6 +1098,7 @@ class Player:
     no_maximum_hand_size: bool
     # What this player has done this turn.
     turn_history: PlayerTurnHistory
+    noncombat_damage_taken_last_turn: int
     # Spells this player cast this turn.
     spells_cast: int
     # Extra turns this player will take after this one (CR 500.7).
@@ -1128,11 +1129,17 @@ class PlayerTurnHistory:
     mana_spent_casting: int
     life_gained: int
     creatures_died: int
-    was_dealt_noncombat_damage: bool
     permanents_left: int
     nonland_permanents_left: int
     warped_this_turn: bool
     loyalty_abilities_activated: int
+    cards_discarded: int
+    cards_from_library_to_graveyard: int
+    scried: bool
+    surveilled: bool
+    proliferated: bool
+    searched_library: bool
+    noncombat_damage_taken: int
     life_lost: int
 
 class RestrictedMana:
@@ -1295,6 +1302,7 @@ class Permanent:
     blocked: bool
     entry_controller_id: int | None
     first_strike_participant: bool
+    dealt_combat_damage: bool
     exhausted_abilities: int
     attacked_permanent: int | None
     loyalty_activated_this_turn: bool

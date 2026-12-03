@@ -6,6 +6,8 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
+import subprocess
 import tarfile
 import tomllib
 from types import ModuleType
@@ -13,6 +15,7 @@ from urllib.error import HTTPError
 from urllib.request import Request
 import zipfile
 
+from packaging.version import Version
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -105,6 +108,30 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
 
 def test_current_release_metadata_is_consistent() -> None:
     _load("check").check(None)
+
+
+def test_compatibility_removal_deadlines() -> None:
+    version = Version(
+        tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    )
+    markers = subprocess.run(
+        ["git", "grep", "-nIE", r"^[[:space:]]*(#|//) compatibility:"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if markers.returncode != 1:  # git grep returns 1 when no markers remain.
+        markers.check_returncode()
+    expired: list[str] = []
+    for line in markers.stdout.splitlines():
+        marker = line.partition("compatibility:")[2]
+        deadline = re.fullmatch(r" remove in (\d+\.\d+\.\d+) \([^)]+\)", marker)
+        assert deadline, f"Invalid compatibility marker at {line}"
+        if version >= Version(deadline[1]):
+            expired.append(line)
+    assert not expired, (
+        f"Remove expired compatibility code for {version}:\n" + "\n".join(expired)
+    )
 
 
 def test_release_requires_matching_tag_and_notes(

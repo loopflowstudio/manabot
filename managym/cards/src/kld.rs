@@ -232,6 +232,7 @@ fn chandra_torch_of_defiance() -> CardDefinition {
                         Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
                         Effect::MayCast(CastWindow {
                             if_none_cast: vec![Effect::DealDamageToPlayer {
+                                by: None,
                                 player: managym_state::ability::PlayerSelector::EachOpponent,
                                 amount: 2.into(),
                             }],

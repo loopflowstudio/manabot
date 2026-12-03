@@ -2,7 +2,8 @@
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
-        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+        TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
@@ -59,7 +60,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 /// "if an opponent lost life this turn" (CR 603.4): any loss, damage included.
 fn opponent_lost_life() -> Option<Condition> {
-    Some(Condition::OpponentLostLifeThisTurnAtLeast { amount: 1 })
+    Some(Condition::this_turn_at_least(
+        PlayerSelector::EachOpponent,
+        TurnCount::LifeLost,
+        1,
+    ))
 }
 
 fn stromkirk_bloodthief() -> CardDefinition {

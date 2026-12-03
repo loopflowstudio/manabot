@@ -1090,6 +1090,7 @@ fn observed_predicate_atoms(
         with_counter,
         attacking,
         tapped,
+        entered_this_turn,
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
         subtypes_any,
@@ -1130,6 +1131,7 @@ fn observed_predicate_atoms(
             && !attacking
             && !attacked_this_turn
             && !tapped
+            && !entered_this_turn
             && !from_battlefield_this_turn
             && !put_into_graveyard_this_turn
             && supertype.is_none()
@@ -1160,6 +1162,7 @@ fn observed_predicate_atoms(
         || !max_power.is_none_or(|n| p.power <= n)
         || !min_toughness.is_none_or(|n| p.toughness >= i32::from(n))
         || !max_toughness.is_none_or(|n| p.toughness <= n)
+        || (*entered_this_turn && !p.entered_this_turn)
         || (*tapped && !p.tapped)
         || (*attacking && !p.attacking)
         || (*attacked_this_turn && !p.attacked_this_turn)

@@ -1004,6 +1004,7 @@ impl ActivatedAbilityDefinition {
         matches!(
             cost,
             PaymentCost::Discard
+                | PaymentCost::DiscardMatching(_)
                 | PaymentCost::Object { .. }
                 | PaymentCost::Tap(..)
                 | PaymentCost::TapPower { .. }
@@ -1089,7 +1090,9 @@ impl ActivatedAbilityDefinition {
 
     /// "Discard a card": a chosen card from hand.
     pub fn discards_card(&self) -> bool {
-        self.costs.contains(&PaymentCost::Discard)
+        self.costs
+            .iter()
+            .any(|cost| matches!(cost, PaymentCost::Discard | PaymentCost::DiscardMatching(_)))
     }
 
     /// Whether paying the cost removes the source permanent from the

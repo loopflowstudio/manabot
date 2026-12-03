@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-fra-choices.json`.
+  traces must match the per-case `trace_sha256` in `evidence-fra-complete.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -21,9 +21,8 @@ Current-world (w17) corpora with executable consumers:
 
 The current receipts cover the Comprehensive Rules examples catalog, composed
 card predicates, scoped blocking restrictions, derived token names, and the
-Reality Fracture choices, costs and replacements. The
-authored trace takes two explicit keep Commands, then follows the seeded
-priority line.
+Reality Fracture choices, costs, replacements and turn history. The authored
+trace takes two explicit keep Commands, then follows the seeded priority line.
 Generate its authority with `scripts/generate_authored_match_receipt.py`
 and its parity with `uv run --extra dev python -m conformance.authored_match_parity write`.
 Earlier receipts and public-commitment evidence remain bound to the revisions

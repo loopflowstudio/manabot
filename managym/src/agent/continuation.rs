@@ -1204,6 +1204,13 @@ impl Game {
             Decision::Proliferate { .. } | Decision::EachPlayerMay { .. } => {
                 frame.can_decline = true
             }
+            Decision::Discard {
+                remaining,
+                selected,
+                ..
+            } if *remaining > 1 || !selected.is_empty() => {
+                frame.mode = Some(*remaining);
+            }
             Decision::ChooseObject { optional, .. } => {
                 frame.can_decline = *optional;
             }
@@ -1831,6 +1838,7 @@ mod tests {
             Decision::Discard {
                 player,
                 remaining: 1,
+                selected: vec![],
             },
             Decision::Retarget {
                 player,

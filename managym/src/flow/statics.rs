@@ -13,8 +13,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilityOrigin, Aggregate, Condition, EffectValue, ObjectProperty, ObjectSelector,
-            PaymentCost, PropertyValue, Scope,
+            AbilityOrigin, Aggregate, Condition, EffectValue, HistoryTurn, ObjectProperty,
+            ObjectSelector, PaymentCost, PropertyValue, Scope,
         },
         card::{
             ActivatedAbilityDefinition, CardTypes, Keyword, Keywords, PrintedCharacteristics,
@@ -600,6 +600,7 @@ impl DerivedCache {
             tapped: self.revisions.tapped != revisions.tapped,
             life: self.revisions.life != revisions.life,
             counters: self.revisions.counters != revisions.counters,
+            history: self.revisions.history != revisions.history,
         };
         #[cfg(feature = "benchmark")]
         if state_changed.mana {
@@ -1465,7 +1466,7 @@ impl Game {
         asker: Asker<'_>,
     ) -> bool {
         self.with_predicate_source(asker, predicate, |source| {
-            super::layers::matches_departure(lki, predicate, source)
+            super::layers::matches_departure(lki, predicate, source, self.state.turn.turn_number)
         })
     }
 
@@ -2054,9 +2055,6 @@ impl Game {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
             Condition::YourTurn => self.active_player() == controller,
-            Condition::CardsDrawnAtLeast { count } => {
-                self.state.turn.history[controller.0].cards_drawn >= *count
-            }
             Condition::GraveyardAtLeast { count, predicate } => {
                 self.count_graveyard_matching(controller, predicate, asker) >= *count
             }
@@ -2108,43 +2106,47 @@ impl Game {
             Condition::UnspentManaAtLeast { count } => {
                 u32::from(self.pooled_mana(controller).total()) >= *count
             }
-            Condition::WasDealtNoncombatDamageThisTurn(who) => self
-                .state
-                .turn
-                .history
-                .iter()
-                .enumerate()
-                .any(|(seat, history)| {
-                    who.includes(controller, PlayerId(seat)) && history.was_dealt_noncombat_damage
-                }),
             Condition::AttackedThisTurn => self.state.turn.history[controller.0].attacked,
             Condition::CastThisTurn(predicate) => self.state.turn.spells_cast[controller.0]
                 .iter()
                 .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
             Condition::LandEnteredThisTurn => self.state.turn.history[controller.0].land_entered,
             Condition::PermanentLeftThisTurn { who, nonland } => {
-                self.state.turn.any_history(*who, controller, |history| {
-                    if *nonland {
-                        history.nonland_permanents_left > 0
-                    } else {
-                        history.permanents_left > 0
-                    }
-                })
+                self.state
+                    .turn
+                    .any_history(*who, controller, HistoryTurn::ThisTurn, |history| {
+                        if *nonland {
+                            history.nonland_permanents_left > 0
+                        } else {
+                            history.permanents_left > 0
+                        }
+                    })
             }
             Condition::WarpedThisTurn { who } => {
                 self.state
                     .turn
-                    .any_history(*who, controller, |history| history.warped_this_turn)
+                    .any_history(*who, controller, HistoryTurn::ThisTurn, |history| {
+                        history.warped_this_turn
+                    })
             }
             Condition::BentAllFourThisTurn => self.state.turn.history[controller.0].bent == 0b1111,
-            Condition::SacrificedThisTurnAtLeast { count } => {
-                self.state.turn.history[controller.0].permanents_sacrificed >= *count
+            Condition::PerformedThisTurn { who, any_of } => {
+                self.state
+                    .turn
+                    .any_history(*who, controller, HistoryTurn::ThisTurn, |history| {
+                        any_of.iter().any(|action| history.performed(*action))
+                    })
             }
-            // Two players: the one opponent, as `PlayerSelector::EachOpponent`.
-            Condition::OpponentLostLifeThisTurnAtLeast { amount } => {
-                self.state.turn.history[1 - controller.0].life_lost >= *amount
+            Condition::DealtNoncombatDamage { who, turn } => {
+                self.state
+                    .turn
+                    .any_history(*who, controller, *turn, |history| {
+                        history.noncombat_damage_taken > 0
+                    })
             }
-            Condition::CreatureDiedThisTurn => self.state.turn.creature_died_this_turn(),
+            Condition::SourceDealtCombatDamage => {
+                source_permanent().is_some_and(|permanent| permanent.damage_history.dealt_combat())
+            }
             Condition::AllOf(conditions) => conditions.iter().all(|condition| {
                 self.condition_holds(condition, controller, frame, source, triggering)
             }),
@@ -2278,7 +2280,7 @@ impl Game {
                 // A departed target answers from its last known information.
                 self.with_permanent_or_lki(
                     permanent_id,
-                    |permanent| permanent.dealt_damage_this_turn,
+                    |permanent| permanent.damage_history.taken_this_turn(),
                     |lki| lki.dealt_damage_this_turn,
                 )
                 .unwrap_or(false)
@@ -2954,7 +2956,9 @@ mod cache_tests {
     #[test]
     fn counter_revision_reuses_unrelated_board_and_evicts_counter_readers() {
         use crate::flow::proposed_event::ProposedDamageTarget;
-        use crate::state::ability::{Aggregate, CompareOp, ObjectProperty, ObjectSelector, Scope};
+        use crate::state::ability::{
+            Aggregate, CompareOp, ObjectProperty, ObjectSelector, PlayerSelector, Scope, TurnCount,
+        };
 
         let mut game = Game::new(
             vec![
@@ -3003,7 +3007,11 @@ mod cache_tests {
             &mut life_loss_branch,
             attacker,
             StaticScope::This,
-            Some(Condition::OpponentLostLifeThisTurnAtLeast { amount: 4 }),
+            Some(Condition::this_turn_at_least(
+                PlayerSelector::EachOpponent,
+                TurnCount::LifeLost,
+                4,
+            )),
             2,
         );
         assert_eq!(life_loss_branch.characteristics(attacker).pt(), (2, 2));
@@ -3031,12 +3039,11 @@ mod cache_tests {
             )
             .committed
         );
-        assert!(
-            game.state.permanents[walker]
-                .as_ref()
-                .unwrap()
-                .dealt_damage_this_turn
-        );
+        assert!(game.state.permanents[walker]
+            .as_ref()
+            .unwrap()
+            .damage_history
+            .taken_this_turn());
         assert_eq!(
             game.state.permanents[walker]
                 .as_ref()

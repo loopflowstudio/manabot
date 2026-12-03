@@ -258,6 +258,57 @@ fn activation_needs_as_many_legal_targets_as_its_clause_minimum() {
 }
 
 #[test]
+fn hand_activation_can_discard_its_source_to_pay_a_matching_cost() {
+    use crate::support::{
+        inspect::{now, zone_of},
+        play::{activate_card, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            ability::Effect,
+            card::{ActivatedAbilityDefinition, ActivationZone},
+            game_object::PlayerId,
+            predicate::CardPredicate,
+            stack_object::StackObject,
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&["Danitha, Sword of Hope"]);
+    let source = force_new_card_in_hand(&mut s, 0, "Danitha, Sword of Hope");
+    force_new_card_in_hand(&mut s, 0, "Plains");
+    s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
+        zone: ActivationZone::Hand,
+        costs: vec![managym::state::ability::PaymentCost::DiscardMatching(
+            Box::new(CardPredicate {
+                supertype: Some("legendary".into()),
+                ..Default::default()
+            }),
+        )],
+        effects: vec![Effect::draw_cards(1.into())],
+        ..Default::default()
+    }];
+
+    activate_card(&mut s, source, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert_eq!(
+        s.action_space().actions,
+        [Action::SelectCard {
+            player: PlayerId(0),
+            object: source,
+        }]
+    );
+    select_card(&mut s, source);
+    let [StackObject::ActivatedAbility(ability)] = s.game().state.stack_objects.as_slice() else {
+        panic!("expected the paid activation");
+    };
+    assert_eq!(ability.source_object, now(&s, source));
+    assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.history[0].cards_drawn, 1);
+}
+
+#[test]
 fn cr_602_1a_activation_pays_two_mana_and_taps_before_resolution() {
     use crate::support::{
         inspect::{card_of, tapped},

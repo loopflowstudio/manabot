@@ -327,6 +327,9 @@ pub struct BattlefieldFacts {
     pub attacking: bool,
     pub in_combat: bool,
     pub tapped: bool,
+    /// The exact object's battlefield entry turn, zero for a preexisting object.
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub entry_turn: u32,
     /// It entered as a manifest (CR 701.40), so references to it keep the
     /// permanent alias after it was turned face up and left.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -335,6 +338,14 @@ pub struct BattlefieldFacts {
     /// catalog definition: a face-up copy of a manifest has none either.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub face_down: bool,
+}
+
+impl BattlefieldFacts {
+    /// Whether this object entered the battlefield on `turn` (never a
+    /// preexisting object, whose entry turn is zero).
+    pub fn entered_this_turn(&self, turn: u32) -> bool {
+        turn != 0 && self.entry_turn == turn
+    }
 }
 
 /// Battlefield facts retained for a departed exact object.

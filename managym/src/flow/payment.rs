@@ -145,6 +145,8 @@ pub enum CostComponent {
     },
     /// Behold one matching card (CR 701.64a).
     Behold(CardPredicate),
+    /// "Discard a [predicate] card" as an announced activation cost.
+    DiscardMatching(Box<CardPredicate>),
     /// Exile a matching card from hand rather than pay the mana cost
     /// (`AdditionalCost::ExileFromHandAlternative`).
     ExileFromHand,
@@ -204,7 +206,7 @@ impl CostComponent {
             Self::Behold(predicate) => {
                 format!("Behold {}", predicate_description(predicate, "a card"))
             }
-            Self::Discard => "Discard a card".into(),
+            Self::Discard | Self::DiscardMatching(_) => "Discard a card".into(),
             Self::Life(life) => format!("Pay {life} life"),
             Self::Sacrifice(cost, _) if cost.count == 1 => format!(
                 "Sacrifice {}",
@@ -275,6 +277,9 @@ impl CostComponent {
                 },
             }],
             PaymentCost::Discard => vec![Self::Discard],
+            PaymentCost::DiscardMatching(predicate) => {
+                vec![Self::DiscardMatching(predicate.clone())]
+            }
             PaymentCost::Forage => vec![Self::Forage { exiled: 0 }],
             PaymentCost::AnyOf(parts) => {
                 vec![Self::AnyOf(parts.iter().map(Self::resolving).collect())]
@@ -718,7 +723,13 @@ impl Game {
                 .collect(),
             CostComponent::Exile { what } => self.select(what, frame),
             CostComponent::Behold(predicate) => self.behold_candidates(player, source, predicate),
-            CostComponent::Discard => self.discard_candidates(player, source),
+            CostComponent::Discard => self.discard_candidates(player, source).collect(),
+            CostComponent::DiscardMatching(predicate) => self
+                .discard_candidates(player, source)
+                .filter(|candidate| {
+                    self.object_matches_predicate(*candidate, predicate, Asker::if_present(source))
+                })
+                .collect(),
             _ => Vec::new(),
         }
     }
@@ -844,11 +855,12 @@ impl Game {
                     .len()
                     >= cost.count
             }
-            CostComponent::Discard | CostComponent::Exile { .. } | CostComponent::Remove { .. } => {
-                !self
-                    .cost_objects(player, source, frame, component, receipt)
-                    .is_empty()
-            }
+            CostComponent::Discard
+            | CostComponent::DiscardMatching(_)
+            | CostComponent::Exile { .. }
+            | CostComponent::Remove { .. } => !self
+                .cost_objects(player, source, frame, component, receipt)
+                .is_empty(),
             _ => true,
         }
     }
@@ -859,7 +871,7 @@ impl Game {
         let mut discards = 0usize;
         for component in payment.owed.get(1..).unwrap_or(&[]) {
             match component {
-                CostComponent::Discard => discards += 1,
+                CostComponent::Discard | CostComponent::DiscardMatching(_) => discards += 1,
                 CostComponent::Mana { cost, .. } => {
                     if !self.can_pay_mana_cost(payment.player, cost) {
                         return false;
@@ -870,7 +882,7 @@ impl Game {
         }
         (matches!(payment.current(), Some(CostComponent::Mana { .. }))
             || self.can_pay_life(payment.player, payment.tail_life()))
-            && (discards == 0 || self.discard_candidates(payment.player, None).len() >= discards)
+            && (discards == 0 || self.discard_candidates(payment.player, None).count() >= discards)
     }
 
     /// The source and frame a resolution payment pays from: an entry payment
@@ -1058,18 +1070,66 @@ impl Game {
             .collect()
     }
 
-    /// The cards `player` may discard to pay a "discard a card" cost: the
-    /// hand, less the spell being cast from it (`casting`).
+    /// The cards `player` may discard, excluding a card the operation
+    /// already commits to casting or discarding.
     pub(crate) fn discard_candidates(
         &self,
         player: PlayerId,
-        casting: Option<ObjectId>,
-    ) -> Vec<ObjectId> {
+        excluded: Option<ObjectId>,
+    ) -> impl Iterator<Item = ObjectId> + '_ {
         self.state
             .zone_cards(ZoneType::Hand, player)
             .map(|card| self.state.object_of(card))
-            .filter(|object| Some(*object) != casting)
-            .collect()
+            .filter(move |object| Some(*object) != excluded)
+    }
+
+    fn activation_discard_candidates<'a>(
+        &'a self,
+        player: PlayerId,
+        source: ActivationSource,
+        discards_source: bool,
+        filter: &'a CardPredicate,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        let (object, excluded) = match source {
+            ActivationSource::Card(card) => {
+                let object = self.state.object_of(card);
+                (Some(object), discards_source.then_some(object))
+            }
+            ActivationSource::Permanent(id) => (self.permanent_object(id), None),
+        };
+        self.discard_candidates(player, excluded)
+            .filter(move |candidate| {
+                self.object_matches_predicate(*candidate, filter, Asker::if_present(object))
+            })
+    }
+
+    /// The current discard component's legal choices, in hand order.
+    pub(super) fn announced_discard_candidates(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+    ) -> Vec<ObjectId> {
+        match &payment.operation {
+            Operation::Spell(spell) => self
+                .discard_candidates(player, Some(spell.object))
+                .collect(),
+            Operation::Activation {
+                source, ability, ..
+            } => {
+                let any = CardPredicate::default();
+                let filter = match &payment.owed[0] {
+                    CostComponent::DiscardMatching(predicate) => predicate.as_ref(),
+                    _ => &any,
+                };
+                self.activation_discard_candidates(
+                    player,
+                    *source,
+                    ability.discards_source(),
+                    filter,
+                )
+                .collect()
+            }
+        }
     }
 
     /// Whether `player` could forage for `spell` beside paying `cost` in mana.
@@ -1237,9 +1297,13 @@ impl Game {
                 if let Some((cost, toward)) = ability.chosen_tap() {
                     owed.push(CostComponent::Tap(cost, toward));
                 }
-                if ability.discards_card() {
-                    owed.push(CostComponent::Discard);
-                }
+                owed.extend(ability.costs.iter().filter_map(|cost| match cost {
+                    PaymentCost::Discard => Some(CostComponent::Discard),
+                    PaymentCost::DiscardMatching(predicate) => {
+                        Some(CostComponent::DiscardMatching(predicate.clone()))
+                    }
+                    _ => None,
+                }));
                 if let Some(cost) = ability.sacrifice() {
                     owed.push(CostComponent::Sacrifice(cost.clone(), Toward::Printed));
                 }
@@ -1561,12 +1625,12 @@ impl Game {
                     payment.owed.remove(0);
                 }
             }
-            CostComponent::Discard => {
+            CostComponent::Discard | CostComponent::DiscardMatching(_) => {
                 if !self
-                    .discard_candidates(player, payment.operation.spell())
+                    .announced_discard_candidates(player, &payment)
                     .contains(&object)
                 {
-                    return Err(AgentError("discard cost must be a card in hand".into()));
+                    return Err(AgentError("card does not satisfy the discard cost".into()));
                 }
                 self.pending_choice = None;
                 payment.owed.remove(0);
@@ -1863,9 +1927,13 @@ impl Game {
                         x,
                         tap,
                     )?,
-                    ActivationSource::Card(card) => {
-                        self.prepare_card_activated_ability(player, card, ability_index, *ability)?
-                    }
+                    ActivationSource::Card(card) => self.prepare_card_activated_ability(
+                        player,
+                        card,
+                        ability_index,
+                        *ability,
+                        &payment.receipt,
+                    )?,
                 };
                 ability.targets = targets;
                 ability.target_req_indices = target_req_indices;

@@ -510,3 +510,46 @@ fn clone_legion_offers_the_entering_clone_token_as_focus() {
     assert!(!s.game().state[token].is_card());
     assert_eq!(focus, [s.game().state[token].id]);
 }
+
+/// The five basic lands each tap for their own color, and Reality Fracture
+/// reprints them with Unsummon.
+#[test]
+fn basic_lands_tap_for_their_color_and_are_fra_reprints() {
+    use crate::support::play::tap_for_mana;
+    use managym::state::mana::Mana;
+
+    let printed = managym_cards::cards_printed_in("fra").unwrap();
+    for (land, color) in [
+        ("Plains", "W"),
+        ("Island", "U"),
+        ("Swamp", "B"),
+        ("Mountain", "R"),
+        ("Forest", "G"),
+    ] {
+        let key = format!("lea.{}", land.to_lowercase());
+        assert!(printed.contains(key.as_str()), "{key}");
+        let mut s = five_color_setup(&[]);
+        let id = s.force_permanent_on_battlefield(0, land);
+        s.set_player_mana_pool(0, "");
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, id);
+        assert_eq!(
+            *s.game().state.players[0].mana_pool.mana(),
+            Mana::parse(color)
+        );
+    }
+    assert!(printed.contains("lea.unsummon"));
+}
+
+#[test]
+fn unsummon_returns_a_creature_to_its_owners_hand() {
+    let mut s = five_color_setup(&["Unsummon", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let back = now(&s, card);
+    assert_eq!(zone_of(&s, back), Some(ZoneType::Hand));
+    assert_eq!(current_object(&s, back).owner, PlayerId(1));
+}

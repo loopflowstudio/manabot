@@ -3,7 +3,7 @@ use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
         PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep,
+        TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -158,7 +158,11 @@ fn bloodchief_ascension() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![
                 Ability::Triggered {
-                    intervening_if: Some(Condition::OpponentLostLifeThisTurnAtLeast { amount: 2 }),
+                    intervening_if: Some(Condition::this_turn_at_least(
+                        PlayerSelector::EachOpponent,
+                        TurnCount::LifeLost,
+                        2,
+                    )),
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
                     effects: vec![may(vec![Effect::put_counters(
                         ObjectSelector::This,

@@ -134,7 +134,7 @@ impl Game {
                 }
                 let new_life = *life;
                 if !combat {
-                    self.state.record_noncombat_damage_to_player(player);
+                    self.state.turn_history_mut(player).noncombat_damage_taken += amount as u32;
                 }
                 if let Some(source) = source.filter(|_| combat) {
                     result.combat_hit = Some(CombatPlayerHit {
@@ -214,9 +214,12 @@ impl Game {
             }
         }
 
-        result.combat_damage = source
-            .filter(|_| combat)
-            .map(|source| (source, amount as u32));
+        if let Some(source) = source.filter(|_| combat) {
+            if let Ok(permanent) = self.lookup_current_permanent(source) {
+                self.state.record_combat_damage_dealt(permanent);
+            }
+            result.combat_damage = Some((source, amount as u32));
+        }
         result.committed = true;
         result
     }
@@ -338,7 +341,7 @@ impl Game {
                 .is_some_and(|permanent| {
                     permanent.loyalty_activated_this_turn
                         || !permanent.activated_this_turn.is_empty()
-                        || permanent.dealt_damage_this_turn
+                        || permanent.damage_history.taken_this_turn()
                 })
             {
                 self.state.clear_permanent_turn_history(permanent_id);

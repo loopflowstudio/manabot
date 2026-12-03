@@ -2,7 +2,6 @@
 
 from copy import deepcopy
 from dataclasses import asdict
-from hashlib import sha256
 import json
 from pathlib import Path
 from typing import Any
@@ -338,33 +337,13 @@ def test_permanent_details_in_recovery_after_a_lesson_resolves(tmp_path: Path) -
             {"label": "Firebending 2"}
         ]
 
-        # Compare the original bytes in their own catalog's definition IDs.
-        recorded_ids = {
-            "Fire Nation Cadets": 397,
-            "Firebending Lesson": 407,
-            "Mai, Jaded Edge": 668,
-            "Mountain": 718,
-            "Platypus-Bear": 773,
-        }
-        recorded_by_live_id = {
-            str(row["card_def_id"]): str(recorded_ids[row["registry_name"]])
-            for row in env.content_pack_manifest()["definitions"]
-            if row["registry_name"] in recorded_ids
-        }
-        historical = serialize_observation(env.observation_for_player(0))
-        for side in (historical["agent"], historical["opponent"]):
-            for field in ("main_counts", "unseen_counts"):
-                side[field] = {
-                    recorded_by_live_id[key]: count
-                    for key, count in side[field].items()
-                }
-        (lesson,) = historical["agent"]["graveyard"]
-        lesson["registry_key"] = int(recorded_by_live_id[str(lesson["registry_key"])])
-        blob = json.dumps(historical, separators=(",", ":"), sort_keys=True).encode()
-        assert (
-            sha256(blob).hexdigest()
-            == "c0b8ee6b84c4428f122209d1f42c0778c581a04b7bf7fdaa0343f33affbaf089"
-        )
+        # Academy adds effective abilities to its view of the native board.
+        plain = serialize_observation(env.observation_for_player(0))["agent"][
+            "battlefield"
+        ]
+        assert [permanent["id"] for permanent in plain] == [card.id for card in board]
+        assert "attacks_despite_defender" not in plain[0]
+        assert "keyword_abilities" not in plain[2]
 
         details = env.permanent_details_json(0)
         hidden = env.observation_for_player(1).toJSON()

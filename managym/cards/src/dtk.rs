@@ -201,7 +201,7 @@ fn impact_tremors() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::matching(Actor::You, CardPredicate::creature(), false),
-                vec![Effect::DealDamageToPlayer { player: PlayerSelector::EachOpponent, amount: 1.into() }],
+                vec![Effect::DealDamageToPlayer { player: PlayerSelector::EachOpponent, amount: 1.into(), by: None }],
             )],
             text_box: "Whenever a creature you control enters, this enchantment deals 1 damage to each opponent.".into(),
             ..Default::default()

@@ -344,6 +344,7 @@ impl Game {
                         Some(format!("Remove a counter from {name}"))
                     }
                     CostComponent::Discard
+                    | CostComponent::DiscardMatching(_)
                     | CostComponent::Mana { .. }
                     | CostComponent::TapPays { .. }
                     | CostComponent::Life(_)
@@ -1370,9 +1371,9 @@ impl Game {
                 )),
                 Vec::new(),
             ),
-            CostComponent::Discard => (
+            CostComponent::Discard | CostComponent::DiscardMatching(_) => (
                 ActionSpaceKind::Discard,
-                select(self.discard_candidates(player, payment.operation.spell())),
+                select(self.announced_discard_candidates(player, payment)),
                 Vec::new(),
             ),
             component @ (CostComponent::Exile { .. }

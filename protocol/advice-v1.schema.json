@@ -4277,11 +4277,6 @@
           "default": false,
           "title": "Warped This Turn",
           "type": "boolean"
-        },
-        "was_dealt_noncombat_damage": {
-          "default": false,
-          "title": "Was Dealt Noncombat Damage",
-          "type": "boolean"
         }
       },
       "title": "PlayerTurnHistoryView",

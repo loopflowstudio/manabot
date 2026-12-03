@@ -282,7 +282,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "None",
                 "ThisWay",
                 "Surveil",
-                "Discard",
                 "Countered",
                 "Destroyed",
                 "OwnSacrifices",
@@ -311,6 +310,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "Remove",
                 "Exile",
                 "Behold",
+                "DiscardMatching",
             ][..],
         ),
         // What a payment's contributing objects did and paid for.
@@ -590,6 +590,12 @@ mod tests {
         }
         check(&[LibraryEnd::Top, LibraryEnd::Bottom]);
         check(&CostComponent::Discard);
+        check(&CostComponent::DiscardMatching(Box::new(
+            crate::state::predicate::CardPredicate {
+                supertype: Some("legendary".into()),
+                ..Default::default()
+            },
+        )));
         check(&crate::state::subtype::CreatureTypes::All);
     }
 

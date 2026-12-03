@@ -24,7 +24,7 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
     match cost {
         PaymentCost::Mana(cost) => cost_description(cost),
         PaymentCost::Life(n) => format!("Pay {n} life"),
-        PaymentCost::Discard => "Discard a card".into(),
+        PaymentCost::Discard | PaymentCost::DiscardMatching(_) => "Discard a card".into(),
         PaymentCost::Waterbend { .. } => {
             format!("Waterbend {}", cost.waterbend_symbols().unwrap_or_default())
         }

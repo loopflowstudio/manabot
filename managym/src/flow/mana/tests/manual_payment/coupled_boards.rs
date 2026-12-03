@@ -10,7 +10,7 @@ use crate::{
         payment::{CostComponent, CostPermissionContext, Help, PaymentProgress, TapPayment},
     },
     state::{
-        ability::{Actor, Condition, Effect, EffectValue, PlayerSelector},
+        ability::{Actor, Condition, Effect, EffectValue, PlayerSelector, TurnCount},
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardType,
             DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, ManaAbility,
@@ -214,6 +214,7 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
         effects: vec![
             Effect::add_mana(Mana::parse("R")),
             Effect::DealDamageToPlayer {
+                by: None,
                 player: PlayerSelector::EachOpponent,
                 amount: EffectValue::Fixed(1),
             },
@@ -234,7 +235,11 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
     .collect();
     let reader_object = game.permanent_object(reader).unwrap();
     let green_for_damage = |amount| Effect::If {
-        condition: Condition::OpponentLostLifeThisTurnAtLeast { amount },
+        condition: Condition::this_turn_at_least(
+            PlayerSelector::EachOpponent,
+            TurnCount::LifeLost,
+            amount,
+        ),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
         otherwise: vec![Effect::add_mana(Mana::parse("G"))],
     };
@@ -1153,7 +1158,11 @@ fn coupled_sacrifice_history_counts_a_treasure_token() {
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
-            condition: Condition::SacrificedThisTurnAtLeast { count: 1 },
+            condition: Condition::this_turn_at_least(
+                PlayerSelector::You,
+                TurnCount::PermanentsSacrificed,
+                1,
+            ),
             then: vec![Effect::add_mana(Mana::parse("GG"))],
             otherwise: vec![Effect::add_mana(Mana::parse("G"))],
         }],

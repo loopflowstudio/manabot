@@ -353,8 +353,9 @@ The private snapshot replay reproduces the original setup, external actions and
 ordered interventions and verifies the resulting digest. Pending mana payments
 store the announced mana activation (v35), and pending non-mana activations
 retain their finalized ability definition across X selection, targeting and
-payment, moving the match-state digest from v35 to v36. Restore v35 and earlier
-snapshot replays with the engine revision that wrote them.
+payment (v36). The v37 match-state digest includes the entry turn in last
+known battlefield characteristics. Restore earlier snapshot replays with the
+engine revision that wrote them.
 The [Python snapshot guide](engine-python.md#save-and-restore-game-positions)
 covers the mode contracts, replay limits and Academy Watch import.
 
@@ -1292,18 +1293,25 @@ graveyard restores Monica Rambeau.
   `casts` builds `Casts { who, predicate, nth: None }`. Changing `who` to
   `Actor::Opponent` or `Actor::AnyPlayer` gives "whenever an opponent casts" or
   "whenever a player casts"; `nth: Some(2)` gives "your second spell each
-  turn". The same applies to draws (`Draws { who, nth }`), steps
+  turn". `SpellTargetFilter::TargetsMatching` reads every announced target on
+  the cast event and accepts a matching player or permanent. Danitha, Sword
+  of Hope uses `AnyOf` for its Equipment and creature-targeting conditions.
+  One cast can satisfy both alternatives and still count as one occurrence.
+  The same actor and count vocabulary applies to draws (`Draws { who, nth }`), steps
   (`BeginningOf { step, whose }`), keyword actions such as searching, scrying
   or bending (`Performs { who, any_of }`), cards reaching a graveyard
   (`PutIntoGraveyard { whose, predicate }`) and putting counters
   (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
   instead, whose controller is the same kind of `Actor` ("a creature an
   opponent controls" is `Matching { controlled_by: Actor::Opponent, .. }`):
-  `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
+  `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`, `Blocks { subject, per }`,
   `DealsCombatDamage { subject, to, per }` and
   `DealsDamage { kind, source, to }`, where `per` says whether "one or
   more" creatures trigger once per batch or once each, and `attackers` says
   whether the attack is alone or with at least one other creature.
+  Tetsuko Umezawa, Pursuer checks each blocker's effective power and toughness
+  after all blocks are declared. Ingris Stingerquill names each attacker as
+  the source of its own damage, so the attacker's lifelink applies.
   `DealsDamage` fires once per damage event of its `DamageKind` (any,
   combat or noncombat) to a `DamageRecipientFilter` (a player actor, or
   anything). Its source is any object, a spell included, matched as it is
