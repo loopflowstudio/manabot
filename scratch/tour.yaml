@@ -1,7 +1,9 @@
-at: 9e835d5b87e5feab8017a4c23b3c24d8d4b7425c
+at: 5e3716cccbba9f33d1e309347c2803b035f8aef4
 first:
   - path: docs/engine.md
     why: When a state trigger fires and reaches priority
+  - path: .lf/qa/engine.md
+    why: Reproduce the Crocodile sacrifice through Python Env
   - path: managym/cards/src/uds.rs
     why: Emperor Crocodile's printed condition and sacrifice
   - path: managym/state/src/ability.rs
@@ -19,7 +21,7 @@ first:
   - path: managym/src/flow/stabilization.rs
     why: Release the occurrence before checking again at priority
   - path: managym/src/state/hash.rs
-    why: Include the resolving occurrence in exact snapshots
+    why: Include the resolving occurrence in the state digest
   - path: managym/cards/tests/cards/uds.rs
     why: Printed triggers across blinks and simultaneous destruction
   - path: managym/cards/tests/cards/vow.rs
@@ -39,5 +41,7 @@ hide:
     why: Generated live, headless and replay parity receipt
   - path: conformance/authored-match-w17-v2/
     why: Generated authored-match receipt
+  - path: conformance/semantic-kernel-w17-v6/evidence-state-triggers.json
+    why: Generated semantic replay hashes
   - path: managym/academy/fixtures/
     why: Frames and digests regenerated from recorded offers
