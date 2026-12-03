@@ -6,7 +6,8 @@ use crate::{
         decision::EffectFrame,
         game::{Game, Revisions},
         layers::{
-            evaluate_board, matches_view, EnteringPermanent, EntryMoment, SourceSeed, StateReads,
+            evaluate_board, matches_view, EnteringPermanent, EntryLayers, EntryMoment, SourceSeed,
+            StateReads,
         },
         mana::BoardArithmeticProfile,
         triggers::TriggerIndex,
@@ -641,12 +642,20 @@ impl Game {
         moment: EntryMoment,
     ) -> Arc<Characteristics> {
         let evaluate = |sources: Option<&mut Vec<Option<Arc<SourceSeed>>>>| {
-            evaluate_board(self, sources, Some((entry, moment)), |mut board| {
-                board
-                    .take_slot(board.len() - 1)
-                    .expect("proposed permanent")
-                    .view
-            })
+            evaluate_board(
+                EntryLayers {
+                    game: self,
+                    permanent: entry,
+                    moment,
+                },
+                sources,
+                |mut board| {
+                    board
+                        .take_slot(board.len() - 1)
+                        .expect("proposed permanent")
+                        .view
+                },
+            )
         };
         let unmodified = (!self.layer_board().has_layer_effects)
             .then(|| entry.unmodified_view())
@@ -665,7 +674,7 @@ impl Game {
 
     fn compute_board(&self, sources: Option<&mut Vec<Option<Arc<SourceSeed>>>>) -> LayerBoard {
         let use_seed_summaries = sources.is_some();
-        evaluate_board(self, sources, None, |mut evaluated| {
+        evaluate_board(self, sources, |mut evaluated| {
             let mut objects = Vec::with_capacity(evaluated.len());
             let mut restrictions = Vec::new();
             let mut control_changes = Vec::new();
