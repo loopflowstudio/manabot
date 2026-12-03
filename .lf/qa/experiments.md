@@ -60,3 +60,13 @@ Read when the change touches experiment launches or reports (`experiments/`).
   takes 3 s. To check MLX, replace `experiments.hand_belief.load_hand_predictor`
   with the MLX loader before calling `demo(path, 7, "mps")`: the printed hands
   and scores must match Torch exactly.
+- Local comparison reports frozen at a source revision (for example
+  `instant_removal_timing.md` at `fa10a1408`): `git worktree add --detach
+  /private/tmp/<x> <sha>`, clone the checkout's release cache with `cp -cR
+  managym/target/release /private/tmp/<x>/managym/target/` (APFS clone, so the
+  documented `maturin develop --release` takes about 45 s instead of a cold
+  build), then run the report's commands verbatim there. Compare the new
+  `summary.json` with the authoring run's receipt key by key; everything except
+  the arms' wall-clock timing must match. The MTG-672 train split takes 18 s at
+  440 MB peak RSS; its 160-deal held-out split takes about 11 minutes at 1.2 GB.
+  Remove the worktree with `git worktree remove --force` when finished.

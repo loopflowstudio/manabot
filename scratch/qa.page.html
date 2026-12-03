@@ -1,0 +1,82 @@
+<h1>QA: instant creature removal timing report (MTG-672)</h1>
+
+<p>This branch changes no code. It adds
+<code>experiments/reports/instant_removal_timing.md</code>, links it from the
+experiment index and the engine guide, and leaves <code>native-v4</code> as it
+is on <code>main</code>. The people it serves are readers of the report and
+anyone who reruns it. QA therefore read it as a new reader, followed every
+reproduction step verbatim in a clean detached checkout of the frozen source,
+and compared each table cell with the run receipts.</p>
+
+<h2>1. Arrive as a reader</h2>
+<p>I opened the index entry in <code>experiments/README.md</code> and the
+paragraph in <code>docs/engine.md</code>, then followed both links into the
+report. I also followed the report's link to
+<code>native_heuristic_v4.md#against-w160l8</code>; the
+<code>## Against w160l8</code> heading exists, so the anchor resolves.</p>
+<lf-diff path="experiments/README.md"></lf-diff>
+<lf-diff path="docs/engine.md"></lf-diff>
+
+<h2>2. Check the numbers against the receipts</h2>
+<p>Held-out <code>summary.json</code> (<code>.runs/mtg672/held-out-160/</code>):</p>
+<pre>arm_scores   v4 0.3375 (0.30625–0.36875)  hold 0.3125 (0.2828–0.3422)  hold+exceptions 0.3125 (0.28125–0.3453)
+paired       hold−v4 −0.025 (−0.0484, −0.0031)  B−v4 −0.025 (−0.0453, −0.0047)  B−hold 0.0 (−0.01875, 0.01875)
+failures     {}
+checkpoint   26ff27b7…1f37   corpus fcf307a5…04ecb   seed coordinates 9de730b3…abff</pre>
+<p>Every value matches the report. Spot checks on the census table also matched:
+immediate own-main 479 / 1,299, hold own-main held 110, and B's cast total of 578.
+Self-play latency rows match as well, for example hold at 41,166 calls,
+4.86 µs mean, 53.15 µs p99 and 138.17 µs maximum thread CPU. All 21 cells of the
+training-smoke census table match <code>.runs/mtg672/train-4/summary.json</code>
+(for example immediate 17 / 0 / 0 / 22 / 529 / 3).</p>
+
+<h2>3. Reproduce from the frozen source, verbatim</h2>
+<p>I followed the report's commands in <code>/private/tmp/mtg672-repro</code>,
+a <code>git worktree add --detach</code> at the frozen source, after
+<code>git fetch origin fa10a14087731f95c33461eb52d008405a8385ff</code>.</p>
+<pre>$ git fetch origin fa10a14087731f95c33461eb52d008405a8385ff
+ * branch    fa10a14087731f95c33461eb52d008405a8385ff -> FETCH_HEAD
+$ uv sync --locked --python 3.13 --extra play … --no-install-package managym     ok
+$ CARGO_BUILD_JOBS=2 uv run --no-sync maturin develop --release --locked …
+    Finished `release` profile [optimized] target(s) in 45.18s
+$ doppler run … python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+fetched 1 files; 0 already present; 1 digests from the cache, 0 downloaded (0 bytes)
+$ doppler run … etude fetch 'tla_trophies_colab_500k_v2/w160l8@40902' policies/00002000-raw.safetensors .runs/mtg672/policy
+$ shasum -a 256 …
+26ff27b76cffd9a1076d5224b81886560262ee48a575c9cde5b9026520951f37  .runs/mtg672/policy/00002000-raw.safetensors
+fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb  experiments/data/mtg409/pools-v2/corpus.json</pre>
+<p>Both digests match the report. The build reused a clone of this checkout's
+release cache. A first-time reader starts from a cold build, which takes longer.</p>
+
+<h3>Train split (4 deals, 48 games)</h3>
+<pre>rc=0   18.09 s real   440 MB peak RSS
+arm_scores SAME  checkpoint SAME  corpus SAME  divergent_examples SAME  failures SAME
+paired_deltas SAME  seed_coordinates_sha256 SAME (a9b59fee…c3b9)
+census per arm: identical for v4, hold and hold+exceptions</pre>
+
+<h3>Held-out split (160 deals, 1,920 games)</h3>
+<pre id="heldout">rc=0   648.47 s real (10.8 min)   1.23 GB peak RSS
+arm_scores SAME  paired_deltas SAME  failures SAME (none)  divergent_examples SAME
+checkpoint SAME  corpus SAME  seed_coordinates_sha256 SAME (9de730b3…abff)
+census per arm: identical
+self-play decisions  v4 34,366  hold 41,166  hold+exceptions 34,496 (identical)
+latency rerun        mean 4.34 / 4.80 / 4.50 µs, max thread CPU 142 / 136 / 158 µs, self-play 0.74 / 0.91 / 0.75 s
+                     (every budget met again; within noise of the report's figures)</pre>
+
+<h2>What I fixed</h2>
+<p>Nothing in the report needed fixing. I added the frozen-source reproduction
+recipe, release-cache clone, timings and memory to
+<code>.lf/qa/experiments.md</code>.</p>
+
+<h2>Result</h2>
+<ul>
+<li><b>Works:</b> the links and anchor resolve, every checked number matches
+its receipt, the frozen source is fetchable by SHA from <code>origin</code>, the
+documented inputs fetch with the stated digests, and both documented commands
+run verbatim and reproduce the receipts.</li>
+<li><b>Not reached:</b> I did not test a cold release build on a machine
+without a warm cargo cache. I did not test fetching <code>fa10a1408</code> after
+the branch is deleted, which depends on GitHub keeping the PR head ref; the
+plan already lists this for ship review.</li>
+<li><b>Still wrong:</b> nothing found.</li>
+</ul>
