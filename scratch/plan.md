@@ -155,6 +155,30 @@ cards.
   - *Finding:* `sensitive_tap` must not close fixed taps. Teval's statics
     set it and stranded the Swamp after a delve.
 
+- **Slice 4 — done** in `93e27c3c9`: `Game::night_entry_face` deleted;
+  `Game::enters_transformed_at_night` is asked in `member_question` after
+  any copy replacement (CR 616.1c-d), and again after each applied
+  replacement. F4 built as `LayerBoard::entry_ability_changes`
+  (`EntryAbilityChange { source, controller, scope, change }`, recorded in
+  layers 4 and 6 for every scope that can reach an entrant) replacing
+  `land_type_overwrites`; `printed_entry_replacements` (any face, not only
+  lands) and `entry_has_keyword` read it through `Game::entry_covered_by`.
+  No `alters_daybound` flag: an empty list is the O(1) printed-face path.
+  `battlefield_entry_face` cites CR 712.11a, 712.14. `arsonist_attack`
+  already had one comment. Tests (vow.rs): copy entrant chooses Ogre /
+  declines into Fearsome Werewolf with 0 transforms / native restore at the
+  copy choice; ability-removal static keeps Fearful Villager front face up;
+  daybound granted after a loss of all abilities still enters transformed.
+  `cr_614_replacement::an_enters_tapped_land_under_a_loss_of_all_abilities_enters_untapped`.
+  Passing: vow 53, a_c 89, d_g 147, fdn 205, fra 236, h_l 99, m 120, n_r
+  123, s_z 152, tla 504; `rules_tests` 294; `managym-engine --lib flow::` 357.
+  - *Not built:* the counter-granted daybound test. `entry_matches_predicate`
+    reads the printed face and not `entry.counters`, and no card grants
+    daybound by counters; the re-ask after each replacement is in place.
+  - *Perf watch (Slice 5 / Engine Budget):* layer-6 keyword grants over
+    scopes (anthems like "creatures you control have flying") now push an
+    entry per board rebuild; check `bench_steps` in CI.
+
 ## Review findings (concept review of the replan, 2026-12-03)
 
 - **F1 - choices live on the stack entry from 601.2a:** Fix here, Slice 1
@@ -292,25 +316,7 @@ cards.
 
 ### Slice 3c — done (`824cf3d9e`): help taps and delve close 601.2g; see Build progress. The 601.2a-fork absorption was declined (questions.md).
 
-### Slice 4 — CR 616.1c–d entering face in `member_question` + CR 614.12 prospective ability-removal/counter-grant + citation/comment cleanup (~35–45 min)
-- **Prerequisite:** MTG-577 (`cfd9b86243742625f0a5b369e23298662f045f06`: `day_night.rs`, `vow.rs`) synced into checkout.
-- **Mechanism:** M4 + F4 (generalized entry ability changes reader replaces `alters_daybound`; enters-tapped land under `LoseAllAbilities` test).
-- **Work:**
-  1. Add `StaticKinds::alters_daybound` on `LayerBoard` (`managym/src/flow/statics.rs`).
-  2. Replace `Game::night_entry_face` in `managym/src/flow/day_night.rs` with `should_enter_transformed_at_night(object, entry)` backed by `entry_has_daybound(object, entry)` (O(1) fast path when `!alters_daybound`, exact CR 614.12 prospective layer check when `alters_daybound` or an effect/entrant static alters daybound/abilities).
-  3. Remove eager `night_entry_face` calls from `zones.rs::zone_move_proposal` and `proposed_event.rs::apply_entry_copy`. Insert the CR 616.1d step into `proposed_event.rs::member_question` right after CR 616.1c (`entry_copy_choices` + `copy_counters`), re-evaluating on every replacement loop iteration.
-  4. Fix the stale `CR 712.14` citation on `zones.rs::battlefield_entry_face` (`CR 712.11a, 712.14`) and fix the duplicate `arsonist_attack` comment in `managym/cards/src/vow.rs`.
-  5. Add all 5 directed tests in `managym/cards/tests/cards/vow.rs`:
-     - copying `Gray Ogre` at night (choose Ogre -> front face up)
-     - declining the copy -> `Fearsome Werewolf` with `transforms == 0`
-     - counter-granted daybound (`EntersWithCounters` -> re-evaluates CR 616.1d -> enters back face up)
-     - ability-removal static on entrant (`Fearful Villager` enters front face up at night)
-     - native snapshot/restore at the copy prompt
-- **Obsolete symbols deleted:** `Game::night_entry_face` (replaced by `should_enter_transformed_at_night` inside `member_question`).
-- **Changed surfaces:** Native (`flow/day_night.rs`, `flow/proposed_event.rs`, `flow/zones.rs`, `flow/statics.rs`, `cards/src/vow.rs`); no wire/observation/v11 changes.
-- **Tests:**
-  - Card roots: `cargo test -p managym-cards --test vow --test h_l lea::`
-  - Engine/rules: `cargo test --test rules_tests cr_614_replacement`
+### Slice 4 — done (`93e27c3c9`): entering face at CR 616.1d in `member_question`; see Build progress.
 
 ### Slice 5 — Conformance, Academy/Python/LLM parity & card-batch handoff checks (~30–40 min)
 - **Work:**
