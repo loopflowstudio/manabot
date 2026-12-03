@@ -270,6 +270,83 @@ characteristics and produced five cast/target triggers. At 24 distinct graveyard
 cards, Fleeting Spirit offered 24, 23 and 22 choices on successive picks, which
 took 162,023, 168,297 and 278,923 instructions.
 
+### Engine measurement (2026-12-03)
+
+The curated reference remains the card-perf comparison above. To recover wall
+times, the default release binaries ran once more on the same Mac, first at
+`1a9edbc7e` and then at `4d295bb62`, with separate build directories and
+`--locked`. Both builds omitted the benchmark feature. All behavior fields
+matched, including the per-decision action counts and full search digests.
+
+| Benchmark | Base wall | Candidate wall | Base retired instructions | Candidate retired instructions |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 3.11 s | 2.97 s | 35,768,238,439 | 35,969,094,724 (+0.56%) |
+| `bench_search` | 44.28 s | 47.26 s | 633,650,390,678 | 638,683,213,234 (+0.79%) |
+
+The single-run wall times varied more than the instruction counts. Neither
+curated workload warrants a separate optimization on this branch.
+
+On the normal `comber-aura --sizes 4,8,16` run, macOS `sample` collected 14
+main-thread stacks at 1 ms intervals. Seven were in `evaluate_board` during
+search playouts. Five were in the recipient loop in `Eval::push_instructions`
+calling `matches_in_layer`, one in the grant condition, and one applying a
+layer effect. These samples locate work during play. The priority checkpoint
+is short enough to measure its cost directly.
+
+A temporary probe bracketed the condition and recipient loop of each Hallowed
+Haunting grant with `proc_pid_rusage(RUSAGE_INFO_V4)`. It counted candidate
+permanents visited and instructions emitted by the layer evaluator. The CPU
+instruction figures below are medians of three priority rebuilds after
+subtracting one adjacent counter-read cost per region and copy (about 6,100
+instructions per read). These are estimates for the two regions. The
+whole-rebuild counts in the card-perf table were measured separately.
+
+| Hauntings | Recipient visits | Grants to creatures | Condition instructions | Recipient-loop instructions |
+|---:|---:|---:|---:|---:|
+| 4 | 64 | 20 | 20,053 | 21,070 |
+| 8 | 160 | 40 | 40,093 | 51,381 |
+| 16 | 448 | 80 | 80,178 | 139,689 |
+
+Each copy found the same five creatures and walked all `N + 12` permanents.
+The seven-enchantment check stayed near 5,010 instructions per copy. The
+recipient loop went from about 7,578 extra instructions per additional copy
+over 4–8 to 11,039 over 8–16. That accounts for about 3,461 of the 4,449
+increase in marginal whole-rebuild cost. The ordinary and probed
+`--layers characteristics` runs matched on all 12 work rows and digest
+`eae37b0f976a17ede365ed011dff8c6975b2910ddcbadbf2c732a43d2690fa32`.
+The full three-size Comber run produced 93 rows and digest
+`11f0b7e63b48ad389dbaca3eb7bae4645ba5bc9c6eb0623bbd9d5db8931d60a8`.
+
+### Slice 8 — Reuse creature recipients within one ability-layer pass (planned)
+
+- **Hypothesis.** Reusing the first enumeration of “creatures you control”
+  for subsequent keyword grants to the same controller's creatures will
+  remove the repeated board walk. At 16 Hauntings, one enumeration would
+  visit 28 permanents in place of 448 and still supply all 80 applications.
+- **Change.** Use the existing instruction ranges in the read-only part of
+  `evaluate_board`. A single-part keyword grant with the exact, source-independent
+  `YouControl(creature())` scope can reuse a recipient range for the effective
+  controller after its own condition passes. Keep each source's existence,
+  timestamp, grant provenance and application. End reuse when the pending
+  instruction batch ends. Bound targets, entry projections and hypothetical
+  dependency probes must retain their own evaluated context. Keep the debug
+  oracle on independent enumeration. This removes duplicate searches without
+  adding persistent board state.
+- **Focused check.** Repeat `cargo run --release --features benchmark --example
+  bench_states --manifest-path managym/Cargo.toml -- comber-aura --sizes 4,8,16`
+  and the per-operation retired-instruction reading from card-perf. Verify lower
+  cold rebuild cost and a smaller increase in cost per copy, with identical
+  work outputs, both Comber digests and 7/11/19 triggers. Exercise the VOW
+  seven-enchantment threshold and CR 613 grant/ability-loss ordering in debug,
+  including grants on both seats and a change of board between rebuilds. Repeat
+  the ordinary step/search comparison with its behavior digests. Preserve
+  complete choices, observation capacities, native skipping and cache
+  invalidation. Revert the slice if the measured gain fails to materialize.
+
+The sample also caught allocation in event processing. It gives no evidence
+that this branch made that path worse. Any investigation there belongs with
+`engine-performance`.
+
 ---
 
 ## Implementation Slices (Build Order, Riskiest Primitive First)
@@ -315,7 +392,7 @@ All met. The concept review at `6d79e0b14` (`scratch/concept-review.html`) confi
 
 ## Deferred findings
 
-- **N1 performance (card-perf step):** every `TargetingSource` builds a 7-word `SubtypeSet` (binary search over 433 names per subtype); only Katilda reads it. Compare `bench_search`/`bench_steps` against base; if it shows, compute subtypes only when matching a `Subtype` quality. Engine Budget CI enforces 10%.
+- **N1 measured:** The curated runs matched on behavior and added less than 1% retired instructions. Katilda's target and block checks scaled approximately linearly in card-perf. The profile supports Slice 8 on Hallowed Haunting; there is no measured case here for changing subtype protection.
 - **N2 Drop (File Task later):** `Decision::AttachOnEntry` offers only permanents; an enchant-player Aura entering without a stated attachment is prevented instead of choosing a player (CR 303.4f). No catalog card reaches it.
 - **N3 File Task:** Academy's grouped attack draft falls back to one-at-a-time prompts while a can't-attack-alone creature is undeclared (same as must-attack); fixing needs whole-declaration validation in the grouped Select — a separate outcome.
 - **N4 Drop:** Academy restriction badges omit `CantAttackAlone`; the card text box shows it. Needs schema + UI edits.
