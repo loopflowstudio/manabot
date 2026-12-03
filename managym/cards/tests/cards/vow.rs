@@ -1,6 +1,7 @@
 //! Innistrad: Crimson Vow card behavior and shared rules interactions.
 
 use crate::support::{
+    cards::walk_attack_declaration,
     game::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, force_lands,
         force_new_card_in_hand, inject_ability, move_card, move_from_library, pin_top,
@@ -1835,12 +1836,11 @@ fn catlike_curiosity_draws_on_combat_damage_to_a_player() {
 
 // Enchant player Curses and omen counters ------------------------------------
 
-/// Whether the current attack declaration offers `creature` as an attacker.
-fn offers_attack(s: &Scenario, creature: PermanentId) -> bool {
-    s.action_space().kind == ActionSpaceKind::DeclareAttacker
-        && s.action_space().actions.iter().any(|action| {
-            matches!(action, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == creature)
-        })
+/// Pass priority once so state-based actions and pending triggers from a
+/// direct move are checked (CR 117.5), then resolve what they put on the stack.
+fn pass_and_settle(s: &mut Scenario) {
+    s.pass_priority();
+    settle(s);
 }
 
 /// Faithbound Judge gains a judgment counter each upkeep only while it has
@@ -1859,8 +1859,12 @@ fn faithbound_judge_counts_to_three_judgments_then_attacks() {
         settle(&mut s);
         assert_eq!(counters_of(&s, judge, CounterKind::Judgment), expected);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        assert!(offers_attack(&s, ogre));
-        assert_eq!(offers_attack(&s, judge), expected >= 3, "{expected}");
+        let asked: Vec<_> = walk_attack_declaration(&mut s, &[])
+            .into_iter()
+            .map(|(creature, _)| creature)
+            .collect();
+        assert!(asked.contains(&ogre));
+        assert_eq!(asked.contains(&judge), expected >= 3, "{expected}");
     }
 }
 
@@ -1891,6 +1895,7 @@ fn sinners_judgment_enchants_a_player_who_loses_at_three_judgments() {
     }
     s.advance_to_active_step(0, StepKind::Upkeep);
     settle(&mut s);
+    assert!(s.game().is_game_over());
     assert!(s.game().state.loss(1).is_some());
     assert!(s.game().state.loss(0).is_none());
 }
@@ -1936,7 +1941,9 @@ fn radiant_grace_returns_as_restraints_on_the_opponent() {
 
     let host = card_of(&s, ogre);
     move_card(&mut s, host, ZoneType::Graveyard);
-    settle(&mut s);
+    // Passing priority checks state-based actions (CR 704.3): the Aura
+    // falls off, and its trigger returns it.
+    pass_and_settle(&mut s);
     let restraints = permanent_of(&s, grace).expect("Radiant Grace returns");
     assert_eq!(current_object(&s, grace).name, "Radiant Restraints");
     assert!(current_object(&s, grace).is_transformed());
@@ -1966,8 +1973,8 @@ fn radiant_grace_does_not_return_once_it_left_the_graveyard() {
     let host = card_of(&s, ogre);
     move_card(&mut s, host, ZoneType::Graveyard);
     // The state-based action puts the Aura into the graveyard before the
-    // trigger goes on the stack; exile it there.
-    s.game_mut().scenario_refresh_priority().unwrap();
+    // trigger resolves; exile it there.
+    s.pass_priority();
     assert_eq!(zone_of(&s, grace), Some(ZoneType::Graveyard));
     move_card(&mut s, grace, ZoneType::Exile);
     settle(&mut s);
@@ -2004,17 +2011,17 @@ fn soulcipher_board_counts_creature_cards_down_to_cipherbound_spirit() {
     // A noncreature card and an opponent's creature card don't count.
     move_from_library(&mut s, 0, "Opt", ZoneType::Graveyard);
     move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
-    settle(&mut s);
+    pass_and_settle(&mut s);
     assert_eq!(counters_of(&s, board, CounterKind::Omen), 2);
 
     // A creature dying counts like any other creature card.
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let ogre = card_of(&s, ogre);
     move_card(&mut s, ogre, ZoneType::Graveyard);
-    settle(&mut s);
+    pass_and_settle(&mut s);
     assert_eq!(counters_of(&s, board, CounterKind::Omen), 1);
     move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
-    settle(&mut s);
+    pass_and_settle(&mut s);
     let spirit = permanent_of(&s, board_card).expect("the Board transforms in place");
     assert_eq!(name(&s, spirit), "Cipherbound Spirit");
     assert_eq!(s.game().characteristics(spirit).pt(), (3, 2));

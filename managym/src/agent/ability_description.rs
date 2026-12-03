@@ -3143,7 +3143,7 @@ mod tests {
                 Effect::exile(ObjectSelector::Target(TargetSpec::CreatureYouControl)),
                 Effect::Move {
                     unrevealed: false,
-            face_down: false,
+                    face_down: false,
                     what: ObjectSelector::Moved,
                     to: ZoneType::Battlefield,
                     tapped: false,
@@ -3153,6 +3153,7 @@ mod tests {
                     add_type: None,
                     linked: None,
                     library_end: None,
+                    attach_to: None,
                 },
             ]),
             "Exile target creature you control. Put it onto the battlefield under its owner's control"

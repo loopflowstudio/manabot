@@ -448,10 +448,6 @@ impl Game {
         })
     }
 
-    /// Whether something that is an Aura now (its layered `view`) is
-    /// unattached, attached to itself or to an object its enchant ability
-    /// doesn't allow, has lost that ability, or is also a creature
-    /// (CR 303.4d, 704.5m).
     /// Whether an Aura with `enchant`, controlled by `controller`, can
     /// enchant `player` (CR 303.4, 702.5d); protection from everything
     /// forbids it (CR 702.16j).
@@ -469,6 +465,10 @@ impl Game {
             }
     }
 
+    /// Whether something that is an Aura now (its layered `view`) is
+    /// unattached, attached to itself or to an object its enchant ability
+    /// doesn't allow, has lost that ability, or is also a creature
+    /// (CR 303.4d, 704.5m).
     pub(super) fn aura_attachment_illegal(
         &self,
         aura: PermanentId,

@@ -329,6 +329,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             with_counter: None,
             add_type: None,
             linked: None,
+            attach_to: None,
         }]),
         frequency: managym::state::ability::DelayedFrequency::Once,
         expiry: managym::state::ability::DelayedExpiry::Never,

@@ -2244,7 +2244,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         StaticAbility::EnchantedPlayerEntersTapped(_) => witnessed(
             "StaticAbility::EnchantedPlayerEntersTapped",
             Seen::Via("the entering permanent's tapped column"),
-            "Radiant Grace",
+            "Radiant Restraints",
             "vow",
             "radiant_grace_returns_as_restraints_on_the_opponent",
         ),
@@ -3089,6 +3089,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             with_counter: None,
             add_type: None,
             linked: None,
+            attach_to: None,
         };
         assert!(
             tokens_of(&spell(vec![effect])).contains(&(TokenKind::Variant, name_value(name))),
