@@ -317,31 +317,45 @@ increase in marginal whole-rebuild cost. The ordinary and probed
 The full three-size Comber run produced 93 rows and digest
 `11f0b7e63b48ad389dbaca3eb7bae4645ba5bc9c6eb0623bbd9d5db8931d60a8`.
 
-### Slice 8 — Reuse creature recipients within one ability-layer pass (planned)
+### Slice 8 — Creature recipients within one ability-layer pass — DONE `3b004280e`
 
-- **Hypothesis.** Reusing the first enumeration of “creatures you control”
-  for subsequent keyword grants to the same controller's creatures will
-  remove the repeated board walk. At 16 Hauntings, one enumeration would
-  visit 28 permanents in place of 448 and still supply all 80 applications.
-- **Change.** Use the existing instruction ranges in the read-only part of
-  `evaluate_board`. A single-part keyword grant with the exact, source-independent
-  `YouControl(creature())` scope can reuse a recipient range for the effective
-  controller after its own condition passes. Keep each source's existence,
-  timestamp, grant provenance and application. End reuse when the pending
-  instruction batch ends. Bound targets, entry projections and hypothetical
-  dependency probes must retain their own evaluated context. Keep the debug
-  oracle on independent enumeration. This removes duplicate searches without
-  adding persistent board state.
-- **Focused check.** Repeat `cargo run --release --features benchmark --example
-  bench_states --manifest-path managym/Cargo.toml -- comber-aura --sizes 4,8,16`
-  and the per-operation retired-instruction reading from card-perf. Verify lower
-  cold rebuild cost and a smaller increase in cost per copy, with identical
-  work outputs, both Comber digests and 7/11/19 triggers. Exercise the VOW
-  seven-enchantment threshold and CR 613 grant/ability-loss ordering in debug,
-  including grants on both seats and a change of board between rebuilds. Repeat
-  the ordinary step/search comparison with its behavior digests. Preserve
-  complete choices, observation capacities, native skipping and cache
-  invalidation. Revert the slice if the measured gain fails to materialize.
+The first qualifying grant records its instruction range for its effective
+controller. The remaining grants still check their own conditions, then apply
+their own keywords in dependency and timestamp order. Reuse ends before any
+board mutation. The entry evaluator, dependency probes, and fresh debug board
+continue to enumerate independently.
+
+Compared `50595e8ec` (after the state-trigger sync) with the change in
+`3b004280e` on the same arm64 Mac. The table gives median retired
+instructions across three cold rebuilds at the Comber priority checkpoint,
+with the same temporary `proc_pid_rusage` bracket in both harnesses.
+
+| Hallowed Hauntings | Before | After | Reduction |
+|---:|---:|---:|---:|
+| 4 | 81,410 | 66,794 | 18.0% |
+| 8 | 147,707 | 105,014 | 28.9% |
+| 16 | 317,323 | 191,053 | 39.8% |
+
+From 4 to 8 copies, the incremental cost per copy fell from 16,574 to
+9,555 instructions. From 8 to 16 it fell from 21,202 to 10,755. Both arms
+produced all 7/11/19 Aura triggers and identical work and witnesses on every
+one of the 93 Comber rows. The full digest was
+`0997aa807bd89d87580f38c525fe88cbf1c035fe1e5e3741dc0ab67a8a51e1a3`.
+The 12 characteristics rows matched in both ordinary and probed runs with
+digest `bd1facf449f9129c24136edc285e343d8b634b3cbc39477ead418a138f3c1825`.
+The older profile above predates the sync and has different digests.
+
+Default-argument, uninstrumented release runs under `/usr/bin/time -l`:
+
+| Benchmark | Before instructions | After instructions | Before / after wall |
+|---|---:|---:|---:|
+| `bench_steps` | 36,043,770,614 | 36,042,966,959 | 3.19 / 3.26 s |
+| `bench_search` | 644,770,041,987 | 644,383,982,575 | 106.97 / 75.53 s |
+
+Step count (117,146), digest, and all three seeds' search digests, score
+digests, action counts, simulations and cap hits matched. Retired instruction
+counts differed by less than 0.1% on both curated workloads. The single wall
+times reflect host load.
 
 The sample also caught allocation in event processing. It gives no evidence
 that this branch made that path worse. Any investigation there belongs with

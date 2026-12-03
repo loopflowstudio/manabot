@@ -1,0 +1,21 @@
+at: 3b004280e99a349f33abcd9e8bba98601b3cd471
+first:
+  - path: scratch/plan.md
+    why: Card cohort, rules decisions and measured costs
+  - path: managym/cards/src/vow.rs
+    why: The playable cards and both disturb faces
+  - path: managym/state/src/game_object.rs
+    why: Attachment identity for permanents and players
+  - path: managym/src/flow/cast_permission.rs
+    why: Disturb offers from the graveyard
+  - path: managym/src/flow/proposed_event.rs
+    why: Back-face entry and attachment rules
+  - path: academy/ui/src/lib/board/view.ts
+    why: Where Academy places player Auras
+  - path: managym/examples/bench_states.rs
+    why: Five constructed boards reach the measured decisions
+  - path: managym/src/flow/layers.rs
+    why: Recipient reuse and its independent dependency check
+  - path: managym/cards/tests/cards/vow.rs
+    why: Playable interactions, threshold and timestamp witnesses
+hide: []

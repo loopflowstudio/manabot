@@ -37,3 +37,6 @@
 - Sync with state-trigger capture replays both sides' identical Academy fixture
   commands on the combined engine. The `vow-disturb` conformance receipts bind
   the resulting catalog. Main's `state-triggers` receipts remain frozen.
+- Slice 8 uses the post-sync pass start, `50595e8ec`, for both benchmark arms.
+  The sync changed the Comber digests before the optimization. The earlier
+  profile remains the evidence for choosing the recipient scan.
