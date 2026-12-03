@@ -672,9 +672,10 @@ impl PyVectorEnv {
         self.inner.current_agent_indices()
     }
 
-    fn _acting_player_rounds(&self, slots: Vec<usize>) -> PyResult<Vec<u32>> {
+    /// Own-turn, phase-segment and game-turn counters in requested slot order.
+    fn _acting_player_clocks(&self, slots: Vec<usize>) -> PyResult<Vec<[i64; 3]>> {
         self.inner
-            .acting_player_rounds(&slots)
+            .acting_player_clocks(&slots)
             .map_err(map_agent_err)
     }
 

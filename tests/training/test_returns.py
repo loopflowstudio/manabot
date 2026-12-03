@@ -5,7 +5,9 @@ import pytest
 import torch
 
 from manabot.backends.torch.rl import categorical_lambda_returns, transition_gae
+from manabot.policy.credit_clock import Clock, clock_counter
 from manabot.policy.returns import reverse_waves, terminal_distances
+from managym.enums import ActionEnum
 
 
 def _row_by_row_gae(
@@ -192,3 +194,68 @@ def test_own_turn_trace_telescopes_and_stops_at_cuts() -> None:
     )
     torch.testing.assert_close(outcomes[:, 0, 2] - outcomes[:, 0, 0], expected)
     torch.testing.assert_close(outcomes.sum(-1), torch.ones_like(rewards))
+
+
+@pytest.mark.parametrize(
+    ("clock", "expected"),
+    [
+        ("decision", [0.25, 0.5, 1]),
+        ("own-turn", [1, 1, 1]),
+        ("phase-segment", [0.25, 1, 1]),
+        ("game-turn", [0.5, 1, 1]),
+        ("non-pass", [0.5, 0.5, 1]),
+    ],
+)
+def test_clock_exponents_follow_the_viewers_transitions(
+    clock: Clock, expected: list[float]
+) -> None:
+    readings = np.array([[1, 1, 1], [1, 3, 2], [1, 3, 2]], np.int64)[:, None, :]
+    actions = np.array(
+        [
+            ActionEnum.PRIORITY_PASS_PRIORITY,
+            ActionEnum.PRIORITY_CAST_SPELL,
+            ActionEnum.PRIORITY_PASS_PRIORITY,
+        ]
+    )[:, None]
+    rewards = torch.tensor([[0.0], [0.0], [1.0]])
+    counter = clock_counter(clock, readings, actions)
+    _, targets = transition_gae(
+        rewards,
+        torch.zeros_like(rewards),
+        rewards != 0,
+        torch.zeros(1),
+        1,
+        0.5,
+        counter=counter,
+    )
+    torch.testing.assert_close(
+        targets[:, 0], torch.tensor(expected, dtype=rewards.dtype)
+    )
+    if clock != "decision":
+        with pytest.raises(ValueError, match=clock):
+            clock_counter(clock, None, actions)
+
+
+def test_zero_lambda_keeps_credit_until_the_first_clock_tick() -> None:
+    rewards = torch.tensor([[0.0], [0.0], [0.0], [1.0]])
+    counter = np.array([[10], [10], [11], [11]])
+    _, targets = transition_gae(
+        rewards,
+        torch.zeros_like(rewards),
+        rewards != 0,
+        torch.zeros(1),
+        1,
+        0,
+        counter=counter,
+    )
+    torch.testing.assert_close(targets[:, 0], torch.tensor([0.0, 0.0, 1.0, 1.0]))
+    with pytest.raises(ValueError, match="counter decreased"):
+        transition_gae(
+            rewards,
+            torch.zeros_like(rewards),
+            rewards != 0,
+            torch.zeros(1),
+            1,
+            0,
+            counter=counter[::-1],
+        )

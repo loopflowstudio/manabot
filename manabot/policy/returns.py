@@ -69,18 +69,18 @@ def bootstrap_cuts(
     return cuts
 
 
-def round_decay(
-    lam: float, rounds: np.ndarray, boundaries: np.ndarray, dtype: np.dtype
+def counter_decay(
+    lam: float, counter: np.ndarray, boundaries: np.ndarray, dtype: np.dtype
 ) -> np.ndarray:
     """Trace weight to the next same-seat row. Endpoints never read across games or cuts."""
-    if rounds.shape != boundaries.shape or not np.issubdtype(
-        rounds.dtype, np.signedinteger
+    if counter.shape != boundaries.shape or not np.issubdtype(
+        counter.dtype, np.signedinteger
     ):
-        raise ValueError("own-turn rounds must be signed integers shaped like ends")
-    elapsed = np.zeros_like(rounds)
-    np.subtract(rounds[1:], rounds[:-1], out=elapsed[:-1], where=~boundaries[:-1])
+        raise ValueError("clock counter must be signed integers shaped like ends")
+    elapsed = np.zeros_like(counter)
+    np.subtract(counter[1:], counter[:-1], out=elapsed[:-1], where=~boundaries[:-1])
     if (elapsed < 0).any():
-        raise ValueError("own-turn rounds decreased within a trajectory")
+        raise ValueError("clock counter decreased within a trajectory")
     return np.power(lam, elapsed).astype(dtype)
 
 
@@ -92,7 +92,7 @@ def transition_gae(
     gamma: float,
     lam: float,
     bootstrap_indexes: NDArray[np.intp] | None = None,
-    own_turn_rounds: np.ndarray | None = None,
+    counter: np.ndarray | None = None,
 ) -> tuple[NDArray[np.floating], NDArray[np.floating]]:
     """GAE (Schulman et al. 2016): advantages and lambda returns, both [T,E].
 
@@ -126,8 +126,8 @@ def transition_gae(
     deltas = rewards + gamma * live * following - values
     decay = (
         lam
-        if own_turn_rounds is None
-        else round_decay(lam, own_turn_rounds, boundaries, rewards.dtype)
+        if counter is None
+        else counter_decay(lam, counter, boundaries, rewards.dtype)
     )
     carried = gamma * decay * (~boundaries).astype(rewards.dtype)
     # The extra zero row is the empty tail past each column's last row.
@@ -147,7 +147,7 @@ def categorical_lambda_returns(
     bootstrap: NDArray[np.floating],
     trace_lambda: float,
     bootstrap_indexes: np.ndarray | None = None,
-    own_turn_rounds: np.ndarray | None = None,
+    counter: np.ndarray | None = None,
 ) -> NDArray[np.floating]:
     """Undiscounted outcome mixtures [T,E,3], ordered loss/draw/win.
 
@@ -197,10 +197,10 @@ def categorical_lambda_returns(
         cuts = bootstrap_cuts(ends, bootstrap_indexes, len(bootstrap))
         targets[cuts] = bootstrap[bootstrap_indexes[cuts]]
         boundaries = ends | cuts
-    round_weights = (
+    trace_weights = (
         None
-        if own_turn_rounds is None
-        else round_decay(trace_lambda, own_turn_rounds, boundaries, dtype)
+        if counter is None
+        else counter_decay(trace_lambda, counter, boundaries, dtype)
     )
     waves = reverse_waves(boundaries)
     next(waves)  # Each endpoint already has its outcome or frozen viewer prediction.
@@ -209,8 +209,8 @@ def categorical_lambda_returns(
         prediction = probabilities[following].astype(dtype, copy=False)
         weight = (
             trace_lambda
-            if round_weights is None
-            else round_weights[steps, columns, None]
+            if trace_weights is None
+            else trace_weights[steps, columns, None]
         )
         targets[steps, columns] = (1 - weight) * prediction + weight * targets[
             following

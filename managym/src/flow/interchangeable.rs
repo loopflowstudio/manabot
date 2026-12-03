@@ -444,6 +444,7 @@ impl<'a> ReferenceCensus<'a> {
             active_player: _,
             turn_number: _,
             turns_completed: _,
+            phase_segments_completed: _,
             lands_played: _,
             spells_cast,
             history: _,

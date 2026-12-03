@@ -660,6 +660,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 42] {
         active_player: _,
         turn_number: _,
         turns_completed: _,
+        phase_segments_completed: _,
         lands_played: _,
         spells_cast: _,
         history,

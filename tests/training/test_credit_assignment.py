@@ -36,6 +36,7 @@ from manabot.training.rollout.collection import (
     open_collector,
 )
 from manabot.training.updates.damped_policy import update_damped_iteration
+from manabot.training.updates.selection import select_sources
 from manabot.training.updates.targets import compute_batch_targets
 from managym import SlotLoad
 from tests.fixtures.rollout_arrays import trajectory_field, trajectory_rows
@@ -154,8 +155,8 @@ class CreditGames:
             self.positions[request.slot] = 0
             self.episodes[request.slot] += 1
 
-    def _acting_player_rounds(self, slots: list[int]) -> list[int]:
-        return [1 for _ in slots]
+    def _acting_player_clocks(self, slots: list[int]) -> list[list[int]]:
+        return [[1, 0, 1] for _ in slots]
 
     def current_agent_indices(self) -> list[int]:
         return [
@@ -543,3 +544,72 @@ def test_policy_and_value_choose_independent_clocks(
     torch.testing.assert_close(targets.advantages[:, 0], expected_actor)
     torch.testing.assert_close(targets.expected_targets[:, 0], expected_critic)
     close_collector(collector)
+
+
+def test_selection_trace_ranks_one_clock_and_trains_on_another() -> None:
+    agent = TableAgent("scalar")
+    collector = collector_for(agent, "both")
+    batch = collect(collector, agent, 1)
+    trainer = Learner(agent, "cpu", minibatch_rows=collector.num_envs)
+    admitted = AdmittedRollout(agent, batch)
+    control = learning(min_advantage=0.6, filter_scope="actor")
+    round_clock = control.model_copy(
+        update={"policy_lambda_clock": "own-turn", "policy_lambda": 0.0}
+    )
+    decoupled = round_clock.model_copy(
+        update={"selection_lambda_clock": "decision", "selection_lambda": 0.5}
+    )
+    decision = compute_batch_targets(torch_backend, trainer, admitted, control)
+    own_turn = compute_batch_targets(torch_backend, trainer, admitted, round_clock)
+    targets = compute_batch_targets(torch_backend, trainer, admitted, decoupled)
+    assert targets.retained.tolist() == decision.retained.tolist() == [2, 3, 7]
+    assert len(own_turn.retained) > len(targets.retained)
+    torch.testing.assert_close(targets.advantages, own_turn.advantages)
+    torch.testing.assert_close(targets.value_targets, decision.value_targets)
+    close_collector(collector)
+
+
+@pytest.mark.parametrize("kind", ["top_count", "quantile"])
+def test_action_type_stratification_keeps_passes_within_each_source(
+    kind: Literal["top_count", "quantile"],
+) -> None:
+    advantages = torch.tensor(
+        [[9.0], [8.0], [-0.3], [0.1], [6.0], [5.0], [-0.4], [0.2]]
+    )
+    action_types = np.tile([1, 1, 2, 2], 2)[:, None]
+    sources = np.repeat([0, 1], 4)[:, None]
+    eligible = np.ones_like(sources, dtype=bool)
+    eligible[6] = False
+    kept, summaries = select_sources(
+        torch_backend,
+        "cpu",
+        advantages,
+        eligible,
+        sources,
+        kind,
+        0.5,
+        0.0,
+        action_types=action_types,
+    )
+    assert kept.tolist() == [0, 2, 4, 7]
+    assert [source.diagnostics() for source in summaries] == [
+        {"eligible": 4, "retained": 2, "retention_rate": 0.5},
+        {"eligible": 3, "retained": 2, "retention_rate": 2 / 3},
+    ]
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"selection_lambda": 0.5},
+        {"selection_lambda_clock": "decision"},
+        {"selection_lambda": -0.1, "selection_lambda_clock": "decision"},
+        {"selection_lambda": 0.5, "selection_lambda_clock": "combat"},
+        {"advantage_scale": 0.0},
+        {"advantage_scale": float("inf")},
+        {"filter_stratify": "phase"},
+    ],
+)
+def test_credit_assignment_controls_are_validated(settings: dict[str, object]) -> None:
+    with pytest.raises(ValueError):
+        DampedPolicyLearning.model_validate({"gradient": "damped_policy", **settings})

@@ -837,13 +837,13 @@ impl VectorEnv {
 
     #[cfg(feature = "python")]
     #[doc(hidden)]
-    pub fn acting_player_rounds(&self, slots: &[usize]) -> Result<Vec<u32>, AgentError> {
+    pub fn acting_player_clocks(&self, slots: &[usize]) -> Result<Vec<[i64; 3]>, AgentError> {
         slots
             .iter()
             .map(|&slot| {
                 self.envs
                     .get(slot)
-                    .and_then(Env::acting_player_round)
+                    .and_then(Env::acting_player_clocks)
                     .ok_or_else(|| AgentError(format!("no decision in slot {slot}")))
             })
             .collect()

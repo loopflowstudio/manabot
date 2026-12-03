@@ -228,8 +228,8 @@ for step in reversed(range(len(rewards))):
 return advantages, advantages + values
 ```
 
-Time advances per decision of the same seat, so opponent decisions add no
-steps. `live` cuts both the bootstrap and the trace at a game end, so credit
+With the default decision clock, time advances on recorded decisions of the
+same seat. `live` cuts both the bootstrap and the trace at a game end, so credit
 never crosses into another game. `gamma` is always 1 here. Advantages are never
 normalized: they stay in outcome units, which gives the filter's 0.01 floor a
 fixed meaning.
@@ -816,7 +816,7 @@ each piece they are made of as a public function.
 | --- | --- |
 | Iteration loop, EMA, checkpoints | `self_play` in [`training/loops/self_play.py`](../manabot/training/loops/self_play.py) |
 | Play and batch boundaries | `open_collector` and `collect` in [`training/rollout/collection.py`](../manabot/training/rollout/collection.py) |
-| Advantages and value targets | [`compute_batch_targets`](../manabot/training/updates/targets.py); clock counters in [`clock_counter`](../manabot/policy/returns.py) |
+| Advantages and value targets | [`compute_batch_targets`](../manabot/training/updates/targets.py); clock counters in [`clock_counter`](../manabot/policy/credit_clock.py) |
 | Damped objective | `damped_policy_loss`, `minibatch_objective` in [`training/updates/objective.py`](../manabot/training/updates/objective.py) |
 | Loss terms | `clipped_surrogate`, `reverse_kl`, `forward_kl`, `policy_logs_and_partition`, `squared_value_loss`, `categorical_value_loss` in [`backends/torch/rl.py`](../manabot/backends/torch/rl.py) |
 | Gradient step, EMA | `gradient_step`, `update_ema` in [`backends/torch/learner.py`](../manabot/backends/torch/learner.py) |

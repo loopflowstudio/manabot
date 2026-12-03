@@ -162,16 +162,15 @@ class TargetPracticeVector:
             for key in ("terminated", "truncated", "rewards"):
                 self.buffers[key][row] = 0
 
-    def _acting_player_rounds(self, slots: list[int]) -> list[int]:
-        # These roots take ordinary alternating turns, passing until the injected spell.
-        rounds = []
+    def _acting_player_clocks(self, slots: list[int]) -> list[list[int]]:
+        readings = []
         for slot in slots:
             env = self.envs[slot]
-            if env is None:
+            clocks = None if env is None else env._engine._acting_player_clocks()
+            if clocks is None:
                 raise ValueError(f"no target decision in slot {slot}")
-            obs = env.last_raw_obs
-            rounds.append((obs.turn.turn_number + int(obs.agent.is_active)) // 2)
-        return rounds
+            readings.append(clocks)
+        return readings
 
     def current_agent_indices(self) -> list[int]:
         return [

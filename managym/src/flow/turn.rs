@@ -385,6 +385,9 @@ pub struct TurnState {
     /// Completed turns by seat, used only for training trace lengths.
     #[serde(skip)]
     pub turns_completed: [u32; 2],
+    /// Boundaries between a seat's main/combat segments and between turns.
+    #[serde(skip)]
+    pub phase_segments_completed: [u32; 2],
     pub lands_played: u32,
     /// Each player's casts this turn, in order (CR 601.2).
     pub spells_cast: [Vec<RecordedCast>; 2],
@@ -516,6 +519,7 @@ impl TurnState {
             active_player,
             turn_number: 1,
             turns_completed: [0; 2],
+            phase_segments_completed: [0; 2],
             lands_played: 0,
             spells_cast: [Vec::new(), Vec::new()],
 
@@ -627,8 +631,13 @@ impl TurnState {
     /// CR 725.1d and 514.3a both start a new cleanup step of this turn.
     /// A turn-long control interval ends only when the turn actually advances.
     pub(crate) fn start_cleanup(&mut self) {
-        if self.current_phase_kind() == PhaseKind::Combat {
+        let phase = self.current_phase_kind();
+        if phase == PhaseKind::Combat {
             self.end_control_interval(StepKind::EndOfCombat);
+        }
+        // Cleanup joins the final segment even when earlier phases were skipped.
+        if phase < PhaseKind::PostcombatMain {
+            self.phase_segments_completed[self.active_player.0] += 1;
         }
         self.additional_combats.clear();
         self.combat_attackers = None;
@@ -668,7 +677,11 @@ impl TurnState {
         }
 
         self.current_step = 0;
-        if self.current_phase_kind() == PhaseKind::Combat {
+        let phase = self.current_phase_kind();
+        if matches!(phase, PhaseKind::PrecombatMain | PhaseKind::Combat) {
+            self.phase_segments_completed[self.active_player.0] += 1;
+        }
+        if phase == PhaseKind::Combat {
             // CR 500.8: an additional combat phase follows this one.
             if let Some(combat) = self.additional_combats.pop() {
                 self.combat_attackers = combat.attackers.map(Box::new);
@@ -683,6 +696,9 @@ impl TurnState {
 
         self.current_phase = 0;
         self.turn_number += 1;
+        for completed in &mut self.phase_segments_completed {
+            *completed += 1;
+        }
         // CR 305.2 — The land-play allowance resets each new turn.
         self.lands_played = 0;
         // Turn-scoped counters reset with the turn.
@@ -730,6 +746,48 @@ mod schedule_tests {
                 turn.advance_step();
             }
             assert_eq!([turn.own_turn_round(0), turn.own_turn_round(1)], expected);
+        }
+    }
+
+    #[test]
+    fn phase_segment_clock_counts_extra_turns_and_combats() {
+        let mut turn = TurnState::new(PlayerId(0));
+        let start = turn.phase_segments_completed;
+        turn.extra_turns.push(PlayerId(0));
+        turn.additional_combats
+            .push(AdditionalCombat { attackers: None });
+        finish_turn(&mut turn);
+        assert_eq!(turn.active_player, PlayerId(0));
+        assert_eq!(turn.phase_segments_completed, [start[0] + 4, start[1] + 1],);
+        finish_turn(&mut turn);
+        assert_eq!(turn.active_player, PlayerId(1));
+        assert_eq!(turn.phase_segments_completed, [start[0] + 7, start[1] + 2],);
+        finish_turn(&mut turn);
+        assert_eq!(turn.phase_segments_completed, [start[0] + 8, start[1] + 5],);
+    }
+
+    #[test]
+    fn phase_segment_clock_counts_cleanup_jump_once() {
+        for (phase, jump) in [
+            (PhaseKind::PrecombatMain, 1),
+            (PhaseKind::Combat, 1),
+            (PhaseKind::PostcombatMain, 0),
+            (PhaseKind::Ending, 0),
+        ] {
+            let mut turn = TurnState::new(PlayerId(1));
+            while turn.current_phase_kind() != phase {
+                turn.advance_step();
+            }
+            let start = turn.phase_segments_completed;
+            turn.start_cleanup();
+            assert_eq!(turn.phase_segments_completed, [start[0], start[1] + jump]);
+            turn.start_cleanup();
+            assert_eq!(turn.phase_segments_completed, [start[0], start[1] + jump]);
+            finish_turn(&mut turn);
+            assert_eq!(
+                turn.phase_segments_completed,
+                [start[0] + 1, start[1] + jump + 1],
+            );
         }
     }
 

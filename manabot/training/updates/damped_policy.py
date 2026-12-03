@@ -232,6 +232,7 @@ def update_damped_iteration(
         ),
         "reference": learning.reference,
         "advantage_abs_mean": advantage_abs_mean,
+        "advantage_scale": learning.advantage_scale,
         "bootstrapped_tail_fraction": batch.bootstrapped_tail_fraction(),
     }
     if learning.kickstart is not None:
@@ -439,6 +440,7 @@ def update_damped_iteration(
                                     tau=tau,
                                     reference_forward_kl=learning.reference_forward_kl,
                                     logit_z_loss=learning.logit_z_loss,
+                                    advantage_scale=learning.advantage_scale,
                                     teacher_logs=teacher_logs,
                                     teacher_policy_weight=teacher_policy_weight,
                                     teacher_value_targets=teacher_value_targets,

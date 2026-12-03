@@ -198,7 +198,7 @@ def transition_gae(
     gamma: float,
     lam: float,
     bootstrap_indexes: np.ndarray | None = None,
-    own_turn_rounds: np.ndarray | None = None,
+    counter: np.ndarray | None = None,
 ) -> tuple[mx.array, mx.array]:
     """GAE for transition-end flags [T,E], on the host
     (`manabot.policy.returns.transition_gae`)."""
@@ -210,7 +210,7 @@ def transition_gae(
         gamma,
         lam,
         bootstrap_indexes,
-        own_turn_rounds,
+        counter,
     )
     return mx.array(advantages), mx.array(value_targets)
 
@@ -241,7 +241,7 @@ def categorical_lambda_returns(
     bootstrap: mx.array,
     trace_lambda: float,
     bootstrap_indexes: np.ndarray | None = None,
-    own_turn_rounds: np.ndarray | None = None,
+    counter: np.ndarray | None = None,
 ) -> mx.array:
     """Frozen loss/draw/win lambda targets from the shared host estimator."""
     return mx.array(
@@ -252,7 +252,7 @@ def categorical_lambda_returns(
             np.array(bootstrap),
             trace_lambda,
             bootstrap_indexes,
-            own_turn_rounds,
+            counter,
         )
     )
 

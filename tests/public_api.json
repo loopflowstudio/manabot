@@ -853,7 +853,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., observation_needs=..., own_turn_rounds=...)"
+            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., observation_needs=..., clock_readings=...)"
           },
           "action_columns": {
             "kind": "method",
@@ -890,6 +890,10 @@
           "check_behavior": {
             "kind": "method",
             "signature": "(self, validator)"
+          },
+          "clock_readings": {
+            "kind": "field",
+            "required": false
           },
           "concatenate": {
             "kind": "classmethod",
@@ -932,10 +936,6 @@
             "signature": "(self, indexes)"
           },
           "outcome_probabilities": {
-            "kind": "field",
-            "required": false
-          },
-          "own_turn_rounds": {
             "kind": "field",
             "required": false
           },

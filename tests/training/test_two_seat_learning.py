@@ -62,8 +62,8 @@ class ScriptedGames:
         for request in requests:
             self.positions[request.slot] = 0
 
-    def _acting_player_rounds(self, slots: list[int]) -> list[int]:
-        return [1 for _ in slots]
+    def _acting_player_clocks(self, slots: list[int]) -> list[list[int]]:
+        return [[1, 0, 1] for _ in slots]
 
     def current_agent_indices(self) -> list[int]:
         return [
@@ -227,8 +227,15 @@ def test_two_seat_real_native_games() -> None:
     players = batch.observation_selection.project("agent_player")[:, 0]
     turns = np.rint(players[:, column("agent_player", "turn")] * 20).astype(int)
     active = players[:, column("agent_player", "is_active")].astype(int)
-    assert batch.own_turn_rounds is not None
-    np.testing.assert_array_equal(batch.own_turn_rounds[:, 0], (turns + active) // 2)
+    clocks = batch.clock_readings
+    assert clocks is not None
+    assert clocks.shape == (*batch.actions.shape, 3)
+    assert clocks.dtype == np.int64
+    np.testing.assert_array_equal(clocks[:, 0, 0], (turns + active) // 2)
+    np.testing.assert_array_equal(clocks[:, 0, 2], turns)
+    for span in batch.trajectory_spans:
+        assert (np.diff(clocks[span.start : span.stop, 0, 1]) >= 0).all()
+    assert (clocks[:, 0, 1] > clocks[:, 0, 2]).any()
     assert int(batch.dones.sum()) == 4
     assert float(batch.rewards.sum()) == 0
     _at_update_boundary(collector)

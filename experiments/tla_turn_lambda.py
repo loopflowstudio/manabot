@@ -38,10 +38,10 @@ from manabot.eval.tla_trophy_deals import (
 )
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_model
+from manabot.policy.credit_clock import Clock
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import MEDIUM
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input
-from manabot.training.learning import LambdaClock
 from manabot.training.panels import ML, PERF
 from manabot.training.report import head_to_head
 
@@ -57,8 +57,8 @@ DEALS = 32
 class Config(tla_trophy.Config):
     policy_lambda: float = Field(default=0.5, ge=0, le=1)
     value_lambda: float = Field(default=0.8, ge=0, le=1)
-    policy_lambda_clock: LambdaClock = "decision"
-    value_lambda_clock: LambdaClock = "decision"
+    policy_lambda_clock: Clock = "decision"
+    value_lambda_clock: Clock = "decision"
     advantage_quantile: float = Field(default=0.75, ge=0, le=1)
     # All stages are prefixes of the same u400 recipe, including resumed forks.
     fade_updates: int = Field(default=200, ge=1)
@@ -125,9 +125,9 @@ def training_jobs(
     arm_group: Literal["all", "decision", "policy", "value", "both"] = "all",
     updates: int | None = None,
     checkpoint_every: int = 50,
-    winner_policy_clock: LambdaClock = "own-turn",
+    winner_policy_clock: Clock = "own-turn",
     winner_policy_lambda: float = 0.5,
-    winner_value_clock: LambdaClock = "decision",
+    winner_value_clock: Clock = "decision",
     winner_value_lambda: float = 0.8,
     winner_advantage_quantile: float = 0.75,
 ) -> list[TrainingJob[Config]]:
