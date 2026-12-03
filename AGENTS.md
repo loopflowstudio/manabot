@@ -1181,6 +1181,11 @@ earlier SDKs become readable through `etude convert-eval`, which writes blocks
 beside their files and never rewrites them; converting stored data is an
 explicit step of its own.
 
+Configure rental storage at `r2://manabot/jobs` when the run reads checkpoints
+from other experiments. The launcher issues direct checkpoint URLs inside the
+machine's storage prefix. Scope the launch's `--source` listing to the experiment
+when its checkpoints are already pinned.
+
 Etude evaluation tables use `seat` for the participant's index in
 `Match.players`, and `game_seat` for its native game seat (0 is on the play).
 Store loaded runtime fingerprints in `Result.execution`. Etude persists that

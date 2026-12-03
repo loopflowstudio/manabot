@@ -52,3 +52,15 @@ From QA (2026-12-03):
 From the performance pass (2026-12-03):
 
 29. **Use the incumbent full-support depth-12 laptop positions for software comparisons.** Require a repeatable 3% larger-budget rollout gain before replacing legal softmax. The depth-40 budget and strength comparisons are separate measurements.
+
+30. **Hold the paired arms at Quick's budget and vary beta alone.** Both arms
+    use 16 worlds, depth 12, alpha 0.02 and a 0.01 floor against the same raw
+    width-64 policy. The latency comparison uses the paper's alpha and beta,
+    rounds up worlds per legal offer, and times the full budget after an
+    interactive attempt hit the decision ceiling.
+
+31. **Use the shared jobs prefix for rental inputs.** The first RunPod
+    worker received the source and corpus but its per-experiment storage
+    prefix gave the checkpoint a missing URL. It was cancelled before play.
+    The retry uses the shared prefix and a USD 4 reservation under the
+    original USD 5 experiment ceiling.
