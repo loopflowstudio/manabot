@@ -168,38 +168,9 @@ For `card-perf` to benchmark scaling costs on the new mechanisms:
 
 - Built M9/M10/M11 and Chill of the Grave, Catapult Fodder // Catapult Captain, Hiveheart Shaman, Sigardian Paladin. Departures from the M10/token notes: "doesn't share a land type with a land you control" is `SourceRelation::SharesNoLandTypeWithYourLands` (read through `PredicateSource::you_control_land_type`, built beside `has_exiled_name`) rather than a predicate bool, so off-battlefield matching enforces it with no second path; `token.insect_1_1_g` already existed. Checks: `--test vow` 150 passed; `--test observability` 98; `managym-engine --lib` ability_description/observation_layout/shared_effects/state_edit/token_renames/record_vocabulary/observation_encoder/predicate 58 passed.
 
-### Slice 5 — Composing 23-card Zombie, Human, and `+1/+1`-counter tail + `Necroduality` LKI fix + reprints, Scryfall, Academy refresh, and handoff checks
+### Slice 5 — done (`d50990eda`, `bad37fcaa`, `bc1f3ecf5`, `1f507bbf0`)
 
-- **Small engine fix:** In `managym/src/flow/resolution.rs` (`Effect::CreateTokenCopy`), add the `(ObjectSelector::Triggering, Some(Target::Permanent(id)))` departed-LKI arm matching `Effect::BecomeCopy` so `Necroduality` copies the entering Zombie's last-known copiable values if it dies or is bounced before `Necroduality`'s trigger resolves (CR 608.2h, 707.2).
-- **Cards (23 total — 22 in `managym/cards/src/vow.rs`, 1 in `managym/cards/src/akh.rs`):**
-  - White (4): `Angelic Quartermaster`, `Ollenbock Escort`, `Sigarda's Summons`, `Unholy Officiant`.
-  - Blue (5): `Cobbled Lancer`, `Necroduality`, `Selhoff Entomber`, `Skywarp Skaab`, `Wretched Throng`.
-  - Black (9): `Aim for the Head`, `Archghoul of Thraben`, `Diregraf Scavenger`, `Doomed Dissenter` (`akh.doomed_dissenter` in `managym/cards/src/akh.rs` + `vow` rows in `reprints.tsv` / `boosters.tsv`), `Dying to Serve`, `Headless Rider`, `Undead Butler`, `Unhallowed Phalanx`, `Wedding Security`.
-  - Green (5): `Dormant Grove // Gnarled Grovestrider`, `Hamlet Vanguard`, `Laid to Rest`, `Moldgraf Millipede`, `Sawblade Slinger`.
-  *(Count check: 4 W + 5 U + 9 B + 5 G = 23 cards; 9 + 9 + 3 + 4 + 23 = 48 cards total.)*
-- **Catalog & fixture updates:**
-  - Append new VOW/AKH/token rows to `managym/tests/fixtures/scryfall_cards.json`, `managym/cards/src/reprints.tsv`, and `managym/cards/src/boosters.tsv` (including `akh.doomed_dissenter` VOW reprint/booster entry).
-  - Rerun `uv run python scripts/refresh_academy_fixtures.py` (new card definitions shift name-ordered catalog IDs).
-- **Card test roots & focused Cargo filters:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test vow --test a_c akh:: --test catalog --test observability`
-  - `uv run --no-project python scripts/card_tests.py`
-- **Key interactions:** `Necroduality` + `Headless Rider` + `Archghoul of Thraben` (casting a nontoken Zombie creates a token copy that does NOT re-trigger `Necroduality`; when the nontoken Zombie dies, `Headless Rider` makes a 2/2 Zombie and `Archghoul` looks at top card privately, declining/revealing/milling cleanly; when `Necroduality`'s triggering Zombie is killed in response, `Necroduality` still creates the token copy from LKI); `Sigarda's Summons` + `Angelic Quartermaster` + `Ollenbock Escort` (`+1/+1` counter turns Humans into 4/4 flying Angels and enables `Ollenbock Escort`'s lifelink+indestructible protection); `Dormant Grove` pumping a 5-toughness creature to 6 toughness to transform into `Gnarled Grovestrider`; `Selhoff Entomber` discarding a creature card to trigger `Dying to Serve` (once per turn) and feed `Cobbled Lancer` / `Skywarp Skaab` / `Moldgraf Millipede`; `Undead Butler` milling 3 on ETB and using its optional exile + reflexive `WhenYouDo` trigger (unable to target itself); `Laid to Rest` triggering BOTH abilities when a Human with a `+1/+1` counter dies (LKI check); `Hamlet Vanguard` entering with 2× other nontoken Humans and enforcing `Ward {2}`; `Sawblade Slinger` exercising mode 1, mode 2 (fight Zombie), and declining (`up_to(1)`); `Wedding Security` sacrificing a Blood-subtyped token (and ignoring non-Blood tokens).
-- **Surfaces changed:** `managym/src/flow/resolution.rs`, `managym/cards/src/{vow,akh}.rs`, `managym/cards/src/{reprints,boosters}.tsv`, `managym/cards/tests/cards/{vow,akh}.rs`, `managym/tests/fixtures/scryfall_cards.json`, refreshed Academy fixtures.
-- **Cache ownership & scaling:** No new caches; `Necroduality` LKI lookup is O(1) on departed permanent IDs.
-- **Obsolete symbols deleted:** None (pure addition).
-- **Final handoff checks (`docs/development.md#card-batch-handoff-checks`):**
-  1. `(cd managym && cargo test --test conformance_tests)`
-  2. `(cd managym && cargo test -p managym-cards --test catalog scryfall::)`
-  3. `(cd managym && cargo test -p managym-engine --lib state_edit)`
-  4. `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test observability -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)')`
-  5. `uv run --no-project python scripts/card_tests.py`
-  6. `uv run python scripts/public_api.py check`
-  7. Rebuild & atomically install the native extension, then run:
-     - `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
-     - `uv run --extra dev pytest tests/model/test_input_scales.py -q`
-     - `uv run --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py -q`
-
----
+- Built the 23-card tail (22 in `vow.rs`, `akh.doomed_dissenter`), the Necroduality departed-Triggering LKI arm in `CreateTokenCopy`, the four cross-card scenarios, Scryfall fixture rows for all 48 cards and the VOW/AKH `reprints.tsv`/`boosters.tsv` rows (computed with `refresh_printings.py`'s rules for these keys only), and refreshed Academy fixtures. Findings: graveyard-exile costs offered choices only for activations, so `graveyard_exile_objects` now serves spells too (Cobbled Lancer, excluding the spell itself, CR 601.2a); a resolving `OptionalPayment` can't pay `ExileFromGraveyard`, so Skywarp Skaab is a `may` `SelectCards` (min 2); Slice 4's Hiveheart search stored a source relation in its sampling `ZoneSelection`, now captured as concrete land-type exclusions (`captured_selection_predicate`, shared `controls_land_type`); `tests/model/test_input_scales.py` pins `player_turn_state` at 36 after M11's appended column. Zombie makers use `token.zombie`.
 
 ## Author's synergies & cross-card interaction checks
 
@@ -217,3 +188,4 @@ Record these multi-card VOW archetype scenarios in `managym/cards/tests/cards/vo
 *(Populated by `card-implement` and updated on fixes/compress.)*
 
 - Slice 1: directed checks above passed; full handoff checks wait for Slice 5.
+- Slice 5 at `1f507bbf0`: conformance_tests 3 passed (86 s); catalog 21 passed; `managym-engine --lib state_edit` 23 passed (119 s); observability nextest 98 passed; `card_tests.py` ok (47 s); `public_api.py check` matches (309 s, includes the extension build); pytest text_observation label/every_observed_field 14 passed, test_input_scales 14 passed (after the width pin), effect_vocabulary+admission 20 passed, test_pinned_pilot 1 passed; `--test vow` 177 passed, `--test a_c akh::` passed; `refresh_academy_fixtures.py` ok.
