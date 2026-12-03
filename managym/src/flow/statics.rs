@@ -1395,7 +1395,9 @@ impl Game {
             return self.permanent_matches_predicate(id, predicate, asker);
         }
         self.with_predicate_source(asker, predicate, |source| {
-            self.off_battlefield_matches(object, predicate, || self.object_pt(object).0, source)
+            let matches =
+                self.off_battlefield_matcher(predicate, source, |id| self.object_pt(id).0);
+            matches(object)
         })
     }
 
@@ -1450,10 +1452,8 @@ impl Game {
         matches(source)
     }
 
-    fn graveyard_arrival(&self, object: ObjectId, predicate: &CardPredicate) -> GraveyardArrival {
-        if predicate.reads_graveyard_arrival()
-            && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
-        {
+    fn graveyard_arrival(&self, object: ObjectId, reads_arrival: bool) -> GraveyardArrival {
+        if reads_arrival && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard) {
             GraveyardArrival {
                 from_battlefield_this_turn: self.state.turn.in_graveyard_from_battlefield(object),
                 put_into_graveyard_this_turn: self.state.turn.in_graveyard_this_turn(object),
@@ -1463,30 +1463,32 @@ impl Game {
         }
     }
 
-    /// A layer calculation supplies the card's CDA power from its partial board.
-    pub(super) fn off_battlefield_matches(
-        &self,
-        object_id: ObjectId,
-        predicate: &CardPredicate,
-        power: impl FnOnce() -> i32,
-        source: Option<PredicateSource<'_>>,
-    ) -> bool {
-        let object = &self.state[object_id];
-        // Few predicates compare mana value; a copy or melded card makes it
-        // costly to read, so it is computed only when compared.
-        let mana_value = if predicate.reads_mana_value() {
-            self.object_mana_value(object_id)
-        } else {
-            0
-        };
-        predicate.matches_printing_with_source(
-            object,
-            object.kind(),
-            mana_value,
-            if predicate.reads_power() { power() } else { 0 },
-            self.graveyard_arrival(object_id, predicate),
-            source,
-        )
+    /// Inspect the predicate once per scan. Each matching attempt reads that card's
+    /// values, with CDA power supplied by the caller's current layer.
+    pub(super) fn off_battlefield_matcher<'a>(
+        &'a self,
+        predicate: &'a CardPredicate,
+        source: Option<PredicateSource<'a>>,
+        power: impl Fn(ObjectId) -> i32 + 'a,
+    ) -> impl Fn(ObjectId) -> bool + 'a {
+        let reads_mana_value = predicate.reads_mana_value();
+        let reads_power = predicate.reads_power();
+        let reads_arrival = predicate.reads_graveyard_arrival();
+        move |id| {
+            let object = &self.state[id];
+            predicate.matches_printing_with_source(
+                object,
+                object.kind(),
+                if reads_mana_value {
+                    self.object_mana_value(id)
+                } else {
+                    0
+                },
+                if reads_power { power(id) } else { 0 },
+                self.graveyard_arrival(id, reads_arrival),
+                source,
+            )
+        }
     }
 
     pub(super) fn exhaust_reuse_available(&self, player: PlayerId) -> bool {
@@ -1729,7 +1731,7 @@ impl Game {
                 kind,
                 mana_value,
                 power,
-                self.graveyard_arrival(object, predicate),
+                self.graveyard_arrival(object, predicate.reads_graveyard_arrival()),
                 source,
             )
         })

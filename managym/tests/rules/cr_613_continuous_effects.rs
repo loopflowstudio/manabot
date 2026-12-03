@@ -563,6 +563,62 @@ fn witness(
 }
 
 #[test]
+fn graveyard_count_reads_each_cards_mana_value_cda_power_and_arrival() {
+    use managym::state::{
+        card::{CardType, StaticScope},
+        predicate::CardPredicate,
+    };
+    let mut s = Scenario::new(
+        deck(&[
+            ("Mountain", 12),
+            ("Gray Ogre", 8),
+            ("Runeclaw Bear", 8),
+            ("Dragonfly Swarm", 4),
+            ("Lightning Bolt", 8),
+        ]),
+        deck(&[("Plains", 40)]),
+        613_543,
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    let filter = CardPredicate {
+        any_of: vec![CardPredicate {
+            min_mana_value: Some(3),
+            min_power: Some(2),
+            from_battlefield_this_turn: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let counter = layer_fixture(
+        &mut s,
+        "Gray Ogre",
+        witness(
+            "Graveyard witness",
+            &[CardType::Creature],
+            "{3}",
+            vec![continuous(
+                StaticScope::This,
+                vec![Modification::SetBasePt {
+                    power: Some(ObjectSelector::graveyard(Actor::You, filter).count()),
+                    toughness: Some(EffectValue::Fixed(1)),
+                }],
+            )],
+        ),
+    );
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    for name in ["Runeclaw Bear", "Dragonfly Swarm"] {
+        let permanent = s.force_permanent_on_battlefield(0, name);
+        let object = card_of(&s, permanent);
+        move_card(&mut s, object, ZoneType::Graveyard);
+    }
+    move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(counter).power, 0);
+    // Only the Swarm now has sufficient power, mana value and a battlefield departure.
+    move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(counter).power, 1);
+}
+
+#[test]
 fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
     use managym::state::card::{CardType, StaticScope};
     use managym::state::predicate::CardPredicate;

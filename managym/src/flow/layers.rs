@@ -2152,20 +2152,17 @@ impl Eval<'_, '_, '_> {
         predicate: &'a CardPredicate,
         at: ValueAt,
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        let predicate_source = self.predicate_source(predicate, at.source);
+        let matches = self.game.off_battlefield_matcher(
+            predicate,
+            self.predicate_source(predicate, at.source),
+            |id| self.card_power(id),
+        );
         (0..self.game.state.players.len())
             .map(PlayerId)
             .filter(move |player| owner.includes(at.controller, *player))
             .flat_map(move |player| self.game.state.zone_cards(zone, player))
             .map(|card| self.game.state.object_of(card))
-            .filter(move |&object| {
-                self.game.off_battlefield_matches(
-                    object,
-                    predicate,
-                    || self.card_power(object),
-                    predicate_source,
-                )
-            })
+            .filter(move |&object| matches(object))
     }
 
     fn card_power(&self, object: ObjectId) -> i32 {
@@ -2418,12 +2415,12 @@ impl Eval<'_, '_, '_> {
                 .is_some_and(|id| self.matches(id, predicate, Some(source))),
             Condition::SourceMatches(predicate) => source.permanent.map_or_else(
                 || {
-                    self.game.off_battlefield_matches(
-                        source.object,
+                    let matches = self.game.off_battlefield_matcher(
                         predicate,
-                        || 0,
                         self.predicate_source(predicate, Some(source)),
-                    )
+                        |_| 0,
+                    );
+                    matches(source.object)
                 },
                 |id| self.matches(id, predicate, Some(source)),
             ),
