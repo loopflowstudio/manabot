@@ -36,7 +36,7 @@ import numpy as np
 
 from experiments.fdn_vs_fdn_tla import Population, corpus_input, corpus_path
 from manabot.env.match import Match as GameMatch
-from manabot.env.observation import encode_policy_batch
+from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.eval.agents import (
     checked_logits,
     checkpoint_sampler,
@@ -926,10 +926,15 @@ def play(match: Match[Pair]) -> Result:
         "limited-batches",
     )
     checkpoint = match.players[1]
-    inputs = sampler = None
+    inputs = sampler = space = None
     if isinstance(checkpoint, CheckpointPlayer):
         policies = resident_policies("mlx")
         inputs = policies.read(checkpoint.checkpoint)
+        # The checkpoint reads packed live rows. TLA's larger encoder budget
+        # admits long continuation programs with the same learned readings.
+        space = ObservationSpace(
+            inputs.space.config.model_copy(update={"max_facts": 2048})
+        )
         sampler = checkpoint_sampler(
             checkpoint, policies.forward(checkpoint.checkpoint, "float32")
         )
@@ -978,7 +983,8 @@ def play(match: Match[Pair]) -> Result:
                 if len(obs.action_space.actions) == 1:
                     index = 0
                 elif actor != seat and sampler is not None and inputs is not None:
-                    encoded = encode_policy_batch(inputs.space, [obs])
+                    assert space is not None
+                    encoded = encode_policy_batch(space, [obs])
                     prepared = prepare_batch(encoded, inputs.spec)
                     logits = checked_logits(sampler.forward(prepared), prepared)
                     index = sampler.sample(

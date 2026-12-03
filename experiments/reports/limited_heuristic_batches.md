@@ -54,3 +54,14 @@ ETUDE_TRACK_DIR="$PWD/.runs/mtg673/store" .venv/bin/etude eval experiments/limit
 ```
 
 The same command resumes undelivered matches. Set `MANABOT_HEURISTIC_STAGE=confirmation` for the fresh deals once the screen meets the expansion rule. Use the same stage and store with `etude report`. The `outcomes` table carries game scores, invalid counts, live timing and the evidence blob address. The `decisions` table links tactical choices to the native action ordinal. Each blob contains the deal, leg, complete attempted action sequence, both timing samples and the replay diagnostics.
+
+## Etude runs
+
+All runs use local hardware. The local Etude evaluator has no rental launcher or spend flag. Each cost below is the rental cost for that run.
+
+| Stage | Scoring commit | Etude run ID | Rental cost |
+| --- | --- | --- | ---: |
+| Initial TLA screen | `395b6f8d1` | `limited_heuristic_batches/limited-batches-tla-screen-92b1a0eac8e0` | USD 0 |
+| Initial FDN screen | `395b6f8d1` | `limited_heuristic_batches/limited-batches-fdn-screen-cd13b56f25c8` | USD 0 |
+
+- **2026-12-02.** The initial screen delivered 319 replay-verified games and one invalid game. Replaying C against the checkpoint on TLA deal 6730106, leg 3, reproduced 608 facts at decision 1310 against the checkpoint encoder's 512-row ceiling. The TLA recipe's 2,048-row fact budget admitted the full position and yielded finite legal logits with the same checkpoint. Repeat the screen on the original deals with that encoder capacity. [Fact capacity investigation, MTG-584](loopflow://manabot/task/MTG-584)
