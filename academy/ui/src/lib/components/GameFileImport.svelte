@@ -52,6 +52,7 @@
     const cards = files.find(file => file.name.toLowerCase() === 'cards.json');
     if (log && files.length === (cards ? 2 : 1)) return {log: await readFile(log), cards};
     if (files.length !== 1) throw new Error('Choose one game file. For an MTG Arena log, you can also select cards.json.');
+    if (cards) throw new Error('cards.json is an Arena card table. Choose the MTG Arena log, then add cards.json with it.');
     const [file] = files;
     const text = await readFile(file);
     try { return {games: recordedGames(text)}; }

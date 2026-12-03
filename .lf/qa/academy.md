@@ -625,3 +625,21 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   token (Ajani's Pridemate) returns the card's printing only to a deck entry
   (`?of=card` on the image, `cards=<name>` on credits); as an object on the table
   it returns 204 and no credit. Fixtures return 204.
+- MTG Arena logs in Watch: fixtures are `tests/fixtures/arena_logs/` (client
+  `client.log` with two games and no card table, gzipped 17Lands game whose
+  `cards.json` is found two levels up, Duke–Steuer pro log whose table is in
+  `pro_games/`). Build with `ACADEMY_STATIC_BUILD=1 npm --prefix academy/ui run build`,
+  then `ACADEMY_FRONTEND_BUILD=$PWD/academy/ui/build .venv/bin/managym academy
+  replay <log> [--game N] --no-open --port <unused> --traces-dir .runs/<dir>`;
+  wait for `ACADEMY_PLAY_READY` (about 20 s). A multi-game log without `--game`
+  serves briefly, then exits 2 with a game table. A recording id is the log
+  digest plus used card rows, and a stored id is reused as is: after changing
+  the projection, import into a fresh `--traces-dir` or old boards come back.
+  History picker: `/games`, click "Open a recorded game file", `setInputFiles`
+  on `#game-file` (log, or log plus `cards.json`), optional `#arena-card-table`,
+  then "Open Arena log" (and "Open selected game" with `getByLabel('Recorded
+  game')` for a multi-game log). The API is `POST /api/watch/import/arena-log`
+  with `{log, cards, game}`. Jump positions by focusing the first slider and
+  pressing ArrowRight; clicking Next 330 times takes about 95 s. Check the
+  viewer's own hand (bottom "Show hand" ribbon shows names) and that History
+  colours the viewer's seat blue and never labels a log move "auto".

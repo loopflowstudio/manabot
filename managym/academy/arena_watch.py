@@ -122,10 +122,16 @@ def counter_and_attachment_records(
 
 
 def visible_to(obj: dict[str, Any], viewer: int) -> bool:
-    return obj.get("visibility") not in (
-        "Visibility_Hidden",
-        "Visibility_Private",
-    ) or viewer in obj.get("viewers", ())
+    """GRE visibility: Private objects are seen by their owner and listed viewers.
+
+    The client lists the owner in `viewers`; 17Lands exports omit the list.
+    """
+    visibility = obj.get("visibility")
+    if viewer in obj.get("viewers", ()):
+        return True
+    if visibility == "Visibility_Private":
+        return obj.get("ownerSeatId") == viewer
+    return visibility != "Visibility_Hidden"
 
 
 def zone_counts(zones: list[dict[str, Any]], seat: int) -> dict[str, int]:

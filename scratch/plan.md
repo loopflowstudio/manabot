@@ -229,6 +229,13 @@ E a personal log under a corpus `cards.json` is refused with the id named.
   Svelte checking reported zero errors and warnings. The Duke–Steuer file,
   explicit card table and saved id all reopened the same 26-position game.
 
+- QA (scratch/qa.html) drove all three sources through the CLI and the
+  History picker. It fixed two problems: 17Lands Private hand objects had no
+  `viewers` and drew as backs, and History took "you" from the first human
+  player and labelled that seat's moves "auto". It also clarified the
+  cards.json-alone and missing-table errors. Arena tests (11) and the Watch
+  Chromium spec (7) passed, and `npm run check` was clean.
+
 ## Done when
 
 - A `Player.log`-format log with cards outside the engine (a real client game,

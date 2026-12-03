@@ -71,8 +71,12 @@
 
   // ———————————————— Seats and names
 
-  // "You" in the move list is the person in a Play game, else seat 1.
-  const heroSeat = $derived<0 | 1>(index?.players.find(player => player.kind === 'human')?.seat === 1 ? 1 : 0);
+  // "You" in the move list is the person in a Play game, the log's viewer in an
+  // MTG Arena log (whose players are both people), else seat 1.
+  const arenaLog = $derived(index?.source_kind === 'mtg_arena_log');
+  const heroSeat = $derived<0 | 1>(arenaLog
+    ? (index?.starting_human_seat ?? 0)
+    : index?.players.find(player => player.kind === 'human')?.seat === 1 ? 1 : 0);
   const seatSwaps = $derived(index?.seat_swaps ?? []);
   const startingHeroSeat = $derived<0 | 1>(index?.starting_human_seat ?? heroSeat);
   const played = $derived(!!index?.players.some(player => player.kind === 'human') && !index?.watch);
@@ -237,6 +241,8 @@
         : {};
       const turns = buildHistory(trackEvents, labelsFor, players, {
         jumpKeyFor: (event, isMove) => positionKeyForEvent(positions, event, isMove),
+        // A log records what players did, never which acts were automatic.
+        ...(arenaLog ? { isAutomatic: () => false } : {}),
         ...swapOptions,
       });
       return { turns, scope: index?.watch ? presentation.scope : `${recording}:history` };

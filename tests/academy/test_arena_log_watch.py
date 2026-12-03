@@ -226,6 +226,11 @@ def test_17lands_discovers_ancestor_card_faces_and_caches_art(
     store = AttemptStore(tmp_path / "play.sqlite")
     cards = read_card_table(table.read_bytes())
     attempt = persist_game(store, game, cards=cards)
+    # 17Lands omits GRE `viewers`; the owner still sees its private hand.
+    opening = board_at(game, 4, cards)
+    assert len(opening.agent.hand) == 7 and opening.agent.hand_hidden_count is None
+    assert "Dauthi Voidwalker" in [card.name for card in opening.agent.hand]
+    assert opening.opponent.hand == [] and opening.opponent.hand_hidden_count == 7
     moonshadow = board_at(game, 76, cards).agent.battlefield
     assert next(card for card in moonshadow if card.name == "Moonshadow").counters == {
         "-1/-1": 6
@@ -375,6 +380,8 @@ def test_duke_steuer_transcript_reaches_the_recorded_result(tmp_path: Path) -> N
     table = find_card_table(PRO_LOG)
     assert table is not None
     store = AttemptStore(tmp_path / "play.sqlite")
+    with pytest.raises(ValueError, match="open the log with its cards.json"):
+        persist_game(store, game)
     attempt = persist_game(store, game, cards=read_card_table(table.read_bytes()))
     trace = store.load(attempt)
     assert trace is not None and trace["winner"] == 0

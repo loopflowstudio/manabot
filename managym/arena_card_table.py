@@ -55,7 +55,11 @@ class ArenaCardCatalog:
                 return table[identity]
         group = identities[0]
         # Zero is the Arena exporter's explicit placeholder for an unmapped printing.
-        if group < 0 or (self.imported is not None and group != 0):
+        if self.imported is None and group < 0:
+            raise ValueError(
+                f"Card #{group} is a corpus card id; open the log with its cards.json"
+            )
+        if self.imported is not None and group != 0:
             raise ValueError(
                 f"Card #{group} is missing from cards.json and the bundled Arena ids"
             )
