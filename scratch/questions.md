@@ -889,3 +889,12 @@ under `.runs/mtg-609-r7/`.
 Focused verification also passed the pinned v11 pilot, Scene checkpoint
 rebinding, mixed scalar/vector TLA pairing, Foundations offer coverage and
 the public API check. The full Rust debug suite and Engine Budget remain in CI.
+
+## R9 retained endpoint choices
+
+Use the first eight of the original sixteen deals to bound local CPU work.
+Reuse those deals in every comparison and keep all four crossings. Score
+update 50 and 400 for each Scene seed, with the same v11 u50 checkpoint as
+the fixed learned anchor. Require above 50% against its own u50 on both
+seeds before recommending a renewed MEDIUM comparison. Keep the original
+matched u50 result, which covers sixteen deals, in its own panel.

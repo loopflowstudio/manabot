@@ -121,6 +121,20 @@ checkpoint SHA-256 values are
 40901 and `21d215377f2c4dc6d36b9cb7bc434252d601fff3774751b8fae3112fd4c1742a`
 for seed 40902.
 
+## Retained Scene endpoints on local CPU
+
+Does Scene improve over its own update-50 checkpoint? We predict that
+update 400 will score above 50% head to head on both training seeds. A score
+of 50% or less on either seed refutes that prediction. An incomplete panel
+leaves that seed unmeasured. The additional rental cap is USD 0.
+
+Score both endpoints against the first-64 heuristic and the retained v11
+update-50 checkpoint from seed 40902. Every comparison uses the first eight
+original frontier deals and all four deck and seat crossings, for 32 games.
+Use Torch float32 on local CPU and retain the Etude match keys and Command
+replay results. The endpoint comparisons are on deals from the training
+population.
+
 ## Host preparation before the rental
 
 On the M4 Max with one Torch thread, collect one complete-games rollout with
