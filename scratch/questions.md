@@ -325,3 +325,12 @@ the Avenger with one more Hill Giant at night.
 - Match-state hash version 41 (day/night bound). `vow-day-night` semantic,
   authored and parity receipts re-recorded on the merged engine (174
   Commands, every replay outcome unchanged); Academy fixtures refreshed.
+
+## Performance review after the transform sync
+
+Used the merge's main parent `04607e84c` for the curated baseline. To isolate
+control refresh during simultaneous transforms, the temporary dusk fixture
+can replace the mixed pack with Fearful Villagers, which have no transform
+triggers. One Confiscate on an opposing Hill Giant keeps a control effect
+active across dusk. A friendly Hill Giant in the Aura's slot holds the
+permanent count fixed for the comparison.

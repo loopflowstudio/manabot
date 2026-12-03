@@ -352,6 +352,75 @@ shows no bottleneck that this branch introduced and is worth the added
 mechanism. The planned 12-permanent dusk point was not run, because the
 4/8/16 series already shows the scaling.
 
+#### Performance review after the transform sync · 2026-12-02
+
+**Iterate on control refresh during simultaneous transforms.** The preceding
+pass measured the mixed pack and proposed no implementation slice. The sync
+at `5c0438722` brought main's single-permanent control refresh into
+`commit_transform`, which day/night calls once per permanent. The earlier
+measurements predate this combination.
+
+Compared `5c0438722` with its main parent `04607e84c` on one Apple M4 Max
+with rustc 1.98.1, locked default-feature release builds and identical
+curated benchmark sources. Each arm ran once under `/usr/bin/time -l`.
+
+| Workload | Base instructions | Candidate instructions | Change |
+|---|---:|---:|---:|
+| `bench_steps`, 512 games | 35,812,374,163 | 35,651,616,833 | −0.45% |
+| `bench_search`, 120 replies | 615,687,426,683 | 618,289,025,799 | +0.42% |
+
+Both arms reproduced 117,146 steps, zero caps and digest
+`14376018159429316568`. All 120 search action counts, all three full score
+digests listed above, and the per-seed simulation and cap counts matched.
+Separate two-second CPU samples on both arms put step cost in permanent
+observation construction and memory copying, and search cost in priority
+action enumeration and layer evaluation. The small search increase reverses
+the earlier reading. These runs establish no general speedup. The candidate
+passed 48 VOW, 98 observability and 20 frozen semantic conformance debug tests.
+
+The final priority pass resolving Into the Night was measured at 4, 8, 12,
+16 and 32 transforming permanents, using the median retired instructions
+over three forks. In the original mixed pack, the 12-permanent point
+examined 48 sources for four Howler triggers (571,248 instructions).
+At 32 it examined 352 sources for eleven triggers (2,113,190 instructions).
+The existing ship-review decision covers that listener-index trade-off.
+
+To isolate control refresh, every transforming creature was a Fearful
+Villager. One Confiscate controlled an opposing Hill Giant throughout the
+operation. A second run replaced Confiscate with a friendly Hill Giant.
+Both fixtures turned over the whole pack and examined zero trigger sources.
+
+| Villagers | Boards built with Aura | Without Aura | Instructions with Aura | Without Aura |
+|---:|---:|---:|---:|---:|
+| 4 | 5 | 2 | 265,235 | 222,639 |
+| 8 | 9 | 2 | 331,861 | 261,282 |
+| 12 | 13 | 2 | 427,782 | 313,870 |
+| 16 | 17 | 2 | 526,780 | 344,581 |
+| 32 | 33 | 2 | 1,064,041 | 530,176 |
+
+With 32 Gray Ogres in the Villagers' places, the same spell with the Aura
+built one board and retired 288,698 instructions. The excess grows because
+each flip invalidates the layer board and `refresh_control_with` rebuilds
+it while the Aura is present. The comparison identifies avoidable work.
+Savings from batching still need measurement.
+
+**Next slice.** In `managym/src/flow/day_night.rs` and
+`managym/src/flow/zones.rs`, refresh control once for a simultaneously
+turned group, before observers see the completed transformation. Check
+single-permanent instructions, ordered transform events, resulting
+controllers, offers and replay. Aim for a constant number of board builds
+as the pack grows. Rerun the curated pair and the same stress checkpoints.
+General search and observation costs remain with `engine-performance`.
+
+The temporary harness uses the `daybound-flip` and `daybound-control` recipes
+from `acf6964da` with `--sizes 4,8,12,16,32 --layers step:resolve`. It checks
+dusk, night entry and dawn. The ordered post-step state and action digests are
+`3c15b56a0350a6b5847ec0ccd3ae1268c015d13deae7af7233ce6c4b7f48f4ab`
+for the mixed pack, `a368821152216e613479d23702984a7465cec264a4f2e8e20280544fb4743f03`
+for the Villagers and `014bfe32a33ac1fef44b68aad7ca43c2dbddbd16258df4d3a9af5303b7930aeb`
+for the Villagers with Confiscate. The harness, profiles and raw rows are in
+`/tmp/mtg577-final-review.ZLXkBB` on the measurement host.
+
 ## Publication verification · 2026-12-02
 
 Synced `6d59deef5` onto `main` with no conflicts. All 32 requested card
