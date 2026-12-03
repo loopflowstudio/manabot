@@ -4813,6 +4813,14 @@ impl Game {
         )
     }
 
+    /// Whether sacrificing `permanent` puts a card into its owner's
+    /// graveyard, where delve can exile it in the same payment (CR 601.2h,
+    /// 702.66a): a token or a replaced move feeds nothing.
+    fn sacrifice_feeds_graveyard(&self, permanent: PermanentId) -> bool {
+        self.permanent_object(permanent)
+            .is_some_and(|object| self.joins_graveyard_unreplaced(object, ZoneType::Battlefield))
+    }
+
     /// Whether `count` distinct `candidates` can be sacrificed with the rest
     /// still payable, each chosen permanent free to tap for mana first. With
     /// delve, every sacrificed card that will join the graveyard pays {1}
@@ -4831,11 +4839,9 @@ impl Game {
                 payable(model, 0)
             });
         }
-        let (feeding, other): (Vec<_>, Vec<_>) = candidates.iter().partition(|&&id| {
-            self.permanent_object(id).is_some_and(|object| {
-                self.joins_graveyard_unreplaced(object, ZoneType::Battlefield)
-            })
-        });
+        let (feeding, other): (Vec<_>, Vec<_>) = candidates
+            .iter()
+            .partition(|&&id| self.sacrifice_feeds_graveyard(id));
         (0..=count.min(feeding.len())).rev().any(|fed| {
             model.sacrifice_choice_exists(feeding.iter().copied(), fed, |model| {
                 model.sacrifice_choice_exists(other.iter().copied(), count - fed, |model| {
@@ -4930,12 +4936,7 @@ impl Game {
         (0..candidates.len()).filter_map(move |index| {
             let (model, _) = model.as_ref()?;
             let permanent = candidates[index];
-            let fed = usize::from(
-                delve
-                    && self.permanent_object(permanent).is_some_and(|object| {
-                        self.joins_graveyard_unreplaced(object, ZoneType::Battlefield)
-                    }),
-            );
+            let fed = usize::from(delve && self.sacrifice_feeds_graveyard(permanent));
             let mut model = model.clone();
             // It can still tap before leaving as the payment completes.
             model.reserve(SourceReservation::owed(permanent, false, true));
@@ -6543,7 +6544,14 @@ impl Game {
             match *completion {
                 SpendCompletion::Announced(mut payment) => {
                     payment.receipt.record_mana(spent.mana().iter().cloned());
-                    self.complete_announced_payment(player, payment)?;
+                    // Read before the drop: waterbending is the `Mana` help.
+                    if payment.waterbends() {
+                        self.record_bending(player, crate::flow::turn::Bending::Water);
+                    }
+                    payment
+                        .owed
+                        .retain(|component| !matches!(component, CostComponent::Mana { .. }));
+                    self.advance_payment(player, payment)?;
                 }
                 SpendCompletion::Upfront(decision) => {
                     self.complete_mana_upfront(SuspendedResolution {
