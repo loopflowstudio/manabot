@@ -59,3 +59,5 @@
 - Slice 17 treats every static layer plan and every unclassified resolved modification as a potential hand read. The measured exception covers counters and the three stored modifications used by earthbend. The existing matched-prefix cohort decides whether to keep it.
 
 - Pass 8 takes the fixed power/toughness statics first. The matched cast pairs place 5,716 net extra rebuilds on the First-Time Flyer and White Lotus boards with no effect records or only earthbend. Whether a narrower hand dependency saves release instructions is the next experiment.
+
+- Slice 18 classifies one fixed power/toughness bonus with a bound target or a battlefield subtype predicate and, optionally, a graveyard subtype threshold. Comparing the whole predicate to the subtype constructor keeps compound and future fields conservative. The pass uses `6a55a8d17` as its paired control.

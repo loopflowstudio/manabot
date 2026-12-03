@@ -823,6 +823,28 @@ A constructed control isolated the cast with eight Mountains, Thrill of Possibil
 
 **Other stress shapes and checks.** All 60 payment rows, eight entry rows, 15 Wolfrider shortfall rows and the five-size Feed curve reproduced their recorded combined digests (`f67f90ca…`, `676a0ed5…`, `43c5610d…`, `3f64fdb0…`). Cold Wolfrider priority still builds 8/16/32 boards at 8/16/32 Clones. Its allocation traffic rises from 2.12 to 5.98 MB on the last doubling (2.82×). Feed selection at 32/64 Foods used 334,450/665,404 bytes and one rebuild each. Its last measured instruction doubling was 2.22×. These costs remain separate from cast invalidation. General priority enumeration and layer evaluation remain `engine-performance` follow-ups. All 43 directed debug cache and payment tests, 19 Wolfrider and day/night checks, and four debug benchmark self-tests passed in this review. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
 
+#### Fixed subtype power/toughness bonuses, Slice 18
+
+Pass base `6a55a8d17`, engine `55bb8e349`. The layer plan classifies the complete target predicate, condition and fixed bonus when it builds its read set. On a board with both First-Time Flyer and White Lotus Reinforcements, the board and trigger index survived a hand cast with Flyer at 2/3 and again at 3/4 after a Lesson entered the graveyard. A separate fixed +1/+1 switched off after a cast at a direct hand threshold and at a graveyard Elemental power threshold supplied by Maro.
+
+| Locked default-feature release workload | Base / slice, billion retired instructions | Change | Base / slice wall, s |
+|---|---:|---:|---:|
+| Four search decisions, base first | 30.767 / 30.643 | −0.40% | 3.39 / 3.76 |
+| Same prefix, slice first | 30.739 / 30.616 | −0.40% | 3.41 / 3.34 |
+| 499 matched games | 35.329 / 35.240 | −0.25% | 4.05 / 5.38 |
+| All 512 games | 36.196 / 36.154 | −0.12% | 7.35 / 13.41 |
+| All 120 search decisions | 682.245 / 679.025 | −0.47% | 150.23 / 74.46 |
+
+Both arms ran on the same M4 Max with rustc 1.98.1. The 499 games reproduced 114,052 steps and digest `13008220047611024992`. The 512 games reproduced 116,980 steps and digest `14244426205035033196`. The three full searches matched their per-decision offer counts, scores, simulation counts and cap hits. Both prefix orders matched offers 2/2/6/2, 768 simulations, zero cap hits and score digest `1444c945…`. Wall times reflect host contention.
+
+In separate benchmark-feature builds, all 768 serialized offer/index traces, lengths and winners matched the pass base (trace-list SHA-256 `8b5df520…a27fe4`). On the 761 playouts shared with the stack parent, 19,140 casts rebuilt 46,875 boards before and 40,668 after. Each of the 6,207 casts in the profiled subtype group saved one rebuild (14,207 → 8,000). The other 12,933 casts had identical counts. The previous review's 5,716 was the group's net excess over the stack parent. The branch now has 2,919 extra rebuilds across the whole matched cohort (parent 37,749).
+
+The 60 payment rows, eight night-entry rows, 20 five-size Feed rows and 15 Wolfrider shortfall rows matched on outputs, plan counts and ordered witness digests. Combined digests were `f67f90ca…`, `676a0ed5…`, `3f64fdb0…` and `43c5610d…`. All 51 observations, continuations and decision captures matched byte for byte (`bce8f560…d13628`).
+
+A fresh comparison with stack parent `fe619c490` reproduced the prefix score digest and action counts in both orders. Parent first used 29.994B / 30.750B instructions (+2.52%, 8.08 / 9.44 s wall). Candidate first used 30.121B / 30.778B (+2.18%, 23.20 / 20.91 s wall), again listing parent first in each pair. Performance review owns attribution of the remaining prefix cost.
+
+All 45 directed layer-cache and coupled-payment tests passed (2m 11s build, 1.483s tests). All four debug `bench_states` self-tests passed (11m 42s build, 21.268s tests). The pass verifier against `6a55a8d17` passed at `55bb8e349` in 1,673.932s with 2,386 Rust and 218 Python tests. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -863,6 +885,8 @@ A constructed control isolated the cast with eight Mountains, Thrill of Possibil
 ### Slice 16 — done (`3c5aa7d1f`). Reuse the cached board for ordinary front-face casts while preserving Maro's indirect hand dependency. See the matched cast and release measurements above.
 
 ### Slice 17 — done (`765593fdf`). Reuse counter and earthbend boards across hand changes. Performance review owns the remaining matched cast overhead.
+
+### Slice 18 — done (`55bb8e349`). Fixed subtype bonuses reuse the board across a cast. Performance review owns the remaining 2.18–2.52% matched-prefix gap.
 
 ---
 

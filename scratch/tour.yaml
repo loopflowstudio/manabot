@@ -1,13 +1,13 @@
-at: 765593fdf7d5786d22379d487c388e25b5677e36
+at: 55bb8e3491009197f1c86399e089e557ef40a7b3
 first:
   - path: managym/README.md
     why: Mana choices for Feed the Cycle and Wolfrider
   - path: scratch/plan.md
     why: Rules scope, search measurements and sized payment witnesses
   - path: managym/src/flow/layers.rs
-    why: Hand dependencies for static plans and resolved modifications
+    why: Fixed subtype bonuses and conservative hand dependencies
   - path: managym/src/flow/statics.rs
-    why: Board reuse and the indirect Maro hand dependency
+    why: Cast reuse, graveyard changes and hand-dependent thresholds
   - path: managym/src/flow/zones.rs
     why: Front-face hand casts advance the hand revision
   - path: managym/src/flow/play.rs
