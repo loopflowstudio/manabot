@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: MTG-622 at Pass 6, one expression for &quot;a number read from the game&quot;</title>
+<title>Concept review: MTG-622 as built, one expression for &quot;a number read from the game&quot;</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,170 +848,157 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: MTG-622 at Pass 6, one expression for "a number read from the game"</h1>
+<h1>Concept review: MTG-622 as built, one expression for "a number read from the game"</h1>
 
 <p><strong>Area taken:</strong> every place a card definition states a number the engine reads, and the code that
 answers it: <code>EffectValue</code>, <code>Condition::Compare</code>, <code>StaticAbility::CostsLess</code>, continuous
 P/T values, <code>ValueNeeds</code>, the evaluator in <code>flow/value.rs</code>, its two environments and the catalog
-guard. I took the whole change against its stack base <code>450b455dd</code>, because Pass 5 changed the rules types
-after the last page (<code>19559915c</code>).</p>
+guard. I took the whole change, because two things changed the rules types after the last page
+(<code>c4a3332be</code>): Pass 7 (<code>62abc7a95</code>) and the publication sync that brought MTG-543's
+<code>TurnHistory</code> back beside <code>Player</code>.</p>
 
-<p><strong>State reviewed:</strong> <code>5035eb902</code>. I read the types, the evaluator, both environments, the
-catalog guard, the evaluation call sites and <code>docs/engine.md</code>. I ran nothing; test and budget results are
-the plan's.</p>
+<p><strong>State reviewed:</strong> <code>a28d4cbb3</code>. I read the types, the evaluator, both environments, the
+catalog guard and <code>docs/engine.md</code>. I ran nothing; test and budget results are the plan's.</p>
 
 <h2>Verdict</h2>
 
-<p>The concepts line up. The three findings of the last review are built as recommended: one exhaustive
-<code>needs()</code> on values, selectors and conditions; creature deaths as a player quantity with both special
-variants gone; one population for filtered and property reads of <code>Moved</code>. The evaluator now refuses a read
-its environment does not bind before it looks at the game.</p>
+<p>The concepts line up, and both findings of the last review are built as recommended. An unclassified value slot
+now fails the catalog guard with its JSON pointer, and a damage replacement's added amount is evaluated with the
+bindings its site has, so the guard and the engine say the same thing.</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/value.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/value.rs:34-45</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,277 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td>pub(super) fn evaluate_value(env: &amp;impl ValueEnv, value: &amp;EffectValue) -&gt; i32 {</td></tr>
-<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>    let result = read_value(env, value);</td></tr>
-<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>    debug_assert!(result.is_some(), &quot;unavailable value read: {value:?}&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td>    result.unwrap_or(0)</td></tr>
-<tr class="lf-add lf-code-row" data-line="38"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="39"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="40"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign">+</td><td>pub(super) fn read_value(env: &amp;impl ValueEnv, value: &amp;EffectValue) -&gt; Option&lt;i32&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="41"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign">+</td><td>    if !value.needs().fits(env.bindings()) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="42"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign">+</td><td>        return None;</td></tr>
-<tr class="lf-add lf-code-row" data-line="43"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="44"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign">+</td><td>    read_bound_value(env, value)</td></tr>
-<tr class="lf-add lf-code-row" data-line="45"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign">+</td><td>}</td></tr>
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/definitions.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/definitions.rs:48-64</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="48"><td class="lf-ln lf-ln-single">48</td><td>            if fields.len() == 1</td></tr>
+<tr class="lf-code-row" data-line="49"><td class="lf-ln lf-ln-single">49</td><td>                &amp;&amp; fields.keys().any(|key| {</td></tr>
+<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>                    matches!(</td></tr>
+<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td>                        key.as_str(),</td></tr>
+<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td>                        &quot;Arithmetic&quot;</td></tr>
+<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td>                            | &quot;Objects&quot;</td></tr>
+<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>                            | &quot;Player&quot;</td></tr>
+<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>                            | &quot;TurnHistory&quot;</td></tr>
+<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td>                            | &quot;Property&quot;</td></tr>
+<tr class="lf-code-row" data-line="57"><td class="lf-ln lf-ln-single">57</td><td>                            | &quot;SpellsCastBeforeTriggering&quot;</td></tr>
+<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>                    )</td></tr>
+<tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>                })</td></tr>
+<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>                &amp;&amp; serde_json::from_value::&lt;EffectValue&gt;(value.clone()).is_ok()</td></tr>
+<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>            {</td></tr>
+<tr class="lf-code-row" data-line="62"><td class="lf-ln lf-ln-single">62</td><td>                found.push(format!(&quot;unclassified value slot: {path}&quot;));</td></tr>
+<tr class="lf-code-row" data-line="63"><td class="lf-ln lf-ln-single">63</td><td>                return;</td></tr>
+<tr class="lf-code-row" data-line="64"><td class="lf-ln lf-ln-single">64</td><td>            }</td></tr>
 </tbody></table></div></div>
 
-<p>Two things remain, both about the second half of that rule, "the site says what it gives". Both are small and
-change no card, token or digest. Neither blocks delivery; I recommend doing both here because they finish the rule
-this Task introduced.</p>
+<p>One seam is new since that page: a number about a player now has two spellings. I recommend keeping it and
+correcting the plan's count. Nothing here blocks delivery.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a card author knows</th><th>Code at <code>5035eb902</code></th><th>Lines up?</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a card author knows</th><th>Code at <code>a28d4cbb3</code></th><th>Lines up?</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>A number: fixed, or read from the game</td><td><code>EffectValue</code>, 15 variants</td><td>yes</td><td></td></tr>
+<tr><td>A number: fixed, or read from the game</td><td><code>EffectValue</code>, 17 variants (44 on <code>main</code>)</td><td>yes</td><td>The plan and its acceptance check still say 15.</td></tr>
 <tr><td>Half, twice, minus one, no less than 0</td><td><code>Arithmetic { op, left, right }</code>; <code>.floor_at</code>, <code>.non_negative</code>, <code>.at_most</code></td><td>yes</td><td></td></tr>
-<tr><td>"The greatest power among…", "the number of…"</td><td><code>Property</code>, <code>Objects</code>, filters on the selector; <code>Moved</code> reads one population</td><td>yes</td><td></td></tr>
-<tr><td>"Your life total", "creatures that died this turn"</td><td><code>Player { who, quantity }</code>, 11 quantities</td><td>yes</td><td></td></tr>
+<tr><td>"The greatest power among…", "the number of…"</td><td><code>Property</code>, <code>Objects</code>, filters on the selector</td><td>yes</td><td></td></tr>
+<tr><td>"Your life total", "cards you've drawn this turn"</td><td><code>Player { who, quantity }</code> and <code>TurnHistory { who, count, turn, aggregate }</code></td><td><strong>partly</strong></td><td>One idea under two names (below).</td></tr>
 <tr><td>"If you control three or more…"</td><td><code>Condition::Compare</code></td><td>yes</td><td></td></tr>
 <tr><td>"Costs {X} less, where X is…", "+1/+1 for each…"</td><td><code>CostsLess { amount }</code>, <code>Modification&lt;EffectValue&gt;</code> with <code>Affected</code></td><td>yes</td><td></td></tr>
-<tr><td>"What this number needs to exist"</td><td><code>ValueNeeds { source, triggering, affected, frame }</code> from exhaustive <code>needs()</code></td><td>yes</td><td></td></tr>
-<tr><td>"What this place on the card can supply"</td><td>a table of JSON key names in <code>cards/tests/cards/definitions.rs</code>; separately, whatever each engine call site builds</td><td><strong>partly</strong></td><td>The guard finds a number by its field's name (finding 1). The engine can claim more than the guard allows (finding 2).</td></tr>
+<tr><td>"What this number needs to exist"</td><td><code>ValueNeeds</code> from one exhaustive <code>needs()</code>; the one-line <code>reads_source</code> and <code>is_resolution_only</code> readings are gone</td><td>yes</td><td></td></tr>
+<tr><td>"What this place on the card can supply"</td><td>the catalog guard's slot table, now failing on a composed value in an unnamed slot; <code>bound_value</code> at the damage-replacement site</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: a place that holds a number is known only by its field name</h2>
+<h2>The biggest mismatch: a number about a player has two spellings</h2>
 
-<p>Walk the next card batch. An author adds a rules-type field that holds a number under a new name, say
-<code>Effect::Fateseal { depth: EffectValue }</code>, inside a static, and writes
-<code>depth: EffectValue::X</code>.</p>
+<p>Walk an author writing two cards. "You gain life equal to the number of cards in your hand" is
+<code>EffectValue::player(You, CardsInHand)</code>. "Draw a card for each creature that died this turn" is
+<code>EffectValue::this_turn_count(EachPlayer, CreaturesDied)</code>. To the author both are "a number about some
+players". In the code they are two variants with two quantity enums.</p>
 
-<p>The guard reads the definition as JSON and treats a node as a number only when its key is one of seventeen names.
-<code>depth</code> is not one, so the walk steps into the node, finds no named key inside, and returns. Nothing is
-reported.</p>
-
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/definitions.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/definitions.rs:84-117</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="84"><td class="lf-ln lf-ln-single">84</td><td>                    _ =&gt; bindings,</td></tr>
-<tr class="lf-code-row" data-line="85"><td class="lf-ln lf-ln-single">85</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="86"><td class="lf-ln lf-ln-single">86</td><td>                let needs = match key.as_str() {</td></tr>
-<tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td>                    &quot;condition&quot;</td></tr>
-<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>                    | &quot;intervening_if&quot;</td></tr>
-<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td>                    | &quot;active_if&quot;</td></tr>
-<tr class="lf-code-row" data-line="90"><td class="lf-ln lf-ln-single">90</td><td>                    | &quot;State&quot;</td></tr>
-<tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td>                    | &quot;unless&quot;</td></tr>
-<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>                    | &quot;Condition&quot;</td></tr>
-<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>                    | &quot;FlashIf&quot;</td></tr>
-<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>                    | &quot;CantBeBlockedIf&quot;</td></tr>
-<tr class="lf-code-row" data-line="95"><td class="lf-ln lf-ln-single">95</td><td>                    | &quot;AttacksDespiteDefender&quot; =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="96"><td class="lf-ln lf-ln-single">96</td><td>                        serde_json::from_value::&lt;Condition&gt;(field.clone())</td></tr>
-<tr class="lf-code-row" data-line="97"><td class="lf-ln lf-ln-single">97</td><td>                            .ok()</td></tr>
-<tr class="lf-code-row" data-line="98"><td class="lf-ln lf-ln-single">98</td><td>                            .map(|condition| condition.needs())</td></tr>
-<tr class="lf-code-row" data-line="99"><td class="lf-ln lf-ln-single">99</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="100"><td class="lf-ln lf-ln-single">100</td><td>                    &quot;amount&quot; | &quot;count&quot; | &quot;power&quot; | &quot;toughness&quot; | &quot;generic&quot; | &quot;division&quot;</td></tr>
-<tr class="lf-code-row" data-line="101"><td class="lf-ln lf-ln-single">101</td><td>                    | &quot;look&quot; | &quot;max&quot; | &quot;max_mana_value&quot; | &quot;exact_mana_value&quot; | &quot;max_mv&quot; | &quot;x&quot;</td></tr>
-<tr class="lf-code-row" data-line="102"><td class="lf-ln lf-ln-single">102</td><td>                    | &quot;up_to&quot; | &quot;LibraryTop&quot; | &quot;Below&quot; | &quot;TotalAtMost&quot; | &quot;Add&quot; =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="103"><td class="lf-ln lf-ln-single">103</td><td>                        serde_json::from_value::&lt;EffectValue&gt;(field.clone())</td></tr>
-<tr class="lf-code-row" data-line="104"><td class="lf-ln lf-ln-single">104</td><td>                            .ok()</td></tr>
-<tr class="lf-code-row" data-line="105"><td class="lf-ln lf-ln-single">105</td><td>                            .map(|value| value.needs())</td></tr>
-<tr class="lf-code-row" data-line="106"><td class="lf-ln lf-ln-single">106</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="107"><td class="lf-ln lf-ln-single">107</td><td>                    _ =&gt; None,</td></tr>
-<tr class="lf-code-row" data-line="108"><td class="lf-ln lf-ln-single">108</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="109"><td class="lf-ln lf-ln-single">109</td><td>                if let Some(needs) = needs {</td></tr>
-<tr class="lf-code-row" data-line="110"><td class="lf-ln lf-ln-single">110</td><td>                    if !needs.fits(bindings) {</td></tr>
-<tr class="lf-code-row" data-line="111"><td class="lf-ln lf-ln-single">111</td><td>                        found.push(child);</td></tr>
-<tr class="lf-code-row" data-line="112"><td class="lf-ln lf-ln-single">112</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="113"><td class="lf-ln lf-ln-single">113</td><td>                } else {</td></tr>
-<tr class="lf-code-row" data-line="114"><td class="lf-ln lf-ln-single">114</td><td>                    walk_values(field, &amp;child, key, bindings, found);</td></tr>
-<tr class="lf-code-row" data-line="115"><td class="lf-ln lf-ln-single">115</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="116"><td class="lf-ln lf-ln-single">116</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="117"><td class="lf-ln lf-ln-single">117</td><td>        }</td></tr>
+<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:1302-1309</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1302"><td class="lf-ln lf-ln-single">1302</td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]</td></tr>
+<tr class="lf-code-row" data-line="1303"><td class="lf-ln lf-ln-single">1303</td><td>pub enum PlayerQuantity {</td></tr>
+<tr class="lf-code-row" data-line="1304"><td class="lf-ln lf-ln-single">1304</td><td>    LifeTotal,</td></tr>
+<tr class="lf-code-row" data-line="1305"><td class="lf-ln lf-ln-single">1305</td><td>    StartingLife,</td></tr>
+<tr class="lf-code-row" data-line="1306"><td class="lf-ln lf-ln-single">1306</td><td>    CardsInHand,</td></tr>
+<tr class="lf-code-row" data-line="1307"><td class="lf-ln lf-ln-single">1307</td><td>    /// Distinct creatures this player declared as attackers this turn (CR 508.1, 508.4).</td></tr>
+<tr class="lf-code-row" data-line="1308"><td class="lf-ln lf-ln-single">1308</td><td>    CreaturesAttackedThisTurn,</td></tr>
+<tr class="lf-code-row" data-line="1309"><td class="lf-ln lf-ln-single">1309</td><td>}</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:1378-1388</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1378"><td class="lf-ln lf-ln-single">1378</td><td>pub enum EffectValue {</td></tr>
+<tr class="lf-code-row" data-line="1379"><td class="lf-ln lf-ln-single">1379</td><td>    /// A count over the selected players in the current or preceding turn.</td></tr>
+<tr class="lf-code-row" data-line="1380"><td class="lf-ln lf-ln-single">1380</td><td>    /// Omitting defaults preserves the two-field program&#39;s token sequence.</td></tr>
+<tr class="lf-code-row" data-line="1381"><td class="lf-ln lf-ln-single">1381</td><td>    TurnHistory {</td></tr>
+<tr class="lf-code-row" data-line="1382"><td class="lf-ln lf-ln-single">1382</td><td>        who: PlayerSelector,</td></tr>
+<tr class="lf-code-row" data-line="1383"><td class="lf-ln lf-ln-single">1383</td><td>        count: TurnCount,</td></tr>
+<tr class="lf-code-row" data-line="1384"><td class="lf-ln lf-ln-single">1384</td><td>        #[serde(default, skip_serializing_if = &quot;HistoryTurn::is_this_turn&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="1385"><td class="lf-ln lf-ln-single">1385</td><td>        turn: HistoryTurn,</td></tr>
+<tr class="lf-code-row" data-line="1386"><td class="lf-ln lf-ln-single">1386</td><td>        #[serde(default, skip_serializing_if = &quot;Aggregate::is_sum&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="1387"><td class="lf-ln lf-ln-single">1387</td><td>        aggregate: Aggregate,</td></tr>
+<tr class="lf-code-row" data-line="1388"><td class="lf-ln lf-ln-single">1388</td><td>    },</td></tr>
 </tbody></table></div></div>
 
-<p>At <code>HEAD</code> the list is complete: I matched it against every field in <code>managym/state/src</code> typed
-<code>EffectValue</code>, <code>Modification&lt;EffectValue&gt;</code> or <code>CopyException&lt;EffectValue&gt;</code>,
-and each is covered. So no card is wrong today. The gap is that the list is a second copy of the rules types' field
-names, and a missing entry is silent, which is the failure the last review's finding 1 was about.</p>
+<p>Both resolve <code>who</code> through the same <code>players_for_selector</code> and share one arm of
+<code>needs()</code>. They differ in two ways:</p>
 
-<p><strong>Recovery today:</strong> the debug assertion in <code>evaluate_value</code>, if a test happens to evaluate
-that card at that site. In release, 0.</p>
+<ul>
+<li><code>TurnHistory</code> names a turn (this or last) and carries an <code>aggregate</code> over the players.
+<code>Player</code> always sums.</li>
+<li><code>CreaturesAttackedThisTurn</code> is a this-turn count but sits in <code>PlayerQuantity</code>, because the
+engine keeps attackers on the turn state for the active player only, not in <code>PlayerTurnHistory</code>.</li>
+</ul>
+
+<p><strong>Failure and recovery.</strong> An author who looks for attackers in <code>TurnCount</code> does not find
+it and has to find the other enum. That is the whole cost; no wrong card can be written. The split also prevents
+one: "creatures you attacked with last turn" cannot be spelled, and the engine does not record it.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
+    
+<p><strong>Now: two variants, two enums</strong></p>
+<pre><code>Player { who, quantity: PlayerQuantity }
+  // LifeTotal | StartingLife | CardsInHand
+  // | CreaturesAttackedThisTurn; always a sum
 
-<p><strong>Now: a number is found by its field's name</strong></p>
-<pre><code>"amount" | "count" | "power" | "toughness" | "generic"
-| "division" | "look" | "max" | "max_mana_value"
-| "exact_mana_value" | "max_mv" | "x" | "up_to"
-| "LibraryTop" | "Below" | "TotalAtMost" | "Add" =&gt;
-    from_value::&lt;EffectValue&gt;(field).ok().map(|v| v.needs()),
-_ =&gt; None,   // walk on; an unnamed slot is never checked</code></pre>
+TurnHistory { who, count: TurnCount,
+              turn, aggregate }
+  // nine recorded counts; this or last turn;
+  // sum, max, min over the players</code></pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-
-<p><strong>Proposed: a number met outside a named slot fails the test</strong></p>
-<pre><code>// In the walk's fall-through, before recursing:
-// a node that parses as a composed EffectValue
-// ({"Property"|"Objects"|"Player"|"Arithmetic"|
-//   "SpellsCastBeforeTriggering": …}) under a key the
-// table does not name is reported as
-//   "unclassified value slot: /statics/0/…/depth"
-// The author adds the name; the check then runs.</code></pre>
-<p>Unit reads (<code>"X"</code>, <code>"TargetShare"</code>) serialize as bare strings and cannot be told from
-other enums by shape, so this catches composed values only. One engineered case in the existing
-<code>value_slots_report…</code> test proves it.</p>
+    
+<p><strong>Passed over: one variant</strong></p>
+<pre><code>Player { who, quantity, aggregate }
+  // PlayerQuantity::Turn { count, turn }
+  // joins the four live quantities</code></pre>
+<p><code>TurnHistory</code> is on <code>main</code> with learned token rows, and its serializer already omits
+defaults to keep the stored two-field sequence. Folding it into <code>Player</code> changes that sequence for every
+stored checkpoint, so it costs a retirement round or a declared pinned-pilot break, for no card and no behaviour.</p>
 
   </div>
 </div>
 
 
-<p><strong>Checked against three cases.</strong> Normal: every current slot is named, nothing new is reported.
-Failure: the <code>depth</code> field above with a composed value fails the catalog test with its JSON pointer.
-Recovery: add the key to the list. Counterexample: a non-value node that happens to parse as an
-<code>EffectValue</code>. <code>{"Player": …}</code> is the candidate; it parses only with exactly
-<code>who</code> and <code>quantity</code>, which no other type has.</p>
-
-<p><strong>Passed over:</strong> a typed visitor on <code>PrintedCharacteristics</code> that yields every value with
-its site. It would remove the JSON walk, but it is a hand-written traversal of about a hundred <code>Effect</code>
-variants that goes stale the same way, at many times the size.</p>
+<p><strong>Recommendation: keep both.</strong> The merge is reversible at any time and buys only a tidier enum.
+The asymmetry worth knowing is the aggregate: when a card first needs "the greatest life total among your
+opponents" or "a graveyard has N or more", <code>Player</code> gains an <code>aggregate</code> with the same
+omit-when-sum serialization <code>TurnHistory</code> uses, which costs no tokens. That is the moment to decide whether
+the two become one.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Make an unclassified value slot fail the catalog guard</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">1. Per-player numbers: keep Player and TurnHistory as two variants</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p>As above. About fifteen lines in one test file and one engineered case. This is the last surface of the Task's
-own rule ("check every site that holds a value") that still depends on someone remembering.</p>
+<p>As above. Stored token sequences make the merge cost more than the single lookup it saves. Separate outcome if
+wanted: one Task that gives <code>Player</code> an aggregate and folds <code>TurnCount</code> under it, with the token
+retirements and a pinned-pilot check.</p>
 </div>
-  <div data-choice="f1" data-label="1. Make an unclassified value slot fail the catalog guard">
+  <div data-choice="f1" data-label="1. Per-player numbers: keep Player and TurnHistory as two variants">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1021,40 +1008,16 @@ own rule ("check every site that holds a value") that still depends on someone r
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. An invented frame tells the evaluator that everything is bound</span>
+    <span class="lf-decision-title">2. The plan&#39;s outcome and acceptance check say 15 variants; the code has 17</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><code>GameValueEnv::bindings()</code> answers "source, triggering and frame" whenever a frame is present. Several
-places that are not resolving anything build an empty frame only to reach the evaluator. The clear case is a damage
-replacement's added amount:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs:2482-2493</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2482"><td class="lf-ln lf-ln-single">2482</td><td>                DamageTransform::Add(additional) if *amount &gt; 0 =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="2483"><td class="lf-ln lf-ln-single">2483</td><td>                    let mut frame = super::decision::EffectFrame::new(</td></tr>
-<tr class="lf-code-row" data-line="2484"><td class="lf-ln lf-ln-single">2484</td><td>                        self.source_controller(candidate.identity.source)</td></tr>
-<tr class="lf-code-row" data-line="2485"><td class="lf-ln lf-ln-single">2485</td><td>                            .unwrap_or(PlayerId(0)),</td></tr>
-<tr class="lf-code-row" data-line="2486"><td class="lf-ln lf-ln-single">2486</td><td>                        Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="2487"><td class="lf-ln lf-ln-single">2487</td><td>                    );</td></tr>
-<tr class="lf-code-row" data-line="2488"><td class="lf-ln lf-ln-single">2488</td><td>                    frame.bind_source(</td></tr>
-<tr class="lf-code-row" data-line="2489"><td class="lf-ln lf-ln-single">2489</td><td>                        Some(candidate.identity.source),</td></tr>
-<tr class="lf-code-row" data-line="2490"><td class="lf-ln lf-ln-single">2490</td><td>                        Some(candidate.identity.source),</td></tr>
-<tr class="lf-code-row" data-line="2491"><td class="lf-ln lf-ln-single">2491</td><td>                    );</td></tr>
-<tr class="lf-code-row" data-line="2492"><td class="lf-ln lf-ln-single">2492</td><td>                    let added = self.effect_value(additional, &amp;frame).max(0);</td></tr>
-<tr class="lf-code-row" data-line="2493"><td class="lf-ln lf-ln-single">2493</td><td>                    *amount = amount.saturating_add(added);</td></tr>
-</tbody></table></div></div>
-<p>The catalog guard says this site supplies the source only (<code>(_, "ModifyDamage") =&gt; Needs::SOURCE</code>).
-The engine says it supplies a full resolution, so <code>X</code> or a target read here would evaluate to 0 with no
-assertion. The two statements of one fact disagree, and the stricter one lives in a test.</p>
-<p>Recommended: evaluate this site with the entry that exists for it,
-<code>self.bound_value(additional, controller, Some(source), None)</code>. Then the guard and the engine say the same
-thing and the debug assertion can fire. Both authored uses (<code>fra.rs:5696</code>, <code>tla.rs:3632</code>) read a
-fixed number or a board property, so behaviour does not change; I did not run them.</p>
-<p>Left as they are, on purpose: <code>announcement_division_total</code> (binds a real X at announcement) and the two
-mana-output previews in <code>statics.rs</code> and <code>mana.rs</code> (they preview an effect that will resolve in a
-frame, and <code>current_mana_output</code> takes one). Those are partial frames standing for a real resolution, not a
-static site.</p>
+<p><code>scratch/plan.md</code> lines 6 and 58 promise 15. The publication sync kept MTG-543's
+<code>TurnHistory</code> and <code>StationAmount</code>, and <code>docs/engine.md</code> describes both correctly. The
+acceptance check should read 17 and name the two, so the delivered claim matches the tree. A plan edit only; this
+review does not make it.</p>
 </div>
-  <div data-choice="f2" data-label="2. An invented frame tells the evaluator that everything is bound">
+  <div data-choice="f2" data-label="2. The plan&#39;s outcome and acceptance check say 15 variants; the code has 17">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1064,44 +1027,35 @@ static site.</p>
 
 <h3>Small notes, no decision needed</h3>
 <ul>
-<li><code>is_resolution_only()</code> and <code>reads_source()</code> survive as one-line readings of
-<code>needs()</code> with three engine callers (<code>statics.rs</code> 1845, 1879; the doc comment on
-<code>Condition</code>). <code>check_source_condition</code> beside them already says
-<code>needs().fits(ValueNeeds::SOURCE)</code>. Converting the other two would leave one spelling; nothing depends on
-it.</li>
-<li><code>ContextRead</code> (<code>SourcePower</code>, <code>TriggeringObject</code>, <code>PaidCost</code>,
-<code>SourceLki</code>, <code>Remembered</code>) is a second walk over the same programs with wildcard arms. It answers
-a different question, what a stack object must keep and show, so it is not a duplicate of <code>ValueNeeds</code>.
-A separate outcome if wanted: make its matches exhaustive the way <code>needs()</code> now is. It would take a pass
-over <code>Effect::reads</code> and its observation and trigger callers; no token changes.</li>
-<li>In release an unavailable read is still 0. That was chosen at the last review and I would not reopen it.</li>
-<li>Still deferred from the plan and unchanged: <code>TargetShare</code> versus <code>TargetDivision</code>, and a
-player aggregate for "a graveyard has N".</li>
+<li><code>GameValueEnv::bindings()</code> still answers "everything" whenever a frame is present. The remaining
+invented frames (<code>announcement_division_total</code> and the two mana-output previews) stand for a real
+resolution, as the last page said; I would not change them.</li>
+<li>The direct controlled-permanent count ported from MTG-543 (<code>each_you_control</code> in
+<code>flow/value.rs</code>) is a second way to answer "how many … you control". It is taken only for a selector with
+no exclusion, mana-value bound or zone, and debug builds have the Suki control-and-phasing regression over it. It is
+a speed path, not a second concept.</li>
+<li><code>StationAmount</code> stays a flat frame read because it applies the statics that let toughness count; it
+is not <code>Paid.property(Power)</code>.</li>
+<li>Still deferred and unchanged: <code>TargetShare</code> versus <code>TargetDivision</code>,
+<code>Condition::AnyGraveyardAtLeast</code>, Raid's <code>AttackedThisTurn</code> flag, and making
+<code>ContextRead</code>'s matches exhaustive.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Findings 1 and 2">
-<p>1. Both findings are test-and-one-call-site sized and change no card, token or digest. Do them before delivery,
-or deliver as built?</p>
-<button data-value="a">a. Both here (recommended)</button>
-<button data-value="b">b. Deliver as built; file them together as one small Task</button>
+<div data-choice="q1" data-label="1. Player and TurnHistory">
+<p>1. Keep two variants for per-player numbers, or fold them into one before delivery?</p>
+<button data-value="a">a. Keep both; revisit when a card needs a player aggregate (recommended)</button>
+<button data-value="b">b. Fold into one here, with the token retirements</button>
+<button data-value="c">c. File the fold as its own Task</button>
 </div>
 
-<div data-choice="q2" data-label="2. Who owns the layer-value merge in the stack">
-<p>2. This Task removed <code>LayerValue</code> and <code>LayerCount</code>. MTG-543's plan still lists the same merge
-in its Pass 12. The code is settled here; the open part is striking it from MTG-543's plan so nobody builds it
-twice.</p>
-<button data-value="a">a. MTG-622 owns it; strike it from MTG-543 Pass 12 (recommended)</button>
-<button data-value="b">b. Leave both plans as they are and reconcile at landing</button>
-</div>
-
-<div data-question="q3" data-label="3. Anything this review read wrongly">
-<p>3. Anything this review read wrongly about the area?</p>
+<div data-question="q2" data-label="2. Anything this review read wrongly">
+<p>2. Anything this review read wrongly about the area?</p>
 <textarea></textarea>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-622"},"directory":"/Users/jack/src/manabot.mtg-622-compose-effectvalue-from","base":"450b455dd","head":"5035eb902","path":"scratch/concept-review.html","build_id":"67a75354b792045b","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-622"},"directory":"/Users/jack/src/manabot.mtg-622-compose-effectvalue-from","base":"c9c30246cfde4a4f1ff81d0ca22418e181938791","head":"a28d4cbb3","path":"scratch/concept-review.html","build_id":"59a9826abf5de508","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

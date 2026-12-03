@@ -1,159 +1,136 @@
-<h1>Concept review: MTG-622 at Pass 6, one expression for "a number read from the game"</h1>
+<h1>Concept review: MTG-622 as built, one expression for "a number read from the game"</h1>
 
 <p><strong>Area taken:</strong> every place a card definition states a number the engine reads, and the code that
 answers it: <code>EffectValue</code>, <code>Condition::Compare</code>, <code>StaticAbility::CostsLess</code>, continuous
 P/T values, <code>ValueNeeds</code>, the evaluator in <code>flow/value.rs</code>, its two environments and the catalog
-guard. I took the whole change against its stack base <code>450b455dd</code>, because Pass 5 changed the rules types
-after the last page (<code>19559915c</code>).</p>
+guard. I took the whole change, because two things changed the rules types after the last page
+(<code>c4a3332be</code>): Pass 7 (<code>62abc7a95</code>) and the publication sync that brought MTG-543's
+<code>TurnHistory</code> back beside <code>Player</code>.</p>
 
-<p><strong>State reviewed:</strong> <code>5035eb902</code>. I read the types, the evaluator, both environments, the
-catalog guard, the evaluation call sites and <code>docs/engine.md</code>. I ran nothing; test and budget results are
-the plan's.</p>
+<p><strong>State reviewed:</strong> <code>a28d4cbb3</code>. I read the types, the evaluator, both environments, the
+catalog guard and <code>docs/engine.md</code>. I ran nothing; test and budget results are the plan's.</p>
 
 <h2>Verdict</h2>
 
-<p>The concepts line up. The three findings of the last review are built as recommended: one exhaustive
-<code>needs()</code> on values, selectors and conditions; creature deaths as a player quantity with both special
-variants gone; one population for filtered and property reads of <code>Moved</code>. The evaluator now refuses a read
-its environment does not bind before it looks at the game.</p>
+<p>The concepts line up, and both findings of the last review are built as recommended. An unclassified value slot
+now fails the catalog guard with its JSON pointer, and a damage replacement's added amount is evaluated with the
+bindings its site has, so the guard and the engine say the same thing.</p>
 
-<lf-diff path="managym/src/flow/value.rs" lines="34-45"></lf-diff>
+<lf-file path="managym/cards/tests/cards/definitions.rs" lines="48-64"></lf-file>
 
-<p>Two things remain, both about the second half of that rule, "the site says what it gives". Both are small and
-change no card, token or digest. Neither blocks delivery; I recommend doing both here because they finish the rule
-this Task introduced.</p>
+<p>One seam is new since that page: a number about a player now has two spellings. I recommend keeping it and
+correcting the plan's count. Nothing here blocks delivery.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a card author knows</th><th>Code at <code>5035eb902</code></th><th>Lines up?</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a card author knows</th><th>Code at <code>a28d4cbb3</code></th><th>Lines up?</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>A number: fixed, or read from the game</td><td><code>EffectValue</code>, 15 variants</td><td>yes</td><td></td></tr>
+<tr><td>A number: fixed, or read from the game</td><td><code>EffectValue</code>, 17 variants (44 on <code>main</code>)</td><td>yes</td><td>The plan and its acceptance check still say 15.</td></tr>
 <tr><td>Half, twice, minus one, no less than 0</td><td><code>Arithmetic { op, left, right }</code>; <code>.floor_at</code>, <code>.non_negative</code>, <code>.at_most</code></td><td>yes</td><td></td></tr>
-<tr><td>"The greatest power among…", "the number of…"</td><td><code>Property</code>, <code>Objects</code>, filters on the selector; <code>Moved</code> reads one population</td><td>yes</td><td></td></tr>
-<tr><td>"Your life total", "creatures that died this turn"</td><td><code>Player { who, quantity }</code>, 11 quantities</td><td>yes</td><td></td></tr>
+<tr><td>"The greatest power among…", "the number of…"</td><td><code>Property</code>, <code>Objects</code>, filters on the selector</td><td>yes</td><td></td></tr>
+<tr><td>"Your life total", "cards you've drawn this turn"</td><td><code>Player { who, quantity }</code> and <code>TurnHistory { who, count, turn, aggregate }</code></td><td><strong>partly</strong></td><td>One idea under two names (below).</td></tr>
 <tr><td>"If you control three or more…"</td><td><code>Condition::Compare</code></td><td>yes</td><td></td></tr>
 <tr><td>"Costs {X} less, where X is…", "+1/+1 for each…"</td><td><code>CostsLess { amount }</code>, <code>Modification&lt;EffectValue&gt;</code> with <code>Affected</code></td><td>yes</td><td></td></tr>
-<tr><td>"What this number needs to exist"</td><td><code>ValueNeeds { source, triggering, affected, frame }</code> from exhaustive <code>needs()</code></td><td>yes</td><td></td></tr>
-<tr><td>"What this place on the card can supply"</td><td>a table of JSON key names in <code>cards/tests/cards/definitions.rs</code>; separately, whatever each engine call site builds</td><td><strong>partly</strong></td><td>The guard finds a number by its field's name (finding 1). The engine can claim more than the guard allows (finding 2).</td></tr>
+<tr><td>"What this number needs to exist"</td><td><code>ValueNeeds</code> from one exhaustive <code>needs()</code>; the one-line <code>reads_source</code> and <code>is_resolution_only</code> readings are gone</td><td>yes</td><td></td></tr>
+<tr><td>"What this place on the card can supply"</td><td>the catalog guard's slot table, now failing on a composed value in an unnamed slot; <code>bound_value</code> at the damage-replacement site</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: a place that holds a number is known only by its field name</h2>
+<h2>The biggest mismatch: a number about a player has two spellings</h2>
 
-<p>Walk the next card batch. An author adds a rules-type field that holds a number under a new name, say
-<code>Effect::Fateseal { depth: EffectValue }</code>, inside a static, and writes
-<code>depth: EffectValue::X</code>.</p>
+<p>Walk an author writing two cards. "You gain life equal to the number of cards in your hand" is
+<code>EffectValue::player(You, CardsInHand)</code>. "Draw a card for each creature that died this turn" is
+<code>EffectValue::this_turn_count(EachPlayer, CreaturesDied)</code>. To the author both are "a number about some
+players". In the code they are two variants with two quantity enums.</p>
 
-<p>The guard reads the definition as JSON and treats a node as a number only when its key is one of seventeen names.
-<code>depth</code> is not one, so the walk steps into the node, finds no named key inside, and returns. Nothing is
-reported.</p>
+<lf-file path="managym/state/src/ability.rs" lines="1302-1309"></lf-file>
+<lf-file path="managym/state/src/ability.rs" lines="1378-1388"></lf-file>
 
-<lf-file path="managym/cards/tests/cards/definitions.rs" lines="84-117"></lf-file>
+<p>Both resolve <code>who</code> through the same <code>players_for_selector</code> and share one arm of
+<code>needs()</code>. They differ in two ways:</p>
 
-<p>At <code>HEAD</code> the list is complete: I matched it against every field in <code>managym/state/src</code> typed
-<code>EffectValue</code>, <code>Modification&lt;EffectValue&gt;</code> or <code>CopyException&lt;EffectValue&gt;</code>,
-and each is covered. So no card is wrong today. The gap is that the list is a second copy of the rules types' field
-names, and a missing entry is silent, which is the failure the last review's finding 1 was about.</p>
+<ul>
+<li><code>TurnHistory</code> names a turn (this or last) and carries an <code>aggregate</code> over the players.
+<code>Player</code> always sums.</li>
+<li><code>CreaturesAttackedThisTurn</code> is a this-turn count but sits in <code>PlayerQuantity</code>, because the
+engine keeps attackers on the turn state for the active player only, not in <code>PlayerTurnHistory</code>.</li>
+</ul>
 
-<p><strong>Recovery today:</strong> the debug assertion in <code>evaluate_value</code>, if a test happens to evaluate
-that card at that site. In release, 0.</p>
+<p><strong>Failure and recovery.</strong> An author who looks for attackers in <code>TurnCount</code> does not find
+it and has to find the other enum. That is the whole cost; no wrong card can be written. The split also prevents
+one: "creatures you attacked with last turn" cannot be spelled, and the engine does not record it.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Now: a number is found by its field's name</strong></p>
-<pre><code>"amount" | "count" | "power" | "toughness" | "generic"
-| "division" | "look" | "max" | "max_mana_value"
-| "exact_mana_value" | "max_mv" | "x" | "up_to"
-| "LibraryTop" | "Below" | "TotalAtMost" | "Add" =&gt;
-    from_value::&lt;EffectValue&gt;(field).ok().map(|v| v.needs()),
-_ =&gt; None,   // walk on; an unnamed slot is never checked</code></pre>
+<p><strong>Now: two variants, two enums</strong></p>
+<pre><code>Player { who, quantity: PlayerQuantity }
+  // LifeTotal | StartingLife | CardsInHand
+  // | CreaturesAttackedThisTurn; always a sum
+
+TurnHistory { who, count: TurnCount,
+              turn, aggregate }
+  // nine recorded counts; this or last turn;
+  // sum, max, min over the players</code></pre>
 </slot>
 <slot name="after">
-<p><strong>Proposed: a number met outside a named slot fails the test</strong></p>
-<pre><code>// In the walk's fall-through, before recursing:
-// a node that parses as a composed EffectValue
-// ({"Property"|"Objects"|"Player"|"Arithmetic"|
-//   "SpellsCastBeforeTriggering": …}) under a key the
-// table does not name is reported as
-//   "unclassified value slot: /statics/0/…/depth"
-// The author adds the name; the check then runs.</code></pre>
-<p>Unit reads (<code>"X"</code>, <code>"TargetShare"</code>) serialize as bare strings and cannot be told from
-other enums by shape, so this catches composed values only. One engineered case in the existing
-<code>value_slots_report…</code> test proves it.</p>
+<p><strong>Passed over: one variant</strong></p>
+<pre><code>Player { who, quantity, aggregate }
+  // PlayerQuantity::Turn { count, turn }
+  // joins the four live quantities</code></pre>
+<p><code>TurnHistory</code> is on <code>main</code> with learned token rows, and its serializer already omits
+defaults to keep the stored two-field sequence. Folding it into <code>Player</code> changes that sequence for every
+stored checkpoint, so it costs a retirement round or a declared pinned-pilot break, for no card and no behaviour.</p>
 </slot>
 </lf-component>
 
-<p><strong>Checked against three cases.</strong> Normal: every current slot is named, nothing new is reported.
-Failure: the <code>depth</code> field above with a composed value fails the catalog test with its JSON pointer.
-Recovery: add the key to the list. Counterexample: a non-value node that happens to parse as an
-<code>EffectValue</code>. <code>{"Player": …}</code> is the candidate; it parses only with exactly
-<code>who</code> and <code>quantity</code>, which no other type has.</p>
-
-<p><strong>Passed over:</strong> a typed visitor on <code>PrintedCharacteristics</code> that yields every value with
-its site. It would remove the JSON walk, but it is a hand-written traversal of about a hundred <code>Effect</code>
-variants that goes stale the same way, at many times the size.</p>
+<p><strong>Recommendation: keep both.</strong> The merge is reversible at any time and buys only a tidier enum.
+The asymmetry worth knowing is the aggregate: when a card first needs "the greatest life total among your
+opponents" or "a graveyard has N or more", <code>Player</code> gains an <code>aggregate</code> with the same
+omit-when-sum serialization <code>TurnHistory</code> uses, which costs no tokens. That is the moment to decide whether
+the two become one.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Make an unclassified value slot fail the catalog guard" recommendation="Fix here">
-<p>As above. About fifteen lines in one test file and one engineered case. This is the last surface of the Task's
-own rule ("check every site that holds a value") that still depends on someone remembering.</p>
+<lf-component name="decision" id="f1" title="1. Per-player numbers: keep Player and TurnHistory as two variants" recommendation="Drop">
+<p>As above. Stored token sequences make the merge cost more than the single lookup it saves. Separate outcome if
+wanted: one Task that gives <code>Player</code> an aggregate and folds <code>TurnCount</code> under it, with the token
+retirements and a pinned-pilot check.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. An invented frame tells the evaluator that everything is bound" recommendation="Fix here">
-<p><code>GameValueEnv::bindings()</code> answers "source, triggering and frame" whenever a frame is present. Several
-places that are not resolving anything build an empty frame only to reach the evaluator. The clear case is a damage
-replacement's added amount:</p>
-<lf-file path="managym/src/flow/proposed_event.rs" lines="2482-2493"></lf-file>
-<p>The catalog guard says this site supplies the source only (<code>(_, "ModifyDamage") =&gt; Needs::SOURCE</code>).
-The engine says it supplies a full resolution, so <code>X</code> or a target read here would evaluate to 0 with no
-assertion. The two statements of one fact disagree, and the stricter one lives in a test.</p>
-<p>Recommended: evaluate this site with the entry that exists for it,
-<code>self.bound_value(additional, controller, Some(source), None)</code>. Then the guard and the engine say the same
-thing and the debug assertion can fire. Both authored uses (<code>fra.rs:5696</code>, <code>tla.rs:3632</code>) read a
-fixed number or a board property, so behaviour does not change; I did not run them.</p>
-<p>Left as they are, on purpose: <code>announcement_division_total</code> (binds a real X at announcement) and the two
-mana-output previews in <code>statics.rs</code> and <code>mana.rs</code> (they preview an effect that will resolve in a
-frame, and <code>current_mana_output</code> takes one). Those are partial frames standing for a real resolution, not a
-static site.</p>
+<lf-component name="decision" id="f2" title="2. The plan's outcome and acceptance check say 15 variants; the code has 17" recommendation="Fix here">
+<p><code>scratch/plan.md</code> lines 6 and 58 promise 15. The publication sync kept MTG-543's
+<code>TurnHistory</code> and <code>StationAmount</code>, and <code>docs/engine.md</code> describes both correctly. The
+acceptance check should read 17 and name the two, so the delivered claim matches the tree. A plan edit only; this
+review does not make it.</p>
 </lf-component>
 
 <h3>Small notes, no decision needed</h3>
 <ul>
-<li><code>is_resolution_only()</code> and <code>reads_source()</code> survive as one-line readings of
-<code>needs()</code> with three engine callers (<code>statics.rs</code> 1845, 1879; the doc comment on
-<code>Condition</code>). <code>check_source_condition</code> beside them already says
-<code>needs().fits(ValueNeeds::SOURCE)</code>. Converting the other two would leave one spelling; nothing depends on
-it.</li>
-<li><code>ContextRead</code> (<code>SourcePower</code>, <code>TriggeringObject</code>, <code>PaidCost</code>,
-<code>SourceLki</code>, <code>Remembered</code>) is a second walk over the same programs with wildcard arms. It answers
-a different question, what a stack object must keep and show, so it is not a duplicate of <code>ValueNeeds</code>.
-A separate outcome if wanted: make its matches exhaustive the way <code>needs()</code> now is. It would take a pass
-over <code>Effect::reads</code> and its observation and trigger callers; no token changes.</li>
-<li>In release an unavailable read is still 0. That was chosen at the last review and I would not reopen it.</li>
-<li>Still deferred from the plan and unchanged: <code>TargetShare</code> versus <code>TargetDivision</code>, and a
-player aggregate for "a graveyard has N".</li>
+<li><code>GameValueEnv::bindings()</code> still answers "everything" whenever a frame is present. The remaining
+invented frames (<code>announcement_division_total</code> and the two mana-output previews) stand for a real
+resolution, as the last page said; I would not change them.</li>
+<li>The direct controlled-permanent count ported from MTG-543 (<code>each_you_control</code> in
+<code>flow/value.rs</code>) is a second way to answer "how many … you control". It is taken only for a selector with
+no exclusion, mana-value bound or zone, and debug builds have the Suki control-and-phasing regression over it. It is
+a speed path, not a second concept.</li>
+<li><code>StationAmount</code> stays a flat frame read because it applies the statics that let toughness count; it
+is not <code>Paid.property(Power)</code>.</li>
+<li>Still deferred and unchanged: <code>TargetShare</code> versus <code>TargetDivision</code>,
+<code>Condition::AnyGraveyardAtLeast</code>, Raid's <code>AttackedThisTurn</code> flag, and making
+<code>ContextRead</code>'s matches exhaustive.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Findings 1 and 2">
-<p>1. Both findings are test-and-one-call-site sized and change no card, token or digest. Do them before delivery,
-or deliver as built?</p>
-<button data-value="a">a. Both here (recommended)</button>
-<button data-value="b">b. Deliver as built; file them together as one small Task</button>
+<div data-choice="q1" data-label="1. Player and TurnHistory">
+<p>1. Keep two variants for per-player numbers, or fold them into one before delivery?</p>
+<button data-value="a">a. Keep both; revisit when a card needs a player aggregate (recommended)</button>
+<button data-value="b">b. Fold into one here, with the token retirements</button>
+<button data-value="c">c. File the fold as its own Task</button>
 </div>
 
-<div data-choice="q2" data-label="2. Who owns the layer-value merge in the stack">
-<p>2. This Task removed <code>LayerValue</code> and <code>LayerCount</code>. MTG-543's plan still lists the same merge
-in its Pass 12. The code is settled here; the open part is striking it from MTG-543's plan so nobody builds it
-twice.</p>
-<button data-value="a">a. MTG-622 owns it; strike it from MTG-543 Pass 12 (recommended)</button>
-<button data-value="b">b. Leave both plans as they are and reconcile at landing</button>
-</div>
-
-<div data-question="q3" data-label="3. Anything this review read wrongly">
-<p>3. Anything this review read wrongly about the area?</p>
+<div data-question="q2" data-label="2. Anything this review read wrongly">
+<p>2. Anything this review read wrongly about the area?</p>
 <textarea></textarea>
 </div>
