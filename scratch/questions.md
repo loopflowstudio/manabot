@@ -173,3 +173,8 @@ Estate discount measurement
 - Use the prior pass's release binary, eight-state results, Steps and Search as the baseline. The only intervening commit edits scratch notes. Count scans in a separate probe so tracing adds no instructions to the measured cast.
 - Keep discount counts with the existing per-controller battlefield totals, allocated on demand. An inline map exceeded the engine's compile-time cache size limit. Clear discounts on every revision because predicates can read tapped state and counters independently of the raw layer board.
 - Share immutable totals with search forks. Copying the populated table added 415 bytes per Estate fork at every measured size.
+
+Olivia state-trigger measurement
+
+- Use High-Society Hunter's draw trigger to pause play while the controller orders the Ogre's exile trigger. Fork at that choice, then return the Ogre to hand on one fork to distinguish the captured appearance from the physical card.
+- Compare the native game step and the step returning the viewer's observation separately on the same Blood Fountain resolution. Count source snapshots in a separate trace so its instrumentation does not enter either instruction measurement.

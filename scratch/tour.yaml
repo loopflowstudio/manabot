@@ -1,4 +1,4 @@
-at: 928aaefaa97d30f71914ebcc5db4741cf4cedf13
+at: 815565c79f573918de3faf795f73a969b339abe0
 first:
   - path: scratch/plan.md
     why: cohort audit, primitives and slice findings
@@ -22,7 +22,9 @@ first:
     why: eligible sacrifices exclude objects already reserved
   - path: managym/src/flow/action.rs
   - path: managym/src/flow/triggers.rs
-    why: transform, damage-recipient, granted state triggers
+    why: event matching and when state triggers capture their sources
+  - path: managym/src/flow/identity.rs
+    why: battlefield facts retained by a fired trigger
   - path: managym/src/flow/resolution.rs
     why: enter attacking, reveal binding, counter removal
   - path: managym/src/flow/proposed_event.rs
@@ -34,7 +36,7 @@ first:
   - path: managym/src/agent/ability_description.rs
     why: text for the new variants
   - path: managym/cards/tests/cards/vow.rs
-    why: Estate prices, restricted mana and ordered Blood payments
+    why: Olivia trigger forks, Estate prices and Blood payments
   - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
     why: source-relative discounts and changing payment costs
   - path: managym/cards/tests/cards/kld.rs

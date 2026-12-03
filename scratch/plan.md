@@ -116,7 +116,7 @@ Each constructed-state profile starts immediately before the named operation on 
 1. **DONE `db0e216fc`, `0d261e9c0` — compute prospective entry characteristics without committing a game clone.** Replacement filters see the pre-entry counts and defender selection sees the arrival. The seventh through ninth Airship cross the threshold in play, and all three Ogre batches retain their post-step digest. Measurements in §7.
 2. **DONE `7971afd42` — stop sacrifice admission once independent objects cover the count.** Competing mana sources keep exact reservation search. Payment choices keep battlefield order and exclude earlier reservations. Measurements in §8.
 3. **DONE `928aaefaa` — share activation discounts across sources.** Each controller's Estates count Vampires once per revision. Source-relative discounts keep their asking object, and forks share the immutable totals. Measurements in §9.
-4. **Capture the source of a state trigger when it fires.** For Olivia's grants, test the condition and the existing waiting-occurrence identity from the live source and effective ability. Delay construction of last known information until a new occurrence will actually be queued. This removes the measured full snapshots for false conditions while retaining the normal checks at all three opportunities. At 16 grants, verify that the 48 false checks produce zero state-trigger snapshots and that native resolution gets cheaper. Remove the last legendary Vampire in the focused card test, then verify that the waiting trigger keeps its source appearance, grant key, ability slot, program and intervening condition across stack placement, a fork and a subsequent change to the source. Keep printed and command-zone sources working and preserve existing trigger timing.
+4. **DONE `815565c79` — capture the source of a state trigger when it fires.** All 48 false checks at 16 Olivia grants took zero source snapshots. The fired occurrence retained its source and grant through a fork at trigger ordering. Measurements in §10.
 
 **Shared engine-performance follow-ups.** Estate priority visits 80 / 224 / 704 source slots in the existing mana planner's `source_bounds`. The work grows with the number of sources and search calls even at fixed pricing. Olivia's observation constructs 8 / 16 / 32 grant payloads for 4 / 8 / 16 active grants. Both `shared_effects::project` and the per-permanent effect list build the same modification description and rules tokens. Those paths already exist on base, as does the layer dependency scan on attachments. Keep their general optimization with engine-performance. Preserve the shared effect records, member order, per-object output and vocabulary in any such work.
 
@@ -176,7 +176,23 @@ All 16 focused debug checks passed. The card tests cover a Vampire entering, cha
 
 Default-feature release Steps retired 36,550,581,255 instructions (−0.03% from §8). All 512 games finished in the same 117,146 steps with the same digest. Search retired 624,450,801,704 instructions (−0.31%) and matched simulation counts, action counts and score digests for all 120 decisions with zero cap hits. The full test suites remain with CI.
 
-The remaining pass is §6.4 in `managym/src/flow/triggers.rs::check_state_triggers`. Use `olivia-grants` and the granted-trigger tests in `managym/cards/tests/cards/vow.rs` to check that all 48 false conditions at size 16 take zero source snapshots, and that a fired occurrence keeps its source and grant identity across a fork.
+## 10. Olivia state-trigger measurements
+
+On the §5 host, the release comparison used the §9 engine and this pass. Both arms resolved Blood Fountain with 4, 8 and 16 attached Gifts and the same number of Olivia grants. Each cell gives the median retired instructions across three forks. The native step ends before the viewer's observation is built.
+
+| Grants | Native game step before → after | Step including observation before → after |
+| ---: | ---: | ---: |
+| 4 | 253,155 → 200,263 (−20.9%) | 753,243 → 700,649 (−7.0%) |
+| 8 | 445,217 → 332,931 (−25.2%) | 1,404,085 → 1,288,675 (−8.2%) |
+| 16 | 886,872 → 668,988 (−24.6%) | 2,756,454 → 2,545,058 (−7.7%) |
+
+A separate release trace counted three state checks per grant at each size. The 12 / 24 / 48 false conditions took zero source snapshots in all three forks at each size. The §6 profile found 48 snapshots at size 16.
+
+Both revisions reproduced the same native-step digest `be10cae31e338ad983e51bd3e60daa59df1b6e6b62807f41656b314bfabd272c` and full-step digest `4669750d02265c7098fe78d98a539afc08bd4827f4be9e587e9b7af4b3052835`. The eight-state sweep matched all 435 work records, including fork allocation sizes, and the §5 digest.
+
+All 16 focused debug tests passed. Olivia's death and High-Society Hunter's draw put two triggers in the player's ordering choice. A fork there retained the Ogre's exact appearance, grant, ability slot, inline effects and intervening condition through placement. Returning the Ogre to hand saved it on one fork. It went to exile on the other. Dark Depths, Mazemind Tome, a command-zone emblem, the layer and payment oracles, and all four benchmark self-tests passed.
+
+Default-feature release Steps matched all 512 games and 117,146 steps, with 36,579,682,963 retired instructions (+0.08% from §9). Search matched simulations, action counts and score digests for all 120 decisions, with 622,419,153,542 instructions (−0.33%). Both finished without cap hits. All four planned optimization passes are ready for engine performance review. Full suites remain with CI.
 
 ## Deferred findings
 
