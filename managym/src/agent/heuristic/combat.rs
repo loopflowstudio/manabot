@@ -85,6 +85,7 @@ impl<'a> Fighter<'a> {
                 name == quality.wire_name()
                     && match quality {
                         SourceQuality::Everything => true,
+                        SourceQuality::ChosenColor => false,
                         SourceQuality::Color(color) => source.colors & color.bit() != 0,
                         SourceQuality::CardType(kind) => match kind {
                             CardType::Creature => value::is_creature(source.body),

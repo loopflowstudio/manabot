@@ -12,7 +12,7 @@ use crate::{
         statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
-        card::{BlockRestriction, Restriction, StaticAbility},
+        card::{BlockRestriction, Restriction, StaticAbility, ToughnessUse},
         game_object::{PermanentId, PlayerId},
     },
 };
@@ -295,6 +295,7 @@ impl Game {
         assignments: &[i32],
     ) -> Result<EventBatch, Box<Decision>> {
         let combat = self.state.combat.as_ref().expect("combat damage step");
+        let board = self.layer_board();
         let mut choices = assignments.iter().copied();
         let mut events = Vec::new();
 
@@ -314,9 +315,8 @@ impl Game {
             let attacker_ref = self.permanent_object(attacker_id);
             let attacker_deals = self.creature_deals_damage_in_pass(attacker_id, pass);
 
-            let characteristics = self.characteristics(attacker_id);
-            let attacker_power = characteristics.power.max(0);
-            let attacker_keywords = characteristics.keywords;
+            let attacker_damage = self.power_for(&board, attacker_id, ToughnessUse::CombatDamage);
+            let attacker_keywords = board.view(attacker_id).keywords;
             let attacker_has_trample = attacker_keywords.has(Keyword::Trample);
             let attacker_has_deathtouch = attacker_keywords.has(Keyword::Deathtouch);
 
@@ -336,12 +336,13 @@ impl Game {
                 if !self.creature_deals_damage_in_pass(*blocker_id, pass) {
                     continue;
                 }
-                let blocker_power = self.characteristics(*blocker_id).power.max(0);
+                let blocker_damage =
+                    self.power_for(&board, *blocker_id, ToughnessUse::CombatDamage);
                 if let Some(target) = attacker_ref {
                     events.push(ProposedEvent::Damage {
                         source: blocker_ref,
                         target: ProposedDamageTarget::Object(target),
-                        amount: blocker_power,
+                        amount: blocker_damage,
                         combat: true,
                     });
                 }
@@ -350,7 +351,7 @@ impl Game {
             if !attacker_deals {
                 continue;
             }
-            let mut remaining_damage = attacker_power;
+            let mut remaining_damage = attacker_damage;
             let mut can_trample = attacker_has_trample && defender.is_some();
             for (index, &blocker_id) in blockers.iter().enumerate() {
                 if remaining_damage <= 0 {

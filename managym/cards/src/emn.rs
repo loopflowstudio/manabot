@@ -1,12 +1,12 @@
 //! Eldritch Moon.
 use managym_state::{
     ability::{
-        Ability, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
-        TargetRequirement, TargetSpec, TriggerCondition,
+        Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
+        TargetRequirement, TargetSpec, TriggerCondition, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, StaticAbility, StaticScope,
+        MeldResultDefinition, PrintedCharacteristics, StaticAbility, StaticScope,
     },
     effect::{EffectDuration, Modification},
     mana::{Colors, Mana, ManaCost},
@@ -20,6 +20,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         harmless_offering(),
         imprisoned_in_the_moon(),
         mirrorwing_dragon(),
+        midnight_scavengers(),
+        graf_rats(),
     ]
 }
 
@@ -75,8 +77,12 @@ fn mirrorwing_dragon() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::ForPlayer {
                     player: PlayerSelector::TriggeringPlayer,
-                    effects: vec![Effect::CopyTriggeringSpellForEach {
-                        each: ObjectSelector::each_other_you_control(CardPredicate::creature()),
+                    effects: vec![Effect::CopySpell {
+                        what: ObjectSelector::Triggering,
+                        exceptions: Vec::new(),
+                        targets: managym_state::ability::CopyTargets::Each(
+                            ObjectSelector::each_other_you_control(CardPredicate::creature()),
+                        ),
                     }],
                 }],
             }],
@@ -168,5 +174,103 @@ fn cemetery_recruitment() -> CardDefinition {
             ..Default::default()
         },
         ..Default::default()
+    }
+}
+
+fn midnight_scavengers() -> CardDefinition {
+    let text_box = "When this creature enters, you may return target creature card with mana value 3 or less from your graveyard to your hand.\n(Melds with Graf Rats.)";
+    let creature = TargetSpec::GraveyardCardYouOwn {
+        predicate: CardPredicate {
+            max_mana_value: Some(3),
+            ..CardPredicate::creature()
+        },
+    };
+    CardDefinition {
+        key: "emn.midnight_scavengers",
+        scryfall_id: "5a57187c-f0ec-40de-b725-786f787b00a2",
+        printed: PrintedCharacteristics {
+            name: "Midnight Scavengers".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Rogue".into()],
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(creature.clone()),
+                effects: vec![Effect::SelectCards {
+                    from: ObjectSelector::Target(creature),
+                    predicate: CardPredicate::default(),
+                    max_mana_value: None,
+                    min: 0,
+                    max: 1.into(),
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    if_declined: vec![],
+                }],
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn graf_rats() -> CardDefinition {
+    let text_box = "At the beginning of combat on your turn, if you both own and control this creature and a creature named Midnight Scavengers, exile them, then meld them into Chittering Host.";
+    CardDefinition {
+        key: "emn.graf_rats",
+        scryfall_id: "3dedaff6-bd69-4fe3-a301-f7ea7c2f2861",
+        printed: PrintedCharacteristics {
+            name: "Graf Rats".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Rat".into()],
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: Some(Condition::OwnsMeldPair {
+                    partner: SCAVENGERS.into(),
+                }),
+                effects: vec![
+                    Effect::ExileMeldPair {
+                        partner: SCAVENGERS.into(),
+                    },
+                    Effect::MeldExiled {
+                        fronts: ["Graf Rats".into(), SCAVENGERS.into()],
+                        result: HOST.into(),
+                    },
+                ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+const SCAVENGERS: &str = "Midnight Scavengers";
+const HOST: &str = "Chittering Host";
+
+pub fn chittering_host() -> MeldResultDefinition {
+    let text_box = "Haste\nMenace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, other creatures you control get +1/+0 and gain menace until end of turn.";
+    MeldResultDefinition {
+        key: "",
+        scryfall_id: "70b94f21-4f01-46f8-ad50-e2bb0b68ea33",
+        printed: PrintedCharacteristics {
+            name: HOST.into(),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Eldrazi".into(), "Horror".into()],
+            power: Some(5),
+            toughness: Some(6),
+            keywords: Keywords::of(&[Keyword::Haste, Keyword::Menace]),
+            abilities: vec![Ability::enters(Effect::pump_and_grant_until_end_of_turn(
+                ObjectSelector::each_other_you_control(CardPredicate::creature()),
+                1,
+                0,
+                Keyword::Menace,
+            ))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
     }
 }
