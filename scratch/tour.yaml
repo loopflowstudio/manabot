@@ -1,4 +1,4 @@
-at: fa8cdb70c983131d5152320ce2474cb28af5f5e9
+at: 45de7662eecddfd174f26e3d4a4864dbc7ba507f
 first:
   - path: experiments/reports/search_sweep.md
     why: Depth-40 timings, paired beta scores and rollout profile
@@ -41,7 +41,7 @@ first:
   - path: tests/semantic/test_policy_search.py
     why: Invalid evaluations, deadlines and live authority
   - path: tests/eval/test_vector_eval.py
-    why: Pooled replay and parity with Academy
+    why: Pooled replay and parity with Academy Quick settings
   - path: tests/sim/test_local_update.py
     why: Compact and full receipts, historical config identity
   - path: tests/eval/test_search_sweep.py

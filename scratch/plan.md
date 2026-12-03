@@ -112,13 +112,15 @@ The review ([`scratch/concept-review.html`](concept-review.html)) found the orig
 
 7. **Ataraxos budget and paired beta scores.** Complete in `fa8cdb70c` from `23f00f523`. Academy shows root rollout totals. At depth 40 and 1,000–1,002 rollouts, the hosted width-64 float32 checkpoint averaged 22.13 s on M4 Max and 16.79 s on L4. Etude finished all 24 matches and confirmed rental cleanup under the USD 5 cap. Beta 0.02 scored 70.8% against raw, beta 1 scored 62.5%, and the paired interval spans zero. The scoped verifier passed 224 Python tests in 13.473 s. All 36 focused Academy tests, Ruff, and the artifact tracking check passed.
 
+8. **Select the Academy Quick finalist by settings.** Complete in `45de7662e` from `4c1775f86`. Quick parity, sweep and rollout checks passed (9 tests in 10.05 s). The scoped verifier passed all 23 vector evaluation tests in 509.721 s including the dev-extension build. Ruff and the diff check passed.
+
 ## Review targets
 
 Concept review 4 (at `2ae72c761`) found both pass-5 targets met (4 tests passed in 3.46 s) and the pass-4 targets still holding. Keep `sampling: "physical_deal"` as recorded (questions 20, 24). Review the matched depth-40 workload, retained softmax and paired beta evidence in [the report](../experiments/reports/search_sweep.md). MTG-681 covers optional wider checkpoint admission.
 
 ### Performance review at `7df7cb2cc`
 
-**Next pass.** Fix `tests/eval/test_vector_eval.py::test_quick_search_matches_academy_on_cpu`. It takes `FINALISTS[:1]` from `experiments/search_sweep.py`, now beta 0.02, while Academy Quick uses beta 1. Two runs reached the target comparison with identical worlds, branch seeds and searched offers, then differed by 0.207664 on the first offer. Selecting the registered beta-1 arm in memory passed every original assertion at the existing `1e-7` tolerance. Select Quick by its settings, run this test with the sweep and rollout checks, and preserve the frozen beta comparison. Eight other focused cases passed.
+Selecting the first sweep finalist compared beta 0.02 with Academy Quick's beta 1. Two runs had identical worlds, branch seeds and searched offers, then differed by 0.207664 on the first offer. Pass 8 selects the beta-1 finalist by its full settings and passes every original assertion at the `1e-7` tolerance.
 
 All six sweep artifacts matched the data manifest. At depth 40 both machines made 40 frontier calls per decision, with 1,000 or 1,002 rows per call. All nine pairs matched root viewer hash, simulated Command count and sampled offer. Targets differed by at most `1.21e-6`. Different builds, backends and hosts limit the 22.13 s M4 Max and 16.79 s L4 means to deployment latency. The depth-40 files contain no per-branch Command digests.
 
