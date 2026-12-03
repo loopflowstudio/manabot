@@ -1074,7 +1074,7 @@ fn leyline_axe_moves_its_grants_when_equipped_again() {
     assert!(s.game().state.permanents[axe]
         .as_ref()
         .unwrap()
-        .attached_to
+        .attached_object()
         .is_none());
     for ogre in ogres {
         s.set_player_mana_pool(0, "3");
@@ -3363,7 +3363,10 @@ fn fishing_pole_baits_by_tapping_itself_and_fishes_when_its_creature_untaps() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(permanent(&s, pole).attached_to, Some(card_of(&s, ogre)));
+    assert_eq!(
+        permanent(&s, pole).attached_object(),
+        Some(card_of(&s, ogre))
+    );
 
     // The granted ability taps the Pole as well as the creature.
     s.game_mut().state.permanents[pole].as_mut().unwrap().tapped = true;
@@ -9349,7 +9352,7 @@ fn fiery_annihilation_exiles_only_equipment_still_attached_to_its_target() {
         s.game_mut().state.permanents[equipment]
             .as_mut()
             .unwrap()
-            .attached_to = host;
+            .attached_to = host.map(managym::state::game_object::AttachmentTarget::Permanent);
     };
     attach(&mut s, on_giant, giant);
     attach(&mut s, on_ogre, ogre);

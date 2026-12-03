@@ -122,7 +122,9 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
             if matches!(
                 condition,
                 TriggerCondition::BecomesTargeted {
-                    subject: TriggerSubject::This
+                    subject: TriggerSubject::This,
+                    by: crate::state::ability::Actor::Opponent,
+                    spell: None,
                 }
             ) =>
         {
@@ -214,6 +216,11 @@ impl Game {
                         PermanentRestriction::MustAttack,
                         Restriction::AttacksEachCombat,
                         self.must_attack(id),
+                    ),
+                    (
+                        PermanentRestriction::CantAttackAlone,
+                        Restriction::CantAttackAlone,
+                        self.has_restriction(id, Restriction::CantAttackAlone),
                     ),
                 ]
                 .into_iter()

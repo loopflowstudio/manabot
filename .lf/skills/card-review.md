@@ -8,10 +8,13 @@ on the review page for `realign`. When the inherited concept pass skips,
 run the cross-consumer checks below and rewrite the page only if one fails.
 
 1. **Outward contracts and rules.** Check new or changed rules types, wire/JSON
-   fields, v11 observation columns, learning tokens, Commands, offer shapes and
-   Academy prompts against the Comprehensive Rules. Flag broken replay/forks,
-   missing stale rejection, viewer-privacy leaks, silent choice truncation or
-   frozen input-version drift. When payment changed, verify competing legal
+   fields, v11 observation columns, learning tokens, Commands, offers and
+   Academy prompts against the Comprehensive Rules. Verify new marks and
+   restriction badges on the affected card in a rendered Academy board.
+   When combat rules expose a gap in grouped declarations, trace both attack
+   requirements and restrictions through the grouped decision API and Academy draft.
+   Flag broken replay/forks, missing stale rejection, viewer-privacy leaks,
+   silent choice truncation or frozen input-version drift. When payment changed, verify competing legal
    spends (auto spends the most restricted applicable pooled mana first, manual
    keeps meaningful choices, receipt separates committed contributions from
    floating mana).
