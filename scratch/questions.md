@@ -357,3 +357,10 @@ I used a dedicated keep operand and the existing Selected edge for picks
 from earlier groups. Native offers define the current group. The fixture
 uses Giant Growth to distinguish the Sukis and puts both Gran-Grans under the
 other player to check that the draft stays visible when the chooser changes.
+
+## Enter-as-copy choices
+
+I reused the zone-move prompt's subject for the entrant. Copy offers carry
+the selected native replacement's rules text and reuse the X operand when
+the entering spell paid a positive X. Altered Ego tests that the paid amount
+reaches the policy and the resulting permanent.

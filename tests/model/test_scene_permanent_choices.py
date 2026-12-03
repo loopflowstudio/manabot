@@ -1,5 +1,6 @@
 """Play permanent choices through their native Scene offers."""
 
+import pytest
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
@@ -215,3 +216,94 @@ def test_legend_rule_keeps_exact_permanents_after_both_players_choose() -> None:
                 } == before - {survivor}
         assert kept_grans == gran_ids
     assert kept_sukis == set(powers)
+
+
+@pytest.mark.parametrize(
+    ("spell", "lands", "x"),
+    [
+        ("Clone", ("Island",) * 4, 0),
+        ("Altered Ego", ("Forest",) * 3 + ("Island",) * 3, 2),
+    ],
+)
+@torch.no_grad()
+def test_enter_as_copy_scores_and_executes_each_offer(
+    spell: str, lands: tuple[str, ...], x: int
+) -> None:
+    villager = "Wolf Cove Villager"
+    ogre = "Gray Ogre"
+    env = priority_root((spell,), (*lands, villager), opponent=(ogre,))
+    choose(env, spell)
+    if x:
+        choose(env, f"X = {x}")
+    resolve(env)
+    raw = env.decision_observation()
+    assert raw.action_space.action_space_type == managym.ActionSpaceEnum.CHOOSE_TARGET
+    viewer = raw.agent.player_index
+    candidates = {
+        p.id: p
+        for p in (*raw.agent_permanents, *raw.opponent_permanents)
+        if p.characteristics.name in {villager, ogre}
+    }
+
+    scene = observe(env)
+    assert scene.prompt_kind == word("PromptKind", "EnterAsCopy")
+    names = definition_names(env)
+    entering = about(scene)
+    assert printing(names, scene, entering) == spell
+    assert scene.nodes[entering].kind == word("NodeKind", "Spell")
+    assert columns(scene, entering)["x"] == x
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        policy = ScenePolicy(32, 4, depth=1).eval()
+    position = policy.prepare(scene)
+    logits, value = policy(position)
+    assert logits.shape == (3,) and logits.isfinite().all() and value.isfinite()
+    assert logits.unique().numel() == 3
+
+    offered: set[str] = set()
+    for index, offer in zip(position.actions, scene.offers, strict=True):
+        assert offer.action == index
+        native = raw.action_space.actions[index]
+        branch = env.clone_env()
+        branch.step(index)
+        after = branch.observation_for_player(viewer)
+        copies = [p for p in after.agent_permanents if p.copy is not None]
+        in_graveyard = {
+            card.characteristics.name
+            for card in after.agent_cards
+            if card.zone == managym.ZoneEnum.GRAVEYARD
+        }
+        if native.action_type == managym.ActionEnum.DECLINE_CHOICE:
+            (decline,) = offer.operands
+            assert decline.role == word("OfferRole", "Decline")
+            assert not offer.focus and not decline.program
+            assert not copies and spell in in_graveyard
+            continue
+
+        assert native.action_type == managym.ActionEnum.CHOOSE_TARGET
+        (candidate_id,) = native.focus
+        candidate = candidates[candidate_id]
+        name = candidate.characteristics.name
+        (focus,) = offer.focus
+        assert scene.nodes[focus].kind == word("NodeKind", "Permanent")
+        assert printing(names, scene, focus) == name
+        assert columns(scene, focus)["viewer_controls"] == (name == villager)
+        copy, *terms = offer.operands
+        assert copy.role == word("OfferRole", "CopyPermanent")
+        assert (
+            TOKEN_KINDS["variant"],
+            managym.catalog_token_value("ReplacementEffect::EntersAsCopy"),
+        ) in copy.program
+        if x:
+            (paid_x,) = terms
+            assert paid_x.role == word("OfferRole", "X")
+            assert paid_x.program == [(TOKEN_KINDS["integer"], x)]
+        else:
+            assert not terms
+        (copied,) = copies
+        assert copied.characteristics.name == name
+        assert copied.tapped == (name == villager)
+        assert copied.plus1_counters == x
+        assert spell not in in_graveyard
+        offered.add(name)
+    assert offered == {villager, ogre}

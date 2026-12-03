@@ -2272,6 +2272,12 @@ the current group. If another group still needs a choice, the prompt marks
 the permanents already chosen to stay. After the last choice, unchosen
 permanents in those groups move to their owners' graveyards together.
 
+When Clone is about to enter, Scene points the prompt at Clone. Each copy
+offer points to the exact creature and carries the entry replacement rule.
+The copy uses the chosen creature's applicable entry rules, so a copy of
+Wolf Cove Villager enters tapped. Altered Ego's copy offers also carry its
+paid X for the additional counters. Declining leaves the entrant as itself.
+
 For Squad Rallier’s ability, Scene shows the four inspected cards in
 library order to the chooser. Only creatures with power 2 or less get
 selection offers. Taking one reveals it and puts it into hand. Declining

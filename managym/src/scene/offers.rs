@@ -1188,6 +1188,11 @@ impl<'game> Projection<'game> {
                 Decision::OrderReplacement { candidates, .. } => {
                     return self.replacement_order(&suspended.frame, candidates, actions);
                 }
+                Decision::EnterAsCopy {
+                    replacement_index, ..
+                } => {
+                    return self.entry_copy(&suspended.frame, *replacement_index, actions);
+                }
                 Decision::ManaUpfront { .. } => return self.mana_upfront(suspended, actions),
                 Decision::ManaChoice { .. } => return self.mana_choice(suspended, actions),
                 Decision::ManaSpend {

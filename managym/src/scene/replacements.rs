@@ -1,6 +1,7 @@
 //! The proposed batch member whose replacement order the chooser controls.
 use super::{
-    offers::unsupported, program, EdgeRole, EventWord, OfferRole, Program, Projection, PromptKind,
+    number, offers::unsupported, program, EdgeRole, EventWord, OfferRole, Program, Projection,
+    PromptKind,
 };
 use crate::{
     agent::action::{Action, AgentError},
@@ -112,7 +113,10 @@ impl Projection<'_> {
 
     /// The proposed event under the cursor supplies the prompt's public terms
     /// both during a replacement order and while choosing a resolving mode.
-    pub(super) fn event_prompt(&mut self, frame: &EffectFrame) -> Result<(), AgentError> {
+    pub(super) fn event_prompt<'frame>(
+        &mut self,
+        frame: &'frame EffectFrame,
+    ) -> Result<&'frame ProposedEvent, AgentError> {
         let batch = frame
             .batch
             .as_ref()
@@ -256,7 +260,39 @@ impl Projection<'_> {
         if let Some(node) = source.and_then(|object| self.replacement_object(object)) {
             self.prompt_edges.push((EdgeRole::Source, node));
         }
-        Ok(())
+        Ok(&pending.event)
+    }
+
+    pub(super) fn entry_copy(
+        &mut self,
+        frame: &EffectFrame,
+        replacement_index: usize,
+        actions: &[Action],
+    ) -> Result<(), AgentError> {
+        let ProposedEvent::ZoneMove {
+            object_id, entry, ..
+        } = self.event_prompt(frame)?
+        else {
+            return Err(AgentError("Scene entry copy needs a zone move".into()));
+        };
+        self.scene.prompt_kind = PromptKind::EnterAsCopy.word();
+        let replacement = self
+            .game
+            .printed_entry_replacements(*object_id, entry)
+            .get(replacement_index)
+            .ok_or_else(|| AgentError("missing Scene entry copy replacement".into()))?;
+        let mut copy = vec![OfferRole::CopyPermanent.text(program(replacement)?)];
+        if let Some(spell) = entry.spell.as_ref().filter(|spell| spell.x > 0) {
+            copy.push(OfferRole::X.text(number(spell.x.into())));
+        }
+        self.offers(actions, |view, action| match action {
+            Action::ChooseTarget {
+                target: target @ Target::Permanent(_),
+                ..
+            } => Ok((copy.clone(), vec![view.target(*target)])),
+            Action::Decline { .. } => Ok((vec![OfferRole::Decline.bare()], vec![])),
+            _ => Err(unsupported(action)),
+        })
     }
 
     /// One CR 616.1 choice applies to the batch member at the engine's cursor.

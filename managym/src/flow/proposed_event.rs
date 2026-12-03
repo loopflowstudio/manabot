@@ -1785,7 +1785,7 @@ impl Game {
     /// Own replacements of the face that would enter (CR 614.12). Setting a
     /// land to a basic land type removes its printed abilities (CR 305.7).
     /// Other permanents can still replace the same entry.
-    fn printed_entry_replacements(
+    pub(crate) fn printed_entry_replacements(
         &self,
         object: ObjectId,
         entry: &ZoneEntry,

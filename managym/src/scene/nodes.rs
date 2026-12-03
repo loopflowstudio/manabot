@@ -120,7 +120,8 @@ words!(PromptKind {
     AddMana,
     TapCost,
     ChoosePaymentX,
-    LegendRule
+    LegendRule,
+    EnterAsCopy
 });
 words!(OfferRole {
     Cast,
@@ -167,7 +168,8 @@ words!(OfferRole {
     LearnDiscard,
     LearnTakeLesson,
     AddMana,
-    KeepLegend
+    KeepLegend,
+    CopyPermanent
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
