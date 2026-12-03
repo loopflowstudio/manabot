@@ -19,6 +19,7 @@ use self::instructions::Instructions;
 use crate::{
     agent::{
         action::AgentError,
+        continuation::VisibleReference,
         observation::{visit_visible_cards, CastPermissionData},
         play_grant::PlayGrantTerms,
     },
@@ -51,6 +52,7 @@ type Word = (u16, i32);
 type Program = Vec<Word>;
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
+#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 #[derive(Clone)]
 struct Edge {
     role: Word,
@@ -62,6 +64,7 @@ struct Edge {
 }
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
+#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 #[derive(Clone)]
 struct Offer {
     action: usize,
@@ -70,6 +73,7 @@ struct Offer {
 }
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all, name = "_Scene"))]
+#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 pub struct Scene {
     nodes: Vec<Node>,
     prompt_kind: Word,
@@ -379,6 +383,7 @@ impl Projection<'_> {
                 }
                 StackObject::TriggeredAbility(t) => {
                     self.object_edge(source, t.source_object(), EdgeRole::Source);
+                    self.triggering_edge(source, t.context);
                     let rule = stacked_trigger_rule(t);
                     let text = Instructions::new(rule.effects, &t.chosen_modes);
                     self.bind(source, &text, &t.targets, &t.target_req_indices)?;
@@ -460,7 +465,7 @@ impl Projection<'_> {
                 return node;
             }
         }
-        // Only departed targets are materialized while binding an instruction.
+        // A reference can outlast the appearance it names.
         let reference = self.game.target_reference(target, self.viewer);
         let node = self.reference_node(reference.definition);
         self.targets.insert(target, node);
@@ -511,6 +516,14 @@ impl Projection<'_> {
     fn object_edge(&mut self, source: usize, object: ObjectId, role: EdgeRole) {
         if let Some(&target) = self.cards.get(&object) {
             self.edge(source, target, role);
+        }
+    }
+
+    fn triggering_edge(&mut self, source: usize, context: Option<Target>) {
+        let Some(context) = context else { return };
+        if self.game.target_reference(context, self.viewer) != VisibleReference::default() {
+            let target = self.target(context);
+            self.edge(source, target, EdgeRole::TriggeredBy);
         }
     }
 

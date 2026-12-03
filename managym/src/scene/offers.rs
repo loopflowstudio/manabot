@@ -441,6 +441,7 @@ impl Projection<'_> {
             trigger.x,
         );
         self.object_edge(node, trigger.source_object(), EdgeRole::Source);
+        self.triggering_edge(node, trigger.context);
         Ok(node)
     }
 

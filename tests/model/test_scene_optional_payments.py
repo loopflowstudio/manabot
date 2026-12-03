@@ -5,7 +5,7 @@ import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.semantic.learning import TOKEN_KINDS
-from manabot.verify.scene_modes import choose
+from manabot.verify.scene_modes import choose, pay as pay_mana
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
@@ -139,6 +139,20 @@ def test_ward_decline_names_the_spell_it_counters(policy: ScenePolicy) -> None:
     )
     choose(env, "(Lightning Bolt)")
     choose(env, "(Sire of Seven Deaths)")
+    pay_mana(env)
+    priority = observe(env)
+    names = definition_names(env)
+    ward = about(priority)
+    (cause,) = [
+        edge.target
+        for edge in priority.edges
+        if edge.source == ward and edge.role == word("EdgeRole", "TriggeredBy")
+    ]
+    assert (
+        printing(names, priority, source_permanent(priority)) == "Sire of Seven Deaths"
+    )
+    assert printing(names, priority, cause) == "Lightning Bolt"
+    assert priority.nodes[cause].kind == word("NodeKind", "Spell")
     resolve(env)
     scene = observe(env)
     (price,) = scene.nodes[-1].programs

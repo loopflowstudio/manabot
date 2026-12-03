@@ -795,6 +795,7 @@ fn trigger_order_large_menu_is_complete_and_empty_singleton_are_forced() {
 #[test]
 fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
     use crate::agent::{observation::Observation, observation_rows::InputRows};
+    use crate::scene::{project, tests::check_trigger_causes};
     let (mut game, source, other, ..) = fixture();
     let mut first = trigger(source, vec![Effect::gain_life(1)], 900);
     first.source_identity = AbilitySource::new(
@@ -824,6 +825,8 @@ fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
     assert_eq!(frames[0].ability, frames[2].ability);
     assert_ne!(frames[0].context, frames[2].context);
     let encoded = InputRows::read(&observation, &Default::default()).unwrap();
+    let scene = project(&game).unwrap();
+    check_trigger_causes(&scene, &[2, 2, 1]);
     // Occurrence counters bind Commands but are not policy features.
     for trigger in &mut game.state.trigger_placement.as_mut().unwrap().remaining {
         trigger.id.0 += 10_000;
@@ -835,8 +838,44 @@ fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
         encoded,
         InputRows::read(&renumbered, &Default::default()).unwrap()
     );
+    assert_eq!(scene, project(&game).unwrap());
     let other_view = Observation::for_player(&game, PlayerId(1));
     assert!(other_view.continuation.iter().all(|frame| frame.kind <= 3));
+
+    // Place the third offer first so the two event subjects appear at different
+    // depths on the stack than they did during ordering.
+    game.step(2).unwrap();
+    game.step(0).unwrap();
+    check_trigger_causes(&project(&game).unwrap(), &[5, 5, 4]);
+}
+
+#[test]
+fn trigger_order_scene_keeps_public_departures_and_omits_unavailable_context() {
+    use crate::cards::content_pack::default_content_pack;
+    use crate::scene::{project, tests::check_trigger_reference};
+
+    let (mut game, source, other, ..) = fixture();
+    let departure = trigger(source, vec![Effect::gain_life(1)], 900);
+    let hidden = trigger(source, vec![Effect::gain_life(2)], 901);
+    game.move_object(other, ZoneType::Graveyard);
+    let hidden_card = game
+        .state
+        .zones
+        .top(ZoneType::Library, PlayerId(1))
+        .unwrap();
+    game.state.pending_triggers = vec![departure, hidden];
+    game.state.pending_triggers[0].context = Some(Target::StackSpell(other));
+    let space = game.flush_triggers();
+    game.set_unfolded_action_space(space);
+    let scene = project(&game).unwrap();
+    let ogre = default_content_pack().definition_id("Gray Ogre").unwrap();
+    check_trigger_reference(&scene, ogre);
+
+    // Deliberately supply an unavailable event operand. Its private identity
+    // must not add a row or give the viewer an otherwise absent edge.
+    game.state.trigger_placement.as_mut().unwrap().remaining[1].context =
+        Some(Target::GraveyardCard(hidden_card));
+    assert_eq!(scene, project(&game).unwrap());
 }
 
 #[test]

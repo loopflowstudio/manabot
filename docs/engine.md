@@ -2251,9 +2251,14 @@ The resolving node shows who completes the surveil after any ordering.
 
 When several triggers from the same placement group are waiting, Scene gives
 each occurrence its own node with its instructions and a link to its visible
-source. Each order offer places one occurrence next. If that trigger asks for
-a mode or target, the prompt points to it while the others still wait. The
-first placed trigger sits below the next one on the stack.
+source. A `TriggeredBy` edge points to the visible event subject when the
+trigger carries one, such as the spell that targeted a warded permanent. The
+edge stays with the occurrence during placement and on the stack. If the
+subject leaves and the engine retains its public printing, Scene uses that
+printing for the departed subject. Each order offer places one occurrence
+next. If that trigger asks for a mode or target, the prompt points to it
+while the others still wait. The first placed trigger sits below the next one
+on the stack.
 
 When Azula, Cunning Usurper enters, the targeted opponent chooses a nontoken
 creature they control to exile and then a nonland card from their graveyard.

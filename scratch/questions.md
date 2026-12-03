@@ -220,8 +220,10 @@ mode and target choices. The native trigger ID serves only to match each
 published offer to its occurrence. The offer focuses that row and shares
 its instructions.
 
-The native same-source ordering fixture also varies the triggering event.
-Projecting that public event context remains part of pending-operand coverage.
+I used one `TriggeredBy` edge to the event operand the rules already retain.
+The viewer reference supplies a public last-known printing after departure and
+omits unavailable operands. The ability's source and any chosen targets keep
+their own links. Scene uses the trigger number only to bind the offer.
 
 The next pass starts with the four extra TLA seeds because TLA is the CUDA
 training workload. The wider walk also found Wary Thespian’s surveil in

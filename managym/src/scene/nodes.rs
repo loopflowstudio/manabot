@@ -54,7 +54,8 @@ words!(EdgeRole {
     ReservedSacrifice,
     Inspected,
     Ordered,
-    SelectsFrom
+    SelectsFrom,
+    TriggeredBy
 });
 words!(EventWord {
     DiesOrIsExiled,
@@ -148,6 +149,7 @@ words!(OfferRole {
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
+#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 #[derive(Clone)]
 pub(super) struct Operand {
     pub(super) role: Word,
@@ -185,6 +187,7 @@ pub(super) type Column = (&'static str, &'static str, Option<u16>, Option<u16>);
 // Named construction, Python node order and column readings come from the same fields.
 macro_rules! columns {
     ($name:ident { $($field:ident : $kind:ident),+ $(,)? }) => {
+        #[cfg_attr(test, derive(Debug, PartialEq, Eq))]
         #[derive(Clone)]
         pub(super) struct $name { $(pub(super) $field: i32),+ }
         impl $name {
@@ -246,6 +249,7 @@ columns!(Prompt {
 macro_rules! node_types {
     ($($kind:ident($fields:ident)),+ $(,)?) => {
         words!(NodeKind { $($kind),+ });
+        #[cfg_attr(test, derive(Debug, PartialEq, Eq))]
         #[derive(Clone)]
         pub(super) enum NodeData { $($kind($fields)),+ }
         impl NodeData {
@@ -270,6 +274,7 @@ node_types!(
 );
 
 #[cfg_attr(feature = "python", pyclass(frozen))]
+#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 #[derive(Clone)]
 pub(super) struct Node {
     pub(super) data: NodeData,

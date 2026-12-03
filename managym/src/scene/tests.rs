@@ -1,4 +1,4 @@
-//! Read the live execution witnesses through the same Scene used by Env.
+//! Read directed engine positions through the same Scene used by Env.
 use super::*;
 use crate::{
     flow::{event::GameEvent, proposed_event::EventCause},
@@ -8,6 +8,68 @@ use crate::{
         permanent::CounterKind,
     },
 };
+
+pub(crate) fn check_trigger_causes(scene: &Scene, event_depths: &[i32]) {
+    let ordering = scene.prompt_kind == PromptKind::OrderTriggers.word();
+    let occurrences: Vec<_> = if ordering {
+        scene.offers.iter().map(|offer| offer.focus[0]).collect()
+    } else {
+        assert_eq!(scene.prompt_kind, PromptKind::Priority.word());
+        scene
+            .nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(node, row)| {
+                matches!(&row.data, NodeData::Ability(a) if a.stack_depth > 0).then_some(node)
+            })
+            .collect()
+    };
+    assert_eq!(occurrences.len(), event_depths.len());
+    let spell = |depth| {
+        scene
+            .nodes
+            .iter()
+            .position(|row| matches!(&row.data, NodeData::Spell(s) if s.stack_depth == depth))
+            .unwrap()
+    };
+    let source = spell(if ordering { 2 } else { 5 });
+    let expected: Vec<_> = occurrences
+        .iter()
+        .copied()
+        .zip(event_depths.iter().map(|&depth| spell(depth)))
+        .collect();
+    assert_eq!(links(scene, EdgeRole::TriggeredBy), expected);
+    assert_eq!(
+        links(scene, EdgeRole::Source),
+        occurrences
+            .iter()
+            .map(|&node| (node, source))
+            .collect::<Vec<_>>()
+    );
+    assert!(occurrences
+        .windows(2)
+        .all(|pair| scene.nodes[pair[0]].programs == scene.nodes[pair[1]].programs));
+}
+
+fn links(scene: &Scene, role: EdgeRole) -> Vec<(usize, usize)> {
+    let mut pairs: Vec<_> = scene
+        .edges
+        .iter()
+        .filter(|edge| edge.role == role.word())
+        .map(|edge| (edge.source, edge.target))
+        .collect();
+    pairs.sort_unstable();
+    pairs
+}
+
+pub(crate) fn check_trigger_reference(scene: &Scene, definition: CardDefId) {
+    let [(source, cause)] = links(scene, EdgeRole::TriggeredBy)[..] else {
+        panic!("one visible event subject");
+    };
+    assert_eq!(scene.offers[0].focus, [source]);
+    assert!(matches!(&scene.nodes[cause].data, NodeData::Card(card) if card.zone == 0));
+    assert_eq!(scene.nodes[cause].definition, Some(definition.0));
+}
 
 pub(crate) fn check_execution_choice(
     game: &Game,

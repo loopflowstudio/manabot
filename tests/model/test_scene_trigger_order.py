@@ -12,13 +12,13 @@ from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
 
 
-def trigger_source(scene: _Scene, occurrence: int) -> int:
-    (source,) = [
+def trigger_link(scene: _Scene, occurrence: int, role: str) -> int:
+    (target,) = [
         edge.target
         for edge in scene.edges
-        if edge.source == occurrence and edge.role == word("EdgeRole", "Source")
+        if edge.source == occurrence and edge.role == word("EdgeRole", role)
     ]
-    return source
+    return target
 
 
 @torch.no_grad()
@@ -65,8 +65,9 @@ def test_ordering_two_ashroot_animists_binds_both_sources_and_targets() -> None:
         assert operand.role == word("OfferRole", "PlaceTrigger") and not operand.program
         assert printing(names, order, occurrence) == "Ashroot Animist"
         assert columns(order, occurrence)["stack_depth"] == 0
-        source = trigger_source(order, occurrence)
+        source = trigger_link(order, occurrence, "Source")
         assert printing(names, order, source) == "Ashroot Animist"
+        assert trigger_link(order, occurrence, "TriggeredBy") == source
         placed.append((columns(order, source)["power"], occurrence))
     (power_a, row_a), (power_b, row_b) = placed
     assert {power_a, power_b} == {4, 5}
@@ -84,19 +85,22 @@ def test_ordering_two_ashroot_animists_binds_both_sources_and_targets() -> None:
         targeting = observe(branch)
         assert targeting.prompt_kind == word("PromptKind", "Target")
 
-        assert (
-            columns(targeting, trigger_source(targeting, about(targeting)))["power"]
-            == first
-        )
-        assert targeting.nodes[about(targeting)].programs == body
+        choosing = about(targeting)
+        source = trigger_link(targeting, choosing, "Source")
+        assert columns(targeting, source)["power"] == first
+        assert trigger_link(targeting, choosing, "TriggeredBy") == source
+        assert targeting.nodes[choosing].programs == body
         assert targeting.nodes[-1].programs == body
         waiting = [
             i
             for i, row in enumerate(targeting.nodes)
-            if row.kind == word("NodeKind", "Ability") and i != about(targeting)
+            if row.kind == word("NodeKind", "Ability") and i != choosing
         ]
         (pending,) = waiting
-        assert columns(targeting, trigger_source(targeting, pending))["power"] == second
+        assert (
+            columns(targeting, trigger_link(targeting, pending, "TriggeredBy"))["power"]
+            == second
+        )
 
         for card in ("Gray Ogre", "Hill Giant"):
             target = observe(branch)
@@ -106,6 +110,15 @@ def test_ordering_two_ashroot_animists_binds_both_sources_and_targets() -> None:
                 if printing(names, target, choice.focus[0]) == card
             )
             branch.step(pick)
+        priority = observe(branch)
+        top_row, bottom_row = (
+            i
+            for i, row in enumerate(priority.nodes)
+            if row.kind == word("NodeKind", "Ability")
+        )
+        for occurrence, power in ((top_row, second), (bottom_row, first)):
+            cause = trigger_link(priority, occurrence, "TriggeredBy")
+            assert columns(priority, cause)["power"] == power
         stacked = branch.observation_for_player(actor)
         source_powers = {
             p.id: p.characteristics.power for p in stacked.agent_permanents
