@@ -100,11 +100,12 @@ fn walk(value: &Value, path: String, place: Place, found: &mut Vec<String>) {
                     // A state trigger (CR 603.8) asks its condition of its source.
                     ("State", _) => walk(field, child, Place::SourceStatic, found),
                     (
-                        "TypeGrant" | "SetsLandType" | "KeywordGrant" | "Continuous",
+                        "TypeGrant" | "SetsLandType" | "KeywordGrant" | "Continuous" | "CombatRule",
                         Value::Object(ability),
                     ) => {
-                        // Layers ask a battlefield grant's condition of its
-                        // source; a grant to spells has no source permanent.
+                        // Layers and combat rules ask a battlefield grant's
+                        // condition of its source; a grant to spells has no
+                        // source permanent.
                         let to_spells = matches!(key.as_str(), "KeywordGrant" | "Continuous")
                             && ability
                                 .get("scope")

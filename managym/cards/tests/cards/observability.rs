@@ -82,8 +82,8 @@ use managym::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-            CardType, Keyword, Keywords, ObjectDefinition, PrintedCharacteristics, Restriction,
-            SacrificeCost, SetCharacteristics, SpellCostReduction, StaticAbility,
+            CardType, EntersUnder, Keyword, Keywords, ObjectDefinition, PrintedCharacteristics,
+            Restriction, SacrificeCost, SetCharacteristics, SpellCostReduction, StaticAbility,
             StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
             StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction, TriggeredManaAbility,
             TriggeredManaOutput,
@@ -670,10 +670,11 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::TargetOwner => "PlayerSelector::TargetOwner",
         PlayerSelector::Accepting => "PlayerSelector::Accepting",
         PlayerSelector::Owner => "PlayerSelector::Owner",
+        PlayerSelector::EnchantedPlayer => "PlayerSelector::EnchantedPlayer",
     }
 }
 
-fn player_selector_witnesses() -> [PlayerSelector; 11] {
+fn player_selector_witnesses() -> [PlayerSelector; 12] {
     [
         PlayerSelector::You,
         PlayerSelector::EachOpponent,
@@ -686,6 +687,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 11] {
         PlayerSelector::TargetOwner,
         PlayerSelector::Accepting,
         PlayerSelector::Owner,
+        PlayerSelector::EnchantedPlayer,
     ]
 }
 
@@ -1656,7 +1658,11 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::Attached,
         },
         TriggerCondition::TappedForMana { subject: this() },
-        TriggerCondition::BecomesTargeted { subject: this() },
+        TriggerCondition::BecomesTargeted {
+            subject: this(),
+            by: Actor::You,
+            spell: Some(CardPredicate::subtype("Aura")),
+        },
         TriggerCondition::PutsCounters {
             who: Actor::You,
             kind: CounterKind::PlusOnePlusOne,
@@ -1759,6 +1765,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::AttachedMatches(_) => "Condition::AttachedMatches",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
         Condition::SourceTapped => "Condition::SourceTapped",
+        Condition::SourceAttackingAlone => "Condition::SourceAttackingAlone",
         Condition::SourceSaddled => "Condition::SourceSaddled",
         Condition::TargetCardExiled(_) => "Condition::TargetCardExiled",
         Condition::TriggeringHadCounters => "Condition::TriggeringHadCounters",
@@ -1847,6 +1854,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::SourceUnprepared,
         Condition::SourceTapped,
+        Condition::SourceAttackingAlone,
         Condition::SourceSaddled,
         Condition::SourceMatches(CardPredicate::subtype("Scout")),
         Condition::AttachedMatches(CardPredicate::creature()),
@@ -2080,6 +2088,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "fdn",
             "quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters",
         ),
+        StaticAbility::Disturb(_) => witnessed(
+            "StaticAbility::Disturb",
+            Seen::Actions("the graveyard card is offered as a back-face cast on the disturb route"),
+            "Drogskol Infantry",
+            "vow",
+            "drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only",
+        ),
         StaticAbility::Foretell(_) => witnessed(
             "StaticAbility::Foretell",
             Seen::Actions("foretelling is offered from hand; then the foretold permission columns"),
@@ -2252,14 +2267,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "katara_the_fearless_makes_ally_triggers_trigger_an_additional_time",
         ),
-        StaticAbility::OpponentsEnterTapped(_) => witnessed(
-            "StaticAbility::OpponentsEnterTapped",
-            Seen::Via("the entering permanent's tapped column"),
-            "Authority of the Consuls",
-            "kld",
-            "authority_checks_entering_control",
-        ),
-        StaticAbility::EntersTapped(_) => witnessed(
+        StaticAbility::EntersTapped { .. } => witnessed(
             "StaticAbility::EntersTapped",
             Seen::Via("the entering permanent's tapped column"),
             "Zhao, the Moon Slayer",
@@ -2423,6 +2431,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::CastFromGraveyardRemovingCounters(6),
         StaticAbility::Foretell(ManaCost::parse("{2}")),
+        StaticAbility::Disturb(ManaCost::parse("{3}{W}")),
         StaticAbility::NoMaximumHandSize,
         StaticAbility::AdditionalLandPlayEachPlayer,
         StaticAbility::AdditionalLandPlay,
@@ -2508,8 +2517,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
         StaticAbility::TriggersAdditionalTime(CardPredicate::subtype("Ally")),
-        StaticAbility::OpponentsEnterTapped(CardPredicate::creature()),
-        StaticAbility::EntersTapped(CardPredicate::creature()),
+        StaticAbility::EntersTapped {
+            under: EntersUnder::AnyPlayer,
+            predicate: CardPredicate::creature(),
+        },
         StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::creature(),
             subtype: "Mountain".into(),
@@ -3104,6 +3115,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             with_counter: None,
             add_type: None,
             linked: None,
+            attach_to: None,
         };
         assert!(
             tokens_of(&spell(vec![effect])).contains(&(TokenKind::Variant, name_value(name))),
@@ -4835,9 +4847,15 @@ fn fact_row(rows: &[Vec<f32>], kind: FactKind, id: i32) -> Vec<f32> {
 
 #[test]
 fn qualified_abilities_and_player_hexproof_reach_policy_rows() {
-    let mut s = five_color_setup(&["Knight of Grace", "Progenitus", "Crystal Barricade"]);
+    let mut s = five_color_setup(&[
+        "Knight of Grace",
+        "Progenitus",
+        "Crystal Barricade",
+        "Katilda, Dawnhart Martyr",
+    ]);
     let knight = s.force_permanent_on_battlefield(0, "Knight of Grace");
     let hydra = s.force_permanent_on_battlefield(1, "Progenitus");
+    let katilda = s.force_permanent_on_battlefield(0, "Katilda, Dawnhart Martyr");
     s.force_permanent_on_battlefield(1, "Crystal Barricade");
     for viewer in 0..2 {
         let observation = encoded(&s, viewer);
@@ -4849,12 +4867,25 @@ fn qualified_abilities_and_player_hexproof_reach_policy_rows() {
             observation.row("opponent_player", 0)[player::HEXPROOF],
             (1 - viewer) as f32
         );
-        for (permanent, ability, quality) in [
-            (knight, "StaticAbility::HexproofFrom", "Color::Black"),
+        // A subtype quality is a catalog string token; the others are variants.
+        for (permanent, ability, quality, kind) in [
+            (
+                knight,
+                "StaticAbility::HexproofFrom",
+                "Color::Black",
+                TokenKind::Variant,
+            ),
             (
                 hydra,
                 "StaticAbility::Protection",
                 "SourceQuality::Everything",
+                TokenKind::Variant,
+            ),
+            (
+                katilda,
+                "StaticAbility::Protection",
+                "Vampire",
+                TokenKind::Text,
             ),
         ] {
             let rows = facts_about(&s, viewer, object_index(&s, viewer, permanent));
@@ -4863,6 +4894,7 @@ fn qualified_abilities_and_player_hexproof_reach_policy_rows() {
                 row[fact::DETAIL_HIGH..fact::DETAIL_HIGH + 2],
                 id_columns(name_value(quality))
             );
+            assert_eq!(row[fact::VALUE], kind as u16 as f32);
         }
     }
 }
@@ -4961,7 +4993,7 @@ fn equipped(on_first: bool) -> (Scenario, PermanentId, [PermanentId; 2]) {
     s.game_mut().state.permanents[boomerang]
         .as_mut()
         .unwrap()
-        .attached_to = host;
+        .attached_to = host.map(managym::state::game_object::AttachmentTarget::Permanent);
     (s, boomerang, [first, second])
 }
 

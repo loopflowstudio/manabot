@@ -111,9 +111,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::CantBeCountered => FunctionZones::Stack,
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => FunctionZones::Hand,
-        StaticAbility::Flashback { .. } | StaticAbility::CastFromGraveyardRemovingCounters(_) => {
-            FunctionZones::Graveyard
-        }
+        StaticAbility::Flashback { .. }
+        | StaticAbility::CastFromGraveyardRemovingCounters(_)
+        | StaticAbility::Disturb(_) => FunctionZones::Graveyard,
         StaticAbility::CostsLessPerPermanent(_)
         | StaticAbility::CostsLessPerPermanentOnBattlefield(_)
         | StaticAbility::CostsLessPerGraveyardCard(_)
@@ -166,8 +166,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::ReuseExhaustOnceEachTurn
         | StaticAbility::CombatRule { .. }
         | StaticAbility::SuppressEntersTriggers(_)
-        | StaticAbility::EntersTapped(_)
-        | StaticAbility::OpponentsEnterTapped(_)
+        | StaticAbility::EntersTapped { .. }
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
@@ -1097,7 +1096,9 @@ mod tests {
                 effects: vec![Effect::gain_life(1)],
                 ..Default::default()
             })];
-        game.state.permanents[aura].as_mut().unwrap().attached_to = Some(koh_obj);
+        game.state.permanents[aura].as_mut().unwrap().attached_to = Some(
+            crate::state::game_object::AttachmentTarget::Permanent(koh_obj),
+        );
 
         let view = game.characteristics(koh);
         assert!(view

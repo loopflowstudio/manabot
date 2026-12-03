@@ -40,7 +40,7 @@ use crate::{
         ability::{ContextRead, Effect},
         card::CardDefId,
         effect::CopyException,
-        game_object::{CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
+        game_object::{AttachmentTarget, CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         permanent::EntryChoice,
@@ -500,6 +500,23 @@ impl<'a> Projection<'a> {
         });
     }
 
+    /// An attachment names its object, or the enchanted player's seat.
+    fn attachment(&mut self, name: &str, attachment: AttachmentTarget) {
+        self.attachment_reference(name, attachment);
+        if let AttachmentTarget::Permanent(object) = attachment {
+            self.retained_object(object);
+        }
+    }
+
+    /// An attachment's reference without retaining its object.
+    fn attachment_reference(&mut self, name: &str, attachment: AttachmentTarget) {
+        let reference = match attachment {
+            AttachmentTarget::Permanent(object) => self.game.visible_reference(object, self.viewer),
+            AttachmentTarget::Player(seat) => VisibleReference::player(seat as usize),
+        };
+        self.reference(name, reference);
+    }
+
     fn object_id(&mut self, name: &str, object_id: ObjectId) {
         self.reference(name, self.game.object_reference(object_id, self.viewer));
     }
@@ -678,8 +695,8 @@ impl<'a> Projection<'a> {
             } => {
                 self.field("return", &"finish spell");
                 self.object_id("spell", *object_id);
-                if let Some(object) = attach_to {
-                    self.object("attach to", *object);
+                if let Some(attachment) = attach_to {
+                    self.attachment("attach to", *attachment);
                 }
             }
             FrameCompletion::DiscardDuringResolution(_) => {
@@ -982,10 +999,7 @@ impl<'a> Projection<'a> {
             self.field("last known entered this turn", &true);
         }
         if let Some(attached) = attached_to {
-            self.reference(
-                "last known attachment",
-                self.game.visible_reference(*attached, self.viewer),
-            );
+            self.attachment_reference("last known attachment", *attached);
         }
         self.field("last known definition", definition_id);
         if let Some(values) = copiable {
@@ -1131,8 +1145,8 @@ impl<'a> Projection<'a> {
             EntryFace::ModalBack => self.field("enters back face up", &true),
             EntryFace::Front | EntryFace::Manifested | EntryFace::Melded { .. } => {}
         }
-        if let Some(object) = entry.attached_to {
-            self.object("enters attached to", object);
+        if let Some(attachment) = entry.attached_to {
+            self.attachment("enters attached to", attachment);
         }
         if let Some(subject) = entry
             .attack_target
@@ -2147,8 +2161,8 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             aura, candidates, ..
         } => {
             out.object_id("entering Aura", *aura);
-            for &id in candidates {
-                out.target("legal attachment", Target::Permanent(id));
+            for &target in candidates {
+                out.target("legal attachment", target);
             }
         }
         Decision::EachPlayerMay { accepting, .. } => {
@@ -3032,21 +3046,29 @@ mod tests {
             .scenario_force_battlefield(viewer, "Mountain", true)
             .unwrap();
         let object = game.state.permanents[permanent].as_ref().unwrap().object;
-        let frame = projected_frame(&game, |out| {
-            out.entry(&ZoneEntry {
-                attached_to: Some(object),
-                ..Default::default()
-            })
-        });
-        let label = (TokenKind::Text as u16, name_value("enters attached to"));
-        assert!(frame
-            .effect_execution
-            .windows(2)
-            .any(|pair| pair == [label, (TokenKind::Integer as u16, 1)]));
-        assert_eq!(
-            frame.effect_execution_references[0],
-            game.visible_reference(object, viewer)
-        );
+        for (attachment, reference) in [
+            (
+                AttachmentTarget::Permanent(object),
+                game.visible_reference(object, viewer),
+            ),
+            (
+                AttachmentTarget::of_player(PlayerId(1)),
+                VisibleReference::player(1),
+            ),
+        ] {
+            let frame = projected_frame(&game, |out| {
+                out.entry(&ZoneEntry {
+                    attached_to: Some(attachment),
+                    ..Default::default()
+                })
+            });
+            let label = (TokenKind::Text as u16, name_value("enters attached to"));
+            assert!(frame
+                .effect_execution
+                .windows(2)
+                .any(|pair| pair == [label, (TokenKind::Integer as u16, 1)]));
+            assert_eq!(frame.effect_execution_references[0], reference);
+        }
     }
 
     /// A modal back face entering is not a transformation (CR 712.11,

@@ -517,6 +517,7 @@ fn all_aboard() -> PrintedCharacteristics {
                 with_counter: None,
                 add_type: None,
                 linked: None,
+                attach_to: None,
                 library_end: None,
             },
         ],

@@ -641,7 +641,7 @@ impl Game {
         };
         self.state.permanents[attachment]
             .as_ref()
-            .is_some_and(|permanent| permanent.attached_to == Some(host))
+            .is_some_and(|permanent| permanent.attached_object() == Some(host))
     }
 
     /// A permanent target's controller, or its last known controller.
@@ -3014,16 +3014,22 @@ impl Game {
                 *permanent,
             ),
             (
-                TriggerCondition::BecomesTargeted { subject },
+                TriggerCondition::BecomesTargeted { subject, by, spell },
                 GameEvent::PermanentTargeted {
                     permanent,
+                    by: targeting,
                     by_controller,
-                    ..
                 },
             ) => {
-                // Ward triggers only for spells and abilities opponents
-                // control (CR 702.21a).
-                *by_controller != source_controller
+                by.includes(source_controller, *by_controller)
+                    && spell.as_ref().is_none_or(|predicate| match targeting {
+                        Target::StackSpell(object) => self.object_matches_predicate(
+                            *object,
+                            predicate,
+                            Asker::Source(source_object),
+                        ),
+                        _ => false,
+                    })
                     && self.subject_matches_permanent(
                         subject,
                         source_object,
@@ -3482,8 +3488,8 @@ impl Game {
                 .state
                 .permanent_of(source_object)
                 .and_then(|aura| self.state.permanents[aura].as_ref())
-                .and_then(|aura| aura.attached_to)
-                .or_else(|| self.object_lki(source_object)?.attached_to)
+                .and_then(|aura| aura.attached_object())
+                .or_else(|| self.object_lki(source_object)?.attached_to?.object())
                 .is_some_and(|attached| {
                     Some(attached) == departed && self.state.object_lki.contains(attached)
                 }),

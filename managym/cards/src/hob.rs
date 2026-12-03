@@ -302,6 +302,7 @@ fn laketown_mariners() -> CardDefinition {
                     with_counter: None,
                     add_type: None,
                     linked: None,
+                    attach_to: None,
                 },
             ],
         }],
@@ -770,6 +771,7 @@ fn gandalf_goblins_bane() -> CardDefinition {
                 with_counter: None,
                 add_type: None,
                 linked: None,
+                attach_to: None,
             },
             Effect::GrantPlay {
                 what: ObjectSelector::Moved,

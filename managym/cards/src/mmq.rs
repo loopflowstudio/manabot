@@ -49,6 +49,7 @@ fn bribery() -> CardDefinition {
                         with_counter: None,
                         add_type: None,
                         linked: None,
+                        attach_to: None,
                     },
                     they_shuffle(),
                 ],
