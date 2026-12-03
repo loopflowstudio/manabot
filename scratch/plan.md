@@ -24,6 +24,7 @@ Detail for every finished slice is in its commit and in `scratch/questions.md` u
 - **R6** `dbf6a938c` puts the decision view in Scene, admits shared settings before collection and play, separates typed edge labels from literal text, and retains the decision when projection aborts collection. The deletion inventory is below.
 - **R7 implementation** `7c265b027` cuts packed host preparation by 28% during collection and 43% in learner chunks on the same TLA rows; `5103dd05c` and `5c9457f0d` declare and freeze the paired 400-update comparison, with R6's remaining training and evaluation readers repaired (`565e66d90`, `5103dd05c`).
 - **R7 admission** `13821863b` raises the rental cap. Etude submission `bc449ca637d9` assigned four single-run RunPod L4s at `2dea9c7fc`.
+- **R7 measurement** `18e95bfb4`: both Scene seeds reached u400 and all four rentals ended. Both v11 controls stopped on missing `HybridAnnouncement` tokens. The sole matched pair, u50 at seed 40902, replayed 64/64 legs. Scene scored 3/64 and took 1.26× v11's active time. [Report](../experiments/reports/tla-scene-v11-medium.md).
 
 Spend so far: ≈USD 0.07 of the USD 50 cap.
 
@@ -319,14 +320,9 @@ item without private operands.
 
 ## Next passes
 
-- **R7 measurement — comparison at MEDIUM.** Both frozen v11 controls
-  stopped on missing `HybridAnnouncement` structure tokens with the rentals
-  cleaned up. The sole matched pair, u50 at seed 40902, replayed 64/64 legs.
-  Scene scored 3/64 and took 1.26× v11's active training time. Wait for the
-  two Scene runs and confirm their rental cleanup. Record launcher spend
-  once and their endpoints and timing in the
-  [report](../experiments/reports/tla-scene-v11-medium.md#matched-update-50).
-  The two-seed u400 comparison needs realignment before it can repeat.
+- **Realign the MEDIUM comparison.** The frozen v11 controls reached no
+  matched u400 checkpoints. A fresh two-seed comparison needs a v11
+  vocabulary repair and a decision on the remaining learning question.
 
 - **Remaining done-when checks folded into R6/R7 where cheap:** done-when 3 over five seeds, 4–6 viewer/coverage/text identity on the current view (existing fixtures cover most; list gaps rather than add a pass). Full Rust debug suite and Engine Budget run in CI.
 

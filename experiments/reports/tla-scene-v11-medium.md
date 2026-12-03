@@ -102,6 +102,10 @@ All four runs used one attempt, and Etude confirmed deletion of all four
 rentals. The runs' cutoff receipts recorded zero overflows and zero dropped
 actions in 3,255,848 training decisions.
 
+After RunPod posted the last bill, Etude recorded **USD 2.76** against the
+USD 20 experiment limit with no outstanding reservation. Evaluation ran
+locally and used no additional rental.
+
 | Scene training through update 400 | Seed 40901 | Seed 40902 |
 | --- | ---: | ---: |
 | Completed games | 6,714 | 6,421 |

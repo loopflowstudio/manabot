@@ -804,10 +804,8 @@ the USD 20 limit and showed all four rentals starting with worker source
 | `v11-medium@40901` | `mtg344-l4-c9e8bb417321` |
 | `v11-medium@40902` | `mtg344-l4-2bd62a385e0b` |
 
-Wait on `etude wait --experiment mtg-609-scene-v11-medium` before launching
-one evaluation pass for the retained pairs. Read the active seconds from
-the matched checkpoints' `training_seconds` clock and the final spend from
-Etude after cleanup.
+Read active seconds from the matched checkpoints' `training_seconds`
+clock and final spend from Etude after cleanup.
 
 ### R7 readout checks
 
@@ -822,9 +820,9 @@ valid and replayed legs on the retained SMALL fixture and counted each leg
 once. Use the same reader for MEDIUM. The plain `etude checkpoints` command
 lists the entire shared bucket before filtering, so this reader and
 `.runs/mtg-609-r7/evaluate-medium.py` scope Etude's listing to the experiment.
-Run the declared evaluation on local CPU after cleanup to avoid another
-rental. Keep `ETUDE_OUTPUT_DIR` and `ETUDE_TRACK_DIR` under `.runs/mtg-609-r7/`
-so another trial's results cannot enter the comparison.
+The declared evaluation ran on local CPU without another rental. Its
+output and track directories under `.runs/mtg-609-r7/` isolated the pass
+from the earlier SMALL fixture.
 
 Both v11 controls stopped in native policy preparation at the frozen
 revision with missing keys `(1, 0x230ea790)` and `(1, 0x47144d73)`.
@@ -835,7 +833,9 @@ catalog. `CastChoices` serializes the structure when `hybrid` is set. The
 `hybrid: None`, so it does not cover the failing serialization. A registry
 repair needs a fresh v11 training decision before the comparison repeats.
 
-With both v11 runs terminal, u50 at seed 40902 is the only possible match.
-Score it on local CPU as soon as both raw checkpoints arrive. Later Scene
-checkpoints will add completion evidence and will never add another match
-under the frozen declarations.
+With both v11 runs terminal, u50 at seed 40902 was the only possible match.
+Its raw checkpoints were scored while the two Scene runs finished, since
+later Scene checkpoints could add only completion and timing evidence under
+the frozen declarations. `etude wait` confirmed all four rentals ended.
+Etude reads RunPod bills for closed UTC hours, so it still estimated part
+of the final lease when cleanup finished at 15:30 UTC.
