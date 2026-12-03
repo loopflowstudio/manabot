@@ -556,13 +556,9 @@ seated.
 
 ### The rename table
 
-Learned rows are keyed by the hash of a name: a Rust variant, structure, field
-or record name. Renaming, folding or removing one in the engine would leave a
-trained row unreachable, so
-[`managym/src/cards/token_renames.rs`](../managym/src/cards/token_renames.rs)
-lists every retired name since the oldest supported checkpoint, beside the
-serializer that hashes the names. Each entry pairs an old name with an optional
-live successor:
+The engine hashes names to identify learned rows. When it stops emitting a
+token or record name, add its old spelling and optional live successor to
+[the rename table](../managym/src/cards/token_renames.rs).
 
 ```rust
 (Field, "opponent_picks", Some("picks")),
@@ -570,15 +566,13 @@ live successor:
 (Structure, "ManaUse", None),
 ```
 
-- `Some(new)`: the live successor inherits the old name's learned vector unless
-  the checkpoint learned `new` under its own key. When a checkpoint learned both
-  (the old name was folded into an already-live name), the runtime row keeps
-  `new`'s learned vector and the old name retires so stored card programs still
-  read its original vector. At most one old name may name a given live
-  successor.
-- `None`: the name retires without a successor — it was removed, split across
-  several tokens, or is an additional old name folded into a successor another
-  entry already claims. Stored card programs still read its learned vector.
+With `Some(new)`, the successor inherits the old vector unless the checkpoint
+learned both names. In that case the live successor keeps its own vector.
+Stored card programs always read their original vectors.
+
+Use `None` for a name that was removed or split. When several names fold into
+one, choose one predecessor to supply the successor's vector and mark the
+others `None`.
 
 A learned key that is neither in the running vocabulary nor in this table
 refuses the load:
@@ -596,10 +590,9 @@ in a temporary Git archive. Look up the family and packed key together:
 record_name 5779523629 execution/6/land choices remaining
 ```
 
-Add an entry in the change that renames, folds or removes the type. The pinned
-pilot and champion vocabulary regressions catch missing entries. The
-`token_renames` unit tests also catch two old names assigned to the same
-successor. See [pinned pilots](development.md#pinned-pilots).
+The Rust tests check that successors are live and unique. The checkpoint
+regressions catch missing entries for keys the tested policies learned.
+See [pinned pilots](development.md#pinned-pilots).
 
 ### Checkpoints written before keys were recorded
 

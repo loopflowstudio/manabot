@@ -46,6 +46,10 @@ def packed(kind: int, value: int) -> int:
     return int(record_key(kind, np.asarray(value)))
 
 
+def catalog_key(kind: int, name: str) -> int:
+    return packed(kind, managym.catalog_token_value(name))
+
+
 def successors() -> dict[str, dict[int, int | None]]:
     tokens, records = managym.catalog_token_renames()
     families = {
@@ -57,9 +61,7 @@ def successors() -> dict[str, dict[int, int | None]]:
     }
     return {
         family: {
-            packed(kind, managym.catalog_token_value(old)): (
-                None if new is None else packed(kind, managym.catalog_token_value(new))
-            )
+            catalog_key(kind, old): None if new is None else catalog_key(kind, new)
             for kind, old, new in entries
         }
         for family, entries in families.items()
@@ -76,10 +78,7 @@ def renamed_name_texts() -> list[tuple[int, int]]:
     _, records = managym.catalog_token_renames()
     text = TOKEN_KINDS["text"]
     return [
-        (
-            packed(text, managym.catalog_token_value(old)),
-            packed(text, managym.catalog_token_value(new)),
-        )
+        (catalog_key(text, old), catalog_key(text, new))
         for space, old, new in records
         if space == "name" and new is not None
     ]
@@ -260,16 +259,16 @@ def rebind_program_tokens(
                     raise ValueError(
                         f"unexplained {family} key {key}; classify it in managym/src/cards/token_renames.rs"
                     )
-                key = changes[key]
-                # A rename carries its vector only to a successor the writer
-                # never learned; a writer that learned both keeps the
-                # successor's own vector and retires the old one.
-                if key is None or key in learned:
+                successor = changes[key]
+                # A writer that learned both spellings keeps the old vector
+                # for stored programs and the successor's vector for live use.
+                if successor is None or successor in learned:
                     retired += 1
                     continue
                 renamed += 1
-                if key not in runtime:
-                    raise ValueError(f"missing successor {family} key {key}")
+                if successor not in runtime:
+                    raise ValueError(f"missing successor {family} key {successor}")
+                key = successor
             assign(runtime[key], row)
         if family == "record_token":
             seeds = {
