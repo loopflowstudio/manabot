@@ -1,19 +1,19 @@
-at: 01de86e191fc4bd6f6a1f4ebf1992df13b8fbe6f
+at: 96e83bc613db2212614ba4c81ac47e3d94a0a527
 first:
-  - path: scratch/plan.md
-    why: Measurements, exact digests, and first-step costs
   - path: docs/engine-python.md
-    why: Failure receipt at the Python boundary
+    why: Which decision a failed slot reports
+  - path: scratch/plan.md
+    why: Measured writer cost and behavior checks
   - path: managym/src/agent/env/provenance.rs
-    why: Rebuild the attempted decision from committed inputs
-  - path: managym/src/agent/env/snapshot/replay.rs
-    why: Snapshot imports share the prefix replay
-  - path: managym/src/agent/vector_env/slots.rs
-    why: Retain the loaded position for recovery
-  - path: managym/src/agent/env.rs
-    why: Journal actions and invalidate edited roots
+    why: Mark and replay actions from the retained position
   - path: managym/src/agent/vector_env.rs
-    why: Isolate failures and verify exact scalar frame bytes
+    why: Receipt assembly and scalar frame comparisons
+  - path: managym/src/agent/vector_env/slots.rs
+    why: Retain the snapshot and admitted restore options
+  - path: managym/src/agent/env.rs
+    why: Journal committed actions and discard invalid replay inputs
+  - path: managym/src/agent/env/snapshot/replay.rs
+    why: Portable snapshots use the same deal replay
   - path: managym/examples/bench_isolated.rs
-    why: Compare strict, explicit-frame, and isolated writers
+    why: Seeded comparison of the three writer modes
 hide: []
