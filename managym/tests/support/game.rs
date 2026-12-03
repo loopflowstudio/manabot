@@ -13,12 +13,13 @@ use std::collections::BTreeMap;
 use managym::{
     flow::turn::StepKind,
     state::{
-        ability::Ability,
+        ability::{Ability, ObjectSelector},
         effect::{Affected, EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Mana,
         permanent::{CounterKind, Permanent},
         player::PlayerConfig,
+        predicate::CardPredicate,
         zone::ZoneType,
     },
     Game,
@@ -228,6 +229,19 @@ impl Scenario {
         .unwrap();
         *env.fixture_game_mut() = self.game().clone();
         env.snapshot().unwrap()
+    }
+
+    /// Play from the current decision twice, restoring the snapshot after the
+    /// first continuation so the restore must recover the suspended position.
+    pub fn assert_exact_restore(&mut self, resume: impl Fn(&mut Self)) {
+        let start = self.snapshot();
+        resume(self);
+        let end = self.snapshot();
+
+        self.restore(&start);
+        assert_eq!(self.snapshot().state_digest(), start.state_digest());
+        resume(self);
+        assert_eq!(self.snapshot().state_digest(), end.state_digest());
     }
 
     /// Restore this scenario to a captured native decision.
@@ -506,6 +520,13 @@ pub fn set_counters(s: &mut Scenario, id: PermanentId, kind: CounterKind, count:
         .expect("permanent on the battlefield");
     let current = permanent.counter_count(kind);
     permanent.change_counters(kind, count - current);
+}
+
+pub fn controlled_permanents_named(name: &str) -> ObjectSelector {
+    ObjectSelector::each_you_control(CardPredicate {
+        named: Some(name.into()),
+        ..Default::default()
+    })
 }
 
 pub fn inject_ability(s: &mut Scenario, object_id: ObjectId, ability: Ability) {

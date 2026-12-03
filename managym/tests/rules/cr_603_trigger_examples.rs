@@ -342,7 +342,6 @@ fn cr_603_10a_dying_artifact_sees_both_creatures_die() {
 }
 
 #[test]
-#[ignore = "MTG-611: state triggers miss transient conditions during resolution"]
 fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
     use crate::support::game::force_new_card_in_hand;
     use managym::state::ability::{CompareOp, Condition, EffectValue};

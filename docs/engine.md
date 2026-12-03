@@ -1334,13 +1334,23 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   dealt is "that many". `BecomesTapped` and `BecomesUntapped` fire on a
   transition only: every untap, the untap step's included, goes through
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
-  A state trigger (CR 603.8) is `State(Condition)` ("when there are four or
-  more page counters on this artifact"): it is asked of its source whenever a
-  player would receive priority, never of an event, and doesn't trigger again
-  while its occurrence waits or is on the stack. The ability
-  description ("Whenever an opponent draws their second card each turn, ...")
-  and the learning tokens come from one template per event, so a card that
-  needs a new actor or count needs no new variant.
+  The ability description and learning tokens use the same template for each event.
+- A state trigger (CR 603.8) tests a condition on its source. Emperor
+  Crocodile triggers when its controller has no other creatures.
+
+  ```rust
+  condition: TriggerCondition::State(Condition::compare(
+      ObjectSelector::each_other_you_control(CardPredicate::creature()).count(),
+      CompareOp::Eq,
+      0,
+  )),
+  ```
+
+  When Airbender Ascension exiles your only other creature and returns it,
+  Crocodile triggers while the creature is in exile. You put the sacrifice
+  ability on the stack after the creature returns. The same timing applies to
+  granted abilities. Blinking Olivia, Crimson Bride can trigger her reanimated
+  creature's exile ability while Olivia is away.
 - Learning tokens derive from the same definition
   ([`managym/src/cards/tokens.rs`](../managym/src/cards/tokens.rs)), so the
   policy can read what a card does and a new variant reaches the model without
@@ -2240,8 +2250,6 @@ the ordinary vector game path.
 
 ## Resolution contracts
 
-Three boundaries inside a transition have fixed contracts.
-
 **Pre-priority stabilization.** `Game::stabilize_before_priority` is the sole
 authority before priority is published: collect triggers from committed events,
 commit one simultaneous batch of state-based actions, repeat until none fire,
@@ -2272,6 +2280,25 @@ trigger on the stack when a placement crosses seven plan counters. A successful
 sacrifice puts a separate targeted control trigger on the stack. Once either
 card’s control effect resolves, the chooser makes decisions during the targeted
 opponent’s next turn using that opponent’s resources.
+
+**Event boundaries.** `Game::settle_event_boundary` reconciles day and night
+and checks state triggers after a whole event batch commits, before each frame
+instruction, and before frame completion. A wipe that removes Emperor
+Crocodile and its companion together exposes only the final board. Discarding
+a hand and drawing in separate instructions can trigger an empty-hand ability.
+Maro survives because the draw restores its toughness before the next
+state-based check (CR 704.4).
+
+Captured abilities wait in `pending_triggers` through choices, snapshot
+restore, and loss of the source ability (CR 113.7a). Payment rollback restores
+the pre-payment state. Viewers first see a waiting ability at placement during
+pre-priority stabilization. An occurrence blocks the same ability from firing
+again while waiting or on the stack (CR 603.8). The engine pops a resolving
+ability before executing it, so `resolving_state_trigger` retains that
+occurrence until stabilization begins (CR 608.2).
+
+A single instruction can make several changes between checks. The untap step
+also has no mid-step check.
 
 **Proposed events.** Damage, life change, destruction, counter change and zone
 movement are submitted as a typed `ProposedEvent` before any state mutates.

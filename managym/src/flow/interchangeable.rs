@@ -254,6 +254,7 @@ impl<'a> ReferenceCensus<'a> {
             observation_events: _, // vouched history/projection
             pending_triggers,
             trigger_placement,
+            resolving_state_trigger,
             delayed_triggers,
             exile_links,
             object_counters,
@@ -428,6 +429,10 @@ impl<'a> ReferenceCensus<'a> {
         }
 
         self.walk_cast_permissions(cast_permissions);
+
+        if let Some(trigger) = resolving_state_trigger {
+            self.walk_triggered_ability(trigger);
+        }
 
         if let Some(suspended) = suspended_decision {
             self.walk_suspended(suspended, true);
@@ -677,46 +682,48 @@ impl<'a> ReferenceCensus<'a> {
             StackObject::ActivatedAbility(ability) => {
                 self.walk_activated_ability_on_stack(ability);
             }
-            StackObject::TriggeredAbility(trigger) => {
-                let TriggeredAbilityOnStack {
-                    source_face: _,
-                    program: _,
-                    triggering_amount: _,
-                    remembered,
-                    source_transforms: _,
-                    id: _,
-                    controller: _,
-                    source_identity,
-                    source_lki,
-                    source_definition_id: _,
-                    ability_index: _,
-                    targets,
-                    target_req_indices: _,
-                    context,
-                    player: _,
-                    kicked: _,
-                    x: _,
-                    spent,
-                    chosen_modes: _,
-                    inline_effects: _,
-                    intervening_if: _,
-                    acquired,
-                } = trigger;
-                for binding in remembered {
-                    self.walk_object_binding(binding);
-                }
-                self.mark_object(source_identity.object());
-                if let Some(lki) = source_lki {
-                    self.walk_object_lki(lki);
-                }
-                for &target in targets {
-                    self.mark_target(target);
-                }
-                self.mark_opt_target(*context);
-                spent.visit_referenced_objects(|obj| self.mark_object(obj));
-                self.mark_opt_grant_key(*acquired);
-            }
+            StackObject::TriggeredAbility(trigger) => self.walk_triggered_ability(trigger),
         }
+    }
+
+    fn walk_triggered_ability(&mut self, trigger: &TriggeredAbilityOnStack) {
+        let TriggeredAbilityOnStack {
+            source_face: _,
+            program: _,
+            triggering_amount: _,
+            remembered,
+            source_transforms: _,
+            id: _,
+            controller: _,
+            source_identity,
+            source_lki,
+            source_definition_id: _,
+            ability_index: _,
+            targets,
+            target_req_indices: _,
+            context,
+            player: _,
+            kicked: _,
+            x: _,
+            spent,
+            chosen_modes: _,
+            inline_effects: _,
+            intervening_if: _,
+            acquired,
+        } = trigger;
+        for binding in remembered {
+            self.walk_object_binding(binding);
+        }
+        self.mark_object(source_identity.object());
+        if let Some(lki) = source_lki {
+            self.walk_object_lki(lki);
+        }
+        for &target in targets {
+            self.mark_target(target);
+        }
+        self.mark_opt_target(*context);
+        spent.visit_referenced_objects(|obj| self.mark_object(obj));
+        self.mark_opt_grant_key(*acquired);
     }
 
     fn walk_activated_ability_on_stack(&mut self, ability: &ActivatedAbilityOnStack) {

@@ -850,3 +850,13 @@ and the fix is a few lines; split it into its own PR if this branch will not
 land soon, since v11 TLA runs on main stop on it.
 **Permanent once shipped:** the `GameOutcome` literal name `"unreadable"` on a
 published type. Q5 (pairing table) still needs a person.
+
+## Sync with state triggers
+
+Keep Scene's printed modes and main's state-trigger occurrence through
+resolution. Both parents have the same setups and Commands for the five
+Academy fixtures. Use main's fixture inputs and replay them with the merged
+engine. Name the regenerated conformance receipts `scene-state-triggers`,
+retain main's frozen evidence, and remove the superseded Scene receipts.
+The standalone Rust conformance build exposed a feature gate left on `effects`
+when Scene moved `decision_view`. The engine needs `effects` in all builds.
