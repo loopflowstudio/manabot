@@ -1,4 +1,4 @@
-at: 0d261e9c0b5d774042556434f078e6618704aca3
+at: 7971afd42c2162d24b4badf34227d775515f1a34
 first:
   - path: scratch/plan.md
     why: cohort audit, primitives and slice findings
@@ -15,8 +15,9 @@ first:
   - path: managym/cards/src/vow.rs
     why: the 45 card definitions
   - path: managym/src/flow/mana.rs
-    why: multi-sacrifice activation feasibility
+    why: independent sacrifices and competing mana sources
   - path: managym/src/flow/payment.rs
+    why: eligible sacrifices exclude objects already reserved
   - path: managym/src/flow/action.rs
   - path: managym/src/flow/triggers.rs
     why: transform, damage-recipient, granted state triggers
@@ -32,7 +33,7 @@ first:
   - path: managym/src/agent/ability_description.rs
     why: text for the new variants
   - path: managym/cards/tests/cards/vow.rs
-    why: directed card tests
+    why: card behavior and ordered Blood payment receipts
   - path: managym/cards/tests/cards/kld.rs
     why: Authority at the eighth Airship threshold
   - path: managym/examples/bench_states.rs

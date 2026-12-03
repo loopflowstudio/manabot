@@ -114,7 +114,7 @@ Each constructed-state profile starts immediately before the named operation on 
 ### Planned slices, in order
 
 1. **DONE `db0e216fc`, `0d261e9c0` — compute prospective entry characteristics without committing a game clone.** Replacement filters see the pre-entry counts and defender selection sees the arrival. The seventh through ninth Airship cross the threshold in play, and all three Ogre batches retain their post-step digest. Measurements in §7.
-2. **Stop sacrifice admission when enough independent objects have been found.** Feed candidate matches lazily to `sacrifice_choice_exists`. As soon as enough distinct noncompeting candidates cover the sacrifice count, check the remaining costs on the original payment model. This drops the tail of the battlefield scan and its temporary list. Keep exact reservation search for competing sources and coupled payments. Apply the short circuit only to feasibility. Enumeration must still visit every possible first sacrifice, retain aliases and ordering, and account for previously reserved objects. Recheck priority, both sacrifice choices and commitment on `forebear-graveyard` and `blood-payment`, with the same offers, witnesses and receipts. The 306 candidate checks at 16 should fall while all 42 priority actions remain. Run the Forebear test where one Blood must sacrifice itself to supply black mana.
+2. **DONE `7971afd42` — stop sacrifice admission once independent objects cover the count.** Competing mana sources keep exact reservation search. Payment choices keep battlefield order and exclude earlier reservations. Measurements in §8.
 3. **Share the Vampire count when finalizing several Estates on one board.** Reuse a source-independent predicate count for the same controller and immutable state across the finalized abilities. This deletes repeated full-board scans for an identical discount. Source-relative predicates must retain their asking source, and a change in any state the predicate reads must force a fresh answer. At 16 Estates, check that the 16 scans in one cast collapse to one per distinct unchanged state, that whole-cast instructions fall, and that every payment witness and action remains. Exercise a Vampire entering or leaving, control changes, the restricted mana/life payment, and Waterbending Scroll's Island discount in debug.
 4. **Capture the source of a state trigger when it fires.** For Olivia's grants, test the condition and the existing waiting-occurrence identity from the live source and effective ability. Delay construction of last known information until a new occurrence will actually be queued. This removes the measured full snapshots for false conditions while retaining the normal checks at all three opportunities. At 16 grants, verify that the 48 false checks produce zero state-trigger snapshots and that native resolution gets cheaper. Remove the last legendary Vampire in the focused card test, then verify that the waiting trigger keeps its source appearance, grant key, ability slot, program and intervening condition across stack placement, a fork and a subsequent change to the source. Keep printed and command-zone sources working and preserve existing trigger timing.
 
@@ -140,7 +140,25 @@ The speculative game clone and zone move are gone from the production entry path
 
 The default-feature release Steps and Search examples ran unchanged under `/usr/bin/time -l`. Before this slice, Steps retired 36,615,318,610 instructions and Search retired 621,986,221,903. The first implementation (`db0e216fc`) raised those by 0.60% and 1.10%. Compiling the ordinary layer pass directly over the game (`0d261e9c0`) reduced both increments. Final Steps retired 36,715,354,161 (+0.27%) and Search retired 625,165,475,477 (+0.51%). The measured speedup is confined to the Authority entry operation. Across all three revisions, Steps finished the same 512 games in 117,146 steps, and Search preserved every action count and score digest across all 120 decisions. Neither workload hit its cap.
 
-All 17 focused debug checks passed, including the Airship boundary, Krothuss and Olivia defender choices, copy replacement order, meld, manifest, ability loss, the layer and payment oracles, and every returning Ogre's tap and trigger. The three remaining `bench_states` debug self-tests passed. CI retains the full suites. The next slice is sacrifice feasibility in `managym/src/flow/mana.rs` (§6.2).
+All 17 focused debug checks passed, including the Airship boundary, Krothuss and Olivia defender choices, copy replacement order, meld, manifest, ability loss, the layer and payment oracles, and every returning Ogre's tap and trigger. The three remaining `bench_states` debug self-tests passed. CI retains the full suites.
+
+## 8. Blood sacrifice measurements
+
+The release comparison used the final §7 engine and `7971afd42` on the same host. Counts are median retired instructions across three forks, measured around the operation. At each size both revisions offered the same ordered actions, produced the same payment witnesses and reached the same post-step states.
+
+| Blood tokens | Forebear priority, one copy | Forebear priority, one copy per Blood | Second sacrifice committed, one copy per Blood |
+| ---: | ---: | ---: | ---: |
+| 4 | 42,921 → 40,454 | 70,957 → 64,991 | 261,381 → 258,237 |
+| 8 | 65,205 → 58,310 | 149,547 → 118,442 | 451,237 → 409,309 |
+| 16 | 122,113 → 106,672 | 371,399 → 239,495 | 959,040 → 738,142 |
+
+A separate probe counted predicate checks during priority enumeration. With 4, 8 and 16 graveyard Forebears the counts fell from 30 / 90 / 306 to 20 / 36 / 68, with 12 / 22 / 42 priority actions. The single-Forebear fixture made eight checks at every size. In both fixtures each sacrifice prompt's representatives and aliases accounted for every eligible Blood exactly once, including after the first reservation. Each alias matched its representative's tapped state.
+
+The focused `blood-payment` and `forebear-graveyard` runs matched all 24 work rows and digest `e52ec46bfe16fccbf7130b7da17014fb9715d6238c884916602aed35f4ce59d8`. The full eight-state sweep matched all 435 rows and the §5 digest. Eleven debug checks passed, including payment and layer oracles, the four benchmark self-tests, Forebear paying black mana with a third Blood, and all six ordered receipts using three distinguishable Blood.
+
+Default-feature release Steps retired 36,561,368,235 instructions (−0.42% from §7) and Search retired 626,421,826,220 (+0.20%). Steps matched all 117,146 steps across 512 games. Search matched action counts, simulation counts and score digests for all 120 decisions. Neither run hit its cap. Candidate wall times were 7.33 s and 353.60 s on the shared host.
+
+The next pass shares the Vampire count across Voldaren Estate discounts in `flow/statics.rs::finalize_characteristics` and `flow/mana.rs::price_activation`. Use `voldaren-estates` to verify one count per unchanged board and the same payment witnesses (§6.3).
 
 ## Deferred findings
 

@@ -162,3 +162,8 @@ Entry profiling pass
 
 - The replacement and defender questions use the same layer evaluator at different times. Authority counts the existing battlefield. Krothuss needs the creature type on arrival so its eighth Airship can attack a chosen defender. The proposed permanent occupies one temporary layer slot and the game keeps the original zones.
 - Measure the unchanged Ogre operation with the same macOS instruction counter around each of the three release forks. The permanent test asserts the tapped arrivals and the ordering offers outside the timed operation.
+
+Sacrifice feasibility measurement
+
+- Use the previous pass's final Steps, Search and eight-state measurements as the baseline. Only scratch notes changed between its measured engine and this pass. The two-state comparison uses its saved release probe and the same arguments in both arms.
+- Give three Blood tokens different charge counter counts for the payment test. This keeps every ordered pair individually selectable so the test can check which objects the stack receipt records.
