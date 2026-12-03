@@ -28,7 +28,10 @@ use crate::{
             HybridAnnouncement, PendingChoice, SpellTargeting,
         },
         knowledge::Announcement,
-        payment::{bargain_cost, AnnouncedSpell, CostComponent, Help, Operation, Payment},
+        payment::{
+            bargain_cost, AnnouncedSpell, CostComponent, CostPermissionContext, Help, Operation,
+            Payment,
+        },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         statics::{Asker, CastProhibition},
         turn::{PhaseKind, StepKind},
@@ -1145,53 +1148,32 @@ impl Game {
         life: u32,
         extra: &[CostComponent],
     ) -> bool {
-        let card = cast.spell(&self.state[object]);
-        // A sacrificed or foraged permanent can still tap for mana first,
-        // but can't also be sacrificed for it.
-        let sacrifice = extra.iter().find_map(|part| match part {
-            CostComponent::Sacrifice(cost, _) => Some(cost),
-            _ => None,
-        });
-        if let Some(additional) = sacrifice {
-            let operation: Operation = Operation::Spell(AnnouncedSpell {
-                object,
-                cast,
-                mode: None,
-                targets: Vec::new(),
-                target_req_indices: Vec::new(),
-                target_divisions: Vec::new(),
-                target_shares: Vec::new(),
-            });
-            return self
-                .payment_candidates(player, &operation, additional)
-                .into_iter()
-                .any(|id| self.can_pay_with_mana_abilities(player, cost, Some(id)));
-        }
-        if cast.kicked && card.bargain() {
-            return self
-                .sacrifice_candidates(player, &bargain_cost().predicate, Asker::Source(object))
-                .into_iter()
-                .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life));
-        }
-        if extra
+        let bargain = (cast.kicked && cast.spell(&self.state[object]).bargain()).then(bargain_cost);
+        let sacrifice = extra
             .iter()
-            .any(|part| matches!(part, CostComponent::Forage { .. }))
+            .find_map(|part| match part {
+                CostComponent::Sacrifice(cost, _) => Some(cost),
+                _ => None,
+            })
+            .or(bargain.as_ref());
+        if sacrifice.is_none()
+            && extra
+                .iter()
+                .any(|part| matches!(part, CostComponent::Forage { .. }))
         {
             return self.can_forage(player, object, cost, life);
         }
+        let candidates = sacrifice
+            .map(|cost| self.sacrifice_candidates(player, &cost.predicate, Asker::Source(object)));
         let help = self.spell_help(player, object, cast, cost);
-        if help != Help::default() {
-            let pool = self.pooled_mana(player);
-            self.payable_with_help_and_life(
-                player,
-                &pool,
-                cost,
-                crate::flow::payment::CostPermissionContext::from_help(help),
-                life,
-            )
-        } else {
-            self.can_pay_mana_and_life(player, cost, None, life)
-        }
+        self.payable_with_help_and_life(
+            player,
+            &self.pooled_mana(player),
+            cost,
+            CostPermissionContext::from_help(help),
+            life,
+            candidates.as_deref(),
+        )
     }
 
     /// CR 601.3a allows proposing an X spell if any legal announcement is permitted.
