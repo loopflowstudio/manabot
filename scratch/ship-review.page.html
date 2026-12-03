@@ -1,123 +1,119 @@
-<h1>MTG-589 ship review: the rest of the Comprehensive Rules examples</h1>
+<h1>Comprehensive Rules examples in managym</h1>
 
-<p><a href="https://github.com/loopflowstudio/manabot/pull/703">PR #703</a> · 157 commits on top of MTG-588 (#684, merged). <strong>Not deliverable as it stands:</strong> CI is red in seven jobs on real assertions, and <code data-no-check>de8bb6ae5</code> (MTG-612, unnamed token names) landed on <code>main</code> after the last sync and conflicts with this branch. See findings 1–2.</p>
+<p>PR #703 completes the worked-example ledger and makes 59 more named cards playable. The final pass brings the Werewolf and Final Fantasy Through the Ages (FRA) cards onto the same turn-history rules. <a href="https://github.com/loopflowstudio/manabot/pull/703">Read PR #703</a></p>
 
 <h2>1. What was built</h2>
 
-<p>Every one of the 278 worked examples in the 2026-11-06 Comprehensive Rules now has a verdict in the ledger, and no row is left unreviewed. You can open <code>managym/tests/fixtures/cr_examples.jsonl</code> and, for any example, find the test that plays it or the mechanic it is waiting on.</p>
-
+<p>Look up a worked example by rule and example number in <code>managym/tests/fixtures/cr_examples.jsonl</code>. Each entry names an executable scenario, lists the mechanics it needs, or explains why it falls outside the format.</p>
 <table>
-<tr><th>Scope</th><th>Tested</th><th>Needs</th><th>Out of scope</th></tr>
-<tr><td>All 278 examples</td><td>138</td><td>84</td><td>56</td></tr>
-<tr><td>The 144 MTG-588 left open</td><td>92</td><td>52</td><td>0</td></tr>
+  <thead><tr><th>Scope</th><th>Tested</th><th>Needs</th><th>Out of scope</th></tr></thead>
+  <tbody>
+    <tr><td>All 278 examples</td><td>138</td><td>84</td><td>56</td></tr>
+    <tr><td>The 144 left open by MTG-588</td><td>92</td><td>52</td><td>0</td></tr>
+  </tbody>
 </table>
 
-<ul>
-<li><strong>59 new real cards</strong> (plus the meld result Chittering Host and two tokens) in their first-printing sets, five new set modules (<code>all</code>, <code>bok</code>, <code>dmc</code>, <code>j25</code>, <code>uds</code>). Fork, Fact or Fiction, Delver of Secrets, Telepathy, Lobotomy, Splinter, Mirrorwing Dragon, Frontline Heroism, The Ever-Changing 'Dane, Quicksilver Gargantuan, Werewolves and more are now playable in Python and Academy.</li>
-<li><strong>Rules the engine gained to play them</strong>: spell copies with new targets, copy order and retargeting (CR 707.10); indefinite "becomes a copy" (707); previous-turn cast records for Werewolves; crew/saddle that chooses contributors then taps together; revealed hands (Telepathy) visible only to the viewer; chained entry replacements; library redirects to top or shuffled.</li>
-<li><strong>The ledger has three statuses</strong>: <code>tested</code>, <code>needs</code>, <code>out-of-scope</code>. A known bug is an <code>#[ignore = "MTG-&lt;n&gt;: …"]</code> on a tested row's test, and the guard reads it from there.</li>
-<li><strong>A report</strong> (<code>scratch/report.md</code>) lists the 70 missing mechanics with the rows each unlocks, and proposes 15 follow-on Tasks of about three mechanics each. None is filed.</li>
-</ul>
+<p>The catalog adds Fork, Fact or Fiction, Delver of Secrets, Telepathy, four Innistrad Werewolves and other cards in their debut sets. It also adds six back faces, the meld result Chittering Host and two tokens. In Academy, the Werewolves show their back-face stats after transforming. Fork lets you keep or replace the original target, and Fact or Fiction shows both piles.</p>
 
-<p>From QA, in Academy: <em>"Choose target 1 for a copy of Lightning Bolt · #145"</em> with <em>"Keep Runeclaw Bear · #142"</em>. Both Bolts killed a bear, and a reload resumed at the same pending decision.</p>
+<pre>Choose target 1 for a copy of Lightning Bolt · #145
+Keep Runeclaw Bear · #142</pre>
+<p>In browser QA, Fork chose another Runeclaw Bear and both Bolts killed a bear. A separate restored-decision witness reopened Fork while its target choice was pending and kept a target that had already left. In the second Academy run, Village Ironsmith became Ironfang after a turn without a cast.</p>
+<img src="qa/werewolf-flipped.png" alt="Academy board showing Ironfang, Werewolf Ransacker and Wildblood Pack after transformation" width="900">
 
-<p><strong>How to try it:</strong> <code>./scripts/play</code>, import a decklist with Fork and Lightning Bolt, and Fork your own Bolt.</p>
+<p><strong>How to try it</strong> <code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test rules_tests -E 'test(cr_examples_ledger_is_valid)'</code></p>
 
 <h2>2. How it works</h2>
 
-<h3>One copy-spell verb</h3>
-<p>The plan's <code>CopyTargetSpell</code> and <code>CopyTriggeringSpellOnto</code> became one <code>Effect::CopySpell</code> whose target rule is a field, in line with the repository's "verb over a selector" grammar.</p>
-<lf-diff path="managym/state/src/ability.rs" lines="1638-1646"></lf-diff>
-<lf-diff path="managym/state/src/ability.rs" lines="2241-2250"></lf-diff>
-<lf-diff path="managym/cards/src/lea.rs" lines="48-66">
-<lf-note line="59">Fork is <code>Target + MayChooseNew</code> with a red exception. Frontline Heroism is <code>Triggering + Set(CreatedThisWay)</code>, and Mirrorwing Dragon is <code>Triggering + Each</code>.</lf-note>
+<h3>Follow the ledger into a scenario</h3>
+<p>CR 707.10 links Fork’s mode and color, Fling’s original sacrifice, and Dawnglow Infusion’s mana reading to three different tests. The ledger guard checks that each named witness exists. An ignored witness carries its bug ID on the Rust test.</p>
+<lf-diff path="managym/tests/fixtures/cr_examples.jsonl" lines="209-212"></lf-diff>
+<lf-diff path="managym/tests/rules/cr_examples_ledger.rs" lines="17-29"></lf-diff>
+
+<h3>Read the preceding turn once</h3>
+<p>The front-face Werewolf trigger sums both seats’ casts. The back face checks the larger of the two counts, so one cast per seat leaves it on its back face. The shared FRA query also reads committed events such as discards. Day and night can use the preceding active player and that seat’s casts when the VOW work lands.</p>
+<lf-diff path="managym/cards/shared/src/lib.rs" lines="132-157"></lf-diff>
+<lf-diff path="managym/src/flow/turn.rs" lines="383-405">
+  <lf-note line="390">Snapshots share the completed turn. Its recorded active seat still identifies the preceding turn after an extra turn.</lf-note>
 </lf-diff>
 
-<h3>A copy is prepared, its targets chosen, then published</h3>
-<p>A pending copy does not exist on the stack until its controller has chosen targets. Then it gets an id and is pushed. Mana spent on the original is dropped. Sacrifices and life paid stay with the copy (Fling's copy uses the original sacrifice's power).</p>
-<lf-diff path="managym/src/flow/retarget.rs" lines="373-450"></lf-diff>
-
-<h3>The ledger and its guard</h3>
-<lf-diff path="managym/tests/rules/cr_examples_ledger.rs" lines="20-32"></lf-diff>
-<lf-diff path="managym/tests/fixtures/cr_examples.jsonl" lines="209-211"></lf-diff>
+<h3>Commit the copy with its final targets</h3>
+<p>Fork supplies the original spell, a red color exception and permission to choose new targets. Mirrorwing Dragon uses the same effect for one copy per eligible creature, with the caster choosing resolution order. The engine allocates the stack identity when it publishes the copy and emits targeting events from that final assignment.</p>
+<lf-diff path="managym/cards/src/lea.rs" lines="50-64"></lf-diff>
+<lf-diff path="managym/src/flow/retarget.rs" lines="412-452">
+  <lf-note line="419">A copy keeps payment contributors, including the sacrifice for Fling or the tap for waterbend. The original's mana spend is cleared.</lf-note>
+</lf-diff>
+<p>The Ever-Changing ’Dane captures the copied ability’s unpriced definition at announcement. Its regression reduces the original activation to zero and checks that the acquired ability still costs the written <code>{1}</code>.</p>
+<lf-diff path="managym/src/flow/play.rs" lines="1929-1939"></lf-diff>
+<p>The cross-set Lost Days witness now makes the four copy-order choices before inspecting the original spell and its copies. Each copy still records the departing Hama’s contribution, and the position fits in 512 policy facts.</p>
+<lf-diff path="managym/cards/tests/cards/tla.rs" lines="1793-1805"></lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
+
 <ul>
-<li><code>Effect::CopySpell { what, exceptions, targets: CopyTargets }</code> and <code>Effect::BecomeCopy { of, exceptions }</code>, sharing <code>CopyException</code> with <code>EntersAsCopy</code>.</li>
-<li><code>EffectValue::SpellsCastLastTurn { by: CastBy }</code>, read from <code>TurnState.previous_spells_cast</code>. It adds a <code>spells_cast_last_turn</code> column to <code>player_turn_state</code> (policy input, LLM text and tokens).</li>
-<li><code>Redirect::OwnerLibrary { end }</code> replaces <code>OwnerLibraryShuffled { reveal }</code>. <code>CopyTriggeringSpellForEach</code> folds into <code>CopySpell</code>. Both renames have entries in <code>managym/src/cards/token_renames.rs</code>.</li>
-<li><code>Crews</code> and <code>Transforms</code> trigger events with a <code>subject</code>, like <code>Attacks</code>.</li>
-<li>Recorded games: scalar evaluation writes <code>native-decision-context-v2</code> with an optional <code>retarget</code> field; v1 and unversioned records still read. Decision capture v7 binds the object references of a revealed hand.</li>
-<li>New conformance receipts use the <code>cr-effects</code> suffixes. Suspended-state hashing moved to version 38, and the v37 receipts stay at their paths.</li>
+  <li><code>EffectValue::TurnHistory { who, count, turn, aggregate }</code> reads <code>TurnState::count</code>. <code>CompletedTurn</code> carries the preceding active player, ordered casts and per-seat counters. <code>ThisTurn</code> and <code>Sum</code> are serialization defaults. The common two-field program keeps FRA’s learning-token sequence.</li>
+  <li><code>Effect::CopySpell { what, exceptions, targets }</code> covers optional retargeting and prescribed targets. <code>BecomeCopy</code> and the shared entry-copy replacement use the same exception vocabulary. <code>SpellTargetFilter::Matches</code> supports permanent and player subjects, including both FRA Danithas.</li>
+  <li><code>PendingCopy</code> holds the spell and its target clauses during the choice. The viewer frame <code>native-decision-context-v2</code> carries the exact retarget subject and inherited slot for reconnect and replay. Decision capture v7 carries viewer-visible hand references.</li>
+  <li>Policy input stays v11. The FRA layout stays at the front of the current layout. The new fields include <code>spells_cast_last_turn</code>, <code>exhaust_abilities_activated</code>, <code>was_active_last_turn</code>, double-faced orientation and the artifact name-choice scope. Packed archives load from the current fingerprint and the published FRA and pre-FRA fingerprints. State hashing is v40 after the FRA merge.</li>
 </ul>
+<lf-diff path="managym/state/src/ability.rs" lines="1178-1190"></lf-diff>
+<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="303-333"></lf-diff>
+<lf-file path="managym/src/state/hash.rs" lines="24-31"></lf-file>
 
 <h2>4. Trade-offs and invariants going forward</h2>
+
 <ul>
-<li><strong>Token renames become a checkpoint commitment.</strong> Once a checkpoint trains on <code>CopySpell</code> and <code>OwnerLibrary</code>, renaming them again needs another rename entry and pinned-pilot check. The pinned pilot passed locally with the renames.</li>
-<li><strong>Spell copies keep sacrifices and life, drop only mana.</strong> No example covers life paid as a cost on a copy.</li>
-<li><strong>Full-card fidelity:</strong> a card with any ability that needs a missing mechanic stays a <code>needs</code> row. Guile, Duplicant, Vesuvan Doppelganger and others were not authored partially.</li>
-<li><strong>The scope grew past rules examples.</strong> Passes 5–10 went into Academy and recording: crew contributors, copy order, revealed hands, pending-copy targets bound to viewer frames, and stack target identity in retarget decisions. Each was a concept-review finding on the new copy machinery. This is why the diff is large; most of the +200k lines are refreshed receipts and fixtures.</li>
-<li><strong>Retained copied abilities keep the finalized cost.</strong> QA fixed The Ever-Changing 'Dane leaking its spending context into policy tokens (a debug panic, silent in release). The copy still keeps a cost reduction that was active at activation, where CR 707.9b says "as written". This is not tested.</li>
-<li>Must hold: every <code>tested</code> row names a test that exists; an ignored witness has an <code>MTG-&lt;n&gt;</code> reason; the ledger count is 278 for this edition.</li>
+  <li><strong>One PR and shared vocabulary.</strong> The approved scope includes the viewer and recovery work needed to exercise these choices. The FRA merge already shares the completed-turn record, count query and cast-target filter. The VOW branch at <code>a0a18a35f</code> still keeps a separate previous-turn spell counter and transform event. When it syncs, day/night can read the previous active player’s cast count and the cards can use the shared transform event. FRA Part 2 owns timed copy effects with the layer records that make durations work. MTG-611 owns the state-trigger witnesses and its overlapping copy-publication work.</li>
+  <li><strong>Learning-token compatibility.</strong> <code>CopySpell</code> and <code>OwnerLibrary</code> are the chosen names. Once learned, their identities are a checkpoint commitment. Future renames need a mapping and the pinned-pilot check. The compact turn-history form preserves the existing two-field program.</li>
+  <li><strong>Whole-card fidelity.</strong> An example that depends on a card with a missing mechanic stays <code>needs</code>. Guile, Duplicant and Cytoshape are examples. Two existing state-trigger witnesses remain ignored under MTG-611. The MTG-612 Dwarven Reinforcements example is enabled after syncing its token-name fix.</li>
+  <li><strong>Viewer privacy and saved input.</strong> Telepathy exposes an opponent’s hand to its controller, and hidden-world sampling preserves cards that viewer knows. Retarget frames bind actual stack identities. Archive decoding checks a recognized layout before reading packed rows. These viewer and archive boundaries merit <code>lf security-review</code> before delivery.</li>
 </ul>
+
+<h3>Engine Budget</h3>
+<p>The published FRA sync at <code>d99a1c7fd</code> was measured against the committed reference <code>5535060bb</code>, rebuilt on the same runner. The Lost Days repair only changes test code. <a href="https://github.com/loopflowstudio/manabot/actions/runs/47008982943/job/143921872067">Engine Budget run</a></p>
+<table>
+  <thead><tr><th>Metric</th><th>Reference</th><th>Candidate</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td>Headless steps per second</td><td>38,575</td><td>38,321</td><td>−0.7%</td></tr>
+    <tr><td>Search-64 total</td><td>54.928 s</td><td>55.206 s</td><td>+0.5%</td></tr>
+    <tr><td>Slowest reply</td><td>1.371 s</td><td>1.397 s</td><td>+1.8%</td></tr>
+  </tbody>
+</table>
+<p>All three stayed within the 10% budget. Both sides played the same 117,146 headless steps with the same digest. The three search digests, score digests, decision counts, action counts and simulation counts also matched. With 8,640, 7,360 and 6,784 simulations by seed, mean time per simulation was 2.97 to 2.97 ms, 2.09 to 2.10 ms and 2.04 to 2.08 ms. The small timing changes are within the spread between repeated samples of each side.</p>
+<p>Before the sync, the paired run against <code>b612847b7</code> measured 41,173 to 39,446 steps/s, 50.654 to 54.207 seconds total and 1.352 to 1.458 seconds for the slowest reply. Within that run the digests and simulation counts agreed by seed, while total search time rose 6.0%, 8.0% and 7.4%. The FRA reference and its candidate have different trajectories and digests from that earlier pair. Authored state and content hashes also changed with v40 and the catalog merge. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46999255304/job/143887218842">Pre-FRA budget run</a></p>
+<p>On the search path, cast offers reuse checked prohibitions and combat reuses layered reads. The completed turn is shared through <code>Arc</code>. It allocates once at the turn boundary, and shared cast lists copy on write. Hidden-hand sampling also checks viewer knowledge. The paired runs measure the combined effect for the headless engine and Search-64.</p>
 
 <h2>5. Findings</h2>
 
-<lf-component name="decision" id="f1" title="CI is red in seven jobs on real assertions" recommendation="Fix here">
-<p>These are not flakes. The failures are consistent with the branch's own new columns and cards meeting tests that pin widths and counts:</p>
-<ul>
-<li>Rust: <code>named_layout_matches_every_encoder_width</code> (<code>agent_permanents</code> 63 ≠ 62) and <code>card_names_in_programs_are_definition_references_never_text</code>.</li>
-<li>Python model: <code>test_named_observation_layout</code>, and <code>test_input_scales</code> (26 ≠ 24).</li>
-<li>Python sim: world pool count 1317 ≠ 1249, and a learning token holding an identity-like value (286565959).</li>
-<li>Training: <code>test_action_cutoff</code> (64 ≤ 35).</li>
-<li>Academy: a decision-surface digest, and a UI strict-mode collision on <code>[data-object-id="87"]</code>.</li>
-</ul>
-<p>The local publication check ran selected targets only. The card-name and learning-token failures may be real leaks rather than stale expectations, so they need reading, not re-recording.</p>
+<lf-component name="decision" id="retarget-memory" title="Retarget decision memory and Keep inspection" recommendation="Drop">
+  <p>Leave this unfiled under the recorded direction. Opt-in memory records draft replacements before publication, misses Keep and identifies stacked abilities by the source card appearance. Two activations from the same source can look identical in that memory. The opponent takes no decision during the draft, and the picks are part of the final assignment. Academy can name the inherited target, but the Keep offer has no inspection link.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Conflicts with main: MTG-612 (unnamed token names) landed" recommendation="Fix here">
-<p><code data-no-check>de8bb6ae5</code> names unnamed tokens by subtype plus "Token". It conflicts with this branch. It also fixes the bug behind CR 111.4 #1, which is still <code>#[ignore = "MTG-612: …"]</code> here and should become an active test in the sync.</p>
+<lf-component name="decision" id="academy-projection" title="Academy labels, history and back-face art" recommendation="Drop">
+  <p>Leave the QA findings unfiled. Delver’s reveal prompt reads as a selection and its trigger is shown as resolved early. History renders the original Bolt and Fork’s copy as two identical resolutions. The retarget prompt omits the tapped qualifier, back faces can lack art or have a partly obscured type line, and the shared comparison label uses <code>= 0</code> for Werewolf upkeep. Several simultaneous transforms still require an order choice.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Decision memory and retarget identity" recommendation="File Task">
-<p>These are deferred concept-review findings and belong in one Task:</p>
+<lf-component name="decision" id="mechanics" title="Fifteen proposed groups of missing mechanics" recommendation="Drop">
+  <p>Leave the proposals in the report. The current task’s 52 needs rows reference 47 mechanics. The report lists their exact rows and groups the work by the rules machinery each group needs. The ledger retains these dependencies after the review notes are removed. <a href="report.md">Open the rules report</a></p>
+</lf-component>
+
+<lf-component name="decision" id="witness-results" title="Results by release and state-trigger witnesses" recommendation="Drop">
+  <p>MTG-630 owns per-mechanic release results. MTG-611 already owns the two inherited state-trigger ignores. No new Task is needed here.</p>
+</lf-component>
+
+<lf-component name="decision" id="vocabulary" title="Remaining verb and quantifier names" recommendation="Drop">
+  <p>Keep the shared <code>SpellTargetQuantifier::Any</code> spelling used by the FRA cards. Revisit <code>CopyTriggeringObject</code> and the remaining specialized count conditions when their mechanics change. Each future rename must preserve the learned token identity.</p>
+</lf-component>
+
+<lf-component name="decision" id="unexercised-costs" title="General alternative costs and life paid on copies" recommendation="Drop">
+  <p>These remain separate rules questions. The current examples exercise copied mana and contributions. A future witness can settle life-paid behavior alongside the rule that needs it.</p>
+</lf-component>
+
+<h2>6. Questions and recorded choices</h2>
+
 <ol>
-<li>Opt-in decision memory records each retarget slot when it is picked, before the copy reaches the stack, and records nothing for Keep. It should publish from the assignment that reaches the stack.</li>
-<li><code>DecisionReference</code> stores the source card's appearance, so two abilities from one source are indistinguishable. It should record the exact stack reference.</li>
-<li>Academy's Keep button has no inspection link to the inherited target.</li>
+  <li><strong>Repair the CI, sync and written-copy findings?</strong> (a) Fix all, as directed. The sync, written-cost repair and convergence are in the branch. The Lost Days witness now follows the caster’s order offers before checking the same five receipts and the 512-fact bound. The targeted reproduction passes with that repair.</li>
+  <li><strong>File the mechanic proposals or QA findings?</strong> (a) Leave them unfiled, as directed. (b) Name a group to revisit later.</li>
+  <li><strong>Keep the copy and library vocabulary?</strong> (a) Keep the accepted names and FRA’s compact turn-count form. (b) Revisit a specific spelling before a model learns it. The review kept <code>SpellTargetQuantifier::Any</code> to match FRA.</li>
+  <li><strong>Ship Academy and recording with the rules examples?</strong> (a) Ship one PR, as directed. (b) Split that work. The existing direction selects (a).</li>
 </ol>
-<p>Nothing private reaches the other seat today; the problem is timing and identity.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="Academy labels for reveals and copies (from QA)" recommendation="File Task">
-<p>One Academy Task:</p>
-<ul>
-<li>Delver's trigger reads "Choose from the revealed cards… Select Lightning Bolt" before anything is revealed, where the card says "you may reveal". History logs the trigger as resolved before the choice is made.</li>
-<li>History shows "Lightning Bolt resolved" twice, with no line for Fork, the copy, or its new target.</li>
-<li>Smaller items: the "(tapped)" qualifier is missing in retarget prompts, and a back face with no art hides its type line.</li>
-</ul>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="Retained ability keeps a finalized cost (CR 707.9b)" recommendation="Fix here">
-<p>Take the retained ability from the source's unfinalized layer view and add a test with a cost reduction on 'Dane's {1}. It is small, and the branch goes back to build for f1 anyway.</p>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="Vocabulary folds: CopyTriggeringObject, legacy count conditions" recommendation="Drop">
-<p>These are pure renames with token-rename entries, and no example depends on them. They are worth doing the next time someone touches those verbs, not as their own Task.</p>
-</lf-component>
-
-<lf-component name="decision" id="f7" title="Publish witness run results in the ledger" recommendation="Drop">
-<p><code>tested</code> means a witness exists, not that it passed on a release. MTG-630 already owns per-mechanic release results.</p>
-</lf-component>
-
-<lf-component name="decision" id="f8" title="General alternative costs; life paid on spell copies" recommendation="Drop">
-<p>Settle these when a rule or card needs them. No ledger row does.</p>
-</lf-component>
-
-<h2>6. Questions</h2>
-<ol>
-<li><strong>Back to build for f1, f2 and f5?</strong> (a) Yes, one build pass: sync main, activate CR 111.4 #1, fix the CI failures and the 707.9b cost. (b) Only f1 and f2, and leave f5 in the plan's deferred list.</li>
-<li><strong>The 15 proposed mechanic Tasks</strong> (report, "Proposed follow-on Tasks"). (a) Leave them proposed in the report and the coverage Wave memory, as the brief said. (b) File all 15 now. (c) File only the ones you name.</li>
-<li><strong>The token renames</strong> <code>CopySpell</code> and <code>OwnerLibrary</code> become permanent once a checkpoint trains on them. (a) Keep them. (b) Hold the PR and name them differently first.</li>
-<li><strong>Size.</strong> Passes 5–10 put Academy and recording identity work in a rules-examples PR. (a) Ship it as one PR. (b) Split the viewer-frame and decision-context changes into their own PR.</li>
-</ol>
+<p>Choices 2b and 3b are optional reopening decisions for the owner. The recorded choices carry forward during a headless run.</p>

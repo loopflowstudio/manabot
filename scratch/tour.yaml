@@ -1,7 +1,9 @@
-at: cf016fe95fa941ffec0e90ddeddf5538829a5c37
+at: 54df2a24a97c322d51f7284c0aa7ef818b3c3c20
 first:
   - path: scratch/report.md
     why: Coverage totals, first runs, and proposed follow-on work
+  - path: scratch/ship-review.page.html
+    why: Review the shipped rules, decisions, and performance
   - path: managym/README.md
     why: Ledger classifications and shared rules vocabulary
   - path: docs/engine.md
@@ -20,6 +22,8 @@ first:
     why: Previous-turn seat, casts, orientation, and naming scopes
   - path: managym/state/src/ability.rs
     why: Copy selectors, cast target filters, and turn history
+  - path: managym/src/flow/turn.rs
+    why: Read the completed turn and shared count query
   - path: managym/cards/src/cmr.rs
     why: Volcanic Torrent uses the shared cast count
   - path: managym/state/src/card.rs
@@ -42,8 +46,6 @@ first:
     why: Choose contributors before tapping them together
   - path: managym/src/flow/decision.rs
     why: Order copies, name cards, and split piles
-  - path: managym/src/flow/turn.rs
-    why: Record the preceding active seat beside its turn's casts
   - path: managym/src/state/hash.rs
     why: Version the match identity that includes the preceding seat
   - path: managym/src/flow/knowledge.rs
@@ -88,6 +90,8 @@ first:
     why: Restore Fork and keep an expired target
   - path: managym/cards/tests/cards/emn.rs
     why: Resolve Mirrorwing copies in either chosen order
+  - path: managym/cards/tests/cards/tla.rs
+    why: Check ordered Lost Days copies retain waterbend receipts
   - path: managym/cards/tests/cards/kld.rs
     why: Check crew timing and same-name contributors
   - path: tests/semantic/test_text_observation.py
@@ -95,7 +99,7 @@ first:
   - path: tests/model/test_catalog_naming.py
     why: Score artifact groups over their eligible names
   - path: tests/env/test_observation_batch_archive.py
-    why: Load the original fingerprint and verify zero-filled columns
+    why: Verify both retained layouts and zero-filled columns
   - path: conformance/README.md
     why: Reproduce semantic and match parity receipts
 hide:

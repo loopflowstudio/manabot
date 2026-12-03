@@ -326,3 +326,12 @@ archive reader recognizes both the FRA layout and the preceding pre-FRA layout.
 Count spells and FRA's committed events through one `TurnHistory` program.
 A shared completed-turn record carries its active player, casts and counters
 across the turn boundary.
+
+## Headless ship-review disposition
+
+Keep the recorded direction in `ship-review-direction.md`: one PR, the
+accepted rules vocabulary, and no new Tasks. The FRA sync closes the
+completed-turn finding. VOW still owns its day/night consumer and uses
+the shared record when it syncs. The Lost Days CI failure is a stale
+witness at the new copy-order decision. Select the offered recipients
+before reusing the existing receipt and capacity assertions.

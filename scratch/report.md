@@ -996,3 +996,24 @@ after-sync frames showed only those IDs had changed. The witness now
 binds the prior catalog IDs by definition key. It passed on rerun with
 the original digest, and the current projection still distinguishes
 the two retarget assignments.
+
+## Ship review after the FRA sync
+
+The published run at `d99a1c7fd` reached the inherited Lost Days waterbend
+witness before it had chosen Mirrorwing Dragon’s copy order. The engine
+correctly held the four copies until the order was complete. Commit
+`54df2a24a` selects the offered recipients before the existing receipt and
+capacity assertions. The focused test passed with all five Lost Days frames
+inside the 512-fact limit. The earlier kickstart KL assertion passed both
+locally and in the published FRA run.
+
+The review page records the shared turn-history and copy representations,
+the Engine Budget measurements and the remaining QA findings. No follow-on
+Tasks were filed. The existing delivery instruction is to remove
+`scratch/` before landing PR #703.
+
+The published Engine Budget compared `d99a1c7fd` with `5535060bb` on the
+same runner. It recorded 38,575 to 38,321 steps/s, 54.928 to 55.206 s total
+Search-64, and 1.371 to 1.397 s for the slowest reply. All headless and
+search digests matched the FRA baseline. Per-seed counts and score digests
+agreed, and the timing differences were within repeated-sample variation.
