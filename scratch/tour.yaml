@@ -1,0 +1,15 @@
+at: 53c0c8f8f5d121c6a2828aae8943f93a53608569
+first:
+  - path: docs/training.md
+    why: Default retention, storage cost, and warm forks
+  - path: manabot/training/loops/self_play.py
+    why: Default learner milestone setting
+  - path: manabot/training/state/policy_sources.py
+    why: Rolling save error points to the fork milestone
+  - path: tests/training/test_warm_fork.py
+    why: Milestone retention, opt-out, resume, and cross-backend forks
+  - path: tests/training/test_training_run_record.py
+    why: Default in the config and first attempt
+  - path: tests/training/test_numerical_health.py
+    why: Valid learner export survives optimizer failure
+hide: []
