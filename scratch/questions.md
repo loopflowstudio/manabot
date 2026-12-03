@@ -60,3 +60,12 @@
 - Used `CARGO_PROFILE_TEST_OPT_LEVEL=0` for the local debug suite after the
   optimized debug build made slow progress on the shared host. Nextest keeps
   the `ci` profile's test timeouts and Rust keeps debug assertions enabled.
+
+## Concept review at `19559915c` (taken headless, for ship-review)
+
+- **Q1 (taken: a)** keep Raid's `history.attacked` flag rather than comparing
+  `CreaturesAttackedThisTurn` with 1 (the count is 0 off your own turn).
+- **Q2 (taken: a)** findings 1–3 all in this Task (Pass 5), so retirements
+  land in one round. Alternative: finding 1 as its own Task after.
+- **Unavailable reads stay 0 in release**; the catalog test is the guard.
+  Alternative: hard error, passed over to keep training runs alive.

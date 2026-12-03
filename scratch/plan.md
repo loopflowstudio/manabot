@@ -191,8 +191,10 @@ hot paths.
    vice versa) rather than trusted as a hand-kept list.
 6. **One spelling for filtered counts** (finding 5): filtered counts use
    `Matching { of, predicate }` or the predicate inside `Each`. Bare
-   `Moved.count()` counts committed moves. `Moved.matching(predicate).count()`
-   checks the current characteristics of arrivals that are still present.
+   `Moved.count()` counts committed moves. *Changing in Pass 5:*
+   `Moved.matching(predicate)` will test the same population as
+   `Moved.property(..)` (departed objects by LKI, then live arrivals), not
+   only arrivals still present.
 7. **`Player` sums over selected players, documented** (finding 6). Exact in
    two-player for `You`/`EachOpponent`; `EachPlayer` "a graveyard has N" stays
    `AnyGraveyardAtLeast`. No player aggregate until a card needs one. Drop the
@@ -396,46 +398,71 @@ Not applicable — internal rules AST and deterministic engine evaluation only
 
 - Pass 3 is committed as `8c71ac6b6`. Exhaustive witnesses pair serialized values with their descriptions, which preserve nesting and explain the set aggregates. The audit found dispositions for 54 removed variants and closing tokens across three stack revisions, plus five orphaned fields. The six new witnesses, four retirement tests, nine description tests and 97 card observability tests passed in an unoptimized debug build. Maze’s End witnesses its dedicated ten-name threshold, and the attack-description assertion follows the inherited wording. The rebuilt CPython 3.13 extension passed the pinned pilot and public API checks against the existing fixtures.
 
-### Pass 4 — Engine Budget and full debug validation
+- Pass 4 (validation, `a36fa4398` + notes `bea50d3a3`). Full unoptimized
+  debug nextest (`ci` profile, 2 threads): 2,780 passed. The catalog guard's
+  retired `SourceCountersAtLeast` match became a typed `Compare` check
+  (`a36fa4398`); the six timeouts and three `bench_states` self-tests passed on
+  optimized debug rerun. Remaining failures are not this Task's:
+  `search_state_contract` ×2 and `match_fixtures` hit MTG-543's fixture drift
+  (120/13/572 → 120/16/574; MTG-543 Pass 12 refresh), and the frozen v6
+  inventory's 14 trace assertions fail because the content digest moved
+  (`077ed2545` → `7fbec7fa9`, `ContentPack::content_digest` hashes card
+  definitions) — review with MTG-543's versioned conformance refresh. Release
+  C/R/R/C pair against `7420322e6`: every step and search digest matched;
+  search wall time +18.6% but search CPU −1.1% under load average 47–171, so
+  the timing gate is deferred to the CI runner. Samples in
+  `.cache/engine-budget/mtg-622-pass4/`.
 
-- The full unoptimized debug `nextest` run used the `ci` profile and two
-  test threads. It finished with 2,780 passed, 19 failed, six timed out and
-  five skipped. The catalog guard still matched the retired
-  `SourceCountersAtLeast` spelling. `a36fa4398` makes it check the typed
-  comparison's source and resolution-frame requirements. Both the catalog
-  audit and its regression test passed on rerun.
-- All six timed-out tests passed on optimized debug rerun with the `ci`
-  profile. All three `bench_states` self-tests passed in that run.
-- Three failures (`search_state_contract` twice and `match_fixtures` once)
-  hit MTG-543's documented heavy fixture drift, from 120/13/572 to 120/16/574
-  cards/slots/events. MTG-543 tracks the fixture refresh in Pass 12.
-- The frozen v6 inventory and its 14 trace assertions fail. The recorded
-  content digest is `077ed2545`, and the current catalog hashes to `7fbec7fa9`.
-  `ContentPack::content_digest` hashes serialized card definitions, and
-  `ReplayCase` includes that digest in every trace hash. Fresh evidence
-  passed the public replay handoff. Review the frozen-evidence expectation
-  with MTG-543's versioned conformance refresh.
-- The release pair ran candidate/reference/reference/candidate against
-  the stack merge base `7420322e6`. All three search-score digests and the
-  119,453-step digest matched between the two builds and the tracked baseline.
-  The full BLAKE3 search digests, action counts, simulation counts and cap
-  hits also matched across all four arms. Local search wall time exceeded
-  the 10% budget in both checks. Run the timing gate on the dedicated CI
-  runner before delivery.
+### Pass 5 — Where a number can be read (concept review at `19559915c`)
 
-| Metric | Merge base | Candidate |
-| --- | ---: | ---: |
-| Search total | 305.030 s | 361.713 s |
-| Worst search reply | 8.177 s | 13.359 s |
-| Steps per second | 4,367.7 | 9,024.9 |
-| Search process CPU time | 109.50 s | 108.30 s |
+Review on the built change (`scratch/concept-review.html`). Taken headless with
+its recommendations: Q1 **a** (keep Raid's `history.attacked` flag; the count
+is 0 off your own turn), Q2 **a** (all three findings here, one retirement
+round). One 30–50 minute pass:
 
-The one-minute load average varied from 47 to 171 at the sample boundaries
-on the 16-core host. Search wall time rose 18.6% while search CPU time fell
-1.1%. The raw samples and `compare.md` are in
-`.cache/engine-budget/mtg-622-pass4/`. The comparison prints the tracked
-baseline's `b612847b7` label. The sample used `7420322e6` as its reference
-binary and the tracked file for its expected digests and tolerance.
+1. **One owner for read availability (finding 1).** Add
+   `ValueNeeds { source, triggering, affected, frame }` and exhaustive
+   `needs()` (no `_` arms) on `EffectValue`, `ObjectSelector`, `Condition`;
+   `is_resolution_only()` → `needs().frame`, `reads_source()` →
+   `needs().source || needs().triggering`, callers unchanged. Extend the
+   catalog guard (`managym/cards/tests/cards/definitions.rs`) from `Compare`
+   keys to every site holding a value or condition, with what each site gives:
+   `CostsLess`/spell cost reduction → `{source}`; continuous modification →
+   `{source, affected}`; intervening-if/state trigger → `{source, triggering}`;
+   `Effect`/`Effect::If` → all but `affected`. Failures name card and JSON
+   pointer. Add one engine test: over the existing exhaustive witnesses, each
+   environment (`flow/value.rs` resolution/static `GameValueEnv`, layer env in
+   `flow/layers.rs`) answers `None` exactly when `needs()` exceeds what it
+   binds. `bind_departed_source` stays as is. Release keeps `unwrap_or(0)`
+   (passed over: hard error — would crash training on an authoring mistake
+   the catalog test already catches).
+2. **Creatures died this turn is a player quantity (finding 2).** Add
+   `PlayerQuantity::CreaturesDiedThisTurn`; write
+   `EffectValue::CreaturesDiedThisTurn` as `player(EachPlayer, …)` and
+   `Condition::CreatureDiedThisTurn` (5 FDN cards) as `Condition::at_least(…, 1)`;
+   delete both variants, classify both in `token_renames.rs`; drop the layer
+   env's `atom` special case so `atom` means frame reads only. Leave the flag
+   conditions (`LandEnteredThisTurn`, `WarpedThisTurn`, `BentAllFourThisTurn`,
+   `WasDealtNoncombatDamageThisTurn`, Raid) and the three kept comparisons.
+3. **`Moved` reads one population (finding 3).** A `Matching` filter over
+   `Moved` tests the same set the unfiltered property read uses (departed
+   objects by LKI, then live arrivals), in that one arm. Add a directed test
+   for "creature sacrificed this way" counting a sacrificed token. Update
+   design choice 6 above and `docs/engine.md` to describe the single
+   population. Re-run the four existing `Moved` card tests.
+4. **Small:** rename the clamp `EffectValue::at_least(n)` (no card caller) —
+   drop it in favor of `.non_negative()` or rename `.floor_at(n)` — so
+   `at_least` means only the `Condition` test.
+
+Checks: focused debug tests for the touched areas, the catalog guard,
+observability witnesses, `token_renames` tests, the rebuilt extension's pinned
+pilot and `scripts/public_api.py check`. No full suite rerun locally.
+
+### Pass 6 — Final acceptance
+
+Re-check the acceptance list against the code after Pass 5; leave the full
+debug suite and Engine Budget timing to CI. MTG-543 coordination items stay
+open (see `scratch/questions.md`).
 
 ## Deferred findings
 
