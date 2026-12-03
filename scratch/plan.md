@@ -1,0 +1,57 @@
+# MTG-690 isolated step measurements
+
+## One slice to implement
+
+Defer the complete diagnostic decision frame until an isolated slot fails. On the 512-game curated matchup, explicitly requesting that frame accounts for 9.65 billion of the 9.70 billion extra instructions in the isolated writer. The hypothesis is that retaining the attempted boundary cheaply and rendering the frame on failure will recover most of those instructions.
+
+- Delete the unconditional frame projection and JSON encoding in `VectorEnv::step_isolated_with_writer`. Keep the JSON string in `game_error_frame` byte-for-byte equal to the scalar frame immediately before the attempted action.
+- For a reset-dealt game, mark the committed action-prefix length before the call. Reuse the native replay inputs on failure, including the admitted setup, root seed, chooser policies and boundary interventions. Holding a clone of the action-list Arc across `Env::step` would force a copy of the entire prefix at each append. A length suffices. A returned error may follow partial gameplay or built-in settlement. A caught panic may also leave the game partially mutated. A capacity error comes from the writer *after* a successful step, potentially at terminal with the attempted action already journaled. Use the same pre-step boundary for all three.
+- Account for snapshot-loaded slots and unjournaled scenario edits. Seed and indices alone cannot reconstruct every such position. Anchor recovery at the exact loaded or edited position when necessary and retain its committed suffix. Preserve explicitly issued object-candidate bindings and use the existing frame projector on recovery. Keep masked slots untouched, sibling writes and poisoning intact, and malformed buffer errors fatal.
+- Check exact frame bytes for the existing post-mutation gameplay-error fixture (`empty_non_terminal_action_space_is_a_slot_error`), an unwind after mutation inside gameplay, and recoverable writer overflow, including at terminal. Use an independent scalar oracle and include a restored or edited root and an object-bearing decision. Run the existing Python overflow and replay-binding checks in `tests/verify/test_native_buffer_capacities.py` and `tests/training/test_game_errors.py`. Verify successful isolated steps perform zero diagnostic projections and encodings.
+- Repeat the release and stress commands below. Keep the slice if isolated instructions fall with identical digests, complete offers, observation capacities, skipping and cache/debug invariants. The CI scalar workloads and exact stress witnesses guard behavior. The isolated writer measures the optimization.
+
+## Release controls
+
+Measured 2026-12-03 on an Apple M4 Max, 16 CPUs, Rust 1.98.1. The one-minute load average was 111 at entry. Timings below are descriptive. The Task base and pre-implementation engine are both `7b115505fe9a`. Two runs of the same optimized binaries establish repeatability before an engine change.
+
+| Workload | Benchmark elapsed, base / repeat | Process wall, base / repeat | Retired instructions, base / repeat |
+|---|---:|---:|---:|
+| `bench_steps` | 2.321 / 2.245 s | 2.97 / 2.25 s | 36,021,436,872 / 35,983,586,630 |
+| `bench_search` | 40.889 / 39.277 s summed replies | 41.39 / 39.29 s | 647,439,681,116 / 647,376,736,466 |
+
+Both step runs finished 512 games in 117,146 decisions with digest `14376018159429316568`. Search completed 40 decisions per seed with zero cap hits. The seed 1, 2 and 3 digests were `10922039126271956452`, `8584956419611041454` and `2451713630975542384`. Both runs matched the committed Engine Budget digests and each other’s full BLAKE3 score digests. Worst search replies were 0.976 and 0.958 s.
+
+## Isolated writer attribution
+
+`bench_isolated` drives one active native stream with both seats controlled externally, the same seeds, curated decks, random legal choices and native skipping as `bench_steps`. Its observation writer consumes the legal action count and terminal flags. All three arms reproduced the scalar step count, winner/choice digest and zero capped games.
+
+| Writer | Benchmark elapsed | Process wall | Process CPU (user + sys) | Retired instructions |
+|---|---:|---:|---:|---:|
+| Strict | 2.614 s | 3.07 s | 2.46 s | 36,215,284,755 |
+| Strict with an explicit frame JSON request | 3.808 s | 3.81 s | 3.43 s | 45,864,087,954 |
+| Isolated | 3.126 s | 3.13 s | 3.09 s | 45,914,021,163 |
+
+Isolation added 82,792 instructions per decision, or 26.8% over strict. The explicit-frame control reproduced 99.5% of the difference. These measurements cover the native writer only. Training also pays for encoding, policy inference and collection.
+
+A separate 2 s, 1 ms `sample` recording of the isolated binary captured 1,657 main-thread samples. Frame construction occupied 276 samples (16.7%), including 180 under `decision_fingerprint`. Final `DecisionFrame` serialization occupied another 40 samples (2.4%). Deferring only the final string would leave the larger measured cost.
+
+## Large boards
+
+The existing `bench_states` vector layer invokes the isolated writer and encodes packed rows. At sizes 4, 8 and 16, mixed priority exposed 20, 36 and 68 permanents and took 27, 31 and 48 µs per vector step. The choices object checkpoint took 29, 34 and 45 µs. Crew exposed 5, 9 and 10 legal actions and took 17, 23 and 29 µs. Each timing is the median of three fixed-state samples.
+
+| Recipes | Behavior digest | SHA-256 of deterministic work rows¹ |
+|---|---|---|
+| mixed, choices | `dcf29dcd98e0a37a375432ce97220db1c81a8214e6f52ee886b07da055e663db` | `d6f7462216468fc1f256ca115f379a0baeb82701041f11e9077b24181aafccd8` |
+| crew-saddle | `4d9ea05bcfd6560ef0af44f8975781c6368a0fb82710772090bd01fa42216bcb` | `48a6b4c569c78192e2177afc106e5fbb0deabbd27ddcd3a1ead27236f7e11f80` |
+
+¹ Pipe the state JSONL through `jq -cS 'select(.layer) | del(.ms)' | shasum -a 256` to compare every output and counter.
+
+```sh
+cargo build --release --locked --manifest-path managym/Cargo.toml --example bench_steps --example bench_search --example bench_isolated
+bin=managym/target/release/examples
+/usr/bin/time -l "$bin/bench_steps"
+/usr/bin/time -l "$bin/bench_search"
+for mode in strict strict-frame isolated; do /usr/bin/time -l "$bin/bench_isolated" "$mode"; done
+cargo run --release --locked --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- mixed choices --sizes 4,8,16 --layers observe,vector
+cargo run --release --locked --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- crew-saddle --sizes 4,8,16 --layers observe,vector
+```

@@ -1,0 +1,1 @@
+The Task entered measurement at its base commit. Use the same engine binary for the base and pre-implementation control. Use one active slot and one native worker for attribution so scheduling and model inference add no variation to the writer comparison.
