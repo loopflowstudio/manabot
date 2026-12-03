@@ -759,6 +759,10 @@
             "kind": "field",
             "required": false
           },
+          "group_sizes": {
+            "kind": "field",
+            "required": false
+          },
           "match_config": {
             "kind": "method",
             "signature": "(self)"
@@ -4226,7 +4230,7 @@
           },
           "set_training_decks": {
             "kind": "method",
-            "signature": "(self, decks, distinct=...)"
+            "signature": "(self, decks, distinct=..., *, group_sizes=...)"
           },
           "set_uniform_roster": {
             "kind": "method",
