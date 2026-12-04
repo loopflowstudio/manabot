@@ -219,3 +219,9 @@ cost of the card branch on curated decks. Use merge commit `588583cda`
 to measure the cost of optimizing Dollhouse, since it contains both the
 card and the composed value evaluator. The current head changes only tests
 and scratch notes since that merge.
+
+For the Dollhouse pass, key each controller's batch counts by the complete
+`CardPredicate`, as activation discounts already do. This also shares other
+source-independent `each_you_control` counts in the same power/toughness
+modifier batch. The existing recursive `reads_source()` check covers nested
+predicates. An entry projection or an independent debug rebuild scans afresh.

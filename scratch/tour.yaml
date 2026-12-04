@@ -1,15 +1,19 @@
-at: c5082b8cfefae6241a259025608aa5cc7ff250a1
+at: bb2acd1f7f5e68f855e45318cd900ce17d27ffa6
 first:
   - path: scratch/plan.md
-    why: Cohort, rules coverage, and measured Dollhouse baseline conflict.
+    why: Cohort, Dollhouse measurements, and cast-value binding counterexample.
   - path: managym/cards/src/vow.rs
     why: Printed cards and the abilities they compose.
   - path: managym/state/src/ability.rs
     why: Shared rules vocabulary behind the card definitions.
   - path: managym/src/flow/layers.rs
-    why: Intermediate board used for Construct power and toughness.
+    why: Modifier batches share counts on one immutable board.
+  - path: managym/tests/rules/cr_613_continuous_effects.rs
+    why: Namesake modifiers count from each source independently.
   - path: managym/cards/tests/cards/vow.rs
     why: Playable scenarios, including both controllers activating Dollhouse.
   - path: managym/examples/bench_states/vow.rs
     why: Reproduces the measured boards through legal actions.
+  - path: managym/src/agent/ability_description/value_tests.rs
+    why: Exhaustive witnesses expose the cast-specific binding mismatch.
 hide: []

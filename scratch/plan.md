@@ -334,35 +334,71 @@ all 39 CR 613 tests passed with debug assertions enabled. The profile
 establishes repeated scans in the current evaluator. The 68% instruction
 share above applies only to the earlier evaluator.
 
-Implement slice 1 below, then measure the residual dependency cost before
-taking slice 2. Use the synced catalog for both sides of the optimization
-comparison. If another sync changes it, capture a fresh pre-edit witness
-and verify the curated behavior fields and the exact P/T test at that
-revision. State hashing remains a separate engine-performance follow-up.
+#### Dollhouse performance results
 
-#### Performance slice 1 — Share the Construct count within a P/T batch
+Slice 1 (`c5219dd51`) shares each controller's source-independent object counts within one immutable modifier batch in `managym/src/flow/layers.rs`.
 
-Each Construct independently counts the same controller's Constructs for
-power and again for toughness. In `managym/src/flow/layers.rs`,
-compute the source-independent `each_you_control` subtype count in
-`LayerValueEnv::objects` once per matching controller and
-predicate while generating instructions against the same immutable board.
-Reuse the existing layer matcher and discard the answer before any effect
-applies. Source-relative predicates, prospective entries and the independent
-debug recomputation keep their full evaluation. This deletes repeated board
-walks without adding state to a game or fork.
+Release measurements use the synced baseline at `588583cda`. Only tests and
+notes changed between that commit and the start of the pass at `23646187d`.
+All 18 work rows from the stock recipe, the whole-read probe and the separate
+dependency probe matched the baseline, including the digest
+`8036b705d9d75cae549c6615f4d997e012eb9e90e61812db199723147d453d68`.
 
-At sizes 4/8/16, expect 5/9/17 predicate checks for this amount. Compare
-the whole cold read to the synced medians of 46,233 / 113,500 / 339,078
-retired instructions. Run the two-controller departure test in
-`managym/cards/tests/cards/vow.rs` in debug. It checks exact P/T, while
-the cold-read work record counts views.
+| Work per cold characteristics read | 4 Constructs | 8 Constructs | 16 Constructs |
+|---|---:|---:|---:|
+| Whole read, baseline retired instructions | 46,233 | 113,500 | 339,078 |
+| Whole read, candidate retired instructions | 35,447 | 66,230 | 143,914 |
+| Reduction | 23.3% | 41.6% | 57.6% |
+| Construct predicate checks, baseline → candidate | 40 → 5 | 144 → 9 | 544 → 17 |
+| Dependency pairs on candidate | 32 | 128 | 512 |
+| Estimated retired instructions for dependency selection | 4,200 | 14,095 | 50,443 |
+
+The whole-read figures are medians of three release samples from the same
+operation brackets. A separate diagnostic counted one scan and two independent
+batches in each sample. A second mode of that diagnostic timed both
+`next_effects` calls with pair counting compiled out and subtracted one
+back-to-back counter-read cost per call.
+
+Default uninstrumented release steps and search retired 36,928,488,962
+and 659,004,661,060 instructions respectively (−0.028% and −0.003% versus the
+synced baseline). Wall times were 5.76 s and 67.28 s. All 512 games, 117,146
+steps and the step digest matched. All 120 search decisions matched on action
+counts and all three seeds matched on score hashes, simulation counts and zero
+cap hits. The measured speedup applies to the Dollhouse workload.
+
+#### Binding counterexample from the synced card implementation
+
+The engine's exhaustive value witness omitted both VOW variants after the
+composed-value sync, so the library tests failed to compile. `bb2acd1f7`
+adds both witnesses. Their tokens and descriptions pass. The shared
+value-availability assertion then fails in both the layer and resolution
+fixtures for `SharedCardTypesWithExiledWithSource`.
+
+`EffectValue::needs` in `managym/state/src/ability.rs` declares that a source
+suffices. `managym/src/flow/play.rs` also needs the spell face being priced to
+compute Cemetery Prowler's discount. An ordinary source-bound evaluation in
+`flow/resolution.rs` or `flow/layers.rs` therefore admits a read it cannot
+supply. The two-controller Dollhouse test, the new source-relative P/T test,
+and all 23 coupled-payment tests pass. The focused tests took 0.01 s each
+for Dollhouse and namesakes; the run of 23 payment tests plus the failing
+resolution binding check took 0.17 s. All five debug `bench_states` tests
+passed in 5.28 s.
+
+Pass-scoped verification against `23646187d` passed in 92.24 s and wrote
+the receipt at `bb2acd1f7`. It ran 3 conformance tests (0.03 s), 296 rules
+tests including all 40 CR 613 tests (7.65 s), 2,188 card tests (34.37 s),
+40 vector tests (11.48 s), and 218 Python tests (8.25 s). The two binding
+failures above fall outside its selected tests.
+
+Review and realign the cast-specific value binding before the next performance
+pass. Preserve the shared availability oracle in `managym/src/flow/value.rs`
+and the exact discount in the VOW card test. The disjoint-pair optimization
+below remains justified by the measurements.
 
 #### Performance slice 2 — Skip disjoint dependency pairs on the Dollhouse board
 
-Remeasure after slice 1. Each of the haste and P/T layers tested N² pairs
-before selecting all effects in timestamp order. Selection consumed about
-13% of the size-16 read. If that cost persists, use the existing conservative
+Both haste and P/T still check N² pairs on the candidate. Selection now accounts
+for about 35% of the size-16 read. In `Eval::next_effects`, use the existing conservative
 field summaries to test the union of pending reads against the union of
 writes once. Disjoint masks and no static grant prove the batch independent.
 Use the existing pairwise path on overlap, keep unbound ability-existence
@@ -371,7 +407,7 @@ quadratic plausibility checks on these two batches.
 
 Repeat the scoped execution profile and verify both disjoint
 batches select the same instructions in the same order with zero release
-pair checks. Run affected debug layer and cache-oracle tests. For both slices,
+pair checks. Run affected debug layer and cache-oracle tests. For slice 2,
 preserve the 18-row `dollhouse-constructs --sizes 4,8,16 --layers
 actions,step,characteristics` digest
 `8036b705d9d75cae549c6615f4d997e012eb9e90e61812db199723147d453d68`
