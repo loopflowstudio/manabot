@@ -703,11 +703,7 @@ fn fishing_pole() -> CardDefinition {
                         count: 1,
                     },
                     then: vec![
-                        Effect::RemoveCounters {
-                            from: ObjectSelector::This,
-                            up_to: 1,
-                            chosen: Some(CounterKind::Bait),
-                        },
+                        Effect::remove_counter(ObjectSelector::This, CounterKind::Bait),
                         Effect::create_tokens("token.fish", 1),
                     ],
                     otherwise: Vec::new(),

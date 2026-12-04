@@ -538,6 +538,14 @@ pub enum TriggerCondition {
     PlaysExiledWithThis {
         who: Actor,
     },
+    /// "Whenever [who] play[s] a [predicate] land" (CR 305.1): the land play
+    /// special action, not a land put onto the battlefield by an effect. The
+    /// land is the triggering object as it entered; the player who played it
+    /// is "that player".
+    PlaysLand {
+        who: Actor,
+        predicate: CardPredicate,
+    },
     /// The inner condition, for an ability that functions only while its
     /// card is in its owner's graveyard (CR 113.6k): "you" is the owner, and
     /// the ability's source is that graveyard object.
@@ -1441,6 +1449,11 @@ pub enum EffectValue {
     LifeAboveStarting(PlayerSelector),
     SpellManaSpent(Box<ObjectSelector>),
     SpellManaValue(Box<ObjectSelector>),
+    /// The number of card types the spell being cast shares with cards
+    /// exiled with the source (CR 607.2a, 205.2a: Cemetery Prowler's "{1}
+    /// less for each card type they share"). Read only as a spell's cost is
+    /// determined; zero anywhere else.
+    SharedCardTypesWithExiledWithSource,
     Fixed(i32),
     /// The resolving spell's announced X (CR 107.3).
     X,
@@ -2603,6 +2616,12 @@ pub enum Effect {
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
+    /// "You may look at that card for as long as it remains exiled": the
+    /// resolving player may look at each face-down exiled card `what` names
+    /// (CR 406.3), until it leaves exile.
+    MayLookAtWhileExiled {
+        what: ObjectSelector,
+    },
     /// Append the live objects `what` names to this frame's `remembered`
     /// bindings (deduplicated by exact object), for later exclusion or use.
     Remember {
@@ -2972,12 +2991,17 @@ pub enum Effect {
         player: PlayerSelector,
         what: ObjectSelector,
     },
-    /// "Remove up to `up_to` counters from [from]." With `chosen` unset the
-    /// controller picks a present kind or stops; with it set, one counter of
-    /// that kind is removed and the choice repeats for `up_to - 1`.
+    /// "Remove [count] counters from [from]", or with `optional` "up to
+    /// [count]". `count` is read once as the instruction begins. With
+    /// `chosen` unset the controller picks a present kind, or stops when
+    /// `optional`; with it set, one counter of that kind is removed and the
+    /// choice repeats for the remaining `count - 1`. Removal ends early once
+    /// the permanent has no counters.
     RemoveCounters {
         from: ObjectSelector,
-        up_to: i32,
+        count: EffectValue,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
         chosen: Option<CounterKind>,
     },
     /// Run the inner effects once per chosen target, with that target as
@@ -3620,6 +3644,7 @@ impl Effect {
             | Effect::Discard { what: selector, .. }
             | Effect::Reveal { what: selector }
             | Effect::Remember { what: selector }
+            | Effect::MayLookAtWhileExiled { what: selector }
             | Effect::RemoveCounters { from: selector, .. }
             | Effect::RemoveAllCounters { from: selector, .. } => f(selector),
             _ => None,
@@ -3808,6 +3833,7 @@ impl Effect {
             | Effect::OpponentsCastOnlyFromHand
             | Effect::GrantPlay { .. }
             | Effect::Remember { .. }
+            | Effect::MayLookAtWhileExiled { .. }
             | Effect::MayCast(_)
             | Effect::CumulativeUpkeep { .. }
             | Effect::WhenYouDo { .. }
@@ -3873,6 +3899,31 @@ impl Effect {
             on,
             kind,
             amount: amount.into(),
+        }
+    }
+
+    /// "Remove [count] counters from [from]" (any kinds), or with
+    /// `optional` "remove up to [count]".
+    pub fn remove_counters(
+        from: ObjectSelector,
+        count: impl Into<EffectValue>,
+        optional: bool,
+    ) -> Self {
+        Effect::RemoveCounters {
+            from,
+            count: count.into(),
+            optional,
+            chosen: None,
+        }
+    }
+
+    /// "Remove a [kind] counter from [from]."
+    pub fn remove_counter(from: ObjectSelector, kind: CounterKind) -> Self {
+        Effect::RemoveCounters {
+            from,
+            count: EffectValue::Fixed(1),
+            optional: false,
+            chosen: Some(kind),
         }
     }
 
@@ -4424,7 +4475,7 @@ impl EffectValue {
 
     pub fn reads_source(&self) -> bool {
         match self {
-            Self::SourcePower => true,
+            Self::SourcePower | Self::SharedCardTypesWithExiledWithSource => true,
             Self::Scaled { value: inner, .. } => inner.reads_source(),
             Self::Sum(values) | Self::Min(values) => values.iter().any(Self::reads_source),
             Self::Property { of, .. }
@@ -4702,7 +4753,8 @@ impl TriggerCondition {
             | Self::SourceDealsCombatDamage
             | Self::DealsDamage { .. }
             | Self::IsDealtDamage { .. }
-            | Self::PlaysExiledWithThis { .. } => None,
+            | Self::PlaysExiledWithThis { .. }
+            | Self::PlaysLand { .. } => None,
         }
     }
 

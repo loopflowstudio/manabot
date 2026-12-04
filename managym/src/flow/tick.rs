@@ -334,6 +334,12 @@ impl Game {
                 .grants
                 .iter()
                 .any(|grant| grant.face_down)
+            || self
+                .state
+                .cast_permissions
+                .face_down
+                .iter()
+                .any(|record| record.viewer.is_some())
             || self.captured_bindings().any(|binding| {
                 binding.known_to.contains(&true)
                     && self.state.live(binding.object) == Some(binding.object)

@@ -3863,11 +3863,7 @@ fn a_finite_chain_over_counters_is_no_mandatory_loop() {
             count: 1,
         }),
         vec![
-            Effect::RemoveCounters {
-                from: ObjectSelector::This,
-                up_to: 1,
-                chosen: Some(CounterKind::PlusOnePlusOne),
-            },
+            Effect::remove_counter(ObjectSelector::This, CounterKind::PlusOnePlusOne),
             Effect::gain_life(1),
         ],
     );

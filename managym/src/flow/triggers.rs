@@ -260,6 +260,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::DealsDamage { .. } => EventKinds::of(EventKind::DamageDealt),
         TriggerCondition::IsDealtDamage { .. } => EventKinds::of(EventKind::PermanentDealtDamage),
         TriggerCondition::PlaysExiledWithThis { .. } => EventKinds::of(EventKind::ExiledCardPlayed),
+        TriggerCondition::PlaysLand { .. } => EventKinds::of(EventKind::LandPlayed),
         TriggerCondition::DealsCombatDamage { to: None, .. } => {
             EventKinds::of(EventKind::CombatDamageTotals)
         }
@@ -1423,10 +1424,10 @@ impl Game {
                 // CR 607.2a, 607.5: the set this trigger was printed in or
                 // acquired with, which a linked exile must share.
                 let set = match origin {
-                    TriggerAbility::Printed(_) => AbilitySet::Printed(source.definition),
+                    TriggerAbility::Printed(_) => Self::printed_set(source.definition),
                     TriggerAbility::Granted(slot) => granted[slot]
                         .acquired
-                        .map_or(AbilitySet::Printed(source.definition), AbilitySet::Acquired),
+                        .map_or(Self::printed_set(source.definition), AbilitySet::Acquired),
                 };
                 self.collect_occurrences(
                     leaf,
@@ -1913,6 +1914,10 @@ impl Game {
             } => Some(Target::StackAbility(*ability)),
             _ if !reads_triggering => None,
             GameEvent::SpellCast { object_id, .. } => Some(Target::StackSpell(*object_id)),
+            GameEvent::LandPlayed { land, .. } => self
+                .lookup_current_permanent(*land)
+                .ok()
+                .map(Target::Permanent),
             // "Destroy that creature" after "deals damage to a Vampire": the
             // damaged permanent, live or as it last existed.
             GameEvent::DamageDealt {
@@ -2000,6 +2005,7 @@ impl Game {
             },
             GameEvent::SpellCast { caster, .. } => Some(*caster),
             GameEvent::CardDrawn { player, .. } => Some(*player),
+            GameEvent::LandPlayed { player, .. } => Some(*player),
             GameEvent::CardsDiscarded { player, .. } => Some(*player),
             GameEvent::LoyaltyAbilityActivated { player, .. }
             | GameEvent::CardCycled { player, .. } => Some(*player),
@@ -2517,7 +2523,7 @@ impl Game {
                             object,
                             controller: owner,
                             present: source_present,
-                            set: Some(AbilitySet::Printed(self.state[object].definition_id)),
+                            set: Some(Self::printed_set(self.state[object].definition_id)),
                         },
                         training_attackers,
                         &mut |_, _| matched = true,
@@ -2943,6 +2949,21 @@ impl Game {
                             *exiled,
                         )
                     })
+            }
+            (
+                TriggerCondition::PlaysLand { who, predicate },
+                GameEvent::LandPlayed { player, land },
+            ) => {
+                let linked = set.map(|set| LinkedAbilitySource {
+                    creator: source_object,
+                    set,
+                });
+                who.includes(source_controller, *player)
+                    && self.object_matches_predicate(
+                        *land,
+                        predicate,
+                        linked.map_or(Asker::Source(source_object), Asker::Linked),
+                    )
             }
             (TriggerCondition::SourceDealsDamage, GameEvent::SourceDealtDamage { source, .. }) => {
                 *source == source_object

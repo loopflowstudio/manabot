@@ -2732,6 +2732,7 @@ impl Observation {
             | GameEvent::SourceDealtDamage { .. }
             | GameEvent::PermanentDealtDamage { .. }
             | GameEvent::ExiledCardPlayed { .. }
+            | GameEvent::LandPlayed { .. }
             | GameEvent::CombatDamageToPlayers { .. }
             | GameEvent::CombatDamageTotals { .. }
             | GameEvent::LibrarySearched { .. }

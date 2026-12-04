@@ -154,7 +154,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CantCast { .. }
         | StaticAbility::LoyaltyAbilitiesCostAdditional(_)
         | StaticAbility::LookAtLibraryTop
-        | StaticAbility::CastFromLibraryTop(_)
+        | StaticAbility::CastFromLibraryTop { .. }
+        | StaticAbility::PlayExiledWithSource(_)
         | StaticAbility::SpendAnyManaToCast(_)
         | StaticAbility::PlayGraveyardByPermanentType
         | StaticAbility::PlayUnownedExiledWithCounter(_)
@@ -242,7 +243,8 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::SourceDealsCombatDamage
         | TriggerCondition::DealsDamage { .. }
         | TriggerCondition::IsDealtDamage { .. }
-        | TriggerCondition::PlaysExiledWithThis { .. } => FunctionZones::Default,
+        | TriggerCondition::PlaysExiledWithThis { .. }
+        | TriggerCondition::PlaysLand { .. } => FunctionZones::Default,
     }
 }
 

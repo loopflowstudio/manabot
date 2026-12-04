@@ -670,6 +670,7 @@ impl ReadSet {
                 SUBTYPES
             }
             Some(SourceRelation::ChosenColor) => COLORS,
+            Some(SourceRelation::SharesCardTypeWithExiledWithSource) => CARD_TYPES,
             None => 0,
         };
         if p.named.is_some() {
@@ -2808,7 +2809,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             return predicate.reads_source().then(|| PredicateSource {
                 name: &self.view(id).name,
                 chosen: self.input.permanent(id).chosen.as_deref(),
-                has_exiled_name: None,
+                any_exiled: None,
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -3865,6 +3866,7 @@ impl CharacteristicView<'_> {
                     self.name,
                     |c| self.colors.contains(&c),
                     |s| self.has_subtype(s),
+                    |t| self.types.types.contains(&t),
                 )
         })
     }

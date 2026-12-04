@@ -710,7 +710,14 @@ fn koh_acquiring_voltaic_visionary_keeps_its_linked_pair() {
     settle(&mut s);
     let koh = permanent_of(&s, object).unwrap();
     activate(&mut s, koh, 0);
-    pass_until(&mut s, ActionSpaceKind::Modal);
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        let pass = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::PassPriority { .. }));
+        s.step_action(pass.unwrap_or(0));
+    }
     choose_mode(&mut s, 0);
     settle(&mut s);
     clear_summoning_sickness(&mut s, koh);
@@ -5006,7 +5013,14 @@ fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
     assert_eq!(counters(&s, insect), 3, "Forest, Mountain and Plains");
 
     attack(&mut s, &[shaman]);
-    pass_until(&mut s, ActionSpaceKind::Modal);
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        let pass = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::PassPriority { .. }));
+        s.step_action(pass.unwrap_or(0));
+    }
     choose_mode(&mut s, 0);
     let mut offered: Vec<String> = offered_cards(&s)
         .into_iter()
@@ -6145,4 +6159,226 @@ fn dig_up_finds_any_card_only_when_cleaved() {
         assert!(lands > 0);
         assert_eq!(lands < offered.len(), any, "{profile:?}");
     }
+}
+
+// ---------------------------------------------------------------------------
+// The Cemetery cycle and Jacob Hauken (CR 607.2a)
+// ---------------------------------------------------------------------------
+
+/// Whether `viewer`'s observation shows `object`, and if so face down.
+fn shown_face_down(s: &Scenario, viewer: usize, object: ObjectId) -> Option<bool> {
+    let id = s.game().state[object].id.0 as i32;
+    let observation =
+        managym::agent::observation::Observation::for_player(s.game(), PlayerId(viewer));
+    observation
+        .agent_cards
+        .iter()
+        .chain(&observation.opponent_cards)
+        .find(|card| card.id == id)
+        .map(|card| card.face_down)
+}
+
+/// Gatekeeper and Protector exile a land card as they enter. Playing a land
+/// (the special action, CR 305.1) shares a type with it, so each triggers;
+/// a creature spell shares none, and a land put onto the battlefield by an
+/// effect is not played.
+#[test]
+fn cemetery_gatekeeper_and_protector_trigger_on_a_land_play_sharing_the_exiled_type() {
+    let mut s = five_color_setup(&["Cemetery Gatekeeper", "Cemetery Protector", "Gray Ogre"]);
+    plant_in_graveyard(&mut s, 1, "Forest");
+    plant_in_graveyard(&mut s, 1, "Forest");
+    play::enter_and_settle(&mut s, "Cemetery Gatekeeper");
+    play::enter_and_settle(&mut s, "Cemetery Protector");
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Graveyard, PlayerId(1)),
+        0
+    );
+
+    let permanents = |s: &Scenario| {
+        s.game()
+            .state
+            .zones
+            .size(ZoneType::Battlefield, PlayerId(0))
+    };
+    let before = permanents(&s);
+    play::play_land(&mut s, "Forest");
+    settle(&mut s);
+    s.assert_life(0, 18);
+    assert_eq!(permanents(&s), before + 2, "the Forest and a Human token");
+
+    s.set_player_mana_pool(0, "2R");
+    play::cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    s.assert_life(0, 18);
+    assert_eq!(permanents(&s), before + 3, "only the Gray Ogre");
+
+    play::enter_and_settle(&mut s, "Forest");
+    s.assert_life(0, 18);
+    assert_eq!(permanents(&s), before + 4, "only the Forest");
+}
+
+/// Prowler counts each card type once: an exiled artifact creature card
+/// takes {2} from an artifact creature spell and {1} from a creature
+/// spell, and nothing from an instant.
+#[test]
+fn cemetery_prowler_reduces_once_per_shared_card_type() {
+    let mut s = five_color_setup(&[
+        "Cemetery Prowler",
+        "Juggernaut",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    plant_in_graveyard(&mut s, 1, "Juggernaut");
+    play::enter_and_settle(&mut s, "Cemetery Prowler");
+    let juggernaut = force_new_card_in_hand(&mut s, 0, "Juggernaut");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "11");
+    assert!(castable(&mut s, juggernaut));
+    s.set_player_mana_pool(0, "1");
+    assert!(!castable(&mut s, juggernaut));
+    s.set_player_mana_pool(0, "1R");
+    assert!(castable(&mut s, ogre));
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, ogre));
+    assert!(castable(&mut s, bolt));
+}
+
+/// Illuminator casts one spell a turn from the top of its controller's
+/// library, and only one sharing a type with a card exiled with it.
+#[test]
+fn cemetery_illuminator_casts_once_each_turn_from_the_top() {
+    let mut s = five_color_setup(&["Cemetery Illuminator", "Lightning Bolt", "Gray Ogre"]);
+    plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    play::enter_and_settle(&mut s, "Cemetery Illuminator");
+    let top = pin_top(&mut s, &["Gray Ogre"]);
+    s.set_player_mana_pool(0, "2RR");
+    assert!(
+        !castable(&mut s, top[0]),
+        "a creature shares no type with the Bolt"
+    );
+    let top = pin_top(&mut s, &["Lightning Bolt", "Lightning Bolt"]);
+    assert!(castable(&mut s, top[0]));
+    play::cast_card(&mut s, top[0]);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    assert_eq!(library_top(&s, 0), now(&s, top[1]));
+    assert!(!castable(&mut s, top[1]), "once each turn");
+}
+
+/// Dying, Desecrator exiles another card, never the card it became. "When
+/// you do" reads that card's mana value as X and must remove X counters
+/// across kinds.
+#[test]
+fn cemetery_desecrator_dies_exiling_another_card_and_removes_x_counters() {
+    let mut s = five_color_setup(&["Cemetery Desecrator", "Juggernaut", "Serra Angel"]);
+    plant_in_graveyard(&mut s, 1, "Juggernaut");
+    let desecrator = s.force_permanent_on_battlefield(0, "Cemetery Desecrator");
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    set_counters(&mut s, angel, CounterKind::PlusOnePlusOne, 3);
+    set_counters(&mut s, angel, CounterKind::Stun, 2);
+    let object = s.game().state.permanents[desecrator]
+        .as_ref()
+        .unwrap()
+        .object;
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        let pass = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::PassPriority { .. }));
+        s.step_action(pass.unwrap_or(0));
+    }
+    choose_mode(&mut s, 0);
+    // The Angel is the only permanent, so its target needs no choice.
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(angel)));
+    }
+    settle(&mut s);
+    let left = counters_of(&s, angel, CounterKind::PlusOnePlusOne)
+        + counters_of(&s, angel, CounterKind::Stun);
+    assert_eq!(left, 1, "Juggernaut's mana value 4 removes four of five");
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Graveyard, PlayerId(1)),
+        0
+    );
+}
+
+/// Jacob exiles a card from hand face down: its controller sees it, the
+/// opponent doesn't. Transformed, Hauken's Insight still owns that exile
+/// (CR 607.2a) and adds its upkeep's. Once during each of its controller's
+/// turns, they play one of those cards without paying its mana cost; never
+/// cleaved (CR 118.9a), never on the opponent's turn.
+#[test]
+fn jacob_hauken_face_down_exile_stays_private_and_playable_after_transform() {
+    let mut s = five_color_setup(&[
+        "Jacob Hauken, Inspector",
+        "Gray Ogre",
+        "Fierce Retribution",
+        "Lightning Bolt",
+        "Serra Angel",
+    ]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let jacob = s.force_permanent_on_battlefield(0, "Jacob Hauken, Inspector");
+    clear_summoning_sickness(&mut s, jacob);
+    let mut inspect_exile = |s: &mut Scenario, name: &str, transform: bool| {
+        let card = force_new_card_in_hand(s, 0, name);
+        pin_top(s, &["Mountain"]);
+        s.game_mut().state.permanents[jacob]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        activate(s, jacob, 0);
+        resolve_top(s);
+        select_card(s, card);
+        choose(s, |action| {
+            matches!(action, Action::Decline { .. }) != transform
+        });
+        settle(s);
+        let card = now(s, card);
+        assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+        assert_eq!(shown_face_down(s, 0, card), Some(true));
+        assert_eq!(shown_face_down(s, 1, card), None);
+        card
+    };
+    let retribution = inspect_exile(&mut s, "Fierce Retribution", false);
+    assert_eq!(
+        s.game().characteristics(jacob).name,
+        "Jacob Hauken, Inspector"
+    );
+    let bolt = inspect_exile(&mut s, "Lightning Bolt", true);
+    assert_eq!(s.game().characteristics(jacob).name, "Hauken's Insight");
+    assert_eq!(shown_face_down(&s, 0, retribution), Some(true));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!castable(&mut s, bolt), "only during its controller's turn");
+
+    let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.advance_to_active_step(0, StepKind::Main);
+    let ogre = now(&s, ogre);
+    assert_eq!(
+        zone_of(&s, ogre),
+        Some(ZoneType::Exile),
+        "Insight's upkeep exile"
+    );
+    assert_eq!(shown_face_down(&s, 0, ogre), Some(true));
+    assert_eq!(shown_face_down(&s, 1, ogre), None);
+
+    s.force_permanent_on_battlefield(1, "Serra Angel");
+    s.set_player_mana_pool(0, "5WW");
+    assert!(
+        cast_profiles(&mut s, retribution).is_empty(),
+        "no attacker for the printed text, and a free play is never cleaved"
+    );
+    s.set_player_mana_pool(0, "");
+    assert!(castable(&mut s, ogre));
+    play::cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    assert!(!castable(&mut s, ogre), "once during each of your turns");
 }

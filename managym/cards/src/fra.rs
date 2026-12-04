@@ -3206,11 +3206,11 @@ fn mabel_bitter_recluse() -> CardDefinition {
                     predicate: CardPredicate::creature_or_planeswalker(),
                 },
                 |spec| {
-                    vec![Effect::RemoveCounters {
-                        from: ObjectSelector::Target(spec),
-                        up_to: 3,
-                        chosen: None,
-                    }]
+                    vec![Effect::remove_counters(
+                        ObjectSelector::Target(spec),
+                        3,
+                        true,
+                    )]
                 },
             )])],
             text_box: text_box.into(),

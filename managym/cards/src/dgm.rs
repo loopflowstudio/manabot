@@ -104,7 +104,10 @@ fn melek_izzet_paragon() -> CardDefinition {
             toughness: Some(4),
             statics: vec![
                 StaticAbility::RevealLibraryTop,
-                StaticAbility::CastFromLibraryTop(CardPredicate::instant_or_sorcery()),
+                StaticAbility::CastFromLibraryTop {
+                    predicate: CardPredicate::instant_or_sorcery(),
+                    once_each_turn: false,
+                },
             ],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::FromZone {

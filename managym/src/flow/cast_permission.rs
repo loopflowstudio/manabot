@@ -9,10 +9,12 @@
 // A `HandOnly` restriction ("can't cast spells from anywhere other than
 // their hands") overrides every non-hand casting permission, including
 // graveyard flashback, until the start of its controller's next turn.
-// A card face down in exile (CR 406.3) is hidden by its grant: Foretell
-// (CR 702.143) marks it `foretold`, visible to its owner; Flameshape marks
-// it `face_down`, visible to the grant's player only while the grant's
-// `condition` holds.
+// A card exiled face down (CR 406.3) has a `FaceDownExile` record for that
+// exact appearance, independent of any permission to play it. Its `viewer`
+// may look at it ("you may look at that card for as long as it remains
+// exiled"; a foretold card's owner, CR 702.143). A face-down grant
+// (Flameshape) also shows it to the grant's player while its `condition`
+// holds.
 
 use crate::{
     agent::action::AgentError,
@@ -54,6 +56,12 @@ pub enum PlayRoute {
     /// graveyard for an additional cost other than flashback (Quilled
     /// Greatwurm's counters).
     PrintedGraveyard,
+    /// This exact permanent's "once each turn, you may cast a spell from the
+    /// top of your library" (Cemetery Illuminator).
+    LibraryTopOnce(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
+    /// This exact permanent's permission to play a card linked-exiled by its
+    /// abilities (CR 607.2a: Hauken's Insight).
+    ExiledWithSource(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
 }
 
 /// The observed code of a route (0 is an ordinary hand play): offers name
@@ -70,6 +78,8 @@ pub fn play_route_code(route: PlayRoute) -> u8 {
         PlayRoute::GraveyardType { .. } => 7,
         PlayRoute::ExileCounter(_) => 8,
         PlayRoute::PrintedGraveyard => 9,
+        PlayRoute::LibraryTopOnce(_) => 10,
+        PlayRoute::ExiledWithSource(_) => 11,
     }
 }
 
@@ -181,6 +191,25 @@ pub struct HandOnly {
     pub until_turn_of: PlayerId,
 }
 
+/// An exact appearance exiled face down (CR 406.3), and the player who may
+/// look at it for as long as it remains exiled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct FaceDownExile {
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub object: ObjectId,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub viewer: Option<PlayerId>,
+}
+
+impl FaceDownExile {
+    pub fn new(object: ObjectId) -> Self {
+        Self {
+            object,
+            viewer: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct CastPermissions {
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -190,6 +219,10 @@ pub struct CastPermissions {
     pub hand_only: Vec<HandOnly>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub spent_types: Vec<(PlayerId, PlayRoute)>,
+    /// Face-down exiled appearances; an entry for a card that has left
+    /// exile is stale and pruned at cleanup.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub face_down: Vec<FaceDownExile>,
 }
 
 impl CastPermissions {
@@ -213,7 +246,10 @@ impl CastPermissions {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.grants.is_empty() && self.hand_only.is_empty() && self.spent_types.is_empty()
+        self.grants.is_empty()
+            && self.hand_only.is_empty()
+            && self.spent_types.is_empty()
+            && self.face_down.is_empty()
     }
 }
 
@@ -270,11 +306,13 @@ impl Game {
             face_down: true,
             ..ZoneEntry::default()
         };
+        let owner = self.state[self.state.object_of(card)].owner;
         self.exile_with_play_grant(self.state.object_of(card), face_down, |object| PlayGrant {
             after_turn: Some(turn),
             foretold: true,
             ..PlayGrant::new(object, player)
         });
+        self.let_look_at_face_down(self.state.object_of(card), owner);
         self.complete_announcement(Announcement::Foretell);
         self.restart_priority_round();
     }
@@ -285,28 +323,61 @@ impl Game {
         self.grants_naming(object).any(|grant| grant.foretold)
     }
 
-    /// Whether `object` lies face down in exile (CR 406.3).
-    pub(crate) fn is_face_down_in_exile(&self, object: ObjectId) -> bool {
-        self.state.zones.zone_of(object) == Some(ZoneType::Exile)
-            && self
-                .grants_naming(object)
-                .any(|grant| grant.foretold || grant.face_down)
+    fn face_down_record(&self, object: ObjectId) -> Option<&FaceDownExile> {
+        if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
+            return None;
+        }
+        self.state
+            .cast_permissions
+            .face_down
+            .iter()
+            .find(|record| record.object == object)
     }
 
-    /// Whether `viewer` may look at face-down `object`: a foretold card's
-    /// owner, or a face-down grant's player while its condition holds, and
-    /// whoever shares their information.
+    /// Whether `object` lies face down in exile (CR 406.3): a face-down
+    /// exile entry records it, and a foretold or face-down grant implies it.
+    pub(crate) fn is_face_down_in_exile(&self, object: ObjectId) -> bool {
+        self.face_down_record(object).is_some()
+            || (self.state.zones.zone_of(object) == Some(ZoneType::Exile)
+                && self
+                    .grants_naming(object)
+                    .any(|grant| grant.foretold || grant.face_down))
+    }
+
+    /// "You may look at that card for as long as it remains exiled": `viewer`
+    /// may look at face-down `object` while this appearance stays in exile.
+    pub(crate) fn let_look_at_face_down(&mut self, object: ObjectId, viewer: PlayerId) {
+        if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
+            return;
+        }
+        if let Some(record) = self
+            .state
+            .cast_permissions
+            .face_down
+            .iter_mut()
+            .find(|record| record.object == object)
+        {
+            record.viewer = Some(viewer);
+        }
+    }
+
+    /// Whether `viewer` may look at face-down `object`: the record's viewer, a
+    /// foretold card's owner, or a face-down grant's player while its
+    /// condition holds, and whoever shares their information.
     pub(crate) fn can_view_face_down_exile(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        self.grants_naming(object).any(|grant| {
-            if grant.foretold {
-                return self.shares_information(viewer, self.state[object].owner);
-            }
-            grant.face_down
-                && self.grant_player(grant).is_some_and(|player| {
-                    self.shares_information(viewer, player)
-                        && self.grant_condition_holds(grant, player)
-                })
-        })
+        self.face_down_record(object)
+            .and_then(|record| record.viewer)
+            .is_some_and(|player| self.shares_information(viewer, player))
+            || self.grants_naming(object).any(|grant| {
+                if grant.foretold {
+                    return self.shares_information(viewer, self.state[object].owner);
+                }
+                grant.face_down
+                    && self.grant_player(grant).is_some_and(|player| {
+                        self.shares_information(viewer, player)
+                            && self.grant_condition_holds(grant, player)
+                    })
+            })
     }
 
     /// Whether `object` is face down in exile and hidden from `viewer`.
@@ -405,6 +476,11 @@ impl Game {
     /// turn.
     pub(crate) fn expire_turn_cast_grants(&mut self) {
         self.state.cast_permissions.spent_types.clear();
+        let face_down = std::mem::take(&mut self.state.cast_permissions.face_down)
+            .into_iter()
+            .filter(|record| self.state.zones.zone_of(record.object) == Some(ZoneType::Exile))
+            .collect();
+        self.state.cast_permissions.face_down = face_down;
         let (active, turn) = (self.active_player(), self.state.turn.turn_number);
         self.state.cast_permissions.grants.retain(|grant| {
             !grant.this_turn
@@ -583,6 +659,14 @@ impl Game {
         let mut seen = std::collections::BTreeSet::new();
         let counter_plays = self
             .with_layer_board(|board| !board.play_rules[player.0].exile_counter_plays.is_empty());
+        // Cards linked-exiled by a permanent that lets this player play them.
+        let linked_plays: Vec<ObjectId> = self.with_layer_board(|board| {
+            board.play_rules[player.0]
+                .exiled_plays
+                .iter()
+                .flat_map(|(source, _)| self.state.exiled_with(self.linked_to_printed(*source)))
+                .collect()
+        });
         let marked = self
             .state
             .object_counters
@@ -601,6 +685,7 @@ impl Game {
             })
             .map(|grant| grant.object)
             .chain(marked)
+            .chain(linked_plays)
             .filter(move |object| seen.insert(*object))
     }
 }

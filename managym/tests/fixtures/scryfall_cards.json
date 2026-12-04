@@ -21923,5 +21923,110 @@
     "power": null,
     "toughness": null,
     "type_line": "Sorcery"
+  },
+
+  "Cemetery Protector": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{2}{W}{W}",
+    "name": "Cemetery Protector",
+    "oracle_text": "Flash\nWhen this creature enters, exile a card from a graveyard.\nWhenever you play a land or cast a spell, if it shares a card type with the exiled card, create a 1/1 white Human creature token.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Human Soldier"
+  },
+
+  "Cemetery Illuminator": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{1}{U}{U}",
+    "name": "Cemetery Illuminator",
+    "oracle_text": "Flying\nWhenever this creature enters or attacks, exile a card from a graveyard.\nYou may look at the top card of your library any time.\nOnce each turn, you may cast a spell from the top of your library if it shares a card type with a card exiled with this creature.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Spirit"
+  },
+
+  "Cemetery Desecrator": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{4}{B}{B}",
+    "name": "Cemetery Desecrator",
+    "oracle_text": "Menace\nWhen this creature enters or dies, exile another card from a graveyard. When you do, choose one —\n• Remove X counters from target permanent, where X is the mana value of the exiled card.\n• Target creature an opponent controls gets -X/-X until end of turn, where X is the mana value of the exiled card.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Zombie"
+  },
+
+  "Cemetery Gatekeeper": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "First strike"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Cemetery Gatekeeper",
+    "oracle_text": "First strike\nWhen this creature enters, exile a card from a graveyard.\nWhenever a player plays a land or casts a spell, if it shares a card type with the exiled card, this creature deals 2 damage to that player.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Vampire"
+  },
+
+  "Cemetery Prowler": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Vigilance"
+    ],
+    "mana_cost": "{1}{G}{G}",
+    "name": "Cemetery Prowler",
+    "oracle_text": "Vigilance\nWhenever this creature enters or attacks, exile a card from a graveyard.\nSpells you cast cost {1} less to cast for each card type they share with cards exiled with this creature.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Wolf"
+  },
+
+  "Jacob Hauken, Inspector": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Jacob Hauken, Inspector",
+    "oracle_text": "{T}: Draw a card, then exile a card from your hand face down. You may look at that card for as long as it remains exiled. You may pay {4}{U}{U}. If you do, transform Jacob Hauken.",
+    "power": "0",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Advisor"
+  },
+
+  "Hauken's Insight": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "",
+    "name": "Hauken's Insight",
+    "oracle_text": "At the beginning of your upkeep, exile the top card of your library face down. You may look at that card for as long as it remains exiled.\nOnce during each of your turns, you may play a land or cast a spell from among the cards exiled with this permanent without paying its mana cost.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Enchantment"
   }
 }

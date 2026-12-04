@@ -496,6 +496,15 @@ impl ContentPack {
         self.rows.get(id.0 as usize)
     }
 
+    /// The card whose face `id` is: a back face's front, registered just
+    /// before it; any other row is its own card.
+    pub fn card_of_face(&self, id: CardDefId) -> CardDefId {
+        match self.row(id) {
+            Some(row) if row.kind == DefinitionKind::BackFace => CardDefId(id.0 - 1),
+            _ => id,
+        }
+    }
+
     /// Immutable public characteristics reused by every capture of this content
     /// identity. Rules programs stay native and are not reconstructed from text.
     /// Keywords take the observation's object shape (as card and permanent

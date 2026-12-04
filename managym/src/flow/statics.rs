@@ -33,7 +33,7 @@ use crate::{
     },
 };
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     ops::Deref,
     sync::{Arc, OnceLock},
 };
@@ -412,6 +412,12 @@ pub(super) struct PlayerPlayRules {
     station_rules: Vec<(CardPredicate, ObjectId)>,
     pub graveyard_flashback: bool,
     pub library_spells: Vec<(ObjectId, CardPredicate)>,
+    /// Permanents letting this player cast one matching spell from the top
+    /// of their library each turn (Cemetery Illuminator).
+    pub library_once: Vec<(ObjectId, CardPredicate)>,
+    /// Permanents letting this player play cards linked-exiled by their
+    /// abilities, with the permission's terms (Hauken's Insight).
+    pub exiled_plays: Vec<(ObjectId, crate::state::card::ExiledPlay)>,
     pub flash_spells: Vec<(ObjectId, CardPredicate)>,
     /// Each permanent letting this player play a permanent spell or land of
     /// each permanent type from their graveyard once per turn (Muldrotha):
@@ -803,9 +809,18 @@ impl Game {
                         StaticAbility::GraveyardSpellsHaveFlashback => {
                             permissions.graveyard_flashback = true
                         }
-                        StaticAbility::CastFromLibraryTop(predicate) => permissions
-                            .library_spells
-                            .push((object_id, predicate.clone())),
+                        StaticAbility::CastFromLibraryTop {
+                            predicate,
+                            once_each_turn,
+                        } => if *once_each_turn {
+                            &mut permissions.library_once
+                        } else {
+                            &mut permissions.library_spells
+                        }
+                        .push((object_id, predicate.clone())),
+                        StaticAbility::PlayExiledWithSource(terms) => {
+                            permissions.exiled_plays.push((object_id, *terms))
+                        }
                         StaticAbility::CastSpellsAsThoughFlash(predicate) => permissions
                             .flash_spells
                             .push((object_id, predicate.clone())),
@@ -1563,7 +1578,7 @@ impl Game {
             return Some(PredicateSource {
                 name: &face.name,
                 chosen: None,
-                has_exiled_name: None,
+                any_exiled: None,
             });
         }
         let object = asker.object()?;
@@ -1585,7 +1600,7 @@ impl Game {
         Some(PredicateSource {
             name,
             chosen,
-            has_exiled_name: None,
+            any_exiled: None,
         })
     }
 
@@ -1601,23 +1616,49 @@ impl Game {
         let source = self.object_predicate_source(asker, predicate, |id| {
             Some(view.insert(self.layer_view(id)))
         });
-        // CR 607.2a reads exiled cards. Tokens cease to exist once out of play.
-        let has_exiled_name = |name: &str| {
-            let linked = match asker {
-                Asker::Linked(linked) => Some(linked),
-                Asker::Frame(frame) => self.linked_ability_source(frame),
-                _ => None,
-            };
-            linked.is_some_and(|linked| {
-                self.state.exiled_with(linked).any(|object| {
-                    self.state.card_of(object).is_some() && self.state[object].name == name
-                })
-            })
-        };
+        let any_exiled =
+            |test: &dyn Fn(&PrintedCharacteristics) -> bool| self.any_linked_exile(asker, test);
         matches(source.map(|source| PredicateSource {
-            has_exiled_name: Some(&has_exiled_name),
+            any_exiled: Some(&any_exiled),
             ..source
         }))
+    }
+
+    /// Whether a card exiled by the asking linked ability passes `test` (CR
+    /// 607.2a). Tokens cease to exist once out of play.
+    fn any_linked_exile(
+        &self,
+        asker: Asker<'_>,
+        test: &dyn Fn(&PrintedCharacteristics) -> bool,
+    ) -> bool {
+        let linked = match asker {
+            Asker::Linked(linked) => Some(linked),
+            Asker::Frame(frame) => self.linked_ability_source(frame),
+            _ => None,
+        };
+        linked.is_some_and(|linked| {
+            self.state
+                .exiled_with(linked)
+                .any(|object| self.state.card_of(object).is_some() && test(&self.state[object]))
+        })
+    }
+
+    /// How many of `spell`'s card types some card exiled with `source`'s
+    /// printed abilities also has, each type counted once (CR 607.2a,
+    /// 205.2a: Cemetery Prowler).
+    pub(crate) fn card_types_shared_with_exiled(
+        &self,
+        source: ObjectId,
+        spell: &PrintedCharacteristics,
+    ) -> i32 {
+        let linked = self.linked_to_printed(source);
+        let mut exiled = BTreeSet::new();
+        for object in self.state.exiled_with(linked) {
+            if self.state.card_of(object).is_some() {
+                exiled.extend(self.state[object].types.types.iter().copied());
+            }
+        }
+        spell.types.types.intersection(&exiled).count() as i32
     }
 
     fn graveyard_arrival(&self, object: ObjectId, reads_arrival: bool) -> GraveyardArrival {
@@ -2550,8 +2591,17 @@ impl Game {
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> bool {
+        // A battlefield candidate reads the asking ability's linked exiles
+        // too (a played land "shares a card type with the exiled card").
+        let any_exiled =
+            |test: &dyn Fn(&PrintedCharacteristics) -> bool| self.any_linked_exile(asker, test);
         self.with_layer_board(|board| {
-            let source = self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
+            let source = self
+                .object_predicate_source(asker, predicate, |id| Some(board.view(id)))
+                .map(|source| PredicateSource {
+                    any_exiled: Some(&any_exiled),
+                    ..source
+                });
             matches_view(self, id, predicate, board.view(id), source)
         })
     }

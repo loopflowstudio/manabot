@@ -82,17 +82,17 @@ use managym::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-            CardType, InsetSpell, Keyword, Keywords, ObjectDefinition, PrintedCharacteristics,
-            Restriction, SacrificeCost, SetCharacteristics, SpellCostReduction, StaticAbility,
-            StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
-            StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction, TriggeredManaAbility,
-            TriggeredManaOutput,
+            CardType, ExiledPlay, InsetSpell, Keyword, Keywords, ObjectDefinition,
+            PrintedCharacteristics, Restriction, SacrificeCost, SetCharacteristics,
+            SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticLandType,
+            StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
+            TargetCostReduction, TriggeredManaAbility, TriggeredManaOutput,
         },
         mana::{Mana, ManaCost},
         payment::How,
         permanent::Permanent,
         player::Player,
-        predicate::CardPredicate,
+        predicate::{CardPredicate, SourceRelation},
     },
     Game, PlayerConfig,
 };
@@ -1005,11 +1005,12 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Fight { .. } => "Effect::Fight",
         Effect::RemoveCounters { .. } => "Effect::RemoveCounters",
         Effect::Remember { .. } => "Effect::Remember",
+        Effect::MayLookAtWhileExiled { .. } => "Effect::MayLookAtWhileExiled",
     }
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 105;
+const EFFECT_VARIANTS: usize = 106;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1062,8 +1063,12 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::RemoveCounters {
             from: ObjectSelector::Target(target()),
-            up_to: 2,
+            count: EffectValue::X,
+            optional: true,
             chosen: None,
+        },
+        Effect::MayLookAtWhileExiled {
+            what: ObjectSelector::Moved,
         },
         Effect::OptionalPayment {
             cost: PaymentCost::waterbend(2),
@@ -1490,6 +1495,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::DealsDamage { .. } => "TriggerCondition::DealsDamage",
         TriggerCondition::IsDealtDamage { .. } => "TriggerCondition::IsDealtDamage",
         TriggerCondition::PlaysExiledWithThis { .. } => "TriggerCondition::PlaysExiledWithThis",
+        TriggerCondition::PlaysLand { .. } => "TriggerCondition::PlaysLand",
         TriggerCondition::WhileSourceAttacking { .. } => "TriggerCondition::WhileSourceAttacking",
     }
 }
@@ -1620,6 +1626,11 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             }))),
         },
         TriggerCondition::PlaysExiledWithThis { who: Actor::You },
+        TriggerCondition::PlaysLand {
+            who: Actor::AnyPlayer,
+            predicate: CardPredicate::default()
+                .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
+        },
         TriggerCondition::IsDealtDamage {
             subject: TriggerSubject::This,
             kind: DamageKind::Any,
@@ -2141,7 +2152,14 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tinybones_stashes_discards_and_plays_them_on_its_turn",
         ),
         StaticAbility::SpendAnyManaToCast(_) => witnessed("StaticAbility::SpendAnyManaToCast", Seen::Actions("creature spells can spend any mana"), "Vizier of the Menagerie", "tdm", "vizier_filters_twinmaw_profiles_and_mana"),
-        StaticAbility::CastFromLibraryTop(_) => witnessed(
+        StaticAbility::PlayExiledWithSource(_) => witnessed(
+            "StaticAbility::PlayExiledWithSource",
+            Seen::Actions("cards exiled with the permanent are offered as free plays on its controller's turn"),
+            "Hauken's Insight",
+            "vow",
+            "jacob_hauken_face_down_exile_stays_private_and_playable_after_transform",
+        ),
+        StaticAbility::CastFromLibraryTop { .. } => witnessed(
             "StaticAbility::CastFromLibraryTop",
             Seen::Actions("the library's top card is offered as a cast"),
             "Hakoda, Selfless Commander",
@@ -2455,7 +2473,16 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::PlayGraveyardByPermanentType,
         StaticAbility::PlayUnownedExiledWithCounter(CounterKind::Stash),
-        StaticAbility::CastFromLibraryTop(creature()),
+        StaticAbility::CastFromLibraryTop {
+            predicate: creature(),
+            once_each_turn: true,
+        },
+        StaticAbility::PlayExiledWithSource(ExiledPlay {
+            play_lands: true,
+            free: true,
+            once_each_turn: true,
+            own_turn_only: true,
+        }),
         StaticAbility::SpendAnyManaToCast(creature()),
         StaticAbility::AttachedHas(ActivatedAbilityDefinition::default()),
         StaticAbility::AttachedSetsCharacteristics(SetCharacteristics {

@@ -5,6 +5,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::{
+        cast_permission::FaceDownExile,
         decision::Decision,
         event::GameEvent,
         game::{CastChoices, Game},
@@ -1276,6 +1277,12 @@ impl Game {
             self.state
                 .turn
                 .record_graveyard_arrival(object_id, old_zone == Some(ZoneType::Battlefield));
+        }
+        if to_zone == ZoneType::Exile && entry_face_down {
+            self.state
+                .cast_permissions
+                .face_down
+                .push(FaceDownExile::new(object_id));
         }
         if to_zone == ZoneType::Exile && !entry.counters.is_empty() {
             self.state

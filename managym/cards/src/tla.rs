@@ -4773,10 +4773,13 @@ fn hakoda_selfless_commander() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             statics: vec![
                 StaticAbility::LookAtLibraryTop,
-                StaticAbility::CastFromLibraryTop(CardPredicate {
-                    subtype: Some("Ally".into()),
-                    ..Default::default()
-                }),
+                StaticAbility::CastFromLibraryTop {
+                    predicate: CardPredicate {
+                        subtype: Some("Ally".into()),
+                        ..Default::default()
+                    },
+                    once_each_turn: false,
+                },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
@@ -4919,11 +4922,11 @@ fn heartless_act() -> CardDefinition {
                     }],
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::Creature),
-                        effects: vec![Effect::RemoveCounters {
-                            from: ObjectSelector::Target(TargetSpec::Creature),
-                            up_to: 3,
-                            chosen: None,
-                        }],
+                        effects: vec![Effect::remove_counters(
+                            ObjectSelector::Target(TargetSpec::Creature),
+                            3,
+                            true,
+                        )],
                     }],
                 ],
             }],

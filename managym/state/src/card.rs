@@ -1426,6 +1426,23 @@ impl ActivationRestrictions {
     }
 }
 
+/// The terms of a permission to play cards linked-exiled by its permanent
+/// (CR 607.2a): `play_lands` ("play" rather than "cast"), `free` ("without
+/// paying its mana cost", an alternative cost, CR 118.9), `once_each_turn`
+/// counted per exact permanent, and `own_turn_only` ("during each of your
+/// turns").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct ExiledPlay {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub play_lands: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub free: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub once_each_turn: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own_turn_only: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SpellCostReduction {
     pub first_on_own_turn: bool,
@@ -1699,8 +1716,18 @@ pub enum StaticAbility {
     },
     /// Add this signed number to the cost of each loyalty ability you activate (CR 606.5).
     LoyaltyAbilitiesCostAdditional(i32),
-    /// "You may cast [predicate] spells from the top of your library."
-    CastFromLibraryTop(CardPredicate),
+    /// "You may cast [predicate] spells from the top of your library"; with
+    /// `once_each_turn`, "once each turn, you may cast a spell from the top
+    /// of your library if it [predicate]", counted per exact permanent.
+    CastFromLibraryTop {
+        predicate: CardPredicate,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        once_each_turn: bool,
+    },
+    /// "Once during each of your turns, you may play a land or cast a spell
+    /// from among the cards exiled with this permanent without paying its
+    /// mana cost" (CR 607.2a).
+    PlayExiledWithSource(ExiledPlay),
     SpendAnyManaToCast(CardPredicate),
     PlayGraveyardByPermanentType,
     /// "During your turn, you may play cards you don't own with [kind]

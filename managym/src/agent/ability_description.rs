@@ -501,6 +501,11 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             "Whenever {} a card exiled with this",
             actor_does(*who, "play", "plays")
         ),
+        TriggerCondition::PlaysLand { who, predicate } => format!(
+            "Whenever {} a {}",
+            actor_does(*who, "play", "plays"),
+            predicate_description(predicate, "land")
+        ),
         TriggerCondition::InGraveyard { condition } => {
             format!(
                 "{} (while this is in your graveyard)",
@@ -1097,6 +1102,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::ExiledWithSourceName => {
                     "with the same name as a card exiled with this"
                 }
+                SourceRelation::SharesCardTypeWithExiledWithSource => {
+                    "that shares a card type with a card exiled with this"
+                }
                 SourceRelation::SharesNoLandTypeWithYourLands => {
                     "that doesn't share a land type with a land you control"
                 }
@@ -1550,6 +1558,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             .collect::<Vec<_>>()
     };
     match value {
+        EffectValue::SharedCardTypesWithExiledWithSource => {
+            "the number of card types it shares with cards exiled with this".into()
+        }
         EffectValue::Fixed(value) => value.to_string(),
         EffectValue::Sum(values) => each(values).join(" plus "),
         EffectValue::Min(values) => format!("the least of {}", each(values).join(" and ")),
@@ -2234,7 +2245,12 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Untap { what } => format!("Untap {}", selector_description(triggering, what)),
         RemoveAllCounters { from, kind: None } => format!("Remove all counters from {}", selector_description(triggering, from)),
         RemoveAllCounters { from, kind: Some(kind) } => format!("Remove all {} counters from {}", counter_description(*kind), selector_description(triggering, from)),
-        RemoveCounters { up_to, chosen: None, from } => format!("Remove up to {up_to} counters from {}", selector_description(triggering, from)),
+        RemoveCounters { count, optional, chosen: None, from } => format!(
+            "Remove {}{} counters from {}",
+            if *optional { "up to " } else { "" },
+            value_description(triggering, count),
+            selector_description(triggering, from)
+        ),
         RemoveCounters { chosen: Some(kind), from, .. } => format!("Remove a {} counter from {}", counter_description(*kind), selector_description(triggering, from)),
         ApplyContinuous { affected, modification, duration } => continuous_description_in(triggering, affected, modification, *duration),
         OptionalPayment { cost, if_paid, if_declined } => {
@@ -2311,6 +2327,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
         }
         Remember { what } => format!("Choose {}", selector_description(triggering, what)),
+        MayLookAtWhileExiled { what } => format!(
+            "You may look at {} for as long as it remains exiled",
+            selector_description(triggering, what)
+        ),
         OpponentsCastOnlyFromHand => "Until your next turn, your opponents can't cast spells from anywhere other than their hands".to_string(),
         ExileLinked { chooser, zone, predicate, up_to, grant, target } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::TargetPlayer => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, target_description(target), match grant { LinkedGrant::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", LinkedGrant::FlashAnyMana => "during your turn, you may cast it as though it had flash, spending mana of any type", LinkedGrant::AnyMana { .. } => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
         CumulativeUpkeep { each } => format!("Sacrifice this unless you pay {} for each age counter on it", cost_description(each)),

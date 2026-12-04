@@ -18,6 +18,9 @@ pub enum SourceRelation {
     ChosenName,
     /// Same name as a card the asking ability's set exiled (CR 607.2a).
     ExiledWithSourceName,
+    /// Shares a card type with a card the asking ability's set exiled
+    /// (CR 607.2a, 205.2a: "if it shares a card type with the exiled card").
+    SharesCardTypeWithExiledWithSource,
     /// Shares no land type with a land the asking ability's controller
     /// controls (CR 205.3i). A land with no land type shares none.
     /// Valid only in a resolving selection: `Game::captured_selection_predicate`
@@ -31,7 +34,9 @@ pub enum SourceRelation {
 pub struct PredicateSource<'a> {
     pub name: &'a str,
     pub chosen: Option<&'a EntryChoice>,
-    pub has_exiled_name: Option<&'a dyn Fn(&str) -> bool>,
+    /// Whether a card linked-exiled by the asking ability (CR 607.2a)
+    /// satisfies the given test. `None` where no link can be read.
+    pub any_exiled: Option<&'a dyn Fn(&dyn Fn(&PrintedCharacteristics) -> bool) -> bool>,
 }
 
 impl SourceRelation {
@@ -41,6 +46,7 @@ impl SourceRelation {
         name: &str,
         has_color: impl FnOnce(Color) -> bool,
         has_subtype: impl FnOnce(&str) -> bool,
+        has_type: impl Fn(CardType) -> bool,
     ) -> bool {
         match self {
             Self::Namesake => !name.is_empty() && name == source.name,
@@ -51,8 +57,19 @@ impl SourceRelation {
                 matches!(source.chosen, Some(EntryChoice::CreatureType(s)) if has_subtype(s))
             }
             Self::ExiledWithSourceName => {
-                !name.is_empty() && source.has_exiled_name.is_some_and(|matches| matches(name))
+                !name.is_empty()
+                    && source
+                        .any_exiled
+                        .is_some_and(|any| any(&|card| card.name == name))
             }
+            Self::SharesCardTypeWithExiledWithSource => source.any_exiled.is_some_and(|any| {
+                any(&|card| {
+                    card.types
+                        .types
+                        .iter()
+                        .any(|card_type| has_type(*card_type))
+                })
+            }),
             Self::SharesNoLandTypeWithYourLands => {
                 debug_assert!(
                     false,
@@ -364,9 +381,12 @@ impl CardPredicate {
         name: &str,
         has_color: impl FnOnce(Color) -> bool,
         has_subtype: impl FnOnce(&str) -> bool,
+        has_type: impl Fn(CardType) -> bool,
     ) -> bool {
         self.source_relation.is_none_or(|relation| {
-            source.is_some_and(|source| relation.matches(source, name, has_color, has_subtype))
+            source.is_some_and(|source| {
+                relation.matches(source, name, has_color, has_subtype, has_type)
+            })
         })
     }
 
@@ -446,9 +466,13 @@ impl CardPredicate {
                 && p.max_power.is_none_or(|max| power <= max)
                 && p.min_mana_value.is_none_or(|min| mana_value >= min)
                 && p.max_mana_value.is_none_or(|max| mana_value <= max)
-                && p.matches_source_relation(source, &object.name, has_color, |s| {
-                    object.has_subtype(s)
-                })
+                && p.matches_source_relation(
+                    source,
+                    &object.name,
+                    has_color,
+                    |s| object.has_subtype(s),
+                    has_type,
+                )
         })
     }
 }
@@ -500,7 +524,7 @@ mod tests {
         let source = Some(PredicateSource {
             name: "",
             chosen: None,
-            has_exiled_name: None,
+            any_exiled: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches =
@@ -593,7 +617,7 @@ mod tests {
         let source = PredicateSource {
             name: "Asker",
             chosen: None,
-            has_exiled_name: None,
+            any_exiled: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -608,7 +632,7 @@ mod tests {
         assert!(predicate.source_available(Some(PredicateSource {
             name: "",
             chosen: None,
-            has_exiled_name: None,
+            any_exiled: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));

@@ -621,7 +621,7 @@ impl<'a> Projection<'a> {
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
-            FrameCompletion::Continue | FrameCompletion::PlayLand => {
+            FrameCompletion::Continue | FrameCompletion::PlayLand(_) => {
                 self.field("return", &"turn action")
             }
             FrameCompletion::EndTurn => {

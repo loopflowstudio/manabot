@@ -216,7 +216,10 @@ impl Game {
         };
         let mut cast = CastChoices {
             profile,
-            free: route == PlayRoute::FreeFromHand,
+            free: route == PlayRoute::FreeFromHand
+                || self
+                    .exiled_play_terms(player, object, route)
+                    .is_some_and(|terms| terms.free),
             route: (route != PlayRoute::Hand).then_some(route),
             flashback: matches!(
                 route,
@@ -320,6 +323,26 @@ impl Game {
                     .collect();
                 self.with_layer_board(|board| {
                     let permissions = &board.play_rules[player.0];
+                    if zone == ZoneType::Exile {
+                        routes.extend(
+                            permissions
+                                .exiled_plays
+                                .iter()
+                                .filter(|(source, terms)| {
+                                    (active || !terms.own_turn_only)
+                                        && self
+                                            .state
+                                            .exiled_with(self.linked_to_printed(*source))
+                                            .any(|exiled| exiled == object)
+                                        && !(terms.once_each_turn
+                                            && self.play_route_spent(
+                                                player,
+                                                PlayRoute::ExiledWithSource(*source),
+                                            ))
+                                })
+                                .map(|(source, _)| PlayRoute::ExiledWithSource(*source)),
+                        );
+                    }
                     if zone == ZoneType::Exile && active && !own {
                         if let Some(counters) = self.state.object_counters.get(&object) {
                             routes.extend(
@@ -388,12 +411,7 @@ impl Game {
                                 kind,
                                 permanent_id,
                             };
-                            if !self
-                                .state
-                                .cast_permissions
-                                .spent_types
-                                .contains(&(player, route))
-                            {
+                            if !self.play_route_spent(player, route) {
                                 routes.push(route);
                             }
                         }
@@ -404,7 +422,22 @@ impl Game {
             Some(ZoneType::Library)
                 if self.state.zones.top(ZoneType::Library, player) == Some(object) =>
             {
-                Cow::Borrowed(&[PlayRoute::LibraryTop])
+                self.with_layer_board(|board| {
+                    let rules = &board.play_rules[player.0];
+                    let once = rules
+                        .library_once
+                        .iter()
+                        .map(|(source, _)| PlayRoute::LibraryTopOnce(*source))
+                        .filter(|route| !self.play_route_spent(player, *route));
+                    if rules.library_spells.is_empty() {
+                        once.collect::<Vec<_>>().into()
+                    } else {
+                        std::iter::once(PlayRoute::LibraryTop)
+                            .chain(once)
+                            .collect::<Vec<_>>()
+                            .into()
+                    }
+                })
             }
             _ => Cow::Borrowed(&[]),
         }
@@ -498,6 +531,29 @@ impl Game {
                             cast.matches_spell(self, object, predicate, Asker::Source(*source))
                         })
             }
+            PlayRoute::LibraryTopOnce(source) => {
+                !land
+                    && self.layer_board().play_rules[player.0]
+                        .library_once
+                        .iter()
+                        .any(|(once, predicate)| {
+                            *once == source
+                                && cast.matches_spell(
+                                    self,
+                                    object,
+                                    predicate,
+                                    Asker::Linked(self.linked_to_printed(source)),
+                                )
+                        })
+            }
+            // Playing without paying the mana cost is an alternative cost,
+            // so it can't be combined with cleave (CR 118.9a).
+            PlayRoute::ExiledWithSource(_) => self
+                .exiled_play_terms(player, object, route)
+                .is_some_and(|terms| {
+                    (if land { terms.play_lands } else { true })
+                        && !(terms.free && cast.profile == SpellProfile::Cleaved)
+                }),
             PlayRoute::GraveyardType { kind, .. } => {
                 (kind == crate::state::card::CardType::Land) == land
                     && face.types.types.contains(&kind)
@@ -609,13 +665,50 @@ impl Game {
             .filter(|route| *route != PlayRoute::Hand)
     }
 
+    /// Record a once-each-turn permission's use; a permission is counted
+    /// per exact source permanent, so a new appearance has a fresh one.
     pub(super) fn spend_play_route(&mut self, player: PlayerId, route: Option<PlayRoute>) {
-        if let Some(route @ PlayRoute::GraveyardType { .. }) = route {
+        if let Some(
+            route @ (PlayRoute::GraveyardType { .. }
+            | PlayRoute::LibraryTopOnce(_)
+            | PlayRoute::ExiledWithSource(_)),
+        ) = route
+        {
             self.state
                 .cast_permissions
                 .spent_types
                 .push((player, route));
         }
+    }
+
+    fn play_route_spent(&self, player: PlayerId, route: PlayRoute) -> bool {
+        self.state
+            .cast_permissions
+            .spent_types
+            .contains(&(player, route))
+    }
+
+    /// The terms under which `route`'s permanent lets `player` play `object`.
+    pub(crate) fn exiled_play_terms(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        route: PlayRoute,
+    ) -> Option<crate::state::card::ExiledPlay> {
+        let PlayRoute::ExiledWithSource(source) = route else {
+            return None;
+        };
+        let terms = self.with_layer_board(|board| {
+            board.play_rules[player.0]
+                .exiled_plays
+                .iter()
+                .find(|(permitting, _)| *permitting == source)
+                .map(|(_, terms)| *terms)
+        })?;
+        self.state
+            .exiled_with(self.linked_to_printed(source))
+            .any(|exiled| exiled == object)
+            .then_some(terms)
     }
 
     /// The selected mana or alternative cost, before announcing X or applying
@@ -886,10 +979,17 @@ impl Game {
                 Asker::Source(source.object),
             ) && self.check_static_condition(&reduction.condition, player)
             {
-                let generic = source.permanent.map_or_else(
-                    || self.controller_value(&reduction.generic, player),
-                    |permanent| self.static_value(&reduction.generic, permanent, player),
-                );
+                let generic = match &reduction.generic {
+                    EffectValue::SharedCardTypesWithExiledWithSource => self
+                        .card_types_shared_with_exiled(
+                            source.object,
+                            cast.spell(&self.state[object]),
+                        ),
+                    generic => source.permanent.map_or_else(
+                        || self.controller_value(generic, player),
+                        |permanent| self.static_value(generic, permanent, player),
+                    ),
+                };
                 cost = cost.reduced_generic(u8::try_from(generic.max(0)).unwrap_or(u8::MAX));
             }
         });
@@ -971,7 +1071,7 @@ impl Game {
                     },
                 )],
             ));
-            frame.completion = FrameCompletion::PlayLand;
+            frame.completion = FrameCompletion::PlayLand(card);
             game.run_frame(frame);
             Ok(())
         })

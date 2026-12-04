@@ -414,14 +414,28 @@ impl Game {
                     ObjectSelector::Paid(how) => {
                         aggregate.properties(frame.spent.paid_as(*how).filter_map(live_or_lki))
                     }
+                    // A permanent that left reads as it last existed; a card
+                    // moved between other zones reads as it arrived ("the
+                    // mana value of the exiled card"); an entering permanent
+                    // reads live.
                     ObjectSelector::Moved => aggregate.properties(
                         frame
                             .moved_from
                             .iter()
-                            .filter_map(|id| {
-                                self.object_lki(*id)
-                                    .map(|lki| Self::departed_property(lki, property))
-                            })
+                            .filter_map(|id| self.object_lki(*id))
+                            .map(|lki| Self::departed_property(lki, property))
+                            .chain(
+                                frame
+                                    .moved
+                                    .iter()
+                                    .filter(|arrival| {
+                                        self.state.permanent_of(**arrival).is_none()
+                                            && !frame.moved_from.iter().any(|from| {
+                                                self.state.zones.successor(*from) == Some(**arrival)
+                                            })
+                                    })
+                                    .filter_map(|arrival| self.card_property(*arrival, property)),
+                            )
                             .chain(self.selected_permanents(of, frame).into_iter().map(read)),
                     ),
                     _ => aggregate.properties(self.select(of, frame).into_iter().filter_map(
@@ -514,6 +528,8 @@ impl Game {
             EffectValue::ExcessDamage => frame.excess_damage,
             EffectValue::LifeLostThisWay => frame.life_lost,
             EffectValue::CardsDrawnThisWay => frame.cards_drawn,
+            // Read only as a spell's cost is determined (`Game::price_spell_cost`).
+            EffectValue::SharedCardTypesWithExiledWithSource => 0,
             EffectValue::StationAmount => frame
                 .spent
                 .contributed(How::Tapped, Toward::Station)
@@ -805,11 +821,23 @@ impl Game {
             // Triggered and activated frames record `ability_face`; a spell
             // frame falls back to the source's face now.
             None => match frame.ability_face {
-                Some(face) => crate::state::ability::AbilitySet::Printed(face),
+                Some(face) => Self::printed_set(face),
                 None => self.printed_ability_set(creator),
             },
         };
         Some(crate::state::ability::LinkedAbilitySource { creator, set })
+    }
+
+    /// The link of `object`'s printed abilities (CR 607.2a), as its static
+    /// abilities read cards exiled with it.
+    pub(crate) fn linked_to_printed(
+        &self,
+        object: ObjectId,
+    ) -> crate::state::ability::LinkedAbilitySource {
+        crate::state::ability::LinkedAbilitySource {
+            creator: object,
+            set: self.printed_ability_set(object),
+        }
     }
 
     /// The printed ability set of `object`'s face now (or as it last
@@ -818,10 +846,19 @@ impl Game {
         &self,
         object: ObjectId,
     ) -> crate::state::ability::AbilitySet {
-        crate::state::ability::AbilitySet::Printed(
+        Self::printed_set(
             self.observed_source_definition(object)
                 .unwrap_or_else(|| self.state.source_base(object).0),
         )
+    }
+
+    /// The abilities printed on `face`'s card share one set: both faces of a
+    /// transforming card are printed on one object, so an ability of either
+    /// face is linked to the other's exiles (CR 607.2a; Jacob Hauken,
+    /// Inspector's exiles are Hauken's Insight's "cards exiled with this
+    /// permanent").
+    pub(crate) fn printed_set(face: CardDefId) -> crate::state::ability::AbilitySet {
+        crate::state::ability::AbilitySet::Printed(default_content_pack().card_of_face(face))
     }
 
     /// Whether `exiled` was exiled by the ability linked to `linked`: the
@@ -1799,23 +1836,25 @@ impl Game {
             }
             Effect::RemoveCounters {
                 from,
-                up_to,
+                count,
+                optional,
                 chosen,
             } => {
                 let permanent_id = *self.selected_permanents(from, frame).first()?;
-                let mut up_to = *up_to;
+                let mut remaining = self.effect_value(count, frame);
                 if let Some(kind) = chosen {
                     self.change_counters(permanent_id, *kind, -1);
-                    up_to -= 1;
+                    remaining -= 1;
                 }
                 let permanent = self.state.permanents[permanent_id].as_ref()?;
                 let mut modes: Vec<Vec<Effect>> = CounterKind::ALL
                     .into_iter()
-                    .filter(|kind| up_to > 0 && permanent.counter_count(*kind) > 0)
+                    .filter(|kind| remaining > 0 && permanent.counter_count(*kind) > 0)
                     .map(|kind| {
                         vec![Effect::RemoveCounters {
                             from: from.clone(),
-                            up_to,
+                            count: EffectValue::Fixed(remaining),
+                            optional: *optional,
                             chosen: Some(kind),
                         }]
                     })
@@ -1823,8 +1862,11 @@ impl Game {
                 if modes.is_empty() {
                     return None;
                 }
-                // "Up to": stopping is always a legal choice.
-                modes.push(Vec::new());
+                // "Up to": stopping is a legal choice. Otherwise every
+                // remaining counter must go while any is left.
+                if *optional {
+                    modes.push(Vec::new());
+                }
                 Some(Decision::Modal {
                     player: frame.controller,
                     modes,
@@ -2579,6 +2621,12 @@ impl Game {
                     },
                     [self.zone_move_proposal(object_id, ZoneType::Library, Default::default())],
                 ));
+                None
+            }
+            Effect::MayLookAtWhileExiled { what } => {
+                for object in self.select(what, frame) {
+                    self.let_look_at_face_down(object, frame.controller);
+                }
                 None
             }
             Effect::Remember { what } => {
@@ -4097,6 +4145,13 @@ impl Game {
         except: Option<&Except>,
         frame: &'a EffectFrame,
     ) -> impl Iterator<Item = ObjectId> + Clone + 'a {
+        // "Another": the source as it is now, including the card a dying
+        // source became (CR 400.7: Cemetery Desecrator's "exile another
+        // card from a graveyard" as it dies).
+        let source = match except {
+            Some(Except::This) => self.source_objects(frame),
+            _ => Vec::new(),
+        };
         let one = match except {
             Some(Except::This) => frame.source_ref(),
             Some(Except::Triggering) => frame.context.and_then(|target| self.target_object(target)),
@@ -4115,6 +4170,7 @@ impl Game {
             _ => &[],
         };
         one.into_iter()
+            .chain(source)
             .chain(list.iter().copied())
             .chain(remembered.iter().map(|b| b.object))
     }

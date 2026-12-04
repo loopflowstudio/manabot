@@ -323,7 +323,10 @@ fn garruks_horde() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             statics: vec![
                 StaticAbility::RevealLibraryTop,
-                StaticAbility::CastFromLibraryTop(CardPredicate::creature()),
+                StaticAbility::CastFromLibraryTop {
+                    predicate: CardPredicate::creature(),
+                    once_each_turn: false,
+                },
             ],
             text_box: text_box.into(),
             ..Default::default()

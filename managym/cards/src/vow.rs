@@ -10,9 +10,9 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
-        DamageTransform, EntryScope, InsetSpell, Keyword, Keywords, ManaAbility,
-        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StaticAbility,
-        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
+        DamageTransform, EntryScope, ExiledPlay, InsetSpell, Keyword, Keywords, ManaAbility,
+        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SpellCostReduction,
+        StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     effect::{EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction},
@@ -162,6 +162,12 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         dig_up(),
         hullbreaker_horror(),
         reckless_impulse(),
+        cemetery_protector(),
+        cemetery_illuminator(),
+        cemetery_desecrator(),
+        cemetery_gatekeeper(),
+        cemetery_prowler(),
+        jacob_hauken_inspector(),
     ]
 }
 
@@ -5460,4 +5466,324 @@ fn reckless_impulse() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+// ---------------------------------------------------------------------------
+// The Cemetery cycle and Jacob Hauken: cards exiled with a permanent (CR 607.2a)
+// ---------------------------------------------------------------------------
+
+/// "Exile a card from a graveyard" (with `except`, "another card"), linked to
+/// the ability's permanent, then `then`.
+fn exile_from_a_graveyard(except: Option<Except>, then: Vec<Effect>) -> Effect {
+    let mut effects = vec![Effect::exile_linked(
+        ObjectSelector::Selected,
+        LinkedExile::WithSource,
+    )];
+    effects.extend(then);
+    Effect::SelectCards {
+        from: ObjectSelector::ZoneMatching {
+            except,
+            zone: ZoneType::Graveyard,
+            owner: Actor::AnyPlayer,
+            predicate: CardPredicate::default(),
+        },
+        predicate: CardPredicate::default(),
+        max_mana_value: None,
+        min: 1,
+        max: 1.into(),
+        may: false,
+        distinct_names: false,
+        effects,
+        if_declined: Vec::new(),
+    }
+}
+
+/// "Whenever this creature enters or attacks, [effects]."
+fn enters_or_attacks(effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::AnyOf(vec![
+            TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::This,
+            },
+            TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+        ]),
+        intervening_if: None,
+        effects,
+    }
+}
+
+/// "Whenever [who] plays a land or casts a spell, if it shares a card type
+/// with the exiled card, [effects]."
+fn plays_sharing_exiled_type(who: Actor, effects: Vec<Effect>) -> Ability {
+    let shares =
+        CardPredicate::default().with_source(SourceRelation::SharesCardTypeWithExiledWithSource);
+    Ability::Triggered {
+        condition: TriggerCondition::AnyOf(vec![
+            TriggerCondition::PlaysLand {
+                who,
+                predicate: shares.clone(),
+            },
+            TriggerCondition::casts(who, shares),
+        ]),
+        intervening_if: None,
+        effects,
+    }
+}
+
+fn cemetery_protector() -> CardDefinition {
+    single_faced(
+        "vow.cemetery_protector",
+        "c00731eb-69fe-42f3-9919-66a4cdec00f7",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![
+                Ability::enters(vec![exile_from_a_graveyard(None, Vec::new())]),
+                plays_sharing_exiled_type(
+                    Actor::You,
+                    vec![Effect::create_tokens("token.human", 1)],
+                ),
+            ],
+            ..creature(
+                "Cemetery Protector",
+                "{2}{W}{W}",
+                &["Human", "Soldier"],
+                3,
+                4,
+                "Flash\nWhen this creature enters, exile a card from a graveyard.\nWhenever you play a land or cast a spell, if it shares a card type with the exiled card, create a 1/1 white Human creature token.",
+            )
+        },
+    )
+}
+
+fn cemetery_illuminator() -> CardDefinition {
+    single_faced(
+        "vow.cemetery_illuminator",
+        "5f619464-dc3b-4265-b4e4-2578034bf5bf",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![enters_or_attacks(vec![exile_from_a_graveyard(None, Vec::new())])],
+            statics: vec![
+                StaticAbility::LookAtLibraryTop,
+                StaticAbility::CastFromLibraryTop {
+                    predicate: CardPredicate::default()
+                        .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
+                    once_each_turn: true,
+                },
+            ],
+            ..creature(
+                "Cemetery Illuminator",
+                "{1}{U}{U}",
+                &["Spirit"],
+                2,
+                3,
+                "Flying\nWhenever this creature enters or attacks, exile a card from a graveyard.\nYou may look at the top card of your library any time.\nOnce each turn, you may cast a spell from the top of your library if it shares a card type with a card exiled with this creature.",
+            )
+        },
+    )
+}
+
+fn cemetery_desecrator() -> CardDefinition {
+    let exiled_mana_value = EffectValue::Property {
+        of: Box::new(ObjectSelector::Moved),
+        property: ObjectProperty::ManaValue,
+        aggregate: Aggregate::Sum,
+    };
+    let when_you_do = Effect::WhenYouDo {
+        x: Some(Box::new(exiled_mana_value)),
+        effects: vec![Effect::TriggerModes {
+            min: 0,
+            up_to: None,
+            unchosen: false,
+            modes: vec![
+                vec![Effect::remove_counters(
+                    ObjectSelector::Target(TargetSpec::Permanent {
+                        predicate: CardPredicate::default(),
+                    }),
+                    EffectValue::X,
+                    false,
+                )],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                    Modification::ModifyPt {
+                        power: EffectValue::NegativeX,
+                        toughness: EffectValue::NegativeX,
+                    },
+                )],
+            ],
+        }],
+    };
+    let exile = exile_from_a_graveyard(
+        Some(Except::This),
+        vec![Effect::if_you_do(vec![when_you_do])],
+    );
+    single_faced(
+        "vow.cemetery_desecrator",
+        "48da33b1-d59c-43f1-8e55-480096b674e5",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::AnyOf(vec![
+                    TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::This,
+                    },
+                    TriggerCondition::Dies {
+                        subject: TriggerSubject::This,
+                    },
+                ]),
+                intervening_if: None,
+                effects: vec![exile],
+            }],
+            ..creature(
+                "Cemetery Desecrator",
+                "{4}{B}{B}",
+                &["Zombie"],
+                4,
+                4,
+                "Menace\nWhen this creature enters or dies, exile another card from a graveyard. When you do, choose one —\n• Remove X counters from target permanent, where X is the mana value of the exiled card.\n• Target creature an opponent controls gets -X/-X until end of turn, where X is the mana value of the exiled card.",
+            )
+        },
+    )
+}
+
+fn cemetery_gatekeeper() -> CardDefinition {
+    single_faced(
+        "vow.cemetery_gatekeeper",
+        "457086c4-1b4e-4f79-8f2a-10b16174c8bb",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::FirstStrike]),
+            abilities: vec![
+                Ability::enters(vec![exile_from_a_graveyard(None, Vec::new())]),
+                plays_sharing_exiled_type(
+                    Actor::AnyPlayer,
+                    vec![Effect::DealDamageToPlayer {
+                        player: PlayerSelector::TriggeringPlayer,
+                        amount: 2.into(),
+                        by: None,
+                    }],
+                ),
+            ],
+            ..creature(
+                "Cemetery Gatekeeper",
+                "{1}{R}",
+                &["Vampire"],
+                2,
+                1,
+                "First strike\nWhen this creature enters, exile a card from a graveyard.\nWhenever a player plays a land or casts a spell, if it shares a card type with the exiled card, this creature deals 2 damage to that player.",
+            )
+        },
+    )
+}
+
+fn cemetery_prowler() -> CardDefinition {
+    single_faced(
+        "vow.cemetery_prowler",
+        "b124ccc4-76e3-41a4-92b2-8f1d06ea9cb8",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![enters_or_attacks(vec![exile_from_a_graveyard(None, Vec::new())])],
+            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
+                first_on_own_turn: false,
+                predicate: CardPredicate::default(),
+                condition: Condition::Always,
+                generic: EffectValue::SharedCardTypesWithExiledWithSource,
+            })],
+            ..creature(
+                "Cemetery Prowler",
+                "{1}{G}{G}",
+                &["Wolf"],
+                3,
+                4,
+                "Vigilance\nWhenever this creature enters or attacks, exile a card from a graveyard.\nSpells you cast cost {1} less to cast for each card type they share with cards exiled with this creature.",
+            )
+        },
+    )
+}
+
+/// "Exile [what] face down. You may look at that card for as long as it
+/// remains exiled", linked to this permanent.
+fn exile_face_down_to_look_at(what: ObjectSelector) -> Vec<Effect> {
+    vec![
+        Effect::Move {
+            unrevealed: false,
+            face_down: true,
+            library_end: None,
+            what,
+            to: ZoneType::Exile,
+            tapped: false,
+            transformed: false,
+            attacking: false,
+            under: None,
+            with_counter: None,
+            add_type: None,
+            linked: Some(LinkedExile::WithSource),
+        },
+        Effect::MayLookAtWhileExiled {
+            what: ObjectSelector::Moved,
+        },
+    ]
+}
+
+fn jacob_hauken_inspector() -> CardDefinition {
+    let jacob = "{T}: Draw a card, then exile a card from your hand face down. You may look at that card for as long as it remains exiled. You may pay {4}{U}{U}. If you do, transform Jacob Hauken.";
+    let insight = "At the beginning of your upkeep, exile the top card of your library face down. You may look at that card for as long as it remains exiled.\nOnce during each of your turns, you may play a land or cast a spell from among the cards exiled with this permanent without paying its mana cost.";
+    let mut activation = vec![
+        Effect::draw_cards(1.into()),
+        Effect::SelectCards {
+            from: ObjectSelector::Zone(ZoneType::Hand),
+            predicate: CardPredicate::default(),
+            max_mana_value: None,
+            min: 1,
+            max: 1.into(),
+            may: false,
+            distinct_names: false,
+            effects: exile_face_down_to_look_at(ObjectSelector::Selected),
+            if_declined: Vec::new(),
+        },
+    ];
+    activation.push(Effect::OptionalPayment {
+        cost: PaymentCost::Mana(ManaCost::parse("{4}{U}{U}")),
+        if_paid: vec![Effect::TransformSource],
+        if_declined: Vec::new(),
+    });
+    CardDefinition {
+        key: "vow.jacob_hauken_inspector",
+        scryfall_id: "6b4529c3-8edb-4909-b910-806450a39d2e",
+        printed: PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: activation,
+                ..Default::default()
+            }],
+            ..creature(
+                "Jacob Hauken, Inspector",
+                "{1}{U}",
+                &["Human", "Advisor"],
+                0,
+                2,
+                jacob,
+            )
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Hauken's Insight".into(),
+            types: CardTypes::new([CardType::Enchantment]),
+            supertypes: vec!["Legendary".into()],
+            color_override: Some(Colors::from_iter([Color::Blue])),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                effects: exile_face_down_to_look_at(ObjectSelector::LibraryTop(Box::new(
+                    EffectValue::Fixed(1),
+                ))),
+            }],
+            statics: vec![StaticAbility::PlayExiledWithSource(ExiledPlay {
+                play_lands: true,
+                free: true,
+                once_each_turn: true,
+                own_turn_only: true,
+            })],
+            text_box: insight.into(),
+            ..Default::default()
+        })),
+    }
 }

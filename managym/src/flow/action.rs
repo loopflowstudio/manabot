@@ -145,7 +145,13 @@ impl Game {
                     }
                     PlayRoute::PrintedFlashback => "with printed flashback".into(),
                     PlayRoute::GrantedFlashback => "with granted flashback".into(),
-                    PlayRoute::LibraryTop => "from library".into(),
+                    PlayRoute::LibraryTop | PlayRoute::LibraryTopOnce(_) => "from library".into(),
+                    PlayRoute::ExiledWithSource(source) => {
+                        format!(
+                            "from among the cards exiled with {}",
+                            self.state[*source].name
+                        )
+                    }
                     PlayRoute::Hand => "from hand".into(),
                     PlayRoute::FreeFromHand => "from hand without paying its mana cost".into(),
                     PlayRoute::PrintedGraveyard => {
@@ -826,7 +832,8 @@ impl Game {
         player: PlayerId,
         board: &LayerBoard,
     ) -> impl Iterator<Item = ObjectId> + '_ {
-        let library_top = (!board.play_rules[player.0].library_spells.is_empty())
+        let rules = &board.play_rules[player.0];
+        let library_top = (!rules.library_spells.is_empty() || !rules.library_once.is_empty())
             .then(|| self.library_top_card(player))
             .flatten();
         self.state

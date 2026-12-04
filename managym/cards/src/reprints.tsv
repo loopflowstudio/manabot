@@ -743,6 +743,11 @@ vow.bloodtithe_harvester	dbl inr pio plst
 vow.bloodvial_purveyor	dbl pvow
 vow.bloody_betrayal	dbl sld
 vow.catapult_fodder	dbl
+vow.cemetery_desecrator	dbl prm pvow
+vow.cemetery_gatekeeper	dbl pvow
+vow.cemetery_illuminator	dbl prm pvow
+vow.cemetery_protector	dbl prm pvow
+vow.cemetery_prowler	dbl prm pvow
 vow.ceremonial_knife	dbl
 vow.child_of_the_pack	dbl
 vow.chill_of_the_grave	dbl
@@ -787,6 +792,7 @@ vow.ill_tempered_loner	dbl prm pvow
 vow.infestation_expert	dbl
 vow.innocent_traveler	dbl
 vow.into_the_night	dbl
+vow.jacob_hauken_inspector	dbl pvow
 vow.kessig_wolfrider	dbl prm pvow
 vow.lacerate_flesh	dbl
 vow.laid_to_rest	dbl plst

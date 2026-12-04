@@ -532,7 +532,11 @@ impl<'a> ReferenceCensus<'a> {
             grants,
             hand_only: _,
             spent_types,
+            face_down,
         } = perms;
+        for record in face_down {
+            self.mark_object(record.object);
+        }
         for grant in grants {
             let PlayGrant {
                 key: _,
@@ -580,6 +584,9 @@ impl<'a> ReferenceCensus<'a> {
                 permanent_id: _,
                 kind: _,
             } => self.mark_object(source),
+            PlayRoute::LibraryTopOnce(source) | PlayRoute::ExiledWithSource(source) => {
+                self.mark_object(source)
+            }
         }
     }
 
@@ -990,6 +997,7 @@ impl<'a> ReferenceCensus<'a> {
                 combat: _,
             } => self.mark_object(*object),
             GameEvent::ExiledCardPlayed { player: _, exiled } => self.mark_object(*exiled),
+            GameEvent::LandPlayed { player: _, land } => self.mark_object(*land),
             GameEvent::CombatDamageTotals { dealt } => {
                 for &(object, _) in dealt {
                     self.mark_object(object);
@@ -1344,7 +1352,7 @@ impl<'a> ReferenceCensus<'a> {
         match completion {
             FrameCompletion::Priority
             | FrameCompletion::Continue
-            | FrameCompletion::PlayLand
+            | FrameCompletion::PlayLand(_)
             | FrameCompletion::EndTurn => {}
             FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
             FrameCompletion::StateBased { next } => self.walk_frame_completion(next),
