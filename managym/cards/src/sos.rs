@@ -72,7 +72,7 @@ fn skycoach_waypoint() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{3}"),
                 effects: vec![Effect::Prepare {
-                    what: ObjectSelector::Target(TargetSpec::Creature),
+                    what: ObjectSelector::Target(TargetSpec::creature()),
                 }],
                 ..Default::default()
             }],
@@ -352,7 +352,7 @@ fn have_a_bite() -> PrintedCharacteristics {
         text_box: text.into(),
         spell_effects: vec![
             Effect::put_counters(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 CounterKind::PlusOnePlusOne,
                 1,
             ),
@@ -394,9 +394,7 @@ fn raise_dead() -> PrintedCharacteristics {
         types: CardTypes::new([CardType::Sorcery]),
         text_box: text.into(),
         spell_effects: vec![Effect::return_to_hand(ObjectSelector::Target(
-            TargetSpec::GraveyardCardYouOwn {
-                predicate: CardPredicate::creature(),
-            },
+            TargetSpec::graveyard_card_you_own(CardPredicate::creature()),
         ))],
         ..Default::default()
     }
@@ -423,11 +421,11 @@ fn forum_s_favor() -> PrintedCharacteristics {
         text_box: text.into(),
         spell_effects: vec![
             Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 Modification::pump(1, 0),
             ),
             Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
             ),
         ],
@@ -443,7 +441,7 @@ fn stream_of_life() -> PrintedCharacteristics {
         types: CardTypes::new([CardType::Sorcery]),
         text_box: text.into(),
         spell_effects: vec![Effect::ForPlayer {
-            player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+            player: PlayerSelector::Target(Box::new(TargetSpec::player())),
             effects: vec![Effect::gain_life(EffectValue::X)],
         }],
         ..Default::default()
@@ -470,9 +468,7 @@ fn rocket_volley() -> PrintedCharacteristics {
         types: CardTypes::new([CardType::Sorcery]),
         text_box: text.into(),
         spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-            TargetSpec::Permanent {
-                predicate: CardPredicate::nonbasic_land(),
-            },
+            TargetSpec::permanent(CardPredicate::nonbasic_land()),
         ))],
         ..Default::default()
     }
@@ -486,11 +482,11 @@ fn twofold_intent() -> PrintedCharacteristics {
         text_box: "Target creature gets +1/+0 and gains double strike until end of turn.".into(),
         spell_effects: vec![
             Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 Modification::pump(1, 0),
             ),
             Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
             ),
         ],
@@ -507,9 +503,9 @@ fn all_aboard() -> PrintedCharacteristics {
         text_box: text.into(),
         spell_effects: vec![
             Effect::move_to(
-                ObjectSelector::Target(TargetSpec::PermanentYouControl {
-                    predicate: CardPredicate::creature().and_not(CardPredicate::subtype("Pilot")),
-                }),
+                ObjectSelector::Target(TargetSpec::permanent_you_control(
+                    CardPredicate::creature().and_not(CardPredicate::subtype("Pilot")),
+                )),
                 ZoneType::Exile,
             ),
             Effect::Move {
@@ -581,12 +577,12 @@ fn rampant_growth() -> PrintedCharacteristics {
 fn elite_interceptor() -> CardDefinition {
     use managym_state::ability::TargetRequirement;
     let text = "This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)";
-    let creature = ObjectSelector::Target(TargetSpec::Creature);
+    let creature = ObjectSelector::Target(TargetSpec::creature());
     let rejoinder = PrintedCharacteristics {
         name: "Rejoinder".into(),
         mana_cost: Some(ManaCost::parse("{1}{W}")),
         types: CardTypes::new([CardType::Sorcery]),
-        targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+        targeting: vec![TargetRequirement::one(TargetSpec::creature())],
         spell_effects: vec![
             Effect::choose_one(vec![
                 vec![Effect::Tap {
@@ -774,7 +770,7 @@ fn abigale_poet_laureate() -> CardDefinition {
                     types: CardTypes::new([CardType::Sorcery]),
                     text_box: spell_text.into(),
                     spell_effects: vec![Effect::put_counters(
-                        ObjectSelector::Target(TargetSpec::Creature),
+                        ObjectSelector::Target(TargetSpec::creature()),
                         CounterKind::PlusOnePlusOne,
                         1,
                     )],
@@ -822,9 +818,7 @@ fn emeritus_of_abundance() -> CardDefinition {
                     types: CardTypes::new([CardType::Sorcery]),
                     text_box: spell_text.into(),
                     spell_effects: vec![Effect::return_to_hand(ObjectSelector::Target(
-                        TargetSpec::GraveyardCardYouOwn {
-                            predicate: Default::default(),
-                        },
+                        TargetSpec::graveyard_card_you_own(Default::default()),
                     ))],
                     ..Default::default()
                 })
@@ -898,7 +892,7 @@ fn encouraging_aviator() -> CardDefinition {
                     types: CardTypes::new([CardType::Instant]),
                     text_box: spell_text.into(),
                     spell_effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::Creature),
+                        ObjectSelector::Target(TargetSpec::creature()),
                         Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
                     )],
                     ..Default::default()
@@ -941,11 +935,11 @@ fn scathing_shadelock() -> CardDefinition {
                     text_box: spell_text.into(),
                     spell_effects: vec![
                         Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                            ObjectSelector::Target(TargetSpec::creature_you_control()),
                             Modification::pump(2, 0),
                         ),
                         Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                            ObjectSelector::Target(TargetSpec::creature_you_control()),
                             Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch])),
                         ),
                     ],
@@ -1027,10 +1021,10 @@ fn biblioplex_tomekeeper() -> CardDefinition {
                     unchosen: false,
                     modes: vec![
                         vec![Effect::Prepare {
-                            what: ObjectSelector::Target(TargetSpec::Creature),
+                            what: ObjectSelector::Target(TargetSpec::creature()),
                         }],
                         vec![Effect::Unprepare {
-                            what: ObjectSelector::Target(TargetSpec::Creature),
+                            what: ObjectSelector::Target(TargetSpec::creature()),
                         }],
                     ],
                 })],
@@ -1058,12 +1052,12 @@ fn emeritus_of_truce() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![
                     Effect::ForPlayer {
-                        player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+                        player: PlayerSelector::Target(Box::new(TargetSpec::player())),
                         effects: vec![Effect::create_tokens("token.inkling", 1)],
                     },
                     Effect::If {
                         condition: Condition::compare(
-                            ObjectSelector::each(Scope::OpponentsControl, CardPredicate::creature())
+                            ObjectSelector::each(Scope::controlled_by(Actor::Opponent), CardPredicate::creature())
                                 .count(),
                             CompareOp::Gt,
                             ObjectSelector::each_you_control(CardPredicate::creature()).count(),
@@ -1079,10 +1073,10 @@ fn emeritus_of_truce() -> CardDefinition {
                 types: CardTypes::new([CardType::Instant]),
                 text_box: "Exile target creature. Its controller gains life equal to its power.".into(),
                 spell_effects: vec![
-                    Effect::exile(ObjectSelector::Target(TargetSpec::Creature)),
+                    Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
                     Effect::ForPlayer {
                         player: PlayerSelector::TargetController,
-                        effects: vec![Effect::gain_life(ObjectSelector::Target(TargetSpec::Creature).property(ObjectProperty::Power, Aggregate::Sum))],
+                        effects: vec![Effect::gain_life(ObjectSelector::Target(TargetSpec::creature()).property(ObjectProperty::Power, Aggregate::Sum))],
                     },
                 ],
                 ..Default::default()
@@ -1148,7 +1142,7 @@ fn joined_researchers() -> CardDefinition {
         spell_effects: vec![
             draw.clone(),
             Effect::ForPlayer {
-                player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
+                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                 effects: vec![draw],
             },
         ],

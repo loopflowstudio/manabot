@@ -2031,9 +2031,7 @@ impl Game {
                 } => {
                     let player = self.entry_controller(*object_id, entry);
                     let models: Vec<_> = self
-                        .scope_players(scope, player, Some(*object_id), None)
-                        .into_iter()
-                        .flat_map(|seat| self.iter_battlefield_permanents(seat))
+                        .permanents_in_scope(*scope, player, Some(*object_id), None)
                         .filter(|&id| {
                             self.permanent_matches_predicate(
                                 id,

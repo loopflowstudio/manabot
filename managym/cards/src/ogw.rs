@@ -31,9 +31,7 @@ fn ayli_eternal_pilgrim() -> CardDefinition {
             another: true,
         })
     };
-    let nonland = TargetSpec::Permanent {
-        predicate: CardPredicate::nonland(),
-    };
+    let nonland = TargetSpec::permanent(CardPredicate::nonland());
     CardDefinition {
         key: "ogw.ayli_eternal_pilgrim",
         scryfall_id: "e7b5893d-6df6-4cae-ae70-d02d443d1740",
@@ -139,7 +137,7 @@ fn untamed_hunger() -> CardDefinition {
                     Modification::pump(2, 1),
                 ],
             )],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             name: "Untamed Hunger".into(),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],

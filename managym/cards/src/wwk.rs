@@ -23,7 +23,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 fn kalastria_highborn() -> CardDefinition {
     let text_box = "Whenever this creature or another Vampire you control dies, you may pay {B}. If you do, target player loses 2 life and you gain 2 life.";
-    let player = || PlayerSelector::Target(Box::new(TargetSpec::Player));
+    let player = || PlayerSelector::Target(Box::new(TargetSpec::player()));
     CardDefinition {
         key: "wwk.kalastria_highborn",
         scryfall_id: "f1efd1dd-903c-47a0-b746-5571a3ea1755",
@@ -42,7 +42,7 @@ fn kalastria_highborn() -> CardDefinition {
                 // The target is chosen as the ability is put on the stack
                 // (CR 603.3d); the payment is offered as it resolves.
                 effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::Player),
+                    requirement: TargetRequirement::one(TargetSpec::player()),
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::parse("{B}")),
                         if_paid: vec![

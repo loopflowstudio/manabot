@@ -2467,19 +2467,29 @@ impl Game {
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> bool {
+        self.with_layer_board(|board| {
+            self.permanent_matches_predicate_on_board(id, predicate, asker, board)
+        })
+    }
+
+    pub(super) fn permanent_matches_predicate_on_board(
+        &self,
+        id: PermanentId,
+        predicate: &CardPredicate,
+        asker: Asker<'_>,
+        board: &LayerBoard,
+    ) -> bool {
         // A battlefield candidate reads the asking ability's linked exiles
         // too (a played land "shares a card type with the exiled card").
         let any_exiled =
             |test: &dyn Fn(&PrintedCharacteristics) -> bool| self.any_linked_exile(asker, test);
-        self.with_layer_board(|board| {
-            let source = self
-                .object_predicate_source(asker, predicate, |id| Some(board.view(id)))
-                .map(|source| PredicateSource {
-                    any_exiled: Some(&any_exiled),
-                    ..source
-                });
-            matches_view(self, id, predicate, board.view(id), source)
-        })
+        let source = self
+            .object_predicate_source(asker, predicate, |id| Some(board.view(id)))
+            .map(|source| PredicateSource {
+                any_exiled: Some(&any_exiled),
+                ..source
+            });
+        matches_view(self, id, predicate, board.view(id), source)
     }
 
     /// Whether an ability's "tap [its grantor]" cost can be paid: the
@@ -3245,7 +3255,7 @@ mod cache_tests {
             attacker,
             StaticScope::This,
             Some(Condition::compare(
-                ObjectSelector::each(Scope::Battlefield, CardPredicate::default()).property(
+                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::default()).property(
                     ObjectProperty::Counters(CounterKind::Loyalty),
                     Aggregate::Sum,
                 ),

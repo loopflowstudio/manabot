@@ -14,7 +14,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 fn bribery() -> CardDefinition {
     let text_box = "Search target opponent's library for a creature card and put that card onto the battlefield under your control. Then that player shuffles.";
     let they_shuffle = || Effect::ForPlayer {
-        player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
+        player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
         effects: vec![Effect::ShuffleLibrary],
     };
     CardDefinition {
@@ -26,7 +26,7 @@ fn bribery() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::select_cards(
                 ObjectSelector::TargetPlayersZone {
-                    spec: Box::new(TargetSpec::Opponent),
+                    spec: Box::new(TargetSpec::opponent()),
                     zone: ZoneType::Library,
                 },
                 CardPredicate::creature(),

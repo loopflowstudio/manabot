@@ -3,8 +3,8 @@ use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, CompareOp, Condition, Effect, EffectValue, Except, ObjectSelector, PlayerSelector,
-        Scope, TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Actor, CompareOp, Condition, Effect, EffectValue, Except, ObjectSelector,
+        PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -65,7 +65,7 @@ fn liliana_dreadhorde_general() -> CardDefinition {
         .chain([Effect::Sacrifice {
             who: PlayerSelector::You,
             what: ObjectSelector::Each {
-                of: Scope::YouControl,
+                of: Scope::controlled_by(Actor::You),
                 predicate: CardPredicate::permanent(),
                 except: Some(Except::Remembered),
                 max_mana_value: None,
@@ -137,7 +137,7 @@ fn finale_of_revelation() -> CardDefinition {
                         Effect::ShuffleGraveyardIntoLibrary,
                         Effect::draw_cards(EffectValue::X),
                         Effect::select_cards(
-                            ObjectSelector::each(Scope::Battlefield, land),
+                            ObjectSelector::each(Scope::BATTLEFIELD, land),
                             CardPredicate::default(),
                             0,
                             5.into(),
@@ -180,7 +180,7 @@ fn mayhem_devil() -> CardDefinition {
                 },
                 effects: vec![Effect::deal_damage(
                     1,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
             }],
             text_box: text_box.into(),
@@ -209,7 +209,7 @@ fn bolt_bend() -> CardDefinition {
                     1,
                 )),
             }],
-            spell_effects: vec![Effect::ChangeTarget { may_keep: false, target: TargetSpec::SpellOrAbilityWithSingleTarget }],
+            spell_effects: vec![Effect::ChangeTarget { may_keep: false, target: TargetSpec::spell_or_ability_with_single_target() }],
             text_box: "This spell costs {3} less to cast if you control a creature with power 4 or greater.\nChange the target of target spell or ability with a single target.".into(),
             ..Default::default()
         },

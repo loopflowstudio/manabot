@@ -90,7 +90,7 @@ fn volley_veteran() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::deal_damage(
                     ObjectSelector::each_you_control(CardPredicate::subtype("Goblin")).count(),
-                    ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                    ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
                 )],
             }],
             text_box: text_box.into(),
@@ -193,9 +193,7 @@ fn meteor_golem() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::destroy(ObjectSelector::Target(
-                    TargetSpec::PermanentOpponentControls {
-                        predicate: CardPredicate::nonland(),
-                    },
+                    TargetSpec::permanent_opponent_controls(CardPredicate::nonland()),
                 ))],
             )],
             text_box:
@@ -247,7 +245,7 @@ fn exclusion_mage() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::return_to_hand(ObjectSelector::Target(
-                    TargetSpec::CreatureOpponentControls,
+                    TargetSpec::creature_opponent_controls(),
                 ))],
             )],
             text_box: text_box.into(),
@@ -298,7 +296,7 @@ fn skeleton_archer() -> CardDefinition {
                 TriggerSubject::This,
                 vec![Effect::deal_damage(
                     1,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
             )],
             text_box: text_box.into(),
@@ -324,7 +322,7 @@ fn viashino_pyromancer() -> CardDefinition {
                 TriggerSubject::This,
                 vec![Effect::deal_damage(
                     2,
-                    ObjectSelector::Target(TargetSpec::PlayerOrPlaneswalker),
+                    ObjectSelector::Target(TargetSpec::player_or_planeswalker()),
                 )],
             )],
             text_box: text_box.into(),
@@ -446,24 +444,19 @@ fn vivien_reid() -> CardDefinition {
                 loyalty(
                     -3,
                     vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                any_of: vec![
-                                    CardPredicate {
-                                        card_types_any: vec![
-                                            CardType::Artifact,
-                                            CardType::Enchantment,
-                                        ],
-                                        ..Default::default()
-                                    },
-                                    CardPredicate {
-                                        keyword: Some(Keyword::Flying),
-                                        ..CardPredicate::creature()
-                                    },
-                                ],
-                                ..Default::default()
-                            },
-                        },
+                        TargetSpec::permanent(CardPredicate {
+                            any_of: vec![
+                                CardPredicate {
+                                    card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                                    ..Default::default()
+                                },
+                                CardPredicate {
+                                    keyword: Some(Keyword::Flying),
+                                    ..CardPredicate::creature()
+                                },
+                            ],
+                            ..Default::default()
+                        }),
                     ))],
                 ),
                 loyalty(

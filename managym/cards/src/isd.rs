@@ -76,7 +76,7 @@ fn olivia_voldaren() -> CardDefinition {
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{1}{R}"),
-                    effects: vec![Effect::another_target(TargetSpec::Creature, |spec| {
+                    effects: vec![Effect::another_target(TargetSpec::creature(), |spec| {
                         let target = ObjectSelector::Target(spec);
                         vec![
                             Effect::deal_damage(1, target.clone()),
@@ -97,12 +97,10 @@ fn olivia_voldaren() -> CardDefinition {
                     mana_cost: ManaCost::parse("{3}{B}{B}"),
                     effects: vec![Effect::GainControl {
                         player: PlayerSelector::You,
-                        what: ObjectSelector::Target(TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                subtype: Some("Vampire".into()),
-                                ..Default::default()
-                            },
-                        }),
+                        what: ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+                            subtype: Some("Vampire".into()),
+                            ..Default::default()
+                        })),
                         duration: EffectDuration::WhileYouControlSource,
                     }],
                     ..Default::default()
@@ -180,11 +178,11 @@ fn blasphemous_act() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{8}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
             statics: vec![StaticAbility::costs_less(
-                ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()).count(),
+                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()).count(),
             )],
             spell_effects: vec![Effect::deal_damage(
                 13,
-                ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -284,7 +282,7 @@ fn tribute_to_hunger() -> CardDefinition {
 
             spell_effects: vec![
                 Effect::ForPlayer {
-                    player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     effects: vec![Effect::sacrifice(CardPredicate::creature())],
                 },
                 Effect::gain_life(

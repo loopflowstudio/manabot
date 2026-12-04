@@ -142,7 +142,7 @@ fn weaponize_the_monsters() -> CardDefinition {
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::deal_damage(
                     2,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
                 ..Default::default()
             }],

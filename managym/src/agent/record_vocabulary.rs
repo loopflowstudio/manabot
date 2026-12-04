@@ -272,8 +272,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ),
         ("SpellProfile", &["Omen", "BackFace", "Cleaved"][..]),
         ("LibraryEnd", &["Top", "Bottom", "BottomRandom"][..]),
-        // Supported stack-ability targeting has no printed card program yet.
-        ("TargetSpec", &["Ability"][..]),
         // Retained zone moves can name zones absent from printed programs.
         ("ZoneType", &["Stack", "Command"][..]),
         ("DamageTransform", &["Prevent", "PreventAll"][..]),

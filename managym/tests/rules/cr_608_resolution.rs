@@ -150,6 +150,64 @@ fn chosen_selector_offers_the_choice_for_any_verb() {
     assert!(s.game().state.stack_objects.is_empty());
 }
 
+/// CR 115.10a: choosing or affecting an object does not by itself target it.
+#[test]
+fn chosen_and_each_reach_creatures_with_targeting_protection() {
+    use crate::support::{
+        inspect::{card_of, counters, offered_targets, permanent},
+        play::{cast, resolve_top},
+    };
+    use managym::state::{
+        ability::{Actor, Scope},
+        game_object::Target,
+        permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre", "Progenitus", "Lightning Bolt"]);
+    let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let protected = s.force_permanent_on_battlefield(0, "Progenitus");
+    let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for id in [own, opponent] {
+        until_end_of_turn(
+            &mut s,
+            id,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+        );
+    }
+    cast(&mut s, "Lightning Bolt");
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(own)));
+    assert!(!targets.contains(&Target::Permanent(protected)));
+    assert!(!targets.contains(&Target::Permanent(opponent)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+
+    let source = card_of(&s, own);
+    let each = ObjectSelector::each(Scope::controlled_by(Actor::You), CardPredicate::creature());
+    queue_effects(
+        &mut s,
+        source,
+        vec![
+            Effect::tap(ObjectSelector::chosen(CardPredicate::creature())),
+            Effect::put_counters(each, CounterKind::PlusOnePlusOne, 1),
+        ],
+    );
+    s.pass_priority();
+    s.pass_priority();
+    s.pass_priority();
+    let choices = &s.action_space().actions;
+    assert!(choices
+        .iter()
+        .any(|action| matches!(action, Action::SelectCard { object, .. } if *object == source)));
+    let picked = card_of(&s, protected);
+    select_card(&mut s, picked);
+    assert!(permanent(&s, protected).tapped);
+    assert!(!permanent(&s, own).tapped);
+    assert_eq!(counters(&s, own), 1);
+    assert_eq!(counters(&s, protected), 1);
+    assert_eq!(counters(&s, opponent), 0);
+}
+
 /// Stopping a nested counter choice ends that instruction's object binding.
 #[test]
 fn chosen_selector_is_released_after_stopping_counter_removal() {
@@ -316,7 +374,7 @@ fn audit_earthbend_return_does_not_follow_a_second_zone_change() {
         object,
         vec![Effect::Earthbend {
             count: EffectValue::Fixed(1),
-            what: ObjectSelector::Target(TargetSpec::LandYouControl),
+            what: ObjectSelector::Target(TargetSpec::land_you_control()),
         }],
     );
     s.pass_priority();
@@ -378,10 +436,10 @@ fn audit_target_gaining_hexproof_during_resolution_is_still_affected() {
         object,
         vec![
             Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
             ),
-            Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::Creature)),
+            Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::creature())),
         ],
     );
     s.pass_priority();
@@ -483,7 +541,7 @@ fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
     ] {
         let mut branch = s.clone();
         branch.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-            Scope::Battlefield,
+            Scope::BATTLEFIELD,
             predicate,
         ))];
         cast_card(&mut branch, spell);

@@ -88,7 +88,7 @@ fn cecil() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Each {
-                        of: Scope::Battlefield,
+                        of: Scope::BATTLEFIELD,
                         predicate: CardPredicate {
                             attacking: true,
                             ..CardPredicate::creature()
@@ -199,12 +199,10 @@ fn vanille() -> CardDefinition {
 /// The meld result of Fang and Vanille (CR 713.2g, 713.5c).
 pub fn ragnarok() -> MeldResultDefinition {
     let text_box = "Reach, vigilance, menace, trample, haste\nWhen Ragnarok dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield.";
-    let destroy = TargetSpec::Permanent {
-        predicate: CardPredicate::default(),
-    };
-    let reanimate = TargetSpec::GraveyardCardYouOwn {
-        predicate: CardPredicate::permanent().and_not(CardPredicate::supertype("legendary")),
-    };
+    let destroy = TargetSpec::permanent(CardPredicate::default());
+    let reanimate = TargetSpec::graveyard_card_you_own(
+        CardPredicate::permanent().and_not(CardPredicate::supertype("legendary")),
+    );
     let printed = PrintedCharacteristics {
         name: RAGNAROK.into(),
         supertypes: vec!["Legendary".into()],
@@ -390,7 +388,7 @@ fn the_fire_crystal() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
                     Effect::create_token_copies(
-                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
                         1,
                     ),
                     Effect::CreateDelayedTrigger {
@@ -424,16 +422,10 @@ fn relms_sketching() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::create_token_copies(
-                ObjectSelector::Target(TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        card_types_any: vec![
-                            CardType::Artifact,
-                            CardType::Creature,
-                            CardType::Land,
-                        ],
-                        ..Default::default()
-                    },
-                }),
+                ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+                    card_types_any: vec![CardType::Artifact, CardType::Creature, CardType::Land],
+                    ..Default::default()
+                })),
                 1,
             )],
             text_box: "Create a token that's a copy of target artifact, creature, or land.".into(),
