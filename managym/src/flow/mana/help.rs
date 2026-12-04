@@ -223,12 +223,15 @@ impl Game {
         };
         match sacrifice {
             None => payable(&model, 0),
-            Some((candidates, count)) => self.sacrifices_payable(
-                player,
+            Some((candidates, count)) => Self::sacrifices_payable(
                 &model,
                 candidates,
                 count,
-                permissions.help.delve.is_some(),
+                permissions
+                    .help
+                    .delve
+                    .map(|_| self.sacrifice_feeds_graveyard(player))
+                    .as_ref(),
                 payable,
             ),
         }
