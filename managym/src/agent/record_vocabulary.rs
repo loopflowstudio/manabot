@@ -309,6 +309,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "SacrificedBy",
                 "ExileLinked",
                 "Milled",
+                "Amass",
+                "Draw",
             ][..],
         ),
         ("Bending", &["Water", "Earth", "Fire", "Air"][..]),
@@ -424,6 +426,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "condition",
         "choosing_from",
         "training",
+        "owed",
+        "start",
     ] {
         add(TokenKind::Field, field);
     }
@@ -583,6 +587,11 @@ mod tests {
                 kind: Bending::Earth,
             },
             EventBinding::Created { attacking: true },
+            EventBinding::Amass,
+            EventBinding::Draw {
+                owed: vec![PlayerId(0)],
+                start: [0, 1],
+            },
             EventBinding::ExileLinked {
                 actor: PlayerId(0),
                 grantee: PlayerId(1),

@@ -194,6 +194,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "damaged",
     "damaged player",
     "discard from hand",
+    "draw",
     "discards remaining",
     "effect execution",
     "end batch",
