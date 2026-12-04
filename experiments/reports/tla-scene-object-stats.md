@@ -68,3 +68,15 @@ with all eight games passing Command replay.
 | Learner forward and loss | 0.945 |
 | Learner backward and gradient clipping | 0.923 |
 | Active update | 3.614 |
+
+## Matched training
+
+Etude admitted submission `455d2c4c12ce` at 06:08 UTC. Each training
+run has its own L4 rental under the same RunPod template.
+
+| Arm | Seed | Source | Rental |
+| --- | ---: | --- | --- |
+| v1 | 60903 | `50dd3c8fa9` | `mtg344-l4-07137654671a` |
+| v1 | 60904 | `50dd3c8fa9` | `mtg344-l4-849cd64755ef` |
+| v2 | 60903 | `8281f3574` | `mtg344-l4-a0f8ccb8c8e8` |
+| v2 | 60904 | `8281f3574` | `mtg344-l4-167226fb6658` |
