@@ -1759,10 +1759,11 @@ back face when it can transform.
 In the experimental Scene input, the resolving spell links to the inspected
 cards in library order. Each offer points to the card that will enter face down
 and records that the other card goes to the graveyard. The battlefield node
-records `face_down`, `is_creature`, effective `power` and `toughness`, and
-public `+1/+1` counters from the layered view (`mana_value`, other card types,
-`is_legendary`, and evergreen keywords stay zero while concealed). Only a viewer
-entitled to see the concealed printing gets its definition.
+records `face_down` and effective `power` and `toughness` from the layered view
+(and, when `card_frames` is enabled, `is_creature` and public `+1/+1` counters,
+while `mana_value`, other card types, `is_legendary`, and evergreen keywords
+stay zero while concealed). Only a viewer entitled to see the concealed
+printing gets its definition.
 
 Esper Origins illustrates a zone change with a different face up. Cast it from hand
 to surveil two and gain two life. Cast it from your graveyard for its flashback
@@ -2321,18 +2322,35 @@ Player nodes carry life, zone counts, opening-hand progress, floating mana,
 and how many lands the active player has played this turn (zero for the
 non-active player; lands put onto the battlefield by effects do not count).
 
-Each object node has 47 columns and links to its printing when disclosed.
-Alongside zone, rank, ownership, control and combat state, the node exposes `mana_value`,
-`power`, `toughness`, `plus_one_counters`, `outside`, all nine card types,
-`is_legendary` and v11's 14 evergreen keyword flags in `Keyword::ALL` order.
-These columns share the object's existing attention token.
+Each object node links to its printing when disclosed and uses one of two
+column layouts selected by `SceneConfig.card_frames` (both share the object's
+single attention token):
 
-The source of the card's characteristics depends on what the viewer can see.
+- **Default (`card_frames=False`, 20 columns):** carries zone, rank, ownership,
+  control, battlefield `power` and `toughness` (zero off the battlefield),
+  damage, combat state, `face_down`, stack/spell metadata (`stack_depth`,
+  `is_copy`, `from_prepared`, `kicked`, `x`), `summoning_sick`, `is_token`, and
+  `exhausted_abilities`. Native projection skips card-frame extraction and
+  packs only these 20 columns; battlefield permanents still carry
+  effective-characteristics and counter programs (so an animated or earthbent
+  land reads as a creature with its granted keywords, and counters such as
+  `+1/+1` or loyalty are preserved).
+- **Card frames (`card_frames=True`, 47 columns):** populates `power` and
+  `toughness` across all visible zones and appends 27 explicit frame columns —
+  `mana_value`, `plus_one_counters`, `outside`, all nine card types,
+  `is_legendary`, and v11's 14 evergreen keyword flags in `Keyword::ALL` order.
 
-- **Battlefield permanents** use layered characteristics. A face-down manifest
-  with a public `+1/+1` counter reads as a 3/3 creature with mana value zero
-  whichever card is underneath. The effective-characteristics and counter
-  programs also carry non-evergreen keywords and counters such as loyalty.
+The source of an object's rules characteristics depends on what the viewer can
+see (card-frame columns and off-battlefield `power`/`toughness` apply when
+`card_frames=True`):
+
+- **Battlefield permanents** use layered characteristics. With
+  `card_frames=True`, a face-down manifest with a public `+1/+1` counter reads
+  as a 3/3 creature (`is_creature = 1`, `plus_one_counters = 1`,
+  `mana_value = 0`) whichever card is underneath; with `card_frames=False`, it
+  reads 3/3 with `face_down = 1` and its runtime programs. The
+  effective-characteristics and counter programs carry non-evergreen keywords
+  and counters such as loyalty in both layouts.
 - **Announced and stacked spells** use the chosen face and X. A pending copy
   uses its copied face, and a stacked spell includes granted keywords.
   Drogskol Armaments takes mana value 2 from its front face when choosing a
@@ -2347,16 +2365,18 @@ The source of the card's characteristics depends on what the viewer can see.
 - **Known card counts** in hand, the disclosed deck pool or a sideboard use the
   printing and its owner to evaluate board-dependent stats. Concealed hand
   and exile cards have zero frame columns. A departed target has
-  `zone = 0, outside = 0` and only the characteristics its last-known record
-  retained.
+  `zone = 0` (`outside = 0` when `card_frames=True`) and only the
+  characteristics its last-known record retained.
 
-Outside-game cards have `zone = 0, outside = 1`. An offered, selected or
-publicly revealed copy gets its own node. Scene groups remaining copies by
-owner and printing when the viewer knows that owner's decklist and either
-its main deck or a visible in-game object can access outside the game.
-Pop Quiz in the main deck makes available Lessons visible before casting.
-Taking a Lesson moves one copy to hand and reduces the remaining count.
-A Pop Quiz left in the sideboard cannot disclose that inventory on its own.
+Outside-game cards appear in both layouts at `zone = 0` (with `outside = 1`
+when `card_frames=True`, distinct from departed-target references at
+`zone = 0, outside = 0`). An offered, selected or publicly revealed copy gets
+its own node. Scene groups remaining copies by owner and printing when the
+viewer knows that owner's decklist and either its main deck or a visible
+in-game object can access outside the game. Pop Quiz in the main deck makes
+available Lessons visible before casting. Taking a Lesson moves one copy to
+hand and reduces the remaining count. A Pop Quiz left in the sideboard cannot
+disclose that inventory on its own.
 
 Effects hold text for abilities, continuous rules, and resolving instructions.
 The turn node holds the game clock (turn, phase, step, step after passes, and
@@ -2399,8 +2419,11 @@ ReLU layer to a scalar logit. The value head computes a count-weighted mean
 over live nodes (after a ReLU hidden projection, accumulated in fp32 so
 stacked copies match their unstacked expansion), concatenates it with the
 chooser's player node and the turn node, and maps that through a hidden ReLU
-layer to a scalar value. Private Scene checkpoints with an earlier architecture
-or node layout report their writing revision on load.
+layer to a scalar value. Both the 20-column (`card_frames=False`) and
+47-column (`card_frames=True`) layouts load through the Scene checkpoint
+reader; checkpoints written before `card_frames` was recorded infer it from
+their saved object-node columns. Private Scene checkpoints with any other
+architecture or node layout report their writing revision on load.
 
 Printings have no learned card-ID embedding and no identity dropout: every
 card is encoded from its public printed program and rules-derived object

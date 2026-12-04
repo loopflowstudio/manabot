@@ -1349,37 +1349,52 @@ protocol or cost limits.
 
 The private Torch Scene family in `manabot/scene/` reads viewer-safe decisions
 from `managym/src/scene/`
-([Experimental Scene graph](../docs/engine.md#experimental-scene-graph)). Each
-visible object node carries explicit rules-derived columns (`mana_value`,
-all-zone `power`/`toughness`, `plus_one_counters`, `outside`, all nine card
-types, `is_legendary`, and the 14 evergreen keywords) alongside its public
-printed program, with no learned card-ID embeddings or identity dropout.
-Remaining sideboard inventory requires outside-game access from a disclosed
-main deck or a visible in-game object. Scene shares action capacity, overflow
-and seat mana settings with v11. Recipes opt in through `SceneConfig`:
+([Experimental Scene graph](../docs/engine.md#experimental-scene-graph)). Cards
+are encoded from their public printed programs and rules-derived object
+columns, with no learned card-ID embeddings or identity dropout. By default
+(`card_frames=False`), each object node carries the 20 base columns (zone,
+rank, ownership, control, battlefield `power`/`toughness`, combat state,
+stack/spell state, summoning sickness, token status, and exhausted abilities)
+and skips card-frame extraction and packing. Setting `card_frames=True` expands
+each object node on the same attention token to 47 columns, populating
+all-zone `power`/`toughness` and appending `mana_value`, `plus_one_counters`,
+`outside`, all nine card types, `is_legendary`, and the 14 evergreen keywords.
+Remaining sideboard inventory is projected in both layouts whenever a disclosed
+main deck or visible in-game object accesses outside the game. Scene shares
+action capacity, overflow and seat mana settings with v11. Recipes opt in
+through `SceneConfig`:
 
 ```python
 from manabot.scene.config import SceneConfig
 
+# Default 20-column object layout:
 scene = SceneConfig(width=64, heads=4, depth=2, encoder="gru")
+
+# Opt-in 47-column layout with explicit card-frame stats, types and keywords:
+scene_frames = SceneConfig(
+    width=64, heads=4, depth=2, encoder="gru", card_frames=True
+)
 ```
 
-Scalar and vector evaluation can seat both families in one game. Automatic
-paired evaluation selects a common Torch device for each deal with a Scene
-seat, and batch results record the device each deal used. Scene training starts
-with fresh weights and resumes from its rolling save. Scene
-checkpoints store `policy_input: "scene"`, their decision settings, their
-architecture receipt, and their writer's learned word keys and node-column
-layout (with the printed-content digest on training saves); collection and
-learner forwards reproduce the same legal log-probabilities and values at
-fixed weights and precision. Collection and learning pack each execution
-chunk for one set of node projections and policy and value readouts. Each
-game keeps its own attention sequence and legal action slots.
-All-Scene game receipts store the shared decision
-settings. Scene training records unreadable decisions in the
+Scalar and vector evaluation can seat both families — and both Scene layouts —
+in one game. Automatic paired evaluation selects a common Torch device for each
+deal with a Scene seat, and batch results record the device each deal used.
+Scene training starts with fresh weights and resumes from its rolling save.
+Scene checkpoints store `policy_input: "scene"`, their decision settings, their
+architecture receipt (including `card_frames`), and their writer's learned word
+keys and node-column layout (with the printed-content digest on training
+saves); collection and learner forwards reproduce the same legal
+log-probabilities and values at fixed weights and precision. Both the
+20-column (`card_frames=False`) and 47-column (`card_frames=True`) layouts load
+through `read_scene_checkpoint`; checkpoints written before `card_frames` was
+recorded infer it from their saved object-node columns. Collection and learning
+pack each execution chunk for one set of node projections and policy and value
+readouts. Each game keeps its own attention sequence and legal action slots.
+All-Scene game receipts store the shared decision settings. Scene training
+records unreadable decisions in the
 [game failure ledger](../docs/training.md#game-failures). Loading a Scene
-checkpoint made with an earlier architecture or node layout reports its
-writing revision.
+checkpoint made with any other architecture or node layout reports its writing
+revision.
 
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).

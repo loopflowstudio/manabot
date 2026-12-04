@@ -294,12 +294,14 @@ by definition. Copy candidates are private to the owner. Python observation
 JSON and validation use the native Rust implementations so new visibility
 fields cannot drift.
 
-In the experimental Scene input, outside-game cards sit at `zone = 0` with
-`outside = 1` (distinct from departed-target references at `zone = 0`,
-`outside = 0`) and share the engine's remaining-outside-game traversal with v11
-observations. Publicly revealed outside-game cards (such as after the second
-selection of Extrapolate the Impossible) and cards actively offered or selected
-by a Learn or outside-game decision appear as individual object nodes. For each
+In the experimental Scene input, outside-game cards appear in both layouts
+(`card_frames=False` and `card_frames=True`) at `zone = 0` — and with
+`outside = 1` when `card_frames=True` (distinct from departed-target references
+at `zone = 0, outside = 0`) — sharing the engine's remaining-outside-game
+traversal with v11 observations. Publicly revealed outside-game cards (such as
+after the second selection of Extrapolate the Impossible) and cards actively
+offered or selected by a Learn or outside-game decision appear as individual
+object nodes. For each
 seat whose decklist is disclosed to the viewer, when either that seat's
 disclosed main deck or any visible object in the game can access outside the game
 (`Effect::Learn` or `ObjectSelector::OutsideGame`), Scene also projects that
