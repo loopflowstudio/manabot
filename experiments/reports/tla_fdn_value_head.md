@@ -69,6 +69,8 @@ The retained WDL log contains an HTTP 400 during final transfer of the game-atte
 - **12:44 UTC.** G4 refused immediate placement of seed 66902 (launch `ff058a4946e7`, HTTP 503). Neither run started on that placement.
 - **12:53 UTC.** After Etude declined immediate L4 launch `e0a9183fb63c` as busy, it queued both seed 66902 arms on the frozen commit. Both seed 66901 arms reported the restored u169 clock. Etude showed $6.00 committed against the $6.00 cap. A pass of `etude eval` on mini-r2 found zero eligible evaluations.
 
+- **12:56 UTC.** Queue admission `924d97f82c79` put scalar 66902 in the third slot alongside seed 66901. Colab refused both attempts to allocate WDL 66902 a separate L4. Requested a stop for scalar and cancelled the WDL queue so the replicate can use a shared L4 after seed 66901. The brief third-slot allocation affects both seed 66901 arms.
+
 ### Execution and diagnostic commands
 
 Fetch the two manifest corpora and set the experiment ceiling before launching. Use Etude SDK 0.5.3 for the launcher. Submit paired arms to `--rent colab-l4-4x-s3` when a Colab VM slot is available (or `colab-g4-s8` if the quote fits the same ceiling), keeping both arms of a seed on the same hardware class. Each run has a cumulative $1.50 allowance. The first pair used a five-hour window initially. Its explicit resumes use twelve cumulative hours. The second pair requested eleven hours.
