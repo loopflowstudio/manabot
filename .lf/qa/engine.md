@@ -119,6 +119,13 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   a hang on layer-heavy boards (one seed took over two minutes against 0.1 s).
   Build a release wheel of the branch into `.runs/<dir>` for the pairing, and
   keep the debug games as `debug_assert!` coverage.
+  To recheck a later compress or cleanup pass, reuse the previous QA's branch
+  wheel and trails (`.runs/qa*/branch-site`, `branch-*.jsonl`) as the control
+  once `git diff --stat <its build commit> HEAD -- managym/src managym/state
+  managym/cards/src` shows only the new pass. Read the seeds from the first
+  trail line, because the files are named by offset and the seeds start at
+  20000. An incremental HEAD release build plus 1,000 games took about four
+  minutes at load 150 (MTG-685). macOS has no `timeout`.
 - Owner versus controller without a steal card:
   `GameStateEdit.move_to_battlefield(owner, name, controller=other)` places a
   stolen permanent, and `move_permanent(id, "graveyard")` then puts it in its
