@@ -88,35 +88,39 @@ One read set, one static classifier, one source equivalence.
 
 ## Review targets
 
-The next concept review passes when:
+Targets 1–6 of the first review were met (concept review of `25a101541`:
+both seeds finish, one classifier, graveyard slice in `StateReads`, directed
+tests, catalog guard, offers unchanged). The next pass must make true:
 
-1. Seed 5048 (through decision 184) and seed 5063 (through decision 250) play
-   to completion under a 10 s timeout in Python `managym.Env` with the random
-   policy from the brief.
-2. `add_static` has no wildcard arm; `independent_tap_pips` and
-   `fixed_waterbend_sources` call the same classifier and own no static list;
-   `stateful_statics` no longer exists.
-3. `stateful_delve()` reads `reads.graveyard.any`; `GraveyardReads` lives in
-   `StateReads`, not beside it.
-4. Directed tests (`manual_payment` / `coupled_boards`):
-   - Teval + Spirit Token + Ovika + basics, unpayable spell: `coupled.searches == 0`.
-   - Teval + Theorix Metamage + basics + graveyard, unpayable: `coupled.states ≤ generic + 1`.
-   - Teval + Theorix + Raucous Audience, 15 graveyard, 10 lands: tap-before-delve
-     ordering kept when payable; bounded states when unpayable.
-   - Filtered reader (`CardPredicate::creature()`): creature vs non-creature
-     graveyard cards are distinct classes (delving the sole creature fails).
-   - Conditional `AddTypes([Artifact])` + Improvise + 10 lands + 15 graveyard:
-     `states ≤ (lands + 1) × (generic + 1)`, and
-     `coupled_improvise_must_tap_before_delve_removes_the_artifact_type` passes.
-5. The catalog walker guard exists and passes over every defined card.
-6. Existing `manual_payment`, `coupled_boards` and payment tests pass. A moved
-   pinned counter (e.g. `states == 207`, `memo_hits > 0`) is acceptable only
-   with identical legal actions; any changed offer is a bug.
+1. **The guard checks the profile's answer.** The catalog guard asks
+   `BoardArithmeticProfile::for_static` for each catalog static. It skips
+   statics the classifier dismisses as settled before payment, and fails when
+   a static the classifier marks as writing something mentions Graveyard or
+   Exile but has `!reads.graveyard.any`. The mana-ability half of the guard
+   is unchanged.
+2. **`static_reads` has no guard-only arms.** The arms for `CantBeBlockedIf`,
+   `FlashIf`, `Prohibit`, `Restriction`, `CombatRule`, `CostsLess` and
+   `SpellsCostLess` are gone (about 35 lines).
+3. **Granted statics ask the same question as printed ones.**
+   `Modification::GrantStatic(a)` merges the payment reads of `a` (the
+   classifier's answer), so a granted `FlashIf` over the graveyard leaves the
+   board pure, the same as the printed static.
+4. Targeted `manual_payment` / `coupled_boards` tests and the guard pass, and
+   both seed replays still match their offer-and-choice fingerprints.
 
 ## Passes
 
 1. **Done in `f006ecb84`** — Track graveyard/exile reads and share the static payment classifier.
 2. **Done in `a9ecb79a8`** — Group equivalent coupled branches, check the catalog, and verify both replays.
+3. **Next** — Point the catalog guard at the classifier (review targets 1–4).
+   Add `payment_reads(ability) = for_static(ability).reads` in `profile.rs`;
+   delete the seven guard-only arms in `layers.rs` `static_reads`; route
+   `GrantStatic` through `payment_reads`; rewrite the guard (`layers.rs`
+   ~1151) to check the classifier's output for statics it doesn't dismiss.
+   It shows whether any catalog static the classifier keeps has a graveyard
+   mention the walker misses. Rerun the targeted payment tests and
+   `/tmp/mtg-671.ZgVf3U/replay.py` for both seeds. If `/tmp` is gone, a
+   10 s `managym.Env` random-policy replay of seeds 5048 and 5063 is enough.
 
 ## Pass 1 evidence
 
@@ -178,6 +182,18 @@ release Engine Budget check runs in CI.
   branching bounded by classes the memo is small.
 - **Exhaustive `ReadSet` matches** — Drop for now: the catalog guard covers
   existing cards; making all three walker matches exhaustive is much larger.
+
+- **Theorix-only boards still run a small coupled search** — Drop unless CI's
+  Engine Budget `bench_steps` moves: decision 184 on seed 5048 takes 19 ms in
+  debug against 5 ms for a pure board. The smaller fix then: drop reads for
+  statics that write only P/T or non-haste keywords when no mana ability or tap
+  predicate reads those fields.
+- **`GraveyardCardKey` maps field bits by hand** — Drop: no unmapped bit exists;
+  a card batch adding a `GraveyardReads` field bit adds the key field with it.
+- **`with_card_power_reads` scans graveyards and exiles per state** — Drop:
+  only when a reader inspects power; no catalog board shown to need a cache.
+- **`GraveyardReads::changed` fills only `any`** — Drop: follows from the slice
+  living in `StateReads`, as asked.
 
 ## Exclusions
 
