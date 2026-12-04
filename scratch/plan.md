@@ -985,6 +985,28 @@ A separate CPU profile repeated cold enumeration 1,200 times at each of 16 and 3
 
 **Behavior checks.** The release driver reproduced all 60 payment, eight entry, 20 Feed and 15 Wolfrider rows' combined digests (`f67f90ca…`, `676a0ed5…`, `3f64fdb0…`, `43c5610d…`). The 51 observation, continuation and capture records reproduced SHA-256 `bce8f560…d13628`, and the nine Wolfrider records reproduced `ba687ce4…e0bdb`. Feed selection at 32/64 Foods still allocated 334,450/665,404 bytes with one rebuild each. Its last measured instruction ratio was 2.22×. Debug checks passed for 31 coupled payment, memoization and snapshot tests, 24 Wolfrider and day/night tests, and four benchmark self-tests. The full debug Rust suite, CI Engine Budget and Academy end-to-end checks remain deferred to CI.
 
+#### Slice 21 — reuse the first output fork in a graveyard-shortfall proof
+
+Pass base `ee91a28c1`, engine `699797e8c`. Slice 20 removed the zero-fee funding fork. The next profile found 54 of 420 cold-priority samples at the output fork. The search now tries the first output on the producing activation's game. If that output fails, the search repeats the native activation and zero-fee completion from the parent once, then tries the remaining modes in order. An intervening payment or replacement choice leaves the retry with its ordinary checkpoint.
+
+The first implementation applied this to every coupled payment. Although it saved 13.69% of cold-priority instructions at 32 Clones, the default-feature curated search prefix cost 1.32% more instructions and 0.96% more in reverse order. The 512-game control also rose 0.69% and 0.47%. The retained implementation limits reuse to graveyard shortfalls, borrows the producing source across the native transition and handles mode trials in their own function.
+
+Cold priority on the M4 Max with rustc 1.98.1. Each instruction figure averages 80 enumerations from separate forks with the payment cache cleared. Each allocation figure covers one enumeration. Setup and root forking precede measurement.
+
+| Clones | Two Swamps, instructions before → after | Allocated bytes before → after | Swamp and Mountain, instructions before → after | Allocated bytes before → after |
+|---:|---:|---:|---:|---:|
+| 8 | 1,471,928 → 1,368,026 (−7.06%) | 674,611 → 611,004 | 313,114 → 289,311 (−7.60%) | 107,224 → 95,739 |
+| 16 | 3,530,990 → 3,147,648 (−10.86%) | 1,674,647 → 1,443,140 | 460,492 → 439,509 (−4.56%) | 153,680 → 139,283 |
+| 32 | 9,912,496 → 8,599,409 (−13.25%) | 4,760,639 → 3,934,596 | 787,966 → 758,563 (−3.73%) | 246,592 → 226,371 |
+
+Each board still offered two priority actions and requested one plan. On two Swamps, retrying the final sacrifice for red costs one extra board rebuild (9/17/33). It preserves all three ordered witness digests from Slice 20. The Mountain board kept one rebuild and witness `14941535605286724042` throughout. Both builds produced identical checkpoint observations, continuations and captures at all three sizes on each board (SHA-256 two Swamps `ba687ce4…e0bdb`, Mountain `d6f5ab27…1c8a3`). All 15 stock Wolfrider rows and all 60 payment rows matched in output and ordered witness (combined digests `43c5610d…` and `f67f90ca…`). A debug test names each step for two sacrifices, including white from the first and red from the last.
+
+Default-feature release controls covered 512 games, the first four decisions of seed 1, and the full CI search driver. With the candidate first, games took 35.992B instructions against 36.068B at base (−0.21%) and search took 30.488B against 30.551B (−0.21%). Against the initial base run the repeated candidate differed by −0.03% and +0.10%. All runs reproduced 116,980 game steps and digest `14244426205035033196`, and 768 simulations, offers 2/2/6/2, zero cap hits and score digest `1444c945…4eda4d`. The full `bench_search` run repeated the retained Slice 20 binary (the engine tree matches the pass base) against a fresh release build of `699797e8c`. Base and candidate matched on all three score digests, ordered action counts, 120 decisions, 22,720 simulations and zero caps. They retired 675.904B and 674.393B instructions (−0.22%) in 286.19s and 96.08s on the contended host. The paired controls establish no curated speedup.
+
+The retained code passed 55 directed debug payment, memoization, snapshot and layer checks (1m 31s build, 1.76s tests), including the explicit red retry. All four debug `bench_states` self-tests passed (1m 43s build, 2.20s tests). The pass verifier against `ee91a28c1` passed at `699797e8c` in 782.215s with 2,386 Rust tests and 218 Python tests. The card checks included the five mana colors, redirected sacrifice and exact restore of Wolfrider's exile receipt. Full debug Rust, CI Engine Budget and Academy end-to-end checks remain deferred to CI.
+
+The last two-Swamp doubling still costs 2.73× instructions (2.81× on this pass's base, 2.77× in the preceding review). Performance review owns the remaining scaling in `managym/examples/bench_states.rs` and the separate stack-parent comparison in `managym/examples/bench_search.rs`. The +1.73–1.91% parent-relative result and the 761 matched-rollout attribution come from the preceding review. This pass did not rerun them.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -1031,6 +1053,8 @@ A separate CPU profile repeated cold enumeration 1,200 times at each of 16 and 3
 ### Slice 19 — done (`d77514370`). Card-type counts reuse the board across hand casts. Performance review owns the remaining matched search overhead and cold Wolfrider scaling.
 
 ### Slice 20 — done (`8847141d6`). Complete zero-fee mana activations on the owned search game. See the three-size comparison above.
+
+### Slice 21 — done (`699797e8c`). Reuse the first output fork for graveyard shortfalls and rebuild the native choice once on failure.
 
 ---
 

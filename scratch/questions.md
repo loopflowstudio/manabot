@@ -67,3 +67,5 @@
 - Slice 19 admits a count of controlled permanents or graveyard cards with a card-type requirement or simple card-type exclusions. Other selectors and compound exclusions keep their existing hand dependency. The paired control is `6964d8953`.
 
 - Pass 11 uses a Mountain in place of one Swamp as the control for a short first payment witness. The two-Swamp fixture remains the comparison for any change to search because both arms must produce the same ordered witness.
+
+- Slice 21 also measures the four-decision seed-1 prefix separately from the full release search. This is the workload with matching trajectories against the stack parent.
