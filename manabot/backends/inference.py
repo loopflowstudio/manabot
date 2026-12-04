@@ -172,10 +172,19 @@ class PolicyEvaluator:
 
     policy: BackendPolicy
     logits: Logits
-    forward: Evaluation
+    evaluate_batch: Evaluation
 
     def __call__(self, batch: Prepared[np.ndarray]) -> np.ndarray:
         return np.where(batch.legal, self.logits(batch), -np.inf)
+
+    def forward(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+        logits, values = self.evaluate_batch(batch)
+        if not np.isfinite(values).all():
+            raise ValueError("Policy returned a nonfinite value estimate.")
+        if self.policy.value_semantic == "signed_outcome":
+            # A regressed scalar may overshoot its signed outcome targets.
+            values = values.clip(-1, 1)
+        return logits, values
 
 
 def load_evaluator(

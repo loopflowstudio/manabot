@@ -392,10 +392,8 @@ def test_prior_floor_restricts_the_simplex_and_skips_a_certain_choice() -> None:
     engine, observation = _game()
     session = IndependentSession()
     runner = _runner(session, int(observation.agent.player_index))
-    spec = SearchConfig(worlds=1024, depth=12)
-    [decision] = search_decision_stages(
-        runner, engine, observation, spec, seed=1, prior_floor=1
-    )
+    spec = SearchConfig(rollouts=1000, depth=12, prior_floor=1)
+    [decision] = search_decision_stages(runner, engine, observation, spec, seed=1)
     assert decision.mirror is not None
     assert decision.mirror.worlds == 0
     assert decision.mirror.rollouts == 0
@@ -403,6 +401,22 @@ def test_prior_floor_restricts_the_simplex_and_skips_a_certain_choice() -> None:
     assert decision.probabilities[decision.action] == 1
     assert all(score is None for score in decision.search_scores)
     assert len(session.evaluations) == 1
+
+
+def test_search_identity_binds_the_prior_floor_on_the_same_support() -> None:
+    engine, observation = _game()
+    runner = _runner(IndependentSession(), int(observation.agent.player_index))
+    first = SearchConfig(worlds=1, prior_floor=0)
+    second = replace(first, prior_floor=0.01)
+    descriptor = search_descriptor(runner.base_descriptor, first, source="fixture")
+    assert (
+        descriptor.id
+        != search_descriptor(runner.base_descriptor, second, source="fixture").id
+    )
+    a = search_decision(runner, engine, observation, first, seed=1)
+    b = search_decision(runner, engine, observation, second, seed=1)
+    assert a.probabilities == b.probabilities and a.mirror and b.mirror
+    assert a.mirror.receipt_sha256 != b.mirror.receipt_sha256
 
 
 def test_prior_floor_keeps_worlds_and_rngs_for_remaining_actions(
@@ -453,12 +467,10 @@ def test_prior_floor_keeps_worlds_and_rngs_for_remaining_actions(
         )
 
     monkeypatch.setattr(search, "rollout_values", track)
-    spec = SearchConfig(worlds=3, depth=2)
     for floor in (0, 0.01):
         runner = _runner(LowPriorSession(), int(observation.agent.player_index))
-        [decision] = search_decision_stages(
-            runner, engine, observation, spec, seed=23, prior_floor=floor
-        )
+        spec = SearchConfig(worlds=3, depth=2, prior_floor=floor)
+        [decision] = search_decision_stages(runner, engine, observation, spec, seed=23)
     full, pruned = captures
     assert full.actions == [0, 1, 2]
     assert pruned.actions == [0, 1]

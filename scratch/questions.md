@@ -91,3 +91,12 @@ From the performance pass (2026-12-03):
 37. **Recommend the measured full-support budget for offline GPU search.**
     The L4 timings support a latency estimate for this preset. The paired
     playing-strength estimates apply to the width-64 Quick-budget beta arms.
+
+38. **Keep the measured per-offer presets.** Existing `worlds` budgets map to
+    rollouts per searched offer in Custom. A separate `rollouts` target rounds
+    up after pruning, so changing offers can never give one a different
+    number of paired worlds.
+
+39. **Keep the benchmark's native time totals comparable.** Read all step
+    and encode seconds from the profiler, including snapshot loading. Nest
+    the load's native timings under the load phase for the Flame chart.

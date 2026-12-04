@@ -385,8 +385,8 @@ Search requires open decklists.
 search (v4 receipts) use `managym.search.rollout_values` and
 `managym.search.regularized_update`. Academy accepts up to 1024 worlds. Its
 `SearchPolicySession` supplies the observation layout and evaluates a batch
-of acting-seat observations. The manabot baseline records the selected device
-and precision in its runner identity. The hosted width-64 policy uses MLX
+of acting-seat observations. The manabot baseline records the selected device,
+precision and CUDA compaction in its runner identity. The hosted width-64 policy uses MLX
 float32 on Apple Silicon. Wider policies can use bf16 on MLX or supported
 CUDA hardware. Automatic selection falls back to CPU float32, and
 `MANABOT_EVAL_DEVICE` selects a device explicitly. Qwen v1 remains
@@ -404,12 +404,14 @@ acting player's observation. Terminal wins, losses and draws score +1, −1 and 
 for the root player; unfinished leaves use the critic value, sign-flipped when
 the leaf's actor is the other player.
 
-Batching is automatic; `worlds` and `depth` still control search work. Defaults
-on `LocalSearchConfig` are one world, depth two and a one-second decision
+Batching is automatic. Set `worlds` to choose rollouts per searched offer or
+`rollouts` to target a total per decision. The latter divides the target by
+the number of searched offers and rounds up to whole worlds. Defaults on
+`LocalSearchConfig` are one world, depth two and a one-second decision
 budget. Teacher sampling defaults to `compatible_prior`. Pooled paired-deal
 seats use `physical_deal`, Academy's open-deck sampler.
 `full_probability=1` uses all requested worlds. Lowering `full_probability`
-selects a random per-decision cheaper allocation of `min(cheap_worlds, worlds)`
+selects a random per-decision cheaper allocation of up to `cheap_worlds`
 (`cheap_worlds=1` by default). The teacher allocates worlds randomly. Academy
 completes a probe before refining. The local update (`managym.search.regularized_update`)
 uses `alpha=0.02` and `beta=1.0` by default, retaining exact zero probability

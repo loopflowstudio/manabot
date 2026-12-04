@@ -698,8 +698,10 @@ Pooled search requires `sampling="physical_deal"` and compact rollout evidence
 (the default). It draws worlds from open decklists with the same sampler as
 Academy. The checkpoint must have a signed-outcome critic and take
 observation-only inputs. The optional prior floor defaults to zero. If it leaves
-one offer, search commits that offer without drawing worlds. Otherwise each
-decision uses its configured world allocation. The arena records the search
+one offer, search commits that offer without drawing worlds. You can specify
+`worlds` rollouts per searched offer or a `rollouts` target per decision. Search
+divides the target by the number of offers that survive pruning and rounds the
+world count up. The arena records the search
 settings in the player registration and keeps the committed action and its
 state digest in the game record.
 

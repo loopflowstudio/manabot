@@ -1,6 +1,6 @@
 """A current-world, untrained smoke checkpoint exercises the real provider."""
 
-from dataclasses import asdict, replace
+from dataclasses import replace
 from pathlib import Path
 import subprocess
 import sys
@@ -53,14 +53,14 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
     registry = PolicyRegistry(providers={})
     key = registry.register(factory)
     set_policy_registry(registry)
-    spec = SearchConfig()
+    spec = SearchConfig(rollouts=3, prior_floor=0)
     game = server.GameSession()
     try:
         game.new_game(
             {
                 "villain_type": "policy",
                 "opponent_sha256": key,
-                "mirror": asdict(spec),
+                "mirror": {"worlds": 1, "depth": 1},
                 "seed": 42,
                 "auto_pass": False,
             }
@@ -73,6 +73,7 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
                 break
             game.hero_action(passive_policy(game.env, game.obs))
         assert game.trace is not None
+        assert game.trace.config.mirror == SearchConfig(worlds=1)
         assert any(
             event.bot_decision and event.bot_decision.mirror
             for event in game.trace.events
@@ -87,8 +88,12 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
             for revision in range(8):
                 step_watch(created["id"], revision)
                 row = inspect_watch(created["id"], revision)
-                assert row["outputs"]["mirror"]["worlds"] == 1
-                assert row["outputs"]["mirror"]["depth"] == 1
+                summary = row["outputs"]["mirror"]
+                offers = len(summary["searched_actions"])
+                assert offers >= 2
+                assert summary["worlds"] == (3 + offers - 1) // offers
+                assert summary["rollouts"] == summary["worlds"] * offers
+                assert summary["depth"] == 1
                 assert len(row["outputs"]["probabilities"]) == len(
                     row["decision"]["frame"]["offers"]
                 )
@@ -212,17 +217,21 @@ def test_baseline_session_projects_signed_outcome_estimates_onto_their_range(
     )
     batch = managym.encode_observation_batch([obs], session.observation_layout())
 
-    original = session.evaluator.forward
+    original = session.evaluator.evaluate_batch
     session.evaluator = replace(
         session.evaluator,
-        forward=lambda prepared: (original(prepared)[0], np.array([estimate])),
+        evaluate_batch=lambda prepared: (original(prepared)[0], np.array([estimate])),
     )
     try:
         if not np.isfinite(estimate):
             with pytest.raises(ValueError, match="nonfinite value estimate"):
                 session.evaluate(batch)
         else:
-            _, values = session.evaluate(batch)
-            assert values[0] == (-1 if estimate < 0 else 1)
+            evaluator = session.evaluator
+            _, values = evaluator.forward(
+                evaluator.policy.prepare(batch, inference=True)
+            )
+            _, session_values = session.evaluate(batch)
+            assert values[0] == session_values[0] == (-1 if estimate < 0 else 1)
     finally:
         session.close()

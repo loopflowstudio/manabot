@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, model_validator
 from pydantic.dataclasses import dataclass as validated_dataclass
 
 import managym
@@ -111,6 +111,20 @@ NATIVE_PHYSICAL_BELIEF = "managym.determinize/physical-deal/v2"
 MIRROR_METHOD = "regularized-local-update"
 
 
+def default_search_worlds(data: dict[str, object]) -> int | None:
+    return 1 if data.get("rollouts") is None else None
+
+
+def search_world_count(
+    worlds: int | None, rollouts: int | None, searched_actions: int
+) -> int:
+    """Resolve a paired-world budget after determining the searched support."""
+    if rollouts is None:
+        assert worlds is not None
+        return worlds
+    return (rollouts + searched_actions - 1) // searched_actions
+
+
 @validated_dataclass(
     frozen=True,
     config=ConfigDict(extra="forbid", allow_inf_nan=False, validate_default=True),
@@ -120,11 +134,22 @@ class SearchConfig:
 
     algorithm: Literal["local_update"] = "local_update"
     belief: Literal["physical_deal"] = "physical_deal"
-    worlds: int = Field(default=1, ge=1, le=1024, strict=True)
+    # Academy's JSON configuration also has to round-trip through JavaScript.
+    rollouts: int | None = Field(default=None, ge=1, le=2**53 - 1, strict=True)
+    worlds: int | None = Field(
+        default_factory=default_search_worlds, ge=1, le=1024, strict=True
+    )
     depth: int = Field(default=1, ge=1, le=40, strict=True)
     decision_seconds: float = Field(default=30, gt=0, le=30, strict=True)
     alpha: float = Field(default=0.02, ge=0, strict=True)
     beta: float = Field(default=1, gt=0, strict=True)
+    prior_floor: float = Field(default=0.01, ge=0, le=1, strict=True)
+
+    @model_validator(mode="after")
+    def validate_budget(self) -> SearchConfig:
+        if (self.worlds is None) == (self.rollouts is None):
+            raise ValueError("Set exactly one of worlds or rollouts.")
+        return self
 
 
 class SearchError(RuntimeError):
@@ -165,9 +190,14 @@ def search_descriptor(
     reason = descriptor_search_unavailable(base)
     if reason:
         raise SearchError("mirror_unavailable", reason)
+    budget = (
+        f"{spec.rollouts} rollouts/decision at depth {spec.depth}"
+        if spec.rollouts is not None
+        else f"{spec.worlds}×{spec.depth}"
+    )
     return replace(
         base,
-        name=f"{base.name} + search {spec.worlds}×{spec.depth}",
+        name=f"{base.name} + search {budget}",
         runner=f"search/{source or search_source_identity()}",
         config={"base_policy": base.id, "mirror": asdict(spec)},
         base_policy=base,
@@ -290,14 +320,6 @@ def _phase(profiler: PhaseTimer | None, label: str) -> AbstractContextManager[ob
     return profiler.track(label) if profiler is not None else nullcontext()
 
 
-@dataclass
-class RolloutTimings:
-    """Cumulative native timings across the rollout's snapshot loads and steps."""
-
-    stepping_seconds: float = 0.0
-    encoding_seconds: float = 0.0
-
-
 def rollout_values(
     roots: Sequence[Root],
     evaluate: Evaluate,
@@ -308,7 +330,6 @@ def rollout_values(
     forward_rows: int = FORWARD_ROWS,
     action_overflow: str = "error",
     check: Callable[[], None],
-    timings: RolloutTimings | None = None,
     profiler: PhaseTimer | None = None,
     command_trace: list[list[int]] | None = None,
 ) -> list[RolloutValues]:
@@ -391,6 +412,10 @@ def rollout_values(
             )
             vector.set_observation_layout(outcomes, layout, action_overflow)
             vector.load_slots_into_buffers(loads)
+            if profiler is not None:
+                stepping, encoding = vector.buffered_call_timings()
+                profiler.record("step", stepping)
+                profiler.record("encode", encoding)
             pools.append(RolloutSlots(list(indices), vector, outcomes, [True] * count))
             check()
 
@@ -479,12 +504,6 @@ def rollout_values(
         if not pending:
             by_depth[ply + 1 :] = values
             break
-
-    if timings is not None:
-        for pool in pools:
-            stepping, encoding = pool.vector.buffered_call_timings()
-            timings.stepping_seconds += stepping
-            timings.encoding_seconds += encoding
 
     results = []
     for root, weights, span in zip(roots, weights_by_root, spans, strict=True):
@@ -590,7 +609,6 @@ def search_decision_stages(
     spec: SearchConfig,
     *,
     seed: int,
-    prior_floor: float = 0.01,
     probe_worlds: int = 16,
     threads: int = 8,
 ) -> Iterator[SearchDecision]:
@@ -602,10 +620,8 @@ def search_decision_stages(
         raise SearchError("mirror_unavailable", unavailable)
     if type(seed) is not int or not 0 <= seed < 2**64:
         raise ValueError("Search seed must be an unsigned 64-bit integer.")
-    if not 0 <= prior_floor <= 1 or probe_worlds < 1:
-        raise ValueError(
-            "Search requires a prior floor in [0, 1] and a positive probe size."
-        )
+    if probe_worlds < 1:
+        raise ValueError("Search requires a positive probe size.")
     viewer = runner.seat
     if env.current_agent_index() != viewer or int(obs.agent.player_index) != viewer:
         raise SearchError(
@@ -651,7 +667,7 @@ def search_decision_stages(
         raise SearchError(
             "mirror_invalid_evaluation", "Policy rows differ from native offers."
         )
-    restricted, actions = restrict_prior(base, prior_floor)
+    restricted, actions = restrict_prior(base, spec.prior_floor)
     reference = np.full(len(base), 1 / len(base))
     samples = physical_search_worlds(env, frame, viewer_hash, seed=seed, check=check)
     evidence: list[dict[str, int | float | bool]] = []
@@ -664,11 +680,13 @@ def search_decision_stages(
         if isinstance(session_identity, str)
         else runner.base_descriptor.runner
     )
-    stages = [spec.worlds]
     if len(actions) == 1:
         stages = [0]
-    elif probe_worlds < spec.worlds:
-        stages.insert(0, probe_worlds)
+    else:
+        world_count = search_world_count(spec.worlds, spec.rollouts, len(actions))
+        stages = (
+            [probe_worlds, world_count] if probe_worlds < world_count else [world_count]
+        )
     for total in stages:
         worlds = list(islice(samples, total - completed))
         values = np.full_like(base, np.nan)

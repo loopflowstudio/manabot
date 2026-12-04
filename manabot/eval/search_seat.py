@@ -53,7 +53,7 @@ def prepare_search(request: SearchRequest, snapshot: managym.GameSnapshot) -> Ro
     engine = snapshot.restore()
     frame = DecisionFrame.from_json(engine.semantic_decision_frame_json())
     viewer = frame.actor
-    count = local_world_count(request.seat.config, request.seed)
+    count = local_world_count(request.seat.config, request.seed, len(request.actions))
     samples = list(
         islice(
             physical_search_worlds(

@@ -21,6 +21,10 @@ from experiments.search_sweep import (
     seatings,
     training_jobs,
 )
+from manabot.backends.inference import PolicyEvaluator, load_evaluator
+from manabot.policy.checkpoint import PolicyCheckpoint
+from manabot.sim import policy_provider
+from manabot.sim.registration import EvalPrecision
 from managym.search import regularized_update
 from tests.fixtures.search_checkpoint import write_search_checkpoint
 
@@ -144,6 +148,12 @@ def test_cpu_benchmark_times_the_real_rollout(
         phases = row.phases
         rollout = "time/search/rollout"
         assert row.forward_seconds == pytest.approx(phases[f"{rollout}/forward"])
+        assert row.stepping_seconds == pytest.approx(
+            phases[f"{rollout}/step"] + phases[f"{rollout}/load/step"]
+        )
+        assert row.encoding_seconds == pytest.approx(
+            phases[f"{rollout}/encode"] + phases[f"{rollout}/load/encode"]
+        )
         for phase in (
             "load",
             "step",
@@ -163,3 +173,31 @@ def test_cpu_benchmark_times_the_real_rollout(
             if name.rpartition("/")[0] == rollout
         )
         assert children <= phases[rollout] <= phases["time/search"] <= row.seconds
+
+
+def test_cuda_benchmark_binds_compaction_in_the_policy_and_evaluator(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkpoint = tmp_path / "search.safetensors"
+    write_search_checkpoint(checkpoint)
+    options: list[tuple[object, object]] = []
+
+    def load_on_cpu(
+        path: Path | PolicyCheckpoint, precision: EvalPrecision, **kwargs: object
+    ) -> PolicyEvaluator:
+        options.append((kwargs["bucketed_shapes"], kwargs["live_tokens"]))
+        return load_evaluator(path, precision, device="cpu")
+
+    monkeypatch.setattr(policy_provider, "baseline_device", lambda: "cuda")
+    monkeypatch.setattr(policy_provider, "load_evaluator", load_on_cpu)
+    with open_session(checkpoint) as (compact, compact_session):
+        assert compact.runner == compact_session.runner_identity
+        assert compact.runner.endswith(":cuda:float32:compact")
+    with open_session(checkpoint, bucketed_shapes=False, live_tokens=False) as (
+        padded,
+        padded_session,
+    ):
+        assert padded.runner == padded_session.runner_identity
+        assert padded.runner.endswith(":cuda:float32")
+    assert padded.id != compact.id
+    assert options == [(True, True), (False, False)]

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal, Mapping
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from manabot.belief.sampling_types import SamplerInput, sampling_digest
 from manabot.sim.search.rollout_receipt import RolloutReceipt
@@ -24,12 +24,17 @@ from manabot.sim.search.sampling_receipt import (
     validate_hand,
 )
 from managym.decision import Command, Observation
-from managym.search import regularized_update
+from managym.search import default_search_worlds, regularized_update
 
 
 class LocalSearchConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
-    worlds: int = Field(default=1, ge=1)
+    rollouts: int | None = Field(
+        default=None, ge=1, strict=True, exclude_if=lambda n: n is None
+    )
+    worlds: int | None = Field(
+        default_factory=default_search_worlds, ge=1, exclude_if=lambda n: n is None
+    )
     depth: int = Field(default=2, ge=1)
     full_probability: float = Field(default=1, ge=0, le=1)
     cheap_worlds: int = Field(default=1, ge=1)
@@ -46,6 +51,12 @@ class LocalSearchConfig(BaseModel):
     # Compact counts successful vector steps (v4 receipts); full keeps
     # per-Command native witnesses and actor viewer hashes (v3 receipts).
     rollout_evidence: Literal["full", "compact"] = "compact"
+
+    @model_validator(mode="after")
+    def validate_budget(self) -> LocalSearchConfig:
+        if (self.worlds is None) == (self.rollouts is None):
+            raise ValueError("Set exactly one of worlds or rollouts.")
+        return self
 
     @classmethod
     def from_recorded(cls, config: Mapping[str, object]) -> LocalSearchConfig:

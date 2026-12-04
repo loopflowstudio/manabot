@@ -65,6 +65,9 @@ _LOGGER = logging.getLogger(__name__)
 def runner_identity(
     device: EvalTarget | None = None,
     precision: EvalPrecision | Literal["auto"] = "auto",
+    *,
+    bucketed_shapes: bool = True,
+    live_tokens: bool = True,
 ) -> str:
     """Bind installed implementation bytes, including encoders and backends."""
     root = Path(__file__).resolve().parents[1]
@@ -76,7 +79,15 @@ def runner_identity(
     if device is None:
         return source
     backend = "mlx" if device == "mlx" else "torch"
-    return f"{source}:{backend}/{version(backend)}:{device}:{precision}"
+    runner = f"{source}:{backend}/{version(backend)}:{device}:{precision}"
+    if device == "cuda":
+        if bucketed_shapes and live_tokens:
+            return f"{runner}:compact"
+        if bucketed_shapes:
+            return f"{runner}:bucketed"
+        if live_tokens:
+            return f"{runner}:live-tokens"
+    return runner
 
 
 def checkpoint_runner(summary: CheckpointSummary) -> str:
@@ -319,17 +330,21 @@ class BaselineSession:
         checkpoint = resolve("torch").read_policy(spec.artifact)
         device = baseline_device()
         precision = resolve_eval_precision(device, checkpoint.model)
-        self.runner_identity = runner_identity(device, precision)
         use_cuda_compaction = device == "cuda"
+        if bucketed_shapes is None:
+            bucketed_shapes = use_cuda_compaction
+        if live_tokens is None:
+            live_tokens = use_cuda_compaction
+        self.runner_identity = runner_identity(
+            device, precision, bucketed_shapes=bucketed_shapes, live_tokens=live_tokens
+        )
         self.evaluator: PolicyEvaluator | None = load_evaluator(
             checkpoint,
             precision,
             device=device,
             profiler=profiler,
-            bucketed_shapes=use_cuda_compaction
-            if bucketed_shapes is None
-            else bucketed_shapes,
-            live_tokens=use_cuda_compaction if live_tokens is None else live_tokens,
+            bucketed_shapes=bucketed_shapes,
+            live_tokens=live_tokens,
         )
 
     def observe(self, view: PolicyView) -> None:
@@ -361,13 +376,7 @@ class BaselineSession:
                 prepared = self.evaluator.policy.prepare(batch, inference=True)
         else:
             prepared = self.evaluator.policy.prepare(batch, inference=True)
-        logits, values = self.evaluator.forward(prepared)
-        if not np.isfinite(values).all():
-            raise ValueError("Policy returned a nonfinite value estimate.")
-        if self.evaluator.policy.value_semantic == "signed_outcome":
-            # A regressed scalar may overshoot its signed outcome targets.
-            values = values.clip(-1, 1)
-        return logits, values
+        return self.evaluator.forward(prepared)
 
     def close(self) -> None:
         if self.evaluator is not None:

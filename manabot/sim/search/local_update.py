@@ -61,7 +61,13 @@ import managym
 import managym._managym as native
 from managym.decision import DecisionFrame, Observation, SemanticTransition
 from managym.possible_worlds import WorldQuery
-from managym.search import FloatArray, Root, regularized_update, rollout_values
+from managym.search import (
+    FloatArray,
+    Root,
+    regularized_update,
+    rollout_values,
+    search_world_count,
+)
 
 
 def local_search_seed(player_seed: int, ordinal: int) -> int:
@@ -69,12 +75,15 @@ def local_search_seed(player_seed: int, ordinal: int) -> int:
     return (player_seed * 1_000_003 + ordinal + 1) % (2**63)
 
 
-def local_world_count(config: LocalSearchConfig, seed: int) -> int:
+def local_world_count(
+    config: LocalSearchConfig, seed: int, searched_actions: int
+) -> int:
+    worlds = search_world_count(config.worlds, config.rollouts, searched_actions)
     # Allocation must not change the first sampled world.
     allocation = np.random.default_rng(seed ^ 0x98BCDA)
     if allocation.random() < config.full_probability:
-        return config.worlds
-    return min(config.cheap_worlds, config.worlds)
+        return worlds
+    return min(config.cheap_worlds, worlds)
 
 
 def local_search_source_sha256() -> str:
@@ -360,7 +369,8 @@ class LocalUpdateTeacher:
         # Independent streams prevent allocation from conditioning the first
         # sampled world; cheap/full variants still share their sample prefix.
         rng = np.random.default_rng(seed ^ 0x345ABC)
-        world_count = local_world_count(self.config, seed)
+        supported_actions = [int(action) for action in np.flatnonzero(base > 0)]
+        world_count = local_world_count(self.config, seed, len(supported_actions))
         indexes: list[int | None]
         if self.hand_sampler is not None:
             direct = self.hand_sampler.sample(
@@ -391,7 +401,6 @@ class LocalUpdateTeacher:
         else:
             assert isinstance(belief, BeliefState)
             indexes = list(belief.sample_indexes(world_count, seed=seed))
-        supported_actions = [int(action) for action in np.flatnonzero(base > 0)]
         full_evidence = self.config.rollout_evidence == "full"
         rollouts: list[Rollout] = []
         worlds: list[managym.GameSnapshot] = []

@@ -388,8 +388,12 @@ def test_pooled_search_requires_physical_deal(
         PlayerRegistration.model_validate(registered)
 
 
+@pytest.mark.parametrize("total_rollouts", [None, 31])
 def test_quick_search_matches_academy_on_cpu(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cpu_eval: None,
+    total_rollouts: int | None,
 ) -> None:
     ref = _fixture_checkpoint(tmp_path, 83, ObservationSpace(), signed_values=True)
     quick = LocalSearchConfig(
@@ -406,6 +410,11 @@ def test_quick_search_matches_academy_on_cpu(
         for panel in seatings(ref, deals=1)
     )
     (config,) = (arm for arm in registered if arm == quick)
+    budget = {"worlds": 16} if total_rollouts is None else {"rollouts": total_rollouts}
+    if total_rollouts is not None:
+        config = LocalSearchConfig.model_validate(
+            {**config.model_dump(), "worlds": None, **budget}
+        )
     inputs = agent_module.read_checkpoint_inputs(ref).input
     assert isinstance(inputs, agent_module.V11Evaluation)
     policy = BaselineSession(PolicySpec("manabot", str(ref.path)), seed=0)
@@ -425,13 +434,13 @@ def test_quick_search_matches_academy_on_cpu(
         assert evaluator is not None
 
         def evaluate(batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-            logits, values = evaluator.forward(batch)
+            logits, values = evaluator.evaluate_batch(batch)
             if batch.batch == 1 and batch.legal[0].sum() == 3:
                 # Leave two supported root offers and one positive prior below the floor.
                 logits[0, :3] = [0.0, 0.0, -7.0]
             return logits, values
 
-        policy.evaluator = replace(evaluator, forward=evaluate)
+        policy.evaluator = replace(evaluator, evaluate_batch=evaluate)
         seat = agent_module.SearchSeat(
             config, agent_module.ResidentPolicy(policy.evaluator)
         )
@@ -476,7 +485,7 @@ def test_quick_search_matches_academy_on_cpu(
             viewer,
         )
         academy = search.search_decision(
-            runner, engine, obs, search.SearchConfig(worlds=16, depth=12), seed=seed
+            runner, engine, obs, search.SearchConfig(depth=12, **budget), seed=seed
         )
 
         arena_targets: list[np.ndarray] = []
@@ -492,6 +501,7 @@ def test_quick_search_matches_academy_on_cpu(
         np.testing.assert_allclose(target, academy.probabilities, rtol=0, atol=1e-7)
         assert target.argmax() == 0
         assert action == academy.action == 1
+        assert academy.mirror is not None and academy.mirror.rollouts == 32
         assert engine.state_digest() == snapshot.state_digest
 
 
