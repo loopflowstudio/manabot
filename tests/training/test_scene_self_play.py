@@ -33,7 +33,7 @@ from manabot.recipes.builders import gray_ogre_self_play
 from manabot.recipes.tla_trophy_pools import corpus_path
 from manabot.scene import rows as scene_rows
 from manabot.scene.config import SceneConfig
-from manabot.scene.input import PreparedScene
+from manabot.scene.input import PreparedScene, prepare_card_batch
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
@@ -149,6 +149,7 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
         assert model.training
         session = CollectionSession(device=device, seed=609, precision=precision)
         original = model.words.weight.detach().clone()
+        comparisons = []
         for step in range(2):
             admitted = on_device(model.prepare_admitted(rows), device)
             profile = (
@@ -157,7 +158,10 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                 else None
             )
             with profile if profile is not None else nullcontext():
-                with session.scope(model) as collection:
+                with (
+                    session.scope(model) as collection,
+                    scene_forward_trace(model) as cold_trace,
+                ):
                     cold = collection.sample(rows, Profiler())
                 with (
                     session.scope(model) as collection,
@@ -165,9 +169,12 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                         model, "encode_printings", wraps=model.encode_printings
                     ) as encode,
                 ):
-                    collection.sample(warm, Profiler())
-                    sampled = collection.sample(rows, Profiler())
-                    collection.sample(rows, Profiler())
+                    with scene_forward_trace(model) as warmup_trace:
+                        collection.sample(warm, Profiler())
+                    with scene_forward_trace(model) as partial_trace:
+                        sampled = collection.sample(rows, Profiler())
+                    with scene_forward_trace(model) as full_trace:
+                        full = collection.sample(rows, Profiler())
                     # The fresh scope encodes the warm printing once, then only misses.
                     warm_definitions, missing = [
                         call.args[0] for call in encode.call_args_list
@@ -217,6 +224,10 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                     torch.from_numpy(sampled.log_probabilities)[legal],
                     torch.from_numpy(sampled.values),
                 ),
+                "collection, full printing cache": (
+                    torch.from_numpy(full.log_probabilities)[legal],
+                    torch.from_numpy(full.values),
+                ),
             }
             for source, (policy, value) in results.items():
                 print(
@@ -229,14 +240,15 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                 print_scene_parity_trace(
                     model, learner, admitted, step, uncached_trace, learner_trace
                 )
-            for source, scores in results.items():
-                torch.testing.assert_close(
-                    scores,
-                    reference,
-                    atol=atol,
-                    rtol=0,
-                    msg=lambda message: f"{source}: {message}",
+                print_printing_trace(
+                    model,
+                    cold_trace,
+                    warmup_trace,
+                    partial_trace,
+                    full_trace,
+                    learner_trace,
                 )
+            comparisons.append((step, results, reference))
             if step == 0:
                 actions = torch.from_numpy(sampled.actions).to(device)
                 loss = (
@@ -245,6 +257,15 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                 )
                 learner.step(loss, 1.0)
                 assert not torch.equal(original, model.words.weight)
+        for step, results, reference in comparisons:
+            for source, scores in results.items():
+                torch.testing.assert_close(
+                    scores,
+                    reference,
+                    atol=atol,
+                    rtol=0,
+                    msg=lambda message: f"Adam step {step}, {source}: {message}",
+                )
 
 
 @contextmanager
@@ -283,7 +304,15 @@ def scene_forward_trace(
         (value_input,) = inputs
         keep("value_input", value_input)
 
+    def printings(definitions: tuple[int, ...], *args: Any) -> torch.Tensor:
+        result = encode_printings(definitions, *args)
+        outputs["printing definitions"] = torch.tensor(definitions)
+        keep("printing sum", result)
+        return result
+
+    encode_printings = model.encode_printings
     with ExitStack() as hooks:
+        hooks.enter_context(patch.object(model, "encode_printings", printings))
         if fixed_programs is not None:
             hooks.enter_context(
                 patch.object(model, "encode_programs", return_value=fixed_programs)
@@ -351,6 +380,67 @@ def trace_deltas(
         else 0.0
         for stage, value in first.items()
     }
+
+
+def print_printing_trace(
+    model: ScenePolicy,
+    cold: dict[str, torch.Tensor],
+    warmup: dict[str, torch.Tensor],
+    partial: dict[str, torch.Tensor],
+    full: dict[str, torch.Tensor],
+    learned: dict[str, torch.Tensor],
+) -> None:
+    def by_definition(
+        trace: dict[str, torch.Tensor],
+    ) -> dict[int, dict[str, torch.Tensor]]:
+        definitions = tuple(trace["printing definitions"].tolist())
+        printed = prepare_card_batch(
+            definitions, model.vocabulary, lambda array: array, model.config.encoder
+        )
+        table = printed.programs
+        result = {}
+        for row, definition in enumerate(definitions):
+            programs = printed.text[printed.card == row]
+            tokens = np.concatenate(
+                [
+                    table.pool_tokens[table.pool_offsets[i] : table.pool_offsets[i + 1]]
+                    for i in programs
+                ]
+            )
+            result[definition] = {
+                "tokens": trace["printing encode_program_tokens"][tokens],
+                "spans": trace["printing pool_programs"][programs],
+                "printing sum": trace["printing sum"][row],
+            }
+        return result
+
+    baseline = by_definition(cold)
+    stages = (
+        "encode_programs",
+        "encode_nodes",
+        "trunk",
+        "value_node",
+        "value_input",
+        "value",
+    )
+    comparisons = {}
+    for source, trace, printings in (
+        ("partial", partial, by_definition(warmup) | by_definition(partial)),
+        ("full", full, {}),
+        ("learner", learned, by_definition(learned)),
+    ):
+        comparisons[source] = {
+            "printing_deltas": {
+                definition: trace_deltas(baseline[definition], printing)
+                for definition, printing in printings.items()
+            },
+            "forward_deltas": trace_deltas(
+                {stage: cold[stage] for stage in stages},
+                {stage: trace[stage] for stage in stages},
+            ),
+            "worst_row": int((cold["value"] - trace["value"]).abs().argmax()),
+        }
+    print("Scene printing trace " + json.dumps(comparisons))
 
 
 def print_scene_parity_trace(
