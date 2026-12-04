@@ -199,22 +199,20 @@ fn boros_charm() -> CardDefinition {
             name: "Boros Charm".into(),
             mana_cost: Some(ManaCost::parse("{R}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::deal_damage(
-                        4,
-                        ObjectSelector::Target(TargetSpec::PlayerOrPlaneswalker),
-                    )],
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::each_you_control(CardPredicate::permanent()),
-                        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
-                    )],
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::Creature),
-                        Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
-                    )],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::deal_damage(
+                    4,
+                    ObjectSelector::Target(TargetSpec::PlayerOrPlaneswalker),
+                )],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::permanent()),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                )],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::Creature),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+                )],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },

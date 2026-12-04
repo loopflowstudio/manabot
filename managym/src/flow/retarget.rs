@@ -73,7 +73,10 @@ struct TargetChange<'a> {
 }
 
 impl Game {
-    fn retargeted_stack_object<'a>(&'a self, object: &'a Retargeted) -> Option<&'a StackObject> {
+    pub(crate) fn retargeted_stack_object<'a>(
+        &'a self,
+        object: &'a Retargeted,
+    ) -> Option<&'a StackObject> {
         match object {
             Retargeted::Stack(target) => {
                 Some(&self.state.stack_objects[self.stack_index_of(*target)?])

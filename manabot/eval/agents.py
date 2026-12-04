@@ -18,11 +18,13 @@ from etude.eval.records import CheckpointPlayer, Code, Match as EtudeMatch, Play
 import numpy as np
 
 from manabot.env.env import Env
+from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace, encode_policy_batch
+from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import (
     EvalTarget,
     Logits,
+    checkpoint_uses_scene,
     clear_backend_cache,
     load_with_precision,
     select_device,
@@ -32,9 +34,12 @@ from manabot.infra.identity import file_sha256
 from manabot.infra.provenance import runtime_fingerprints
 from manabot.model.world import validate_setup_binding
 from manabot.policy.admission import Spec, native_rows
-from manabot.policy.checkpoint import read_container
+from manabot.policy.checkpoint import read_container, read_metadata
+from manabot.policy.game_input import PolicySpace, VectorDecisions, v11_decision_rows
 from manabot.policy.prepare import Layout, Prepared, Tables, prepare
-from manabot.policy.spans import PolicyObservation
+from manabot.policy.spans import ObservationSelection, PolicyObservation
+from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
+from manabot.scene.evaluation import SceneSpec
 from manabot.sim.agent import GameChoice, GamePlayer
 from manabot.sim.heuristic import HeuristicPlayer, require_heuristic_version
 from manabot.sim.players import CodePlayer, build_code_player
@@ -48,10 +53,42 @@ import managym
 
 
 @dataclass(frozen=True)
+class V11Evaluation:
+    spec: Spec
+    supports_memory_ablation = True
+
+    @property
+    def space(self) -> ObservationSpace:
+        return self.spec.space
+
+    @property
+    def forward_spec(self) -> Spec:
+        return self.spec
+
+    def scalar(
+        self, env: Env, obs: managym.Observation, *, blank: bool
+    ) -> Prepared[np.ndarray]:
+        rows = v11_decision_rows(
+            env.obs_space or self.space, obs, blank_decision_memory=blank
+        )
+        return prepare_batch(rows, self.spec)
+
+    def vector(
+        self,
+        env: RecordedVectorEnv,
+        slots: np.ndarray,
+        decisions: VectorDecisions,
+        blank: list[bool],
+    ) -> tuple[Prepared[np.ndarray], ObservationSelection]:
+        rows = ObservationSelection(self.space, decisions.select(slots, blank))
+        return prepare_batch(rows, self.spec), rows
+
+
+@dataclass(frozen=True)
 class CheckpointInputs:
     """Admitted host metadata for a checkpoint, without its weights."""
 
-    spec: Spec
+    input: V11Evaluation | SceneSpec
     world_binding: Mapping[str, Any]
     sha256: str
     size_bytes: int
@@ -60,8 +97,8 @@ class CheckpointInputs:
     parameter_count: int
 
     @property
-    def space(self) -> ObservationSpace:
-        return self.spec.space
+    def space(self) -> PolicySpace:
+        return self.input.space
 
     def admit(self, match: MatchConfig, *, allow_deck_repetition: bool) -> None:
         validate_setup_binding(
@@ -77,6 +114,18 @@ def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
     size_bytes = path.stat().st_size
     if ref.artifact.sha256 != digest or ref.artifact.size_bytes != size_bytes:
         raise ValueError("checkpoint differs from its recorded bytes")
+    record = read_metadata(path)
+    if scene_family(record):
+        scene = read_scene_checkpoint(path, record)
+        return CheckpointInputs(
+            input=SceneSpec(scene.model, scene.space),
+            world_binding=scene.world_binding,
+            sha256=digest,
+            size_bytes=size_bytes,
+            writer_revision=(record.get("source") or {}).get("commit"),
+            stored_programs=0,
+            parameter_count=sum(int(p.size) for p in scene.parameters.values()),
+        )
     checkpoint = read_container(path)
     # NumPy views of these buffers otherwise keep the checkpoint's weights alive.
     tables = Tables.from_buffers(
@@ -85,13 +134,15 @@ def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
         fact_kinds=checkpoint.fact_kinds,
     )
     return CheckpointInputs(
-        spec=Spec(
-            checkpoint.model,
-            checkpoint.space,
-            tables,
-            checkpoint.parameters["card_definitions.weight"].shape[0]
-            if "card_definitions.weight" in checkpoint.parameters
-            else 0,
+        input=V11Evaluation(
+            Spec(
+                checkpoint.model,
+                checkpoint.space,
+                tables,
+                checkpoint.parameters["card_definitions.weight"].shape[0]
+                if "card_definitions.weight" in checkpoint.parameters
+                else 0,
+            )
         ),
         world_binding=json.loads(checkpoint.metadata["world_binding"]),
         sha256=digest,
@@ -253,6 +304,21 @@ def resident_policies(device: EvalTarget | None = None) -> PolicyCache:
     return _worker_policies(device if device is not None else select_device())
 
 
+def match_uses_scene(
+    match: EtudeMatch, uses_scene: Callable[[Path], bool] = checkpoint_uses_scene
+) -> bool:
+    """Check the families of the assigned policy checkpoints before device selection."""
+    return any(
+        uses_scene(player.checkpoint.path)
+        for player in match.players
+        if isinstance(player, CheckpointPlayer)
+    )
+
+
+def policies_for_match(match: EtudeMatch) -> PolicyCache:
+    return resident_policies(select_device(scene=match_uses_scene(match)))
+
+
 def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
     """Admit and prepare the batch after its callers apply seat-level ablations."""
     rows = native_rows(batch, spec, bucketed=False)
@@ -301,7 +367,7 @@ class ScalarSampler:
     inputs: CheckpointInputs
 
     @property
-    def space(self) -> ObservationSpace:
+    def space(self) -> PolicySpace:
         return self.inputs.space
 
     def admit(self, match: MatchConfig) -> None:
@@ -310,12 +376,9 @@ class ScalarSampler:
         )
 
     def choose(self, env: Env, obs: managym.Observation, seed: int) -> int:
-        encoded = encode_policy_batch(
-            env.obs_space,
-            [obs],
-            blank_decision_memory=self.sampler.blank_decision_memory,
+        batch = self.inputs.input.scalar(
+            env, obs, blank=self.sampler.blank_decision_memory
         )
-        batch = prepare_batch(encoded, self.inputs.spec)
         logits = checked_logits(self.sampler.forward(batch), batch)
         return self.sampler.sample(logits[0], batch.legal[0], seed)
 
@@ -418,7 +481,7 @@ def scalar_players(
     if not refs:
         return [code_seat(player) for player in match.players]
     if policies is None:
-        policies = resident_policies()
+        policies = policies_for_match(match)
     inputs = {ref.key: policies.read(ref) for ref in refs}
     active = {(value.sha256, precision) for value in inputs.values()}
     seated: list[GamePlayer] = []
@@ -427,6 +490,11 @@ def scalar_players(
             ref = player.checkpoint
             forward = policies.forward(ref, precision, active=active)
             sampler = checkpoint_sampler(player, forward)
+            if (
+                not inputs[ref.key].input.supports_memory_ablation
+                and sampler.blank_decision_memory
+            ):
+                raise ValueError("Scene does not support decision-memory ablation")
             seated.append(ScalarSampler(sampler, inputs[ref.key]))
         else:
             seated.append(code_seat(player))
@@ -450,9 +518,11 @@ def registration(
     """
     checkpoint = read(player.checkpoint)
     checkpoint.admit(match, allow_deck_repetition=True)
-    runtime = runtime_fingerprints(
-        match_config=match, observation_space=checkpoint.space
-    )
+    space = checkpoint.space
+    blank = blank_decision_memory(player)
+    if blank and not checkpoint.input.supports_memory_ablation:
+        raise ValueError("Scene does not support decision-memory ablation")
+    runtime = runtime_fingerprints(match_config=match, observation_space=space)
     return PlayerRegistration(
         player_id=name,
         display_name=player.name,
@@ -466,7 +536,7 @@ def registration(
         compute_class_id=etude_compute_class(precision),
         runner_kind="checkpoint",
         player_spec=dict(ETUDE_SAMPLER_SPEC)
-        | ({"blank_decision_memory": True} if blank_decision_memory(player) else {}),
+        | ({"blank_decision_memory": True} if blank else {}),
         checkpoint_sha256=checkpoint.sha256,
         writer_revision=checkpoint.writer_revision,
         stored_programs=checkpoint.stored_programs,

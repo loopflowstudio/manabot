@@ -108,25 +108,24 @@ fn solemn_simulacrum() -> CardDefinition {
             abilities: vec![
                 Ability::when_enters(
                     TriggerSubject::This,
-                    vec![Effect::Modal {
-                        modes: vec![
-                            vec![Effect::search_library(
-                                CardPredicate::basic_land(),
-                                1.into(),
-                                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
-                            )],
-                            vec![],
-                        ],
-                    }],
+                    vec![Effect::choose_one(vec![
+                        vec![Effect::search_library(
+                            CardPredicate::basic_land(),
+                            1.into(),
+                            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                        )],
+                        vec![],
+                    ])],
                 ),
                 Ability::Triggered {
                     condition: TriggerCondition::Dies {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::Modal {
-                        modes: vec![vec![Effect::draw_cards(1.into())], vec![]],
-                    }],
+                    effects: vec![Effect::choose_one(vec![
+                        vec![Effect::draw_cards(1.into())],
+                        vec![],
+                    ])],
                 },
             ],
             text_box: text_box.into(),

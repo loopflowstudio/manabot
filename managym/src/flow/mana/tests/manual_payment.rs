@@ -821,6 +821,15 @@ fn fixed_mana_tap_can_open_a_bonus_choice() {
         }) if *chooser == player && *source == heartbeat_object
             && choices == &colors
     ));
+    let Operation::Spell(spell) = &game.pending_payment(player).unwrap().operation else {
+        panic!("an announced spell");
+    };
+    crate::scene::tests::check_bonus_mana_choice(
+        &game,
+        heartbeat_object,
+        mountain_object,
+        game.state[spell.object].definition_id,
+    );
     for (mode, color) in colors.into_iter().enumerate() {
         let mut fork = game.clone();
         step_action(&mut fork, Action::ChooseMode { player, mode }).unwrap();
@@ -901,6 +910,12 @@ fn fixed_mana_bonus_choice_resumes_upfront_payment() {
             ..
         }) if matches!(resume.as_ref(), Decision::ManaUpfront { permanent, .. } if *permanent == ogre)
     ));
+    crate::scene::tests::check_bonus_mana_choice(
+        &game,
+        heartbeat_object,
+        mountain_object,
+        game.state[ogre_object].definition_id,
+    );
     step_action(&mut game, Action::ChooseMode { player, mode: 1 }).unwrap();
     while game.state.suspended_decision.is_some() {
         assert_eq!(game.action_space().unwrap().actions.len(), 1);

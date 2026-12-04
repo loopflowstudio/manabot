@@ -1,4 +1,5 @@
 //! Core Set 2021.
+use managym_state::ability::Modes;
 use managym_state::ability::{
     Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
     PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
@@ -23,7 +24,72 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         primal_might(),
         sanguine_indulgence(),
         shipwreck_dowser(),
+        sublime_epiphany(),
     ]
+}
+
+fn sublime_epiphany() -> CardDefinition {
+    let nonland = TargetSpec::Permanent {
+        predicate: CardPredicate::nonland(),
+    };
+    let clause = |spec, effect| Effect::TargetClause {
+        requirement: TargetRequirement::one(spec),
+        effects: vec![effect],
+    };
+    let clauses = [
+        clause(
+            TargetSpec::Spell,
+            Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::Spell),
+                exile: false,
+            },
+        ),
+        clause(
+            TargetSpec::Ability,
+            Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::Ability),
+                exile: false,
+            },
+        ),
+        clause(
+            nonland.clone(),
+            Effect::return_to_hand(ObjectSelector::Target(nonland)),
+        ),
+        clause(
+            TargetSpec::CreatureYouControl,
+            Effect::CreateTokenCopy {
+                count: 1.into(),
+                of: ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                exceptions: vec![],
+                tapped_and_attacking: false,
+            },
+        ),
+        clause(
+            TargetSpec::Player,
+            Effect::ForPlayer {
+                player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+                effects: vec![Effect::draw_cards(1.into())],
+            },
+        ),
+    ];
+    CardDefinition {
+        key: "m21.sublime_epiphany",
+        scryfall_id: "ad1bcb44-a562-4f66-b862-6d0ef3546ab4",
+        printed: PrintedCharacteristics {
+            name: "Sublime Epiphany".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::Modal(Modes {
+                min: 1,
+                up_to: Some(5.into()),
+                modes: clauses.into_iter().map(|clause| vec![clause]).collect(),
+                unchosen: false,
+            })],
+            text_box: "Choose one or more —\n• Counter target spell.\n• Counter target activated or triggered ability.\n• Return target nonland permanent to its owner's hand.\n• Create a token that's a copy of target creature you control.\n• Target player draws a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn primal_might() -> CardDefinition {

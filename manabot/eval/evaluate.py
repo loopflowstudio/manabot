@@ -30,6 +30,7 @@ from manabot.infra.provenance import (
     runtime_fingerprints,
     source_bundle_sha256,
 )
+from manabot.policy.game_input import PolicySpace
 from manabot.policy.protocol import Backend
 from manabot.sim.guidance import build_registered_player
 from manabot.sim.heuristic import heuristic_source_paths
@@ -69,7 +70,7 @@ def source_digest(paths: tuple[str, ...] | list[str]) -> str:
 def evaluation_runtime_fingerprints(
     *,
     match_config: MatchConfig | None = None,
-    observation_space: ObservationSpace | None = None,
+    observation_space: PolicySpace | None = None,
 ) -> dict[str, Any]:
     import torch
 
@@ -124,7 +125,7 @@ def validate_registered_player(
     *,
     backend: Backend | None = None,
     validate_checkpoint_load: bool = True,
-) -> tuple[dict[str, str], ObservationSpace | None]:
+) -> tuple[dict[str, str], PolicySpace | None]:
     """Validate bytes and inference once, retaining the loaded observation bounds."""
     checkpoint_paths: dict[str, str] = {}
     observation_space = None
@@ -149,13 +150,8 @@ def validate_registered_player(
             )
             if observation_space is None:
                 raise EvaluationError("checkpoint candidate has no observation space")
-            observation_schema = {
-                name: {"shape": list(shape), "dtype": "float32"}
-                for name, shape in sorted(observation_space.shapes.items())
-            }
-            if canonical_sha256(observation_schema) != (
-                registration.observation_abi_sha256
-            ):
+            runtime = runtime_fingerprints(observation_space=observation_space)
+            if runtime["observation_abi_sha256"] != registration.observation_abi_sha256:
                 raise EvaluationError("checkpoint candidate observation-shape mismatch")
             agent = getattr(player, "agent", None)
             if agent is None:

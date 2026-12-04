@@ -9,9 +9,13 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
-    // One countering verb reaches spells and abilities alike. It inherits
-    // the counterspells' learned vector; a stored row has one successor, so
-    // the never-authored ability verb retires without one.
+    // Scene projects remembered cards as zone objects with count and rank.
+    (Variant, "Scene::PlayerFact::KnownHand", None),
+    (Variant, "Scene::PlayerFact::KnownLibrary", None),
+    // Cleanup is already represented by the Scene Turn step.
+    (Variant, "Rule::CleanupDiscard", None),
+    // Spells and abilities use the same countering verb. It inherits the
+    // counterspell vector because each learned row has one successor.
     (Variant, "Effect::CounterAbility", None),
     (Structure, "/Effect::CounterAbility", None),
     (Variant, "Effect::CounterSpell", Some("Effect::Counter")),

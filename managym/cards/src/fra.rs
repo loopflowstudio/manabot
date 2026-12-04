@@ -1,6 +1,7 @@
 //! Reality Fracture.
 use super::enters_prepared;
 use managym_cards_shared::threshold;
+use managym_state::ability::Modes;
 use managym_state::ability::{CastFrom, CastManaValue, CastWindow, TurnCount};
 use managym_state::{
     ability::{
@@ -1246,18 +1247,16 @@ fn fatehold_charm() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{W}{U}")),
             types: CardTypes::new([CardType::Instant]),
             text_box: text_box.into(),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    draw,
-                    vec![Effect::return_to_hand(ObjectSelector::Target(
-                        TargetSpec::CreatureOrSpell,
-                    ))],
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::each_you_control(CardPredicate::creature()),
-                        Modification::pump(1, 2),
-                    )],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                draw,
+                vec![Effect::return_to_hand(ObjectSelector::Target(
+                    TargetSpec::CreatureOrSpell,
+                ))],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::pump(1, 2),
+                )],
+            ])],
             ..Default::default()
         },
         ..Default::default()
@@ -1695,25 +1694,20 @@ fn vraskas_final_mercy() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{B}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             text_box: text_box.into(),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![
-                        lose_life,
-                        Effect::Destroy {
-                            what: ObjectSelector::Target(TargetSpec::Permanent {
-                                predicate: CardPredicate {
-                                    card_types_any: vec![
-                                        CardType::Creature,
-                                        CardType::Planeswalker,
-                                    ],
-                                    ..Default::default()
-                                },
-                            }),
-                        },
-                    ],
-                    empower,
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![
+                    lose_life,
+                    Effect::Destroy {
+                        what: ObjectSelector::Target(TargetSpec::Permanent {
+                            predicate: CardPredicate {
+                                card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                                ..Default::default()
+                            },
+                        }),
+                    },
                 ],
-            }],
+                empower,
+            ])],
             ..Default::default()
         },
         ..Default::default()
@@ -2673,23 +2667,21 @@ fn fulminous_forte() -> CardDefinition {
             name: "Fulminous Forte".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::deal_damage(
-                        1,
-                        ObjectSelector::each(
-                            Scope::OpponentsControl,
-                            CardPredicate::creature_or_planeswalker(),
-                        ),
-                    )],
-                    vec![Effect::deal_damage(
-                        5,
-                        ObjectSelector::Target(TargetSpec::Permanent {
-                            predicate: CardPredicate::creature_or_planeswalker(),
-                        }),
-                    )],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::each(
+                        Scope::OpponentsControl,
+                        CardPredicate::creature_or_planeswalker(),
+                    ),
+                )],
+                vec![Effect::deal_damage(
+                    5,
+                    ObjectSelector::Target(TargetSpec::Permanent {
+                        predicate: CardPredicate::creature_or_planeswalker(),
+                    }),
+                )],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -2884,7 +2876,7 @@ fn craftwork_crusher() -> CardDefinition {
             power: Some(7),
             toughness: Some(5),
             keywords: Keywords::of(&[Keyword::Trample]),
-            abilities: vec![Ability::enters(vec![Effect::TriggerModes {
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes(Modes {
                 modes: vec![
                     vec![Effect::deal_damage(
                         4,
@@ -2898,7 +2890,7 @@ fn craftwork_crusher() -> CardDefinition {
                 min: 2,
                 up_to: Some(2.into()),
                 unchosen: false,
-            }])],
+            })])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -2947,12 +2939,10 @@ fn compel_brutality() -> CardDefinition {
             name: "Compel Brutality".into(),
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    bite_mode(TargetSpec::CreatureYouControl, ObjectProperty::Power),
-                    bite_mode(own_pw, ObjectProperty::Counters(CounterKind::Loyalty)),
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                bite_mode(TargetSpec::CreatureYouControl, ObjectProperty::Power),
+                bite_mode(own_pw, ObjectProperty::Counters(CounterKind::Loyalty)),
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -3783,7 +3773,7 @@ fn gideons_memorial() -> CardDefinition {
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::Modal {
+                effects: vec![Effect::Modal(Modes {
                     modes: Color::COLORS.into_iter().map(|color| {
                         let mut amounts = [0; 6];
                         amounts[color as usize] = 1;
@@ -3792,7 +3782,7 @@ fn gideons_memorial() -> CardDefinition {
                             amounts,
                         ))]
                     }).collect(),
-                }],
+                ..Default::default()})],
                 ..Default::default()
             }, ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
@@ -4352,7 +4342,7 @@ fn rise_of_the_deathbringer() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{4}{B}")),
             types: CardTypes::new([CardType::Instant]),
             text_box: "Choose one —\n• Draw cards equal to the greatest power among creatures you control. You lose life equal to the number of cards drawn this way.\n• All creatures get -3/-3 until end of turn.".into(),
-            spell_effects: vec![Effect::Modal { modes: vec![
+            spell_effects: vec![Effect::Modal(Modes { modes: vec![
                 vec![Effect::draw_cards(greatest), Effect::LoseLife {
                     player: PlayerSelector::You,
                     amount: EffectValue::CardsDrawnThisWay,
@@ -4361,7 +4351,7 @@ fn rise_of_the_deathbringer() -> CardDefinition {
                     ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
                     Modification::pump(-3, -3),
                 )],
-            ] }],
+            ] , ..Default::default()})],
             ..Default::default()
         },
         ..Default::default()
@@ -4481,13 +4471,13 @@ fn hexhaven_invigorator() -> CardDefinition {
                     to: DamageRecipientFilter::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::Modal {
+                effects: vec![Effect::Modal(Modes {
                     modes: vec![vec![Effect::search_library(
                         CardPredicate::card_type(CardType::Land),
                         EffectValue::TriggeringAmount,
                         vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )], vec![]],
-                }],
+                ..Default::default()})],
             }],
             ..Default::default()
         },
@@ -5435,7 +5425,7 @@ fn hungering_puppetbeast() -> CardDefinition {
                         CounterKind::PlusOnePlusOne,
                         1,
                     ),
-                    Effect::Modal {
+                    Effect::Modal(Modes {
                         modes: [Keyword::Trample, Keyword::Hexproof, Keyword::Haste]
                             .into_iter()
                             .map(|keyword| {
@@ -5445,7 +5435,8 @@ fn hungering_puppetbeast() -> CardDefinition {
                                 )]
                             })
                             .collect(),
-                    },
+                        ..Default::default()
+                    }),
                 ],
                 ..Default::default()
             }],
@@ -5628,7 +5619,7 @@ fn yuriko_hope_from_the_shadows() -> CardDefinition {
             toughness: Some(1),
             text_box: text_box.into(),
             keywords: Keywords::of(&[Keyword::Flash]),
-            abilities: vec![Ability::enters(vec![Effect::TriggerModes {
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes(Modes {
                 modes: vec![
                     vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::Creature),
@@ -5642,7 +5633,7 @@ fn yuriko_hope_from_the_shadows() -> CardDefinition {
                 min: 0,
                 up_to: None,
                 unchosen: false,
-            }])],
+            })])],
             ..Default::default()
         },
         ..Default::default()
@@ -5750,7 +5741,7 @@ fn hunters_axe() -> CardDefinition {
     let on_attack = Ability::Triggered {
         condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
         intervening_if: None,
-        effects: vec![Effect::Modal {
+        effects: vec![Effect::Modal(Modes {
             modes: [Keyword::Trample, Keyword::Deathtouch]
                 .into_iter()
                 .map(|keyword| {
@@ -5760,7 +5751,8 @@ fn hunters_axe() -> CardDefinition {
                     )]
                 })
                 .collect(),
-        }],
+            ..Default::default()
+        })],
     };
     CardDefinition {
         key: "fra.hunters_axe",
@@ -7210,7 +7202,7 @@ fn fateshaper_aspirant() -> CardDefinition {
             subtypes: vec!["Rhino".into(), "Cleric".into()],
             power: Some(3),
             toughness: Some(4),
-            abilities: vec![Ability::enters(vec![Effect::TriggerModes {
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes(Modes {
                 modes: vec![
                     vec![Effect::return_to_hand(ObjectSelector::Target(
                         TargetSpec::GraveyardCardYouOwn {
@@ -7234,7 +7226,7 @@ fn fateshaper_aspirant() -> CardDefinition {
                 min: 1,
                 up_to: Some(1.into()),
                 unchosen: false,
-            }])],
+            })])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7436,20 +7428,18 @@ fn surgical_precision() -> CardDefinition {
             name: "Surgical Precision".into(),
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![
-                        Effect::destroy(ObjectSelector::Target(TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                min_toughness: Some(4),
-                                ..CardPredicate::creature()
-                            },
-                        })),
-                        Effect::gain_life(1),
-                    ],
-                    vec![Effect::draw_cards(1.into()), Effect::gain_life(2)],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![
+                    Effect::destroy(ObjectSelector::Target(TargetSpec::Permanent {
+                        predicate: CardPredicate {
+                            min_toughness: Some(4),
+                            ..CardPredicate::creature()
+                        },
+                    })),
+                    Effect::gain_life(1),
                 ],
-            }],
+                vec![Effect::draw_cards(1.into()), Effect::gain_life(2)],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7506,7 +7496,7 @@ fn divining_duelist() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flash]),
-            abilities: vec![Ability::enters(vec![Effect::TriggerModes {
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes(Modes {
                 modes: vec![
                     vec![Effect::tap(target.clone())],
                     vec![Effect::untap(target)],
@@ -7515,7 +7505,7 @@ fn divining_duelist() -> CardDefinition {
                 min: 1,
                 up_to: Some(1.into()),
                 unchosen: false,
-            }])],
+            })])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7544,20 +7534,18 @@ fn icy_reception() -> CardDefinition {
             name: "Icy Reception".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::TargetClause {
-                        requirement: TargetRequirement::one(target),
-                        effects: vec![Effect::CounterUnlessPays {
-                            cost: PaymentCost::Mana(ManaCost::parse("{3}")),
-                        }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(target),
+                    effects: vec![Effect::CounterUnlessPays {
+                        cost: PaymentCost::Mana(ManaCost::parse("{3}")),
                     }],
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::Creature),
-                        Modification::pump(-5, 0),
-                    )],
-                ],
-            }],
+                }],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::Creature),
+                    Modification::pump(-5, 0),
+                )],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7574,8 +7562,8 @@ fn perfected_theory() -> CardDefinition {
             name: "Perfected Theory".into(),
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: [(1, 1), (4, 5)]
+            spell_effects: vec![Effect::choose_one(
+                [(1, 1), (4, 5)]
                     .into_iter()
                     .map(|(power, toughness)| {
                         vec![Effect::until_end_of_turn(
@@ -7584,7 +7572,7 @@ fn perfected_theory() -> CardDefinition {
                         )]
                     })
                     .collect(),
-            }],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8117,16 +8105,14 @@ fn simulacrum_shaper() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![
-                Ability::enters(vec![Effect::Modal {
-                    modes: vec![
-                        vec![Effect::search_library(
-                            CardPredicate::basic_land(),
-                            1.into(),
-                            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
-                        )],
-                        vec![],
-                    ],
-                }]),
+                Ability::enters(vec![Effect::choose_one(vec![
+                    vec![Effect::search_library(
+                        CardPredicate::basic_land(),
+                        1.into(),
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                    )],
+                    vec![],
+                ])]),
                 Ability::Triggered {
                     condition: TriggerCondition::Dies {
                         subject: TriggerSubject::This,
@@ -8343,15 +8329,13 @@ fn charge_the_sanctum() -> CardDefinition {
             name: "Charge the Sanctum".into(),
             mana_cost: Some(ManaCost::parse("{2}{R/W}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::each_you_control(CardPredicate::creature()),
-                        Modification::pump(2, 0),
-                    )],
-                    empower,
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::pump(2, 0),
+                )],
+                empower,
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8447,22 +8431,20 @@ fn konstrari_charm() -> CardDefinition {
             name: "Konstrari Charm".into(),
             mana_cost: Some(ManaCost::parse("{R}{G}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::deal_damage(
-                        6,
-                        ObjectSelector::Target(flying_creature()),
-                    )],
-                    vec![
-                        Effect::put_counters(target.clone(), CounterKind::PlusOnePlusOne, 2),
-                        Effect::until_end_of_turn(
-                            target,
-                            Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
-                        ),
-                    ],
-                    vec![Effect::add_mana(Mana::parse("CCC"))],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::deal_damage(
+                    6,
+                    ObjectSelector::Target(flying_creature()),
+                )],
+                vec![
+                    Effect::put_counters(target.clone(), CounterKind::PlusOnePlusOne, 2),
+                    Effect::until_end_of_turn(
+                        target,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                    ),
                 ],
-            }],
+                vec![Effect::add_mana(Mana::parse("CCC"))],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8479,28 +8461,26 @@ fn stingerquill_charm() -> CardDefinition {
             name: "Stingerquill Charm".into(),
             mana_cost: Some(ManaCost::parse("{B}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::deal_damage(
-                        3,
-                        ObjectSelector::Target(TargetSpec::AnyTarget),
-                    )],
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::Creature),
-                        Modification::AddKeywords(Keywords::of(&[
-                            Keyword::FirstStrike,
-                            Keyword::Deathtouch,
-                        ])),
-                    )],
-                    vec![
-                        Effect::create_tokens("token.cadet", 1),
-                        Effect::until_end_of_turn(
-                            ObjectSelector::CreatedThisWay,
-                            Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
-                        ),
-                    ],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::deal_damage(
+                    3,
+                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                )],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::Creature),
+                    Modification::AddKeywords(Keywords::of(&[
+                        Keyword::FirstStrike,
+                        Keyword::Deathtouch,
+                    ])),
+                )],
+                vec![
+                    Effect::create_tokens("token.cadet", 1),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::CreatedThisWay,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                    ),
                 ],
-            }],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8541,30 +8521,28 @@ fn theorix_charm() -> CardDefinition {
             name: "Theorix Charm".into(),
             mana_cost: Some(ManaCost::parse("{U}{B}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::TargetClause {
-                        requirement: TargetRequirement::one(TargetSpec::SpellMatching {
-                            predicate: CardPredicate::noncreature(),
-                        }),
-                        effects: vec![Effect::CounterUnlessPays {
-                            cost: PaymentCost::Mana(ManaCost::parse("{2}")),
-                        }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::SpellMatching {
+                        predicate: CardPredicate::noncreature(),
+                    }),
+                    effects: vec![Effect::CounterUnlessPays {
+                        cost: PaymentCost::Mana(ManaCost::parse("{2}")),
                     }],
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::Creature),
-                        Modification::pump(-2, -2),
-                    )],
-                    vec![
-                        Effect::MillCards {
-                            count: 3.into(),
-                            target: None,
-                            player: None,
-                        },
-                        Effect::draw_cards(1.into()),
-                    ],
+                }],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::Creature),
+                    Modification::pump(-2, -2),
+                )],
+                vec![
+                    Effect::MillCards {
+                        count: 3.into(),
+                        target: None,
+                        player: None,
+                    },
+                    Effect::draw_cards(1.into()),
                 ],
-            }],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8621,37 +8599,33 @@ fn vigorbloom_charm() -> CardDefinition {
             name: "Vigorbloom Charm".into(),
             mana_cost: Some(ManaCost::parse("{G}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(protected),
-                        Modification::AddKeywords(Keywords::of(&[
-                            Keyword::Hexproof,
-                            Keyword::Indestructible,
-                        ])),
-                    )],
-                    vec![Effect::draw_cards(1.into()), Effect::gain_life(3)],
-                    // Each creature is its own clause: the counter lands
-                    // while the opposing creature alone is illegal, and no
-                    // fight happens unless both are still legal (CR 701.14b).
-                    vec![
-                        Effect::TargetClause {
-                            requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
-                            effects: vec![Effect::put_counters(
-                                ObjectSelector::Target(TargetSpec::CreatureYouControl),
-                                CounterKind::PlusOnePlusOne,
-                                1,
-                            )],
-                        },
-                        Effect::TargetClause {
-                            requirement: TargetRequirement::one(
-                                TargetSpec::CreatureOpponentControls,
-                            ),
-                            effects: vec![Effect::fight_last_target()],
-                        },
-                    ],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(protected),
+                    Modification::AddKeywords(Keywords::of(&[
+                        Keyword::Hexproof,
+                        Keyword::Indestructible,
+                    ])),
+                )],
+                vec![Effect::draw_cards(1.into()), Effect::gain_life(3)],
+                // Each creature is its own clause: the counter lands
+                // while the opposing creature alone is illegal, and no
+                // fight happens unless both are still legal (CR 701.14b).
+                vec![
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
+                        effects: vec![Effect::put_counters(
+                            ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )],
+                    },
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                        effects: vec![Effect::fight_last_target()],
+                    },
                 ],
-            }],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8710,7 +8684,7 @@ fn archive_arbiter() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
-            abilities: vec![Ability::enters(vec![Effect::TriggerModes {
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes(Modes {
                 modes: vec![
                     vec![Effect::destroy(ObjectSelector::Target(
                         TargetSpec::Permanent {
@@ -8723,7 +8697,7 @@ fn archive_arbiter() -> CardDefinition {
                 min: 0,
                 up_to: None,
                 unchosen: false,
-            }])],
+            })])],
             text_box: text_box.into(),
             ..Default::default()
         },

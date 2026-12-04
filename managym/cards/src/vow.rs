@@ -3,9 +3,10 @@ use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
         DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, Except, LibraryEnd, LinkedExile, ObjectProperty, ObjectSelector, PaymentCost,
-        Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+        EffectValue, Except, LibraryEnd, LinkedExile, Modes, ObjectProperty, ObjectSelector,
+        PaymentCost, Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
+        TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+        TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -2391,7 +2392,7 @@ fn hiveheart_shaman() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![Effect::Modal {
+                effects: vec![Effect::Modal(Modes {
                     modes: vec![
                         vec![Effect::search_library(
                             CardPredicate {
@@ -2408,7 +2409,8 @@ fn hiveheart_shaman() -> CardDefinition {
                         )],
                         vec![],
                     ],
-                }],
+                    ..Default::default()
+                })],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{5}{G}"),
@@ -3654,17 +3656,15 @@ fn sanguine_statuette() -> CardDefinition {
                 Ability::Triggered {
                     condition: you_sacrifice_blood(),
                     intervening_if: None,
-                    effects: vec![Effect::Modal {
-                        modes: vec![
-                            vec![
-                                becomes(Modification::BecomeCreature),
-                                becomes(Modification::AddSubtypes(vec!["Vampire".into()])),
-                                becomes(Modification::base_pt(Some(3), Some(3))),
-                                becomes(Modification::AddKeywords(Keywords::of(&[Keyword::Haste]))),
-                            ],
-                            vec![],
+                    effects: vec![Effect::choose_one(vec![
+                        vec![
+                            becomes(Modification::BecomeCreature),
+                            becomes(Modification::AddSubtypes(vec!["Vampire".into()])),
+                            becomes(Modification::base_pt(Some(3), Some(3))),
+                            becomes(Modification::AddKeywords(Keywords::of(&[Keyword::Haste]))),
                         ],
-                    }],
+                        vec![],
+                    ])],
                 },
             ],
             text_box: text_box.into(),
@@ -4086,7 +4086,7 @@ fn henrika_domnathi() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: true,
@@ -4105,7 +4105,7 @@ fn henrika_domnathi() -> CardDefinition {
                         ],
                         vec![Effect::TransformSource],
                     ],
-                }],
+                })],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -4273,9 +4273,7 @@ fn markov_retribution() -> CardDefinition {
             name: "Markov Retribution".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![vec![anthem], bite, both],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![vec![anthem], bite, both])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4638,7 +4636,7 @@ fn wretched_throng() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::Modal {
+                effects: vec![Effect::Modal(Modes {
                     modes: vec![
                         vec![Effect::search_library(
                             named,
@@ -4647,7 +4645,8 @@ fn wretched_throng() -> CardDefinition {
                         )],
                         Vec::new(),
                     ],
-                }],
+                    ..Default::default()
+                })],
             }],
             ..creature(
                 "Wretched Throng",
@@ -4669,7 +4668,7 @@ fn aim_for_the_head() -> CardDefinition {
             name: "Aim for the Head".into(),
             mana_cost: Some(ManaCost::parse("{2}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::Modal {
+            spell_effects: vec![Effect::Modal(Modes {
                 modes: vec![
                     vec![Effect::exile(ObjectSelector::Target(TargetSpec::Permanent {
                         predicate: zombie(),
@@ -4693,7 +4692,8 @@ fn aim_for_the_head() -> CardDefinition {
                         }],
                     }],
                 ],
-            }],
+                ..Default::default()
+            })],
             text_box: "Choose one —\n• Exile target Zombie.\n• Target opponent exiles two cards from their hand.".into(),
             ..Default::default()
         },
@@ -4725,9 +4725,10 @@ fn archghoul_of_thraben() -> CardDefinition {
                     min: 0,
                     max: EffectValue::Fixed(1),
                     effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                    if_declined: vec![Effect::Modal {
+                    if_declined: vec![Effect::Modal(Modes {
                         modes: vec![vec![Effect::move_to(top(), ZoneType::Graveyard)], Vec::new()],
-                    }],
+                        ..Default::default()
+                    })],
                 }],
             }],
             ..creature(
@@ -5084,7 +5085,7 @@ fn sawblade_slinger() -> CardDefinition {
         "vow.sawblade_slinger",
         "225773f9-1843-4ee0-8564-8e4a5dfef775",
         PrintedCharacteristics {
-            abilities: vec![Ability::enters(vec![Effect::TriggerModes {
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes(Modes {
                 min: 0,
                 up_to: Some(1.into()),
                 unchosen: false,
@@ -5102,7 +5103,7 @@ fn sawblade_slinger() -> CardDefinition {
                         second: ObjectSelector::Target(their_zombie),
                     }],
                 ],
-            }])],
+            })])],
             ..creature(
                 "Sawblade Slinger",
                 "{3}{G}",
@@ -5972,7 +5973,7 @@ fn dreamshackle_geist() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: Some(1.into()),
                     unchosen: false,
@@ -5984,7 +5985,7 @@ fn dreamshackle_geist() -> CardDefinition {
                             duration: EffectDuration::ControllersNextUntapStep,
                         }],
                     ],
-                }],
+                })],
             }],
             ..creature(
                 "Dreamshackle Geist",

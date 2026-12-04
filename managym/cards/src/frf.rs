@@ -112,22 +112,20 @@ fn valorous_stance() -> CardDefinition {
             name: "Valorous Stance".into(),
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::Creature),
-                        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
-                    )],
-                    vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                min_toughness: Some(4),
-                                ..CardPredicate::creature()
-                            },
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::Creature),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                )],
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::Permanent {
+                        predicate: CardPredicate {
+                            min_toughness: Some(4),
+                            ..CardPredicate::creature()
                         },
-                    ))],
-                ],
-            }],
+                    },
+                ))],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },

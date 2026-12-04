@@ -14,6 +14,7 @@ pub mod observation_json;
 pub mod observation_layout;
 pub mod observation_limits;
 pub mod observation_rows;
+pub(crate) mod play_grant;
 pub mod player_policy;
 pub mod policy_history;
 pub(crate) mod public_facts;

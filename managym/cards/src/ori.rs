@@ -1,4 +1,5 @@
 //! Magic Origins.
+use managym_state::ability::Modes;
 use managym_state::ability::PaymentCost;
 use managym_state::ability::{
     Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, TargetSpec,
@@ -159,7 +160,7 @@ fn demonic_pact() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: true,
@@ -169,7 +170,7 @@ fn demonic_pact() -> CardDefinition {
                         vec![Effect::draw_cards(EffectValue::Fixed(2))],
                         vec![Effect::LoseGame],
                     ],
-                }],
+                })],
             }],
             ..Default::default()
         },

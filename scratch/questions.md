@@ -218,3 +218,10 @@ Use main's entry projection and committed state-trigger timing with the shared
 value evaluator. Odric uses the optional list on the keyword property with
 `Aggregate::Distinct`. The new receipts are named
 `vow-training-disturb-composed-values` for the catalog they bind.
+
+## Sync onto Scene at `d33f5d548a`
+
+Take the incoming Academy fixture commands, configurations and retained frame
+keys as the replay seeds. Both sides agree on the commands and configurations.
+Use `scene-vow-training-disturb-composed-values` for the combined receipts and
+keep the incoming Scene receipts as frozen evidence.

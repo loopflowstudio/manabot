@@ -1,6 +1,7 @@
 //! Secrets of Strixhaven.
 use super::enters_prepared;
 use managym_cards_shared::lightning_bolt_printed;
+use managym_state::ability::Modes;
 use managym_state::ability::{CompareOp, PlayerQuantity, Scope};
 use managym_state::payment::How;
 use managym_state::{
@@ -587,15 +588,13 @@ fn elite_interceptor() -> CardDefinition {
         types: CardTypes::new([CardType::Sorcery]),
         targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
         spell_effects: vec![
-            Effect::Modal {
-                modes: vec![
-                    vec![Effect::Tap {
-                        what: creature.clone(),
-                    }],
-                    vec![Effect::Untap { what: creature }],
-                    vec![],
-                ],
-            },
+            Effect::choose_one(vec![
+                vec![Effect::Tap {
+                    what: creature.clone(),
+                }],
+                vec![Effect::Untap { what: creature }],
+                vec![],
+            ]),
             Effect::draw_cards(1.into()),
         ],
         text_box: "You may tap or untap target creature.\nDraw a card.".into(),
@@ -1025,7 +1024,7 @@ fn biblioplex_tomekeeper() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: Some(1.into()),
                     unchosen: false,
@@ -1037,7 +1036,7 @@ fn biblioplex_tomekeeper() -> CardDefinition {
                             what: ObjectSelector::Target(TargetSpec::Creature),
                         }],
                     ],
-                }],
+                })],
             }],
             ..Default::default()
         },

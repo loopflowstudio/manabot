@@ -292,7 +292,8 @@ def training_corpus(
     db = duckdb.connect()
     db.execute("""create table runs(experiment varchar, run varchar,
         max_actions bigint, action_overflow varchar,
-        policy_input_version bigint, behavior varchar, opponent_mode varchar,
+        policy_input_version bigint, policy_input varchar,
+        behavior varchar, opponent_mode varchar,
         learning_seats varchar, matchup_curriculum varchar, parent_run varchar,
         parent_update bigint, parent_sha256 varchar)""")
     db.execute("""create table game_settings(experiment varchar, run varchar,
