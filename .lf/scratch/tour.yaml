@@ -1,4 +1,4 @@
-at: 78005039b19eb360ce99f5118587270d5bcbaa4f
+at: 3d94c7758f5e834f99a9af18a2b477f6ee88028f
 first:
   - path: docs/engine.md
     why: Resolving abilities and state-trigger suppression through choices
@@ -11,7 +11,7 @@ first:
   - path: managym/src/flow/resolution.rs
     why: Resolving abilities retain their stack entry
   - path: managym/src/flow/zones.rs
-    why: Exact ability removal and departed spell capture
+    why: Ability removal and copy capture without mana provenance
   - path: managym/src/flow/interchangeable.rs
     why: Retained spell references affect payment offer folding
   - path: managym/src/flow/triggers.rs
@@ -38,6 +38,8 @@ first:
     why: A suspended trigger survives exact restore
   - path: managym/cards/tests/cards/emn.rs
     why: A resolving trigger leaves below its spell copies
+  - path: managym/cards/tests/cards/stx.rs
+    why: Ward, the waiting copy, and interchangeable Forests
   - path: managym/src/flow/resolution_tests.rs
     why: Sampling keeps all aliases of each hidden capture
   - path: managym/tests/semantic_conformance_tests.rs
