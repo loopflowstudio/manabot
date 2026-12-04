@@ -497,7 +497,7 @@ def check_parity(
 ) -> ParityReport:
     checkpoint_file = directory / "initial.pt"
     checkpoint = read_policy(checkpoint_file)
-    device = workload.device
+    device = torch.device(workload.device)
     precision = workload.precision
 
     def policy() -> ActorCritic:
@@ -654,7 +654,7 @@ def training_jobs() -> list[TrainingJob[Config]]:
             max_attempts=1,
         ),
         TrainingJob(
-            name="v3-parity",
+            name="v3-parity-rerun",
             train=train_parity,
             config=Config(),
             smoke=Config(smoke=True),
