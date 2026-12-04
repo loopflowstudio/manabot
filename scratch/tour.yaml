@@ -1,0 +1,9 @@
+at: 35aed0864f317476718520b6cbb602825e1053e0
+first:
+  - path: scratch/plan.md
+    why: Development results and the remaining validation gate
+  - path: scratch/limited-inventory.md
+    why: Dispositions for the 25 source ideas
+  - path: scratch/questions.md
+    why: Choices made across the native prototypes
+hide: []

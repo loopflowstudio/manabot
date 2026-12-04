@@ -1,0 +1,31 @@
+# Limited gameplay heuristics
+
+The source inventory and attributions are in `reports/Limited gameplay heuristics.md` at `91b78f0bb` (MTG-673). The prior comparisons are in `experiments/reports/limited_heuristic_batches.md` at `2055c09ed`. Coverage below tracks the development trials. Development evidence is in `.runs/mtg687/pass2/report.md`, `.runs/mtg687/pass3/report.md` and `.runs/mtg687/pass4/report.md`.
+
+| # | Decision and source | Disposition |
+|---:|---|---|
+| 1 | Functional opening curve, Reid Duke | Prior local arm tested opening colors. Defer for this candidate pending evidence that it changes enough games. |
+| 2 | Cantrip as a one-land keep, Alex Nikolic | Defer. Requires a colored opening-curve and cantrip consistency estimate. |
+| 3 | London bottom enabler and payoff together, Paulo Vitor Damo da Rosa | v4 keeps a land target and ranks cards individually. Defer synergy ranking until there is a reusable way to quantify it. |
+| 4 | Scry by the color that unlocks the hand, Gavin Verhey | v4 has some color-demand scoring. Defer further tuning until a choice reversal and score justify it. |
+| 5 | Scry to fill the curve, Verhey | v4 scores card quality and upcoming land drops. Defer slot redundancy until the opening-curve work has a representation to reuse. |
+| 6 | Develop a repeatable blocker, Nikolic | This pass compares the actual priority offers for the 2/4 and 4/3, then changes incoming evasion. Prior local arm also measured this class. |
+| 7 | Overblock through a trick, Nikolic | v4 already compares multi-blocks and generalized trick risk. Defer a represented-trick model until the plan can price the lost blocker on another lane. |
+| 8 | Remove the only source of a color, Nikolic | v4 understands visible mana supply. Defer mana-denial scoring pending a fixture that also prices the answer's opportunity cost. |
+| 9 | Remove the protector first, Damo da Rosa | v4 reads static ward and indestructible. Defer response modeling until an affordable visible activation can be priced by its actual target and cost. |
+| 10 | Trade toward inevitability, Mike Flores | Pass 2 swaps Searslicer Goblin between sides at a Hill Giant trade. The engine arm trades with the friendly engine and keeps the body against the opposing engine. |
+| 11 | Preserve the threat that wins the race, Brian Braun-Duin | Pass 2 identifies a winning threat by removing its damage from the forecast and rechecking the clocks. Blocking specifically with a disposable body to preserve the flyer still needs a directed comparison. |
+| 12 | Count lethal over two attacks, Nikolic | Prior attack planner searched a bounded line. Pass 2 carries deaths and exhausted attackers into the reply and accounts for menace pairs. The Passage 3-vs-4 fixture remains. Pass 3 clears a blocker at 3 opposing life for lethal and develops instead at 4. Pass 4 reranks the normal declaration and full swing through the reply and next attack. Three Hill Giants swing into two Typhoid Rats at 6 and hold at 7. The aggregate gain fell short of the development bar. |
+| 13 | Save the counter for the spell that changes the clock, Verhey | This pass compares actual counterspell priority offers with the wall present and absent, plus the incoming-flyer reversal. |
+| 14 | Counter the recurring engine, Verhey | Pass 2 values visible engines for trades and removal and reserves the existing counter score for nonvanilla creatures. Defer an engine-specific counter reversal until the resolver can check affordable answers and first use. |
+| 15 | Keep protection for a winning threat, Nikolic | Pass 2 holds Octopus Form for a two-hit Wind Drake, develops when a blocker buys time and casts a body while keeping protection when colored mana covers both. Pass 3 rechecks that hold through combat. Its live Lightning Strike fork preserves Drake, and a third Swamp admits both removal and protection. |
+| 16 | Keep a threat out of a sweeper, Braun-Duin | Defer until a public, payable sweeper can be identified and compared with the extra attack it covers. |
+| 17 | Count the library, Duke | Defer until draw and inevitability choices can price the first forced failed draw. |
+| 18 | Play to live outs, Matt Severa | Defer deck-out estimates. An exact hidden-hand or library roll-forward is outside the native viewer contract. |
+| 19 | Lead with the tapland when the turn is quiet, Verhey | Prior local arm reached this class. Defer after the prior small aggregate gain and until the next-turn curve can be reused. |
+| 20 | Choose mana for a decisive activation, Verhey | Prior spending arm priced some activations. Defer general land-color/activation interaction until an identified resource changes the decision. |
+| 21 | Charge a combat trick for the later spell it displaces, Nikolic | Pass 2 charges the best affordable second-main creature displaced by a nonlethal combat spell. The FDN Fleeting Distraction fork measures a change through the next main phase. Pass 3 compares Stab before combat with keeping mana for Highborn Vampire and follows both lines through the next main. Pass 4 covers Bite Down and Rocky Rebuke in native forks, each choosing lethal at 3. The added preparation changed five matched first-main decisions across both sets. Other trick families remain deferred. |
+| 22 | Get immediate value from an engine, Nikolic | Defer. Existing v4 two-spell packing scores the second spell on the original board. Pass 2 checks a recurring engine's time to pay off, without evaluating an immediate follow-up cast. |
+| 23 | Play into a soft counter only when the alternate turn is worse, Nikolic | v4 prices a counter's visible tax on the casting side and packs two casts. Defer representing an opponent's unobserved spell. |
+| 24 | Delay development until after an unrelated attack, Patrick Chapin | v4 covers many waits and relevant enters triggers. Pass 2 weighs protection against developing the second creature. Pass 3 compares delaying removal and projecting a second-main body only for the reply. The TLA deal 21 Lightning Strike and Combustion Man orders preserve the same next-main position. |
+| 25 | Draw before the land when the land is not required, Chapin | Defer. v4 resolves land priority first and existing local arm addressed related land sequencing. |
