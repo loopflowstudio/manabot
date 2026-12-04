@@ -12,6 +12,7 @@ from typing import cast
 import numpy as np
 import torch
 
+from manabot.backends.torch import policy
 from manabot.backends.torch.arrays import (
     array_fields,
     device_of,
@@ -133,11 +134,17 @@ class CollectionScope:
             )
             raise
 
-    def _forward(
-        self, obs: Prepared[torch.Tensor]
+    def _predictions(
+        self, obs: Prepared[torch.Tensor], profiler: Profiler
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
-        with forward_precision(self.session.precision, self.session.device):
-            logits, value = self.agent.forward_distribution(obs)
+        logits, value = policy.forward_inference(
+            self.agent,
+            obs,
+            self.session.precision,
+            self.session.device,
+            profiler,
+            distribution=True,
+        )
         logits, value = logits.float(), value.float()
         if self.agent.config.value_kind == "categorical_wdl":
             outcomes = outcome_probabilities(value)
@@ -157,13 +164,15 @@ class CollectionScope:
             observation, execution_rows, self.inference.prepare, profiler
         ):
             with profiler.track("Policy inference and action selection"):
-                parts.append(self._forward_rows(obs))
+                parts.append(self._forward_rows(obs, profiler))
             del obs
         with profiler.track("Policy inference and action selection"):
-            return self._sample_rows(observation, parts)
+            return self._sample_rows(observation, parts, profiler)
 
-    def _forward_rows(self, obs: Prepared[torch.Tensor]) -> ForwardRows:
-        logits, values, outcomes = self._forward(obs)
+    def _forward_rows(
+        self, obs: Prepared[torch.Tensor], profiler: Profiler
+    ) -> ForwardRows:
+        logits, values, outcomes = self._predictions(obs, profiler)
         logs = self._policy_logs(logits, obs, check_numerics=False)
         # A nonfinite legal logit cannot produce all finite legal logs.
         health = (
@@ -177,6 +186,7 @@ class CollectionScope:
         self,
         observation: ObservationSelection,
         parts: list[ForwardRows],
+        profiler: Profiler,
     ) -> SampledRows:
         logs = torch.cat([part.logs for part in parts])
         values = torch.cat([part.values for part in parts])
@@ -212,7 +222,7 @@ class CollectionScope:
             # The rejected forward can have retained invalid GRU states.
             self.inference.memory.clear()
             obs = prepare_inference(self.inference, rows, collection_memory())
-            logits, value, _ = self._forward(obs)
+            logits, value, _ = self._predictions(obs, profiler)
             self._policy_logs(logits, obs, check_numerics=True)
             require(
                 torch.isfinite(value),

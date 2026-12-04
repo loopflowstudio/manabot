@@ -10,6 +10,7 @@ from typing import NamedTuple, cast
 import mlx.core as mx
 import numpy as np
 
+from manabot.backends.mlx import policy
 from manabot.backends.mlx.arrays import mlx_device, to_numpy, training_precision
 from manabot.backends.mlx.policy import MLXActorCritic, PolicyInference
 from manabot.backends.mlx.rl import (
@@ -108,7 +109,7 @@ class CollectionScope:
             observation, execution_rows, self.inference.prepare, profiler
         ):
             with profiler.track("Policy inference and action selection"):
-                part = self._forward_rows(obs, check_numerics=False)
+                part = self._forward_rows(obs, profiler, check_numerics=False)
                 remaining -= obs.batch
                 # Metal runs the previous chunk during host preparation. Drain it
                 # before launching another so forward activations stay bounded.
@@ -139,7 +140,7 @@ class CollectionScope:
                 start = chunk * len(parts[0].logs)
                 part = parts[chunk]
                 rows = observation.select(slice(start, start + len(part.logs)))
-                self._diagnose(rows, part)
+                self._diagnose(rows, part, profiler)
             self.session._key = next_key
         return SampledRows(
             to_numpy(actions).astype(np.int64),
@@ -151,10 +152,12 @@ class CollectionScope:
         )
 
     def _forward_rows(
-        self, obs: Prepared[np.ndarray], *, check_numerics: bool
+        self, obs: Prepared[np.ndarray], profiler: Profiler, *, check_numerics: bool
     ) -> ForwardRows:
         agent = self.inference.agent
-        logits, value = agent.forward_distribution(obs)
+        logits, value = policy.forward_inference(
+            agent, obs, profiler, distribution=True
+        )
         valid = mx.array(obs.legal)
         try:
             logs = policy_logs(logits, valid, check_numerics=check_numerics)
@@ -184,11 +187,13 @@ class CollectionScope:
         )
         return ForwardRows(logs, value.reshape(-1), outcomes, healthy)
 
-    def _diagnose(self, rows: ObservationSelection, part: ForwardRows) -> None:
+    def _diagnose(
+        self, rows: ObservationSelection, part: ForwardRows, profiler: Profiler
+    ) -> None:
         # A rejected forward may have retained invalid GRU states.
         self.inference.memory.clear()
         obs = self.inference.agent.prepare(rows, inference=True)
-        self._forward_rows(obs, check_numerics=True)
+        self._forward_rows(obs, profiler, check_numerics=True)
         raise NumericalError(
             "nonfinite_collection_outputs",
             {"logs": part.logs, "values": part.values, "valid": mx.array(obs.legal)},

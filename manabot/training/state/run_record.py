@@ -6,7 +6,7 @@ update. The initial configuration is a view of the first attempt of the run.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import json
 from pathlib import Path
 import re
@@ -20,6 +20,7 @@ from manabot.infra.config import MatchConfig
 from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.model.world import checkpoint_source
+from manabot.policy.inference import InferenceProfile, inference_execution
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import Learning
 from manabot.training.state.policy_sources import AdmittedPolicies, retain_policy
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
     from etude.records import Continuation
     from etude.train.state import RestoredState
 
+    from manabot.policy.protocol import BackendName
     from manabot.training.loops.self_play import RunLocation, SelfPlay
     from manabot.training.rollout.collection import Collector
     from manabot.training.rollout.snapshot_vector import (
@@ -303,7 +305,7 @@ def commit_attempt(records: Path, attempt: dict[str, object]) -> None:
 def write_run_record(
     settings: SelfPlay,
     run: RunLocation,
-    backend: str,
+    backend: BackendName,
     collector: Collector,
     *,
     policies: AdmittedPolicies,
@@ -335,10 +337,21 @@ def write_run_record(
     elif learning.iteration_schedule is not None:
         horizon = learning.iteration_schedule.steps
     source = checkpoint_source()
+    profile = InferenceProfile.from_shapes(
+        bucketed=settings.bucketed_shapes, live_tokens=settings.live_tokens
+    )
+    execution = inference_execution(
+        profile,
+        backend,
+        settings.device,
+        settings.precision,
+        attention_on=settings.model.attention_on,
+    )
     attempt: dict[str, object] = {
         "settings": resolved_settings(settings),
         "reward": collector.reward.config.model_dump(mode="json"),
         "backend": backend,
+        "collection_inference": asdict(execution),
         "seed": run.seed,
         "kind": kind,
         "recipe": recipe,

@@ -11,6 +11,7 @@ from pathlib import Path
 from threading import Event, Thread
 from time import monotonic
 from typing import Any, Literal
+from unittest.mock import Mock
 
 from etude.checkpoints import CheckpointRef
 from etude.errors import RetryRequested
@@ -31,6 +32,7 @@ import pytest
 import torch
 
 from experiments.search_sweep import seatings
+from manabot.backends.torch import policy as torch_policy
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match as EnvMatch
@@ -230,8 +232,10 @@ def _allies_lessons_matchup() -> DeckMatchup:
 
 
 def test_vector_benchmark_records_resident_forward_phases(
-    tmp_path: Path, cpu_eval: None
+    tmp_path: Path, cpu_eval: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    forward = Mock(wraps=torch_policy.forward_inference)
+    monkeypatch.setattr(torch_policy, "forward_inference", forward)
     ref = _fixture_checkpoint(tmp_path, 38, ObservationSpace())
     matchup = DeckMatchup(
         population_sha256="a" * 64,
@@ -273,6 +277,7 @@ def test_vector_benchmark_records_resident_forward_phases(
     }
     [timing] = report.inference
     assert timing.counters.calls == len(report.forward_rows) > 0
+    assert forward.call_count == timing.counters.calls
     assert timing.counters.rows == sum(report.forward_rows)
     for phase in (
         "prepare",

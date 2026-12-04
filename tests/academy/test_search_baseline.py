@@ -4,6 +4,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 import subprocess
 import sys
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -11,6 +12,7 @@ import torch
 
 from manabot.backends import inference
 from manabot.backends.inference import mlx_available
+from manabot.backends.torch import policy as torch_policy
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.observation import ObservationSpace
@@ -72,6 +74,9 @@ def write_search_checkpoint(path: Path, *, hidden_dim: int = 8) -> None:
 def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    forward = Mock(wraps=torch_policy.forward_inference)
+    monkeypatch.setattr(torch_policy, "forward_inference", forward)
     monkeypatch.setattr(server.trace_store, "TRACES_DIR", tmp_path / "traces")
     path = tmp_path / "untrained-smoke.pt"
     write_search_checkpoint(path)
@@ -104,6 +109,8 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
             event.bot_decision and event.bot_decision.mirror
             for event in game.trace.events
         )
+        assert forward.call_count > 0
+        forward.reset_mock()
         created = create_watch(
             WatchRequest(
                 players=[f"policy:{key}", f"policy:{key}"], mirror=[spec, spec], seed=42
@@ -123,6 +130,7 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
                 if actors == {0, 1}:
                     break
             assert actors == {0, 1}
+            assert forward.call_count > 0
         finally:
             server.end_game(created["id"], "test")
     finally:

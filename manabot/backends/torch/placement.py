@@ -105,6 +105,7 @@ def load_forward(
     profiler: Profiler,
     metrics: ForwardMetrics | None,
 ) -> tuple[ActorCritic, HostForward]:
+    from manabot.backends.torch import policy
     from manabot.backends.torch.arrays import to_numpy, transfer
 
     device = torch.device(device_name)
@@ -128,13 +129,16 @@ def load_forward(
             start.record()
         else:
             start = copied = dispatched = None
-        with torch_forward_context(precision, device):
+        if device.type == "cuda":
+            apply_matmul_precision(precision)
+        with torch.inference_mode():
             with profiler.track("transfer"):
                 device_batch, nbytes, ncopies = transfer(batch, device)
             if copied is not None:
                 copied.record()
-            with profiler.track("model"):
-                logits, critic = model(device_batch)
+            logits, critic = policy.forward_inference(
+                model, device_batch, precision, device, profiler
+            )
             if dispatched is not None:
                 dispatched.record()
             if synchronize:

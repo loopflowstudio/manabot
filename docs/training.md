@@ -237,6 +237,8 @@ The first committed attempt fixes the model, observation settings, learning
 objective, decks, warm-start and teacher policies, policy input contract, and
 rollout behavior even before the first save. `inputs.collection` binds the
 learning seats, batch closure, games per stream and matchup curriculum.
+`collection_inference` records the attempt's effective profile, precision,
+backend, device and input layouts alongside the recipe settings.
 `inputs.decks` binds their deck source. The policy input contract records the
 named readings and lookup-buffer digests. The attempt and portable save carry
 the same setup. The transition quota, target and compatible execution settings
@@ -652,6 +654,9 @@ and `live_tokens` selects
 for collection and learning. Both default to off in `SelfPlay`. The recipes
 check the device before opening an Etude run. Torch admits live tokens on
 CUDA, and MLX admits them on `mps` and `cpu`.
+Collection borrows the current behavior policy for each scope and uses the
+same backend forward as checkpoint evaluation. It joins the chunk outputs on
+the device and draws once for each original row group.
 
 The policy reads only the acting viewer's tensors; private labels are never
 model inputs. Learner and behavior weights are raw; EMA is a separately named

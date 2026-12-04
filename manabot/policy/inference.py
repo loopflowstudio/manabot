@@ -29,6 +29,12 @@ class InferenceProfile(StrEnum):
     LIVE_TOKENS = "live_tokens"
     COMPACT = "compact"
 
+    @classmethod
+    def from_shapes(cls, *, bucketed: bool, live_tokens: bool) -> "InferenceProfile":
+        if live_tokens:
+            return cls.COMPACT if bucketed else cls.LIVE_TOKENS
+        return cls.BUCKETED if bucketed else cls.INTERACTIVE
+
     @property
     def bucketed(self) -> bool:
         return self in (self.BUCKETED, self.COMPACT)
@@ -47,6 +53,47 @@ class InferenceExecution:
     bucketed_shapes: bool
     attention: AttentionLayout
     facts: FactLayout
+
+
+def inference_execution(
+    profile: InferenceProfile,
+    backend: BackendName,
+    device: EvalTarget,
+    precision: EvalPrecision,
+    *,
+    attention_on: bool,
+) -> InferenceExecution:
+    attention, facts = inference_layout(profile, backend, device, attention_on)
+    return InferenceExecution(
+        profile, backend, device, precision, profile.bucketed, attention, facts
+    )
+
+
+def inference_layout(
+    profile: InferenceProfile, backend: BackendName, device: str, attention_on: bool
+) -> tuple[AttentionLayout, FactLayout]:
+    """Resolve the attention and fact layouts used to prepare inference rows."""
+    if profile == InferenceProfile.ARENA:
+        return "padded", "padded"
+    if backend == "mlx":
+        attention: AttentionLayout = (
+            "live_tokens" if profile.live_tokens and attention_on else "used_columns"
+        )
+        return attention, "padded" if profile.bucketed else "used_columns"
+
+    attention = "padded"
+    if attention_on:
+        if profile.live_tokens:
+            attention = "live_tokens"
+        elif device == "cpu":
+            attention = "used_columns"
+        elif device == "mps":
+            attention = "bucketed_columns"
+    if device == "mps":
+        return attention, "bucketed_live_rows"
+    if device == "cpu" and not profile.bucketed:
+        return attention, "used_columns"
+    return attention, "padded"
 
 
 def prepare_arena(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:

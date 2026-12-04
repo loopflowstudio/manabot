@@ -60,7 +60,7 @@ from manabot.policy.buckets import (
 )
 from manabot.policy.checkpoint import Dimensions
 from manabot.policy.collection_memory import CollectionMemory
-from manabot.policy.inference import HostForward
+from manabot.policy.inference import HostForward, InferenceProfile, inference_layout
 from manabot.policy.prepare import (
     AttentionLayout,
     CatalogPrograms,
@@ -779,17 +779,21 @@ class MLXActorCritic(nn.Module):
             not inference and self.bucketed_shapes and self.object_trimming()
         )
         attention: AttentionLayout = "padded"
-        if self.live_tokens and self.config.attention_on:
-            attention = "live_tokens"
-        elif inference:
-            attention = "used_columns"
-        elif compact_learner:
-            attention = "packed_groups"
         facts: FactLayout = "padded"
-        if inference and not self.bucketed_shapes:
-            facts = "used_columns"
-        elif compact_learner:
-            facts = "live_rows"
+        if inference:
+            profile = InferenceProfile.from_shapes(
+                bucketed=self.bucketed_shapes, live_tokens=self.live_tokens
+            )
+            attention, facts = inference_layout(
+                profile, "mlx", self.device_type, self.config.attention_on
+            )
+        else:
+            if self.live_tokens and self.config.attention_on:
+                attention = "live_tokens"
+            elif compact_learner:
+                attention = "packed_groups"
+            if compact_learner:
+                facts = "live_rows"
         if inference and not self.training and self._static.program_cache is not None:
             program_definitions = None
         return prepare(
@@ -890,12 +894,10 @@ class MLXActorCritic(nn.Module):
             batch: Prepared[np.ndarray], values: bool
         ) -> tuple[np.ndarray, np.ndarray | None]:
             with mx.stream(self.inference_device):
-                with profiler.track("model"):
-                    if values:
-                        logits, critic = self(batch)
-                    else:
-                        logits, _ = self.forward_distribution(batch)
-                        critic = None
+                logits, output = forward_inference(
+                    self, batch, profiler, distribution=not values
+                )
+                critic = output if values else None
                 # MLX materializes lazy input conversion with the model graph.
                 with profiler.track("sync"):
                     if critic is None:
@@ -1560,6 +1562,18 @@ class ObjectEncoder(MLXActorCritic):
 
     def __call__(self, batch: Prepared[np.ndarray]) -> tuple[mx.array, mx.array]:
         raise TypeError("ObjectEncoder requires encode_objects")
+
+
+def forward_inference(
+    agent: MLXActorCritic,
+    batch: Prepared[np.ndarray],
+    profiler: Profiler,
+    *,
+    distribution: bool = False,
+) -> tuple[mx.array, mx.array]:
+    """Schedule a frozen forward on the caller's stream without evaluating it."""
+    with profiler.track("model"):
+        return agent.forward_distribution(batch) if distribution else agent(batch)
 
 
 class PolicyInference:

@@ -33,6 +33,7 @@ from manabot.backends.torch.live_tokens import LiveTokens
 from manabot.backends.torch.name_candidates import NameCandidateEncoder
 from manabot.backends.torch.numerics import buffer_on
 from manabot.backends.torch.object_attention import attend_objects
+from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.recent_events import RecentEventEncoder
 from manabot.backends.torch.semantic_cards import (
     SemanticCardEncoder,
@@ -42,6 +43,7 @@ from manabot.belief.encoding import BeliefRows
 from manabot.env.observation import FACT_KINDS, ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.infra.log import getLogger
+from manabot.infra.profiler import Profiler
 from manabot.model.architecture import ArchitectureReceipt, architecture_receipt
 from manabot.policy import admission
 from manabot.policy.buckets import (
@@ -50,6 +52,7 @@ from manabot.policy.buckets import (
 from manabot.policy.catalog import fresh_policy_tables, name_buffers
 from manabot.policy.checkpoint import Dimensions
 from manabot.policy.collection_memory import CollectionMemory
+from manabot.policy.inference import InferenceProfile, inference_layout
 from manabot.policy.prepare import (
     AttentionLayout,
     FactLayout,
@@ -64,6 +67,7 @@ from manabot.policy.spans import (
     ObservationSelection,
     PolicyObservation,
 )
+from manabot.sim.registration import EvalPrecision
 import managym
 
 __all__ = [
@@ -562,21 +566,22 @@ class ActorCritic(nn.Module):
             minimum_needs=needs,
         )
         device = self.device_type
-        # Learners and CUDA inference keep padded attention; power-of-two
-        # column counts on MPS bound the distinct Metal attention graphs.
-        attention: AttentionLayout = "padded"
-        if self.config.attention_on:
-            if self.live_tokens:
-                attention = "live_tokens"
-            elif inference and device == "cpu":
-                attention = "used_columns"
-            elif inference and device == "mps":
-                attention = "bucketed_columns"
-        facts: FactLayout = "padded"
-        if device == "mps":
-            facts = "bucketed_live_rows"
-        elif inference and device == "cpu" and not self.bucketed_shapes:
-            facts = "used_columns"
+        attention: AttentionLayout
+        facts: FactLayout
+        if inference:
+            profile = InferenceProfile.from_shapes(
+                bucketed=self.bucketed_shapes, live_tokens=self.live_tokens
+            )
+            attention, facts = inference_layout(
+                profile, "torch", device, self.config.attention_on
+            )
+        else:
+            attention = (
+                "live_tokens"
+                if self.config.attention_on and self.live_tokens
+                else "padded"
+            )
+            facts = "bucketed_live_rows" if device == "mps" else "padded"
         if inference and self._program_cache is not None:
             program_definitions = None
         full_catalog = program_definitions is None and (
@@ -1284,6 +1289,20 @@ class ObjectEncoder(ActorCritic):
 
     def forward(self, obs: Prepared[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
         raise TypeError("ObjectEncoder requires encode_objects")
+
+
+def forward_inference(
+    agent: ActorCritic,
+    batch: Prepared[torch.Tensor],
+    precision: EvalPrecision,
+    device: torch.device,
+    profiler: Profiler,
+    *,
+    distribution: bool = False,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Run a frozen forward on device and leave readback to the caller."""
+    with profiler.track("model"), forward_precision(precision, device):
+        return agent.forward_distribution(batch) if distribution else agent(batch)
 
 
 def collection_memory() -> CollectionMemory[torch.Tensor]:

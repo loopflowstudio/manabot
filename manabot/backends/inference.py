@@ -13,12 +13,11 @@ from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.inference import (
     EvalTarget as EvalTarget,
-    InferenceExecution,
     InferenceProfile,
     Logits as Logits,
     PolicyEvaluator,
+    inference_execution,
 )
-from manabot.policy.prepare import AttentionLayout, FactLayout
 from manabot.sim.registration import EvalPrecision, etude_compute_class
 
 if TYPE_CHECKING:
@@ -191,28 +190,11 @@ def load_evaluator(
             path, precision, device, profile=profile, profiler=profiler, metrics=metrics
         )
 
-    attention: AttentionLayout = "padded"
-    facts: FactLayout = "padded"
-    if profile != InferenceProfile.ARENA:
-        match device:
-            case "cpu" | "mlx":
-                if device == "mlx" or model.config.attention_on:
-                    attention = "used_columns"
-                facts = "used_columns"
-            case "mps":
-                if model.config.attention_on:
-                    attention = "bucketed_columns"
-                facts = "bucketed_live_rows"
-            case "cuda" if profile.live_tokens and model.config.attention_on:
-                attention = "live_tokens"
-
-    execution = InferenceExecution(
-        profile=profile,
-        backend="mlx" if device == "mlx" else "torch",
-        device=device,
-        precision=precision,
-        bucketed_shapes=profile.bucketed,
-        attention=attention,
-        facts=facts,
+    execution = inference_execution(
+        profile,
+        "mlx" if device == "mlx" else "torch",
+        device,
+        precision,
+        attention_on=model.config.attention_on,
     )
     return PolicyEvaluator(model, execution, run, profiler, metrics)

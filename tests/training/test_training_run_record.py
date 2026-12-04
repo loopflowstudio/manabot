@@ -109,6 +109,15 @@ def test_run_record_preserves_settings_and_records_effective_targets(
     assert config["etude_run"] == address
     assert config["started_at_update"] == 0
     assert config["backend"] == "torch" and config["seed"] == SEED
+    assert config["collection_inference"] == {
+        "profile": "interactive",
+        "backend": "torch",
+        "device": "cpu",
+        "precision": "float32",
+        "bucketed_shapes": False,
+        "attention": "used_columns",
+        "facts": "used_columns",
+    }
     assert config["kind"] == "smoke" and config["recipe"] == "test"
     assert config["learner_digest"] == learner_digest(settings)
     assert config["horizon"] == 800
