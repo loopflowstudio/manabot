@@ -1,304 +1,158 @@
-# MTG-685: Reshape TargetSpec into one target clause over a set of zones
+# Plan: Context engineering — split root `AGENTS.md`, refresh `manabot/RESEARCH.md`, and add `experiments/ledger.tsv` (MTG-692)
 
 ## User-visible outcome
 
-- **Card authors and rules engineers** define any single-zone or cross-zone target clause (including future combinations like battlefield + graveyard + stack, or owner/controller filters across zones) using one composable `TargetSpec` struct over a `ZoneSet`, with `controlled_by` / `owned_by` and a `CardPredicate`, without adding new `TargetSpec` enum variants or new arms in `resolution.rs`, `triggers.rs`, `ability_description.rs`, and `heuristic/`.
-- **Players, Academy, and replays** see identical complete legal target offers, unchanged offer ordering (players -> graveyards -> one newest-first stack walk interleaving spells and abilities -> battlefield), `up_to` decline options, Aura enchant legality, retargeting, and resolution rechecks (CR 608.2b).
-- **Policy training and checkpoint loading** receive structural `TargetSpec` / `ZoneType` / `Actor` tokens in `catalog_tokens()` and `runtime_tokens()`; every retired `TargetSpec::*` variant and `/TargetSpec::*` closing structure token is classified in `managym/src/cards/token_renames.rs` so stored v11 checkpoints remain loadable, with a declared pilot break recorded via `scripts/pinned_pilot.py record --reason`.
+- **No truncated root instructions.** Every agent session (Antigravity, Claude Code, Codex) reads the entire root `AGENTS.md` (`CLAUDE.md -> AGENTS.md`) without truncation, staying at ~12–15 KB (hard CI ceiling 18,000 B; scoped guides 23,000 B, both below Antigravity's measured 23,970 B single-file truncation limit).
+- **Subsystem rules moved, not rewritten.** Every line of the 81,698 B root `AGENTS.md` lands, verbatim, in exactly one guide: root or a directory-scoped `AGENTS.md` (`managym/`, `managym/cards/`, `manabot/`, `manabot/training/`, `manabot/eval/`, `academy/`, `managym/academy/` pointer, `experiments/`), each with a sibling `CLAUDE.md -> AGENTS.md` symlink.
+- **The routing table is the mechanism.** Root `AGENTS.md` opens with instructions of the form "Before reading or changing files under `managym/cards/`, read `managym/cards/AGENTS.md`." Tasks start agents at the root, and only Claude Code loads a subdirectory guide on file touch; Codex and Antigravity read root-down to the start directory. Each domain skill names its guide in one line so a Graph step reads it before it plans.
+- **Anti-bloat guardrail.** `.lf/skills/reflect.md` routes new rules to the deepest guide holding the code they constrain, and `tests/infra/test_context_docs.py` enforces the root ceiling, scoped-file hygiene budget, symlinks, and that the routing table names every scoped guide and every named guide exists (CI `python_unit`).
+- **Current research program.** `manabot/RESEARCH.md` says what the program is trying to learn, what it knows (citing ledger ids) and what is open, and names the standing recipe only by link (`manabot/recipes/tla_trophy.md`, `docs/experiments.md#the-standing-tla-recipe`) instead of copying its settings, so `tla-v4` changes one file. Every heading anchor linked from other docs stays.
+- **Scannable experiment ledger & clear experiment goals.** `experiments/ledger.tsv` has one row per tested lever stating where it stands now (edited when a later experiment changes that), replacing `experiments/README.md#index`. `.lf/skills/experiment-{design,report,review}.md`, `.lf/skills/experiment-measure.md`, `docs/experiments.md`, and `manabot/RESEARCH.md` state the two high-level goals of experiments directly—(1) produce knowledge captured in the ledger + report that informs future experiments, and (2) move the current recipe forward by integrating verified positive results into the default rather than leaving wins in follow-up sections—with no mandatory follow-up Task gates.
 
 ## Done when
 
-Derived from the `coverage` wave `GOAL.md` (faithful rules, complete choices, one canonical authority, bounded runtime, no variant bloat per card):
+Derived from `.lf/wave/infra/GOAL.md` and the brief, as amended by the concept review (choices marked for review below):
 
-1. `TargetSpec` (`managym/state/src/ability.rs`) is a single struct over `ZoneSet` (`managym/state/src/zone.rs`), optional player selector, clause-level `controlled_by` / `owned_by` (`Actor`), stack-ability flag, single-target flag, `CardPredicate`, and one-level `any_of` for alternatives (`CreatureOrSpell`); all 25 legacy enum variants (including `PermanentOrGraveyardCard` and `SpellOrAbility` from MTG-580 on `origin/main`) are gone.
-2. `GraveyardCardYouOwnWithinSourcePower` is gone: `fdn.fiendish_panda`, `fdn.alesha_who_laughs_at_fate`, and `tla.sandbender_scavengers` express their power cap through the existing `TargetRequirement.max_mana_value = Some(Box::new(EffectValue::SourcePower))`, preserving live power and departed-source LKI behavior.
-3. All engine targeting, Aura enchant checks, retargeting, candidate ordering, `up_to` declines, descriptions, and heuristics run through the reshaped `TargetSpec`, with zero regression in debug Rust tests, card test roots, `observability`, `catalog`, and `size_of` ceilings in `managym/src/flow/game.rs`.
-4. `managym/src/cards/token_renames.rs` classifies every retired `TargetSpec::*` and `/TargetSpec::*` token, `managym/src/agent/record_vocabulary.rs` removes the retired `TargetSpec::Ability` runtime token registration, `scripts/pinned_pilot.py record --reason` records the declared token break, Academy fixtures are refreshed with zero offer-label drift, and current conformance / authored-match receipts match the rebuilt extension.
-5. Release `bench_steps` and `bench_search` trajectories keep the exact pinned behavioral digests from `managym/perf/baseline.json` (confirming behavioral and heuristic parity across full games).
-
-## Demo and acceptance check
-
-**Demo:** Author a cross-zone targeting clause (e.g., `TargetSpec { zones: ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]), whose: Whose::owned_by(Actor::You), predicate: CardPredicate::creature(), ..Default::default() }` or `TargetSpec::creature_or_spell()`) in a directed test without adding any `TargetSpec` variant; observe complete legal offers across both zones in canonical order, `up_to` decline when `min == 0`, owner/controller discrimination after `GainControl`, and valid learning tokens passing `missing_program_tokens`.
-
-**Headless acceptance commands** (run after rebuilding the extension from `managym/`):
-
-```bash
-# 1. Debug Rust state, engine targeting, rules, and conformance suites
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  -p managym-state -p managym-engine --test-threads 2
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests --test semantic_conformance_tests --test-threads 2
-
-# 2. Card catalog, observability, and all card test roots
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  -p managym-cards --test catalog --test observability \
-  --test fdn --test fin --test fra --test hob --test sos --test tdm --test tla --test tle --test vow \
-  --test a_c --test d_g --test h_l --test m --test n_r --test s_z \
-  --test-threads 2
-uv run --no-project python scripts/card_tests.py
-
-# 3. Python policy binding, pinned pilot, learning projection, Academy fixtures, authored-match parity
-uv run --extra dev pytest \
-  tests/model/test_pinned_pilot.py \
-  tests/semantic/test_learning_projection.py \
-  tests/academy/test_learn_setup.py \
-  tests/academy/test_choice_navigation.py \
-  -q
-uv run --extra dev python -m conformance.authored_match_parity verify
-uv run --extra dev --extra artifacts --extra reports pytest \
-  tests/semantic/test_elemental_world.py \
-  tests/eval/test_evaluation_models.py \
-  tests/eval/test_mirror_admission.py \
-  tests/training/test_monitor_evaluation.py \
-  tests/model/test_choice_separability.py -q
-```
-
-Expected result: every suite exits 0, `test_pinned_pilot.py` loads `pilot.safetensors` with zero unexplained tokens and verifies the newly recorded `game.json`, and `authored_match_parity verify` passes with identical Command count and live/headless/replay agreement.
-
-## Source of truth
-
-### 1. `ZoneSet` in `managym/state/src/zone.rs`
-
-A 1-byte `Copy` bitset over `ZoneType` (the `Keywords` idiom in `managym/state/src/card.rs`):
-
-- `ZoneType::ALL: [ZoneType; 7]` in declaration order (`Library`, `Hand`, `Battlefield`, `Graveyard`, `Stack`, `Exile`, `Command`).
-- `#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)] pub struct ZoneSet(u8);`
-- `const fn` constructors and queries: `ZoneSet::EMPTY`, `single(zone)`, `of(&[ZoneType])`, `is_empty()`, `contains(zone)`, `union(other)`, `iter()`.
-- `Serialize` emits `collect_seq(self.iter())` (canonical `ZoneType::*` tokens, declaration order, no wrapper token); `Deserialize` reads `Vec<ZoneType>`.
-
-### 2. `TargetSpec` in `managym/state/src/ability.rs`
-
-The clause carries `Whose` beside the zones. Trigger subjects and battlefield scopes use the same restriction. `CardPredicate` stays independent of the source's controller. `Actor` stays in `ability.rs`.
-
-```rust
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub struct TargetSpec {
-    /// Which players may be targeted; `None` means no player.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub players: Option<Actor>,
-    /// Zones whose permanents, cards and spells may be targeted. `Stack` means
-    /// spells; stack abilities are a separate flag because a characteristics
-    /// predicate does not apply to them (they are still objects, CR 109.1).
-    #[serde(skip_serializing_if = "ZoneSet::is_empty")]
-    pub zones: ZoneSet,
-    /// Owner and controller relative to the source's controller.
-    #[serde(skip_serializing_if = "Whose::is_any")]
-    pub whose: Whose,
-    /// Activated or triggered abilities on the stack.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub abilities: bool,
-    /// Only stack objects with a single target (meaningful on the stack only).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub single_target: bool,
-    #[serde(skip_serializing_if = "CardPredicate::is_default")]
-    pub predicate: CardPredicate,
-    /// Alternatives whose condition differs by kind. Branches are flat: a branch
-    /// carries no `any_of` of its own (asserted by the constructor).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub any_of: Vec<TargetSpec>,
-}
-```
-
-- `Actor` gains `Default` (`AnyPlayer`) and `is_any()`. `controlled_by` is checked against `permanent.controller` / the spell's controller with the chooser the matcher already holds; a graveyard card has no controller, so a `controlled_by` other than `AnyPlayer` never matches one. `owned_by` restricts graveyard enumeration to the chooser's or the other seat's graveyard and checks owner on permanents and spells.
-- Constructors keep card definitions concise: `objects(zones, predicate)`; battlefield `permanent(p)`, `permanent_you_control(p)`, `permanent_opponent_controls(p)`, `permanent_you_own(p)`, `creature()`, `creature_you_control()`, `creature_opponent_controls()`, `land_you_control()`; graveyard `graveyard_card(p)`, `graveyard_card_you_own(p)`, `graveyard_card_opponent_owns(p)`; players `player()`, `opponent()`, `any_target()`, `player_or_planeswalker()`, `opponent_or_planeswalker()`; stack `spell()`, `spell_matching(p)`, `ability()`, `spell_or_ability()`, `spell_or_ability_with_single_target()`, `spell_or_permanent(p)`, `permanent_or_graveyard_card(p)`, `creature_or_spell()` (the only `any_of` user); `any_of(branches)` asserts flat branches.
-- Queries are flat loops over self plus `any_of` (never recursion): `accepts_players()`, `accepts_zone(zone)`, `accepts_abilities()`.
-- `TARGET_PLAYER` (`ability.rs`) becomes a `const` via `const fn` constructor or a `LazyLock`.
-
-### 3. Candidate order (`target_candidates`, `managym/src/flow/triggers.rs:1084`)
-
-Today each variant walks one domain; spells and abilities that a clause both accepts come out of **one** newest-first stack walk, interleaved (`SpellOrAbilityWithSingleTarget` / `SpellOrAbility` map `StackObject::as_target`). The reshaped walk keeps that exactly:
-
-1. players by seat (when `players` is set);
-2. graveyards by seat, only the chooser's for `owned_by: You`, only the other seat's for `Opponent`;
-3. the stack once, newest first, keeping each object the clause accepts (spells when `Stack` is in a zone set, abilities when `abilities`);
-4. the battlefield in the existing player/zone order.
-
-Each domain is walked at most once across `any_of` branches, so there are no duplicate offers. A directed test puts a spell above an ability above a spell and checks the interleaved offer order for `spell_or_ability()`.
-
-### 4. Power cap via `TargetRequirement.max_mana_value`
-
-`GraveyardCardYouOwnWithinSourcePower` folds into `graveyard_card_you_own(p)` plus `TargetRequirement.max_mana_value = Some(Box::new(EffectValue::SourcePower))`. `EffectValue::SourcePower` (`resolution.rs:534`) is **not** widened. The printed-power (`Asker::PendingSpell`) and `permanent_power_or_lki` / `object_pt` fallbacks the special branch had (`resolution.rs:4384-4399`) move into the `requirement.max_mana_value` check just below it, applied when the bound is `SourcePower`, so the three cards keep their behavior and no other reader of `SourcePower` changes.
-
-### Design choices made for review (headless)
-
-1. **"Whose" on the clause (`controlled_by`, `owned_by` on `TargetSpec`), not on `CardPredicate`.** Passed over: fields on `CardPredicate` with an `ObjectOwnership` perspective threaded through layers and statics (the earlier plan), and that plus retiring `Matching.controlled_by` / `Scope` control variants (~235 uses). *Why:* a predicate is evaluated in many places with no "you" (layer scopes, recorded spells, LKI), so predicate placement invents a perspective, a missing-perspective failure state and a third spelling of control; the target matcher already holds the chooser. Field placement fixes the token layout of every targeted ability, so it is decided before the one declared pilot break. **Departs from the brief's wording** "with a CardPredicate for owner and controller" while keeping its outcome (no new variant for a cross-zone or whose-restricted target). See `scratch/questions.md`.
-2. **Single flat struct with one-level `any_of`** (passed over: small enum `{ Objects, Player, Ability, AnyOf }`; a set over the five `Target` kinds instead of zones). *Why:* the Task is "over a set of zones" and a future "card in exile" reads as a zone; all but `creature_or_spell` stay flat. The flat struct admits meaningless combinations (`single_target` with `{Graveyard}`); field docs say what each ranges over.
-3. **`ZoneSet(u8)` bitset serializing as `Vec<ZoneType>`** (passed over: `Vec<ZoneType>`). *Why:* 1-byte `Copy`, order-independent equality, same `ZoneType::*` tokens.
-4. **Power cap through `max_mana_value`, fallbacks local to the bound check** (passed over: a `within_source_power` flag; widening `EffectValue::SourcePower`). *Why:* one owner for the bound; no behavior change for other `SourcePower` readers. Widening the shared value is a separate question with its own cards.
-
-## Affected surfaces and consumers
-
-- **Branch base:** synced with `main` (MTG-580 and VOW player Auras included).
-- **State:** `managym/state/src/zone.rs` (`ZoneType::ALL`, `ZoneSet`); `managym/state/src/ability.rs` (`TargetSpec`, constructors, `Actor::{Default, is_any}`, `TARGET_PLAYER`, `Effect::gain_control_untap_and_grant_haste`, remove `TargetSpec::reads_source_power`); `managym/state/src/card.rs` (`CreatureYouControl` helper).
-- **Engine (`managym/src/flow/`):** `resolution.rs` (`target_is_legal`, `permanent_matches_spec`, clause filter: delete the special branch, move its fallbacks into the `max_mana_value` check); `triggers.rs` (`target_candidates` per section 3); `functioning_abilities.rs`, `decision.rs`, `resolution_tests.rs`, `target_authority_tests.rs`, `mana/tests/manual_payment.rs`.
-- **Agent (`managym/src/agent/`):** `ability_description.rs` (`target_description` formats the struct with the existing idiomatic phrases, including `controlled_by`/`owned_by`); `decision_surface.rs` (`single_target_offer`, `compound_targets_for_action`); `heuristic/impact.rs` and `heuristic/knowledge.rs` (`accepts`, `accepts_stack`, `target_side`, graveyard-recursion polarity read `owned_by`); `record_vocabulary.rs` (remove `("TargetSpec", &["Ability"][..])`; keep `("ZoneType", &["Stack"][..])`).
-- **Tokens:** `managym/src/cards/token_renames.rs` classifies all 25 retired `TargetSpec::*` variants and every retired `/TargetSpec::*` closing token (including `/TargetSpec::Ability`); `tests/fixtures/pinned_pilot/v11/game.json` re-recorded with `scripts/pinned_pilot.py record --reason`.
-- **Cards, tests, docs:** `managym/cards/shared/src/lib.rs`, every set file under `managym/cards/src/` (plus `emblems.rs`); `managym/cards/tests/cards/{definitions,dsk,fdn,fra,observability,ody,vow}.rs`; `managym/tests/rules/cr_*.rs`; `tests/semantic/test_learning_projection.py:153`; `docs/engine.md` (written ahead of implementation: `lightning_bolt` example and `### Targets` section).
-- **Receipts (definition serialization changes):** Academy fixtures via `scripts/refresh_academy_fixtures.py`; new semantic-kernel evidence beside `conformance/semantic-kernel-w17-v6/` (update `managym/tests/semantic_conformance_tests.rs`, `conformance/README.md`); authored-match and parity receipts (pins in `conformance/authored_match_receipt.py`, `conformance/authored_match_parity.py`).
-
-## Absent and error states
-
-- **Empty `TargetSpec::default()`**: zero candidates, every target illegal.
-- **`controlled_by` on a graveyard card**: no controller (CR 109.4), so not legal; "creature you control or creature card in your graveyard" is two `any_of` branches.
-- **`single_target` off the stack**: only `StackSpell` / `StackAbility` can satisfy it.
-- **Nested `any_of`**: rejected by the `any_of` constructor's assertion.
-- **Duplicate candidates across branches**: each domain walked once.
-- **`up_to` (`TargetRequirement.min == 0`)**: decline stays offered beside legal targets.
-- **Unclassified retired tokens**: `manabot/policy/binding.py` refuses the checkpoint; `token_renames.rs` classifies all retired names, checked by `tests/model/test_pinned_pilot.py` and `token_renames::tests`.
-- **Catalog vocabulary completeness**: every `TargetSpec` field (`players`, `zones`, `controlled_by`, `owned_by`, `abilities`, `single_target`, `predicate`, `any_of`) is emitted by at least one real card, so `missing_program_tokens` admits runtime projections.
-
-## Operational boundary
-
-- **Inline size ceilings (`managym/src/flow/game.rs`):** verify `size_of` tests pass unchanged.
-- **Engine Budget (`managym/perf/baseline.json`):** `bench_search` / `bench_steps` keep pinned trajectory digests and stay within 10%. Digests only catch an ordering change if a benchmark reaches that position, so the directed order test (section 3) is the real guard.
-- **Local compute:** `CARGO_BUILD_JOBS=2`, `--test-threads 2`, one Cargo invocation at a time.
-
-## Exclusions
-
-- No changes to `Target` (`managym/state/src/game_object.rs`), `protocol/*.schema.json`, `manabot/` runtime modules, `academy/ui/`, or `ObservationConfig.policy_input_version` (stays v11).
-- No new targeting support for Hand/Exile/Library objects (no current card targets them; `ZoneSet` already accepts any `ZoneType` when a future card needs it).
-- No rewriting of frozen conformance evidence or historical receipts; record new named receipts per `conformance/README.md`.
-
-## What goes
-
-- All 25 variants of `enum TargetSpec` (23 on base + `PermanentOrGraveyardCard` and `SpellOrAbility` after syncing `main`).
-- `TargetSpec::reads_source_power()` in `managym/state/src/ability.rs`.
-- The `TargetSpec::GraveyardCardYouOwnWithinSourcePower` special branch in `managym/src/flow/resolution.rs:4384-4399`.
-- `("TargetSpec", &["Ability"][..])` in `managym/src/agent/record_vocabulary.rs:271`.
-- Legacy `TargetSpec::AnyTarget` variant assertions in `managym/cards/tests/cards/observability.rs:6646` and `tests/semantic/test_learning_projection.py:153`.
-- Nothing is left behind as a legacy adapter or dual path.
-
-## Docs written
-
-- `docs/engine.md` — updated the `lightning_bolt` example (`TargetSpec::any_target()`) and added `### Targets` under `## Cards as programs` documenting `TargetSpec`, `ZoneSet`, constructors, `controlled_by` / `owned_by` semantics, flat `any_of`, canonical offer order, and `TargetRequirement.max_mana_value` with `EffectValue::SourcePower`. Keep the implementation aligned with this doc (or update it if anything changes during implementation).
-
-## Passes
-
-- **Passes 1–2 done in `35257ebbe`:** engine and card catalog migrated together (one pass: the engine test build links the catalog), including power-cap clauses, token retirements and observability guards. Diff verifier passed (2,385s receipt).
-- **Pass 3 done in `89d6ecde2`, `56a334b9b`, `c28992ddd`:** synced VOW cards and player Auras migrated (shared player selector for targeting and Aura attachment); declared v11 pilot recording (83 decisions, fingerprints and probabilities retained; 1,888 programs, 622-token max unchanged); Academy fixtures with no offer drift; `target-clauses` semantic receipts (14 cases, 2,810 Commands); 174-Command authored tape agrees live/headless/replay; release `bench_steps` and `bench_search` match pinned digests; `verify_plan.py run --base aeca21797` passed in 1,598s. Paired Engine Budget timing runs in CI (not yet run: no PR).
-
-- **Pass 4 done in `f0069218d` from `fff33732e`:** `TargetSpec` owns kind admission. Legality, candidate walks, descriptions and the heuristic share its queries. The formatter traverses branches for wording, and graveyard polarity uses the same zone admission query.
-  - Focused target authority passed 35 tests in 691.11s including build, with a directed rejection of a graveyard branch requiring a single stack target. Debug nextest passed 691 state and engine tests in 61.52s.
-  - `verify_plan.py run --base fff33732e` passed in 838.977s. It covered 3 conformance tests, 293 rules tests (2 ignored), 2,138 card tests across 17 roots, 40 vector tests and 218 Python tests.
-  - The retained evidence passed against the rebuilt extension. Pinned pilot, learning projection and Academy checks passed 28 tests in 34.43s. Authored-match parity reproduced 174 Commands and 1,050 viewer checks in 49.96s. Rust semantic conformance passed 20 tests in 21.81s including build.
-  - Release `bench_steps` matched 512 games, 117,146 steps and the pinned digest in 8.00s. Release `bench_search` matched all three seed digests in 136.55s. The paired Engine Budget timing gate awaits PR CI.
-
-- **Pass 5 done in `63d2a764c`, `f4cb1ca75`, and `cf52a3a82`:** targets, trigger subjects, battlefield scopes and exclusions share `ObjectOwnership`. The directed test checks a stolen creature before control changes, after the change, and through departed-object information. Eleven focused Rust tests passed in 65.24s including build. The diff verifier from `39230c74b` passed in 120.961s with 3 conformance, 295 rules, 2,141 card, 40 vector and 218 Python checks. The focused policy and Academy run passed 36 tests in 13.01s. The semantic corpus checked 14 cases and 2,810 Commands in 16.14s, and authored parity matched all 174 Commands with 1,050 viewer checks in 19.10s. All five Academy fixtures refreshed with identical offer labels. Engine Budget timing remains for CI.
-- **Pass 6 done in `355fe6a06`, `e5915e5ba` and `1fa304bf1`.** Compound casts use native target legality and reuse the existing stack labels and IDs. Snakeskin Veil, Counterspell, Bolt Bend and Zombify each replay as cast plus target. Targets, trigger subjects, scopes and exclusions share `Whose`, including one owner check for battlefield scope readers. `Chosen` and `Each` retain access to creatures with hexproof or protection from everything. The checkout has no runtime shroud implementation to exercise. See the Pass 6 verification below.
-- **Pass 7 done in `74ba76bee` and `c7219e07b`:** synced MTG-622's shared source-power read for bare and arithmetic bounds, then restored one-sentence instructions on Fiendish Panda, Alesha and Sandbender Scavengers. The four focused tests passed in 37.79s with the build. `verify_plan.py run --base 74ba76bee` passed in 110.864s across conformance, rules, vector and Python checks.
-- **Pinned pilot refreshed in `e5915e5ba`.** The MTG-685 break declaration covers the target and `Whose` vocabulary. The weights, all 83 choices, offer fingerprints and probabilities match the preceding recording.
+1. Root `AGENTS.md` ≤ 18,000 B and each scoped `AGENTS.md` ≤ 23,000 B, below the measured single-file truncation limit. Split a scoped guide by directory when it nears its limit. Every `AGENTS.md` has an intact sibling `CLAUDE.md -> AGENTS.md` symlink. A one-off comparison shows every non-blank line of the base root `AGENTS.md` (commit 7b115505f) in exactly one new guide, allowing relative link target fixes.
+2. Root opens with the routing table as instructions; the test asserts it names every scoped guide and each named guide exists. `card-implement`, `engine-implement`, `experiment-*` and `academy-implement` each name their guide in one line.
+3. Editing any `AGENTS.md`, `CLAUDE.md`, `experiments/ledger.tsv`, or `manabot/RESEARCH.md` selects only `python_unit` in CI and routes in `scripts/verify_plan.py` to `tests/infra/test_context_docs.py`. The guides, aliases and ledger are excluded from staged release archives in `scripts/release/prepare.py`.
+4. `experiments/ledger.tsv` passes schema and report-path validation, holds tested levers from the old index plus levers from reports since 2026-11-14 (including CUDA Graphs `reduce-overhead`, persistent `rayon-core` pool, double-buffered overlap, `exp-10` value gate, `torch.compile`, `exact-quota`, `bf16-8x20`), and `## Index` with its sub-tables is deleted from `experiments/README.md`.
+5. `.lf/skills/experiment-{design,report,review,measure}.md`, `.lf/skills/reflect.md`, `docs/experiments.md`, and `experiments/README.md` state the two experiment goals and the ledger; `scripts/check_loopflow_workflows.py` passes.
+6. `manabot/RESEARCH.md` links (not copies) the standing recipe and retains `#what-we-know`, `#earlier-the-search-era`, `#durable-progress`, `#how-we-measure`, `#skill-rating-contract`.
 
 ## Review targets
 
-All five post-pass-6 targets met per the concept review of `bb4929ef5`
-(`scratch/concept-review.page.html`, committed `542eff86b`): no `TargetSpec`
-field probes outside `ability.rs` except the wording walk; compound casts bind
-Snakeskin Veil, Counterspell, Bolt Bend and Zombify; `Whose` everywhere with no
-unshipped rename entry; `Scope::owned_by()` gone; receipts match the rebuilt
-extension (pinned pilot rerun at review). No new target for the next step:
-the outer loop advances to ship-review. Engine Budget timing remains for PR CI.
+The post-pass-4 concept review (`scratch/concept-review.html`, 2026-12-03) found all five pass-4 targets met: 1,134/1,134 base lines once at HEAD (five link-target edits), 18,000 B / 23,000 B limits enforced and documented, 83 ledger rows with no measurement or milestone promoted, `<sha>:path` gone, `manabot/RESEARCH.md` routed. Its one Fix-here finding (a promoted lever with a measured cost must say what it bought) is applied in the realign step: `etude-execution` and `eval-etude-workers` effect cells now lead with the adoption reason from their reports (durable resume under `etude train`; every evaluation in Etude's worker pool, per `docs/evaluation.md#etude-evaluation`), and `docs/experiments.md` states the rule (commit `b9adc80cc`; `verify_plan.py --base HEAD~1 run` passed 4 tests in 0.11 s). No open targets remain; the next step is release.
 
-Review notes kept for ship-review (no fix proposed): three stack-only flags on
-`TargetSpec` (`abilities`, `single_target`, `not_cast_from_owners_hand`) —
-group them when a fourth arrives; the stack row observes only
-`cast_from_graveyard`, a cleave (MTG-581) observation gap, not this reshape;
-`whose: Actor` on `BeginningOf`/`PutIntoGraveyard` names a player while
-`whose: Whose` names an object's restriction — unifying would move tokens for
-no behavior.
+## Design decisions
+
+### 1. Harness discovery (measured / documented)
+- **Antigravity**: root `AGENTS.md` (81,698 B) was injected with `<truncated 57728 bytes>` — ~24,000 B single-file limit. Reads ancestors of the start directory.
+- **Codex**: reads `AGENTS.md` from the repo root down to its start directory, combined cap 32,768 B; never on file touch (from its docs; not run here).
+- **Claude Code**: root `CLAUDE.md`, plus subdirectory `CLAUDE.md` loaded lazily on file touch.
+- **Use served**: Loopflow Tasks start every agent at the repository root with a Graph skill. So the root is the only auto-loaded guide for Codex/Antigravity, and the routing instruction plus the skill's one-line pointer are what deliver scoped rules.
+- **Decision (for review; concept-review finding 1, question 1a)**: drop the ancestor-chain budget and move text verbatim. *Passed over*: keeping the 32,768 B chain cap as insurance — it alone forced a 40–50% rewrite of the engine and card rules (the densest in the file) and makes the open PRs that edit root hard to rebase. Known gap kept as a note: Codex started inside `managym/cards/` gets root + engine + cards ≈ 47 KB and loses the cards tail; nobody starts sessions there.
+
+### 2. Scoped guide ownership (a rule lives in the deepest directory holding the code it constrains)
+
+Line numbers refer to base `AGENTS.md` at 7b115505f.
+
+| Guide | Owns |
+| --- | --- |
+| `AGENTS.md` (root, ~13.2 KB today unedited + routing table) | Commit rule (L1), routing table, Naming/package boundaries/published API (L3–90), Style & Loopflow (L137–156), `## Commands` (L526–569, Rust rebuild details may move to `managym/` leaving a pointer — `AGENTS.md#commands` is linked from `docs/development.md`, `managym/README.md`, `managym/cards/tests/cards/README.md`), Forced decisions (L630–639), host safety / no-load / test caps (L640–685) |
+| `managym/AGENTS.md` (20,118 B verbatim; no compression) | Rust build/PyO3 `setattr` (L144–145, L547–566), nextest/Engine Budget/`size_of` (L719–752), Decision ownership & grouped decisions & snapshots & schema (L570–629), objects/zones/layers (L911–988), native observation/v11/facts/naming/capacity errors (L427–525, L686–702) |
+| `managym/cards/AGENTS.md` (13.9 KB) | Card definitions, tokens, Scryfall, subtypes, keywords, learning tokens/observability, support/admission, `Effect`/`TriggerCondition` DSL, abilities, card fixtures (L764–910, L990–1050) |
+| `manabot/AGENTS.md` | Python structure & docs, backends, `Prepared`/`ObservationBatch`, row limits/prefetch, jagged CUDA attention (L244–317), Functions and objects (L318–381), typing (L382–401), checkpoint contracts/readings (L402–426, L454–475), arena/artifact testing commands (L713–718) |
+| `manabot/training/AGENTS.md` (new per finding 2) | Explicit saved configs & run records (from L157–243), Decision-memory rows & `_VECTOR_READS` (L1051–1070, 1.2 KB), Etude training records (L1071–1106, 2.0 KB) |
+| `manabot/eval/AGENTS.md` (new per finding 2) | Etude card evaluation: workers, `PolicyCache`, card tables (L1107–1202, 6.4 KB), Offline inference reports (L1203–1209), launched source / `etude continue` (L1211–1225) where it concerns eval workers |
+| `academy/AGENTS.md` | Academy's shared decision surface (L91–136), Vite/Playwright rules (L753–763) |
+| `managym/academy/AGENTS.md` | 4-line pointer to `academy/AGENTS.md` |
+| `experiments/AGENTS.md` | Two experiment goals, ledger use, local smoke, `tla_frontier`/`validate_training_model`, eval precision, per-seed curves, exploratory vs finding / USD25 cap (rest of L157–243), frozen experiment tests & `experiments/data/` publish (L703–712), how Etude discovers and seats an experiment file |
+
+*Passed over*: folding training/eval rules into `manabot/AGENTS.md` (~28 KB); leaving them in `experiments/AGENTS.md`, where an agent editing `manabot/eval/card_query.py` never gets routed.
+
+The README explains how a part works; the guide holds constraints an agent would otherwise break — say that once in root.
+
+### 3. CI selection, verify-plan, release (checked)
+- `.github/ci/select-tests.sh`: select `python_unit` for guides, aliases, `experiments/ledger.tsv` and `manabot/RESEARCH.md` before package globs. Cover in `tests/infra/test_ci_selection.py`.
+- `scripts/verify_plan.py`: route the same paths to `tests/infra/test_context_docs.py`. Cover in `tests/infra/test_verify_plan.py`.
+- `scripts/release/prepare.py`: skip `AGENTS.md`/`CLAUDE.md`; assert absence in `tests/infra/test_release.py`.
+
+### 4. Anchors and open-PR overlap
+- Keep `AGENTS.md#commands` and the five `manabot/RESEARCH.md` anchors; the test asserts they exist.
+- Update `.lf/skills/academy-implement.md:6` and `docs/development.md:270` pointers.
+- Open PRs #727, #723, #722, #715, #712, #711, #672, #536 edit root `AGENTS.md`; verbatim moves keep their paragraphs recognisable for rebasing. Open PRs touch `.lf/skills/card-review.md` (#725), `default.md` (#715), `ml-*` (#711), `qa.md` (#536): leave those files alone, so `card-review` gets no pointer in this Task.
+
+### 5. Experiment ledger (for review; concept-review finding 3, questions 2a/3a)
+- Steer (brief owner): no mandatory follow-up Task gates. State two goals directly: (1) produce knowledge, captured in the ledger + report, that informs future experiments; (2) move the current recipe forward — completing an experiment with a verified win means integrating it into the default.
+- `experiments/ledger.tsv`, append-at-bottom, columns: `date`, `id`, `area`, `verdict`, `lever`, `effect`, `report`.
+  - A row is a **lever with its current standing**; when a later experiment changes it, edit the row and move `report` (git keeps history). Multi-arm reports give one row per lever.
+  - `area`: `perf`, `training`, `arch`, `eval`, `belief`, `engine`.
+  - `verdict`: `promoted`, `kept` (switch), `rejected`, `inconclusive`, `deferred` (measured win not yet in default) — the vocabulary `docs/experiments.md` already teaches. No `exploratory`/`unrun`: exploratory is a run class, and an unrun protocol taught nothing.
+  - A `rejected`/`inconclusive` effect names its regime (width, precision, hardware, stage); cost folds into `effect` where it matters. The test requires non-empty cells; the skills state the regime rule.
+  - `report`: `experiments/reports/...` path or open `PR #<n>`. The PR landing the report replaces its PR references with the path.
+  - *Passed over*: a `commit` column (brief listed it; reports already name commits/run IDs, and hand-copied SHAs are the column most likely wrong); a `followup_task` column (dropped per steer); keeping `experiments/README.md#index` beside the ledger (two records of one idea). Seed from the already-reviewed index rows plus reports since 2026-11-14 rather than re-deriving all 121 reports.
+- Say "experiment ledger" vs "recipe promotion history" (`manabot/recipes/tla_trophy.md` keeps its rejected-screens column).
+
+## Exclusions
+
+- No edits to frozen evidence (`experiments/reports/`, `protocols/`, `regimes/`, `data.manifest.json`), to `.lf/skills/{card-review,default,qa,ml-implement,ml-review}.md`, or to runtime Python/Rust.
+- No mandatory follow-up Task gates.
+- What goes: relocated sections leave root (no duplicates); `experiments/README.md#index`; RESEARCH.md's Allies/Lessons `batched_baseline.py` "now" prose and any copied recipe settings.
+
+## Passes
+
+### Pre-implementation docs (written in `write-docs`)
+- [docs/experiments.md](../docs/experiments.md): states the two experiment goals, adds `## Experiment ledger` with schema/query example, and distinguishes "experiment ledger" (`experiments/ledger.tsv`) from "recipe promotion history" (`manabot/recipes/tla_trophy.md`).
+- [experiments/README.md](../experiments/README.md): states the two experiment goals, adds `## Experiment ledger`, and deletes `## Index` (Pass 2 reads the pre-deletion index from base commit `7b115505fe:experiments/README.md`).
+- [docs/development.md](../docs/development.md): documents directory-scoped `AGENTS.md` guides and `CLAUDE.md` symlinks, updates the arena-suite pointer to `manabot/AGENTS.md`, documents `tests/infra/test_context_docs.py` / `verify_plan.py` / release exclusion, and updates the CI selection table.
+
+### Pass 1 — Complete
+
+`cfa0a0c43` moved all 1,134 nonblank source lines verbatim, `b7da0ae8b` fixed relocated links and brought the engine guide to 17,863 B, and `a47990471` wired the guides into skills, verification and release staging. Root is 12,517 B. `uv run --no-sync python scripts/verify_plan.py run --base 4baad2c24f6329bee48fe024bea7891b2075f579` passed 287 tests in 92.108 s with no extension build. Workflow validation compiled all seven repository graphs. Live harness discovery and full CI are deferred.
+
+### Pass 2 — Complete
+
+`3999fb2bd` seeded 97 levers in `experiments/ledger.tsv`, checked the schema and live report paths, and wired the experiment and performance workflows into the ledger. `uv run --no-sync python scripts/verify_plan.py run --base 107acc709ca1f6d2cee788718fa08b19adb22b33` passed four tests in 0.506 s without an extension build. Workflow validation compiled seven graphs in 0.83 s using the running Graph's cached `lf` build `9e35958c5` from `~/.lf/bin/`; the older app CLI cannot resolve the current graph definitions.
+
+### Pass 3 — Complete
+
+`22447acfb` refreshed `manabot/RESEARCH.md` around the TLA and FDN program,
+linked the standing recipe, and used dated receipts for the cost baselines.
+The link check resolved 24 ledger IDs, 20 local links and all five incoming
+anchors. The original pass-scoped verifier
+(`uv run --no-sync python scripts/verify_plan.py run --base 44462faa87c8a772d5a90a1cd7b861391db5679f`)
+classified both changed Markdown files as docs-only.
+
+Across the four infrastructure test files below, 280 tests passed in the
+201.82 s run and eight fixtures needed Maturin beside the test interpreter.
+Those eight passed in 23.76 s after installing locked Maturin 1.14.1 beside
+CPython 3.13 in a temporary uv environment. The workflow validator compiled
+seven graphs in 2.58 s with cached Loopflow 0.16.0 build `03907e431`. The removed
+experiment index has no incoming links. Full CI and live harness discovery
+remain deferred.
+
+### Pass 4 — Complete
+
+`5a9f29de9` restored all 1,134 base guide lines at their original multiplicities after normalizing five relative link fixes, set the limits to 18,000 B for root (12,517 B) and 23,000 B for scoped guides (largest 20,116 B), reduced the ledger to 83 tested levers, and wired research edits to their anchor check.
+
+The pass-scoped verifier with `--base ea30873e961a67a168121b2cda8c8def5462804c`
+passed 245 tests in 136.628 s without an extension build. Release staging tests
+added 43 passes in 2.23 s. The workflow validator compiled all seven graphs in
+0.86 s. The targeted guard checks rejected both guide limits plus one byte,
+invalid and missing report paths, and a renamed research heading. The research
+page's 23 ledger IDs and 20 local links resolved. Review order is in
+`scratch/tour.yaml`. Full CI and live harness discovery remain deferred.
+
+### Realign after pass 4
+
+Applied concept-review finding 1 (questions 2a) to `experiments/ledger.tsv` rows 40 and 57 and the effect rule in `docs/experiments.md`. Accepted question 1a: Claude Code holds a scoped guide twice once it follows the routing line (~5,000 tokens for the engine guide); the root keeps one harness-neutral instruction.
+
+## Acceptance check and demo
+
+The compress pass (`47221fa57`) verified the guide routes, aliases, size limits,
+linked headings and ledger with five passing context tests. All 18 edited
+Markdown link occurrences resolved, including the five direct rebuild links.
+
+```bash
+uv run --no-default-groups --group play-runtime --extra dev pytest \
+  tests/infra/test_context_docs.py tests/infra/test_ci_selection.py \
+  tests/infra/test_verify_plan.py tests/infra/test_release.py -q
+uv run --no-project --with pydantic python scripts/check_loopflow_workflows.py
+wc -c AGENTS.md */AGENTS.md */*/AGENTS.md
+rg -n "\t(rejected|deferred)\t" experiments/ledger.tsv | head -n 15
+```
 
 ## Deferred findings
 
-- **One-step cast in Academy Play** (File Task, Game). A new `decision_group` kind beside combat and Scry, compiled to cast + target on a clone, raw offers folded while drafting, native Commands recorded; Academy panel, fixtures and a Play proof. It also settles whether the unconsumed `compound_offers` / `compound_commands` / `structured_priority_offers` are deleted or become what that group projects. **Ship-review: this revisits the 2026-12-03 direction that put the "Academy one-step cast gate" in this Task.** That direction assumed the gate drove Play; live `GameSession` showed Play publishes a plain cast and rejects answers by contract (CLAUDE.md "rejects nonempty `Command.answers`"). Pass 6 keeps the direction's code intent (the gate stops restating the old variant list) and defers the Play behavior; alternative passed over: build the group here (new feature outside the target clause).
-- **`StaticScope` / `EntryScope` / `EntryCopyScope` onto predicate + `Whose`** (File Task, after this lands). Five `StaticScope` variants are `TriggerSubject::Matching { whose, predicate, another }` under other names (198 card uses, 28 entry-scope uses); keep `Attached`, `This`, `SpellsYouControl` as relations. Deferred: this diff does not touch those types, five Tasks wait on this branch, and retiring variant tokens needs a second declared pilot recording a person decides.
+- Review note A (Drop): `exp-03-distillation` and `teacher0-joint-value` stay `deferred`; their effect cells name the July task (question 3 → 3a).
+- Review note B (Drop): the two goals restated in ten files stays, per the brief's direction to state them directly.
+- Review note C (Drop): three skills writing the ledger follows the Graphs.
+- Review note E: root-start QA verified routing in Codex and Claude Code. Antigravity discovery remains unchecked because no CLI was available (question 5).
 
-## Review notes (concept reviews of `f0069218d` and `53f5c4451`)
-
-- **Settled (Jack Heart, 2026-12-03):** "whose" stays on the clause (`controlled_by` / `owned_by` on `TargetSpec`), not in `CardPredicate`; pass 5 moves triggers and `Scope` onto the same form. Ship-review need not re-ask it.
-- **Landing order:** MTG-577, 579, 581, 582, 611 and 622 author targets in the enum spelling and will not compile after syncing with this branch. The rename is mechanical (constructors mirror the old variants); land this early.
-- **PR body:** say the heuristic changed on purpose — graveyard-return polarity covers any clause accepting the graveyard, opponent-owned graveyard clauses are valued (`tla.the_rise_of_sozin` reanimation now beneficial). Bench digests do not reach those cards.
-- **Hot path:** `predicate.is_default()` builds and compares a `CardPredicate` per candidate per admitted branch (four sites in `resolution.rs`). First suspect if CI Engine Budget timing moves; paired timing awaits PR CI.
-- One type answers for an alternative (`targets_*`) and the whole clause (`accepts_*`); only the formatter calls the former outside `ability.rs`, over `branches()`. Fine.
-- Hand/exile/library zones are admitted by `targets_zone` but not walked by `target_candidates`; the first card targeting them adds the walk.
-- `Whose` was chosen over `ControlAndOwnership` (long, still read as ownership at call sites) and over keeping `ObjectOwnership` (conflates CR 108.3 owner and 108.4 controller). Reversible after merge only through `token_renames.rs` entries.
-
-## Compress verification
-
-At `60f281a11`, callers filter a borrowed candidate iterator. The directed
-offer-order test covers players, graveyards, the stack and the battlefield in
-one position, including a creature that matches two branches.
-
-- `CARGO_BUILD_JOBS=2 cargo check -p managym-cards` passed.
-- Focused nextest passed 81 tests across target authority, interleaved stack
-  offers, heuristic evaluation, Desperate Futurescribe and Roiling Canopy.
-  Build time was 3m 35s and the tests ran in 2.46s.
-
-## QA (2026-12-03, at `812bec7a6`)
-
-- 2,000 seeded random games on release wheels of this branch and its base `2e6e2358f` (500 authored Elemental/Lessons pairings, 1,500 decks of 12 sampled cards from the 578 changed definitions; 36,212 target decisions): identical step counts and statuses, no errors. 1,989 matched `toJSON()` at every decision; 11 differ only in the rule text of the three power-capped cards (pass 7).
-- Debug wheel: 200 of those games matched the release trail with `debug_assert!` live; `manabot.verify.record_coverage --games 40 --seed 501` covered 8,013 decisions with every id in the catalog.
-- Academy Play (heuristic opponent): Lightning Bolt offered both players then every creature; Abrade offered creatures only; casts resolved and the history reads "Cast Abrade, targeting Llanowar Elves". No console errors.
-
-## Sync with composed values and Scene (2026-12-04)
-
-Main at `8e31d35e7` already expresses source power as the source object's
-`Power` property. The sync keeps that expression and binds pending printed
-power in its evaluator, including when the read sits inside arithmetic.
-The pinned pilot passed with its existing recording.
-
-The five Academy fixtures replayed main's Command tapes with the same labels.
-The combined catalog's `target-clauses-composed-values` receipts record 14
-semantic cases and 2,810 Commands, plus 174 authored Commands and 1,050 viewer
-checks across live, headless and replay. Main's historical receipts are kept.
-
-## Sync with the VOW card cohort (2026-12-04)
-
-Main at `46012558b` adds cleave and the remaining VOW cards. The combined
-catalog uses zone-set targets and the shared ownership restriction. Wash Away
-checks whether a spell was cast from its owner's hand before admitting it.
-The pinned pilot passed with its existing recording.
-
-All five Academy fixtures replayed main's Commands with the same offer labels.
-The refreshed `target-clauses-composed-values` receipts cover 14 semantic replay
-cases, 2,810 Commands and 15 Phase rows. The authored match retains all 174
-Commands and their selected offers, with 1,050 viewer checks across live,
-headless and replay. Main's VOW receipts retain their recorded revision.
-
-## Pass 6 verification
-
-The pass started at `6db005d88`. The 16 structured-offer tests passed in
-78.96s with build, and the Chosen and Each protection regression passed in
-5.71s with build. `cargo check -p managym-cards` passed in 3.74s.
-The diff verifier passed in 100.291s from `6db005d88` with 3 conformance,
-300 rules, 2,189 card, 40 vector and 218 Python checks.
-The semantic corpus verified 14 cases, 2,810 Commands and 15 Phase rows in
-13.08s. The authored receipt retained all 174 Commands and selected offers,
-with 1,050 viewer checks across live, headless and replay in 20.21s.
-All five Academy fixtures agreed on offer labels. The shared owner-scope test
-passed in 0.14s. The 37 focused policy, learning and Academy checks passed
-in 37.17s, and the published API matched its snapshot.
-
-Academy Play still uses the action-aligned surface for casting. The compound
-cast tests exercise experimental native offers, and the Game follow-up owns
-one-step Play. The separate Chosen and Each follow-up (`3fc77a`) stays outside
-this pass. Engine Budget timing remains with PR CI.
-
-## Compress verification at `3271e3b5a`
-
-Battlefield effects and copy-on-entry choices share one ordered traversal
-that checks each permanent's owner. Compound casts build the displayed
-candidate and its exact Command binding together. The Bolt Bend test replays
-both targets from the same root and checks which stack entry each selects.
-
-`CARGO_BUILD_JOBS=2 cargo check -p managym-cards` passed. The focused nextest
-run passed 106 tests across ten binaries, including conformance, Scryfall
-catalog checks, state edits, scoped effects, copy choices, heuristic decisions
-and structured Commands. The rebuilt CPython 3.13 development extension
-passed all 14 selected text-label and field checks and all 14 input-scale tests.
-
-## QA (2026-12-04, at `a91d2b8e3`)
-
-- The QA compared 1,000 paired release games with base `46012558b` (16,831 target decisions). Step counts and statuses were identical, with no errors. In 993 games, `toJSON()` trails were identical. Two games differed in the one-sentence Panda/Sandbender wording. Five differed in Olivia, Crimson Bride's granted condition program, which changed from 50 to 55 tokens under the `Whose` break with an unchanged description.
-- In 305 games on the debug extension, trails matched release. `record_coverage --games 40 --seed 501` admitted every id across 6,649 decisions.
-- Constructed stolen-permanent positions (Bite Down, Zombify, Macabre Waltz, Panda power cap) gave identical offers on both engines. Academy Play showed Bite Down limited to creatures I control and Waltz's graveyard targets with Decline. No console errors appeared.
-- Open nit, outside this Task: main's shared renderer says "this permanent's power", while the printed text says "this creature's".
+- Post-pass-4 note B (publish check, not blocking): five ledger rows cite open PRs #691, #692 and #693. At publish, if any has merged, swap its `PR #n` for the report path; the test checks only reference shape.
+- Post-pass-4 note A (Drop, question 1a): double-loading of guides under Claude Code is accepted.
+- Post-pass-4 note C (Drop): promoted rows from retired worlds keep their old-task wording.
+- Post-pass-4 note E (Drop): "set ledger" in card skills and "experiment ledger" do not collide.
+- Concept-review note 5 (Drop): `managym/academy/AGENTS.md` pointer and one test file holding both guide budgets and ledger schema are fine at this size.
+- Codex started inside `managym/cards/` exceeds its 32 KB combined cap (Drop: not the served use; revisit only if such sessions become common — open question 4).

@@ -1,97 +1,96 @@
-<h1>MTG-685 concept review (pass 3): one target clause over a set of zones</h1>
+<h1>MTG-581 concept review (pass 2): VOW cleave, Cemetery, planeswalker and rare batch</h1>
 
-<p><strong>Area:</strong> the target clause as a whole: <code>TargetSpec</code> over <code>ZoneSet</code> and <code>Whose</code>, every reader of it (legality, candidate walk, rule text, heuristic, compound cast offers), and the "whose" vocabulary it now shares with trigger subjects and battlefield scopes. Reviewed as the branch stands at <code data-no-check>bb4929ef5</code> against <code data-no-check>46012558b</code> on main. <strong>Use served:</strong> a card author writes "target creature you own on the battlefield or in a graveyard" without a new variant, and a player or policy gets the same complete offers as before. This pass reruns because pass 6 renamed a rules type (<code>ObjectOwnership</code> → <code>Whose</code>) and widened a decision shape (compound casts over every target kind).</p>
+<p><strong>Area:</strong> the shared rules mechanisms the branch adds or reshapes for its 51 cards, plus their viewer surfaces (Observation, Scene, cast-permission rows, learning tokens), reviewed as the whole branch stands at <code data-no-check>18155bd43</code> against base <code data-no-check>d4e96339b</code>. <strong>Use served:</strong> a person in Academy or a policy plays these cards in a two-player game, and each permission, hidden card and choice reads the way the rules mean it. This pass reruns because Pass 8 (<code data-no-check>80c21f4cd</code>) changed rules types: <code>FaceDownExile</code>, <code>MayLookAtWhileExiled</code>, <code>GrantPlay</code> and <code>PlayExiledWithSource</code>.</p>
 
-<p><strong>Verdict:</strong> the concepts line up. All five review targets hold and nothing new needs fixing in this Task. Two mismatches remain at the edge of the area; both are already deferred in the plan with reasons that still hold.</p>
-
-<p>The page previously at this path was MTG-581's review, which arrived with the main sync. This replaces it.</p>
+<p><strong>Verdict:</strong> the concepts line up. All five review targets hold, and this pass found nothing new to fix.</p>
 
 <h2>Review targets</h2>
 <table>
 <thead><tr><th>#</th><th>Target</th><th>Met?</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>No reader outside <code>ability.rs</code> probes <code>TargetSpec</code> fields for admission or grouping</td><td>yes</td><td><code>compound_targets_for_action</code> reads the requirement's count, X flags and chooser, plus the spell's cast option and modes. <code>is_battlefield_only</code> is gone. The only field reads outside <code>ability.rs</code> are the wording walk in <code>ability_description.rs</code> (<code>single_target</code>, <code>not_cast_from_owners_hand</code>, <code>whose</code>, <code>predicate</code>).</td></tr>
-<tr><td>2</td><td>Directed tests bind "creature you control" and a counterspell in one compound offer and lower to cast + target</td><td>yes</td><td><code>compound_cast_binds_creature_you_control</code> (Snakeskin Veil), <code>compound_cast_binds_stack_spells_and_abilities</code> (Counterspell, Bolt Bend) and <code>compound_cast_binds_cards_in_your_graveyard</code> (Zombify). Every target kind now lowers, so no exclusion query is needed.</td></tr>
-<tr><td>3</td><td>Owner and controller read as "whose" everywhere</td><td>yes</td><td>No <code>ObjectOwnership</code> or <code>ownership</code> field in Rust, docs, fixtures or tokens. <code>docs/engine.md</code> shows <code>whose:</code>. <code>token_renames.rs</code> has no entry for the unshipped spelling. Reran <code>tests/model/test_pinned_pilot.py</code>: passed.</td></tr>
-<tr><td>4</td><td><code>Scope::owned_by()</code> is gone</td><td>yes</td><td>Both scope readers call <code>scope.whose().matches_owner(..)</code>. <code>scope_players</code> still walks only the controller's seats.</td></tr>
-<tr><td>5</td><td>Receipts and fixtures match the rebuilt extension</td><td>yes, as recorded</td><td>No engine or card source changed after the pass 6 verification; the extension on disk was built after the last source commit. I reran only the pinned pilot. The semantic, authored and Academy receipts stand on the plan's pass 6 record.</td></tr>
+<tr><td>1</td><td>The face-down readers use only the record, and no grant has a <code>face_down</code> field</td><td>yes</td><td><code>is_face_down_in_exile</code> is <code>face_down_record(object).is_some()</code>. <code>can_view_face_down_exile</code> reads the record's viewer and condition. <code>PlayGrant</code> and <code>Effect::GrantPlay</code> no longer have <code>face_down</code>. Without a record, a face-up card with a grant is public.</td></tr>
+<tr><td>2</td><td>Hauken, Flameshape and foretell tests pass using only the record</td><td>yes</td><td>Reran: <code>jacob_hauken_face_down_exile_stays_private_and_playable_after_transform</code> passed, and the four <code>hob::flameshape*</code> tests passed. Foretell writes the record with the owner as viewer (<code>complete_foretell</code>). The grant-only fixtures now go through <code>let_look_at_face_down</code>.</td></tr>
+<tr><td>3</td><td><code>PlayExiledWithSource</code> has no terms or per-flag branches</td><td>yes</td><td><code>ExiledPlay</code> is deleted. <code>play.rs</code> now has a single check, <code>active &amp;&amp; is_exiled_with &amp;&amp; !play_route_spent</code>, plus a CR 118.9a refusal for cleave.</td></tr>
+<tr><td>4</td><td>After Chandra's −7, only red spell faces get permission rows</td><td>yes</td><td>Reran: <code>chandra_ultimate_casts_red_spells_and_emblem_deals_mana_spent</code> passed. The Bolt gets a priced row, and the listed non-red cards get none. Observation and Scene both filter through <code>grant_permits_card</code>.</td></tr>
+<tr><td>5</td><td>CLAUDE.md names the record, and the pinned pilot passes</td><td>yes</td><td>AGENTS.md (CLAUDE.md links to it) says that the <code>FaceDownExile</code> record answers both questions and that play grants never do. Pass 8 recorded that the pinned pilot, vocabulary and admission tests passed (34) with no token drift.</td></tr>
 </tbody>
 </table>
 
 <h2>Do the domain concepts and code concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a card author or player knows</th><th>Code concept</th><th>Aligned?</th><th>Notes</th></tr></thead>
+<thead><tr><th>Domain concept (what a player knows)</th><th>Code concept</th><th>Aligned?</th><th>Notes</th></tr></thead>
 <tbody>
-<tr><td>"Target X": the players, permanents, cards and stack objects one clause admits</td><td><code>TargetSpec</code> struct; admission answered only by its own queries (<code>matches_player</code>, <code>permanent_predicates</code>, <code>graveyard_predicates</code>, <code>spell_predicates</code>, <code>admits_ability</code>)</td><td>yes</td><td>Legality, the candidate walk and the heuristic share the queries.</td></tr>
-<tr><td>Where the object is (battlefield, graveyard, stack)</td><td><code>ZoneSet</code></td><td>yes</td><td>Note: hand, exile and library are admitted by the type but not walked by <code>target_candidates</code>. No card targets them.</td></tr>
-<tr><td>"You control", "you own", "an opponent controls"</td><td><code>Whose { controlled_by, owned_by }</code> on <code>TargetSpec</code>, <code>TriggerSubject::Matching</code>, <code>Scope::Permanents</code>, <code>Except::Matching</code></td><td>yes, in this area</td><td>One check (<code>Whose::matches</code>) across all four. See F2 for the static scopes outside the diff.</td></tr>
-<tr><td>"Target spell or ability", "with a single target"</td><td><code>abilities</code>, <code>single_target</code> flags</td><td>yes</td><td>Stack-only facts; the queries ignore them elsewhere.</td></tr>
-<tr><td>"Spell that wasn't cast from its owner's hand" (Wash Away)</td><td><code>not_cast_from_owners_hand</code> flag</td><td>yes, with a note</td><td>Arrived from main as a variant field and became the third stack-only flag. See note N1.</td></tr>
-<tr><td>Alternatives that differ by kind ("creature or spell")</td><td>flat <code>any_of</code> branches</td><td>yes</td><td>One user. Each domain is walked once, so an object matching two branches is offered once.</td></tr>
-<tr><td>"Card with mana value ≤ this creature's power"</td><td><code>TargetRequirement.max_mana_value</code> with main's source-power read</td><td>yes</td><td>The special variant is gone.</td></tr>
-<tr><td>Choosing or sweeping is not targeting (CR 115.10a)</td><td><code>ObjectSelector::Chosen</code> / <code>Each</code> never call <code>target_is_legal</code></td><td>yes</td><td><code>chosen_and_each_reach_creatures_with_targeting_protection</code> uses Progenitus and hexproof.</td></tr>
-<tr><td>Casting a spell and naming its target as one act</td><td><code>compound_offers</code> / <code>compound_commands</code></td><td>no</td><td>The code has it; no person or policy reaches it. See F1.</td></tr>
+<tr><td>Cards exiled with a permanent (CR 607), shared across both faces of a DFC</td><td><code>exile_links</code> keyed by the front-face printed set (<code>Game::printed_set</code>)</td><td>yes</td><td></td></tr>
+<tr><td>A card is face down in exile, and who may look at it</td><td><code>CastPermissions::face_down: Vec&lt;FaceDownExile { object, viewer, condition }&gt;</code>, set by <code>Effect::MayLookAtWhileExiled { what, condition }</code> and by foretell</td><td>yes</td><td>The record is the only authority (F1 fixed). <code>PlayGrant</code> keeps <code>foretold</code> only to pick the foretell cost.</td></tr>
+<tr><td>"Once during each of your turns, play a land or cast a spell from among cards exiled with this, without paying its mana cost" (Hauken's Insight)</td><td><code>StaticAbility::PlayExiledWithSource</code> (no terms) → <code>PlayRoute::ExiledWithSource(source)</code>, checked by <code>exiled_with_source_permits</code></td><td>yes</td><td>The one route a card prints (F2 fixed); the once is counted per exact permanent.</td></tr>
+<tr><td>"Play [owner's] cards in exile with [kind] counters" (Tinybones, Grolnok)</td><td><code>PlayExiledWithCounter(CounterExilePlay)</code>, which retires <code>PlayUnownedExiledWithCounter</code> in <code>token_renames.rs</code></td><td>yes</td><td>Each term varies between the two real callers.</td></tr>
+<tr><td>"Cast <em>red spells</em> from among them" (Chandra −7)</td><td><code>GrantPlay.spells</code> / <code>PlayGrant.spells</code>; legality in <code>play.rs</code>, viewer rows through <code>granted_faces</code> / <code>grant_permits_card</code></td><td>yes</td><td>Legality and the viewer now read the same filter (F3 fixed). A blue instant or a land under the −7 shows no permission.</td></tr>
+<tr><td>"Spend mana as though it were mana of any color" (Curse of Hospitality)</td><td><code>ManaSpending { AnyColor, AnyType }</code> on grants and on <code>CounterExilePlay</code></td><td>yes</td><td>The viewer sees any-color spending through the spent-as cost. The legacy <code>any_mana</code> column still means any type, kept for stored checkpoints.</td></tr>
+<tr><td>Enchant player, "attacking enchanted player", "that creature's controller"</td><td><code>StaticScope::AttackingEnchantedPlayer</code>, <code>DamageRecipientFilter::EnchantedPlayer</code>, <code>PlayerSelector::TriggeringController</code>, permanent <code>attached_to_me/opponent</code> columns</td><td>yes</td><td>Reuses main's <code>AttachmentTarget</code>.</td></tr>
+<tr><td>"If you would draw a card, instead…" (Eruth)</td><td><code>ReplacementEffect::DrawInstead { who, effects }</code>, applied per card by <code>Game::draw</code></td><td>yes</td><td>Note: with several draw replacements, the first in seat/zone order applies without the CR 616.1 choice. Only Eruth exists.</td></tr>
+<tr><td>"Tokens you'd create this turn are doubled" (Kaya −2)</td><td><code>Modification::MultiplyTokens(n)</code> player record, beside the static <code>ReplacementEffect::MultiplyTokens</code></td><td>yes</td><td>Two forms for two durations (an effect record versus a printed static), the same split as <code>ApplyContinuous</code> versus statics.</td></tr>
+<tr><td>Extra turn with riders ("damage can't be prevented", "lose at end step")</td><td><code>Effect::TakeExtraTurn { during }</code> run as that turn begins</td><td>yes</td><td>A program instead of rider flags, so the riders compose with existing records.</td></tr>
+<tr><td>"Damage can't be prevented"</td><td><code>Modification::DamageCantBePrevented</code> on the creator's player row, read game-wide</td><td>yes, with a note</td><td>A game-wide fact sits on a player row so that it reaches shared effects. This is acceptable while only Alchemist's Gambit uses it.</td></tr>
+<tr><td>Choose a number (By Invitation Only)</td><td><code>EntryChoiceKind::Number</code> on <code>ChooseEntryValue</code> + <code>EffectValue::ChosenNumber</code></td><td>yes</td><td>No new decision shape.</td></tr>
+<tr><td>"…a [kind] counter on it"</td><td><code>CardPredicate::with_counter: Option&lt;CounterKind&gt;</code>; <code>CreaturesWithCounters</code> retired</td><td>yes</td><td></td></tr>
+<tr><td>"Whenever you play a land"</td><td><code>TriggerCondition::PlaysLand { who, predicate }</code>, the same event-over-actor shape as <code>Casts</code></td><td>yes</td><td></td></tr>
+<tr><td>The declared co-attacker (Creepy Puppeteer)</td><td><code>TriggerMember::AttackerWith</code> → pending trigger <code>remembered</code></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 
-<h2>Biggest remaining mismatch: a one-step cast nobody can take</h2>
+<h2>Biggest mismatch: face down has two owners</h2>
 
-<p>Pass 6 did the right thing to the gate: it stopped restating which clause shapes exist and let native target legality decide. That needed stack subjects to be nameable, so <code>decision_surface::SubjectRef</code> gained the <code>Stack</code> variant <code>experience::SubjectRef</code> already had.</p>
+<p>CR 406.3 makes "face down in exile, and who may look" a fact about the exiled object, independent of any permission to play it. Slice 2 added that record, <code>FaceDownExile</code>. Every face-down exile entry now writes one (<code>zones.rs</code>), and foretell sets its viewer to the owner. The readers still fall back to the older grant flags, though.</p></tbody>
+</table>
 
-<lf-diff path="managym/src/agent/decision_surface.rs" lines="1408-1422">
-<lf-note old-line="1415">This condition was the last place outside <code>ability.rs</code> that knew what a clause looked like.</lf-note>
-</lf-diff>
+<h2>What pass 1's biggest mismatch became</h2>
+
+<p>Pass 1 found that two places recorded face-down status: the record and the grant flags, which were ORed together. After Pass 8, CR 406.3 is a fact about the exiled object, stored once. Flameshape's "you may look at and play it if you control a Wizard" is two permissions, and each now names the same condition in its own place: the look condition on the record and the play condition on the grant. That matches the printed text and is not a duplication.</p>
 
 <lf-component name="before-after">
 <div slot="before">
-<pre>compound cast offered when the clause is
-  any target, or
-  battlefield-only with no whose and no any_of
+<pre>FaceDownExile { object, viewer }
+PlayGrant { face_down, foretold, condition, .. }
+ExiledPlay { play_lands, free, once_each_turn, own_turn_only }
 
-stack targets: InvalidCurrentTarget</pre>
+is_face_down_in_exile = record || grant.foretold || grant.face_down
+permission rows = every grant, priced ignoring `spells`</pre>
 </div>
 <div slot="after">
-<pre>compound cast offered when the spell has
-  one clause of exactly one target,
-  no X, no modes, no cast option
+<pre>FaceDownExile { object, viewer, condition }
+PlayGrant { foretold /* cost route */, condition, spells, .. }
+StaticAbility::PlayExiledWithSource
 
-candidates = legal_spell_targets(..)
-stack targets: SubjectRef::Stack + the stack label</pre>
+is_face_down_in_exile = record
+permission rows = grants that permit some face (granted_faces)</pre>
 </div>
 </lf-component>
 
-<p>What is still off is the consumer. <code>compound_offers</code> is called only from Rust tests. Academy Play publishes a plain cast and the semantic Command path rejects answers by contract, so a person still casts and then targets. The projection is correct and tested; it is a concept the code has and the player never sees.</p>
+<lf-file path="managym/src/flow/cast_permission.rs" lines="346-389"></lf-file>
+<lf-file path="managym/src/flow/cast_permission.rs" lines="596-650"></lf-file>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="F1. One-step cast has no reader" recommendation="File Task">
-<p><strong>Separate outcome (Game).</strong> Play gets a <code>decision_group</code> kind for cast + target beside combat and Scry, compiled to the two native Commands on a clone. That Task also decides whether <code>compound_offers</code>, <code>compound_commands</code> and <code>structured_priority_offers</code> become what the group projects or are deleted.</p>
-<p><em>Passed over:</em> building the group here (a Play feature, an Academy panel and fixtures on top of a type reshape five Tasks wait on); deleting the compound projection here (it predates the branch and the interchangeable and attacker tests rely on it).</p>
-<p><em>Flag for a person:</em> this revisits the 2026-12-03 direction that put the Academy cast gate in this Task. The direction assumed the gate drove Play. It does not.</p>
-</lf-component>
+<p>None of the findings is a fix for this Task.</p>
 
-<lf-component name="decision" id="f2" title="F2. Static and entry scopes still spell 'whose' as variants" recommendation="File Task">
-<p><strong>Separate outcome, after this lands.</strong> <code>StaticScope</code>, <code>EntryScope</code> and <code>EntryCopyScope</code> carry control in variant names (205 <code>StaticScope::</code> uses in card files). Five of the static variants are a predicate plus <code>Whose</code>.</p>
-<p><em>Why not here:</em> the diff does not touch those types, and retiring their variant tokens needs a second declared pinned-pilot recording, which a person decides.</p>
-</lf-component>
-
-<h3>Notes (no fix proposed)</h3>
+<h3>Notes (speculative, no fix proposed)</h3>
 <ul>
-<li><strong>N1. Stack-only flags.</strong> <code>TargetSpec</code> now has three facts that only mean something on the stack: <code>abilities</code>, <code>single_target</code>, <code>not_cast_from_owners_hand</code>. Each has one or two real cards, and the queries keep them from leaking to other zones. A fourth would be the moment to group them. Separately, the stack row observes only <code>cast_from_graveyard</code>, so the heuristic passes "unknown" for hand origin and a policy cannot tell a hand-cast spell from an exile-cast one before the target decision opens. That gap belongs to the cleave mechanic from MTG-581, not this reshape; fixing it is an appended stack column.</li>
-<li><strong>N2. One field name, two types.</strong> <code>TriggerCondition::BeginningOf { whose: Actor }</code> and <code>PutIntoGraveyard { whose: Actor }</code> name a player; <code>whose: Whose</code> names an object's owner and controller. Both read correctly in English. Unifying them would move tokens for no behavior.</li>
-<li><strong>N3. <code>Scope::whose()</code></strong> returns <code>Whose::ANY</code> for the three relation scopes (target player, chosen player, damaged by source). Correct: those name seats, and neither restricts by owner.</li>
-<li><strong>N4. Hot path.</strong> <code>predicate.is_default()</code> still builds and compares a <code>CardPredicate</code> per candidate per admitted branch. It remains the first suspect if the Engine Budget timing moves in PR CI.</li>
+<li><strong>Derived wire field.</strong> <code>CastPermissionData.face_down</code> now equals <code>!grant.foretold &amp;&amp; is_face_down_in_exile(object)</code>, so it repeats the card row's own <code>face_down</code>. It stays so stored token streams keep their values. Removing it would be a column change for stored checkpoints, which is not worth doing here.</li>
+<li><strong>Price of a split permission.</strong> <code>grant_card_cast_cost</code> prices the first permitted spell face. If a modal DFC had both faces permitted at different costs, the row would show only the front. No card in this batch does that.</li>
+<li><strong>Draw-replacement order.</strong> <code>DrawInstead</code> applies the first replacement in seat/zone order without the CR 616.1 choice. This is exact while Eruth is the only card with a draw replacement.</li>
+<li><strong>Cemetery intervening-if.</strong> The condition is checked when the trigger fires but not rechecked at resolution (CR 603.4). This matches Circle of Confinement.</li>
+<li><strong>Consuming Tide.</strong> "For each opponent" is exact only for two players.</li>
+<li><strong>Cultivator's loop.</strong> Continuation draws don't add to the parent's <code>cards_drawn</code>. Eruth inside the loop has no test.</li>
+<li><strong>Creepy Puppeteer.</strong> Excluding a creature that entered attacking is correct by construction, but it has no test.</li>
 </ul>
 
 <h2>Cross-consumer checks</h2>
 <ul>
-<li><strong>Wire.</strong> The new <code>SubjectRef::Stack</code> is on the compound projection's private type, which has no schema and no Python or Academy reader. <code>protocol/*.schema.json</code> is unchanged on the branch.</li>
-<li><strong>Tokens.</strong> <code>Whose</code> is the only spelling that reaches the pinned pilot; the pre-merge name never shipped, so it needs no rename entry.</li>
-<li><strong>Landing order.</strong> MTG-577, 579, 581-follow-ups, 582, 611 and 622 write targets in the enum spelling until they sync with this branch. The constructors mirror the old variant names, so the rename is mechanical.</li>
+<li><strong>Outward contracts.</strong> The changed wire fields are <code>GrantPlay.face_down</code> (removed), <code>MayLookAtWhileExiled.condition</code> (added) and <code>PlayExiledWithSource</code> (now has no terms). None of them reached main. Pass 8 found no token drift and no rename. Academy fixtures changed only in their digests, and every recorded label replayed. The branch-local Scene conformance receipts were re-recorded in place because the catalog digest moved, and outcomes and Command counts did not change.</li>
+<li><strong>Composability.</strong> <code>granted_faces</code> is shared by Observation, Scene and pricing, so all three apply the same spell filter that <code>play.rs</code> enforces. Its cost per grant is constant: at most two faces.</li>
+<li><strong>Handoff checks.</strong> Pass 8 recorded the card roots, the engine lib, rules, interchangeable, possible worlds, the pinned pilot, text observation, Academy fixtures and conformance. This pass reran only the target tests above. <code>verify_plan.py</code> and the <code>duckdb</code>-dependent <code>test_experiment_files.py</code> are left to CI.</li>
 </ul>
 
 <h2>Questions</h2>
-<ol>
-<li>File F1 and F2 now, or at ship-review? Both are already listed under <code>## Deferred findings</code> in the plan.</li>
-</ol>
+<p>None. The two headless choices from pass 1 are recorded in the plan for <code>ship-review</code>: the record carries a viewer condition, and Hauken's route has no terms.</p>

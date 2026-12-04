@@ -1,51 +1,56 @@
-at: 3271e3b5a8400507e59550013e91e2e3989728f9
+at: ee8ce0214a2a18142f646cb44836c899de22d83d
 first:
-  - path: docs/engine.md
-    why: Author targets across zones and restrict ownership or control
-  - path: managym/state/src/ability.rs
-    why: Target clauses and shared ownership and control restrictions
-  - path: managym/state/src/zone.rs
-    why: Zone membership and canonical serialization
-  - path: managym/cards/src/fdn.rs
-    why: Fiendish Panda and Alesha bound targets by source power
-  - path: managym/src/flow/triggers.rs
-    why: Offer order and trigger subjects after a zone change
-  - path: managym/src/flow/resolution.rs
-    why: Target rechecks, source power, and battlefield scope traversal
-  - path: managym/src/flow/proposed_event.rs
-    why: Copy choices use the same battlefield traversal
-  - path: managym/src/flow/layers.rs
-    why: Apply ownership restrictions during continuous effects
-  - path: managym/src/flow/sba.rs
-    why: Player Aura attachment shares the target selector
-  - path: managym/src/agent/decision_surface.rs
-    why: Build each cast candidate with its exact Command binding
-  - path: managym/src/agent/ability_description.rs
-    why: Describe target restrictions and bounded graveyard returns
-  - path: managym/src/agent/heuristic/impact.rs
-    why: Score eligible targets from their visible characteristics
-  - path: managym/src/agent/heuristic/knowledge.rs
-    why: Recognize graveyard returns and controller-qualified damage counts
-  - path: managym/src/cards/token_renames.rs
-    why: Classify retired target and scope vocabulary
-  - path: managym/src/flow/target_authority_tests.rs
-    why: Offer order, stolen creatures, and departed sources
-  - path: managym/src/flow/resolution_tests.rs
-    why: Spells and abilities interleave newest first
-  - path: managym/tests/rules/cr_608_resolution.rs
-    why: Choosing and sweeping reach creatures with targeting protection
-  - path: managym/tests/rules/structured_offers.rs
-    why: Replay every offered cast target from the same position
-  - path: managym/cards/tests/cards/observability.rs
-    why: Target restrictions reach the learning vocabulary
-  - path: conformance/README.md
-    why: Semantic corpus and authored replay receipts
-  - path: tests/fixtures/pinned_pilot/v11/game.json
-    why: Declared vocabulary change and retained pilot game
+  - path: AGENTS.md
+    why: Shrunk root guide with subsystem routing table
+  - path: managym/AGENTS.md
+    why: Relocated engine rules and native rebuild procedure
+  - path: managym/cards/AGENTS.md
+    why: Relocated card definition, token and fixture rules
+  - path: manabot/AGENTS.md
+    why: Relocated policy, backend and checkpoint contracts
+  - path: manabot/training/AGENTS.md
+    why: Relocated saved-config, decision-memory and training records
+  - path: manabot/eval/AGENTS.md
+    why: Relocated Etude evaluation worker and report rules
+  - path: academy/AGENTS.md
+    why: Relocated Academy decision-surface and UI test rules
+  - path: experiments/AGENTS.md
+    why: Relocated experiment discipline and ledger workflow rules
+  - path: README.md
+    why: Rewritten root overview for researchers building on managym
+  - path: experiments/ledger.tsv
+    why: Compact 83-lever experiment ledger replacing README index
+  - path: docs/experiments.md
+    why: Two experiment goals, ledger schema and verdict rules
+  - path: experiments/README.md
+    why: Points authors to ledger and deletes old index tables
+  - path: manabot/RESEARCH.md
+    why: Refreshed TLA/FDN research agenda citing ledger IDs
+  - path: .lf/skills/reflect.md
+    why: Routes future rules to the deepest guide within budget
+  - path: .lf/skills/experiment-design.md
+    why: Consult ledger before proposing a new comparison
+  - path: .lf/skills/experiment-report.md
+    why: Update ledger rows and integrate verified wins
+  - path: .lf/skills/experiment-review.md
+    why: Review reports against the ledger and two goals
+  - path: docs/development.md
+    why: Guide limits, direct rebuild links and focused checks
+  - path: .github/ci/select-tests.sh
+    why: Route guide, ledger and research edits to python_unit
+  - path: scripts/verify_plan.py
+    why: Run context-doc checks without rebuilding the Rust extension
+  - path: scripts/release/prepare.py
+    why: Exclude AGENTS.md and CLAUDE.md from staged release archives
+  - path: tests/infra/test_context_docs.py
+    why: Enforces guide budgets, symlinks, routing, anchors and ledger
 hide:
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-target-clauses-composed-values.json
-    why: Generated receipt for the retained Command tape
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-target-clauses-composed-values.json
-    why: Generated checkpoints and source fingerprints
-  - path: managym/academy/fixtures/
-    why: Refreshed digests for the same offers and Commands
+  - path: academy/CLAUDE.md
+    why: One-line symlink to AGENTS.md, enforced by test_context_docs.py
+  - path: experiments/CLAUDE.md
+  - path: manabot/CLAUDE.md
+  - path: manabot/eval/CLAUDE.md
+  - path: manabot/training/CLAUDE.md
+  - path: managym/CLAUDE.md
+  - path: managym/academy/CLAUDE.md
+  - path: managym/cards/CLAUDE.md

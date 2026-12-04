@@ -1,88 +1,19 @@
-# Open questions
+# Questions (MTG-692)
 
-## 1. Where "whose" lives — resolved
+Reversible choices taken in headless realign (2026-12-03), following the concept review's recommendations; surfaced for ship-review:
 
-Settled by Jack Heart (2026-12-03): keep `controlled_by` / `owned_by` on the
-`TargetSpec` clause; pass 5 moves triggers and `Scope` onto the same form.
-Ship-review need not re-ask. Background:
-
-The brief says "with a CardPredicate for owner and controller". The concept
-review (2026-12-03) recommended clause-level `TargetSpec.controlled_by` /
-`owned_by` instead; the plan builds that (design choice 1). Alternatives:
-fields on `CardPredicate` with a threaded `ObjectOwnership` perspective, or
-that plus retiring `Matching.controlled_by` / `Scope` control variants in this
-Task. Placement fixes the learning-token layout of every targeted ability, so
-changing it after merge costs a second declared pilot break.
-
-## 2. Pass boundary
-
-Migrate the engine and cards together. The engine's test build links the
-card catalog, so removing the enum and migrating the catalog in successive
-passes would leave the first pass unable to compile.
-
-## 3. Player Auras from the VOW sync
-
-Use the same clause-level player selector for targeting and Aura attachment.
-The Aura keeps its existing attachment protection check when entering or
-already attached.
-
-## 4. Branch descriptions and admission queries
-
-Keep each branch together in the formatter so combined phrases such as
-"spell or permanent" survive. The formatter uses branch-level queries for
-the eligible kinds and reads the target count for wording. The legality
-queries apply the same kind rules to the candidate's observed or live data.
-
-## 5. Candidate lifetime
-
-Casting and retargeting can borrow the board while scanning candidates. Callers
-that need a list across a choice collect the legal offers. The directed
-order test uses overlapping branches across every supported domain.
-
-## 6. Pass order after the composed-values sync
-
-Finish pass 7 first because the sync already integrated its evaluator. Run
-passes 5 and 6 on that base and refresh the pinned pilot once, after the
-vocabulary changes.
-
-## 7. Shared ownership and Play
-
-`ObjectOwnership` holds the two clause-level actors. Targeting, trigger
-subjects, battlefield scopes and their matching exclusions share it. The
-scope keeps explicit variants for selectors that depend on a chosen or
-targeted player or combat damage.
-
-The Play cast gate assumption failed. `GameSession` publishes a plain cast
-offer for Snakeskin Veil and rejects candidate answers. One-step Play
-requires changes to offer publication and Command binding. The plan records
-the affected authority and the observed prompt.
-
-Refresh this Task's active conformance receipts for its final vocabulary.
-The receipts already on main retain their recorded revisions.
-
-## 8. Pass 6 after the second concept review (2026-12-04)
-
-Headless choice, for ship-review: delete the compound gate's clause-shape
-condition here, rename `ObjectOwnership` to `Whose` before the vocabulary
-ships, and defer one-step cast in Play as its own Game Task. The deferral
-revisits the 2026-12-03 direction that put the Play cast gate in this Task;
-that direction rested on the gate driving Play, which it does not. Details
-under `## Deferred findings` in `scratch/plan.md`.
-
-The compound projection already binds stack spells and abilities by exact
-identity. We reused the decision context's stack labels and render IDs for
-their candidates. The cases use Snakeskin Veil, Counterspell, Bolt Bend and
-Zombify to exercise the existing cast and target Commands.
-
-## 9. VOW sync
-
-Wash Away keeps its cast-origin restriction on the spell target clause. The
-heuristic treats unknown cast origin as possible, and the rules engine checks
-origin when offering or rechecking the target. The catalog uses the current
-Task's receipt filenames for the refreshed evidence. Main's VOW receipts
-retain their recorded revision.
-
-## 6. Ship-review dispositions (Jack Heart, 2026-12-04)
-
-Findings answered on the ship-review page: (1) pass 5 one spelling of "whose" — Fix here; (2) pass 6 Academy one-step cast gate — Fix here; (3) pass 7 source power in target bounds, now after MTG-622 merged — Fix here; (4) five open Tasks using the retired enum spelling — Drop. Questions 1 (pass order) and 2 (draft PR timing) not yet answered.
-Answered 2026-12-04 ("a a"): (1a) sync main first, then passes 7, 5, 6; (2a) publish a draft PR now so CI timing covers passes 1–4.
+1. Dropped the 32,768 B ancestor-chain budget; guides move verbatim (review Q1 → 1a). Alternative: keep the cap and rewrite engine/card rules ~40–50% smaller.
+2. Dropped the `commit` column the brief listed for the ledger (Q2 → 2a); reports carry commits.
+3. Delete `experiments/README.md#index` once converted to the ledger (Q3 → 3a). Nothing links to the anchor.
+4. Open: is there a session that starts inside a subdirectory (e.g. Codex in `managym/cards/`) often enough to budget for? Assumed no.
+5. Root-start QA verified Codex and Claude Code routing. Antigravity discovery remains unchecked because its CLI was unavailable.
+6. Kept documentation verification independent of a native build. The diff verifier skips the build when its selected tests are limited to the four infrastructure files checked in Pass 1.
+7. Seeded the ledger from scored and measured work, including bounded observations from the old index. Used the report's result date when available and the source history to date undated entries. The G4 epoch screen uses the four-slot Colab G4 regime from PR #692.
+8. Exact quota is `kept` because the switch shipped and its learning comparison against complete games is open. CI checks the shape of PR and pinned references and checks that live report files exist in the checkout.
+9. Used the earlier TLA cohort and the FDN comparison as dated cost baselines. New trials use a quote for their own workload and packing.
+10. Concept review 2 (2026-12-03), recommended answers taken: 1a restore the engine guide verbatim and raise the scoped limit to 23,000 B (alternatives: keep 18,000 B and hand-restore qualifiers; keep as built); 2a drop ~12 measurement/milestone ledger rows (alternative: a `measured` verdict); 3a leave the two July `deferred` rows.
+11. Pass 4 removed 14 rows, including the standalone full-clone baseline and Teacher-1 plumbing smoke. The compact-undo and learned-prior rows still carry the actual comparisons. Moved Etude execution to `training` and Etude evaluation workers to `perf`. The TLA cost baseline now cites the cohort report directly.
+12. The TLA Colab width row had used the 5.4-point comparison against the heuristic as the head-to-head margin. Replaced it with the report's direct equal-update and equal-time scores.
+13. Concept review 3 (2026-12-03, after pass 4): took 1a (accept Claude Code loading a followed guide twice; no harness-specific root line; alternative 1b names Claude Code's on-read loading) and 2a (two promoted effect cells lead with what the adoption bought, plus the docs clause; alternative 2b leaves the reports to explain).
+14. Kept the ledger query and schema together in `docs/experiments.md`. The experiment README keeps its ledger heading and links authors to that example.
+15. Local `main` includes seven unrelated ML research workflow changes absent from GitHub's `main`. Restored those paths to the GitHub base on this branch so the PR only carries MTG-692. Kept branch history and local `main` intact.

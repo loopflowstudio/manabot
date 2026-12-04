@@ -3,7 +3,14 @@ requires: a training or evaluation speed question and its workloads
 produces: a measured bottleneck and comparison plan in `scratch/plan.md`
 action_style: procedural
 ---
+Read `experiments/AGENTS.md` and the applicable guides under `manabot/` before planning.
+
 Measure where training and evaluation spend time, then plan only a software speedup backed by numbers.
+
+Check the [experiment ledger](../../experiments/ledger.tsv) for earlier trials
+on this workload and read their reports. The next measurement should add
+knowledge to the report and ledger and help move the standing recipe forward
+by integrating verified gains into the workload's default.
 
 1. Read [training and evaluation performance](../../docs/workflows.md#training-and-evaluation-performance),
    `experiments/reports/training-update-time.md` and the relevant run
