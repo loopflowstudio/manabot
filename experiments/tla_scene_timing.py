@@ -439,6 +439,47 @@ def compile_scene_blocks(backend: str) -> Iterator[None]:
         yield
 
 
+def attend_with_log_bias(
+    q: torch.Tensor,
+    k: torch.Tensor,
+    v: torch.Tensor,
+    offsets: torch.Tensor,
+    lengths: tuple[int, ...],
+    log_count: torch.Tensor,
+) -> torch.Tensor:
+    """Use a broadcast bias over the keys of each padded Scene."""
+    import torch
+    from torch.nn import functional as F
+    from torch.nn.attention import SDPBackend, sdpa_kernel
+    from torch.nn.utils.rnn import pad_sequence
+
+    width = q.shape[-1]
+    extra = (-width) % 8
+    qkv = torch.stack((q, k, v), dim=1)
+    # The packed inputs share a layout, so pad them together. Padded key
+    # positions have no mass and the padded query results are discarded.
+    padded = pad_sequence(qkv.split(lengths), batch_first=True)
+    q, k, v = F.pad(padded, (0, extra)).permute(2, 0, 3, 1, 4).unbind()
+    bias = pad_sequence(
+        log_count.to(q.dtype).split(lengths),
+        batch_first=True,
+        padding_value=float("-inf"),
+    )
+    keys = bias.shape[-1]
+    bias = F.pad(bias, (0, (-keys) % 8))[:, None, None, :keys]
+    backend = SDPBackend.EFFICIENT_ATTENTION if q.is_cuda else SDPBackend.MATH
+    with sdpa_kernel(backend):
+        result = F.scaled_dot_product_attention(
+            q, k, v, attn_mask=bias, scale=width**-0.5
+        )
+    return torch.cat(
+        [
+            row[:, :length, :width].transpose(0, 1)
+            for row, length in zip(result, lengths, strict=True)
+        ]
+    )
+
+
 def compilation_metrics() -> dict[str, float]:
     from torch._dynamo.utils import compilation_time_metrics, counters, guard_failures
 

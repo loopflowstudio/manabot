@@ -539,3 +539,24 @@ Keep eager recurrence for Scene. The six workloads produced no warm rates or
 profiler traces. Etude estimated USD 0.06 in spend and confirmed deletion of
 `bench-rp-pro6000-e49be2178876` at 17:09:24 UTC. The retired timing stage and
 its exact gate remain at `d60ee4099f3f`, recorded by Etude under the run above.
+
+### Scene attention multiplicity
+
+Exploratory. Can a cheaper log-multiplicity bias reduce warm active
+milliseconds per collected row by at least 5% in both block orders for
+one of the six Scene workloads on RTX PRO 6000 Blackwell? Both arms use
+chunk-wide preparation and eager recurrence. The unchanged control encodes
+log-counts in extra FlashAttention key coordinates. Test a broadcast
+additive bias, then cheaper assembly of the original coordinates if the
+additive path fails parity. The refuting results are a parity miss or no
+repeatable 5% reduction. A single one-hour run has a USD 3.37 cap including
+startup, within the USD 18 study limit. RunPod L40S is the fallback.
+
+The broadcast additive candidate passed the fractional-count and native
+stacked-to-expanded score and gradient checks on CPU. It missed the
+`1e-6` float32 policy gradient limit on the 16-row train-mode fixture.
+The largest absolute gradient differences were `1.1920929e-6` at w64l2
+before Adam and `5.7220459e-6` at w160l8 after one fused Adam step. Legal
+log-probabilities agreed exactly. The largest value difference was
+`4.7683716e-7`. This stopped the additive-mask candidate before GPU launch.
+The trial spent USD 0.00 and produced no warm timings or traces.
