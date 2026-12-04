@@ -248,24 +248,43 @@ Every production runtime token emitter in `managym/src/` was audited (excluding
   `runtime_only_programs_have_catalog_tokens` value list it is checked by.
   Only the no-live-type name list stays.
 
+## Concept review 2 (as built, `d24af85f29`)
+
+All five review-1 targets held. Three fix-here findings, all taken headless
+with the review's recommendation (reversible, for ship-review):
+
+1. **Stale omit name disables exhaustiveness (1a).** `witnesses!` does
+   `use $ty::*`, so a bare omitted name that is no longer a variant becomes a
+   catch-all binding; the reviewer compiled and ran a stale-`B`, uncovered-`D`
+   enum with only warnings, and no CI job denies warnings. Fix: put
+   `#[deny(unused_variables, unreachable_patterns)]` on the `_exhaustive`
+   closure binding in `managym/src/agent/record_vocabulary.rs:231`. This
+   breaks the "Done when" compile guarantee otherwise. Passed over (1b):
+   qualifying every pattern with its type path.
+2. **`GameEvent` omit list repeats the projection's closed match (2a).**
+   Replace the `witnesses!(out, GameEvent { ...; omit ...38 names })` block
+   (`record_vocabulary.rs:534`) with four plain `register_rules` values, as
+   `TriggerCondition` already does. Keep `omit` on `Modification`,
+   `CostComponent` and `EventBinding`, whose writers serialize groups whole.
+   Passed over (2b): one shape for every subset type.
+3. **`register_retained_tokens` mixes live `Effect` names with retired keys
+   (3a).** Move its five live `Effect` names into their own block in
+   `register_runtime_tokens`, leaving `register_retained_tokens` only keys no
+   live serializer writes. Passed over (3b): leave as built.
+
 ## Review targets
 
 The next concept review passes when:
 
-1. Adding a variant to `EntryChoice` (or any witnessed type) fails to compile
-   at its witness macro, and adding the witness arm alone makes
-   `runtime_tokens()` include the new variant's names — no string list edit.
-2. A witness value that does not match its own pattern fails a test.
-3. `register_runtime_tokens` contains hand-typed names only for entries with
-   no live type; `rg '"Number"' managym/src/agent/record_vocabulary.rs`
-   finds no typed `EntryChoice` list.
-4. A suspended payment whose `owed` holds `TapPower { selected: [..] }` or
-   `RemoveCounters { choosing_from: Some(..) }` writes no raw slot number and
-   no unregistered `selected`/`choosing_from` field (debug
-   `into_rules_tokens` passes; ids appear as joins or not at all).
-5. The By Invitation Only and Necrodominance debug observation regressions
-   and the Python live v11 preparation regression pass; every pre-existing
-   `runtime_tokens()` key is still present (compare against `main`'s list).
+1. A `witnesses!` omit list containing a name that is not a variant of the
+   type fails to compile (checked once with a throwaway edit, then reverted).
+2. `GameEvent` registration is four plain values with no omit list; a new
+   `GameEvent` variant does not touch `record_vocabulary.rs`.
+3. `register_retained_tokens` registers no name the engine still writes; the
+   live `Effect` names are registered separately.
+4. `runtime_tokens()` is unchanged as a set by these three edits (compare
+   before/after), and the `record_vocabulary` + `effect_execution` nextest
+   selection passes.
 
 ## Deferred findings
 
@@ -277,23 +296,14 @@ The next concept review passes when:
 
 ## Passes
 
-Pass 1 is committed in `3c3af5ad483b63af2778939beac3cf450e32c052` with witness-derived registration, viewer-safe payment references and the debug card regressions.
-
-Pass 1 started at `e646510a05f3cf1aea3f56026e2298a1a40453c7`. Directed nextest passed 35 checks in 15.77 seconds of test time and 456.78 seconds including the unoptimized debug build. The comparison against the previous runtime registrations passed and its temporary typed inventory was removed. Formatting and the diff check passed. The Python-feature binding check passed in 57.27 seconds. The diff verifier stopped at preflight because this checkout lacks Maturin and pytest. Its broad card selection is deferred to CI.
-
-Pass 2 is committed in `c540360ab0`. The live By Invitation Only sacrifice
-decision emits both incident keys in native continuation rows and prepares them
-with a v11 catalog policy. Necrodominance's life payment and suspended draw
-replacement are covered by the Pass 1 Rust regression.
-
-Pass 2 started at `326819feea33e6e79466b04034c07c255b1410bb`. The locked Python
-sync supplied Maturin and pytest. The first dev build took 9m 32s and installed
-the CPython 3.13 extension atomically. Identical sacrifice candidates folded to
-a forced choice in the first fixture. With three distinct creatures, the
-pass-scoped verifier passed all 16 effect-vocabulary tests in 7.45s and wrote
-its receipt in 22.831s, including the cached rebuild. The public API check
-passed in 5.691s. Admission, pinned pilot replay and two directed record
-coverage tests passed all 8 checks in 151.03s. The 5 agent guide checks passed
-in 0.71s. Ruff and the diff check passed. The branch-wide verifier preview
-resolved successfully. Its broader card selection and the full record coverage
-sweep are deferred to CI.
+- Pass 1 `3c3af5ad48`: witness-derived registration, viewer-safe payment
+  joins, debug By Invitation Only / Necrodominance regressions (35 nextest
+  checks passed).
+- Pass 2 `c540360ab0`: live By Invitation Only sacrifice prepares through a
+  v11 catalog policy; 16 effect-vocabulary, 8 admission/pinned-pilot/record
+  tests and `public_api.py check` passed. Broad card selection and full record
+  coverage sweep deferred to CI.
+- Pass 3 (next, ~30 min): the three concept-review-2 fixes above in
+  `record_vocabulary.rs`, then the `record_vocabulary | effect_execution`
+  nextest selection and a before/after `runtime_tokens()` set comparison. No
+  Python rebuild needed unless the set changes.
