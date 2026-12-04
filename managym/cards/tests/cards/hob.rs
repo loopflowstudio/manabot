@@ -3108,3 +3108,257 @@ fn bard_and_eruth_draw_replacements_are_ordered_per_draw() {
         );
     }
 }
+
+const ARMY: &str = "Goblin Army Token";
+
+fn army_counters(s: &crate::support::game::Scenario, player: usize) -> Vec<i32> {
+    s.battlefield_permanents_named(player, ARMY)
+        .into_iter()
+        .map(|army| crate::support::inspect::counters_of(s, army, CounterKind::PlusOnePlusOne))
+        .collect()
+}
+
+/// Enter `name` for player 0 and stop at its first decision that is not
+/// priority, passing to put its entry trigger on the stack and resolve it.
+fn enter_until_decision(s: &mut crate::support::game::Scenario, name: &str) {
+    use crate::support::{game::move_card, inspect::library_card};
+    use managym::state::zone::ZoneType;
+    let card = library_card(s, 0, name);
+    move_card(s, card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..10 {
+        if s.action_space().kind != ActionSpaceKind::Priority
+            || s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty()
+        {
+            return;
+        }
+        s.pass_priority();
+    }
+}
+
+/// CR 701.47a: without an Army, amass creates a 0/0 Goblin Army and puts
+/// the counters on it; with one, the counters go on the existing Army and
+/// no token is created.
+#[test]
+fn amass_creates_an_army_only_when_you_control_none() {
+    let mut s = five_color_setup(&["Goblin-town Flunkies"]);
+    enter_and_settle(&mut s, "Goblin-town Flunkies");
+    assert_eq!(army_counters(&s, 0), vec![1]);
+    enter_and_settle(&mut s, "Goblin-town Flunkies");
+    assert_eq!(army_counters(&s, 0), vec![2]);
+    let army = s.battlefield_permanents_named(0, ARMY)[0];
+    let army = s.game().characteristics(army);
+    assert_eq!((army.power, army.toughness), (2, 2));
+}
+
+/// Bard doubles the amassed Army token (CR 701.47a creates "a" token, and
+/// Bard's replacement makes two). The controller chooses which receives the
+/// counter; Goblin Plate Mail attaches to that one, and the other 0/0 dies.
+#[test]
+fn amass_under_bard_chooses_the_army_goblin_plate_mail_attaches_to() {
+    use crate::support::inspect::{offered_cards_with_aliases, permanent};
+    use crate::support::play::select_card;
+    let mut s = five_color_setup(&["Bard, King of Dale", "Goblin Plate Mail"]);
+    enter_and_settle(&mut s, "Bard, King of Dale");
+    enter_until_decision(&mut s, "Goblin Plate Mail");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    // The two identical Armies fold into one offer with an alias.
+    let armies = offered_cards_with_aliases(&s);
+    assert_eq!(armies.len(), 2, "both created Armies are offered");
+    select_card(&mut s, armies[0]);
+    settle(&mut s);
+    let survivors = s.battlefield_permanents_named(0, ARMY);
+    assert_eq!(survivors.len(), 1, "the unchosen 0/0 Army dies");
+    let chosen = survivors[0];
+    assert_eq!(army_counters(&s, 0), vec![1]);
+    let mail = permanent_named(&s, "Goblin Plate Mail");
+    assert_eq!(
+        permanent(&s, mail).attached_object(),
+        Some(permanent(&s, chosen).object)
+    );
+    let view = s.game().characteristics(chosen);
+    assert_eq!((view.power, view.toughness), (2, 1));
+    assert!(view.keywords.has(Keyword::Menace));
+}
+
+/// CR 701.47a: an Army that isn't a Goblin becomes one in addition to its
+/// other types, after the counters, for as long as it stays on the battlefield.
+#[test]
+fn amass_makes_a_non_goblin_army_a_goblin() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+    let mut s = five_color_setup(&["Goblin-town Flunkies"]);
+    enter_and_settle(&mut s, "Goblin-town Flunkies");
+    let army = s.battlefield_permanents_named(0, ARMY)[0];
+    until_end_of_turn(
+        &mut s,
+        army,
+        Modification::SetCreatureTypes(vec!["Orc".into(), "Army".into()]),
+    );
+    assert!(!s.game().characteristics(army).has_subtype("Goblin"));
+    enter_and_settle(&mut s, "Goblin-town Flunkies");
+    let view = s.game().characteristics(army);
+    assert!(view.has_subtype("Goblin") && view.has_subtype("Orc"));
+    assert_eq!(army_counters(&s, 0), vec![2]);
+}
+
+/// Rage into the Valley under Bard draws two for its one draw, then its
+/// amass makes two Armies and grows the one chosen.
+#[test]
+fn rage_into_the_valley_draws_then_amasses_under_bard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, offered_cards_with_aliases},
+        play::{cast_card, pay_rest, resolve_top, select_card},
+    };
+    let mut s = five_color_setup(&["Bard, King of Dale", "Rage into the Valley"]);
+    enter_and_settle(&mut s, "Bard, King of Dale");
+    let spell = force_new_card_in_hand(&mut s, 0, "Rage into the Valley");
+    let before = hand(&s, 0).len() - 1;
+    let life = s.life(0);
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let armies = offered_cards_with_aliases(&s);
+    assert_eq!(armies.len(), 2);
+    select_card(&mut s, armies[1]);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    assert_eq!(s.life(0), life - 1);
+    assert_eq!(army_counters(&s, 0), vec![2]);
+}
+
+/// Azog destroys another creature and that creature's controller amasses
+/// Goblins equal to its last known power; Azog's controller draws only for
+/// their own creature.
+#[test]
+fn azog_makes_the_destroyed_creatures_controller_amass_its_power() {
+    use crate::support::inspect::hand;
+    for own in [false, true] {
+        let mut s = five_color_setup(&["Azog, Moria's Ruin", "Craw Wurm"]);
+        let victim = s.force_permanent_on_battlefield(usize::from(!own), "Craw Wurm");
+        let controller = usize::from(!own);
+        let cards = hand(&s, 0).len();
+        enter_until_decision(&mut s, "Azog, Moria's Ruin");
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(victim)));
+        }
+        settle(&mut s);
+        assert!(s.game().state.permanents[victim].is_none(), "destroyed");
+        assert_eq!(army_counters(&s, controller), vec![6]);
+        assert!(army_counters(&s, 1 - controller).is_empty());
+        assert_eq!(hand(&s, 0).len(), cards + usize::from(own));
+    }
+}
+
+/// Bolg sacrifices a 6-power creature to deal 6 damage to a 2/2: the 4
+/// excess damage amasses Goblins 4.
+#[test]
+fn bolg_amasses_the_excess_of_the_sacrificed_creatures_power() {
+    use crate::support::{inspect::offered_cards, play::select_card};
+    let mut s = five_color_setup(&["Bolg of the North", "Craw Wurm", "Gray Ogre"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wurm_object = crate::support::inspect::permanent(&s, wurm).object;
+    enter_until_decision(&mut s, "Bolg of the North");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(offered_cards(&s), vec![wurm_object]);
+    select_card(&mut s, wurm_object);
+    for _ in 0..10 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                assert!(s.choose_target(Target::Permanent(ogre)));
+            }
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                break
+            }
+            // The one Army the amass creates.
+            ActionSpaceKind::LookAndSelect => s.step_action(0),
+            _ => s.pass_priority(),
+        }
+    }
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(army_counters(&s, 0), vec![4]);
+}
+
+/// "When this creature dies, amass Goblins X, where X is this creature's
+/// power" reads its last known power, counters included (CR 608.2h).
+#[test]
+fn rhovanion_rampager_amasses_its_last_known_power() {
+    use crate::support::{game::set_counters, play::bolt};
+    let mut s = five_color_setup(&["Rhovanion Rampager", "Lightning Bolt"]);
+    let rampager = s.force_permanent_on_battlefield(0, "Rhovanion Rampager");
+    set_counters(&mut s, rampager, CounterKind::PlusOnePlusOne, 1);
+    bolt(&mut s, rampager);
+    settle(&mut s);
+    assert_eq!(army_counters(&s, 0), vec![4]);
+}
+
+/// Along the Crooked Way triggers once for each creature card that leaves
+/// its controller's graveyard in one event (CR 603.10a), never for
+/// noncreature cards or another player's graveyard.
+#[test]
+fn along_the_crooked_way_amasses_per_creature_card_leaving_your_graveyard() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Along the Crooked Way",
+        "Angel of Finality",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Along the Crooked Way");
+    for name in [
+        "Gray Ogre",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Lightning Bolt",
+        "Lightning Bolt",
+    ] {
+        plant_in_graveyard(&mut s, 0, name);
+        plant_in_graveyard(&mut s, 1, name);
+    }
+    for target in [1, 0] {
+        enter_until_decision(&mut s, "Angel of Finality");
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(target))));
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.zone_size(target, ZoneType::Graveyard), 0);
+        settle(&mut s);
+        // Three Goblins 1 occurrences: one creates the Army, each adds a counter.
+        let expected: Vec<i32> = if target == 0 { vec![3] } else { Vec::new() };
+        assert_eq!(army_counters(&s, 0), expected);
+    }
+}
+
+/// With no creature card to return, Gathering of Darkness still resolves
+/// and amasses; a Goblin Pair dying amasses onto that same Army.
+#[test]
+fn gathering_of_darkness_amasses_without_a_target_and_goblin_pair_grows_it() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{bolt, cast_card, pay_rest, resolve_top},
+    };
+    let mut s = five_color_setup(&[
+        "Gathering of Darkness",
+        "Fearsome Goblin Pair",
+        "Lightning Bolt",
+    ]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Gathering of Darkness");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(army_counters(&s, 0), vec![3]);
+    let pair = s.force_permanent_on_battlefield(0, "Fearsome Goblin Pair");
+    bolt(&mut s, pair);
+    settle(&mut s);
+    assert_eq!(army_counters(&s, 0), vec![7]);
+}

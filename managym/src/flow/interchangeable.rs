@@ -1282,6 +1282,7 @@ impl<'a> ReferenceCensus<'a> {
             selected_library_top: _,
             chosen,
             created,
+            amassed,
             targets,
             active_requirement: _,
             context,
@@ -1343,6 +1344,7 @@ impl<'a> ReferenceCensus<'a> {
         for &object in created {
             self.mark_object(object);
         }
+        self.mark_opt_object(*amassed);
         for ResolutionTarget {
             target,
             requirement: _,
@@ -1477,6 +1479,7 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::Shuffle { .. }
             | EventBinding::Bending { .. }
             | EventBinding::Created { .. }
+            | EventBinding::Amass
             | EventBinding::Draw { .. } => {}
             EventBinding::Countered { by } => self.mark_opt_object(*by),
             EventBinding::Exploit { exploiter } => self.mark_object(*exploiter),

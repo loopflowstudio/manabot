@@ -257,7 +257,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             })
         }
         TriggerCondition::PutIntoGraveyard { .. } => EventKinds::of(EventKind::CardMoved),
-        TriggerCondition::CardsLeaveYourGraveyard => EventKinds::of(EventKind::CardsLeftGraveyard),
+        TriggerCondition::LeavesGraveyard { .. } => EventKinds::of(EventKind::CardsLeftGraveyard),
         TriggerCondition::SourceDealsDamage | TriggerCondition::SourceDealsCombatDamage => {
             EventKinds::of(EventKind::SourceDealtDamage)
         }
@@ -1143,10 +1143,13 @@ impl Game {
             self.check_source_damage_triggers(&events);
             self.check_recipient_damage_triggers(&events);
             if !graveyard_sources.is_empty() {
-                let mut departed = [false; 2];
+                // Each owner's cards that left their graveyard in this batch,
+                // as they were there (CR 603.10a).
+                let mut departed: [Vec<ObjectId>; 2] = Default::default();
                 for event in &events {
                     if let GameEvent::CardMoved {
                         object_id,
+                        departed: before,
                         from: Some(ZoneType::Graveyard),
                         ..
                     } = event
@@ -1154,17 +1157,20 @@ impl Game {
                         if let Some((_, owner, ObjectKind::Card)) =
                             self.state.objects.provenance(*object_id)
                         {
-                            departed[owner.0] = true;
+                            departed[owner.0].push(before.unwrap_or(*object_id));
                         }
                     }
                 }
-                for (seat, _) in departed.into_iter().enumerate().filter(|(_, left)| *left) {
-                    self.check_triggers_for_event(
-                        &GameEvent::CardsLeftGraveyard {
-                            owner: PlayerId(seat),
-                        },
-                        graveyard_sources,
-                    );
+                for (seat, cards) in departed.into_iter().enumerate() {
+                    if !cards.is_empty() {
+                        self.check_triggers_for_event(
+                            &GameEvent::CardsLeftGraveyard {
+                                owner: PlayerId(seat),
+                                cards,
+                            },
+                            graveyard_sources,
+                        );
+                    }
                 }
             }
             for event in events {
@@ -1714,6 +1720,38 @@ impl Game {
                     .collect();
                 if !matching.is_empty() {
                     emit(condition, TriggerMember::Cards(matching));
+                }
+            }
+            (
+                TriggerCondition::LeavesGraveyard {
+                    whose,
+                    predicate,
+                    per,
+                },
+                GameEvent::CardsLeftGraveyard { owner, cards },
+            ) => {
+                if !whose.includes(source_controller, *owner) {
+                    return;
+                }
+                let matching = cards.iter().copied().filter(|&card| {
+                    self.recorded_object_matches_predicate(
+                        card,
+                        predicate,
+                        Asker::Source(source_object),
+                    )
+                });
+                match per {
+                    Per::Object => {
+                        for card in matching {
+                            emit(condition, TriggerMember::Cards(vec![card]));
+                        }
+                    }
+                    Per::Batch => {
+                        let matching: Vec<_> = matching.collect();
+                        if !matching.is_empty() {
+                            emit(condition, TriggerMember::Cards(matching));
+                        }
+                    }
                 }
             }
             (
@@ -2845,10 +2883,6 @@ impl Game {
                         event,
                     )
             }
-            (
-                TriggerCondition::CardsLeaveYourGraveyard,
-                GameEvent::CardsLeftGraveyard { owner },
-            ) => source_controller == *owner,
             (
                 TriggerCondition::IsDealtDamage { subject, kind },
                 GameEvent::PermanentDealtDamage { object, combat, .. },

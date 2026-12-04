@@ -324,6 +324,14 @@ impl CardPredicate {
         }
     }
 
+    /// An Army creature, the permanents an amass chooses among (CR 701.47a).
+    pub fn army_creature() -> Self {
+        Self {
+            subtype: Some("Army".into()),
+            ..Self::creature()
+        }
+    }
+
     pub fn subtype(subtype: &str) -> Self {
         Self {
             subtype: Some(subtype.to_string()),

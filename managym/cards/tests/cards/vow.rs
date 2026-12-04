@@ -570,7 +570,11 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
         object,
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::CardsLeaveYourGraveyard,
+            condition: TriggerCondition::LeavesGraveyard {
+                whose: Actor::You,
+                predicate: CardPredicate::default(),
+                per: managym::state::ability::Per::Batch,
+            },
             effects: vec![Effect::gain_life(1)],
         },
     );

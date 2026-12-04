@@ -952,6 +952,9 @@ pub(crate) enum EventBinding {
     Created {
         attacking: bool,
     },
+    /// An amass instruction's Army token (CR 701.47a); the instruction
+    /// resumes to choose an Army only if one exists.
+    Amass,
     /// A linked exile (Hama, Azula): `actor` exiles, so orders a melded pair
     /// (CR 713.8); `grantee` may cast each exiled arrival as `grant` allows
     /// while controlling `source`. Without a source the cards are only exiled.

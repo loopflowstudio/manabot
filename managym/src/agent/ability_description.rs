@@ -467,7 +467,23 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             },
             except_from.map_or(String::new(), |zone| format!(" other than {}", zone_phrase(zone)))
         ),
-        TriggerCondition::CardsLeaveYourGraveyard => "Whenever one or more cards leave your graveyard".into(),
+        TriggerCondition::LeavesGraveyard { whose, predicate, per } => {
+            let graveyard = match whose {
+                Actor::You => "your graveyard",
+                Actor::Opponent => "an opponent's graveyard",
+                Actor::AnyPlayer => "a graveyard",
+            };
+            match per {
+                Per::Object => format!(
+                    "Whenever a {} leaves {graveyard}",
+                    predicate_description(predicate, "card")
+                ),
+                Per::Batch => format!(
+                    "Whenever one or more {} leave {graveyard}",
+                    predicate_description(predicate, "cards")
+                ),
+            }
+        }
         TriggerCondition::SourceDealsDamage => "this source deals damage".into(),
         TriggerCondition::SourceDealsCombatDamage => {
             "When this creature deals combat damage".into()
@@ -1479,6 +1495,7 @@ fn describe_selector(
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
         ObjectSelector::Attached => "the permanent this is attached to".into(),
         ObjectSelector::CreatedThisWay => "that token".into(),
+        ObjectSelector::Amassed => "the amassed Army".into(),
         ObjectSelector::LibraryExceptBottom => "all but the bottom card of your library".into(),
         ObjectSelector::ExiledWithSource => "the cards exiled with this permanent".into(),
         ObjectSelector::Remembered => "the remembered objects".into(),
@@ -2506,6 +2523,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             },
             modes.iter().map(|mode| effects_description_in(triggering, mode)).collect::<Vec<_>>().join("; or ")
         ),
+        Amass { subtype, count: EffectValue::Fixed(count), .. } => format!("Amass {subtype}s {count}"),
+        Amass { subtype, count, .. } => format!("Amass {subtype}s X, where X is {}", value_description(triggering, count)),
         ExileMeldPair { partner } => format!("Exile this and {partner}"),
         MeldExiled { result, .. } => format!("Meld them into {result}"),
         TransformSource => "Transform this".into(),

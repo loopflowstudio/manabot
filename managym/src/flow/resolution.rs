@@ -3477,6 +3477,80 @@ impl Game {
                 ));
                 None
             }
+            Effect::Amass {
+                subtype,
+                token,
+                count,
+            } => {
+                let Some(army) = frame.chosen.take() else {
+                    // N is fixed as the instruction begins (CR 608.2h); the
+                    // choice and any Army creation resume with it.
+                    let locked = Effect::Amass {
+                        subtype: subtype.clone(),
+                        token: token.clone(),
+                        count: EffectValue::Fixed(self.effect_value(count, frame).max(0)),
+                    };
+                    frame.amassed = None;
+                    let decision = Decision::ChooseObject {
+                        player: frame.controller,
+                        predicate: CardPredicate::army_creature(),
+                        excluded: Vec::new(),
+                        optional: false,
+                        effect: Box::new(locked.clone()),
+                    };
+                    if !self
+                        .choice_candidates(&decision, Asker::Frame(frame))
+                        .is_empty()
+                    {
+                        return Some(decision);
+                    }
+                    // CR 701.47a: without an Army, create one first, then
+                    // choose among the Armies that exist.
+                    frame.queue.push_front(locked);
+                    frame.batch = Some(self.event_batch(
+                        EventBinding::Amass,
+                        [ProposedEvent::CreateTokens {
+                            definition: Box::new(TokenSource::Registered {
+                                key: token.clone(),
+                                base_pt: None,
+                            }),
+                            controller: frame.controller,
+                            count: 1,
+                            entry: ZoneEntry::default(),
+                        }],
+                    ));
+                    return None;
+                };
+                frame.amassed = Some(army);
+                // CR 701.47a: the counters, then the subtype.
+                if self
+                    .state
+                    .permanent_of(army)
+                    .is_some_and(|id| !self.characteristics(id).has_subtype(subtype))
+                {
+                    frame.queue.push_front(Effect::ApplyContinuous {
+                        affected: ObjectSelector::Amassed,
+                        modification: Modification::AddSubtypes(vec![subtype.clone()]),
+                        duration: EffectDuration::Indefinite,
+                    });
+                }
+                let amount = self.effect_value(count, frame);
+                if amount > 0 {
+                    frame.batch = Some(self.event_batch(
+                        EventBinding::None,
+                        [ProposedEvent::CounterChange {
+                            provenance: crate::flow::proposed_event::CounterProvenance::new(
+                                crate::flow::proposed_event::EventCause::Effect,
+                            ),
+                            target: army,
+                            kind: CounterKind::PlusOnePlusOne,
+                            delta: amount,
+                            by: Some(frame.controller),
+                        }],
+                    ));
+                }
+                None
+            }
             Effect::AttachSourceTo { what } => {
                 // Enchant player (CR 303.4, 702.5d): the chosen target is a player.
                 if let (ObjectSelector::Target(_), Some(Target::Player(player))) =
@@ -4409,6 +4483,11 @@ impl Game {
                 .linked_ability_source(frame)
                 .map_or_else(Vec::new, |source| self.state.exiled_with(source).collect()),
             ObjectSelector::Attached => permanent(self.frame_attached(frame)),
+            ObjectSelector::Amassed => frame
+                .amassed
+                .filter(|object| self.lookup_current_permanent(*object).is_ok())
+                .into_iter()
+                .collect(),
             ObjectSelector::CreatedThisWay => frame
                 .created
                 .iter()

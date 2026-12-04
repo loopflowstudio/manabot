@@ -343,6 +343,10 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub created: Vec<ObjectId>,
+    /// The Army the scope's latest amass chose (CR 701.47c).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub amassed: Option<ObjectId>,
     /// Chosen slots, with eligibility retained across instructions and choices.
     pub targets: Vec<ResolutionTarget>,
     pub active_requirement: usize,
@@ -456,6 +460,7 @@ impl EffectFrame {
             moved_from: Arc::default(),
             chosen: None,
             created: Vec::new(),
+            amassed: None,
             targets: Vec::new(),
             active_requirement: 0,
             context: None,
@@ -2103,6 +2108,25 @@ impl Game {
                 }
             }
             EventBinding::Created { .. } => frame.created = moved.collect(),
+            // The Army creation may have been replaced by something else
+            // (CR 701.47a): without an Army there is nothing to choose.
+            EventBinding::Amass => {
+                let controller = frame.controller;
+                if !self
+                    .battlefield_permanents(controller)
+                    .into_iter()
+                    .any(|id| {
+                        self.permanent_matches_predicate(
+                            id,
+                            &CardPredicate::army_creature(),
+                            Asker::Frame(frame),
+                        )
+                    })
+                {
+                    debug_assert!(matches!(frame.queue.front(), Some(Effect::Amass { .. })));
+                    frame.queue.pop_front();
+                }
+            }
             EventBinding::Damage { result: measured } => {
                 // Each damage instruction measures its own excess: prevented
                 // or redirected damage leaves none, never an earlier one's.

@@ -573,6 +573,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Triggering => "ObjectSelector::Triggering",
         ObjectSelector::Attached => "ObjectSelector::Attached",
         ObjectSelector::CreatedThisWay => "ObjectSelector::CreatedThisWay",
+        ObjectSelector::Amassed => "ObjectSelector::Amassed",
         ObjectSelector::LibraryTop(_) => "ObjectSelector::LibraryTop",
         ObjectSelector::LibraryExceptBottom => "ObjectSelector::LibraryExceptBottom",
         ObjectSelector::ExiledWithSource => "ObjectSelector::ExiledWithSource",
@@ -596,7 +597,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
     }
 }
 
-fn selector_witnesses() -> [ObjectSelector; 31] {
+fn selector_witnesses() -> [ObjectSelector; 32] {
     [
         ObjectSelector::Affected,
         ObjectSelector::ExactSource,
@@ -609,6 +610,7 @@ fn selector_witnesses() -> [ObjectSelector; 31] {
         ObjectSelector::Triggering,
         ObjectSelector::Attached,
         ObjectSelector::CreatedThisWay,
+        ObjectSelector::Amassed,
         ObjectSelector::Remembered,
         ObjectSelector::LibraryExceptBottom,
         ObjectSelector::ExiledWithSource,
@@ -972,6 +974,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CreateEmblem { .. } => "Effect::CreateEmblem",
         Effect::MayCast(_) => "Effect::MayCast",
         Effect::CreateToken { .. } => "Effect::CreateToken",
+        Effect::Amass { .. } => "Effect::Amass",
         Effect::PutCounters { .. } => "Effect::PutCounters",
         Effect::PutCountersFrom { .. } => "Effect::PutCountersFrom",
         Effect::Train => "Effect::Train",
@@ -1039,7 +1042,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 105;
+const EFFECT_VARIANTS: usize = 106;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1054,6 +1057,11 @@ fn effect_witnesses() -> Vec<Effect> {
     };
     let draw = || vec![Effect::draw_cards(EffectValue::Fixed(1))];
     vec![
+        Effect::Amass {
+            subtype: "Goblin".into(),
+            token: "token.goblin_army".into(),
+            count: EffectValue::X,
+        },
         Effect::CreateTokenCopy {
             count: 1.into(),
             of: ObjectSelector::Target(TargetSpec::creature()),
@@ -1524,7 +1532,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Performs { .. } => "TriggerCondition::Performs",
         TriggerCondition::Discards { .. } => "TriggerCondition::Discards",
         TriggerCondition::PutIntoGraveyard { .. } => "TriggerCondition::PutIntoGraveyard",
-        TriggerCondition::CardsLeaveYourGraveyard => "TriggerCondition::CardsLeaveYourGraveyard",
+        TriggerCondition::LeavesGraveyard { .. } => "TriggerCondition::LeavesGraveyard",
         TriggerCondition::SourceDealsDamage => "TriggerCondition::SourceDealsDamage",
         TriggerCondition::SourceDealsCombatDamage => "TriggerCondition::SourceDealsCombatDamage",
         TriggerCondition::DealsCombatDamage { .. } => "TriggerCondition::DealsCombatDamage",
@@ -1635,7 +1643,11 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             predicate: CardPredicate::default(),
             except_from: Some(ZoneType::Battlefield),
         },
-        TriggerCondition::CardsLeaveYourGraveyard,
+        TriggerCondition::LeavesGraveyard {
+            whose: Actor::You,
+            predicate: CardPredicate::creature(),
+            per: Per::Object,
+        },
         TriggerCondition::SourceDealsDamage,
         TriggerCondition::SourceDealsCombatDamage,
         TriggerCondition::DealsCombatDamage {

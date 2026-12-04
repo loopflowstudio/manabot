@@ -104,6 +104,16 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
             ),
         ),
         token(
+            "token.goblin_army",
+            "2e2028b1-34c0-40b6-8f65-79f79a279996",
+            creature(
+                face([CardType::Creature], &["Goblin", "Army"], ""),
+                0,
+                0,
+                [Color::Black],
+            ),
+        ),
+        token(
             "token.wolf_3_2_r",
             "001cc57e-f3fc-4790-a9e5-171b2e3e8739",
             creature(

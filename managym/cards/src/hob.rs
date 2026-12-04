@@ -88,6 +88,18 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         thrors_map(),
         well_worn_spatula(),
         bard_king_of_dale(),
+        along_the_crooked_way(),
+        azog_morias_ruin(),
+        down_down_to_goblin_town(),
+        gathering_of_darkness(),
+        rage_into_the_valley(),
+        rhovanion_rampager(),
+        bothersome_noisemaker(),
+        goblin_town_flunkies(),
+        misty_mountains_raider(),
+        bolg_of_the_north(),
+        fearsome_goblin_pair(),
+        goblin_plate_mail(),
     ]
 }
 
@@ -2440,6 +2452,398 @@ fn bard_king_of_dale() -> CardDefinition {
                 },
                 ReplacementEffect::MultiplyTokens { multiplier: 2 },
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+/// "Amass Goblins N" (CR 701.47).
+fn amass_goblins(count: impl Into<EffectValue>) -> Effect {
+    Effect::Amass {
+        subtype: "Goblin".into(),
+        token: "token.goblin_army".into(),
+        count: count.into(),
+    }
+}
+
+/// A HOB card with only printed characteristics beyond its name and cost.
+fn hob_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(cost)),
+            ..printed
+        },
+        ..Default::default()
+    }
+}
+
+fn dies(effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::Dies {
+            subject: TriggerSubject::This,
+        },
+        intervening_if: None,
+        effects,
+    }
+}
+
+fn this_power() -> EffectValue {
+    ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum)
+}
+
+fn along_the_crooked_way() -> CardDefinition {
+    let text_box = "When this enchantment enters, return target creature card from your graveyard to your hand.\nWhenever a creature card leaves your graveyard, amass Goblins 1.\n{1}{B}: Goblins and Orcs you control gain menace until end of turn.";
+    let goblins_and_orcs = CardPredicate {
+        subtypes_any: vec!["Goblin".into(), "Orc".into()],
+        ..CardPredicate::default()
+    };
+    hob_card(
+        "hob.along_the_crooked_way",
+        "3696d65c-fffd-4685-bb2d-e8769bf476e3",
+        "Along the Crooked Way",
+        "{2}{B}",
+        PrintedCharacteristics {
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![
+                Ability::enters(vec![Effect::return_to_hand(ObjectSelector::Target(
+                    TargetSpec::graveyard_card_you_own(CardPredicate::creature()),
+                ))]),
+                Ability::Triggered {
+                    condition: TriggerCondition::LeavesGraveyard {
+                        whose: Actor::You,
+                        predicate: CardPredicate::creature(),
+                        per: Per::Object,
+                    },
+                    intervening_if: None,
+                    effects: vec![amass_goblins(1)],
+                },
+            ],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{B}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(goblins_and_orcs),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Menace])),
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn azog_morias_ruin() -> CardDefinition {
+    let text_box = "When Azog enters, destroy up to one other target creature. Its controller amasses Goblins X, where X is that creature's power. If you controlled that creature, draw a card. (To amass Goblins X, that player puts X +1/+1 counters on an Army they control. It's also a Goblin. If they don't control an Army, they create a 0/0 black Goblin Army creature token first.)";
+    let other = TargetSpec::creature();
+    hob_creature(
+        "hob.azog_morias_ruin",
+        "135da718-affc-46ba-be57-c12c23b54dad",
+        "Azog, Moria's Ruin",
+        "{2}{B}",
+        &["Goblin", "Soldier"],
+        (1, 3),
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    min: 0,
+                    ..TargetRequirement::another(other.clone())
+                },
+                effects: vec![
+                    Effect::destroy(ObjectSelector::Target(other.clone())),
+                    Effect::ForPlayer {
+                        player: PlayerSelector::TargetController,
+                        effects: vec![amass_goblins(
+                            ObjectSelector::Target(other)
+                                .property(ObjectProperty::Power, Aggregate::Sum),
+                        )],
+                    },
+                    Effect::If {
+                        condition: Condition::TargetControlledByYou,
+                        then: vec![Effect::draw_cards(1.into())],
+                        otherwise: Vec::new(),
+                    },
+                ],
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn down_down_to_goblin_town() -> CardDefinition {
+    let text_box = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nII — Amass Goblins 1. (Put a +1/+1 counter on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)\nIII, IV — Target opponent loses 1 life and you gain 1 life.";
+    let drain = || {
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(TargetSpec::opponent()),
+            effects: vec![
+                Effect::LoseLife {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+                    amount: 1.into(),
+                },
+                Effect::gain_life(1),
+            ],
+        }]
+    };
+    hob_card(
+        "hob.down_down_to_goblin_town",
+        "b72e193c-e030-4936-9b79-c636eff750e1",
+        "Down, Down to Goblin-town",
+        "{2}{B}",
+        PrintedCharacteristics {
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![Effect::RevealHandDiscardChosen {
+                        target: TargetSpec::opponent(),
+                        predicate: CardPredicate::nonland(),
+                        optional: false,
+                    }],
+                ),
+                Ability::chapter(2, vec![amass_goblins(1)]),
+                Ability::chapter(3, drain()),
+                Ability::chapter(4, drain()),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn gathering_of_darkness() -> CardDefinition {
+    let text_box = "Return up to one target creature card from your graveyard to your hand.\nAmass Goblins 3. (Put three +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)";
+    let card = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    hob_card(
+        "hob.gathering_of_darkness",
+        "2ce066be-e5ad-4b93-8245-1b5018990d03",
+        "Gathering of Darkness",
+        "{3}{B}",
+        PrintedCharacteristics {
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, card.clone()),
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Target(card))],
+                },
+                amass_goblins(3),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn rage_into_the_valley() -> CardDefinition {
+    let text_box = "You draw a card and lose 1 life.\nAmass Goblins 2. (Put two +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)";
+    hob_card(
+        "hob.rage_into_the_valley",
+        "8651958c-3b94-47a9-a751-faf8f6236a42",
+        "Rage into the Valley",
+        "{2}{B}",
+        PrintedCharacteristics {
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::draw_cards(1.into()),
+                Effect::LoseLife {
+                    player: PlayerSelector::You,
+                    amount: 1.into(),
+                },
+                amass_goblins(2),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn rhovanion_rampager() -> CardDefinition {
+    let text_box = "Whenever this creature attacks, you may sacrifice another creature. If you do, put a number of +1/+1 counters on this creature equal to the sacrificed creature's power.\nWhen this creature dies, amass Goblins X, where X is this creature's power. (Put X +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)";
+    hob_creature(
+        "hob.rhovanion_rampager",
+        "5ee45a5e-3650-47b3-8d31-6b1de9e27a14",
+        "Rhovanion Rampager",
+        "{2}{B}",
+        &["Wolf"],
+        (3, 2),
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    effects: vec![
+                        Effect::may_sacrifice(CardPredicate::creature(), true),
+                        Effect::if_you_do(vec![Effect::put_counters(
+                            ObjectSelector::This,
+                            CounterKind::PlusOnePlusOne,
+                            ObjectSelector::Moved.property(ObjectProperty::Power, Aggregate::Sum),
+                        )]),
+                    ],
+                },
+                dies(vec![amass_goblins(this_power())]),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn bothersome_noisemaker() -> CardDefinition {
+    let text_box = "Whenever you cast a noncreature spell, amass Goblins 1. (Put a +1/+1 counter on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)";
+    hob_creature(
+        "hob.bothersome_noisemaker",
+        "cb25b11a-6bf5-4a9a-b60f-d4dcac3816d6",
+        "Bothersome Noisemaker",
+        "{1}{R}",
+        &["Goblin", "Bard"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                effects: vec![amass_goblins(1)],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn goblin_town_flunkies() -> CardDefinition {
+    let text_box = "Haste\nWhen this creature enters, amass Goblins 1. (Put a +1/+1 counter on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)";
+    hob_creature(
+        "hob.goblin_town_flunkies",
+        "ccff7382-8609-494c-aeee-cd1436456dd0",
+        "Goblin-town Flunkies",
+        "{1}{R}",
+        &["Goblin", "Soldier"],
+        (1, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![Ability::enters(vec![amass_goblins(1)])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn misty_mountains_raider() -> CardDefinition {
+    let text_box = "Whenever you attack, amass Goblins 2. (Put two +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)";
+    hob_creature(
+        "hob.misty_mountains_raider",
+        "6dff14cd-b60b-48f4-9d9f-c9019b55df4c",
+        "Misty Mountains Raider",
+        "{4}{R}",
+        &["Goblin", "Soldier"],
+        (4, 4),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(
+                    TriggerSubject::you_control(CardPredicate::creature()),
+                    Per::Batch,
+                ),
+                intervening_if: None,
+                effects: vec![amass_goblins(2)],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn bolg_of_the_north() -> CardDefinition {
+    let text_box = "When Bolg enters, you may sacrifice another creature. When you do, Bolg deals damage equal to that creature's power to another target creature. If excess damage was dealt this way, amass Goblins X, where X is that excess damage. (Put X +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)";
+    let other = TargetSpec::creature();
+    hob_creature(
+        "hob.bolg_of_the_north",
+        "7b2d2a7f-88e0-45a9-8579-a6736bcd66eb",
+        "Bolg of the North",
+        "{3}{B}{R}",
+        &["Goblin", "Soldier"],
+        (5, 5),
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            abilities: vec![Ability::enters(vec![
+                Effect::may_sacrifice(CardPredicate::creature(), true),
+                Effect::if_you_do(vec![Effect::WhenYouDo {
+                    x: Some(Box::new(
+                        ObjectSelector::Moved.property(ObjectProperty::Power, Aggregate::Sum),
+                    )),
+                    effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::another(other.clone()),
+                        effects: vec![
+                            Effect::deal_damage(EffectValue::X, ObjectSelector::Target(other)),
+                            Effect::If {
+                                condition: Condition::compare(
+                                    EffectValue::ExcessDamage,
+                                    CompareOp::Gt,
+                                    0,
+                                ),
+                                then: vec![amass_goblins(EffectValue::ExcessDamage)],
+                                otherwise: Vec::new(),
+                            },
+                        ],
+                    }],
+                }]),
+            ])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn fearsome_goblin_pair() -> CardDefinition {
+    let text_box = "When this creature dies, amass Goblins 4. (Put four +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)";
+    hob_creature(
+        "hob.fearsome_goblin_pair",
+        "2efe2dc7-3eaa-47f6-b1ae-f974c4a8ae79",
+        "Fearsome Goblin Pair",
+        "{2}{B/R}",
+        &["Goblin", "Soldier"],
+        (1, 1),
+        PrintedCharacteristics {
+            abilities: vec![dies(vec![amass_goblins(4)])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn goblin_plate_mail() -> CardDefinition {
+    let text_box = "When this Equipment enters, amass Goblins 1, then attach this Equipment to the amassed Army. (To amass Goblins 1, put a +1/+1 counter on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)\nEquipped creature gets +1/+0 and has menace.\nEquip {4}";
+    hob_artifact(
+        "hob.goblin_plate_mail",
+        "cb982607-da37-4894-91a5-cf6307d4d703",
+        "Goblin Plate Mail",
+        "{1}{B/R}",
+        (&[], &["Equipment"]),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![
+                amass_goblins(1),
+                Effect::AttachSourceTo {
+                    what: ObjectSelector::Amassed,
+                },
+            ])],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(1, 0),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Menace])),
+                ],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{4}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
