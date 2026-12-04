@@ -434,6 +434,28 @@ The next concept review passes when:
    deal bootstrap, ≥55% / lower bound > 50% switch bar, tie keeps GRU) are
    committed before any Pass 2 score exists.
 
+## Docs written
+
+- `experiments/reports/tla_scene_scale.md`: pre-scoring experiment report with
+  the opening finding paragraph, offline validation / inspection commands,
+  shared training design, architecture parameter table, staged L4 execution and
+  placement rules, 64-deal scoring/guard protocol, and archived `v11` recipe
+  benchmark table. No other user-facing docs (`manabot/README.md`, `docs/`,
+  `experiments/README.md`) change because MTG-699 leaves `SceneConfig`,
+  `SceneBlock`, public APIs, CLI flags, and Academy unchanged (`manabot/README.md`
+  already documents `SceneConfig`).
+- **Open question from `write-docs`:** `docs/experiments.md#how-a-claim-gets-made`
+  says a finding's opening paragraph should not hold a pre-chosen numeric
+  threshold that decides whether a result is a win (deciding after reading the
+  evidence), whereas `AGENTS.md` asks for a numeric prediction/refutation and
+  Design choice 6 freezes a `≥ 55%` point estimate + `> 50%` 95% lower-bound
+  bar for switching from `gru` to `transformer`. The report reconciles this by
+  framing `≥ 55%` / `> 50%` as the **Pass 3 operational selection rule** (which
+  encoder advances into `w384l8` within USD 24) while leaving the final
+  default-encoder recommendation to be decided after reading the full strength,
+  throughput, and cost evidence. Confirm whether to keep that split or replace
+  the Pass 3 operational gate with a judgment call after Pass 2.
+
 ## Deferred findings
 
 - **Fresh matched v11 arm (File Task):** attributing a Scene vs v11 gap to the

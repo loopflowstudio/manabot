@@ -1,0 +1,189 @@
+# Scaling Scene on TLA and comparing Transformer vs packed GRU program encoders
+
+Can scaling the private Torch Scene policy from `w64l2` to `w160l8` (`5×32`
+heads, depth 8) and `w384l8` (`6×64` heads, depth 8) produce verified
+playing-strength gains on held-out TLA trophy deals at declared cost, and at
+`w160l8` is the sinusoidal Transformer program encoder (`5.31M` parameters)
+stronger per unit active training time than the packed GRU encoder (`5.05M`
+parameters)? Both `w160l8` encoders train for two seeds (`40901`, `40902`) to
+400 updates on the 7,859-pool TLA trophy split and are scored head-to-head
+across all four seed pairings on 64 held-out deals (`held_out_deal(0..63)`,
+256 crossed games per seed pair, 1,024 games total) in Torch `float32` with
+Command replay at equal eligible active training time and at `u400`, alongside
+`w384l8` and one bench-selected shallower contrast arm (`w160l4` or `w384l4`)
+against `Scene w160l8`, `native-v4`, and the archived `v11` recipe benchmarks
+(`screen-ep1`, `screen-ep2`, `w384l8-qk`, and the `w160l8@u2000` anchor on
+deals `160..191`). Expect both `w160l8` encoders to reach `u400` cleanly with
+zero nonfinite gradients or rejected steps, and expect `Scene w384l8` to beat
+`Scene w160l8` at equal updates. To choose one encoder for the `w384l8` and
+contrast runs within budget, Pass 3 switches from `gru` to `transformer` only
+if `transformer`'s primary equal-time score on `held_out_deal(0..63)` (averaged
+over the four crossed legs and four seed pairings per deal, then 95%
+whole-deal bootstrapped) has a point estimate `≥ 55%` and a 95% lower bound
+`> 50%`; otherwise Pass 3 keeps `gru` (claiming `gru` superiority only if `gru`
+clears the same bar). A run stopping before `u400`, any
+`numerical/rejected_steps > 0` or `numerical/nonfinite_count > 0`, failed L4
+CUDA `bf16` collection/learner parity, or lower held-out scores refutes the
+corresponding expectation; final default recommendations wait for the full
+strength, throughput, and cost evidence. Strongest confounds: `SceneBlock.mlp`
+fixes feedforward width to `heads * width` (`800` at `w160l8`, `2,304` at
+`w384l8`), so width changes move attention and MLP capacity together; archived
+`v11` checkpoints differ in stabilizers, epoch counts, and FFN widths, so
+Scene-vs-v11 scores compare whole recipes rather than isolating the Scene
+representation; two seeds per encoder provide two independent training runs;
+and the v11 combat-saturation probe cannot read Scene inputs and stays
+unmeasured. Paid training cap: **USD 24.00** total (up to USD 3.00 for the
+Pass 1 L4 scaling bench, USD 12.00 for the four `w160l8` runs, and USD 9.00
+for `w384l8` and the contrast arm), with local Torch `float32` evaluation at
+USD 0.00.
+
+## Validate and inspect
+
+Fetch the TLA trophy pool corpus once per worktree, validate the experiment
+declaration offline, run the Scene parity and recipe smoke tests, and open the
+Etude report from the job store:
+
+```sh
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+uv run --no-sync etude check experiments/tla_scene_scale.py
+uv run --no-sync python -m pytest -qs \
+  tests/training/test_scene_self_play.py \
+  -k "train_mode_collection_and_learner_agree or tla_scene_scale"
+etude report experiments/tla_scene_scale.py --source r2://manabot/jobs --open
+```
+
+Expected behavior once [`experiments/tla_scene_scale.py`](../tla_scene_scale.py)
+is in place:
+
+- `etude check` validates every training and evaluation job declaration offline
+  without touching `~/.etude/launcher.sqlite` (printing each job's seeds,
+  hour/dollar caps, and `etude launch --quote` next step).
+- `pytest` verifies train-mode collection/learner parity for both `gru` and
+  `transformer` encoders at `w160l8` and `w384l8` (warm and cold printings,
+  before and after a fused Adam step), verifies checkpoint round-trip logits
+  and values, and runs a 1-update CPU smoke on the TLA trophy corpus that
+  reopens the saved checkpoint and replays all four legs of one held-out deal
+  against an archived opponent with Command replay.
+- `etude report` opens the HTML report with the `w160l8` encoder head-to-head,
+  `Scene` vs archived `v11` recipe curves (equal-update and equal-time),
+  `w384l8` and contrast scaling curves, `native-v4` progress curves, and the
+  `ML` / `PERF` training panels.
+
+## Training design
+
+[The experiment module](../tla_scene_scale.py) derives its runs from
+`manabot.recipes.tla_trophy.settings` with `SelfPlay.scene` (`SceneConfig`) on
+the 7,859-pool TLA trophy training split (`experiments/data/mtg409/pools-v2/corpus.json`).
+All Scene arms share one frozen implementation and learning schedule:
+
+- **Rollout & schedule:** `streams=256`, `transitions=64`, `workers=4`,
+  `threads=2`, `schedule_steps=2000`, `tau_scale=0.1`,
+  `advantage_quantile=0.75`, `min_advantage=0.01`, `minibatch_rows=256`,
+  `epochs=1`, `logit_z_loss=1e-4`, `checkpoint_every=50`,
+  `checkpoint_weights="raw"`, CUDA `bf16` with fused Adam.
+- **Scene execution settings:** `checkpoint_learner=False`,
+  `run_settings=RunSettings(combat_probe_every=0)`, `bucketed_shapes=False`,
+  `live_tokens=False`, `unreadable_threshold=0.01` (`recover_capacity=True`),
+  from scratch (`pretrained=None`, `teacher=None`). Every `SceneBlock`
+  includes `qk_rms_norm(q, k, 1.3)`.
+- **Chunk sizing:** Pass 1 tunes only physical execution chunk sizes
+  (`collection_rows` / `learner_rows`, 64 vs 256). `streams=256` and the
+  64-transition floor stay fixed so experience per update and per schedule
+  step never change; any arm that exceeds the budget at `streams=256` is
+  shortened or reported unaffordable rather than run with fewer streams.
+
+### Candidate architectures
+
+Measured against `managym.WORLD_SETUP`, with archived `v11` recipe benchmarks
+listed for parameter-scale reference (`SceneConfig` and `SceneBlock` keep
+their existing schema with `MLP hidden = heads * width`):
+
+| Architecture | `w` | `h` | `d` | `head_dim` → jagged pad | MLP hidden | Params (`gru`) | Params (`transformer`) |
+| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| `Scene w160l8` | 160 | 5 | 8 | 32 → 40 | 800 (5×) | 5.05M | 5.31M |
+| `Scene w160l4` | 160 | 5 | 4 | 32 → 40 | 800 (5×) | 3.09M | — |
+| `Scene w256l8` | 256 | 4 | 8 | 64 → 72 | 1,024 (4×) | 11.21M | — |
+| `Scene w384l4` | 384 | 6 | 4 | 64 → 72 | 2,304 (6×) | 16.69M | — |
+| `Scene w384l8` | 384 | 6 | 8 | 64 → 72 | 2,304 (6×) | 29.11M | 30.59M |
+| `v11 w160l8` (`tla-v2` archive) | 160 | 5 | 8 | 32 | 1,280 | 6.87M | — |
+| `v11 w384l8` (`tla-v3` archive) | 384 | 6 | 8 | 64 | 1,536 | 25.35M | — |
+
+### Staged execution & placement
+
+1. **Pass 1 (L4 parity gate & scaling bench, cap USD 3.00):** Stage A runs
+   `w160l8-gru` and `w160l8-transformer` side by side on the two slots of one
+   2-slot Colab L4 for 8 updates, running the CUDA `bf16` collection/learner
+   parity test and SDPA dispatch receipt during setup. If parity fails for
+   either encoder, the setup isolates grad mode from printing-cache grouping
+   and identifies the differing stage (program encoder vs jagged trunk) before
+   any precision or math fix. Stage A's measured per-row phase timings,
+   allocator-reserved peak VRAM, RSS, and launcher quote govern which Stage B
+   width/depth and chunk-size (`64` vs `256`) bench arms fit inside USD 24.00
+   and select the chunk size and contrast arm (`w160l4` or `w384l4`).
+2. **Pass 2 (`w160l8` encoder comparison, cap USD 12.00):** Trains
+   `w160l8-gru@{40901,40902}` and `w160l8-transformer@{40901,40902}` to 400
+   updates on 2-slot Colab L4s.
+3. **Pass 3 (`w384l8` & width/depth contrast, cap USD 9.00):** Trains
+   `w384l8` (using the Pass 2 encoder; second seed if budget allows) and the
+   chosen contrast arm to 400 updates on the same placement. Single-seed arms
+   are labelled exploratory.
+
+Equal-time comparisons against the archived `v11` runs require matching
+machine class and process packing (2-slot Colab L4). If provider capacity
+requires a different machine class or packing (for example RunPod L4 or L40S),
+the change is logged here with its date, equal-time comparisons against the
+Colab `v11` archives are marked void, and equal-update comparisons plus
+same-placement Scene-vs-Scene equal-time comparisons still stand.
+
+## Scoring & guards
+
+All primary evaluations run locally on Torch `float32` (USD 0.00) using
+vectorized paired play (`manabot.eval.tla_trophy_deals.play_batch`) with
+Command replay over all four crossed deck/seat legs per deal:
+
+- **Primary endpoints (64 deals, `held_out_deal(0..63)`):**
+  - `w160l8-transformer` vs `w160l8-gru` across all four seed pairings (1,024
+    crossed games) at equal eligible active training time and at `u400`.
+  - Each trained arm vs `native-v4` (fresh Torch `float32` games; archived
+    heuristic curves stay out of primary tables).
+  - `w160l8` arms vs archived `v11 w160l8` (`screen-ep1@4090{1,2}` and
+    `screen-ep2@4090{1,2}`) at `u400` and (when placement matches) equal active
+    time.
+  - `w384l8` and the contrast arm vs `Scene w160l8`, archived `w384l8-qk`,
+    `screen-ep2`, and `native-v4`.
+- **Progress milestones (32 deals, `held_out_deal(0..31)`):** `u100`, `u200`,
+  and `u300`.
+- **Champion anchor (32 deals, `held_out_deal(160..191)`):** each endpoint vs
+  archived `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
+- **Uncertainty & appendices:** Count a draw as `0.5`, average the four
+  crossed legs (and seed-pair scores where pooled) within each deal, and
+  resample the 64 deal indices for 95% bootstrap intervals; report individual
+  seed pairings alongside pooled intervals. Any score-triggered extension past
+  64 deals (up to 160 deals) is reported only as an exploratory appendix.
+- **Guards reported beside every score:**
+  - `numerical/rejected_steps == 0` and `numerical/nonfinite_count == 0`
+  - `behavior_log_ratio_selected_abs_max < 0.2`, plus all-action
+    `behavior_log_ratio_abs_max` and `behavior_log_ratio_abs_mean`
+  - Memory per process on 2-slot L4: `coordinates/rss_bytes <= 24 GiB` and
+    allocator-reserved peak VRAM `coordinates/vram_peak_bytes <= 11 GiB`
+  - Deal completeness (`scheduled`, `delivered`, `complete` with 4 valid
+    Command-replayed legs), execution backend/device/precision receipts,
+    unreadable-game counts, and first-64 action overflow drops
+  - Combat-probe saturation (`combat/attack/saturated`,
+    `combat/block/saturated`) explicitly marked **unmeasured** for Scene
+
+### Archived v11 recipe benchmarks
+
+Each archived opponent is pinned by full SHA-256 digest, byte count, and
+recorded `training_seconds` from its Etude milestone, and seated as a whole
+recipe benchmark:
+
+| Benchmark | Run address | Seed | Active s | SHA-256 prefix | Recipe notes |
+| --- | --- | ---: | ---: | --- | --- |
+| `screen-ep1 u400` | `tla_aligned_bf16/screen-ep1@40901` | 40901 | 25,462 | `f7a23886b03b` | `v11 w160l8` `5×32`, FFN 1,280, 1 ep, no QK norm / z-loss |
+| `screen-ep1 u400` | `tla_aligned_bf16/screen-ep1@40902` | 40902 | 26,027 | `ae53acd268c6` | `v11 w160l8` `5×32`, FFN 1,280, 1 ep, no QK norm / z-loss |
+| `screen-ep2 u400` | `tla_aligned_bf16/screen-ep2@40901` | 40901 | 31,286 | `c4c90b1b86aa` | `v11 w160l8` `5×32`, FFN 1,280, 2 ep, no QK norm / z-loss (`tla-v2`) |
+| `screen-ep2 u400` | `tla_aligned_bf16/screen-ep2@40902` | 40902 | 32,458 | `270fe6f64875` | `v11 w160l8` `5×32`, FFN 1,280, 2 ep, no QK norm / z-loss (`tla-v2`) |
+| `w384l8-qk u400` | `tla_w384l8_promotion/w384l8-qk@40901` | 40901 | 26,674 | `d69f44914b3e` | `v11 w384l8` `6×64`, FFN 1,536, 1 ep, QK norm + z-loss, 2-slot Colab L4 |
+| `w384l8-qk u400` | `tla_w384l8_promotion/w384l8-qk@40902` | 40902 | 27,509 | `6eea03deb735` | `v11 w384l8` `6×64`, FFN 1,536, 1 ep, QK norm + z-loss, 2-slot Colab L4 |
+| `u2000` anchor | `tla_trophies_colab_500k_v2/w160l8@40902` | 40902 | 206,866 | `26ff27b76cff` | `v11 w160l8` `8×20`, `float32`, anchor on deals `160..191` |
