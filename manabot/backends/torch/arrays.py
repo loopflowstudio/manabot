@@ -146,7 +146,8 @@ def _replace_arrays(value: Any, move: Callable[[np.ndarray], Tensor]) -> Any:
             },
         )
     if isinstance(value, tuple):
-        return tuple(_replace_arrays(child, move) for child in value)
+        children = tuple(_replace_arrays(child, move) for child in value)
+        return type(value)(*children) if hasattr(type(value), "_fields") else children
     return value
 
 

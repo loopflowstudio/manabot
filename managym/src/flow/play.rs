@@ -28,6 +28,7 @@ use crate::{
             HybridAnnouncement, PendingChoice, SpellTargeting,
         },
         knowledge::Announcement,
+        modes::ModeSelection,
         payment::{
             bargain_cost, creature_counters_cost, AnnouncedSpell, CostComponent, Help, Operation,
             Payment,
@@ -95,6 +96,20 @@ fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyExceptio
 impl CastChoices {
     pub(crate) fn spell(self, object: &Object) -> &Arc<PrintedCharacteristics> {
         crate::cards::content_pack::spell_face(object, self.profile).expect("offered spell profile")
+    }
+
+    pub(crate) fn with_optional_cost(self, object: &Object, pay: bool) -> Self {
+        if self.spell(object).flash_surcharge().is_some() {
+            Self {
+                flash_surcharge: pay,
+                ..self
+            }
+        } else {
+            Self {
+                kicked: pay,
+                ..self
+            }
+        }
     }
 
     pub(super) fn matches_spell(
@@ -558,7 +573,7 @@ impl Game {
             .map(|cast| cast.route.unwrap_or(PlayRoute::Hand))
     }
 
-    fn selected_priority_cast(
+    pub(crate) fn selected_priority_cast(
         &self,
         player: PlayerId,
         object: ObjectId,
@@ -1435,17 +1450,7 @@ impl Game {
             return Err(AgentError("wrong player for kicker choice".to_string()));
         }
         self.pending_choice = None;
-        let cast = if cast.spell(&self.state[object]).flash_surcharge().is_some() {
-            CastChoices {
-                flash_surcharge: pay,
-                ..cast
-            }
-        } else {
-            CastChoices {
-                kicked: pay,
-                ..cast
-            }
-        };
+        let cast = cast.with_optional_cost(&self.state[object], pay);
         self.begin_mode_selection(player, object, cast)
     }
 
@@ -1513,22 +1518,21 @@ impl Game {
         help
     }
 
-    pub(crate) fn legal_spell_modes(
+    pub(super) fn spell_mode_selection(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> Vec<usize> {
+        chosen: &[usize],
+    ) -> ModeSelection {
         let spell = cast.spell(&self.state[object]);
-        spell.spell_modes().map_or_else(Vec::new, |modes| {
-            (0..modes.len())
-                .filter(|mode| {
-                    let requirements = spell.target_requirements_for_mode(Some(*mode));
-                    (0..requirements.len()).all(|index| {
-                        self.clause_has_targets(player, object, cast, &requirements, index)
-                    })
-                })
-                .collect()
+        let Some(rule) = spell.spell_modes() else {
+            return ModeSelection::Complete;
+        };
+        self.mode_selection(player, rule, chosen, |mode| {
+            let requirements = spell.target_requirements_for_modes(&[mode]);
+            (0..requirements.len())
+                .all(|index| self.clause_has_targets(player, object, cast, &requirements, index))
         })
     }
 
@@ -1579,18 +1583,34 @@ impl Game {
                 }
             }
         }
-        if cast.spell(&self.state[object]).spell_modes().is_some() {
-            if self.legal_spell_modes(player, object, cast).is_empty() {
-                return Err(AgentError("no legal spell mode".into()));
-            }
-            self.pending_choice = Some(PendingChoice::SpellMode {
+        self.advance_spell_modes(player, object, cast, Vec::new())
+    }
+
+    fn advance_spell_modes(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        chosen_modes: Vec<usize>,
+    ) -> Result<(), AgentError> {
+        match self.spell_mode_selection(player, object, cast, &chosen_modes) {
+            ModeSelection::Impossible => Err(AgentError("no legal spell modes".into())),
+            ModeSelection::Complete => self.advance_target_selection(SpellTargeting::new(
                 player,
                 object,
                 cast,
-            });
-            return Ok(());
+                chosen_modes,
+            )),
+            ModeSelection::Choose(_) => {
+                self.pending_choice = Some(PendingChoice::SpellMode {
+                    player,
+                    object,
+                    cast,
+                    chosen_modes,
+                });
+                Ok(())
+            }
         }
-        self.advance_target_selection(SpellTargeting::new(player, object, cast, None))
     }
 
     pub(crate) fn hybrid_options(
@@ -1701,23 +1721,35 @@ impl Game {
         )
     }
 
-    pub(crate) fn spell_mode_action(
-        &mut self,
-        player: PlayerId,
-        mode: usize,
-    ) -> Result<(), AgentError> {
+    pub(super) fn spell_mode_action(&mut self, action: &Action) -> Result<(), AgentError> {
         let Some(PendingChoice::SpellMode {
-            player: chooser,
+            player,
             object,
             cast,
-        }) = self.pending_choice
+            chosen_modes,
+        }) = &self.pending_choice
         else {
             return Err(AgentError("no spell mode is pending".into()));
         };
-        if chooser != player || !self.legal_spell_modes(player, object, cast).contains(&mode) {
+        if !matches!(self.spell_mode_selection(*player, *object, *cast, chosen_modes), ModeSelection::Choose(actions) if actions.contains(action))
+        {
             return Err(AgentError("illegal spell mode".into()));
         }
-        self.advance_target_selection(SpellTargeting::new(player, object, cast, Some(mode)))
+        let Some(PendingChoice::SpellMode {
+            player,
+            object,
+            cast,
+            mut chosen_modes,
+        }) = self.pending_choice.take()
+        else {
+            unreachable!()
+        };
+        if let Action::ChooseMode { mode, .. } = action {
+            chosen_modes.push(*mode);
+            self.advance_spell_modes(player, object, cast, chosen_modes)
+        } else {
+            self.advance_target_selection(SpellTargeting::new(player, object, cast, chosen_modes))
+        }
     }
 
     /// Evaluate a clause's division total at announcement time (CR 601.2d, 602.2b).
@@ -1764,7 +1796,7 @@ impl Game {
         let requirements = targeting
             .cast
             .spell(&self.state[targeting.object])
-            .target_requirements_for_mode(targeting.mode);
+            .target_requirements_for_modes(&targeting.chosen_modes);
         let division = requirements
             .get(targeting.requirement_index)
             .and_then(|req| req.division.as_ref())
@@ -1891,7 +1923,7 @@ impl Game {
         let requirements = targeting
             .cast
             .spell(&self.state[targeting.object])
-            .target_requirements_for_mode(targeting.mode);
+            .target_requirements_for_modes(&targeting.chosen_modes);
         loop {
             let Some(requirement) = requirements.get(targeting.requirement_index) else {
                 return self.finish_casting(targeting);
@@ -2046,7 +2078,7 @@ impl Game {
         let requirements = targeting
             .cast
             .spell(&self.state[targeting.object])
-            .target_requirements_for_mode(targeting.mode);
+            .target_requirements_for_modes(&targeting.chosen_modes);
         let requirement = &requirements[targeting.requirement_index];
         let effective_max = self.effective_clause_max(
             requirement,
@@ -2092,7 +2124,7 @@ impl Game {
         let requirements = targeting
             .cast
             .spell(&self.state[targeting.object])
-            .target_requirements_for_mode(targeting.mode);
+            .target_requirements_for_modes(&targeting.chosen_modes);
         let requirement = &requirements[targeting.requirement_index];
         let chosen_in_req = targeting.clause_slots(targeting.requirement_index).count();
         if chosen_in_req < requirement.min_for(i32::from(targeting.cast.x), targeting.cast.kicked) {
@@ -2113,7 +2145,7 @@ impl Game {
         let spell = AnnouncedSpell {
             object: targeting.object,
             cast: targeting.cast,
-            mode: targeting.mode,
+            chosen_modes: targeting.chosen_modes,
             targets: targeting.chosen,
             target_req_indices: targeting.chosen_req_indices,
             target_divisions: targeting.target_divisions,
@@ -2202,7 +2234,7 @@ impl Game {
         let Operation::Spell(AnnouncedSpell {
             object,
             cast,
-            mode,
+            chosen_modes,
             targets,
             target_req_indices,
             target_divisions,
@@ -2238,7 +2270,7 @@ impl Game {
         };
         let paid = u32::from(payment.receipt.total());
         spell.target_shares = target_shares;
-        spell.mode = mode;
+        spell.chosen_modes = chosen_modes;
         spell.spent = payment.receipt;
         spell.target_divisions = target_divisions;
         let total = &mut self.state.turn_history_mut(player).mana_spent_casting;
@@ -2829,11 +2861,15 @@ impl Game {
     /// The exact object an activation of `source` comes from, as its stacked
     /// ability will record it; `None` once a permanent source has left.
     fn activation_ability_source(&self, source: ActivationSource) -> Option<AbilitySource> {
-        let object = match source {
-            ActivationSource::Permanent(permanent) => self.permanent_object(permanent)?,
-            ActivationSource::Card(card) => self.state.object_of(card),
-        };
-        Some(AbilitySource::new(object, Some(object)))
+        self.activation_object(source)
+            .map(|object| AbilitySource::new(object, Some(object)))
+    }
+
+    pub(crate) fn activation_object(&self, source: ActivationSource) -> Option<ObjectId> {
+        match source {
+            ActivationSource::Permanent(permanent) => self.permanent_object(permanent),
+            ActivationSource::Card(card) => Some(self.state.object_of(card)),
+        }
     }
 
     /// Targets clause `requirement` of `player`'s activation can choose

@@ -177,10 +177,17 @@ class _RecordingModel(ModelPlayer):
         self.errors: list[Exception] = []
 
     def get_action(
-        self, obs: managym.Observation, *, space: ObservationSpace | None = None
+        self,
+        obs: managym.Observation,
+        *,
+        space: ObservationSpace | None = None,
+        engine: managym.Env | None = None,
+        blank_decision_memory: bool = False,
     ) -> int:
         try:
-            action = super().get_action(obs, space=space)
+            action = super().get_action(
+                obs, space=space, engine=engine, blank_decision_memory=blank_decision_memory
+            )
         except Exception as error:
             self.errors.append(error)
             raise
