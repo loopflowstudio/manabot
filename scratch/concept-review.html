@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>What does a Scene policy learn from a visible card?</title>
+<title>Does Scene show the card you are choosing?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,180 +848,199 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>What does a Scene policy learn from a visible card?</h1>
-<p>I reviewed the acting seat’s card observation and the TLA experiment that would measure its value. A player deciding whether to cast a spell needs its current face and stats, the cards they know about, and the choices the game actually offers. A researcher needs the same decisions on genuinely held-out decks. The first correction is to the evaluation panel. Ten of its 64 deals contain exact training decks.</p>
-<p>Pre-implementation review of <code>6c5bc6cbb</code> against <code>50dd3c8fa9</code>. The branch changes the plan and kickoff notes. There is no <code>## Review targets</code> section. The fetched <code>origin/main</code> at <code>d33f5d548</code> contains the parent Scene implementation. The relevant engine, policy and frontier source files match the stack base. Use the scheduled sync before implementation.</p>
+<h1>Does Scene show the card you are choosing?</h1>
+<p>I reviewed the card frame an acting player sees and the experiment a researcher opens to judge it. Both depend on reading the same thing across decisions. A disturbed Aura changes its reported mana value between targeting and the stack. For one supported card, the same mistake removes a legal cast.</p>
+<p>Review of <code>5c41d861ba</code> against the Scene writer at <code>50dd3c8fa9</code>. The frozen experiment supports a negative result. Two fresh Scene seeds scored 51.0% against their predecessors at update 400 and 43.4% at the predeclared time budget. The retained records support both numbers. The generated report’s 14 comparison panels currently show zero scored points.</p>
 
-<h2>A held-out deal must exclude both training decks</h2>
+<h2>Review targets</h2>
+<table><thead><tr><th>Target</th><th>Result</th><th>What reached the caller</th></tr></thead><tbody>
+<tr><td>1. One visible card across decisions</td><td><strong>Not met</strong></td><td>The named Suki fixture reads 2/4 through scry, remembered rank, announcement and stack. Fire Nation Warship reads 4/4 with reach in hand. The manifest fixture compares entire scenes for Forest and Pop Quiz under a public +1/+1 counter, with a 3/3 visible face. All 14 keyword names and flags share the engine order. Disturb breaks the same rule on an announced back face.</td></tr>
+<tr><td>2. Remaining inventory and offered copies</td><td><strong>Met for the named interactions</strong></td><td><code>remaining_sideboard</code> feeds native candidates, v11 and Scene. Pop Quiz exposes both copies at priority and one remaining after retrieval. Bloodbending exposes the controller’s inventory and the controlled hand, with no retrieval offer. Extrapolate keeps selection one private, exposes both committed choices, then moves Bear Cub to hand. Prior timings include native Pop Quiz projection at 0.283 → 0.327 ms per 16 decisions. The broader promise of zero rows in games without access fails when the only Learn spell is itself outside.</td></tr>
+<tr><td>3. The old policy reproduces its writer</td><td><strong>Met on the scoring workload</strong></td><td>The recorded cross-revision probe matched rows, counts, joins, offer slots, logits and values across 2,200 CPU forwards in scalar and vector play. The current scorer rejects outside-game rows or joins through remembered-only library occurrences for the affected match. The ordinary loader retains the writing-revision diagnostic. The mixed valid/invalid match fixture passed again.</td></tr>
+<tr><td>4. Deck-disjoint panel</td><td><strong>Met</strong></td><td>Rebuilt the panel from the original corpus. The 64 pairs retain their deal seeds and four seat/deck assignments. None of the 128 seat decks matches a training identity among 134 entries. Thirty main-deck card names are new to the training main decks. Drogskol Infantry, Lantern Bearer, Void Winnower and Pop Quiz occur in neither set of main decks.</td></tr>
+</tbody></table>
+
+<h2>The same Aura while choosing, paying and playing</h2>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>Proposed panel</h3>
-<p>The corpus assigns a split to each draft. The frontier experiment samples a separately frozen roster. The split label alone cannot establish that the deck is new to that roster.</p>
-<div class="lf-codeblock" data-path="scratch/plan.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scratch/plan.md:49</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1,501 +1,169 @@</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="49"><td class="lf-ln lf-ln-old">49</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="49"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign">+</td><td>   - **De-risk finding 2:** `tla_frontier`&#39;s 134 decks have 0 overlap with `pools-v2`&#39;s 873 `held_out` pools (`cached` locally at `~/.cache/manabot/sha256/fcf307...`), and `self_play` saves `UniformDecks` checkpoints with `world_digest` binding, so all arms (v2 Scene, v1 Scene, retained v11 u400, `native-v4`) play directly on `tla_trophy_deals.held_out_deal(0..64)` (64 held-out closed-decklist deals = 256 crossed games per seed pair).</td></tr>
+    <h3>What the player gets</h3>
+<p>At first-main priority, kill your Drogskol Infantry with Lightning Strike. Cast Drogskol Armaments from your graveyard with Gray Ogre available to enchant. Scene reads the selected back face’s empty mana cost while choosing a target and paying.</p>
+<div class="lf-codeblock" data-path="managym/src/scene/choices.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/scene/choices.rs:167-171</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -167,7 +167,7 @@ impl&lt;&#39;game&gt; Projection&lt;&#39;game&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="167" data-line="167"><td class="lf-ln lf-ln-old">167</td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign"> </td><td>                x: cast.x.into(),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="168" data-line="168"><td class="lf-ln lf-ln-old">168</td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign"> </td><td>                zone: ZoneType::Stack as i32 + 1,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="169" data-line="169"><td class="lf-ln lf-ln-old">169</td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign"> </td><td>                viewer_owns: (card.owner == self.viewer).into(),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="170"><td class="lf-ln lf-ln-old">170</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                ..ObjectNode::default()</td></tr>
+<tr class="lf-add lf-code-row" data-line="170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign">+</td><td>                ..self.printed_frame(face, player, cast.x)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="171" data-line="171"><td class="lf-ln lf-ln-old">171</td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign"> </td><td>            },</td></tr>
 </tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/scene/objects.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/scene/objects.rs:171-185</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="171"><td class="lf-ln lf-ln-single">171</td><td>    pub(super) fn printed_frame(</td></tr>
+<tr class="lf-code-row" data-line="172"><td class="lf-ln lf-ln-single">172</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="173"><td class="lf-ln lf-ln-single">173</td><td>        face: &amp;PrintedCharacteristics,</td></tr>
+<tr class="lf-code-row" data-line="174"><td class="lf-ln lf-ln-single">174</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="175"><td class="lf-ln lf-ln-single">175</td><td>        x: u8,</td></tr>
+<tr class="lf-code-row" data-line="176"><td class="lf-ln lf-ln-single">176</td><td>    ) -&gt; ObjectNode {</td></tr>
+<tr class="lf-code-row" data-line="177"><td class="lf-ln lf-ln-single">177</td><td>        ObjectNode::frame(</td></tr>
+<tr class="lf-code-row" data-line="178"><td class="lf-ln lf-ln-single">178</td><td>            &amp;face.types,</td></tr>
+<tr class="lf-code-row" data-line="179"><td class="lf-ln lf-ln-single">179</td><td>            face.is_legendary(),</td></tr>
+<tr class="lf-code-row" data-line="180"><td class="lf-ln lf-ln-single">180</td><td>            face.keywords,</td></tr>
+<tr class="lf-code-row" data-line="181"><td class="lf-ln lf-ln-single">181</td><td>            self.game.printed_pt(face, player),</td></tr>
+<tr class="lf-code-row" data-line="182"><td class="lf-ln lf-ln-single">182</td><td>            face.mana_cost</td></tr>
+<tr class="lf-code-row" data-line="183"><td class="lf-ln lf-ln-single">183</td><td>                .as_ref()</td></tr>
+<tr class="lf-code-row" data-line="184"><td class="lf-ln lf-ln-single">184</td><td>                .map_or(0, |cost| cost.mana_value_at(x)),</td></tr>
+<tr class="lf-code-row" data-line="185"><td class="lf-ln lf-ln-single">185</td><td>        )</td></tr>
+</tbody></table></div></div>
+<pre>Decision                 Aura   Mana value   Stack depth
+Target Gray Ogre          yes       0             0
+Pay the offered cost      yes       0             0
+Pass priority             yes       2             1</pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>Freeze 64 eligible deal indices</h3>
-<p>Build each seat’s deck with the scorer’s own constructor. Skip a complete pair if either <code>Deck.identity</code> occurs in <code>frontier.corpus().decks</code>. Keep the original deal index, RNG seed and four crossed games. Take the first 64 qualifying pairs in corpus order.</p>
-<div class="lf-codeblock" data-path="manabot/recipes/tla_trophy_pools.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/recipes/tla_trophy_pools.py:70-76</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td>def deck(pool: Pool) -&gt; managym.Deck:</td></tr>
-<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td>    side = {</td></tr>
-<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td>        name: n - pool.human_build.get(name, 0)</td></tr>
-<tr class="lf-code-row" data-line="73"><td class="lf-ln lf-ln-single">73</td><td>        for name, n in pool.cards.items()</td></tr>
-<tr class="lf-code-row" data-line="74"><td class="lf-ln lf-ln-single">74</td><td>        if n &gt; pool.human_build.get(name, 0)</td></tr>
-<tr class="lf-code-row" data-line="75"><td class="lf-ln lf-ln-single">75</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="76"><td class="lf-ln lf-ln-single">76</td><td>    return managym.Deck(pool.human_build, side)</td></tr>
+    <h3>One rules read for the announced spell</h3>
+<p>Have <code>CastChoices</code> expose the mana value of this object with its chosen profile and X. A transforming back face uses its front mana cost. A modal back face or inset spell uses its chosen cost. The alternate cost buys the cast. Use the same read for Scene and native cast prohibitions.</p>
+<div class="lf-codeblock" data-path="managym/state/src/game_object.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/game_object.rs:1071-1090</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1071"><td class="lf-ln lf-ln-single">1071</td><td>    pub fn front_face_mana_cost_applies(&amp;self) -&gt; bool {</td></tr>
+<tr class="lf-code-row" data-line="1072"><td class="lf-ln lf-ln-single">1072</td><td>        self.form_faces()</td></tr>
+<tr class="lf-code-row" data-line="1073"><td class="lf-ln lf-ln-single">1073</td><td>            .is_some_and(|faces| faces.back_up &amp;&amp; !faces.front.1.modal_back)</td></tr>
+<tr class="lf-code-row" data-line="1074"><td class="lf-ln lf-ln-single">1074</td><td>            &amp;&amp; !self.copy_overrides_faces()</td></tr>
+<tr class="lf-code-row" data-line="1075"><td class="lf-ln lf-ln-single">1075</td><td>            &amp;&amp; !self.is_face_down()</td></tr>
+<tr class="lf-code-row" data-line="1076"><td class="lf-ln lf-ln-single">1076</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="1077"><td class="lf-ln lf-ln-single">1077</td><td></td></tr>
+<tr class="lf-code-row" data-line="1078"><td class="lf-ln lf-ln-single">1078</td><td>    pub fn mana_value_cost(&amp;self) -&gt; Option&lt;&amp;ManaCost&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1079"><td class="lf-ln lf-ln-single">1079</td><td>        if self.front_face_mana_cost_applies() {</td></tr>
+<tr class="lf-code-row" data-line="1080"><td class="lf-ln lf-ln-single">1080</td><td>            self.form_faces()</td></tr>
+<tr class="lf-code-row" data-line="1081"><td class="lf-ln lf-ln-single">1081</td><td>                .and_then(|faces| faces.front.1.mana_cost.as_ref())</td></tr>
+<tr class="lf-code-row" data-line="1082"><td class="lf-ln lf-ln-single">1082</td><td>        } else {</td></tr>
+<tr class="lf-code-row" data-line="1083"><td class="lf-ln lf-ln-single">1083</td><td>            self.mana_cost.as_ref()</td></tr>
+<tr class="lf-code-row" data-line="1084"><td class="lf-ln lf-ln-single">1084</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="1085"><td class="lf-ln lf-ln-single">1085</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="1086"><td class="lf-ln lf-ln-single">1086</td><td></td></tr>
+<tr class="lf-code-row" data-line="1087"><td class="lf-ln lf-ln-single">1087</td><td>    /// Mana value with the spell&#39;s announced X, or zero for X outside the stack.</td></tr>
+<tr class="lf-code-row" data-line="1088"><td class="lf-ln lf-ln-single">1088</td><td>    pub fn mana_value_with_x(&amp;self, x: u8) -&gt; u8 {</td></tr>
+<tr class="lf-code-row" data-line="1089"><td class="lf-ln lf-ln-single">1089</td><td>        self.mana_value_cost()</td></tr>
+<tr class="lf-code-row" data-line="1090"><td class="lf-ln lf-ln-single">1090</td><td>            .map_or(0, |cost| cost.mana_value_at(x))</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="manabot/eval/tla_trophy_deals.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_trophy_deals.py:53-56</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td>def held_out_deal(index: int, precision: EvalPrecision = &quot;float32&quot;) -&gt; Deal:</td></tr>
-<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>    return Deal(</td></tr>
-<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>        first=index * 2, second=index * 2 + 1, seed=40900 + index, precision=precision</td></tr>
-<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td>    )</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/play.rs:137-149</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>    ) -&gt; bool {</td></tr>
+<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>        let card = &amp;game.state[object];</td></tr>
+<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>        let face = self.spell(card);</td></tr>
+<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>        let mana_value = if self.profile.is_front() {</td></tr>
+<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>            card.mana_value_with_x(self.x)</td></tr>
+<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>        } else {</td></tr>
+<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>            face.mana_cost</td></tr>
+<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>                .as_ref()</td></tr>
+<tr class="lf-code-row" data-line="145"><td class="lf-ln lf-ln-single">145</td><td>                .map_or(0, |cost| cost.mana_value_at(self.x))</td></tr>
+<tr class="lf-code-row" data-line="146"><td class="lf-ln lf-ln-single">146</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="147"><td class="lf-ln lf-ln-single">147</td><td>        prohibitions.iter().any(|prohibition| {</td></tr>
+<tr class="lf-code-row" data-line="148"><td class="lf-ln lf-ln-single">148</td><td>            game.with_predicate_source(</td></tr>
+<tr class="lf-code-row" data-line="149"><td class="lf-ln lf-ln-single">149</td><td>                Asker::Source(prohibition.source),</td></tr>
 </tbody></table></div></div>
+<p>A local control cast Lanterns’ Lift after Lightning Bolt killed Lantern Bearer. It read 0 at targeting and 1 on the stack. With an opposing Void Winnower, the same position offered only “Pass priority”. Winnower forbids even mana values. This one-mana Aura should still be castable.</p>
 
   </div>
 </div>
 
-<p><strong>Local reproduction.</strong> I read the digest-verified 873-pool split and compared the scheduled 128 decks with all 134 frontier entries. Eleven match in both main and sideboard. Held-out pool 11 and training entry 19 have the same native deck identity, beginning <samp>6f163287d49a</samp>. One of the ten affected deals has two training decks.</p>
-<pre>Original deal indices containing training decks (zero based)
-5  6  8  15  26  27  30  35  38  49
+<p>The directed Drogskol Infantry rules test already checks 2 on the stack and the battlefield. Extend coverage back to the target and payment stops. Pair the odd Lanterns’ Lift with even Drogskol Armaments under Winnower, and preserve the existing odd-X and modal/inset cases. Fixing only the Scene column would leave the native offer missing. A change to the legality of a previously mishandled board deserves an explicit callout when shipping. The frozen TLA scores stand on their writing revisions.</p>
 
-Corrected panel    indices 0 through 73 inclusive, excluding those ten
-                   64 deals · 128 supported decks · 0 training deck matches</pre>
-<p>All arms can play that same panel. It contains 30 main-deck card names absent from the training main decks. That measures play on new decks with some new cards. A rule-derived feature is available for every supported printing, but a win rate cannot establish 100% generalization to unseen cards.</p>
-
-<h2>From setup to the next decision</h2>
-<table>
-<thead><tr><th>What the caller or player knows</th><th>Code owner</th><th>Aligned in the proposal?</th></tr></thead>
-<tbody>
-<tr><td>Choose Scene in the frontier recipe, supply normal decks and disclosure, then train.</td><td><code>FrontierConfig.policy_input</code>, <code>SelfPlay</code>, <code>SceneSpace</code></td><td>Yes. One private input family. No new player-facing configuration is needed.</td></tr>
-<tr><td>Read this card’s current stats when considering a cast, paying for it or targeting it.</td><td><code>ObjectNode</code>, the selected spell face, <code>object_pt</code> and the layered permanent view</td><td>No. Several proposed constructors substitute printed values for a current characteristic.</td></tr>
-<tr><td>Know a printing, know its position, or see a face-down permanent’s public characteristics.</td><td><code>library_facts</code>, remembered hand and pool counts, <code>observed_permanent_definition</code></td><td>No. The presence of a catalog definition alone does not establish which characteristics the viewer can read.</td></tr>
-<tr><td>Inspect my remaining sideboard before Pop Quiz. Take one Lesson when the game offers it.</td><td><code>decklist_known</code>, remaining outside-game cards, <code>revealed_outside_game</code> and the published actions</td><td>Yes for the interaction. One remaining-card traversal should supply both Scene and the existing observation.</td></tr>
-<tr><td>Reopen a saved policy and play its original decision function.</td><td><code>read_scene_checkpoint</code>, <code>SceneSpec</code>, <code>SceneInference</code></td><td>No. Reading an old column prefix leaves new cards in the graph.</td></tr>
-<tr><td>Compare equal training budgets on unseen decks.</td><td><code>UniformDecks</code>, <code>held_out_deal</code>, per-update checkpoints and Command replay</td><td>No for the proposed panel. The corrected indices above preserve the crossed design.</td></tr>
+<h2>From a deck to a result</h2>
+<table><thead><tr><th>Interaction</th><th>Type or record that owns it</th><th>Aligned?</th></tr></thead><tbody>
+<tr><td>Choose a private Scene training run and supply decks and disclosure.</td><td><code>FrontierConfig.policy_input</code>, <code>SceneConfig</code>, <code>SceneSpace</code></td><td>Yes. One input selection carries through native projection, collection and learning.</td></tr>
+<tr><td>See a card or remember what occupies a known position.</td><td><code>live_frame</code>, <code>printed_pt</code>, <code>departed_frame</code>, layered battlefield view</td><td>Yes for these representations. Known multisets have no hidden physical copy bound to them. A remembered position can identify a live card. A departed reference reads retained facts.</td></tr>
+<tr><td>Cast an Aura for its disturb cost.</td><td><code>CastChoices::prohibited_by</code>, <code>Projection::announce</code>, <code>object_mana_value</code></td><td>No. The selected face, its mana value and its price have distinct rules. Two readers use the face’s printed cost where the transforming object supplies the value.</td></tr>
+<tr><td>Check which outside cards could enter play. Take one when offered.</td><td><code>Projection::sideboard</code>, <code>revealed_outside_game</code>, <code>remaining_sideboard</code> and native actions</td><td>Yes for identity, disclosure and retrieval. No for relevance. The sideboard can currently make itself relevant.</td></tr>
+<tr><td>Resume training or score a saved policy.</td><td>Rolling training save, raw checkpoints, <code>read_scene_checkpoint</code>, evaluator-local <code>SceneV1Spec</code></td><td>Yes. Current policy admission binds ordered columns and word keys. Only the comparison installs the v1 reader. A failed input invalidates its deal while other valid deals with the same weights proceed.</td></tr>
+<tr><td>Open the result for my seed pair.</td><td>Frozen <code>Seating</code> names, <code>Curve.matches</code>, retained plays and Markdown report</td><td>No in the generated report. The seed-specific panels select tags that Etude interprets as job curves. The game records and the written score table agree.</td></tr>
 </tbody></table>
 
-<h3>A card’s power during a scry and after it</h3>
-<p>With two creatures under your control, Suki, Kyoshi Warrior has power 2. Look at her during a scry and leave her on top. At the next priority stop the remembered rank and printing still identify her. The proposed live-card path computes 2, but the remembered-library fallback reads a printing that has no literal power. This matters in the experiment itself. Suki appears in 12 of the corrected panel’s decks and in none of the training main decks.</p>
-<div class="lf-codeblock" data-path="managym/src/scene/objects.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/scene/objects.rs:63-75</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="63"><td class="lf-ln lf-ln-single">63</td><td>            let mut library = game.library_from_top(seat).enumerate();</td></tr>
-<tr class="lf-code-row" data-line="64"><td class="lf-ln lf-ln-single">64</td><td>            for (position, definition) in game.library_facts(seat, self.viewer) {</td></tr>
-<tr class="lf-code-row" data-line="65"><td class="lf-ln lf-ln-single">65</td><td>                let (_, object) = library</td></tr>
-<tr class="lf-code-row" data-line="66"><td class="lf-ln lf-ln-single">66</td><td>                    .find(|&amp;(i, _)| i == position)</td></tr>
-<tr class="lf-code-row" data-line="67"><td class="lf-ln lf-ln-single">67</td><td>                    .expect(&quot;known library position&quot;);</td></tr>
-<tr class="lf-code-row" data-line="68"><td class="lf-ln lf-ln-single">68</td><td>                ranked.insert(object);</td></tr>
-<tr class="lf-code-row" data-line="69"><td class="lf-ln lf-ln-single">69</td><td>                let node =</td></tr>
-<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td>                    self.cards.get(&amp;object).copied().unwrap_or_else(|| {</td></tr>
-<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td>                        self.zone_card(ZoneType::Library, seat, Some(definition))</td></tr>
-<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td>                    });</td></tr>
-<tr class="lf-code-row" data-line="73"><td class="lf-ln lf-ln-single">73</td><td>                if let NodeData::Object(data) = &amp;mut self.nodes[node].data {</td></tr>
-<tr class="lf-code-row" data-line="74"><td class="lf-ln lf-ln-single">74</td><td>                    data.rank = position as i32 + 1;</td></tr>
-<tr class="lf-code-row" data-line="75"><td class="lf-ln lf-ln-single">75</td><td>                }</td></tr>
+<h3>An unreachable Learn spell turns on the sideboard</h3>
+<p>I used two closed-list decks with 17 Plains and 23 Savannah Lions apiece. The viewer’s sideboard contained two Islands and either Gray Ogre or Pop Quiz. The opponent’s contained a Forest. At the same first-main stop, Gray Ogre produced 9 graph nodes and zero outside rows. Pop Quiz produced 11 nodes with one Pop Quiz and a count of two Islands outside. Neither main deck can retrieve a card. This is the same situation as leaving an off-color Learn card in a draft pool.</p>
+<div class="lf-codeblock" data-path="managym/src/scene/objects.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/scene/objects.rs:247-265</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>            matches!(&amp;node.data, NodeData::Object(data) if data.zone != POOL_ZONE)</td></tr>
+<tr class="lf-code-row" data-line="248"><td class="lf-ln lf-ln-single">248</td><td>                &amp;&amp; node</td></tr>
+<tr class="lf-code-row" data-line="249"><td class="lf-ln lf-ln-single">249</td><td>                    .definition</td></tr>
+<tr class="lf-code-row" data-line="250"><td class="lf-ln lf-ln-single">250</td><td>                    .is_some_and(|id| accesses_outside_game(CardDefId(id)))</td></tr>
+<tr class="lf-code-row" data-line="251"><td class="lf-ln lf-ln-single">251</td><td>        });</td></tr>
+<tr class="lf-code-row" data-line="252"><td class="lf-ln lf-ln-single">252</td><td>        for seat in seats {</td></tr>
+<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>            let player = &amp;game.state.players[seat.0];</td></tr>
+<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>            if player.sideboard.is_empty() || !game.decklist_known(seat, self.viewer) {</td></tr>
+<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>                continue;</td></tr>
+<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>            let disclosed_access = || {</td></tr>
+<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>                player</td></tr>
+<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td>                    .deck</td></tr>
+<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>                    .iter()</td></tr>
+<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>                    .chain(&amp;player.sideboard)</td></tr>
+<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>                    .any(|&amp;card| accesses_outside_game(game.state.cards[card].definition))</td></tr>
+<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>            };</td></tr>
+<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td>            if !visible_access &amp;&amp; !disclosed_access() {</td></tr>
+<tr class="lf-code-row" data-line="265"><td class="lf-ln lf-ln-single">265</td><td>                continue;</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/tla.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/tla.rs:16964-16986</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="16964"><td class="lf-ln lf-ln-single">16964</td><td>fn suki_cda_power_applies_in_hand_library_graveyard_exile_stack_and_outside() {</td></tr>
-<tr class="lf-code-row" data-line="16965"><td class="lf-ln lf-ln-single">16965</td><td>    let mut s = five_color_setup(&amp;[&quot;Suki, Kyoshi Warrior&quot;, &quot;Gray Ogre&quot;]);</td></tr>
-<tr class="lf-code-row" data-line="16966"><td class="lf-ln lf-ln-single">16966</td><td>    let suki = library_card(&amp;s, 0, &quot;Suki, Kyoshi Warrior&quot;);</td></tr>
-<tr class="lf-code-row" data-line="16967"><td class="lf-ln lf-ln-single">16967</td><td>    assert_eq!(s.game().object_pt(suki).0, 0);</td></tr>
-<tr class="lf-code-row" data-line="16968"><td class="lf-ln lf-ln-single">16968</td><td>    s.force_permanent_on_battlefield(0, &quot;Gray Ogre&quot;);</td></tr>
-<tr class="lf-code-row" data-line="16969"><td class="lf-ln lf-ln-single">16969</td><td>    s.force_permanent_on_battlefield(0, &quot;Gray Ogre&quot;);</td></tr>
-<tr class="lf-code-row" data-line="16970"><td class="lf-ln lf-ln-single">16970</td><td>    s.force_permanent_on_battlefield(1, &quot;Gray Ogre&quot;);</td></tr>
-<tr class="lf-code-row" data-line="16971"><td class="lf-ln lf-ln-single">16971</td><td>    for zone in [</td></tr>
-<tr class="lf-code-row" data-line="16972"><td class="lf-ln lf-ln-single">16972</td><td>        ZoneType::Library,</td></tr>
-<tr class="lf-code-row" data-line="16973"><td class="lf-ln lf-ln-single">16973</td><td>        ZoneType::Hand,</td></tr>
-<tr class="lf-code-row" data-line="16974"><td class="lf-ln lf-ln-single">16974</td><td>        ZoneType::Graveyard,</td></tr>
-<tr class="lf-code-row" data-line="16975"><td class="lf-ln lf-ln-single">16975</td><td>        ZoneType::Exile,</td></tr>
-<tr class="lf-code-row" data-line="16976"><td class="lf-ln lf-ln-single">16976</td><td>    ] {</td></tr>
-<tr class="lf-code-row" data-line="16977"><td class="lf-ln lf-ln-single">16977</td><td>        s.game_mut().state.place_object(suki, PlayerId(0), zone);</td></tr>
-<tr class="lf-code-row" data-line="16978"><td class="lf-ln lf-ln-single">16978</td><td>        assert_eq!(s.game().object_pt(suki).0, 2, &quot;{zone:?}&quot;);</td></tr>
-<tr class="lf-code-row" data-line="16979"><td class="lf-ln lf-ln-single">16979</td><td>        if zone != ZoneType::Library {</td></tr>
-<tr class="lf-code-row" data-line="16980"><td class="lf-ln lf-ln-single">16980</td><td>            let obs = Observation::for_player(s.game(), PlayerId(0));</td></tr>
-<tr class="lf-code-row" data-line="16981"><td class="lf-ln lf-ln-single">16981</td><td>            let row = obs</td></tr>
-<tr class="lf-code-row" data-line="16982"><td class="lf-ln lf-ln-single">16982</td><td>                .agent_cards</td></tr>
-<tr class="lf-code-row" data-line="16983"><td class="lf-ln lf-ln-single">16983</td><td>                .iter()</td></tr>
-<tr class="lf-code-row" data-line="16984"><td class="lf-ln lf-ln-single">16984</td><td>                .find(|c| c.id == s.game().state[suki].id.0 as i32)</td></tr>
-<tr class="lf-code-row" data-line="16985"><td class="lf-ln lf-ln-single">16985</td><td>                .unwrap();</td></tr>
-<tr class="lf-code-row" data-line="16986"><td class="lf-ln lf-ln-single">16986</td><td>            assert_eq!(row.power, 2, &quot;{zone:?}&quot;);</td></tr>
-</tbody></table></div></div>
-<p>Use the current appearance for a disclosed object, including a known library position and an outside-game copy. Use the announced face and caster for a pending cast, the actual copy face for a pending copy, and the layered view for a permanent. For a known multiset, compute a board-dependent characteristic from the known printing and owner wherever those facts suffice. The engine already does this for power in <code>flow/statics.rs::printed_power</code>. Keep a departed reference within the facts its last-known record supports. Never select a hidden physical copy to fill in missing information.</p>
-<p>Two acceptance examples catch shortcuts. Fire Nation Warship is an artifact with a 4/4 frame and reach in hand. A face-down creature with a public +1/+1 counter has 3/3 base-plus-counter stats in the ordinary 2/2 case, even when its printing is concealed. Compare scenes after swapping the underlying face-down printing while keeping the counter. Read all 14 evergreen flags in <code>KeywordData::flags</code> order, and retain the runtime programs for the remaining keywords and counter kinds.</p>
+<p>Use the seat’s disclosed main deck and disclosed in-game appearances to decide whether to emit the remaining inventory. Always bind explicit outside-game offers, selections and reveals. The ability to identify an outside card does not make its own spell castable. Computing exact reachability by simulating future draws and plays would add work at every decision. The simpler main-deck check preserves the intended priority preview.</p>
 
-<h3>Inventory, revelation and a legal offer</h3>
-<p>Before Pop Quiz, its owner sees their eligible inventory under the proposed relevance rule. At Learn, an offer must name the same outside-game occurrence that is in the graph. Taking a Lesson removes one copy and puts one in hand. A second copy may remain. Under Secret of Bloodbending on closed lists, the controller can still know their own inventory while the controlled player has no retrieval offer. For Extrapolate the Impossible, the first selection stays private. After the second, the opponent sees both revealed cards and can choose one. The existing directed rules test walks that sequence to retrieval.</p>
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/fra.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/fra.rs:5076-5093</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="5076"><td class="lf-ln lf-ln-single">5076</td><td>    assert!(Observation::for_player(s.game(), PlayerId(1))</td></tr>
-<tr class="lf-code-row" data-line="5077"><td class="lf-ln lf-ln-single">5077</td><td>        .agent_sideboard</td></tr>
-<tr class="lf-code-row" data-line="5078"><td class="lf-ln lf-ln-single">5078</td><td>        .is_empty());</td></tr>
-<tr class="lf-code-row" data-line="5079"><td class="lf-ln lf-ln-single">5079</td><td>    select_card(&amp;mut s, bear);</td></tr>
-<tr class="lf-code-row" data-line="5080"><td class="lf-ln lf-ln-single">5080</td><td></td></tr>
-<tr class="lf-code-row" data-line="5081"><td class="lf-ln lf-ln-single">5081</td><td>    assert_eq!(s.action_space().player, Some(PlayerId(1)));</td></tr>
-<tr class="lf-code-row" data-line="5082"><td class="lf-ln lf-ln-single">5082</td><td>    let revealed = Observation::for_player(s.game(), PlayerId(1));</td></tr>
-<tr class="lf-code-row" data-line="5083"><td class="lf-ln lf-ln-single">5083</td><td>    let names: std::collections::BTreeSet&lt;_&gt; = revealed</td></tr>
-<tr class="lf-code-row" data-line="5084"><td class="lf-ln lf-ln-single">5084</td><td>        .agent_sideboard</td></tr>
-<tr class="lf-code-row" data-line="5085"><td class="lf-ln lf-ln-single">5085</td><td>        .iter()</td></tr>
-<tr class="lf-code-row" data-line="5086"><td class="lf-ln lf-ln-single">5086</td><td>        .map(|card| card.name.as_str())</td></tr>
-<tr class="lf-code-row" data-line="5087"><td class="lf-ln lf-ln-single">5087</td><td>        .collect();</td></tr>
-<tr class="lf-code-row" data-line="5088"><td class="lf-ln lf-ln-single">5088</td><td>    assert_eq!(names, [&quot;Gray Ogre&quot;, &quot;Bear Cub&quot;].into_iter().collect());</td></tr>
-<tr class="lf-code-row" data-line="5089"><td class="lf-ln lf-ln-single">5089</td><td>    assert!(revealed.validate());</td></tr>
-<tr class="lf-code-row" data-line="5090"><td class="lf-ln lf-ln-single">5090</td><td>    let config = managym::agent::observation_encoder::ObservationEncoderConfig::default();</td></tr>
-<tr class="lf-code-row" data-line="5091"><td class="lf-ln lf-ln-single">5091</td><td>    managym::agent::observation_rows::InputRows::read(&amp;revealed, &amp;config).unwrap();</td></tr>
-<tr class="lf-code-row" data-line="5092"><td class="lf-ln lf-ln-single">5092</td><td>    assert_choice_contract(&amp;s);</td></tr>
-<tr class="lf-code-row" data-line="5093"><td class="lf-ln lf-ln-single">5093</td><td>    select_card(&amp;mut s, bear);</td></tr>
+<h3>All 14 score panels have records and plot no result</h3>
+<p>I ran the saved Etude comparison page’s own <code>model</code>, <code>jobPoints</code> and headline functions on its embedded data. In the first panel, 64 completed matches contribute 137 wins in 256 games for v2. It returns zero plotted points and a gap reading “1 of 2 seeds evaluated”. All 14 panels have the same empty result. The Markdown table remains independently reproducible.</p>
+<div class="lf-codeblock" data-path="experiments/tla_scene_object_stats.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_scene_object_stats.py:285-299</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="285"><td class="lf-ln lf-ln-single">285</td><td>def report() -&gt; Report:</td></tr>
+<tr class="lf-code-row" data-line="286"><td class="lf-ln lf-ln-single">286</td><td>    return Report(</td></tr>
+<tr class="lf-code-row" data-line="287"><td class="lf-ln lf-ln-single">287</td><td>        score=Score(table=&quot;plays&quot;, value=&quot;score&quot;, reference=0.5, unit=&quot;games&quot;),</td></tr>
+<tr class="lf-code-row" data-line="288"><td class="lf-ln lf-ln-single">288</td><td>        clock=&quot;updates&quot;,</td></tr>
+<tr class="lf-code-row" data-line="289"><td class="lf-ln lf-ln-single">289</td><td>        evals=tuple(</td></tr>
+<tr class="lf-code-row" data-line="290"><td class="lf-ln lf-ln-single">290</td><td>            Curve(</td></tr>
+<tr class="lf-code-row" data-line="291"><td class="lf-ln lf-ln-single">291</td><td>                title=f&quot;{comparison} seed {seed}&quot;,</td></tr>
+<tr class="lf-code-row" data-line="292"><td class="lf-ln lf-ln-single">292</td><td>                matches=Matches(tag=tag(comparison, seed)),</td></tr>
+<tr class="lf-code-row" data-line="293"><td class="lf-ln lf-ln-single">293</td><td>            )</td></tr>
+<tr class="lf-code-row" data-line="294"><td class="lf-ln lf-ln-single">294</td><td>            for comparison in COMPARISONS</td></tr>
+<tr class="lf-code-row" data-line="295"><td class="lf-ln lf-ln-single">295</td><td>            for seed in SEEDS</td></tr>
+<tr class="lf-code-row" data-line="296"><td class="lf-ln lf-ln-single">296</td><td>        ),</td></tr>
+<tr class="lf-code-row" data-line="297"><td class="lf-ln lf-ln-single">297</td><td>        ml=ML,</td></tr>
+<tr class="lf-code-row" data-line="298"><td class="lf-ln lf-ln-single">298</td><td>        perf=PERF,</td></tr>
+<tr class="lf-code-row" data-line="299"><td class="lf-ln lf-ln-single">299</td><td>    )</td></tr>
 </tbody></table></div></div>
-<p>Share the iterator that maps a sideboard’s card IDs to their remaining appearances. It already appears in <code>agent/observation.rs</code> at lines 1551 and 1734 and the plan would add a third copy. Keep the output rules of each consumer. Disclosure determines what the viewer knows. Native actions determine which individual objects need an offer edge. Scene can aggregate the remaining identical copies by owner and printing. Keep the IR-based relevance check on viewer-known printings. In particular, swap a hidden Pop Quiz for another printing under a manifest and verify the rest of the graph, including inventory size, stays identical. This change projects existing rules and uses their directed tests. It introduces no new selection, reveal or move mechanism.</p>
+<p>Build each <code>Curve.matches</code> as the tuple of <code>Matches(seating=...)</code> for that comparison and seed. Reuse the exact names made by <code>deal_seatings</code>, including the shorter 16-deal panel. I checked the installed Etude selector on the stored tournament. A tag selects an opponent-based job curve. The 64 named seatings select the first seat’s result and admit the declared single-seed comparison. Regenerate from the stored results and verify the two primary panels plot 137/256 and 124/256. This changes only the report declaration.</p>
 
-<h3>An old checkpoint sees every new row</h3>
-<p>I used the existing Pop Quiz Learn fixture and an untrained v1 Scene policy (seed 609, width 32, one block, CPU). I appended one unbound, viewer-owned outside-game Forest using the old 20 columns. The five offers and all their joins stayed identical. The graph grew from 15 to 16 nodes. Maximum absolute logit change was 0.00001388 and value changed by 0.00060272. The Forest participates in attention and in the critic’s count-weighted mean. Truncating columns and clearing off-battlefield P/T cannot restore the old computation.</p>
-<div class="lf-codeblock" data-path="manabot/backends/torch/scene_policy.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/scene_policy.py:457-469</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="457"><td class="lf-ln lf-ln-single">457</td><td>        logits = self.score(</td></tr>
-<tr class="lf-code-row" data-line="458"><td class="lf-ln lf-ln-single">458</td><td>            torch.cat((source, target, binding, source * binding), dim=1)</td></tr>
-<tr class="lf-code-row" data-line="459"><td class="lf-ln lf-ln-single">459</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="460"><td class="lf-ln lf-ln-single">460</td><td>        # Apply the nonlinearity per occurrence before multiplying by its</td></tr>
-<tr class="lf-code-row" data-line="461"><td class="lf-ln lf-ln-single">461</td><td>        # equivalence-class size. Both reductions accumulate in fp32.</td></tr>
-<tr class="lf-code-row" data-line="462"><td class="lf-ln lf-ln-single">462</td><td>        live = self.value_node(encoded.nodes).relu().float()</td></tr>
-<tr class="lf-code-row" data-line="463"><td class="lf-ln lf-ln-single">463</td><td>        count = scene.node_count.float()</td></tr>
-<tr class="lf-code-row" data-line="464"><td class="lf-ln lf-ln-single">464</td><td>        games = len(scene.node_lengths)</td></tr>
-<tr class="lf-code-row" data-line="465"><td class="lf-ln lf-ln-single">465</td><td>        totals = count.new_zeros(games).index_add(0, scene.node_games, count)</td></tr>
-<tr class="lf-code-row" data-line="466"><td class="lf-ln lf-ln-single">466</td><td>        pooled = (</td></tr>
-<tr class="lf-code-row" data-line="467"><td class="lf-ln lf-ln-single">467</td><td>            live.new_zeros((games, live.shape[1])).index_add(</td></tr>
-<tr class="lf-code-row" data-line="468"><td class="lf-ln lf-ln-single">468</td><td>                0, scene.node_games, live * count[:, None]</td></tr>
-<tr class="lf-code-row" data-line="469"><td class="lf-ln lf-ln-single">469</td><td>            )</td></tr>
-</tbody></table></div></div>
-<p>The declared contract in <code>AGENTS.md</code> sends earlier private Scene checkpoints to their writing revision. The experiment needs a v1 opponent for one fixed TLA panel. I recommend an evaluator-local v1 input reader for that comparison, with the normal checkpoint loader retaining its writer-revision diagnostic. In scalar and vector play, verify original rows, counts, joins, offer slots, logits and values against the writing revision on identical states. Fail the comparison if a sideboard changes graph membership. A catalog scan found no Learn or OutsideGame instruction on any main-deck printing in either the training roster or the corrected panel. General cross-version serving in Academy would change the existing contract and require faithful reconstruction at Learn as well as at ordinary priority.</p>
-
-<h2>What the strength comparison measures</h2>
-<table><thead><tr><th>Surface</th><th>Classification and evidence</th></tr></thead><tbody>
-<tr><td>Card facts</td><td><strong>Intentional treatment.</strong> V1 Scene already carries layered battlefield P/T, combat, summoning sickness, land plays, runtime counter/characteristic programs, target spans and pending choices. V2 makes card stats, types, legendary status and evergreen flags directly readable across appearances. In v11, card, permanent and stack buffers already expose distinct numeric and type fields. Its scaled readings differ from Scene’s native integer log readings. Keep printed rules and v1 programs fixed in the Scene comparison.</td></tr>
-<tr><td>Embedding and attention</td><td><strong>Intentional family differences.</strong> Scene expands <code>DefinitionRef</code> into shared printing programs, projects each node kind, normalizes printed, runtime and column streams, and passes messages on committed and offered edges. The v11 semantic encoder uses a shared GRU and pools hand, library and decklist knowledge into player vectors. Both frontier trunks use width 64, four heads and two layers. Neither Scene arm needs learned printing IDs. No belief input is enabled.</td></tr>
-<tr><td>Actor, critic and learning</td><td><strong>Matched between Scene arms.</strong> ReLU actor, final gain 0.01, count-weighted Scene critic, GRU and damped policy learning with maximum LR 1e-4. V11 uses action joins and a masked-mean critic. It is a reference for strength. The extra 27 columns add 1,728 weights at width 64. The same seed pairs trajectories at setup but resizing the projection changes subsequent random initialization. Report the two seed results individually.</td></tr>
-<tr><td>Collection and update</td><td><strong>Preserve the policy function.</strong> Both paths reach <code>score_batch</code>. Collection owns detached printing vectors for one inference lifetime. Learners re-encode differentiably. The GRU path has no training dropout. Zero-initialized message outputs can learn on step one, with separate degree sums per direction and offer status. Multiplicity enters attention as log count and the critic as count. Jagged attention uses the largest actual row length and aligned heads. Locally, fused-Adam CPU parity, stacked versus expanded outputs and gradients, and the message/degree checks passed on the base implementation.</td></tr>
-<tr><td>Throughput and memory</td><td><strong>Measure a possible confound.</strong> Equal node counts still add 108 packed bytes per object occurrence, plus host feature reads. The kickoff timing starts at preparation and omits native projection, packing, and retention. Time the same TLA decisions from native projection through backward. Record packed bytes, retained rows, node and offer counts, and warm time per phase. Include sideboard-capable games as a separate local workload. Keep immutable catalog metadata shared and weight-dependent vectors scoped to one inference owner.</td></tr>
-<tr><td>Historical comparison</td><td><strong>Control for the batching change.</strong> Earlier Scene ran 1.98× and 1.58× its paired v11 active time. A later CPU fixture improved 24–27% with batching. The historical runs cannot price this change on an L4. Use fresh batched v1 alongside v2, identical open-deck training and closed-deck scoring, the same first-64 policy and raw checkpoint cadence. Predeclare the equal-time checkpoint rule, report unused time, count invalid games and replay failures, and resample whole deals jointly across the fixed seeds. A two-seed interval over deals measures deal variability conditional on the trained policies.</td></tr>
+<h2>What the experiment measured</h2>
+<table><thead><tr><th>Comparison</th><th>60903</th><th>60904</th><th>Paired result</th></tr></thead><tbody>
+<tr><td>v2 vs v1 at u400</td><td>137/256</td><td>124/256</td><td>51.0% [47.7, 54.1]</td></tr>
+<tr><td>v2 u350 vs v1 u400 under the time budget</td><td>110/256</td><td>112/256</td><td>43.4% [40.0, 47.3]</td></tr>
+<tr><td>v2 vs retained v11 at u400</td><td>134/256</td><td>143/256</td><td>54.1% [50.8, 57.4]. V1 scored 54.5%.</td></tr>
+<tr><td>v2 vs native-v4 at u400</td><td>44/256</td><td>47/256</td><td>17.8% [14.3, 21.5]. V1 scored 16.6%.</td></tr>
 </tbody></table>
-<p>The published API matched its snapshot. The package-boundary suite passed on this checkout with its optional MLX check skipped. CUDA BF16 parity remains a smoke check for the implemented change. Private Scene stays outside the public API. MTG-697 owns separate kernel throughput work and MTG-699 owns encoder and size comparisons.</p>
+<p>I joined the frozen seatings to the candidate seat’s retained plays, recovered all 800 four-leg deals, and reproduced the reported pooled intervals with 2,000 common whole-deal resamples. All 3,200 games were valid and the run records Command replay for all of them. The intervals describe deal variation for these two pairs of trained policies. The preliminary 16-deal comparison against their own u50 checkpoints gave 81.2% pooled. Learning during training and superiority to another representation are different claims.</p>
+<p>The v2/v1 active-time ratios were 1.0550 and 1.0526. Per retained row, collection preparation rose from 0.397 to 0.439 ms and from 0.407 to 0.458 ms. Native encoding also rose for both seeds. V2 collected more rows in both runs. The open-list CPU fixture grew from 107,884 to 195,580 packed bytes for the same 862 nodes. The time-budget rule leaves 187.54 and 200.01 seconds unused by v2 because exports are 50 updates apart. The 43.4% result prices the latest saved policy within budget. It cannot locate strength between exports.</p>
+
+<h3>Architecture, execution and boundaries</h3>
+<table><thead><tr><th>Surface</th><th>Classification and check</th></tr></thead><tbody>
+<tr><td>Inputs and identities</td><td><strong>Intentional treatment.</strong> Scene widens the existing object projection with 27 columns and supplies all-zone P/T. Target spans, pending choices, combat, land plays, summoning sickness and runtime programs continue through the graph. V11 reads dedicated card, permanent and stack fields in <code>agent/observation_layout.rs</code>. The 14 keywords use <code>KeywordData::flags</code>. Catalog indices choose printing programs. <code>Vocabulary.definition_text</code> expands <code>DefinitionRef</code> into words. No learned card-ID table or belief input was introduced.</td></tr>
+<tr><td>Trunk and heads</td><td><strong>Matched Scene arms.</strong> I verified SHA-256 for all four raw u400 checkpoints. The learned keys agree. The sole weight-shape difference is <code>columns.1.projection.0.weight</code>, from [64, 28] to [64, 55], adding 1,728 weights. Both arms use a GRU, separate normalized printing/text/column streams, two attention blocks, four heads, a ReLU actor with final gain 0.01, and a count-weighted critic. The wider initialization consumes a different random sequence. Same-seed pairs control the setup while allowing different initial weights and trajectories.</td></tr>
+<tr><td>Retained v11 comparison</td><td><strong>Intentional family differences.</strong> <code>torch/semantic_cards.py</code> encodes shared programs and pools knowledge streams. <code>torch/policy.py</code> scores joined actions and the frontier model uses a masked-mean critic. The frontier width, depth and maximum learning rate of 0.0001 match. V11 supplies a strength reference. The matched v1 arm supplies the card-frame comparison.</td></tr>
+<tr><td>On-policy learning and memory</td><td><strong>Matched execution.</strong> Both Scene paths call <code>score_batch</code>. Collection owns detached printing vectors for the lifetime of fixed weights and the learner encodes with gradients. The GRU has no dropout. Zero-initialized message outputs receive gradients and each direction normalizes committed and offered edges separately. Multiplicity enters key logits as log count and the critic as count. Directed expanded/stacked checks cover outputs and gradients. Jagged attention uses the maximum physical scene length and aligned heads. CPU train-mode parity passed locally. The stored L4 smoke’s maximum absolute discrepancy was 0.000977 across log probabilities and values before and after fused Adam.</td></tr>
+<tr><td>Accidental defects and interpretation</td><td>Disturb affects observable facts and legality. The sideboard-only gate adds avoidable rows. Neither reproduced setup occurs on the TLA panel. The report selector affects presentation after scoring. I found no evidence that these defects account for the measured strength or timing. The trial refuted the joint 55% and 1.05× prediction. Its evidence supports closing the trial without another paid run.</td></tr>
+</tbody></table>
+<p>The published API matches its snapshot and the package-boundary checks passed locally, with optional MLX skipped. Scene stays private. The earlier checkpoint remains tied to its writing revision for ordinary serving. Choosing a new private layout has a real cost for anyone reopening that checkpoint.</p>
+
+<h3>Rules ownership across implementations</h3>
+<p>Under CR 604.3, Suki’s power depends on the game state even away from the battlefield. The native <code>suki_cda_power_applies_in_hand_library_graveyard_exile_stack_and_outside</code> test covers those locations. Scene uses the native evaluator for known printings. The branch still has parallel printed-power entry points at <code>flow/statics.rs:1539</code> and <code>:1894</code>. During the normal sync, share the per-stat read between them while keeping the power-only path cheap. Current <code>origin/main</code> at <code>8e31d35e7</code> already moved <code>off_battlefield_layer_value</code> into <code>flow/resolution.rs</code> and uses <code>evaluate_value</code>. Preserve that owner. Forge declares a characteristic-defining creature count, XMage installs it in all zones, and Phase evaluates characteristic-defining effects in its layers code. <a href="https://github.com/Card-Forge/forge/blob/master/forge-gui/res/cardsfolder/s/suki_kyoshi_warrior.txt">Forge Suki</a> · <a href="https://github.com/magefree/mage/blob/master/Mage.Sets/src/mage/cards/s/SukiKyoshiWarrior.java">XMage Suki</a> · <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/src/game/layers.rs">Phase layers</a></p>
+<p>For disturb, Forge’s card mana-value reader uses the original cost on a nonmodal back face, with a separate copy rule. XMage’s directed disturb regression checks that a transformed spell keeps its front mana value. Phase’s casting code distinguishes disturb and modal back-face play. I found no directed Phase assertion for the pending mana value with Void Winnower. <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/card/Card.java#L7393-L7399">Forge mana value</a> · <a href="https://github.com/magefree/mage/blob/master/Mage.Tests/src/test/java/org/mage/test/cards/abilities/keywords/DisturbTest.java">XMage disturb tests</a> · <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/src/game/casting.rs">Phase casting</a></p>
+<p>Learn and Extrapolate reuse existing rules actions. Native <code>learn_sideboard_projection_is_private_complete_and_consumed_once</code> verifies remaining counts and <code>extrapolate_reveals_exactly_two_different_outside_game_cards</code> follows private selection through public reveal and retrieval. Phase reuses outside-game search for Learn. Forge delegates to the player’s Learn operation and XMage applies a Lesson filter. These are precedents for retrieval. The decision to include idle inventory in an RL observation belongs to Scene. <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/src/game/effects/learn.rs">Phase Learn</a> · <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/ability/effects/LearnEffect.java">Forge Learn</a> · <a href="https://github.com/magefree/mage/blob/master/Mage/src/main/java/mage/abilities/effects/common/LearnEffect.java">XMage Learn</a></p>
 
 <h2>Findings for realignment</h2>
 <ol>
-<li><strong>Fix here · Freeze a clean evaluation panel before scoring.</strong> At <code>scratch/plan.md</code> line 49, replace the zero-overlap premise with the native deck-identity check. Preserve the original seeds and four crossed games for every qualifying pair. Keep generalization claims to the tested population.</li>
-<li><strong>Fix here · Make one visible card mean the same thing across decisions.</strong> Start with Suki through scry, remembered rank, announcement and stack, then the Vehicle and modified manifest cases. Reuse the engine’s effective and owner-relative stat calculations, and derive columns from the native keyword order. This first slice can be tested locally.</li>
-<li><strong>Fix here · Reuse remaining inventory and bind offers to it.</strong> Share the existing traversal in the engine, preserve v11’s wire shape, and exercise Pop Quiz, controlled Learn and Extrapolate through the resulting hand. Test native projection cost and concealed-printing equality before treating the inventory gate as free.</li>
-<li><strong>Fix here · Scope v1 parity to the comparison it can reproduce.</strong> Prove the TLA evaluator against original outputs. A general legacy loader would silently change decisions on the Forest fixture. Treat broader serving support as a separate product decision about earlier private checkpoints.</li>
+<li><strong>Fix here · Give the announced spell one mana value.</strong> Share the profile-aware calculation between <code>choices.rs:170</code> and <code>play.rs:140</code>. Verify the target, cost and stack decisions and both odd/even native offers. Consolidate the duplicated printed-power read on sync with main.</li>
+<li><strong>Fix here · Start sideboard relevance from an in-game source.</strong> At <code>objects.rs:247–264</code>, exclude the inventory itself as a source of access. Retain the positive Pop Quiz, private choice and public reveal fixtures. Add the Savannah Lions deck with Pop Quiz only outside as the negative control.</li>
+<li><strong>Fix here · Plot the seed pair the experiment played.</strong> At <code>tla_scene_object_stats.py:292</code>, select the stored deal seatings for each panel. Re-render from the retained results and check the plotted first-seat value for every panel. The records already contain the evidence.</li>
+<li><strong>Ship decision · Describe the layout as an observation change.</strong> The experiment does not support a TLA strength or efficiency improvement. Keeping explicit visible facts can stand on their semantic value after the fixes above. Scaling the encoder and profiling kernels have separate owners in MTG-699 and MTG-697. The final launcher bill remains a ship-review item. The run recorded USD 0.41 provisionally and confirmed deletion of five rentals.</li>
 </ol>
-
-<h2>Questions</h2>
+<h2>Questions for ship review</h2>
 <ol>
-<li>Use the first 64 deck-disjoint pairs in their original corpus order? This preserves every surviving seed and seating and replaces the ten overlapping deals.</li>
-<li>Keep historical Scene serving on its writing revision and limit the compatibility reader to the TLA scoring job? Broader support would need an original-graph reader and a Learn parity test across all serving entry points.</li>
+<li>Keep the corrected card frame as the private Scene layout for its observation semantics, given the missed strength and time predictions and the writer-revision requirement for earlier checkpoints?</li>
+<li>Use the disclosed main deck and visible in-game cards as the inventory gate, with explicit outside-game choices and reveals always projected? This removes the two spurious rows in the off-color draft example.</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-698"},"directory":"/Users/jack/src/manabot.mtg-698-add-explicit-card","base":"50dd3c8fa9","head":"6c5bc6cbb","path":"scratch/concept-review.html","build_id":"2ddccb798af53c89","protocol":{"revision":14,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-698"},"directory":"/Users/jack/src/manabot.mtg-698-add-explicit-card","base":"50dd3c8fa9","head":"5c41d861b","path":"scratch/concept-review.html","build_id":"71019564adec1f8a","protocol":{"revision":14,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
