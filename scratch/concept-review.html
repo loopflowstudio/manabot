@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-582 concept review — VOW commons, slow lands, reprints</title>
+<title>MTG-582 concept review — VOW commons, slow lands, reprints (after F1, F2, F5)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,169 +848,242 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-582 concept review — VOW commons, slow lands, reprints</h1>
+<h1>MTG-582 concept review — VOW commons, slow lands, reprints (after F1, F2, F5)</h1>
 
-<p><strong>Area taken:</strong> the rules vocabulary a card author writes when
-authoring this 50-card cohort, and the engine owners behind the four
-mechanisms the branch added or reshaped: per-turn damage dealt
-(<code>TurnCount::DamageTaken</code>), the defender-scoped static
-(<code>StaticScope::AttackingYou</code>), library placement
-(<code>LibraryEnd::{FromTop, BottomRandom}</code>, replacing
-<code>PlaceTargetInLibrary</code>) and the {X} counter tax that exiles
-(<code>CounterUnlessPays { cost, exile }</code>). The use it serves: one
-person authoring cards from Oracle text, with directed Rust tests, and the
-policy/heuristic pilots that play them. Reviewed against
-<code>origin/main</code> at <code>8ff4dd470</code>; the handoff checks
-recorded at <code>8f62a616a</code> are current (only plan and tour changed
-since), so no check was rerun.</p>
+<p><strong>Area taken:</strong> "look at the top N cards, take some, put the
+rest somewhere" as a card author writes it and as the engine, sampler,
+heuristic and Scene read it. The ship-review pass (<code>007a65afc</code>
+through <code>b4c52bc78</code>) reshaped this area. It deleted
+<code>Effect::LookAndSelect</code> and <code>Decision::LookAndSelect</code>
+and folded them into <code>SelectCards</code> from <code>LibraryTop</code>
+plus <code>Move(Unselected, LibraryEnd)</code>. It made a move of several
+library cards to one end ask the owner's <code>OrderLibrary</code>. It turned
+<code>Decision::SelectCards.inspected</code> from a bool into a captured
+predicate. It also moved cascade and reveal-until onto
+<code>BottomRandom</code>, and changed the heuristic to read the announced X
+for Syncopate. The use served: one person authoring cards from Oracle text,
+the policy and heuristic pilots that play them, and possible-world search over
+a private look. The four mechanisms reviewed at <code>8ff4dd470</code> (damage
+dealt this turn, <code>AttackingYou</code>, <code>LibraryEnd</code>,
+<code>CounterUnlessPays</code>) were not reopened, except where F1 and F5
+extended <code>LibraryEnd</code>.</p>
 
-<p><strong>Verdict:</strong> the four mechanisms line up with the rules and
-with Phase / Forge / XMage, each has a directed test of its cited scenario,
-and the branch deleted the duplicate it replaced
-(<code>Effect::PlaceTargetInLibrary</code> and
-<code>EventBinding::PlaceInLibrary</code>, retired in
-<code>token_renames.rs</code>). One concept is still split, and the branch made
-the split visible: "look at the top N, take up to K, put the rest on the
-bottom" now has two authoring forms. Merging them is a declared break, so it
-should be its own Task. Nothing blocks this branch.</p>
+<p><strong>Checks:</strong> the code at <code>HEAD</code> is identical to
+<code>b4c52bc78</code>; only <code>scratch/plan.md</code> changed since. At
+<code>b4c52bc78</code>, <code>verify_plan.py run --base 9d40c7ce3</code> ran
+every check green, including 286 Python tests and the pinned pilot with no
+drift. Its receipt was not written because the plan was edited during the run.
+Nothing was rerun here.</p>
+
+<p><strong>Verdict:</strong> the fold is right. There is one authoring form for
+a library look, it matches XMage's <code>LookLibraryAndPickControllerEffect</code>
++ <code>PutCards</code> and Phase's <code>dig</code> + <code>rest_destination</code>,
+and the old variant is retired in <code>token_renames.rs</code>. Reveal now
+belongs to the take <code>Move</code> (<code>unrevealed</code>), not to a flag
+on the look. One split remains, and the hidden-information fix widened it:
+the <code>SelectCards</code> decision describes where its cards come from in
+three overlapping fields, and now holds its predicate in two places. That is
+a small fix before merge, because the decision serializes.</p>
+
+<h2>Review targets</h2>
+<ul>
+<li><strong>Met</strong> — the plan's targets from <code>8ff4dd470</code>: all
+four mechanisms still match the Comprehensive Rules and each has a directed
+test. <code>PlaceTargetInLibrary</code> stays deleted.</li>
+<li><strong>Met</strong> — ship-review F1 (fold <code>LookAndSelect</code>):
+both variants are gone, all 11 cards use <code>Effect::look_at_top</code> or
+a <code>SelectCards</code> literal, chosen battlefield cards enter as one
+batch (<code>retained_batch_inspection_finishes_entry_before_ordering</code>),
+and hidden information is kept
+(<code>hidden_knowledge_private_selection_does_not_disclose_departing_position</code>
+now runs through the new form). The expected pinned-pilot break was not
+needed: the pilot showed no drift.</li>
+<li><strong>Met</strong> — F2: <code>Effects::counter_tax(x)</code> reads the
+announced X through <code>PaymentCost::with_x</code>.</li>
+<li><strong>Met</strong> — F5: cascade and reveal-until go through
+<code>place_library_order(.., BottomRandom)</code>, and
+<code>Game::by_library_owner</code> replaces both per-owner grouping loops.</li>
+</ul>
 
 <h2>Domain concepts ↔ code concepts</h2>
 
 <table>
-<thead><tr><th>What the author/player knows</th><th>Code</th><th>Aligned?</th><th>Notes</th></tr></thead>
+<thead><tr><th>What the author or player knows</th><th>Code</th><th>Aligned?</th><th>Notes</th></tr></thead>
 <tbody>
-<tr><td>"if you were dealt 4 or more damage this turn" (CR 120.3, 119.7)</td>
-<td><code>TurnCount::DamageTaken</code> = <code>combat_damage_taken + noncombat_damage_taken</code> on <code>PlayerTurnHistory</code></td>
-<td>yes</td><td>One write site (<code>Game::commit_damage</code>), orthogonal fields, no double storage. Counts locked-life damage and skips prevented damage, which is right where Forge's life-lost shortcut is wrong.</td></tr>
-<tr><td>"Creatures attacking you" — not your planeswalker (CR 506.3, 508.1b)</td>
-<td><code>StaticScope::AttackingYou(CardPredicate)</code>, read in <code>layers.rs</code> and <code>matches_static_scope</code></td>
-<td>yes</td><td>Same family as <code>YouControl</code>/<code>OpponentsControl</code>. Combat writes go through <code>TrackedState</code>'s <code>DerefMut</code>, so the layer board is invalidated; no new typed accessor bypasses it.</td></tr>
-<tr><td>"put it second from the top" / "on the bottom in a random order" (CR 401.4, 401.5)</td>
-<td><code>LibraryEnd::FromTop(u8)</code>, <code>LibraryEnd::BottomRandom</code> on <code>Effect::Move</code>; one index rule, <code>Game::library_index</code></td>
-<td>yes</td><td>Every <code>Move</code> into a library now owns its placement. Both random paths (in-library resolution and cross-zone arrivals in <code>proposed_event.rs</code>) end in <code>place_library_order(.., BottomRandom)</code>, which shuffles and forgets.</td></tr>
-<tr><td>"Look at the top N … put up to K … the rest on the bottom (in a random order)"</td>
-<td><code>Effect::LookAndSelect { random_order: bool, to_battlefield, reveal, … }</code> <em>and</em> <code>SelectCards</code> + <code>Move(Unselected, BottomRandom)</code></td>
-<td><strong>no</strong></td><td>One idea, two forms. <code>random_order: bool</code> restates <code>BottomRandom</code>; <code>decision.rs</code> bridges them with a <code>bottom(random_order)</code> helper. See the biggest mismatch below.</td></tr>
-<tr><td>"Order these cards on top / on the bottom"</td>
-<td><code>Decision::OrderLibrary { end: state::LibraryEnd }</code></td>
-<td>partial</td><td>The decision's type now admits <code>FromTop</code> and <code>BottomRandom</code>, which it never receives. <code>place_library_order</code> has an <code>unreachable!</code> arm, and the decision-group <code>From</code> folds <code>FromTop</code> into <code>top</code>. That's harmless today. Note only (F3).</td></tr>
-<tr><td>"Counter target spell unless its controller pays {X}. If countered this way, exile it." (CR 107.3a, 701.6a)</td>
-<td><code>Effect::CounterUnlessPays { cost, exile }</code>, <code>PaymentCost::with_x</code>, <code>PaymentProgress.exiles_countered</code></td>
-<td>yes</td><td>Mirrors <code>Effect::Counter { what, exile }</code>. <code>exile: false</code> is skipped, so ward and FRA digests hold. <code>exiles_countered</code> is only meaningful beside <code>counters_on_decline</code> (F4).</td></tr>
-<tr><td>"Whenever you attack with one or more creatures … that many" (CR 508.3a)</td>
-<td><code>TriggerMember::AttackBatch</code> → <code>event_amount</code></td>
-<td>yes</td><td>Reads the batch captured when the ability triggered, so a removed attacker still counts. This is one arm, not a new variant.</td></tr>
-<tr><td>Slow land (ten-card cycle)</td>
-<td><code>managym_cards_shared::slow_land</code></td>
-<td>yes</td><td>Moved from <code>mid.rs</code> to the shared crate, so MID and VOW share one owner.</td></tr>
-<tr><td>Heuristic: "will this counterspell stick?"</td>
-<td><code>Effects.counter_tax</code> from <code>cost.mana_value</code></td>
-<td>partial</td><td>Reads {X} as 0, so the heuristic treats Syncopate as a hard counter (F2).</td></tr>
+<tr><td>"Look at the top N. Put up to K [kind] into your hand / onto the battlefield, the rest on the bottom (in a random order / in any order)."</td>
+<td><code>Effect::look_at_top(n, predicate, min, max, take, rest)</code> → <code>SelectCards { from: LibraryTop(n), effects: [take, Move(Unselected, rest)], if_declined: [Move(Unselected, rest)] }</code></td>
+<td>yes</td><td>There is one form now. The take and the rest are ordinary <code>Move</code>s, so the battlefield, hand and tapped variants need no flags. Loot's "mana value ≤ lands you control" uses the full literal because it needs <code>max_mana_value</code>.</td></tr>
+<tr><td>"Reveal it and put it into your hand" vs. "put it into your hand" (Scattered Thoughts)</td>
+<td><code>Move { unrevealed }</code>; <code>Effect::put_in_hand_unrevealed</code></td>
+<td>yes</td><td>One owner. A revealed take records the position it left; an unrevealed take records no position.</td></tr>
+<tr><td>"The rest on the bottom in any order" (CR 401.4)</td>
+<td><code>Game::reorder_library_cards</code> → <code>Decision::OrderLibrary</code></td>
+<td>yes</td><td>A <code>Move</code> into the library the cards are already in asks the owner for the order. A lone card on the bottom keeps a known position there. The branch for a second library that also needs an order has no instruction that reaches it (note N2).</td></tr>
+<tr><td>"In a random order" (Survey, cascade, discover, reveal-until)</td>
+<td><code>LibraryEnd::BottomRandom</code> → <code>place_library_order</code> shuffles and calls <code>forget_library_order</code></td>
+<td>yes</td><td>All four now share one path.</td></tr>
+<tr><td>The cards I'm choosing among: "from the top 6", "from your library", "from your hand"</td>
+<td><code>Decision::SelectCards { origin, from: Option&lt;Arc&lt;ZoneSelection&gt;&gt;, inspected: Option&lt;CardPredicate&gt;, pool, candidates }</code></td>
+<td><strong>no</strong></td><td>Three fields describe one fact. <code>origin</code> says Library for both a search and a look. <code>from</code> carries owner, zone and predicate for a search. <code>inspected</code> carries a second copy of the predicate for a look, and its name says "private" rather than "which predicate". Every reader checks <code>from</code> and then <code>inspected</code> (F1 below).</td></tr>
+<tr><td>Heuristic: what is a library look worth?</td>
+<td><code>Effects::compile</code> — <code>SelectCards</code> from <code>LibraryTop</code> plus <code>selected_destination</code></td>
+<td>yes</td><td>The pattern match is local to the heuristic and replaces the old <code>LookAndSelect</code> arm one for one.</td></tr>
+<tr><td>The action-space kind a selection is published under</td>
+<td><code>ActionSpaceKind::LookAndSelect</code> (integer 6), <code>PromptKind::LookAndSelect</code></td>
+<td>partial</td><td>No <code>LookAndSelect</code> concept remains, but this generic selection kind still carries the name for every <code>SelectCards</code>, sacrifice, tap, exile and forage cost. The name predates the branch, and a rename touches wire names (N1).</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: two forms for "look, take some, bottom the rest"</h2>
+<h2>Biggest mismatch: one selection domain, three fields</h2>
 
-<p>Before this branch, every "look at the top N" card used
-<code>LookAndSelect</code>, which fuses four axes into one variant: reveal,
-destination (hand or battlefield), selection bounds and
-<code>random_order</code>. Cartographer's Survey needed its lands to enter
-<em>simultaneously</em>. <code>LookAndSelect</code> moves each selected card
-as it is chosen, so the second slow land would see the first. The branch
-therefore authored Survey as <code>SelectCards</code> followed by
-<code>Move</code>s, which is the right composition. The 11
-<code>LookAndSelect</code> cards (in <code>m19</code>, <code>fdn</code>,
-<code>mh2</code>, <code>tla</code> and <code>vow</code>) still use the fused
-variant, and <code>random_order: bool</code> now restates
-<code>LibraryEnd::BottomRandom</code>.</p>
+<p>When a selection starts, resolution captures the predicate once. It then
+stores the predicate in <code>from.predicate</code> when the source is a whole
+zone, and in <code>inspected</code> when the source is a library prefix
+(<code>selection_zone</code> returns <code>None</code> for <code>LibraryTop</code>):</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:2446-2456</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2446"><td class="lf-ln lf-ln-single">2446</td><td>                        },</td></tr>
+<tr class="lf-code-row" data-line="2447"><td class="lf-ln lf-ln-single">2447</td><td>                        player: frame.controller,</td></tr>
+<tr class="lf-code-row" data-line="2448"><td class="lf-ln lf-ln-single">2448</td><td>                        from: self.selection_zone(from, frame).map(|(owner, zone)| {</td></tr>
+<tr class="lf-code-row" data-line="2449"><td class="lf-ln lf-ln-single">2449</td><td>                            std::sync::Arc::new(crate::state::binding::ZoneSelection {</td></tr>
+<tr class="lf-code-row" data-line="2450"><td class="lf-ln lf-ln-single">2450</td><td>                                owner,</td></tr>
+<tr class="lf-code-row" data-line="2451"><td class="lf-ln lf-ln-single">2451</td><td>                                zone,</td></tr>
+<tr class="lf-code-row" data-line="2452"><td class="lf-ln lf-ln-single">2452</td><td>                                predicate: predicate.clone().into_owned(),</td></tr>
+<tr class="lf-code-row" data-line="2453"><td class="lf-ln lf-ln-single">2453</td><td>                            })</td></tr>
+<tr class="lf-code-row" data-line="2454"><td class="lf-ln lf-ln-single">2454</td><td>                        }),</td></tr>
+<tr class="lf-code-row" data-line="2455"><td class="lf-ln lf-ln-single">2455</td><td>                        inspected: library_top.then(|| predicate.into_owned()),</td></tr>
+<tr class="lf-code-row" data-line="2456"><td class="lf-ln lf-ln-single">2456</td><td>                        pool,</td></tr>
+</tbody></table></div></div>
+
+<p>The two consumers that need the domain then read it twice. Scene builds its
+prompt from <code>from</code> and otherwise falls back to
+<code>inspected</code> under an assumed Library zone:</p>
+
+<div class="lf-codeblock" data-path="managym/src/scene/choices.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/scene/choices.rs:1212-1224</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1212"><td class="lf-ln lf-ln-single">1212</td><td>                        Some(AskTerm::SelectCards)</td></tr>
+<tr class="lf-code-row" data-line="1213"><td class="lf-ln lf-ln-single">1213</td><td>                    };</td></tr>
+<tr class="lf-code-row" data-line="1214"><td class="lf-ln lf-ln-single">1214</td><td>                    // A look at the library&#39;s top asks with its captured</td></tr>
+<tr class="lf-code-row" data-line="1215"><td class="lf-ln lf-ln-single">1215</td><td>                    // predicate, as a search asks with its zone&#39;s.</td></tr>
+<tr class="lf-code-row" data-line="1216"><td class="lf-ln lf-ln-single">1216</td><td>                    self.ask_text = program(&amp;(</td></tr>
+<tr class="lf-code-row" data-line="1217"><td class="lf-ln lf-ln-single">1217</td><td>                        from.as_ref()</td></tr>
+<tr class="lf-code-row" data-line="1218"><td class="lf-ln lf-ln-single">1218</td><td>                            .map(|from| (from.zone, &amp;from.predicate))</td></tr>
+<tr class="lf-code-row" data-line="1219"><td class="lf-ln lf-ln-single">1219</td><td>                            .or(inspected</td></tr>
+<tr class="lf-code-row" data-line="1220"><td class="lf-ln lf-ln-single">1220</td><td>                                .as_ref()</td></tr>
+<tr class="lf-code-row" data-line="1221"><td class="lf-ln lf-ln-single">1221</td><td>                                .map(|predicate| (ZoneType::Library, predicate))),</td></tr>
+<tr class="lf-code-row" data-line="1222"><td class="lf-ln lf-ln-single">1222</td><td>                        min.saturating_sub(selected.len()),</td></tr>
+<tr class="lf-code-row" data-line="1223"><td class="lf-ln lf-ln-single">1223</td><td>                        max - selected.len(),</td></tr>
+<tr class="lf-code-row" data-line="1224"><td class="lf-ln lf-ln-single">1224</td><td>                    ))?;</td></tr>
+</tbody></table></div></div>
+
+<p>The sampler re-reads the whole zone for <code>from</code>, and otherwise
+re-reads only the prefix for <code>inspected</code>:</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/selection_sampling.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/selection_sampling.rs:1538-1575</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1538"><td class="lf-ln lf-ln-single">1538</td><td>                if let Some(source) = from.as_ref().filter(|source| {</td></tr>
+<tr class="lf-code-row" data-line="1539"><td class="lf-ln lf-ln-single">1539</td><td>                    hidden_from(self, source, rebinding.commitments.viewer)</td></tr>
+<tr class="lf-code-row" data-line="1540"><td class="lf-ln lf-ln-single">1540</td><td>                        &amp;&amp; self</td></tr>
+<tr class="lf-code-row" data-line="1541"><td class="lf-ln lf-ln-single">1541</td><td>                            .state</td></tr>
+<tr class="lf-code-row" data-line="1542"><td class="lf-ln lf-ln-single">1542</td><td>                            .zones</td></tr>
+<tr class="lf-code-row" data-line="1543"><td class="lf-ln lf-ln-single">1543</td><td>                            .zone_objects(source.zone, source.owner)</td></tr>
+<tr class="lf-code-row" data-line="1544"><td class="lf-ln lf-ln-single">1544</td><td>                            .iter()</td></tr>
+<tr class="lf-code-row" data-line="1545"><td class="lf-ln lf-ln-single">1545</td><td>                            .any(|object| !rebinding.commitments.pins(*object))</td></tr>
+<tr class="lf-code-row" data-line="1546"><td class="lf-ln lf-ln-single">1546</td><td>                }) {</td></tr>
+<tr class="lf-code-row" data-line="1547"><td class="lf-ln lf-ln-single">1547</td><td>                    *pool = self</td></tr>
+<tr class="lf-code-row" data-line="1548"><td class="lf-ln lf-ln-single">1548</td><td>                        .selection_zone_objects(source.owner, source.zone)</td></tr>
+<tr class="lf-code-row" data-line="1549"><td class="lf-ln lf-ln-single">1549</td><td>                        .into_iter()</td></tr>
+<tr class="lf-code-row" data-line="1550"><td class="lf-ln lf-ln-single">1550</td><td>                        .filter(|&amp;object| self.state.card_of(object).is_some())</td></tr>
+<tr class="lf-code-row" data-line="1551"><td class="lf-ln lf-ln-single">1551</td><td>                        .collect();</td></tr>
+<tr class="lf-code-row" data-line="1552"><td class="lf-ln lf-ln-single">1552</td><td>                    *candidates = pool</td></tr>
+<tr class="lf-code-row" data-line="1553"><td class="lf-ln lf-ln-single">1553</td><td>                        .iter()</td></tr>
+<tr class="lf-code-row" data-line="1554"><td class="lf-ln lf-ln-single">1554</td><td>                        .copied()</td></tr>
+<tr class="lf-code-row" data-line="1555"><td class="lf-ln lf-ln-single">1555</td><td>                        .filter(|&amp;object| {</td></tr>
+<tr class="lf-code-row" data-line="1556"><td class="lf-ln lf-ln-single">1556</td><td>                            self.object_matches_predicate(</td></tr>
+<tr class="lf-code-row" data-line="1557"><td class="lf-ln lf-ln-single">1557</td><td>                                object,</td></tr>
+<tr class="lf-code-row" data-line="1558"><td class="lf-ln lf-ln-single">1558</td><td>                                &amp;source.predicate,</td></tr>
+<tr class="lf-code-row" data-line="1559"><td class="lf-ln lf-ln-single">1559</td><td>                                Asker::SourceNotKept,</td></tr>
+<tr class="lf-code-row" data-line="1560"><td class="lf-ln lf-ln-single">1560</td><td>                            )</td></tr>
+<tr class="lf-code-row" data-line="1561"><td class="lf-ln lf-ln-single">1561</td><td>                        })</td></tr>
+<tr class="lf-code-row" data-line="1562"><td class="lf-ln lf-ln-single">1562</td><td>                        .collect();</td></tr>
+<tr class="lf-code-row" data-line="1563"><td class="lf-ln lf-ln-single">1563</td><td>                } else if let Some(predicate) = inspected {</td></tr>
+<tr class="lf-code-row" data-line="1564"><td class="lf-ln lf-ln-single">1564</td><td>                    // A resampled inspected prefix holds different cards:</td></tr>
+<tr class="lf-code-row" data-line="1565"><td class="lf-ln lf-ln-single">1565</td><td>                    // re-read which qualify, declining when none does.</td></tr>
+<tr class="lf-code-row" data-line="1566"><td class="lf-ln lf-ln-single">1566</td><td>                    rebind(pool.iter_mut(), &amp;rebinding.objects);</td></tr>
+<tr class="lf-code-row" data-line="1567"><td class="lf-ln lf-ln-single">1567</td><td>                    *candidates = pool</td></tr>
+<tr class="lf-code-row" data-line="1568"><td class="lf-ln lf-ln-single">1568</td><td>                        .iter()</td></tr>
+<tr class="lf-code-row" data-line="1569"><td class="lf-ln lf-ln-single">1569</td><td>                        .copied()</td></tr>
+<tr class="lf-code-row" data-line="1570"><td class="lf-ln lf-ln-single">1570</td><td>                        .filter(|&amp;object| {</td></tr>
+<tr class="lf-code-row" data-line="1571"><td class="lf-ln lf-ln-single">1571</td><td>                            self.object_matches_predicate(object, predicate, Asker::SourceNotKept)</td></tr>
+<tr class="lf-code-row" data-line="1572"><td class="lf-ln lf-ln-single">1572</td><td>                        })</td></tr>
+<tr class="lf-code-row" data-line="1573"><td class="lf-ln lf-ln-single">1573</td><td>                        .collect();</td></tr>
+<tr class="lf-code-row" data-line="1574"><td class="lf-ln lf-ln-single">1574</td><td>                    *min = (*min).min(candidates.len());</td></tr>
+<tr class="lf-code-row" data-line="1575"><td class="lf-ln lf-ln-single">1575</td><td>                } else {</td></tr>
+</tbody></table></div></div>
+
+<p>The two cases differ only in which cards the sampler re-reads: the whole
+zone or the top N. Owner, zone and predicate are the same fact. A single
+domain value makes the distinction the type, and the fallback disappears.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-
-<p>Two authoring forms; the engine converts the bool into the enum:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:346-354</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -343,6 +343,15 @@ pub struct TargetIteration {</td></tr>
-<tr class="lf-add lf-code-row" data-line="346"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">346</td><td class="lf-sign">+</td><td>/// Where looked-at cards go &quot;on the bottom&quot;, in an order chosen or random.</td></tr>
-<tr class="lf-add lf-code-row" data-line="347"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">347</td><td class="lf-sign">+</td><td>fn bottom(random_order: bool) -&gt; LibraryEnd {</td></tr>
-<tr class="lf-add lf-code-row" data-line="348"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">348</td><td class="lf-sign">+</td><td>    if random_order {</td></tr>
-<tr class="lf-add lf-code-row" data-line="349"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">349</td><td class="lf-sign">+</td><td>        LibraryEnd::BottomRandom</td></tr>
-<tr class="lf-add lf-code-row" data-line="350"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">350</td><td class="lf-sign">+</td><td>    } else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="351"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">351</td><td class="lf-sign">+</td><td>        LibraryEnd::Bottom</td></tr>
-<tr class="lf-add lf-code-row" data-line="352"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">352</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="353"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">353</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="354"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">354</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="346" data-line="355"><td class="lf-ln lf-ln-old">346</td><td class="lf-ln lf-ln-new">355</td><td class="lf-sign"> </td><td>fn is_no_acceptance(accepting: &amp;[bool; 2]) -&gt; bool {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="347" data-line="356"><td class="lf-ln lf-ln-old">347</td><td class="lf-ln lf-ln-new">356</td><td class="lf-sign"> </td><td>    !accepting.iter().any(|&amp;accepted| accepted)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="348" data-line="357"><td class="lf-ln lf-ln-old">348</td><td class="lf-ln lf-ln-new">357</td><td class="lf-sign"> </td><td>}</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:2888-2899</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2888"><td class="lf-ln lf-ln-single">2888</td><td>    LookAndSelect {</td></tr>
-<tr class="lf-code-row" data-line="2889"><td class="lf-ln lf-ln-single">2889</td><td>        /// Otherwise the owner chooses the order (CR 401.4).</td></tr>
-<tr class="lf-code-row" data-line="2890"><td class="lf-ln lf-ln-single">2890</td><td>        random_order: bool,</td></tr>
-<tr class="lf-code-row" data-line="2891"><td class="lf-ln lf-ln-single">2891</td><td>        #[serde(skip_serializing_if = &quot;std::ops::Not::not&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="2892"><td class="lf-ln lf-ln-single">2892</td><td>        reveal: bool,</td></tr>
-<tr class="lf-code-row" data-line="2893"><td class="lf-ln lf-ln-single">2893</td><td>        /// Selected cards go onto the battlefield instead of into the hand.</td></tr>
-<tr class="lf-code-row" data-line="2894"><td class="lf-ln lf-ln-single">2894</td><td>        #[serde(skip_serializing_if = &quot;std::ops::Not::not&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="2895"><td class="lf-ln lf-ln-single">2895</td><td>        to_battlefield: bool,</td></tr>
-<tr class="lf-code-row" data-line="2896"><td class="lf-ln lf-ln-single">2896</td><td>        look: EffectValue,</td></tr>
-<tr class="lf-code-row" data-line="2897"><td class="lf-ln lf-ln-single">2897</td><td>        min_select: usize,</td></tr>
-<tr class="lf-code-row" data-line="2898"><td class="lf-ln lf-ln-single">2898</td><td>        max_select: usize,</td></tr>
-<tr class="lf-code-row" data-line="2899"><td class="lf-ln lf-ln-single">2899</td><td>        predicate: CardPredicate,</td></tr>
-</tbody></table></div></div>
+    
+<pre><code>Decision::SelectCards {
+    origin: SelectionOrigin,
+    from: Option&lt;Arc&lt;ZoneSelection&gt;&gt;,   // owner, zone, predicate
+    inspected: Option&lt;CardPredicate&gt;,      // predicate again, for a look
+    pool, candidates, ...
+}
+// readers: from.or(inspected.map(|p| (Library, p)))
+// library_inspection(): inspected: Some(_)</code></pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-
-<p>Proposed (separate Task): one composition. Selection decides <em>which</em>
-cards; <code>Move</code> decides where they go and whether together:</p>
-<pre>Effect::SelectCards {
-    from: ObjectSelector::LibraryTop(n),
-    predicate, min, max,
-    effects: vec![
-        Effect::put_in_hand / put_onto_battlefield(Selected, ..),
-        Effect::put_in_library(Unselected, LibraryEnd::BottomRandom), // or Bottom
-    ],
-    if_declined: vec![Effect::put_in_library(Unselected, ..)],
-}</pre>
-<p>This deletes <code>Effect::LookAndSelect</code>,
-<code>Decision::LookAndSelect</code>, the <code>bottom()</code> bridge, its
-<code>ability_description</code> template and the one-at-a-time battlefield
-loop (<code>decision.rs</code> near line 3620).</p>
+    
+<pre><code>Decision::SelectCards {
+    origin: SelectionOrigin,
+    from: Option&lt;SelectionDomain&gt;,
+    pool, candidates, ...
+}
+enum SelectionDomain {
+    /// Every card in a zone; a resample re-reads the zone.
+    Zone(Arc&lt;ZoneSelection&gt;),
+    /// A privately looked-at library prefix; a resample
+    /// re-reads `pool` against the same predicate.
+    LibraryTop(Arc&lt;ZoneSelection&gt;),   // zone == Library
+}
+// readers: from.map(|d| d.selection()) — one zone, one predicate</code></pre>
 
   </div>
 </div>
 
 
-<p><strong>Why not here:</strong> rewriting 11 cards changes their learning
-tokens, so <code>tests/model/test_pinned_pilot.py</code> fails until someone
-runs <code>scripts/pinned_pilot.py record --reason</code>. That is a declared
-break, and a person decides whether to take it. The diff also never touched
-<code>LookAndSelect</code> beyond the bridge. <strong>Collision:</strong> the
-plan's Slice 2 kept <code>LookAndSelect.random_order</code> and routed it
-through <code>BottomRandom</code>. That was a tactical staging choice, not a
-product principle, so it should not be read as the settled shape.</p>
+<p><strong>Recommendation:</strong> do it in this Task. It is a rename of two
+fields into one on a decision that this branch already reshaped, with about six
+readers: resolution, <code>finish_card_selection</code>,
+<code>library_inspection</code>, the sampler, Scene, and the
+<code>interchangeable</code> and <code>known_decklist</code> tests. The
+decision serializes (<code>inspected</code> has serde attributes), so its shape
+should settle before <code>main</code> records snapshots with it.
+<code>inspected</code> changed type on this branch and has not shipped, so the
+change has no compatibility cost. <strong>Passed over:</strong> keeping the two
+fields and renaming <code>inspected</code> to <code>prefix_predicate</code>.
+That is cheaper, but it keeps the duplicate predicate and the reader fallback.
+Also passed over: putting library tops into <code>from</code> as a plain
+<code>ZoneSelection</code>. The sampler's zone path would then re-read the
+whole library and break the look.</p>
+
+<h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F1 — Collapse LookAndSelect into SelectCards + Move</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">SelectCards holds its domain in from and inspected; merge into one SelectionDomain</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>Separate outcome. Convert the 11 <code>LookAndSelect</code> cards to
-<code>SelectCards</code> + <code>Move</code>, then delete the variant, its
-decision, the bridge and the sequential battlefield path. It needs a declared
-pinned-pilot break and a check that <code>Decision::SelectCards</code> offers
-the same reveal and hidden-information behavior as
-<code>LookAndSelect { reveal }</code>. Reachability today is low: the two
-<code>to_battlefield: true</code> cards (Loot, Exuberant Explorer; Aang, at
-the Crossroads) put at most one card onto the battlefield, so the sequential
-loop has no rules-visible effect yet. That makes this a simplification, not a
-bug fix.</p>
-<button data-lf='{"kind":"task.create","directory":"/Users/jack/src/manabot.mtg-582-complete-the-50","request_id":"__LF_REQUEST_ID__","title":"Collapse Effect::LookAndSelect into SelectCards + Move(LibraryEnd)","request":null,"wave":null,"parent":null,"graph":null,"session":null,"run":false}'>File Task</button>
+<p><code>managym/src/flow/decision.rs</code> (<code>Decision::SelectCards</code>), <code>managym/src/flow/resolution.rs:2446</code>, <code>managym/src/flow/selection_sampling.rs:1538</code>, <code>managym/src/scene/choices.rs:1212</code>. Narrow reproduction: Loot's look builds <code>from = None, inspected = Some(creature ∧ mv ≤ lands)</code>. Scene must assume the Library zone to show the bound. A library search (<code>from: Zone(Library)</code>) builds <code>from = Some(..), inspected = None</code>. The same predicate is read from two different fields. Shape and alternatives are above.</p>
 </div>
-  <div data-choice="f1" data-label="F1 — Collapse LookAndSelect into SelectCards + Move">
+  <div data-choice="f1" data-label="SelectCards holds its domain in from and inspected; merge into one SelectionDomain">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1018,28 +1091,15 @@ bug fix.</p>
 </div>
 
 
-<h2>Other findings</h2>
-
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F2 — Heuristic reads Syncopate&#39;s {X} tax as 0</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">The resampled inspected-prefix re-read has no directed test with a restrictive predicate</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><code>managym/src/agent/heuristic/knowledge.rs</code> sets
-<code>counter_tax</code> from <code>cost.mana_value</code>, which excludes X.
-In <code>impact.rs::stack_target</code>, a tax of 0 skips the "opponent can
-pay" check. Repro: the heuristic holds Syncopate, and the opponent casts a
-spell with 5 untapped lands. The heuristic values countering it as a sure
-counter whatever X it can afford. The engine binds X with
-<code>PaymentCost::with_x</code>. The heuristic should share that
-calculation, using the X it is about to announce (<code>priority::announce_x</code>),
-but <code>ContinuationFrame</code> carries no announced X today. Separate
-outcome: thread X into the heuristic's target scoring and evaluate the tax
-with <code>with_x</code>. It is small, but it touches the heuristic's input
-shape, which this diff does not otherwise touch.</p>
+<p><code>0fe6b3359</code> made the sampler re-filter <code>candidates</code> from the captured predicate and clamp <code>min</code>, so a resampled prefix with no qualifying card can be declined. The only sampler test over <code>look_at_top</code>, <code>hidden_selection_library_inspections_preserve_known_prefixes_and_refresh_unknown_ones</code> (<code>resolution_tests.rs:4776</code>), uses <code>CardPredicate::default()</code>. Every card matches, so removing the new branch would not fail the test. Add a case: <code>look_at_top(3, CardPredicate::creature(), 1, 1, put_in_hand_unrevealed(Selected), Bottom)</code> with the opponent as viewer. Determinize until the sampled prefix holds no creature (or construct one). Then assert that <code>candidates</code> is empty, <code>min == 0</code>, and <code>Decline</code> is offered. Also assert the converse, where a sampled creature becomes a candidate.</p>
 </div>
-  <div data-choice="f2" data-label="F2 — Heuristic reads Syncopate&#39;s {X} tax as 0">
+  <div data-choice="f2" data-label="The resampled inspected-prefix re-read has no directed test with a restrictive predicate">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1049,22 +1109,13 @@ shape, which this diff does not otherwise touch.</p>
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F3 — OrderLibrary&#39;s end type admits placements it never gets</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">SelectCards filters on max_mana_value twice now that the bound joins the predicate</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>Note. <code>Decision::OrderLibrary.end</code> is the state
-<code>LibraryEnd</code>, so after this branch it can hold
-<code>FromTop</code> or <code>BottomRandom</code>.
-<code>library_order_decision</code> never emits them, and
-<code>place_library_order</code> marks <code>FromTop</code>
-<code>unreachable!</code>. Narrowing the decision to the decision-group
-<code>LibraryEnd { Top, Bottom }</code> would change the serialized spelling
-of a snapshot field ("Top" → "top"), so the gain does not pay for the
-compatibility work. Revisit if a future card asks to order cards at a
-depth.</p>
+<p><code>resolution.rs:2343–2357</code> folds the resolved <code>max_mana_value</code> into the captured predicate. The candidate filter at <code>resolution.rs:2391</code> still checks <code>max_mv</code> separately. For every source except <code>OutsideGame</code>, which skips predicate matching, that second check repeats what <code>object_matches_predicate</code> has already checked. Keep the separate check only for outside-game candidates. The negative-limit case also needs care: <code>u8::try_from(-1)</code> leaves the predicate unbounded, while the old filter excluded every card. Map a negative limit to "no candidates" in one place. This is small, and it leaves one owner for the bound.</p>
 </div>
-  <div data-choice="f3" data-label="F3 — OrderLibrary&#39;s end type admits placements it never gets">
+  <div data-choice="f3" data-label="SelectCards filters on max_mana_value twice now that the bound joins the predicate">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1072,84 +1123,39 @@ depth.</p>
 </div>
 
 
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F4 — Decline outcome split across two PaymentProgress fields</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-<p>Note. <code>exiles_countered: bool</code> means nothing unless
-<code>counters_on_decline</code> is a stack spell. One field,
-<code>counters_on_decline: Option&lt;(Target, ZoneType)&gt;</code>, would say
-it once, but it would reshape a serialized suspended-payment field that the
-branch currently extends additively. The two-field form keeps old snapshots
-loading. Leave it unless another decline destination appears.</p>
-</div>
-  <div data-choice="f4" data-label="F4 — Decline outcome split across two PaymentProgress fields">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F5 — Random-bottom placement has a fourth owner</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-<p>Note. Resolution (in-library), <code>proposed_event.rs</code> (cross-zone
-arrivals) and <code>LookAndSelect</code> all finish in
-<code>place_library_order(.., BottomRandom)</code>. Discover and cascade
-leftovers still use their own
-<code>put_exiled_on_bottom_in_random_order</code>, and the two per-owner
-grouping loops (resolution and proposed_event) are near-duplicates. Both are
-correct. Folding them belongs with F1, not this branch.</p>
-</div>
-  <div data-choice="f5" data-label="F5 — Random-bottom placement has a fourth owner">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h2>Shared-mechanism verification</h2>
+<h3>Notes (not this work)</h3>
 <ul>
-<li><strong>Damage dealt this turn:</strong> matches XMage's
-<code>DamageDoneWatcher</code> and Phase's damage records, and rejects Forge's
-<code>LifeYouLostThisTurn</code>. Directed test:
-<code>boarded_window_exiles_after_four_damage_not_life_loss</code>.</li>
-<li><strong>AttackingYou:</strong> matches Forge's <code>attackingYou</code> and
-XMage's <code>BoardedWindowFilter</code> (planeswalker excluded). Directed
-test: <code>boarded_window_shrinks_only_creatures_attacking_you_not_your_planeswalker</code>.</li>
-<li><strong>LibraryEnd:</strong> matches XMage's
-<code>putCardOnTopXOfLibrary</code> (1-based) and Forge's
-<code>RestRandomOrder</code>. Directed tests:
-<code>screaming_swarm_returns_second_from_the_top</code> and
-<code>cartographers_survey_lands_enter_tapped_and_the_rest_go_to_the_bottom</code>,
-plus the cross-card slow-land test.</li>
-<li><strong>AttackBatch amount:</strong> matches XMage's
-<code>number_attackers</code> value bound when the attack is declared.
-Directed test: <code>screaming_swarm_mills_the_declared_attacker_count</code>.</li>
-<li><strong>CounterUnlessPays {X}/exile:</strong> matches XMage's
-<code>CounterUnlessPaysEffect(GetXValue, true)</code> and Phase's
-<code>unless_pay_bare_x</code>. Directed tests are the three
-<code>syncopate_*</code> tests in <code>ody.rs</code>: decline exiles, X = 0
-is still a choice, and an uncounterable spell stays.</li>
+<li><strong>N1 — separate outcome.</strong>
+<code>ActionSpaceKind::LookAndSelect</code> (frozen integer 6) and
+<code>PromptKind::LookAndSelect</code> now name the generic selection kind
+used by <code>SelectCards</code> and by sacrifice, tap, exile, forage and
+behold costs. After F1 no look-and-select concept is left behind them.
+Renaming the kind (for example to <code>SelectObjects</code>) keeps the
+integer, but touches the prompt string Academy reads, plus
+<code>manabot/sim/search/flat_mc.py</code> and about 30 card tests. This
+branch did not change the mechanism, so it can be a separate Task.
+<code>WORLDS.md:334</code> still describes
+<code>LookAndSelect.random_order</code>. If that file is a dated record of a
+frozen world, leave it; if it describes current behavior, it is stale.</li>
+<li><strong>N2 — speculative.</strong> <code>reorder_library_cards</code>
+handles a second library that needs its owner's order "which no instruction
+produces" by keeping the selection order. No card reaches that branch, so
+leave it unless one does.</li>
+<li><strong>N3.</strong> <code>verify_plan.py</code> did not write a receipt
+for <code>b4c52bc78</code>. The code has not changed since that green run. If
+delivery needs a receipt, rerun it after F1–F3 land rather than now.</li>
 </ul>
 
 <h2>Questions</h2>
 <ol>
-<li>F1: take the pinned-pilot break to collapse <code>LookAndSelect</code>
-into <code>SelectCards</code> + <code>Move</code> as its own Task? (a) yes,
-file it, or (b) leave both forms.</li>
-<li>F2: file the heuristic {X}-tax fix as a small Task, or leave Syncopate
-treated as a hard counter by the heuristic?</li>
+<li>F1: one <code>SelectionDomain</code> enum (recommended), or just rename
+<code>inspected</code> and keep two fields?</li>
+<li>N1: file a Task to rename <code>ActionSpaceKind::LookAndSelect</code> and
+<code>PromptKind::LookAndSelect</code> to a generic selection name, or keep
+the historical name?</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-582"},"directory":"/Users/jack/src/manabot.mtg-582-complete-the-50","base":"cf973bfd1e26d0e2134c2c6c75ff4297f267b860","head":"8ff4dd470","path":"scratch/concept-review.html","build_id":"6f06737fbcc6fda0","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-582"},"directory":"/Users/jack/src/manabot.mtg-582-complete-the-50","base":"8e31d35e7","head":"967310848","path":"scratch/concept-review.html","build_id":"c75f8968feb1260e","protocol":{"revision":14,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
@@ -1163,7 +1169,7 @@ treated as a hard counter by the heuristic?</li>
     return;
   }
 
-  const pagePath = String(stamp.path || "scratch/page.html");
+  const pagePath = String(stamp.path || ".lf/scratch/page.html");
   const buildId = String(stamp.build_id || "0");
   const work = stamp.work || { kind: "repository" };
   const directory = String(stamp.directory || "");
