@@ -652,6 +652,30 @@ The CUDA BF16 forward and independent on-policy gates keep the `0.002`
 absolute bound before and after fused Adam. The USD 6.06 single-attempt cap
 covers the two-hour maximum plus startup within the USD 18 study cap.
 
+The recorded two-stream CPU smoke on `f21f9290c84e` collected 283 rows,
+ran 59 Adam steps with zero nonfinite values, and recorded two graphs, one
+guard miss and zero graph breaks. Raw u1 reopened at SHA-256
+`fbdb778aa3754a240db73f673780c02d849d4cbc7c64cab1153c38ee6a1f03c4`.
+Both games replayed all 283 Commands.
+
+Etude ran `f21f9290c84e` on RTX PRO 6000 Blackwell Server Edition
+(launch `441a8ac9bf61`, attempt `b2f7fbd8ef44`). The independent eager
+CUDA BF16 gate passed at both widths before and after fused Adam. Its
+largest legal log-probability error was `8.1539154e-5` and its largest
+value error was `0.00024414062`. The two CPU compiled cases also passed.
+Both CUDA compiled cases hit Dynamo's eight-graph limit before reaching
+the gradient comparison. Pytest reused one code-object cache across CPU
+and CUDA and both widths. The last reported guards were an edge count
+changing from 1 to 48 at w64l2 and a gradient-mode change on the first
+w160l8 forward. The gate produced zero timing cells. Etude estimated
+USD 0.10 and confirmed deletion of `bench-rp-pro6000-ce93f4e4b088` at
+19:15:24 UTC.
+
+The next setup resets Dynamo before each compiled parity case, matching
+the separate worker processes that run the timing arms. It retains the
+eight-graph limit and the same seed under
+`tla_scene_throughput/timing-compile-isolated@60906`.
+
 ### Chunked Scene GRU backward
 
 Exploratory. Can 64-step packed GRU chunks reduce warm active milliseconds

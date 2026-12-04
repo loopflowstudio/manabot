@@ -81,7 +81,7 @@ def test_timing_is_one_job_with_alternating_matched_arms(tmp_path: Path) -> None
 
 def test_compile_timing_pairs_all_workloads_and_measures_break_even() -> None:
     [request] = read_training_jobs(Path(study.__file__), ("--stage", "timing-compile"))
-    assert request.job.name == "timing-compile-bf16"
+    assert request.job.name == "timing-compile-isolated"
     assert request.job.seeds == (60906,)
     assert request.job.max_usd == Decimal("6.06")
     assert (

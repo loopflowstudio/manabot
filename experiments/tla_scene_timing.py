@@ -707,7 +707,7 @@ def timing_job(
 ) -> TrainingJob[TimingConfig]:
     config = TimingConfig(compare_compile=compare_compile)
     return TrainingJob(
-        name="timing-compile-bf16" if compare_compile else "timing",
+        name="timing-compile-isolated" if compare_compile else "timing",
         train=train,
         config=config,
         smoke=config.model_copy(update={"device": "cpu"}),

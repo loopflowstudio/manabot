@@ -261,6 +261,8 @@ def test_compiled_scene_block_matches_train_mode_and_checkpoints(
         assert learner.optimizer.param_groups[0]["fused"]
         session = CollectionSession(device=device, seed=609, precision=precision)
         prepared = on_device(compiled.prepare_admitted(rows), device)
+        # A timing arm starts in its own process with an empty Dynamo cache.
+        torch.compiler.reset()
         with tla_scene_timing.compile_scene_blocks(compiler):
             update_nodes = scene_policy.SceneBlock.update_nodes
         dispatch: set[bool] = set()
