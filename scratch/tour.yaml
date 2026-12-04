@@ -1,0 +1,23 @@
+at: 3d0c4108563a8851bac51246c6ccbc9fa3907283
+first:
+  - path: scratch/plan.md
+    why: Card cohort, handoff checks and measured Dollhouse costs.
+  - path: managym/cards/src/vow.rs
+    why: Printed card text beside each executable ability.
+  - path: managym/state/src/card.rs
+    why: Cleave costs, spell profiles and printed permissions.
+  - path: managym/src/flow/cast_permission.rs
+    why: Face eligibility and visibility of exiled cards.
+  - path: managym/src/flow/play.rs
+    why: Priority routes and costs for each spell face.
+  - path: managym/src/flow/decision.rs
+    why: Resolution offers and execution share cast choices.
+  - path: managym/src/flow/layers.rs
+    why: Controller counts and dependency ordering for Dollhouse.
+  - path: managym/cards/tests/cards/vow.rs
+    why: Play scenarios for the VOW cards.
+  - path: managym/src/flow/resolution_tests.rs
+    why: Paid and free cleave through replayable Commands.
+  - path: managym/examples/bench_states/vow.rs
+    why: Recreates the measured boards through legal actions.
+hide: []

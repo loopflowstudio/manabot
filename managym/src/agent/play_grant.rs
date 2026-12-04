@@ -2,7 +2,11 @@
 use super::observation::CastPermissionData;
 use crate::{
     flow::cast_permission::PlayGrant,
-    state::{game_object::PlayerId, mana::ManaCost},
+    state::{
+        card::PrintedCharacteristics,
+        game_object::PlayerId,
+        mana::{ManaCost, ManaSpending},
+    },
     Game,
 };
 
@@ -11,11 +15,11 @@ impl CastPermissionData {
         game: &Game,
         grant: &PlayGrant,
         caster: PlayerId,
-        cost: Option<ManaCost>,
+        face: &PrintedCharacteristics,
     ) -> Self {
         Self {
             player_id: game.state.players[caster.0].id.0 as i32,
-            cost,
+            cost: game.grant_cast_cost(grant, face),
             this_turn: grant.this_turn,
             through_next_turn: grant.through_next_turn.is_some(),
             own_turn_only: grant.own_turn_only,
@@ -27,14 +31,14 @@ impl CastPermissionData {
                     .map(|object| object.entity.0 as i32)
             }),
             flash: grant.flash,
-            any_mana: grant.any_mana,
+            any_mana: grant.spending == Some(ManaSpending::AnyType),
             waterbend: grant.waterbend,
             foretold: grant.foretold,
             follows_source_controller: grant.follows_source_controller,
             flashback: grant.flashback,
             on_adventure: grant.on_adventure,
             prepared: grant.prepared,
-            face_down: grant.face_down,
+            face_down: !grant.foretold && game.is_face_down_in_exile(grant.object),
             play_lands: grant.play_lands,
             condition: grant.condition.as_ref().map(|condition| {
                 crate::agent::ability_description::condition_text("permanent", condition)

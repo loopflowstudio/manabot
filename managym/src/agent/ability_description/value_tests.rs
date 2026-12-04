@@ -47,11 +47,14 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 17] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 19] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
     witnesses!(EffectValue {
+        ChosenNumber => ChosenNumber, "the chosen number";
+        SharedCardTypesWithExiledWithSource => SharedCardTypesWithExiledWithSource,
+            "the number of card types it shares with cards exiled with this";
         Fixed(..) => Fixed(7), "7";
         X => X, "the announced value of X";
         TargetShare => TargetShare, "the share assigned to that target";

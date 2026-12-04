@@ -756,6 +756,13 @@ fn my_precious() -> CardDefinition {
     }
 }
 
+fn controls_a_wizard() -> Condition {
+    Condition::at_least(
+        ObjectSelector::each_you_control(CardPredicate::subtype("Wizard")).count(),
+        1,
+    )
+}
+
 fn gandalf_goblins_bane() -> CardDefinition {
     let text = "Whenever you cast a noncreature spell, Gandalf gets +1/+1 until end of turn and deals 1 damage to each opponent.";
     let adventure_text = "Look at the top two cards of your library and exile them face down. For as long as they remain exiled, you may play them if you control a Wizard. (Then exile this card. You may cast the creature later from exile.)";
@@ -785,11 +792,13 @@ fn gandalf_goblins_bane() -> CardDefinition {
                 until: PlayWindow::WhileExiled,
                 play_lands: true,
                 flashback: false,
-                face_down: true,
-                condition: Some(Condition::at_least(
-                    ObjectSelector::each_you_control(CardPredicate::subtype("Wizard")).count(),
-                    1,
-                )),
+                spending: None,
+                condition: Some(controls_a_wizard()),
+                spells: None,
+            },
+            Effect::MayLookAtWhileExiled {
+                what: ObjectSelector::Moved,
+                condition: Some(controls_a_wizard()),
             },
         ],
         text_box: adventure_text.into(),

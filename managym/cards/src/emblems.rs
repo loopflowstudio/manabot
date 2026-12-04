@@ -1,11 +1,15 @@
 //! Command-zone abilities granted by planeswalker ultimates (CR 114).
 use managym_state::{
-    ability::{Ability, Actor, Effect, ObjectSelector, TargetSpec, TriggerCondition},
+    ability::{
+        Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, TargetSpec,
+        TriggerCondition,
+    },
     card::{
         EmblemDefinition, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
         StaticContinuous, StaticScope,
     },
     effect::Modification,
+    mana::Color,
     predicate::CardPredicate,
 };
 use std::sync::OnceLock;
@@ -34,6 +38,7 @@ pub fn emblem_catalog() -> &'static [EmblemDefinition] {
                 Actor::You,
                 Effect::deal_damage(5, ObjectSelector::Target(TargetSpec::AnyTarget)),
             ),
+            chandra_dressed_to_kill(),
             cast_trigger(
                 "emblem.kaito_cunning_infiltrator",
                 "Emblem — Kaito, Cunning Infiltrator",
@@ -100,6 +105,33 @@ fn cast_trigger(
                 condition: TriggerCondition::casts(who, CardPredicate::default()),
                 intervening_if: None,
                 effects: vec![effect],
+            }],
+            ..Default::default()
+        },
+    }
+}
+
+/// "Whenever you cast a red spell, this emblem deals X damage to any target,
+/// where X is the amount of mana spent to cast that spell" (CR 601.2h).
+fn chandra_dressed_to_kill() -> EmblemDefinition {
+    EmblemDefinition {
+        key: "emblem.chandra_dressed_to_kill",
+        label: "Emblem — Chandra, Dressed to Kill",
+        printed: PrintedCharacteristics {
+            text_box: "Whenever you cast a red spell, this emblem deals X damage to any target, where X is the amount of mana spent to cast that spell.".into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(
+                    Actor::You,
+                    CardPredicate {
+                        colors_any: vec![Color::Red],
+                        ..Default::default()
+                    },
+                ),
+                intervening_if: None,
+                effects: vec![Effect::deal_damage(
+                    ObjectSelector::Triggering.property(ObjectProperty::ManaSpent, Aggregate::Sum),
+                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                )],
             }],
             ..Default::default()
         },

@@ -361,7 +361,7 @@ fn tomik_orzhov_lawmage() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::Permanent {
-                        predicate: CardPredicate { with_counter: true, ..CardPredicate::creature() },
+                        predicate: CardPredicate { with_counter: Some(CounterKind::PlusOnePlusOne), ..CardPredicate::creature() },
                     }),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
                 )],
@@ -809,7 +809,7 @@ fn vigorbloom_vanguard() -> CardDefinition {
             toughness: Some(2),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::YouControl(CardPredicate {
-                    with_counter: true,
+                    with_counter: Some(CounterKind::PlusOnePlusOne),
                     ..CardPredicate::creature()
                 }),
                 condition: None,
@@ -3193,11 +3193,11 @@ fn mabel_bitter_recluse() -> CardDefinition {
                     predicate: CardPredicate::creature_or_planeswalker(),
                 },
                 |spec| {
-                    vec![Effect::RemoveCounters {
-                        from: ObjectSelector::Target(spec),
-                        up_to: 3,
-                        chosen: None,
-                    }]
+                    vec![Effect::remove_counters(
+                        ObjectSelector::Target(spec),
+                        3,
+                        true,
+                    )]
                 },
             )])],
             text_box: text_box.into(),
@@ -4013,8 +4013,9 @@ fn emrakul_the_exigent_doom() -> CardDefinition {
                         until: PlayWindow::WhileExiled,
                         play_lands: false,
                         flashback: false,
-                        face_down: false,
+                        spending: None,
                         condition: None,
+                        spells: None,
                     },
                 ],
                 ..Default::default()
@@ -5093,8 +5094,9 @@ fn stingcaster_mage() -> CardDefinition {
                 until: PlayWindow::ThisTurn,
                 play_lands: false,
                 flashback: true,
-                face_down: false,
+                spending: None,
                 condition: None,
+                spells: None,
             }])],
             ..Default::default()
         },
@@ -6534,7 +6536,7 @@ fn gallia_the_merrymaker() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Haste]),
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::OtherYouControl(CardPredicate {
-                    with_counter: true,
+                    with_counter: Some(CounterKind::PlusOnePlusOne),
                     ..CardPredicate::creature()
                 }),
                 condition: None,
@@ -7174,7 +7176,7 @@ fn edgar_moonlit_sovereign() -> CardDefinition {
                 mana_cost: ManaCost::parse("{4}{G}"),
                 effects: vec![Effect::put_counters(
                     ObjectSelector::each_you_control(CardPredicate {
-                        with_counter: true,
+                        with_counter: Some(CounterKind::PlusOnePlusOne),
                         ..CardPredicate::creature()
                     }),
                     CounterKind::PlusOnePlusOne,
@@ -7514,18 +7516,16 @@ fn divining_duelist() -> CardDefinition {
 }
 
 fn icy_reception() -> CardDefinition {
-    let target = TargetSpec::SpellMatching {
-        predicate: CardPredicate {
-            any_of: vec![
-                CardPredicate::creature(),
-                CardPredicate {
-                    supertype: Some("legendary".into()),
-                    ..Default::default()
-                },
-            ],
-            ..Default::default()
-        },
-    };
+    let target = TargetSpec::spell_matching(CardPredicate {
+        any_of: vec![
+            CardPredicate::creature(),
+            CardPredicate {
+                supertype: Some("legendary".into()),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
     let text_box = "Choose one —\n• Counter target creature or legendary spell unless its controller pays {3}.\n• Target creature gets -5/-0 until end of turn.";
     CardDefinition {
         key: "fra.icy_reception",
@@ -7589,12 +7589,10 @@ fn precise_redaction() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                    predicate: CardPredicate {
-                        colors_any: vec![Color::White, Color::Black],
-                        ..Default::default()
-                    },
-                }),
+                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate {
+                    colors_any: vec![Color::White, Color::Black],
+                    ..Default::default()
+                })),
                 exile: false,
             }],
             text_box: "Counter target white or black spell.".into(),
@@ -8523,9 +8521,9 @@ fn theorix_charm() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::SpellMatching {
-                        predicate: CardPredicate::noncreature(),
-                    }),
+                    requirement: TargetRequirement::one(TargetSpec::spell_matching(
+                        CardPredicate::noncreature(),
+                    )),
                     effects: vec![Effect::CounterUnlessPays {
                         cost: PaymentCost::Mana(ManaCost::parse("{2}")),
                     }],

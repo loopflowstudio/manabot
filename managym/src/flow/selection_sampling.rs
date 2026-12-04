@@ -289,10 +289,20 @@ impl HiddenSlots {
             .filter(|(old, new)| old != new)
             .collect();
         game.state.zones.exchange_face_down_exile(owner, &exchange);
-        for grant in &mut game.state.cast_permissions.grants {
-            if let Some((_, new)) = exchange.iter().find(|(old, _)| *old == grant.object) {
-                grant.object = *new;
+        let rebound = |object: &mut ObjectId| {
+            if let Some((_, new)) = exchange.iter().find(|(old, _)| old == object) {
+                *object = *new;
             }
+        };
+        let permissions = &mut game.state.cast_permissions;
+        for grant in &mut permissions.grants {
+            rebound(&mut grant.object);
+        }
+        for record in &mut permissions.face_down {
+            rebound(&mut record.object);
+        }
+        for link in &mut game.state.exile_links {
+            rebound(&mut link.exiled_object);
         }
     }
 }
@@ -1502,6 +1512,8 @@ impl Game {
     ) {
         match completion {
             FrameCompletion::Frame(parent)
+            | FrameCompletion::Selection(parent)
+            | FrameCompletion::Pass(parent)
             | FrameCompletion::ResolutionPayment(parent)
             | FrameCompletion::Event { frame: parent, .. } => {
                 self.rebind_frame_selection(parent, rebinding)

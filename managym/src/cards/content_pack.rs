@@ -449,7 +449,7 @@ impl ContentPack {
     }
 
     /// The printed spell a departed card was cast as, from the base it
-    /// retains (`definition`, `printing`): its inset Adventure or Omen, or
+    /// retains (`definition`, `printing`): its inset Adventure, Omen or cleaved text, or
     /// its back face. The base already is that spell when it is the back
     /// face itself or a spell copy's own printing.
     pub fn recorded_spell<'a>(
@@ -460,7 +460,7 @@ impl ContentPack {
     ) -> &'a PrintedCharacteristics {
         match profile {
             SpellProfile::Front => printing,
-            SpellProfile::Adventure | SpellProfile::Omen => printing
+            SpellProfile::Adventure | SpellProfile::Omen | SpellProfile::Cleaved => printing
                 .inset_definition(profile)
                 .map_or(printing, |spell| &**spell),
             SpellProfile::BackFace => self
@@ -513,6 +513,15 @@ impl ContentPack {
 
     pub fn row(&self, id: CardDefId) -> Option<&CatalogRow> {
         self.rows.get(id.0 as usize)
+    }
+
+    /// The card whose face `id` is: a back face's front, registered just
+    /// before it; any other row is its own card.
+    pub fn card_of_face(&self, id: CardDefId) -> CardDefId {
+        match self.row(id) {
+            Some(row) if row.kind == DefinitionKind::BackFace => CardDefId(id.0 - 1),
+            _ => id,
+        }
     }
 
     /// Immutable public characteristics reused by every capture of this content
