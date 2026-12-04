@@ -204,9 +204,12 @@ Findings for later passes:
 - Pure search clears a sacrificed candidate's presence, so it can't tap that Goblin for mana after choosing it; the real rules allow tapping it first. Only a Bolg-like ability with a mana fee could notice (see `scratch/questions.md`).
 - An upfront activation with a chosen sacrifice is always treated as rule-changing, so its payment runs the coupled search. `card-perf` should time `bolgs-company-goblin-payment`.
 
-### Slice 4 — done (`100e9a2a0`)
+### Slice 4 — done (`100e9a2a0`, fixes `44fece28c`)
 
-`ActivatedAbilityDefinition.equip`, `StaticAbility::EquipTargetingThisCostsLess` / `FirstEquipZeroCost`, `PlayerTurnHistory.equip_abilities_activated` (v11 turn column 29), shared `activation_target_reduction` pricing, Kíli's {0} as a leading payment `AnyOf`; Dwarven Mauler and Kíli the Resourceful. The directed test passed. Still to run: `verify_plan.py`, the observability root, schema tests and the archive/text Python tests (after an extension rebuild).
+`ActivatedAbilityDefinition.equip`, `StaticAbility::EquipTargetingThisCostsLess` / `FirstEquipZeroCost`, `PlayerTurnHistory.equip_abilities_activated` (v11 turn column 29), shared `activation_target_reduction` pricing, Kíli's {0} as a leading payment `AnyOf`; Dwarven Mauler and Kíli the Resourceful. `verify_plan.py run --base 2499d1a72` at `44fece28c` passed in 533 s (2,307 card tests, rules, conformance, interchangeable, engine lib, 897 Python tests, including the archive, text-observation and snapshot-rollout tests).
+Findings for later passes:
+- Slice 3a regression, fixed in `44fece28c`: `spell_lki` is never pruned, and the census marked every recorded receipt's mana sources, so lands that once paid for a spell stopped folding and trivial payments became decisions (seen as `test_snapshot_rollouts` root-identity failures). The census now marks a departed spell's receipt only while a pending, placing, stacked or resolving trigger has that spell as its context. `interchangeable::lands_that_paid_a_resolved_spell_stay_interchangeable` covers it.
+- The local venv needs `uv sync --locked --inexact --extra evaluation` for `duckdb` (`tests/eval/test_pairing_play.py`).
 
 ### Slice 5 — Event-history triggers & `PutsCounters` unification (4 cards)
 
