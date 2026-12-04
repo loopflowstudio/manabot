@@ -1,9 +1,11 @@
-at: 8c859dc9514c9d23b70c843a4cf008e20de9ae68
+at: e58f6254241ded1bdc40f6b9ee221377f76de70e
 first:
   - path: managym/README.md
     why: Mana choices for Feed the Cycle and Wolfrider
   - path: scratch/plan.md
-    why: Sync rebuild counts, release costs and payment witnesses
+    why: Food scaling, replayed receipts and curated workload measurements
+  - path: managym/src/flow/proposed_event.rs
+    why: Per-permanent departure rules and functioning replacement sources
   - path: managym/src/flow/layers.rs
     why: Resolved bonuses that survive hand changes
   - path: managym/src/flow/statics.rs
@@ -22,8 +24,6 @@ first:
     why: Mana output forks and zero-fee retries
   - path: managym/src/flow/mana.rs
     why: Shared feasibility checks preserve every physical offer
-  - path: managym/src/flow/proposed_event.rs
-    why: Order entry replacements before choosing the face
   - path: managym/src/flow/mana/tests.rs
     why: Borrowed costs and partial or excess delve credit
   - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs

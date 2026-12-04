@@ -1255,6 +1255,26 @@ The 64-Food/32-card fixture did not produce the payment checkpoint. At a fixed 1
 
 This review reran 18 layer-cache tests, 50 manual-payment tests, four benchmark self-tests, three Feed card tests and two Wolfrider card tests in debug. All passed. Full debug Rust, the CI Engine Budget and Academy end-to-end remain deferred to CI.
 
+#### Feed the Cycle sacrifice choices, Slice 26
+
+Pass start `ee62da4b6`. The preceding profile found two functioning-source scans for every Food whose sacrifice could supply delve. The payment query now borrows one list of functioning effects for its immutable board. Each candidate runs the same departure rules that order live replacements, including the permanent's own counters and continuous effects.
+
+The stock `feed-delve` recipe in `managym/examples/bench_states.rs` grows both Foods and graveyard cards. The control held the graveyard at 16. A temporary release benchmark counted calls to `functioning_replacements` and read calling-thread instructions around the first native Food selection, excluding setup and fork. Each instruction count is the median of 41 selections on fresh forks.
+
+| Foods | Source scans before → after, both boards | Fixed graveyard, instructions before → after | Stock, instructions before → after |
+|---:|---:|---:|---:|
+| 16 | 40 → 9 | 814,302 → 741,740 | 814,366 → 741,780 |
+| 32 | 72 → 9 | 1,489,058 → 1,237,642 | 1,549,789 → 1,298,617 |
+| 64 | 136 → 9 | 3,242,723 → 2,317,907 | 3,429,758 → 2,504,454 |
+
+One scan covers the Food candidates. The other eight occur elsewhere in the native step. Doubling from 32 to 64 Foods now costs 1.87× on the fixed graveyard and 1.93× on stock, down from 2.18× and 2.21× in this comparison. Both 64-Food positions retained 66 payment plans, one board evaluation and ordered witness digest `10075843468334607680`.
+
+At 4, 8, 16, 32 and 64 Foods, all 15 published observation, continuation and capture records matched the earlier SHA-256 `a9362758…`. Expanding the two canonical Food offers at each size recovered every physical Food. After each choice the aliases covered every graveyard card and the chosen Food. A separate fork stepped every immediate reply with ordinary skipping. Reading the completed spell with its priority pass held exposed all 140 receipts. Ordered actions, aliases, state digests, acting-view observations, captures, payment witnesses and receipts matched in both engines (branch output SHA-256 `ad20703759db36009adb830a27e48d924cb0d1d712e25c442432ada446c42155`). The five-size Feed series, five payment recipes and two night-entry recipes reproduced all 88 work rows and their three recorded digests.
+
+Uninstrumented default-feature release controls on the same M4 Max retired 35.884B → 35.856B instructions for 512 games (116,980 steps, digest `14244426205035033196`), and 673.843B → 672.315B for 120 search decisions (22,720 simulations). All action counts, search score digests and zero cap counts matched. These compare the slice with its pass start. The earlier comparison with synced main on 761 identical playouts and the cold Wolfrider cost are still the latest measurements for those questions.
+
+Verification at `e58f62542` passed all 88 focused debug tests (1m 32s build, 3.171s tests), including the mixed-permanent regression covering ability loss, a command-zone replacement and finality. The public API check passed. The pass verifier against `ee62da4b6` passed in 380.297s with 2,386 Rust and 218 Python tests. The full debug Rust suite, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -1311,6 +1331,8 @@ This review reran 18 layer-cache tests, 50 manual-payment tests, four benchmark 
 ### Slice 24 — rejected. Borrowing the board flag and skipping empty spell statics added 0.18–0.23% to curated games and 0.06% to full search.
 
 ### Slice 25 — done (`8c859dc95`). Reusing resolved power/toughness bonuses removed the remaining 842 cast-interval index builds above synced main.
+
+### Slice 26 — done (`e58f62542`). One functioning-source scan serves all sacrifice candidates, saving 27–29% of selection instructions at 64 Foods.
 
 ---
 

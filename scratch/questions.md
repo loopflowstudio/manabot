@@ -85,3 +85,5 @@
 - Slice 25 pairs the four seed-1 search decisions by world seed, world index, root action and rollout. Keep the root step separate so post-root cast intervals can be compared with pass 15. Count a prospective entrant evaluation separately from a rebuild of the battlefield.
 
 - Pass 16 uses the synced main revision as a second reference and holds the graveyard at 16 cards to separate the Food count from graveyard size. Only positions reaching the same payment checkpoint supply a selection measurement.
+
+- Slice 26 compares the ordinary Feed step with native trivial skipping enabled. A separate replay from each delve prompt holds the post-payment priority pass so the completed spell is still on the stack when its receipt is read.
