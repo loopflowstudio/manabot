@@ -1,15 +1,17 @@
-at: 53c0c8f8f5d121c6a2828aae8943f93a53608569
+at: 6b4898754b6562ee97cc52e28959e0944b2f57d7
 first:
   - path: docs/training.md
-    why: Default retention, storage cost, and warm forks
+    why: Fork inputs, default retention, and storage costs
   - path: manabot/training/loops/self_play.py
-    why: Default learner milestone setting
+    why: Default used by self-play and standalone iterations
   - path: manabot/training/state/policy_sources.py
-    why: Rolling save error points to the fork milestone
+    why: Rolling save error identifies the fork file
   - path: tests/training/test_warm_fork.py
-    why: Milestone retention, opt-out, resume, and cross-backend forks
+    why: Opt-out, legacy resume, and inherited Adam state
   - path: tests/training/test_training_run_record.py
-    why: Default in the config and first attempt
+    why: Default recorded in the first attempt and config
   - path: tests/training/test_numerical_health.py
-    why: Valid learner export survives optimizer failure
+    why: Last valid learner milestone survives optimizer failure
+  - path: .lf/qa/training.md
+    why: Reproduce a warm fork after save rotation
 hide: []
