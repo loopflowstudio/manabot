@@ -1,0 +1,192 @@
+<h1>MTG-671 concept review: the built payment check</h1>
+
+<p><strong>Area taken.</strong> The payment feasibility check behind every cast offer, as it stands on the
+branch against its base: the graveyard slice of <code>StateReads</code>, the static classifier in
+<code>BoardArithmeticProfile</code>, and the class-per-branch <code>CoupledSearch</code>. The use is
+self-play, QA sweeps and Academy games over the whole card pool, where each priority decision asks which
+spells in hand can be paid for. Both passes of the plan are built, so this reviews the code, not the plan.</p>
+
+<p><strong>Verdict.</strong> All six review targets hold. The three concepts the last review asked for are
+in the code and line up with what a player knows. One mismatch is left, and it is small: the catalog guard
+checks a walker answer that the profile throws away, and seven walker arms exist only to satisfy it.</p>
+
+<h2>Review targets</h2>
+
+<table>
+<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
+<tbody>
+<tr><td>1. Both seeds finish under 10 s</td><td>yes</td>
+<td>Reran <code>verify-replays.py</code> on the built extension. Seed 5048 returned from decision 184 in
+19 ms and finished 240 decisions in 1.1 s. Seed 5063 returned from decision 250 in 5 ms and finished 257
+decisions in 1.1 s. Offer and choice digests matched the recorded baselines.</td></tr>
+<tr><td>2. No wildcard in <code>add_static</code>; one classifier; no <code>stateful_statics</code></td><td>yes</td>
+<td><code>for_static</code> matches every <code>StaticAbility</code> and <code>Modification</code> variant by
+name. <code>independent_tap_pips</code> and <code>fixed_waterbend_sources</code> both call
+<code>static_allows_independent_taps</code> and own no list. <code>stateful_statics</code> is gone.</td></tr>
+<tr><td>3. <code>stateful_delve()</code> reads <code>reads.graveyard.any</code>; slice lives in <code>StateReads</code></td><td>yes</td>
+<td><code>profile.rs:251</code>, <code>layers.rs:232</code>.</td></tr>
+<tr><td>4. Directed tests</td><td>yes</td>
+<td>Read each in <code>coupled_boards.rs</code>: pure solver with Teval, Spirit Token and Ovika
+(<code>searches == 0</code>); count-only board (<code>states == generic + 1</code>, asserted as equality);
+Raucous Audience ordering and bound; sole creature kept for filtered mana; improvise bound
+<code>(lands + 1) × (generic + 1)</code>. Not rerun here; the plan records them passing in debug.</td></tr>
+<tr><td>5. Catalog walker guard</td><td>yes, with finding 1</td>
+<td>Exists at <code>layers.rs:1151</code>. It lives in the engine crate, which already depends on the cards
+crate, so the walker stays private. It asks the walker, not the profile.</td></tr>
+<tr><td>6. Existing tests pass; moved counters keep the same offers</td><td>yes</td>
+<td>One pinned counter moved (207 to 155 states) and the test gained a payable control beside it. Not rerun
+here.</td></tr>
+</tbody>
+</table>
+
+<h2>Do the concepts line up?</h2>
+
+<table>
+<thead><tr><th>What the player (or rules) knows</th><th>Code concept</th><th>Match</th><th>What is wrong</th></tr></thead>
+<tbody>
+<tr><td>Exiling a card to delve changes the graveyard and exile</td>
+<td><code>StateReads.graveyard</code>, <code>Revisions.graveyard_and_exile</code></td><td>yes</td><td></td></tr>
+<tr><td>This static has nothing to do with paying costs</td>
+<td><code>BoardArithmeticProfile::for_static</code></td><td>yes</td>
+<td>One function, three callers.</td></tr>
+<tr><td>A static that cannot affect payment cannot matter by reading the graveyard either</td>
+<td><code>for_static</code> returns before taking reads; <code>static_reads</code> walks those statics
+anyway</td><td>no</td>
+<td>Two answers to "does this static's graveyard read count". The guard tests the one the profile does not
+use (finding 1).</td></tr>
+<tr><td>Two Forests are the same Forest</td>
+<td><code>CoupledSourceClasses::first</code> over <code>sources_equivalent</code> and
+<code>interchangeable_permanents</code></td><td>yes</td>
+<td>Reuses the action-folding notion of interchangeable permanents. No parallel tuple.</td></tr>
+<tr><td>Two graveyard cards nobody inspects are the same card</td>
+<td><code>GraveyardCardKey</code> projected onto <code>GraveyardReads</code></td><td>yes</td>
+<td>Individually referenced cards, cards with a form and power-defining cards keep their identity.</td></tr>
+<tr><td>Every delve card is still offered to the player</td>
+<td><code>delve_payment_objects</code> caches one search per class and returns every member</td><td>yes</td><td></td></tr>
+<tr><td>Mana abilities are activated before costs are paid (CR 601.2g, then 601.2h)</td>
+<td>One interleaved payment decision</td><td>no</td>
+<td>Unchanged and deliberate for this Task; question 1 stays open for a person.</td></tr>
+</tbody>
+</table>
+
+<h2>Biggest mismatch: the guard checks an answer the profile discards</h2>
+
+<p>The classifier dismisses about fifty static kinds as settled before payment, and returns before it takes
+their reads. That is the right rule: Tolarian Terror's discount and The Lion-Turtle's block restriction read
+the graveyard and cannot change a payment.</p>
+
+<lf-file path="managym/src/flow/mana/profile.rs" lines="121-130"></lf-file>
+
+<p>The walker has arms for seven of those same dismissed kinds. Nothing in the payment path reaches them.</p>
+
+<lf-file path="managym/src/flow/layers.rs" lines="1042-1069"></lf-file>
+
+<p>They are reached by the guard, which calls <code>static_reads</code> directly and would otherwise fail on
+every card whose cast or combat rule mentions a graveyard (a TLA card with
+<code>FlashIf(lessons_in_your_graveyard)</code>, for one).</p>
+
+<lf-file path="managym/src/flow/layers.rs" lines="1179-1200"></lf-file>
+
+<p>So the guard proves "the walker sees every graveyard mention", and the rule it is meant to protect is
+"the profile sees every graveyard read that can change a payment". The two differ in both directions:</p>
+<ul>
+<li>A new static kind that the classifier marks as writing something, and that <code>static_reads</code>
+handles, is covered. Good.</li>
+<li>A dismissed kind needs a walker arm added purely to keep the guard green. That is what happened here.</li>
+<li>The one other caller, <code>Modification::GrantStatic</code>, takes the unfiltered answer. A granted
+<code>FlashIf</code> over the graveyard makes a board coupled; the same static printed leaves it pure.</li>
+</ul>
+
+<lf-component name="before-after">
+<slot name="before">
+<p><strong>Built</strong></p>
+<pre>// profile.rs
+... | Disturb(_) => return profile,   // reads dropped
+}
+profile.reads = static_reads(ability);
+
+// layers.rs
+fn static_reads(ability) -> StateReads {
+    ...
+    CantBeBlockedIf(c) | FlashIf(c) | Prohibit{..} => ..
+    Restriction(rule) => ..
+    CombatRule{..} => ..
+    CostsLess{..} => ..
+    SpellsCostLess(r) => ..        // guard-only arms
+}
+GrantStatic(a) => merge(static_reads(a))
+
+// guard
+(definition, static_reads(ability))</pre>
+</slot>
+<slot name="after">
+<p><strong>Recommended</strong> (proposed)</p>
+<pre>// profile.rs: the one question
+fn payment_reads(ability) -> StateReads {
+    Self::for_static(ability).reads
+}
+
+// layers.rs
+fn static_reads(ability) -> StateReads {
+    ...                             // seven arms deleted
+}
+GrantStatic(a) => merge(payment_reads(a))
+
+// guard, beside the classifier
+let profile = for_static(ability);
+if profile != default && !profile.reads.graveyard.any
+    && mentions_zone(&definition) { missed }</pre>
+</slot>
+</lf-component>
+
+<lf-component name="decision" id="f1" title="1. Point the guard at the profile; delete the seven guard-only arms" recommendation="Fix here">
+<p><strong>This work.</strong> The guard asks the classifier's answer for each catalog static. It skips
+statics the classifier dismisses outright, because the exhaustive match is what vouches for those.
+<code>static_reads</code> loses the arms for <code>CantBeBlockedIf</code>, <code>FlashIf</code>,
+<code>Prohibit</code>, <code>Restriction</code>, <code>CombatRule</code>, <code>CostsLess</code> and
+<code>SpellsCostLess</code>. <code>GrantStatic</code> asks the same question as a printed static. About 35
+lines go and the guard states the rule it protects.</p>
+<p><strong>Must survive:</strong> the mana-ability half of the guard is already right and stays. Statics the
+classifier marks as writing something still have every graveyard mention checked.</p>
+<p><strong>Counterexample kept:</strong> a future dismissed kind that does affect payment. The guard would
+not catch it either way; the comment on the dismissed arm ("settled before the first mana payment") is the
+claim a reviewer checks when adding a variant.</p>
+<p><strong>Passed over:</strong> leaving it. The behaviour today is correct, so this is not a legality bug.
+It is a test that works around the classifier, in the file the fix exists to make trustworthy.</p>
+</lf-component>
+
+<h2>Notes (no fix asked)</h2>
+<ul>
+<li><strong>Theorix alone still runs a small coupled search.</strong> It reads the graveyard and writes only
+power and flying, so the board is coupled and each castability check visits generic + 1 states. This is the
+choice the last review recommended (1a) and the plan took without a person. Decision 184 on seed 5048 now
+takes 19 ms in a debug build against 5 ms for the pure decision on seed 5063. The release
+<code>bench_steps</code> number comes from CI's Engine Budget. If it moves, the smaller fix is to drop reads
+for statics that write only power, toughness or non-haste keywords when no mana ability or tap predicate
+reads those fields.</li>
+<li><strong><code>GraveyardReads</code> also serves as a change marker.</strong>
+<code>GraveyardReads::changed(bool)</code> fills only <code>any</code> for cache eviction; the projection
+fields are unused there. It follows from putting the slice in <code>StateReads</code>, as asked. Leave it.</li>
+<li><strong><code>GraveyardCardKey</code> maps field bits to key fields by hand.</strong> A new field bit
+with no key field would merge cards a reader can tell apart. No such bit exists; a card batch that adds one
+should add the key field in the same change.</li>
+<li><strong><code>with_card_power_reads</code> scans both graveyards and exiles per search state</strong>,
+only when a reader inspects power. No board in the catalog guard's cards was shown to need a cache.</li>
+<li><strong>Other engines.</strong> No rules mechanism changed: delve, improvise and waterbend resolve as
+before, and the recorded offers match the base. Nothing to compare against Phase, Forge or XMage.</li>
+</ul>
+
+<h2>Questions</h2>
+
+<div data-choice="q1" data-label="1. Payment order under CR 601.2g and 601.2h">
+<p>1. Still open from the last review, answered 2a by default with nobody present. The engine offers one
+interleaved payment decision and withholds a delve exile until a graveyard-reading mana ability has been
+tapped. Following the rules' order would remove delve-against-mana coupling and change the payment action
+space, replay digests and Academy's payment panel. It cannot be undone cheaply once recordings depend on it.</p>
+<button data-value="a">1a. Leave as is; file nothing</button>
+<button data-value="b">1b. File a Task to study it</button>
+</div>
+
+<div data-question="q2" data-label="2. Anything this review read wrongly">
+<textarea></textarea>
+</div>
