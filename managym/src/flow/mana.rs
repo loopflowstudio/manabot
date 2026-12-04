@@ -3689,9 +3689,9 @@ impl Game {
                                 sacrifices: sacrifice_source,
                                 rule_source: self.supplies_payment_rules(source.object, raw),
                                 unverified_suffix: life_delta.is_none(),
-                                reads: profile::ability_reads_board(
-                                    &raw.activated_abilities[index],
-                                ),
+                                reads: board
+                                    .arithmetic
+                                    .mana_ability_reads_board(&raw.activated_abilities[index]),
                             },
                         })
                     })
