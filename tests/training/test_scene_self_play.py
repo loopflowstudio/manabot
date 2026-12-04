@@ -13,7 +13,7 @@ import pytest
 import torch
 
 from experiments import tla_frontier
-from manabot.backends.torch import learner as torch_learner
+from manabot.backends.torch import learner as torch_learner, scene_policy
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionSession
@@ -27,6 +27,7 @@ from manabot.infra.profiler import Profiler
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.scene import rows as scene_rows
 from manabot.scene.config import SceneConfig
+from manabot.scene.input import prepare_rows
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
@@ -111,8 +112,9 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
     before = _scene(env)
     choose(env, "(Opt)")
     pay(env)
-    packed = PackedScenes.from_scenes([before, _scene(env)])
-    rows = SceneRows((packed.row(0), packed.row(1)) * 8, 64)
+    opening = PackedScenes.from_scenes([before]).row(0)
+    scry = PackedScenes.from_scenes([_scene(env)]).row(0)
+    rows = SceneRows((scry, opening, scry, opening) * 4, 64)
     with TorchBackend().runtime.scoped(1, precision, device):
         torch.manual_seed(609)
         model = ScenePolicy(64, 4, depth=2)
@@ -124,6 +126,11 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
         original = model.words.weight.detach().clone()
         for step in range(2):
             with (
+                patch.object(
+                    scene_policy,
+                    "prepare_rows",
+                    partial(prepare_rows, chunk_numeric=True),
+                ),
                 session.scope(model) as collection,
                 patch.object(
                     model, "encode_printings", wraps=model.encode_printings
@@ -140,9 +147,38 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                 assert missing
                 assert set(warm_definitions).isdisjoint(missing)
             admitted = on_device(model.prepare_admitted(rows), device)
+            candidate = on_device(
+                prepare_rows(
+                    rows,
+                    model.vocabulary,
+                    encoder=model.config.encoder,
+                    prepare_cards=True,
+                    chunk_numeric=True,
+                ),
+                device,
+            )
             with learner.forward_precision():
                 logits, values = model.forward_distribution(admitted)
-            logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
+                candidate_logits, candidate_values = model.forward_distribution(
+                    candidate
+                )
+            reference_logs = policy_logs(
+                logits.detach().float(), admitted.legal, check_numerics=True
+            )
+            logs = policy_logs(
+                candidate_logits.float(), candidate.legal, check_numerics=True
+            )
+            parity_atol = 1e-6 if device == "cpu" else atol
+            torch.testing.assert_close(
+                logs[candidate.legal],
+                reference_logs[admitted.legal],
+                atol=parity_atol,
+                rtol=0,
+            )
+            torch.testing.assert_close(
+                candidate_values, values, atol=parity_atol, rtol=0
+            )
+            values = candidate_values
             values = values.float()
             sampled_logs = torch.from_numpy(sampled.log_probabilities)[
                 admitted.legal.cpu()
@@ -172,6 +208,9 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
 def test_scene_trains_on_complete_tla_games(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(
+        scene_policy, "prepare_rows", partial(prepare_rows, chunk_numeric=True)
+    )
     settings = tla_frontier.settings(
         tla_frontier.FrontierConfig(
             size=tla_frontier.SMALL, device="cpu", streams=2, workers=2, updates=1
@@ -233,6 +272,7 @@ def test_scene_trains_on_complete_tla_games(
             TorchBackend(), learner, batch, tla_frontier.learning(tla_frontier.SMALL), 1
         )
         assert result["numerical"]["optimizer_steps"] > 0
+        assert result["numerical"]["nonfinite_count"] == 0
         assert critic.isfinite().all()
         assert not torch.equal(critic, before)
         attempts = [

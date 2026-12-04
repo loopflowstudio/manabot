@@ -364,3 +364,27 @@ and write the retained-minibatch traces.
 ```sh
 ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py --config '{"device":"cpu"}'
 ```
+
+## December 4 L4 optimization
+
+The preparation trial compares chunk-wide numeric readings with the eager
+Scene preparer on one L4. Each arm plays complete TLA games with 16 streams.
+The two model sizes each use execution limits of 16, 64 and 128 rows. The
+16-row arms keep the original optimizer windows. The 64- and 128-row arms
+use logical minibatches of 256. Compare the implementations within each
+workload. The job alternates the order within pairs, then reverses the full
+sequence. Update 1 warms each process and updates 2–5 supply the medians.
+
+The `timing.json` receipt records actual rows, optimizer exposures and steps,
+learner forwards, peak CUDA allocation, GPU UUID, and the active-time ratio
+for each paired block. Collection and learner preparation use the same
+collected-row denominator. Learner preparation and transfer are part of
+the forward phase. The separate w160l8 trace captures the actual SDPA width
+and attention dispatch outside the timed blocks. The job ceiling is USD 1.50
+within the existing study budget. [Experiment metrics](../../docs/experiment-metrics.md#costs)
+
+```sh
+uv run etude check experiments/tla_scene_throughput.py --stage timing-preparation
+ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py \
+  --config '{"device":"cpu","compare_preparation":true}'
+```
