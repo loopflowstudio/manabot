@@ -19,6 +19,7 @@ use std::{collections::BTreeSet, sync::OnceLock};
 mod replay;
 
 /// A detached live position shareable by any number of restoring threads.
+#[derive(Debug)]
 pub struct GameSnapshot {
     digest: OnceLock<String>,
     state: TrackedState,
@@ -51,14 +52,14 @@ const _: fn() = || {
     assert_send_sync::<GameSnapshot>();
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum BranchMode {
     Exact { reseed: Option<u64> },
     ShuffleLibraries { seed: u64 },
     Determinize { viewer: usize, seed: u64 },
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct RestoreOptions {
     pub mode: BranchMode,
     pub enable_decision_memory: Option<bool>,
