@@ -1,23 +1,56 @@
-at: 3d0c4108563a8851bac51246c6ccbc9fa3907283
+at: ee8ce0214a2a18142f646cb44836c899de22d83d
 first:
-  - path: scratch/plan.md
-    why: Card cohort, handoff checks and measured Dollhouse costs.
-  - path: managym/cards/src/vow.rs
-    why: Printed card text beside each executable ability.
-  - path: managym/state/src/card.rs
-    why: Cleave costs, spell profiles and printed permissions.
-  - path: managym/src/flow/cast_permission.rs
-    why: Face eligibility and visibility of exiled cards.
-  - path: managym/src/flow/play.rs
-    why: Priority routes and costs for each spell face.
-  - path: managym/src/flow/decision.rs
-    why: Resolution offers and execution share cast choices.
-  - path: managym/src/flow/layers.rs
-    why: Controller counts and dependency ordering for Dollhouse.
-  - path: managym/cards/tests/cards/vow.rs
-    why: Play scenarios for the VOW cards.
-  - path: managym/src/flow/resolution_tests.rs
-    why: Paid and free cleave through replayable Commands.
-  - path: managym/examples/bench_states/vow.rs
-    why: Recreates the measured boards through legal actions.
-hide: []
+  - path: AGENTS.md
+    why: Shrunk root guide with subsystem routing table
+  - path: managym/AGENTS.md
+    why: Relocated engine rules and native rebuild procedure
+  - path: managym/cards/AGENTS.md
+    why: Relocated card definition, token and fixture rules
+  - path: manabot/AGENTS.md
+    why: Relocated policy, backend and checkpoint contracts
+  - path: manabot/training/AGENTS.md
+    why: Relocated saved-config, decision-memory and training records
+  - path: manabot/eval/AGENTS.md
+    why: Relocated Etude evaluation worker and report rules
+  - path: academy/AGENTS.md
+    why: Relocated Academy decision-surface and UI test rules
+  - path: experiments/AGENTS.md
+    why: Relocated experiment discipline and ledger workflow rules
+  - path: README.md
+    why: Rewritten root overview for researchers building on managym
+  - path: experiments/ledger.tsv
+    why: Compact 83-lever experiment ledger replacing README index
+  - path: docs/experiments.md
+    why: Two experiment goals, ledger schema and verdict rules
+  - path: experiments/README.md
+    why: Points authors to ledger and deletes old index tables
+  - path: manabot/RESEARCH.md
+    why: Refreshed TLA/FDN research agenda citing ledger IDs
+  - path: .lf/skills/reflect.md
+    why: Routes future rules to the deepest guide within budget
+  - path: .lf/skills/experiment-design.md
+    why: Consult ledger before proposing a new comparison
+  - path: .lf/skills/experiment-report.md
+    why: Update ledger rows and integrate verified wins
+  - path: .lf/skills/experiment-review.md
+    why: Review reports against the ledger and two goals
+  - path: docs/development.md
+    why: Guide limits, direct rebuild links and focused checks
+  - path: .github/ci/select-tests.sh
+    why: Route guide, ledger and research edits to python_unit
+  - path: scripts/verify_plan.py
+    why: Run context-doc checks without rebuilding the Rust extension
+  - path: scripts/release/prepare.py
+    why: Exclude AGENTS.md and CLAUDE.md from staged release archives
+  - path: tests/infra/test_context_docs.py
+    why: Enforces guide budgets, symlinks, routing, anchors and ledger
+hide:
+  - path: academy/CLAUDE.md
+    why: One-line symlink to AGENTS.md, enforced by test_context_docs.py
+  - path: experiments/CLAUDE.md
+  - path: manabot/CLAUDE.md
+  - path: manabot/eval/CLAUDE.md
+  - path: manabot/training/CLAUDE.md
+  - path: managym/CLAUDE.md
+  - path: managym/academy/CLAUDE.md
+  - path: managym/cards/CLAUDE.md
