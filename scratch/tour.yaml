@@ -1,15 +1,15 @@
-at: 54e1b46fd36ea05814a28928ce74b9573592e259
+at: 8ea8f1844d5fd4456e31c021afed940380d46ae7
 first:
   - path: experiments/reports/tla_scene_throughput.md
     why: Matched L4 results, strength scores, and replay receipts
   - path: scratch/plan.md
     why: Review decision on the incomplete equal-update point
   - path: experiments/tla_scene_throughput.py
-    why: Fixed seatings, replay evidence, and whole-deal strength tables
+    why: Sealed seatings, replay receipts, and whole-deal strength tables
   - path: manabot/eval/tla_control.py
-    why: Supplying deliveries and valid four-leg deal means
+    why: Run-scoped deliveries and valid four-leg deal means
   - path: tests/eval/test_tla_scene_throughput.py
-    why: Complete, missing, and incomplete results in the report
+    why: Later deliveries and checkpoints leave sealed scores intact
   - path: experiments/tla_scene_timing.py
     why: Serial timing arms, paired traces, and observed attention widths
   - path: scripts/bench_training_update.py

@@ -81,3 +81,10 @@ Kept the MTG-697 plan, review, and probe notes. The earlier MTG-609 scratch note
 - Read-only rendering from R2 reproduced all 23 published score and interval pairs, the admission table, and the scored checkpoint ledger. Seed 60903's equal-update row shows 63/64 deals and 256/255/256 attempted, valid, and replayed legs. The frozen opening paragraph still matches byte for byte. The Etude HTML rendered the training data with zero evaluation chart panels. Query plans for the 1,536 supplying deals took 18.5 ms for play rows and 21.4 ms for replay references on the local snapshot.
 - The local two-stream timing smoke wrote three valid traces. Both Scene scorers recorded learned/SDPA widths of 16/24 and v11 recorded 16/16. Re-read all seven archived L4 files from R2 and verified their lengths and SHA-256 digests against the original delivery manifest.
 - `verify_plan.py run --base 5ff4d32be056f1178e49e43a09674c23966b01cf` passed 237 checks in 16.490 seconds. All 52 package-boundary checks passed in 20.03 seconds. Ruff, both Etude declarations, and the public API snapshot passed.
+
+## Pass 5 verification
+
+- Started from `64babcefff7d`. Kept the fixed panel names and deal order for bootstrap resampling. The sealed run supplies the played matchups, while the training listings supply the last Scene clock and unseated anchor.
+- Read-only rendering from R2 took 17.88 seconds and reproduced all four Markdown tables byte for byte. The scoped query took 28.3 ms on the stored snapshot and selected all 1,536 match keys in the cited run. Deal 39 leg 2 uses evidence SHA prefix `96c4e5eafada`. Recovery-01's separate evidence starts with `b476f215122c`.
+- The renderer regression passed in 1.14 seconds and failed at the original 75% score assertion when switched to the latest delivery. It also keeps the sealed u400 partner after the fixture adds an eligible u405 checkpoint. The endpoint and package-boundary tests passed all 64 checks in 15.32 seconds. The public API snapshot and Ruff passed.
+- `verify_plan.py run --base 64babcefff7d31badfbb7b9e591e5deec8c16ed4` passed 225 checks in 10.446 seconds.

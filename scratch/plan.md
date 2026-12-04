@@ -35,7 +35,7 @@ If the next review closes these and raises yet another new target, return `block
 - **2** `25f1c26f5` fixes the Scene ceiling at u500, shares identical matches across fixed-seating curves, and writes every equal-time anchor's admission row. The synced L4 smoke and all four strength runs delivered, and RunPod confirmed rental deletion. The two u200 anchors and seed 60904's u400 anchor admitted partners. Seed 60903's u400 anchor is missing a partner because Scene u500 reached 93.5% of its budget. Training receipts and active clocks are in the report.
 - **3** `e4dad1580` records scoring. Etude sealed 1,536 deals in `tla-scene-throughput-agents-v1-72817fda9529`. The report gives 6,143 valid outcomes and 6,144 Command replays, three admitted time scores, one complete equal-update score, and all 19 `native-v4` scores. Review `63361beb5` found the generated chart averages available legs (60903 equal-update shows 45.9%, 40.4–51.2%) while the Markdown says incomplete, and the written table came from an untracked `.runs/` script.
 - **4** `3233bb233` adds measured SDPA widths and `54e1b46fd` renders complete-deal tables. Targets 2–4 met; review `01a0bd7ec` found selection still follows the arena's newest delivery, not the cited run (one deal read from recovery-01).
-- **5 (next)** bind report selection to the cited `TournamentRun`; extend the fixture with a superseding delivery; re-render and confirm tables. Local CPU only, ~30 min.
+- **5** `8ea8f1844` binds seatings, checkpoints, scores and replay receipts to the cited `TournamentRun`. The fixture covers a superseding delivery and a later eligible checkpoint. All four tables reproduce byte for byte from R2.
 
 ### Incomplete point accepted (headless, for `ship-review`)
 
@@ -62,7 +62,7 @@ Whole Task `≤ USD 18`. The launcher estimate for timing and training is in the
 1. Matched single-L4 timings for pre-R14 Scene, post-R14 Scene and v11 plus wide probes, with CUDA receipts — **met** (`01c7b73f35`).
 2. Scene `≤ 1.15×` v11 warm median ms/row at 16 streams on the same L4 — **met** (0.837×).
 3. Parity: CUDA BF16 collection-vs-learner `≤ 2e-3` before and after fused Adam, zero nonfinite steps — **met**; no runtime change, so checkpoints are unchanged.
-4. Score the frozen 64-deal comparisons with complete valid Command replays and per-seed whole-deal 95% intervals — **numbers met for 23 points; provenance pending pass 5** (one deal currently read from recovery-01). Seed 60903 has an explicit missing time anchor and an accepted incomplete equal-update point.
+4. Score the frozen 64-deal comparisons with complete valid Command replays and per-seed whole-deal 95% intervals — **met for 23 points** with scores and receipts selected from the sealed run. Seed 60903 has an explicit missing time anchor and an accepted incomplete equal-update point.
 5. Public API, package boundaries and focused Scene checks pass, and spend is recorded in the report within USD 18 — **met**. The L4 smoke supplies the CUDA parity check.
 
 ## Deferred findings
