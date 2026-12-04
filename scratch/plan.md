@@ -189,6 +189,13 @@ batching, CPU search parity, rollout timing, and training attempt metadata.
 The MLX bf16 Academy forward and the one-row WDL collection check passed
 with locked MLX 0.32.4.
 
+The publication sync brought in MTG-677's Scene base at `4866b0d8f`. Mixed
+Scene and v11 matches passed scalar/vector Command replay parity. The Torch
+Scene collector passed its update and resume checks, and MLX bf16 Academy
+inference and grouped collection passed with MLX 0.32.4. Both recorded CUDA
+benchmark checkpoints admitted on CPU at their saved widths. The L4 timings
+and trace comparisons describe the pinned build in the report.
+
 ## Focused checks
 
 ```bash

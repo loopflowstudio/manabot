@@ -750,8 +750,8 @@ Academy Replay shows the checkpoint's recorded decisions and the heuristic's
 reconstructed choices, each from the seat that made it.
 
 `manabot.eval.agent_loader.load_with_precision(checkpoint, precision, device=...)`
-returns a `PolicyEvaluator` for a v11 checkpoint at the declared precision. Calling it on a
-host `Prepared` batch returns masked float32 logits. Its `forward(batch)`
+returns a `PolicyEvaluator` for a v11 checkpoint at the declared precision.
+Calling it on a host `Prepared` batch returns masked float32 logits. Its `forward(batch)`
 returns both masked logits and critic values. Academy uses the same
 `manabot.backends.inference.load_evaluator` loader.
 `select_device()` resolves the target in order: explicit argument,
