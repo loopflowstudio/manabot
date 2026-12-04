@@ -224,10 +224,7 @@ class SelfPlay(BaseModel):
     # Checkpoint at absolute updates 0, n, 2n, …; a continued run keeps the grid.
     checkpoint_every: int | None = Field(default=None, ge=1)
     checkpoint_weights: Literal["ema", "raw"] = "ema"
-    # Also write NNNNNNNN-learner.safetensors (raw, EMA and Adam moments) at each
-    # milestone so any milestone stays forkable with warm Adam after rolling
-    # saves rotate. Excluded from the learner digest: toggling it never changes
-    # what a run learns.
+    # Keep Adam state for forks after the rolling save advances.
     checkpoint_learner: bool = True
     # Optional decoupled opponent-deck hypothesizer co-trained from recorded closed games.
     deck_belief: DeckBeliefTraining | None = None
@@ -737,7 +734,7 @@ def write_milestone(
     deck_belief: Any | None = None,
     hand_belief: Any | None = None,
 ) -> Path:
-    """Write the policies and belief checkpoints, returning the evaluation policy."""
+    """Write milestone files and return the policy Etude should publish for evaluation."""
     raw = run.out / policy_path(counts.updates, "raw")
     raw.parent.mkdir(parents=True, exist_ok=True)
     name = f"{counts.updates:08d}"

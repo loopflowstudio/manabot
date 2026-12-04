@@ -549,12 +549,10 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   missing learning settings. Verify that the refusal names the save's commit
   and leaves `out/` untouched. For a warm start from its published policy,
   use a fresh experiment name and the checkpoint's model settings.
-- Warm forks and LR warmup (`SelfPlay.pretrained` with a learner file,
-  `checkpoint_learner`, on by default, `DampedPolicyLearning.warmup_updates`):
-  train the unmodified `manabot/recipes/local.py` as the parent with
-  `--config '{"updates":4}'` (about 25 s);
-  `out/policies/00000002-learner.safetensors` survives after the rolling save
-  moves to update 4. An arm recipe builds `settings(LocalConfig(updates=4))`,
+- To check warm forks and LR warmup, train `manabot/recipes/local.py` with
+  `--config '{"updates":4}'` (about 25 s). Verify that
+  `out/policies/00000002-learner.safetensors` survives after the parent's
+  rolling save moves to update 4. An arm recipe builds `settings(LocalConfig(updates=4))`,
   holds the parent's rates with `learning.rates(fork + 1)` and sets
   `pretrained` to the learner path; give each arm its own `--experiment`.
   Check `learning_fork` in `out/runs/<arm>/_training/attempts/0.json`,

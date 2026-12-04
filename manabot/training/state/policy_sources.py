@@ -322,8 +322,8 @@ def admit_policies(
                 message = str(error).replace(str(staged), str(path))
                 if "param_steps" in safetensor_header(staged):
                     message += (
-                        ". A save's learner.safetensors resumes only its own run. "
-                        "To fork, use the run's out/policies/NNNNNNNN-learner.safetensors"
+                        ". This learner belongs to a rolling save. "
+                        "To fork, use out/policies/NNNNNNNN-learner.safetensors"
                     )
                 raise NotAContainer(f"SelfPlay.{role}: {message}") from error
 

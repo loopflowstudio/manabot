@@ -1,5 +1,6 @@
 """Warm forks inherit Adam while the learning schedule starts at update one."""
 
+from functools import partial
 import json
 from pathlib import Path
 from unittest.mock import Mock
@@ -23,7 +24,6 @@ from manabot.training.learning import (
 )
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
-from manabot.training.state.policy_sources import learner_digest
 from manabot.training.updates.damped_policy import update_damped_iteration
 from tests.fixtures.self_play import same_arrays
 from tests.fixtures.training_records import recording
@@ -137,6 +137,8 @@ def test_resume_legacy_run_without_warmup_field(
     records = out / "runs/test/warmup/_training"
     attempt = records / "attempts/0.json"
     first = json.loads(attempt.read_bytes())
+    # The learner milestone setting was introduced alongside warmup.
+    del first["settings"]["checkpoint_learner"]
     assert first["settings"]["learning"].pop("warmup_updates") == 0
     attempt.write_text(json.dumps(first))
     selected = read_state(out / "state")
@@ -155,59 +157,44 @@ def test_resume_legacy_run_without_warmup_field(
         train(learning.model_copy(update={"warmup_updates": 3}), resume=True)
 
     assert train(learning, resume=True).name == "00000002-ema.safetensors"
+    assert (out / "policies/00000002-learner.safetensors").is_file()
     selected = read_state(out / "state")
     assert selected is not None and selected.record.at["updates"] == 2
     counts = selected.record.extra
     assert counts is not None and counts["learning"]["warmup_updates"] == 0
 
 
-def test_learner_milestones_can_be_disabled_without_changing_digest(
-    tmp_path: Path,
-) -> None:
-    settings = fork_settings()
-    disabled = settings.model_copy(update={"checkpoint_learner": False})
-    out = tmp_path / "iteration"
-    result = loop.fresh_iteration(
-        disabled, backend=installed_backend("torch"), seed=42, out=out
-    )
-    assert result.checkpoint.is_file()
-    assert not list(result.checkpoint.parent.glob("*-learner.safetensors"))
-    config = json.loads((out / "config.json").read_bytes())
-    assert config["settings"]["checkpoint_learner"] is False
-    assert config["learner_digest"] == learner_digest(settings)
-
-
 def test_resume_with_default_learner_milestones_after_opt_out(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     settings = fork_settings()
-    disabled = settings.model_copy(update={"checkpoint_learner": False})
     out = tmp_path / "out"
     monkeypatch.setenv("ETUDE_OUT", str(out))
-    with recording(
-        experiment="test", run="milestones", clocks=CLOCKS, directory=tmp_path / "track"
-    ) as run:
-        self_play(disabled, run, updates=1)
+    record = partial(
+        recording,
+        experiment="test",
+        run="milestones",
+        clocks=CLOCKS,
+        directory=tmp_path / "track",
+    )
+    with record() as run:
+        disabled = settings.model_copy(update={"checkpoint_learner": False})
+        policy = self_play(disabled, run, updates=1)
+    assert policy.is_file()
     policies = out / "policies"
     assert not list(policies.glob("*-learner.safetensors"))
 
     records = out / "runs/test/milestones/_training"
     config_path = records / "config.json"
     original_config = config_path.read_bytes()
-    first = json.loads((records / "attempts/0.json").read_bytes())
+    first = json.loads(original_config)
     assert first["settings"]["checkpoint_learner"] is False
-    with recording(
-        experiment="test",
-        run="milestones",
-        clocks=CLOCKS,
-        directory=tmp_path / "track",
-        resume=True,
-    ) as run:
+    with record(resume=True) as run:
         self_play(settings, run, updates=2)
 
-    assert {path.name for path in policies.glob("*-learner.safetensors")} == {
-        "00000002-learner.safetensors",
-    }
+    assert list(policies.glob("*-learner.safetensors")) == [
+        policies / "00000002-learner.safetensors"
+    ]
     resumed = json.loads((records / "attempts/1.json").read_bytes())
     assert resumed["settings"]["checkpoint_learner"] is True
     assert resumed["learner_digest"] == first["learner_digest"]
@@ -373,28 +360,27 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
             teacher, backend=backend, seed=92, out=tmp_path / "teacher"
         )
 
-    mismatches = {
-        "model": arm.model_copy(
-            update={"model": arm.model.model_copy(update={"hidden_dim": 32})}
-        ),
-        "observation": arm.model_copy(
-            update={
-                "observation": arm.observation.model_copy(
-                    update={"max_actions": arm.observation.max_actions + 1}
-                )
-            }
-        ),
-    }
-    for field, settings in mismatches.items():
-        with pytest.raises(ValueError, match=f"pretrained learner.*{field}.*differ"):
-            loop.fresh_iteration(
-                settings, backend=backend, seed=92, out=tmp_path / field
-            )
+    model = arm.model.model_copy(update={"hidden_dim": 32})
     with pytest.raises(
-        ValueError, match=r"differ from the requested fork \(hidden_dim\)"
+        ValueError, match=r"pretrained learner.*model settings differ.*\(hidden_dim\)"
     ):
         loop.fresh_iteration(
-            mismatches["model"], backend=backend, seed=92, out=tmp_path / "width"
+            arm.model_copy(update={"model": model}),
+            backend=backend,
+            seed=92,
+            out=tmp_path / "model",
+        )
+    observation = arm.observation.model_copy(
+        update={"max_actions": arm.observation.max_actions + 1}
+    )
+    with pytest.raises(
+        ValueError, match="pretrained learner.*observation config differs"
+    ):
+        loop.fresh_iteration(
+            arm.model_copy(update={"observation": observation}),
+            backend=backend,
+            seed=92,
+            out=tmp_path / "observation",
         )
 
     # A rolling save's learner carries tensors without the milestone header.
@@ -403,7 +389,7 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
     rolling = {
         key: header[key] for key in ("schema", "has_ema", "observation", "param_steps")
     }
-    write_safetensors(save, dict(expected), rolling)
+    write_safetensors(save, expected, rolling)
     with pytest.raises(
         ValueError, match=r"out/policies/NNNNNNNN-learner\.safetensors"
     ) as refused:
@@ -451,12 +437,15 @@ def test_fresh_iteration_forks_without_an_ema(tmp_path: Path) -> None:
     arm = parent.model_copy(
         update={
             "pretrained": source,
+            "checkpoint_learner": False,
             "learning": parent.learning.model_copy(
                 update={"ema": 0.5, "warmup_updates": 1}
             ),
         }
     )
     fork = loop.fresh_iteration(arm, backend=backend, seed=92, out=tmp_path / "arm")
+    assert fork.checkpoint.is_file()
+    assert not list(fork.checkpoint.parent.glob("*-learner.safetensors"))
     assert fork.counts.optimizer_updates > int(expected["adam/step"])
     same_arrays(backend.state.policy_arrays(fork.raw), raw)
     assert fork.ema is not None

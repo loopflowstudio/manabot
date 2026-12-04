@@ -68,7 +68,7 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
         continuation.json live game roots/prefixes, opponent RNG, minibatch and Python/NumPy RNGs
         learner.safetensors  canonical float32 raw and EMA weights, Adam state and per-parameter steps, and integrity manifest
         sampling.safetensors backend sampling RNG state, keyed by sampling domain
-    policies/             raw and EMA policies (plus learner files unless checkpoint_learner=False), named by update and never rewritten
+    policies/             raw policies, EMA policies when enabled, and learner milestones by default, named by update and never rewritten
     game-attempts/        append-only ledgers when game-error handling is configured
     failures/             private replay evidence, created when a game fails
 ```
@@ -860,20 +860,18 @@ accumulate moments before weights move.
 [Starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk) ·
 [Schedules and clocks](#schedules-and-clocks)
 
-Every milestone keeps warm Adam for a fork: `SelfPlay.checkpoint_learner`
-(on by default) writes `out/policies/NNNNNNNN-learner.safetensors` beside each
-milestone, and the file stays after the rolling save moves on (a rolling save's
-`state/save-NNNNNNNN/learner.safetensors` resumes only its own run). Pass
-`checkpoint_learner=False` on `SelfPlay` to save disk on a run nobody will
-fork; toggling it does not change training or `learner_digest`, and an older
-run written without learner files still resumes under the default and writes
-learner files on subsequent milestones. Each learner file holds four parameter
-copies (raw, EMA and both Adam moments) with no lookup buffers — smaller than
-one policy file at local size, or about 250 MB per positive milestone at
-`w384l8` (~2–5 GB across a full TLA run). Evaluation, Academy and kickstart
-teachers use the sibling policy files. A fork requires matching model and
-observation settings, input readings and lookup-buffer digests. Belief trainers
-start fresh.
+By default, self-play writes `out/policies/NNNNNNNN-learner.safetensors` at
+each milestone. You can fork from that file after Etude rotates the rolling
+save. A fork requires matching model and observation settings, input readings
+and lookup-buffer digests. Belief trainers start fresh. Evaluation, Academy
+and kickstart teachers use the sibling raw or EMA policy.
+
+Set `checkpoint_learner=False` on `SelfPlay` to save disk. The learner file
+omits lookup buffers and is smaller than a policy file in the local recipe.
+At `w384l8`, each positive milestone takes about 250 MB (about 2.1 GB per
+MEDIUM run or 5.1 GB per LARGE run in total). The setting affects only
+exports. An older run without learner milestones can resume with the default
+and write them at subsequent milestones with the same `learner_digest`.
 
 For a local fork, pass the milestone path directly to `SelfPlay.pretrained`.
 For a shipped Etude run, declare the same input on each arm's training job
@@ -1186,14 +1184,10 @@ policy at update 0 and the policy at its last update. A run's final checkpoint
 is the last one of a finished run, including after extension.
 Elemental uses a 50-update grid, chosen by the recipe rather than estimated
 from wall time. The grid is absolute: a run taken further from 26,000 with
-`checkpoint_every=1000` publishes 27,000 next. A published policy carries raw
-or EMA weights only; `state/` carries what resuming needs.
-`SelfPlay.checkpoint_learner` (on by default) also writes
-`out/policies/NNNNNNNN-learner.safetensors` beside each milestone for
-warm-optimizer forks without adding it to `run.checkpoints`
-([reuse a published policy](#reuse-a-published-policy)). A failed write
-fails the update rather than leaving a silent gap. `run.checkpoints()` lists
-what a run has published, oldest first, the same records evaluation reads.
+`checkpoint_every=1000` publishes 27,000 next. A failed milestone write
+fails the update. `run.checkpoints()` lists the raw or EMA policies available
+for evaluation, oldest first. Their sibling learner files are
+[available for forks](#reuse-a-published-policy).
 
 ### Checkpoint evaluation
 
@@ -1559,11 +1553,10 @@ at that starting update or later. If a save folder or a positive policy
 milestone survives but `out/state/current.json` is missing, self-play stops
 before writing a new attempt and reports the surviving output.
 
-Published policy milestones (`out/policies/NNNNNNNN-{raw,ema}.safetensors`,
-plus `NNNNNNNN-learner.safetensors` unless `checkpoint_learner=False`)
-stay separate from `out/state/save-NNNNNNNN/`. Policy milestones are forward-compatible
-evaluation and warm-start artifacts with `world_binding`, `checkpoint_source`
-and catalog rebinding ([what refuses one](observation-and-model.md#what-a-checkpoint-is-bound-to)).
+Etude rotates `out/state/save-NNNNNNNN/` and retains the milestones in
+`out/policies/`. Raw and EMA policies carry `world_binding` and
+`checkpoint_source` and support catalog rebinding for evaluation and warm
+starts ([what refuses one](observation-and-model.md#what-a-checkpoint-is-bound-to)).
 Before installing the learner tensors, resume validates
 model settings, learning settings (`Counts.learning`), saved column readings,
 observation settings (compared semantically through
