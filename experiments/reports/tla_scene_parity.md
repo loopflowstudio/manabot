@@ -163,3 +163,56 @@ The matched v11 u400 digests are
 and `939434ad4f8feece115d056b517e3a90154a48651b138f7378b94c62a5c7a82d`.
 The fixed v11 u50 digest is
 `4e3ab109c8795a39739ae3b771da7d3ff748cbd60e345a663ddf12ad965fce9b`.
+
+## Exploratory fixed-time readout
+
+Each pair uses the latest stored Scene checkpoint within the matched v11
+u400 active training budget. Checkpoints were exported every 50 updates.
+The next stored Scene checkpoints arrived at 4,260.95 s and 5,226.42 s,
+respectively. The unused time reflects that checkpoint spacing.
+
+| Scene seed and update | v11 u400 seed | v11 budget (s) | Scene active time (s) | Unused (s) | Wins / games | Score | Whole-deal 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 50903 u150 | 40903 | 3,937.61 | 3,233.74 | 703.87 | 19 / 64 | 29.7% | 23.4–35.9% |
+| 50904 u200 | 40904 | 5,204.28 | 4,232.74 | 971.54 | 32 / 64 | 50.0% | 39.1–60.9% |
+
+Etude run `8577cd97d022` scored the same 16 frozen deals for each pair,
+crossing both seats and deck assignments. All 128 attempted games were
+valid and passed Command replay. There were no draws or first-64 drops
+across 19,304 policy decisions. The intervals use 2,000 whole-deal
+resamples and the frozen bootstrap seed.
+
+These are checkpoints from the original training runs, evaluated locally in
+Torch float32 with the synced engine and batched scoring. The readout used
+no rental.
+
+| Scene checkpoint | Raw SHA-256 |
+| --- | --- |
+| 50903 u150 | `a0a2117f6ec6bc0a5c81670dbde513db2150af5fba931cb0511460f3614e5ffe` |
+| 50904 u200 | `d7b9b7f60536801a352c7284d0a5fbe688e20133a557cd2e055700a6e55e13b8` |
+
+## Batched Scene scoring on CPU
+
+The same 16 retained decisions from the Opt fixture were prepared and scored
+before and after batching, using each reopened Scene u400 checkpoint. The chunk
+repeats two decisions from separate native batches, with 16 and 17 nodes
+and three and two offers. Each of the four kind projections, the actor,
+and both critic modules went from 16 calls to one per chunk.
+
+Times are median CPU milliseconds per chunk on one Torch thread on an
+Apple M4 Max. For each checkpoint, 100 paired samples alternated which
+implementation ran first after 15 warmup pairs. Preparation includes the
+host-to-Torch conversion. The total is the median of whole chunks.
+
+| Scene seed | Scoring | Preparation | Forward | Backward | Total |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 50903 | Per game | 5.56 | 18.62 | 24.85 | 48.83 |
+| 50903 | Batched | 5.34 | 13.54 | 18.24 | 37.31 |
+| 50904 | Per game | 5.61 | 18.38 | 26.62 | 52.74 |
+| 50904 | Batched | 5.35 | 13.37 | 18.03 | 38.33 |
+
+The chunk used 24% and 27% less CPU time. Scalar logits and values were
+identical. In the 16-row chunk, the maximum absolute differences were
+`9.54e-7` in legal logits and log-probabilities and `2.98e-7` in value.
+The highest-scoring native slots were identical. The timings cover this
+CPU fixture. Full-update L4 timing with batched heads remains unmeasured.

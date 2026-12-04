@@ -2220,8 +2220,9 @@ or amount. The next decision shows the new balance.
 
 Scene has six edge kinds. Answers bind choices and established context to
 text. Source edges connect a spell copy or ability to its origin. Affects
-edges connect continuous effects to their subjects. Attached, attacks, and
-blocks connect the corresponding battlefield occurrences.
+edges connect continuous effects to their subjects. Attached edges identify
+the host permanent or player, including when a pending entry specifies its
+attachment. Attacks and blocks link combatants and attack targets.
 
 Every legal action has an answer edge with its native slot. A pass or
 numeric choice can point back to its holder. A pile choice points to a node
