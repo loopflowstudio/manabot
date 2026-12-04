@@ -7966,7 +7966,7 @@ fn cemetery_prowler_reduces_once_per_shared_card_type() {
 #[test]
 fn cemetery_illuminator_casts_once_each_turn_from_the_top() {
     let mut s = five_color_setup(&["Cemetery Illuminator", "Lightning Bolt", "Gray Ogre"]);
-    plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    let exiled = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
     play::enter_and_settle(&mut s, "Cemetery Illuminator");
     let top = pin_top(&mut s, &["Gray Ogre"]);
     s.set_player_mana_pool(0, "2RR");
@@ -7976,6 +7976,15 @@ fn cemetery_illuminator_casts_once_each_turn_from_the_top() {
     );
     let top = pin_top(&mut s, &["Lightning Bolt", "Lightning Bolt"]);
     assert!(castable(&mut s, top[0]));
+
+    let mut unlinked = s.clone();
+    let returned = move_card(&mut unlinked, exiled, ZoneType::Graveyard);
+    move_card(&mut unlinked, returned, ZoneType::Exile);
+    assert!(
+        !castable(&mut unlinked, top[0]),
+        "the new exile object has no link"
+    );
+
     play::cast_card(&mut s, top[0]);
     target_opponent(&mut s);
     settle(&mut s);

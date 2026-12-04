@@ -3079,7 +3079,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             return predicate.reads_source().then(|| PredicateSource {
                 name: &self.view(id).name,
                 chosen: self.input.permanent(id).chosen.as_deref(),
-                any_exiled: None,
+                exiled_name: None,
+                exiled_card_types: None,
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));

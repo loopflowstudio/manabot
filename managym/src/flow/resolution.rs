@@ -689,10 +689,10 @@ impl ValueEnv for GameValueEnv<'_> {
 
     fn atom(&self, value: &EffectValue) -> Option<i32> {
         if matches!(value, EffectValue::SharedCardTypesWithExiledWithSource) {
-            return Some(
-                self.game
-                    .card_types_shared_with_exiled(self.source?, self.cast_spell?),
-            );
+            let spell = self.cast_spell?;
+            let linked = self.game.linked_to_printed(self.source?);
+            let exiled = self.game.linked_exiled_card_types(linked);
+            return Some(spell.types.types.intersection(&exiled.types).count() as i32);
         }
         let frame = self.frame?;
         Some(match value {

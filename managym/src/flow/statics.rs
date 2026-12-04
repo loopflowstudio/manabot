@@ -1594,7 +1594,8 @@ impl Game {
             return Some(PredicateSource {
                 name: &face.name,
                 chosen: None,
-                any_exiled: None,
+                exiled_name: None,
+                exiled_card_types: None,
             });
         }
         let object = asker.object()?;
@@ -1616,7 +1617,8 @@ impl Game {
         Some(PredicateSource {
             name,
             chosen,
-            any_exiled: None,
+            exiled_name: None,
+            exiled_card_types: None,
         })
     }
 
@@ -1632,49 +1634,54 @@ impl Game {
         let source = self.object_predicate_source(asker, predicate, |id| {
             Some(view.insert(self.layer_view(id)))
         });
-        let any_exiled =
-            |test: &dyn Fn(&PrintedCharacteristics) -> bool| self.any_linked_exile(asker, test);
-        matches(source.map(|source| PredicateSource {
-            any_exiled: Some(&any_exiled),
-            ..source
-        }))
+        self.with_linked_predicate_source(asker, source, matches)
     }
 
-    /// Whether a card exiled by the asking linked ability passes `test` (CR
-    /// 607.2a). Tokens cease to exist once out of play.
-    fn any_linked_exile(
+    fn with_linked_predicate_source(
         &self,
         asker: Asker<'_>,
-        test: &dyn Fn(&PrintedCharacteristics) -> bool,
+        source: Option<PredicateSource<'_>>,
+        matches: impl FnOnce(Option<PredicateSource<'_>>) -> bool,
     ) -> bool {
+        let Some(source) = source else {
+            return matches(None);
+        };
         let linked = match asker {
             Asker::Linked(linked) => Some(linked),
             Asker::Frame(frame) => self.linked_ability_source(frame),
             _ => None,
         };
-        linked.is_some_and(|linked| {
-            self.state
-                .exiled_with(linked)
-                .any(|object| self.state.card_of(object).is_some() && test(&self.state[object]))
+        let Some(linked) = linked else {
+            return matches(Some(source));
+        };
+        let exiled_name = |name: &str| {
+            self.linked_exiled_cards(linked)
+                .any(|card| card.name == name)
+        };
+        let exiled_card_types = || self.linked_exiled_card_types(linked);
+        matches(Some(PredicateSource {
+            exiled_name: Some(&exiled_name),
+            exiled_card_types: Some(&exiled_card_types),
+            ..source
+        }))
+    }
+
+    fn linked_exiled_cards(
+        &self,
+        linked: LinkedAbilitySource,
+    ) -> impl Iterator<Item = &PrintedCharacteristics> {
+        self.state.exiled_with(linked).filter_map(move |object| {
+            self.state.card_of(object)?;
+            Some(&*self.state[object])
         })
     }
 
-    /// How many of `spell`'s card types some card exiled with `source`'s
-    /// printed abilities also has, each type counted once (CR 607.2a,
-    /// 205.2a: Cemetery Prowler).
-    pub(crate) fn card_types_shared_with_exiled(
-        &self,
-        source: ObjectId,
-        spell: &PrintedCharacteristics,
-    ) -> i32 {
-        let linked = self.linked_to_printed(source);
-        let mut exiled = BTreeSet::new();
-        for object in self.state.exiled_with(linked) {
-            if self.state.card_of(object).is_some() {
-                exiled.extend(self.state[object].types.types.iter().copied());
-            }
-        }
-        spell.types.types.intersection(&exiled).count() as i32
+    /// Distinct card types among cards still in exile with this ability (CR 607.2a, 205.2a).
+    pub(crate) fn linked_exiled_card_types(&self, linked: LinkedAbilitySource) -> CardTypes {
+        CardTypes::new(
+            self.linked_exiled_cards(linked)
+                .flat_map(|card| card.types.types.iter().copied()),
+        )
     }
 
     pub(super) fn graveyard_arrival(
@@ -2481,15 +2488,10 @@ impl Game {
     ) -> bool {
         // A battlefield candidate reads the asking ability's linked exiles
         // too (a played land "shares a card type with the exiled card").
-        let any_exiled =
-            |test: &dyn Fn(&PrintedCharacteristics) -> bool| self.any_linked_exile(asker, test);
-        let source = self
-            .object_predicate_source(asker, predicate, |id| Some(board.view(id)))
-            .map(|source| PredicateSource {
-                any_exiled: Some(&any_exiled),
-                ..source
-            });
-        matches_view(self, id, predicate, board.view(id), source)
+        let source = self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
+        self.with_linked_predicate_source(asker, source, |source| {
+            matches_view(self, id, predicate, board.view(id), source)
+        })
     }
 
     /// Whether an ability's "tap [its grantor]" cost can be paid: the
