@@ -46,6 +46,7 @@ def test_ragged_training_batch_uses_exact_combinatorial_p0() -> None:
     support = space.support_size
     expected = np.asarray([world.weight / space.total_weight for world in space.worlds])
     assert packed.world_counts.shape == (2 * support, len(space.pool))
+    assert packed.world_counts.numpy().dtype == np.float32
     assert packed.offsets.tolist() == [0, support, 2 * support]
     assert packed.world_batch.tolist() == [0] * support + [1] * support
     assert packed.target_world.tolist() == [1, 3]

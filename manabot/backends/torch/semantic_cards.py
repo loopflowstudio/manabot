@@ -107,6 +107,17 @@ class SemanticCardEncoder(nn.Module):
             nn.LayerNorm(hidden_dim) if stream_norm and decklists else None
         )
 
+    def resize_token_table(
+        self, token_rows: int, program_shape: tuple[int, ...]
+    ) -> None:
+        """Allocate space for stored programs and retained token rows before loading."""
+        if self.token_embedding.num_embeddings != token_rows:
+            self.token_embedding = nn.Embedding(
+                token_rows, self.token_embedding.embedding_dim
+            )
+        if self.tokens.shape != program_shape:
+            self.tokens = self.tokens.new_empty(program_shape)
+
     @property
     def catalog_shape(self) -> CatalogShape:
         """Dimensions of the programs currently bound to this encoder."""

@@ -435,27 +435,28 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
     def program(names: list[str]) -> dict[str, np.ndarray]:
         return token_program([catalog_key(TOKEN_KINDS["text"], n) for n in names])
 
-    def bind(learned: list[str]) -> tuple[np.ndarray, int]:
+    def bind(learned: list[str]) -> tuple[np.ndarray, np.ndarray, int]:
         weights = np.arange(1 + len(learned), dtype=np.float32)[:, None] * [1.0, 2.0]
         old = program(learned)
         running = program(["Ally", "Ally Token", "Elf Warrior Token"])
-        table, binding = rebind_program_tokens(
-            weights, old, running, 4, [(0, 0)], lambda value: value
-        )
+        rows, report = rebind_program_tokens(len(weights), old, running, 4, {0: 0})
+        table = rows.weights(weights)
         program_rows = running["tokens"][0, : running["lengths"][0]]
         assert program_rows[0] == 1  # The stored subtype still uses the live Ally row.
         np.testing.assert_array_equal(table[program_rows], weights[1:])
-        return table, binding.new_tokens
+        return table, rows.moments(weights), report.new_tokens
 
     # Historical writer: bare `Ally`, and `Elf Warrior` before its text rename.
-    table, new = bind(["Ally", "Elf Warrior"])
+    table, moments, new = bind(["Ally", "Elf Warrior"])
     np.testing.assert_array_equal(table[1], [1.0, 2.0])
     np.testing.assert_array_equal(table[2], table[1])
     np.testing.assert_array_equal(table[3], [2.0, 4.0])
+    np.testing.assert_array_equal(moments[1:4], [[1.0, 2.0], [0.0, 0.0], [2.0, 4.0]])
     assert new == 0
     # A writer that learned both spellings keeps both vectors.
-    table, new = bind(["Ally", "Ally Token", "Elf Warrior Token"])
+    table, moments, new = bind(["Ally", "Ally Token", "Elf Warrior Token"])
     np.testing.assert_array_equal(table[1:4], [[1.0, 2.0], [2.0, 4.0], [3.0, 6.0]])
+    np.testing.assert_array_equal(moments[1:4], table[1:4])
     assert new == 0
 
 
@@ -478,14 +479,13 @@ def test_program_rename_preserves_learned_vectors(
     writer = token_program(learned_keys)
     running = token_program([live_key])
     weights = np.arange(2 * (len(learned_keys) + 1), dtype=np.float32).reshape(-1, 2)
-    table, binding = rebind_program_tokens(
-        weights, writer, running, 2, [(0, 0)], lambda value: value
-    )
+    rows, report = rebind_program_tokens(len(weights), writer, running, 2, {0: 0})
+    table = rows.weights(weights)
 
     np.testing.assert_array_equal(table[1], weights[2 if learned_successor else 1])
     np.testing.assert_array_equal(table[running["tokens"][0]], weights[1:])
-    assert binding.retired_keys == int(learned_successor)
-    assert binding.renamed_keys == int(not learned_successor)
+    assert report.retired_keys == int(learned_successor)
+    assert report.renamed_keys == int(not learned_successor)
 
 
 def test_program_keeps_each_retired_discard_and_offset_vector() -> None:
@@ -493,12 +493,11 @@ def test_program_keeps_each_retired_discard_and_offset_vector() -> None:
     writer = token_program([5219941014, 9927844101, 14209698619])
     running = token_program([])
     weights = np.arange(8, dtype=np.float32).reshape(-1, 2)
-    table, binding = rebind_program_tokens(
-        weights, writer, running, 1, [(0, 0)], lambda value: value
-    )
+    rows, report = rebind_program_tokens(len(weights), writer, running, 1, {0: 0})
+    table = rows.weights(weights)
 
     np.testing.assert_array_equal(table[running["tokens"][0]], weights[1:])
-    assert binding.retired_keys == 3
+    assert report.retired_keys == 3
 
 
 def test_champion_checkpoint_token_vocabulary_binds() -> None:
@@ -512,6 +511,8 @@ def test_champion_checkpoint_token_vocabulary_binds() -> None:
         managym.WORLD_SETUP, records=True, decision_memory=writer["decision_memory"]
     )
     token_keys = np.array(writer["record_token_keys"], dtype=np.int64)
+    # Definition references require the writer's definition catalog to bind.
+    token_keys = token_keys[(token_keys >> 32) != TOKEN_KINDS["definition_ref"]]
     saved = {
         "record_token_keys": token_keys,
         "record_token_rows": np.arange(1, len(token_keys) + 1, dtype=np.int64),
@@ -525,12 +526,11 @@ def test_champion_checkpoint_token_vocabulary_binds() -> None:
     # The bind is the assertion: it raises on a key the ledger does not
     # classify and on two learned rows reaching one runtime row.
     rebind_program_tokens(
-        np.zeros((len(token_keys) + 1, 1), dtype=np.float32),
+        len(token_keys) + 1,
         saved,
         running,
         catalog.embedding_rows,
-        [],
-        lambda value: value,
+        {},
     )
 
     # Record names can share token rows. The fixture only records their keys.
