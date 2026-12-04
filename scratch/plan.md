@@ -257,6 +257,37 @@ stock work rows and the characteristics digest
 | Dependency selection, estimated instructions | 4,390 | 14,276 | 50,403 |
 | Pair checks / semantic dependency comparisons | 32 / 0 | 128 / 0 | 512 / 0 |
 
+#### Synced baseline requires realignment before either optimization
+
+The exact Dollhouse witness required below already differs at pass start
+`588583cda`. The release `bench_states dollhouse-constructs --sizes 4,8,16
+--layers actions,step,characteristics` and a separately linked counter probe
+agreed on all 18 work rows and the digest
+`8036b705d9d75cae549c6615f4d997e012eb9e90e61812db199723147d453d68`.
+The preceding profile recorded `774880d9…` before the sync. The recipe and
+harness have identical source across the sync. The harness folds the native
+state digest into its witness, and the native hash includes the catalog.
+The committed semantic-kernel receipts show the catalog digest changed from
+`ba195810…` to `79289fca…`.
+
+The sync also replaced `BattlefieldMatching` with a count over
+`ObjectSelector::each_you_control`. At the synced baseline the cold read
+still cost 46,233 / 113,500 / 339,078 retired instructions at 4 / 8 / 16
+Constructs (three-sample medians from the same operation brackets). The
+earlier attribution of 68% to P/T evaluation predates this evaluator.
+Default release steps retained 117,146 steps, zero capped games and the
+recorded digest (7.47 s, 36,938,880,130 instructions). Default search retained
+all three recorded seed digests with zero cap hits (158.22 s,
+659,023,453,739 instructions). Both wall times include host contention.
+
+`c5082b8cf` extends the Dollhouse activation test to two controllers
+with unequal Construct counts and a token leaving play. The directed
+test passed in 0.03 s. Pass-scoped verification passed all 277 VOW
+tests in 4.07 s. Both production optimizations await realignment.
+Review the two catalog-bound witnesses, then profile the composed count
+in `LayerValueEnv::objects` in `managym/src/flow/layers.rs` before setting
+a comparison target for the current revision.
+
 #### Performance slice 1 — Share the Construct count within a P/T batch
 
 Each Construct independently counts the same controller's Constructs for

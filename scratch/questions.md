@@ -209,3 +209,7 @@ the chosen number from its resolution frame. Rebuild generated fixtures from
 main's recorded setups and Commands. Keep main's composed-value receipts as
 recorded and use `scene-vow-cleave-cemetery-composed-values` for the merged
 catalog.
+
+For the Dollhouse performance pass, the comparison starts at the synced
+commit `588583cda`. The pre-sync digest remains evidence for its original
+catalog. Both whole-read measurements and catalog identities are in the plan.

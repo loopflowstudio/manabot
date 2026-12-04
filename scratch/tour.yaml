@@ -1,0 +1,15 @@
+at: c5082b8cfefae6241a259025608aa5cc7ff250a1
+first:
+  - path: scratch/plan.md
+    why: Cohort, rules coverage, and measured Dollhouse baseline conflict.
+  - path: managym/cards/src/vow.rs
+    why: Printed cards and the abilities they compose.
+  - path: managym/state/src/ability.rs
+    why: Shared rules vocabulary behind the card definitions.
+  - path: managym/src/flow/layers.rs
+    why: Intermediate board used for Construct power and toughness.
+  - path: managym/cards/tests/cards/vow.rs
+    why: Playable scenarios, including both controllers activating Dollhouse.
+  - path: managym/examples/bench_states/vow.rs
+    why: Reproduces the measured boards through legal actions.
+hide: []
