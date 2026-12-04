@@ -61,59 +61,44 @@ R15 built its three findings (E1 mixed-match device, E2 Scene learner
 milestones refused at admission, E3 scorer identity binds `manabot/scene/`
 inference sources); choices Q1a/Q2a recorded in `questions.md`.
 
-## R15 review 2026-12-03 (at `d6baaa8f7`, commit `a14648cdd`; page `scratch/concept-review.html`)
+## R15/R16 reviews: settled
 
-Targets 2 (Scene milestones), 3 (scorer identity) and 4 (public API, package
-boundaries) met. Target 1 only partly met: the standing trophy worker
-(`eval/tla_trophy_deals.py:128–160`) and the scalar pairing seat a mixed
-Scene/v11 deal on Torch with MLX advertised, but the device rule lives in that
-wrapper only.
+G1/G2 (shared per-match device rule in automatic `play_deals` and scalar
+registration, choice 1a) built in R16 `22dd305b4`; review `0c2bb3766`
+(page `scratch/concept-review.html`) met all four R16 targets.
 
-- **G1 Shared automatic batch path picks a device before reading the players
-  (Fix here).** `eval/batch_play.py:142` `play_deals(..., policies=None)` calls
-  `resident_policies()` → generic `select_device()` → MLX; the retained Scene
-  50903 u150 / v11 40903 u400 pair then raises `ValueError: Scene checkpoints
-  require Torch and cannot use MLX` before the first move. Ordinary callers hit
-  it: `experiments/tla_trophies.py:168`. The R15 regression
-  (`tests/eval/test_vector_eval.py`) exercises the standing wrapper, which
-  passes a cache, so it never saw this.
-- **G2 Automatic scalar callers use the generic cache (Fix here).**
-  `eval/benchmark.py:142` `play()` and frontier registration at
-  `experiments/tla_frontier.py:1243` (`resident_policies().read` for metadata)
-  open the generic device cache; `agents.py:300` keeps one cache per worker,
-  so registering a frontier seat evicts the match's scoring cache and the next
-  deal reloads weights (eviction shown, no timing measured).
-- **Q1 (review): 1a taken (headless, for review).** Move the standing worker's
-  family-aware per-match device grouping down into the shared automatic
-  `play_deals` path (no `policies` supplied); the standing worker keeps
-  supplying its pool resolver and records the selected target. A supplied
-  cache means the caller already chose the execution context. Automatic
-  scalar callers use the match-selected cache (`policies_for_match`) for both
-  registration and play. Alternative 1b (narrow the contract: generic callers
-  must pass a compatible cache) passed over: every future recipe would repeat
-  the trophy wrapper and keep the trap. Forcing Torch for a whole wave passed
-  over: discards v11's MLX preference.
+## R16 review (`0c2bb3766`)
 
-## Review targets (R16)
+- **H1 Older v11 champion fails vocabulary admission on this checkout (Fix
+  here, integration).** The TLA/Foundations champion u800 (writer `0625cde56`)
+  stops at `unexplained record_token key 5219941014` (structure
+  `/EventBinding::Discard`). Main `1da9cd3ef` (MTG-681) already fixes this in
+  `managym/src/cards/token_renames.rs` + `manabot/policy/binding.py` with
+  removed/folded successors and the champion fixture
+  `tests/fixtures/checkpoint-vocabulary-tla-fdn-champion-u800.json`. The branch
+  adds three legitimate Scene retirements to the same ledger. Merge-tree is
+  clean. Blocks Done-when 7 (pre-change v11 checkpoints open) on this checkout.
+  Do not add a Scene-side migration or a blanket ignore for unknown words.
+- **Q1 (review): is main's champion fixture + pinned pilot + mixed replay
+  sufficient after sync?** Taken as recommended (headless): yes.
+- Research readout unchanged: v11 stays the frontier default; a default switch
+  needs the deferred CUDA timing and equal-time comparison.
 
-1. `play_deals(matches, emit, spec)` with no cache, MLX advertised at the
-   selector, over one wave holding a mixed Scene/v11 match and a v11-only
-   match: the mixed match plays on Torch (MPS or CPU), the v11-only match keeps
-   MLX, each result records the device it used, and the mixed legs pass
-   Command replay. Match-local errors, duplicate-key rejection, explicit cache
-   injection and the combined `BatchReport` keep their meaning.
-   `tla_trophy_deals.py` uses that shared path instead of its own grouping.
-2. An explicit MLX request with a Scene player still fails with the
-   family-specific message at both batch and scalar entry points.
-3. Automatic scalar entry points (`eval/benchmark.py` `play`, frontier
-   registration in `experiments/tla_frontier.py`) read and play through the
-   match-selected cache: registering both frontier seats for a deal leaves the
-   scoring cache resident (same cache object before and after).
-4. Public API check and package boundaries still pass; no new public option or
-   checkpoint format change.
+## Review targets (R17)
 
-The R16 pass is local and needs no rental. After it, the Task's Done when 1–10
-hold at SMALL/MEDIUM evidence; the remaining open items are Deferred.
+1. Branch synced with main at or after `1da9cd3ef`; `token_renames.rs` keeps
+   main's removed/folded successors **and** the branch's three Scene
+   retirements; native extension rebuilt.
+2. `tests/model/test_checkpoint_binding.py` (including
+   `test_champion_checkpoint_token_vocabulary_binds`) passes on the synced
+   build; the cards-crate rename tests (every successor live and unique,
+   legacy execution tokens classified) pass in debug.
+3. `tests/model/test_pinned_pilot.py` and the Scene/v11 mixed-checkpoint
+   replay (`tests/eval/test_pairing_play.py::test_scene_and_v11_share_paired_tla_games`,
+   retained R16 receipts) still pass; `scripts/public_api.py check` passes.
+
+R17 is local, needs no rental and no schema change. After it, Done when 1–10
+hold at SMALL/MEDIUM evidence and the loop advances to compress.
 
 ## Outcome
 
@@ -428,7 +413,7 @@ inside the v11 active-time budgets.
 - **R13 ML review** (`e4fb564e3`): verified R12d and set the R14 targets.
 - **R14** (`92d870649`, `daa63df75`): sync, batched Scene scoring and the fixed-time readout; ML review `127c1083e` met all three targets.
 - **R15** (`5ece5d18b`). The standing worker selects and records a shared Torch device for Scene deals, Scene refuses unusable learner milestones, and scorer identity binds Scene inference sources. [Evidence](questions.md#r15-implementation-evidence). Review `a14648cdd`: 3/4 targets met; the shared `play_deals` default still fails mixed matches (G1, R16).
-- **R16** (`22dd305b4`). Automatic batch play now routes and records each deal's device, and both scalar callbacks use the match's scoring cache. The retained mixed and v11-only deals replayed on Torch/MPS and MLX in one wave. [Evidence](questions.md#r16-implementation-evidence)
+- **R16** (`22dd305b4`). Automatic batch play now routes and records each deal's device, and both scalar callbacks use the match's scoring cache. The retained mixed and v11-only deals replayed on Torch/MPS and MLX in one wave. [Evidence](questions.md#r16-implementation-evidence). Review `0c2bb3766`: 4/4 targets met; H1 champion admission needs main's MTG-681 ledger (R17).
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 

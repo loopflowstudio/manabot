@@ -1305,3 +1305,11 @@ in 79.92 s. Ruff and diff checks passed.
 rebuilt the dev extension and passed all 267 selected tests in 498.836 s
 with the locked MLX build available. Full CI suites remain with CI. No
 rental was launched.
+
+## R16 review Q1 (2026-12-03, headless)
+
+Q1: after syncing main, is main's champion vocabulary fixture plus the pinned
+pilot and mixed-checkpoint replay sufficient evidence for H1? Taken: yes (the
+review's recommendation). Alternative: a fresh champion logits check against a
+recorded receipt; passed over because main's fixture already pins the
+champion's key list and no Scene code reads v11 vocabulary.
