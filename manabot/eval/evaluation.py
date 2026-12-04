@@ -359,10 +359,11 @@ def attempt_play_counts(
     # Construction defaults initialize the live counter. An absent saved count
     # is unavailable and must never be interpreted as a measured zero.
     columns = {field.name for field in fields(PlayCounts)}
-    historical = columns - {"attackers_committed", "blockers_committed"}
+    before_timing = columns - {"cast_timing"}
+    historical = before_timing - {"attackers_committed", "blockers_committed"}
     if not isinstance(table, list) or any(
         not isinstance(item, dict)
-        or (item.keys() & columns) not in (historical, columns)
+        or (item.keys() & columns) not in (historical, before_timing, columns)
         for item in table
     ):
         return None
