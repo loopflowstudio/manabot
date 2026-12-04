@@ -89,3 +89,5 @@
 - Slice 26 compares the ordinary Feed step with native trivial skipping enabled. A separate replay from each delve prompt holds the post-payment priority pass so the completed spell is still on the stack when its receipt is read.
 
 - Pass 17 uses the two-Swamp and Mountain Wolfrider boards to compare the entire optional fixed-source witness at every eligible payment check. The ordinary projection supplies the reference for both failed and successful attempts.
+
+- Slice 27 uses a second pair of uninstrumented release runs in reverse order to check the small curated instruction differences. The 81-fork median measures the cold priority decision on each land configuration.

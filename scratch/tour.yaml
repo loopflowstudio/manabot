@@ -1,9 +1,13 @@
-at: e58f6254241ded1bdc40f6b9ee221377f76de70e
+at: 1880f6dacf8b1381a48c67468b665cf04ad42162
 first:
   - path: managym/README.md
     why: Mana choices for Feed the Cycle and Wolfrider
   - path: scratch/plan.md
-    why: Food scaling, replayed receipts and curated workload measurements
+    why: Wolfrider and Food scaling, receipts and curated controls
+  - path: managym/src/flow/mana/coupled.rs
+    why: When payment can borrow the reserved mana sources
+  - path: managym/src/flow/mana.rs
+    why: Ordered witnesses from fixed mana sources
   - path: managym/src/flow/proposed_event.rs
     why: Per-permanent departure rules and functioning replacement sources
   - path: managym/src/flow/layers.rs
@@ -20,10 +24,6 @@ first:
     why: Delve offers and borrowing costs without arrival credit
   - path: managym/src/flow/interchangeable.rs
     why: Which physical mana sources the rules can exchange
-  - path: managym/src/flow/mana/coupled.rs
-    why: Mana output forks and zero-fee retries
-  - path: managym/src/flow/mana.rs
-    why: Shared feasibility checks preserve every physical offer
   - path: managym/src/flow/mana/tests.rs
     why: Borrowed costs and partial or excess delve credit
   - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs

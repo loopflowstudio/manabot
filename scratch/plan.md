@@ -1298,6 +1298,35 @@ A second diagnostic compared the entire optional sequence of payment steps from 
 
 This review reran 50 manual-payment debug tests, the mixed replacement-source regression, three Feed tests, two Wolfrider tests and four benchmark self-tests. All 60 passed. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
 
+#### Slice 27 — borrow fixed mana sources for a coupled payment
+
+Pass start `371cddfe3`. The preceding pass compared 68 optional payment witnesses, including failures, and identified 601 copied source entries at 32 Clones. It did not measure the cost of an entire priority decision with borrowing enabled.
+
+In `CoupledSearch::pure_finish`, a direct payment can read the reserved model when projection preserves every fixed tap and removes every activated mode. Debug builds compare its complete ordered witness with the projected plan. Other payment shapes and source roles still use that projection.
+
+A temporary `bench_states` probe counted the source entries copied when making the projection and read calling-thread instructions around native priority enumeration. Each instruction count is the median of 81 fresh forks with the payment cache cleared. All candidate rows below copied zero entries.
+
+| Ready Clones | Two Swamps, base entries | Base → candidate instructions | Swamp and Mountain, base entries | Base → candidate instructions |
+|---:|---:|---:|---:|---:|
+| 8 | 61 | 1,361,546 → 1,341,007 | 10 | 283,926 → 280,564 |
+| 16 | 177 | 3,144,036 → 3,078,177 | 18 | 430,706 → 424,156 |
+| 32 | 601 | 8,616,112 → 8,376,753 | 34 | 750,470 → 737,403 |
+
+At 32 Clones the full decision saved 2.78% on two Swamps and 1.74% with a Mountain. The last doubling on two Swamps still costs 2.72×. Both configurations kept two priority offers at all three sizes. Two Clones without lands still offered only pass, saving 35 copies. All 31 rows across those boards preserved the ordered witness, work counters and result digest. The stock and Mountain work digests were `43c5610d…` and `f7e566b6…`, respectively. Observations, continuations and captures matched byte-for-byte on each control.
+
+Across 60 payment rows and the 20-row Feed series the candidate reproduced the recorded workload digests `f67f90ca…` and `3f64fdb0…`.
+
+Uninstrumented, locked, workspace-default release drivers ran in both orders on the same M4 Max. Entries are process retired instructions in billions, base → candidate.
+
+| Workload | Base ran first | Candidate ran first |
+|---|---:|---:|
+| 512 curated games | 35.850 → 35.872 (+0.062%) | 35.820 → 35.818 (−0.006%) |
+| 120 search decisions | 672.377 → 672.747 (+0.055%) | 672.236 → 672.380 (+0.021%) |
+
+All games finished in 116,980 steps with digest `14244426205035033196`. Search preserved every ordered action count, the three score digests, 22,720 simulations and zero caps. Retain the measured saving on the Wolfrider decision. The game difference changed sign and search used slightly more instructions in both orders. The cost of the remaining 2.72× doubling is open for performance review.
+
+The directed debug run passed 75 tests (1m 33s build, 4.480s tests), including both Wolfrider card tests, the fixed-source oracle, manual payments, layer caches and four benchmark self-tests. The tests exercise all five colors and restore the exact three-card exile receipt. The pass verifier ran on the working diff against `371cddfe3`, committed as `1880f6dac`. It passed 2,386 Rust and 218 Python tests in 348.846s. Workspace Rust formatting passed. Full debug Rust, the CI Engine Budget and Academy end-to-end remain with CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -1356,6 +1385,8 @@ This review reran 50 manual-payment debug tests, the mixed replacement-source re
 ### Slice 25 — done (`8c859dc95`). Reusing resolved power/toughness bonuses removed the remaining 842 cast-interval index builds above synced main.
 
 ### Slice 26 — done (`e58f62542`). One functioning-source scan serves all sacrifice candidates, saving 27–29% of selection instructions at 64 Foods.
+
+### Slice 27 — done (`1880f6dac`). Borrowing fixed mana sources saved 2.78% on cold priority at 32 Clones and preserved every measured payment witness.
 
 ---
 
