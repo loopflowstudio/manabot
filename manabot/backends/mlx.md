@@ -98,10 +98,9 @@ MLX supports these v11 `ModelConfig` features:
   `belief_hidden_zone_vocab_size`), and `decision_memory` (`gru` with serving
   fold and `transformer`, 1 or 4 summaries).
 
-The MLX forward declares the exact set of `ModelConfig` fields it implements,
-and a test in `tests/model/test_mlx_backend.py` fails whenever a new
-`ModelConfig` field is added without classifying it as MLX-supported or
-Torch-only:
+The evaluation loader declares the set of `ModelConfig` fields the MLX forward
+implements. A test in `tests/eval/test_etude_agents.py` checks that each
+`ModelConfig` field has a support decision.
 
 - **Automatic selection (`select_device`):** checks whether MLX can score the
   checkpoint header. Scene checkpoints and any v11 checkpoint with an

@@ -315,23 +315,67 @@ def test_apple_mlx_selection_does_not_import_torch(
 
 @pytest.mark.parametrize("mps", [True, False])
 def test_scene_selects_a_common_torch_device(
-    monkeypatch: pytest.MonkeyPatch, mps: bool
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mps: bool
 ) -> None:
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
     available = {"cpu": True, "mps": mps, "mlx": True, "cuda": False}
     monkeypatch.setattr(agent_loader, "device_available", available.__getitem__)
     monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
+    monkeypatch.setattr(
+        agent_loader,
+        "read_metadata",
+        lambda _: {"policy_input": "scene", "hypers": {"observation_hypers": {}}},
+    )
+    reason = agent_loader.mlx_checkpoint_unavailable_reason(
+        tmp_path / "scene.safetensors"
+    )
     assert select_device() == "mlx"
     assert select_device(etude_device="metal") == "mlx"
-    assert select_device(scene=True) == ("mps" if mps else "cpu")
-    assert select_device(scene=True, etude_device="metal") == ("mps" if mps else "cpu")
-    assert select_device("cpu", scene=True) == "cpu"
+    assert select_device(mlx_unavailable_reason=reason) == ("mps" if mps else "cpu")
+    assert select_device(etude_device="metal", mlx_unavailable_reason=reason) == (
+        "mps" if mps else "cpu"
+    )
+    assert select_device("cpu", mlx_unavailable_reason=reason) == "cpu"
     with pytest.raises(ValueError, match="Scene.*MLX"):
-        select_device("mlx", scene=True)
+        select_device("mlx", mlx_unavailable_reason=reason)
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mlx")
     with pytest.raises(ValueError, match="Scene.*MLX"):
-        select_device(scene=True)
+        select_device(mlx_unavailable_reason=reason)
+
+
+def test_each_model_field_has_an_mlx_support_decision() -> None:
+    assert agent_loader.MLX_MODEL_FIELDS == ModelConfig.model_fields.keys()
+
+
+def test_mlx_selects_torch_for_a_nondefault_unsupported_field(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class ExtendedModelConfig(ModelConfig):
+        torch_only_feature: bool = False
+
+    path = tmp_path / "policy.safetensors"
+    payload: dict[str, bool] = {}
+    monkeypatch.setattr(agent_loader, "ModelConfig", ExtendedModelConfig)
+    monkeypatch.setattr(
+        agent_loader, "read_metadata", lambda _: {"hypers": {"agent_hypers": payload}}
+    )
+    monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
+    monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
+    available = {"cpu": True, "mps": True, "mlx": True, "cuda": False}
+    monkeypatch.setattr(agent_loader, "device_available", available.__getitem__)
+    assert agent_loader.mlx_checkpoint_unavailable_reason(path) is None
+    payload["torch_only_feature"] = False
+    assert agent_loader.mlx_checkpoint_unavailable_reason(path) is None
+
+    payload["torch_only_feature"] = True
+    reason = agent_loader.mlx_checkpoint_unavailable_reason(path)
+    assert select_device(mlx_unavailable_reason=reason) == "mps"
+    assert select_device(etude_device="metal", mlx_unavailable_reason=reason) == "mps"
+    with pytest.raises(ValueError, match="torch_only_feature"):
+        select_device("mlx", mlx_unavailable_reason=reason)
+    with pytest.raises(ValueError, match="torch_only_feature"):
+        agent_loader.mlx_logits(path, "float32")
 
 
 def test_missing_mlx_extra_falls_back_to_mps(monkeypatch: pytest.MonkeyPatch) -> None:

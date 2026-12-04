@@ -78,8 +78,9 @@ def test_managed_reports_fold_waves_by_worker(tmp_path: Path) -> None:
         managed_reports(tmp_path, deals=6)
 
 
+@pytest.mark.parametrize("reason", [None, "MLX cannot score this checkpoint"])
 def test_managed_sweep_uses_the_same_pairings_as_local_runners(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, reason: str | None
 ) -> None:
     digest = "a" * 64
     pools = tuple(
@@ -92,7 +93,13 @@ def test_managed_sweep_uses_the_same_pairings_as_local_runners(
     )
     monkeypatch.setattr(eval_throughput, "corpus_input", lambda: source)
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
-    monkeypatch.setattr(eval_throughput, "select_device", lambda: "mlx")
+    monkeypatch.setattr(
+        eval_throughput, "match_mlx_unavailable_reason", lambda _: reason
+    )
+    monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
+    monkeypatch.setenv("ETUDE_EVAL_DEVICE", "metal")
+    monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
+    monkeypatch.setattr(agent_loader, "device_available", lambda _: True)
     path = tmp_path / "policy"
     path.write_bytes(b"policy")
     ref = eval_throughput.checkpoint_ref(path, eval_throughput.ARENA)
@@ -113,7 +120,7 @@ def test_managed_sweep_uses_the_same_pairings_as_local_runners(
 
     monkeypatch.setattr(eval_throughput, "play_deals", play)
     eval_throughput.play_sweep(matches, lambda match, result: None)
-    assert managed_reports(tmp_path, deals=1)[0] == "mlx"
+    assert managed_reports(tmp_path, deals=1)[0] == ("mps" if reason else "mlx")
 
 
 @pytest.mark.parametrize("device", [None, "mps"])

@@ -17,7 +17,11 @@ from etude.checkpoints import CheckpointRef
 import numpy as np
 
 from manabot.backends import resolve
-from manabot.infra.config import BF16_MIN_HIDDEN_DIM, cuda_bf16_model_supported
+from manabot.infra.config import (
+    BF16_MIN_HIDDEN_DIM,
+    ModelConfig,
+    cuda_bf16_model_supported,
+)
 from manabot.policy.checkpoint import read_metadata
 from manabot.policy.prepare import Prepared
 from manabot.scene.checkpoint import scene_family
@@ -28,11 +32,40 @@ if TYPE_CHECKING:
 
     from manabot.backends.torch.policy import ActorCritic
     from manabot.backends.torch.scene_policy import ScenePolicy
-    from manabot.infra.config import ModelConfig
 
 EvalTarget = Literal["cuda", "mlx", "mps", "cpu"]
 EVAL_DEVICES: tuple[EvalTarget, ...] = ("cuda", "mlx", "mps", "cpu")
 Logits = Callable[[Prepared[np.ndarray]], np.ndarray]
+
+# Declared here so checkpoint admission works without either framework.
+MLX_MODEL_FIELDS = frozenset(
+    {
+        "attention_exclusive",
+        "attention_feedforward_dim",
+        "attention_layers",
+        "attention_on",
+        "attention_qk_norm",
+        "attention_qk_norm_scale",
+        "belief_card_vocab_size",
+        "belief_count_buckets",
+        "belief_hidden_zone_vocab_size",
+        "belief_owner_role_vocab_size",
+        "decision_memory",
+        "decision_memory_gate_scale",
+        "decision_memory_summaries",
+        "definition_names",
+        "focus_film",
+        "hidden_dim",
+        "num_attention_heads",
+        "policy_film",
+        "recent_events",
+        "record_vocabulary",
+        "stream_norm",
+        "value_aggregation",
+        "value_kind",
+        "world",
+    }
+)
 
 
 def mlx_available() -> bool:
@@ -72,7 +105,7 @@ def select_device(
     device: EvalTarget | None = None,
     *,
     etude_device: str | None = None,
-    scene: bool = False,
+    mlx_unavailable_reason: str | None = None,
 ) -> EvalTarget:
     """Honor device overrides and select a backend that can score the checkpoints."""
     source = "--device" if device is not None else "MANABOT_EVAL_DEVICE"
@@ -86,10 +119,11 @@ def select_device(
             return next(
                 target
                 for target in EVAL_DEVICES
-                if (target != "mlx" or not scene) and device_available(target)
+                if (target != "mlx" or mlx_unavailable_reason is None)
+                and device_available(target)
             )
         if requested == "metal":
-            if scene:
+            if mlx_unavailable_reason is not None:
                 requested = "mps" if device_available("mps") else "cpu"
             else:
                 requested = "mlx" if mlx_available() else "mps"
@@ -101,8 +135,8 @@ def select_device(
         accepted = ", ".join(EVAL_DEVICES)
         raise ValueError(f"unknown {source} {requested!r}; expected one of: {accepted}")
     target = cast(EvalTarget, requested)
-    if scene and target == "mlx":
-        raise ValueError("Scene checkpoints require Torch and cannot use MLX")
+    if target == "mlx" and mlx_unavailable_reason is not None:
+        raise ValueError(mlx_unavailable_reason)
     if not device_available(target):
         extra = (
             " (requires Apple Silicon and uv sync --extra mlx)"
@@ -175,15 +209,25 @@ def validate_eval_precision(device: EvalTarget, precision: EvalPrecision) -> Non
             raise ValueError(reason)
 
 
-def checkpoint_uses_scene(path: Path) -> bool:
-    """Identify the input family from the header without loading tensor payloads."""
-    return scene_family(read_metadata(path))
+def mlx_checkpoint_unavailable_reason(path: Path) -> str | None:
+    """Determine whether MLX implements the checkpoint's model from its header."""
+    record = read_metadata(path)
+    if scene_family(record):
+        return "Scene checkpoints require Torch and cannot use MLX"
+    config = ModelConfig.from_checkpoint(record["hypers"]["agent_hypers"])
+    for name, field in ModelConfig.model_fields.items():
+        if name not in MLX_MODEL_FIELDS and getattr(config, name) != field.get_default(
+            call_default_factory=True
+        ):
+            return f"MLX cannot score this checkpoint: unsupported ModelConfig field {name!r}"
+    return None
 
 
 def mlx_logits(path: Path, precision: EvalPrecision) -> Logits:
     validate_eval_precision("mlx", precision)
-    if checkpoint_uses_scene(path):
-        raise ValueError("Scene checkpoints require Torch and cannot use MLX")
+    reason = mlx_checkpoint_unavailable_reason(path)
+    if reason is not None:
+        raise ValueError(reason)
     backend = resolve("mlx", precision="bfloat16" if precision == "bf16" else "float32")
     model, _ = backend.load_policy(path)
     model.to("gpu")
@@ -263,7 +307,9 @@ def load_with_precision(
 ) -> Logits:
     path = Path(checkpoint.path)
     if device is None:
-        device = select_device(scene=checkpoint_uses_scene(path))
+        device = select_device(
+            mlx_unavailable_reason=mlx_checkpoint_unavailable_reason(path)
+        )
     logits = (
         mlx_logits(path, precision)
         if device == "mlx"

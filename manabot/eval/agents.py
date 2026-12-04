@@ -24,9 +24,9 @@ from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import (
     EvalTarget,
     Logits,
-    checkpoint_uses_scene,
     clear_backend_cache,
     load_with_precision,
+    mlx_checkpoint_unavailable_reason,
     select_device,
 )
 from manabot.infra.config import MatchConfig
@@ -304,19 +304,23 @@ def resident_policies(device: EvalTarget | None = None) -> PolicyCache:
     return _worker_policies(device if device is not None else select_device())
 
 
-def match_uses_scene(
-    match: EtudeMatch, uses_scene: Callable[[Path], bool] = checkpoint_uses_scene
-) -> bool:
-    """Check the families of the assigned policy checkpoints before device selection."""
-    return any(
-        uses_scene(player.checkpoint.path)
-        for player in match.players
-        if isinstance(player, CheckpointPlayer)
-    )
+def match_mlx_unavailable_reason(
+    match: EtudeMatch,
+    checkpoint_reason: Callable[[Path], str | None] = mlx_checkpoint_unavailable_reason,
+) -> str | None:
+    """Find the first assigned checkpoint that requires a Torch device."""
+    for player in match.players:
+        if isinstance(player, CheckpointPlayer):
+            reason = checkpoint_reason(player.checkpoint.path)
+            if reason is not None:
+                return reason
+    return None
 
 
 def policies_for_match(match: EtudeMatch) -> PolicyCache:
-    return resident_policies(select_device(scene=match_uses_scene(match)))
+    return resident_policies(
+        select_device(mlx_unavailable_reason=match_mlx_unavailable_reason(match))
+    )
 
 
 def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
