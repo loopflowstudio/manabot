@@ -972,7 +972,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Proliferate => "Effect::Proliferate",
         Effect::DiscardAtRandom => "Effect::DiscardAtRandom",
         Effect::Surveil { .. } => "Effect::Surveil",
-        Effect::LookAndSelect { .. } => "Effect::LookAndSelect",
         Effect::RevealLibraryTop => "Effect::RevealLibraryTop",
         Effect::PutTopCardsInHand { .. } => "Effect::PutTopCardsInHand",
         Effect::Learn => "Effect::Learn",
@@ -1225,16 +1224,6 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Surveil { count: 1 },
         Effect::Proliferate,
         Effect::DiscardAtRandom,
-        Effect::LookAndSelect {
-            max_mana_value: None,
-            to_battlefield: true,
-            random_order: true,
-            reveal: false,
-            look: EffectValue::Fixed(3),
-            min_select: 0,
-            max_select: 1,
-            predicate: creature(),
-        },
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
@@ -6651,19 +6640,23 @@ fn off_battlefield_cda_power_reaches_card_tensor_and_learning_tokens() {
 
 #[test]
 fn library_order_and_any_target_are_distinct_learning_rules() {
-    let effect = |random_order| Effect::LookAndSelect {
-        max_mana_value: None,
-        random_order,
-        to_battlefield: false,
-        reveal: false,
-        look: EffectValue::Fixed(3),
-        min_select: 1,
-        max_select: 1,
-        predicate: CardPredicate::default(),
+    let effect = |rest| {
+        Effect::look_at_top(
+            3,
+            CardPredicate::default(),
+            1,
+            1,
+            Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+            rest,
+        )
     };
     assert_ne!(
-        tokens_of(&spell(vec![effect(false)])),
-        tokens_of(&spell(vec![effect(true)]))
+        tokens_of(&spell(vec![effect(
+            managym::state::ability::LibraryEnd::Bottom
+        )])),
+        tokens_of(&spell(vec![effect(
+            managym::state::ability::LibraryEnd::BottomRandom
+        )]))
     );
     let tokens = tokens_of(&card_definition("Lightning Strike"));
     assert!(tokens.contains(&(TokenKind::Variant, name_value("TargetSpec::AnyTarget"))));

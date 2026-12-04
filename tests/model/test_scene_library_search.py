@@ -295,7 +295,7 @@ def test_squad_rallier_projects_private_inspection_and_public_pick() -> None:
     names = definition_names(env)
     raw = env.decision_observation()
     actor = raw.agent.player_index
-    assert ask_text(scene)[0] == word("variant", "Effect::LookAndSelect")
+    assert ask_text(scene)[0] == word("variant", "ZoneType::Library")
 
     assert printing(names, scene, about(scene)) == "Squad Rallier"
     inspected = sorted(
@@ -364,7 +364,7 @@ def test_loot_projects_resolved_mana_value_and_battlefield_destination() -> None
     choose(env, "Loot, Exuberant Explorer")
     resolve(env)
     scene = observe(env)
-    assert ask_text(scene)[0] == word("variant", "Effect::LookAndSelect")
+    assert ask_text(scene)[0] == word("variant", "ZoneType::Library")
     prompt = ask_terms(scene)
     limit = prompt.index(
         (TOKEN_KINDS["field"], managym.catalog_token_value("max_mana_value"))
@@ -396,7 +396,7 @@ def test_accumulate_wisdom_projects_and_commits_both_bottom_orders() -> None:
     resolve(env)
     look = observe(env)
     names = definition_names(env)
-    assert ask_text(look)[0] == word("variant", "Effect::LookAndSelect")
+    assert ask_text(look)[0] == word("variant", "ZoneType::Library")
     assert len(offer_edges(look)) == 3
     assert all(literal_parts(offer)[0].word is None for offer in offer_edges(look))
     pick = next(

@@ -1917,7 +1917,11 @@ impl Game {
             StaticScope::YouControl(p) if source_controller == target_controller => p,
             StaticScope::OpponentsControl(p) if source_controller != target_controller => p,
             StaticScope::AttackingYou(p)
-                if self.state.combat.as_ref().and_then(|combat| combat.defender(target))
+                if self
+                    .state
+                    .combat
+                    .as_ref()
+                    .and_then(|combat| combat.defender(target))
                     == Some(AttackTarget::Player(source_controller)) =>
             {
                 p

@@ -2734,16 +2734,14 @@ fn hypothesize_decklist_private_look_can_decline_after_eligible_card_disappears(
     source.keep_opening_hands();
     source.run_frame(EffectFrame::new(
         owner,
-        vec![Effect::LookAndSelect {
-            max_mana_value: None,
-            look: 3.into(),
-            min_select: 1,
-            max_select: 1,
-            predicate: CardPredicate::creature(),
-            reveal: false,
-            to_battlefield: false,
-            random_order: true,
-        }],
+        vec![Effect::look_at_top(
+            3,
+            CardPredicate::creature(),
+            1,
+            1,
+            Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+            LibraryEnd::BottomRandom,
+        )],
     ));
     source.publish_action_space(source.suspended_decision_action_space().unwrap());
     assert!(source
@@ -3649,7 +3647,7 @@ fn retained_batch_rechecks_new_entry_replacements_without_reapplying_identity() 
 }
 
 #[test]
-fn retained_batch_inspection_finishes_entry_before_more_selection_or_ordering() {
+fn retained_batch_inspection_finishes_entry_before_ordering() {
     use crate::flow::decision::{Decision, EffectFrame};
 
     let player = PlayerId(0);
@@ -3663,27 +3661,28 @@ fn retained_batch_inspection_finishes_entry_before_more_selection_or_ordering() 
         game.run_frame(EffectFrame::new(
             player,
             vec![
-                Effect::LookAndSelect {
-                    max_mana_value: None,
-                    look: EffectValue::Fixed(4),
-                    predicate: CardPredicate::default(),
-                    min_select: 0,
+                Effect::look_at_top(
+                    4,
+                    CardPredicate::default(),
+                    0,
                     max_select,
-                    reveal: false,
-                    to_battlefield: true,
-                    random_order: false,
-                },
+                    Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                    LibraryEnd::Bottom,
+                ),
                 Effect::gain_life(3),
             ],
         ));
-        game.publish_action_space(game.suspended_decision_action_space().unwrap());
-        checked_command(
-            &mut game,
-            Action::SelectCard {
-                player,
-                object: entrant,
-            },
-        );
+        // The chosen cards enter together once the selection is complete.
+        for object in &looked[..max_select] {
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            checked_command(
+                &mut game,
+                Action::SelectCard {
+                    player,
+                    object: *object,
+                },
+            );
+        }
         assert_eq!(
             game.state.zones.zone_of(game.state.now(entrant)),
             Some(ZoneType::Library)
@@ -3697,19 +3696,6 @@ fn retained_batch_inspection_finishes_entry_before_more_selection_or_ordering() 
             game.state.zones.zone_of(game.state.now(entrant)),
             Some(ZoneType::Battlefield)
         );
-        if max_select == 2 {
-            assert!(matches!(
-                game.state.suspended_decision.as_ref().unwrap().decision,
-                Decision::LookAndSelect { .. }
-            ));
-            checked_command(
-                &mut game,
-                Action::SelectCard {
-                    player,
-                    object: looked[1],
-                },
-            );
-        }
         assert!(matches!(
             game.state.suspended_decision.as_ref().unwrap().decision,
             Decision::OrderLibrary {
@@ -4795,16 +4781,14 @@ fn hidden_selection_library_inspections_preserve_known_prefixes_and_refresh_unkn
     for effect in [
         Effect::Scry { count: 3 },
         Effect::Surveil { count: 3 },
-        Effect::LookAndSelect {
-            max_mana_value: None,
-            random_order: false,
-            reveal: false,
-            to_battlefield: false,
-            look: 3.into(),
-            min_select: 1,
-            max_select: 1,
-            predicate: CardPredicate::default(),
-        },
+        Effect::look_at_top(
+            3,
+            CardPredicate::default(),
+            1,
+            1,
+            Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+            LibraryEnd::Bottom,
+        ),
     ] {
         let player = PlayerId(0);
         let viewer = PlayerId(1);
@@ -5112,16 +5096,14 @@ fn hidden_knowledge_private_selection_does_not_disclose_departing_position() {
         assert_eq!(root.state.players[player.0].known_library.public.len(), 3);
         root.run_frame(EffectFrame::new(
             player,
-            vec![Effect::LookAndSelect {
-                max_mana_value: None,
-                random_order: false,
-                reveal: false,
-                to_battlefield: false,
-                look: 3.into(),
-                min_select: 1,
-                max_select: 2,
-                predicate: CardPredicate::default(),
-            }],
+            vec![Effect::look_at_top(
+                3,
+                CardPredicate::default(),
+                1,
+                2,
+                Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                LibraryEnd::Bottom,
+            )],
         ));
         root.publish_action_space(root.suspended_decision_action_space().unwrap());
         let inspected = root.library_top_objects(player, 3);
@@ -5332,16 +5314,14 @@ fn hidden_knowledge_public_prefix_survives_a_pending_inspection() {
         game.run_frame(EffectFrame::new(
             owner,
             vec![if reveal {
-                Effect::LookAndSelect {
-                    max_mana_value: None,
-                    look: 3.into(),
-                    min_select: 1,
-                    max_select: 2,
-                    predicate: CardPredicate::default(),
-                    reveal: true,
-                    to_battlefield: false,
-                    random_order: false,
-                }
+                Effect::look_at_top(
+                    3,
+                    CardPredicate::default(),
+                    1,
+                    2,
+                    Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                    LibraryEnd::Bottom,
+                )
             } else {
                 Effect::Surveil { count: 3 }
             }],
@@ -5412,16 +5392,14 @@ fn hidden_knowledge_forced_single_bottom_is_remembered() {
         let definition = game.state[top].definition_id;
         game.run_frame(EffectFrame::new(
             owner,
-            vec![Effect::LookAndSelect {
-                max_mana_value: None,
-                look: 1.into(),
-                min_select: 0,
-                max_select: 1,
-                predicate: CardPredicate::default(),
-                reveal: false,
-                to_battlefield: false,
-                random_order: false,
-            }],
+            vec![Effect::look_at_top(
+                1,
+                CardPredicate::default(),
+                0,
+                1,
+                Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                LibraryEnd::Bottom,
+            )],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         checked_command(&mut game, Action::Decline { player: owner });
@@ -5762,16 +5740,14 @@ fn snapshot_shuffle_keeps_inspections_and_random_bottom_placements_until_a_rules
         let (mut game, _, _) = fixture(owner);
         game.run_frame(EffectFrame::new(
             owner,
-            vec![Effect::LookAndSelect {
-                max_mana_value: None,
-                look: 12.into(),
-                min_select: 0,
-                max_select: 1,
-                predicate: CardPredicate::default(),
-                reveal: false,
-                to_battlefield: false,
-                random_order: true,
-            }],
+            vec![Effect::look_at_top(
+                12,
+                CardPredicate::default(),
+                0,
+                1,
+                Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                LibraryEnd::BottomRandom,
+            )],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         let inspected = game.library_top_objects(owner, 12);
@@ -8307,16 +8283,14 @@ fn namesake_predicate_keeps_departed_source_while_library_choice_is_pending() {
 
     let mut frame = EffectFrame::new(
         player,
-        vec![Effect::LookAndSelect {
-            look: 40.into(),
-            min_select: 1,
-            max_select: 1,
-            predicate: CardPredicate::namesake(),
-            max_mana_value: None,
-            reveal: false,
-            to_battlefield: false,
-            random_order: true,
-        }],
+        vec![Effect::look_at_top(
+            40,
+            CardPredicate::namesake(),
+            1,
+            1,
+            Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+            LibraryEnd::BottomRandom,
+        )],
     );
     frame.bind_source(Some(source), None);
     game.run_frame(frame);

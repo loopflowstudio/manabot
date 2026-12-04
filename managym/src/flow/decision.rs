@@ -344,14 +344,6 @@ pub struct TargetIteration {
 }
 
 /// Where looked-at cards go "on the bottom", in an order chosen or random.
-fn bottom(random_order: bool) -> LibraryEnd {
-    if random_order {
-        LibraryEnd::BottomRandom
-    } else {
-        LibraryEnd::Bottom
-    }
-}
-
 fn is_no_acceptance(accepting: &[bool; 2]) -> bool {
     !accepting.iter().any(|&accepted| accepted)
 }
@@ -943,23 +935,6 @@ pub enum Decision {
         looked: Vec<ObjectId>,
         graveyard: Vec<ObjectId>,
     },
-    /// Look at top N, select up to K matching cards to hand, rest to the
-    /// bottom of the library in the specified order.
-    LookAndSelect {
-        random_order: bool,
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        reveal: bool,
-        /// Selected cards go onto the battlefield, not into the hand.
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        to_battlefield: bool,
-        player: PlayerId,
-        /// Looked-at cards still in the library, top first.
-        looked: Vec<ObjectId>,
-        predicate: CardPredicate,
-        selected: usize,
-        min_select: usize,
-        max_select: usize,
-    },
     /// Order inspected cards, first to draw first. `cards[..next]` is the
     /// committed prefix; the suffix contains the remaining choices. Top
     /// ordering keeps the whole inspected segment pinned and visible.
@@ -1159,7 +1134,6 @@ impl Decision {
             | Decision::Surveil { player, .. }
             | Decision::OrderLibrary { player, .. }
             | Decision::OrderSpellCopies { player, .. }
-            | Decision::LookAndSelect { player, .. }
             | Decision::Modal { player, .. }
             | Decision::Learn { player }
             | Decision::Discard { player, .. }
@@ -1201,8 +1175,7 @@ impl Decision {
             }
             | Self::Scry { player, looked, .. }
             | Self::ManifestDread { player, looked }
-            | Self::Surveil { player, looked, .. }
-            | Self::LookAndSelect { player, looked, .. } => Some((*player, looked)),
+            | Self::Surveil { player, looked, .. } => Some((*player, looked)),
             Self::SelectCards {
                 player,
                 pool,
@@ -2613,38 +2586,6 @@ impl Game {
                     .collect(),
                 focus: self.object_focus(remaining),
             },
-            Decision::LookAndSelect {
-                player,
-                looked,
-                predicate,
-                selected,
-                min_select,
-                ..
-            } => {
-                let mut actions: Vec<Action> = looked
-                    .iter()
-                    .filter(|object_id| {
-                        self.object_matches_predicate(
-                            **object_id,
-                            predicate,
-                            Asker::Frame(&suspended.frame),
-                        )
-                    })
-                    .map(|object_id| Action::SelectCard {
-                        player: *player,
-                        object: *object_id,
-                    })
-                    .collect();
-                if *selected >= *min_select || actions.is_empty() {
-                    actions.push(Action::Decline { player: *player });
-                }
-                ActionSpace {
-                    player: Some(*player),
-                    kind: ActionSpaceKind::LookAndSelect,
-                    actions,
-                    focus: self.object_focus(looked),
-                }
-            }
             Decision::OrderEntryChoices { player, questions } => ActionSpace {
                 kind: ActionSpaceKind::Modal,
                 player: Some(*player),
@@ -3588,94 +3529,6 @@ impl Game {
                 Ok(())
             }
             (
-                Decision::LookAndSelect {
-                    player,
-                    looked,
-                    predicate,
-                    selected,
-                    reveal,
-                    to_battlefield,
-                    random_order,
-                    max_select,
-                    ..
-                },
-                Action::SelectCard {
-                    object: object_id, ..
-                },
-            ) => {
-                let selectable = looked.contains(object_id)
-                    && self.object_matches_predicate(
-                        *object_id,
-                        predicate,
-                        Asker::Frame(&suspended.frame),
-                    );
-                if !selectable {
-                    let err = AgentError("card is not selectable".to_string());
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(err);
-                }
-                let player = *player;
-                looked.retain(|c| c != object_id);
-                *selected += 1;
-                suspended.frame.batch = if *to_battlefield {
-                    Some(self.event_batch(
-                        EventBinding::None,
-                        [self.zone_move_proposal(
-                            *object_id,
-                            ZoneType::Battlefield,
-                            Default::default(),
-                        )],
-                    ))
-                } else {
-                    if *reveal {
-                        self.reveal_object_to_hand(*object_id, player, ZoneEntry::default());
-                    } else {
-                        self.move_object(*object_id, ZoneType::Hand);
-                    }
-                    None
-                };
-
-                let more_selectable = looked.iter().any(|c| {
-                    self.object_matches_predicate(*c, predicate, Asker::Frame(&suspended.frame))
-                });
-                let next = if *selected >= *max_select || !more_selectable {
-                    self.library_order_decision(
-                        player,
-                        std::mem::take(looked),
-                        bottom(*random_order),
-                    )
-                } else {
-                    Some(suspended.decision)
-                };
-                self.continue_resolution(suspended.frame, next);
-                Ok(())
-            }
-            (
-                Decision::LookAndSelect {
-                    player,
-                    random_order,
-                    looked,
-                    selected,
-                    min_select,
-                    predicate,
-                    ..
-                },
-                Action::Decline { .. },
-            ) => {
-                let any_selectable = looked.iter().any(|c| {
-                    self.object_matches_predicate(*c, predicate, Asker::Frame(&suspended.frame))
-                });
-                if *selected < *min_select && any_selectable {
-                    let err = AgentError("selection is not optional yet".to_string());
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(err);
-                }
-                let rest = std::mem::take(looked);
-                let decision = self.library_order_decision(*player, rest, bottom(*random_order));
-                self.continue_resolution(suspended.frame, decision);
-                Ok(())
-            }
-            (
                 Decision::OrderLibrary {
                     player,
                     object_ids,
@@ -4474,6 +4327,55 @@ impl Game {
         None
     }
 
+    /// Cards already in their owners' libraries go to `end` of them: the
+    /// move only reorders each library. Several cards for one end of a
+    /// library are ordered together (CR 401.4): shuffled for a random order,
+    /// otherwise by their owner, whose order decision this returns ("the
+    /// rest on the bottom of your library in any order"). A further library
+    /// needing an owner's order, which no instruction produces, keeps the
+    /// selection order.
+    pub(crate) fn reorder_library_cards(
+        &mut self,
+        objects: Vec<ObjectId>,
+        end: LibraryEnd,
+        frame: &EffectFrame,
+    ) -> Option<Decision> {
+        let mut order = None;
+        for (owner, mut objects) in self.by_library_owner(objects) {
+            let ordered = matches!(end, LibraryEnd::Top | LibraryEnd::Bottom);
+            if end == LibraryEnd::BottomRandom {
+                self.place_library_order(owner, &mut objects, end);
+            } else if ordered && objects.len() > 1 && order.is_none() {
+                order = self.library_order_decision(owner, objects, end);
+            } else {
+                for object in objects {
+                    let renewed = self.reorder_in_library(object, end);
+                    if end == LibraryEnd::Top {
+                        self.remember_placed_top(renewed, object, frame);
+                    }
+                }
+            }
+        }
+        order
+    }
+
+    /// Library cards grouped by owner in first-appearance order, since each
+    /// library is ordered on its own.
+    pub(crate) fn by_library_owner(
+        &self,
+        objects: impl IntoIterator<Item = ObjectId>,
+    ) -> Vec<(PlayerId, Vec<ObjectId>)> {
+        let mut libraries: Vec<(PlayerId, Vec<ObjectId>)> = Vec::new();
+        for object in objects {
+            let owner = self.state[object].owner;
+            match libraries.iter_mut().find(|(seat, _)| *seat == owner) {
+                Some((_, objects)) => objects.push(object),
+                None => libraries.push((owner, vec![object])),
+            }
+        }
+        libraries
+    }
+
     /// Put `player`'s library cards `objects` at `end`, the first chosen
     /// drawn first. A random order is shuffled and forgotten (CR 401.4).
     pub(crate) fn place_library_order(
@@ -4647,8 +4549,6 @@ impl Game {
         self.assert_library_knowledge();
     }
 
-    /// Put each of `cards` still in exile on the bottom of its owner's
-    /// library, in a random order (cascade, CR 702.85a).
     /// Close a resolution cast window: with nothing cast, its "if you don't"
     /// instructions run next in `frame`; offered exiled cards not cast go
     /// where the window says.
@@ -4670,14 +4570,19 @@ impl Game {
         }
     }
 
-    pub(crate) fn put_exiled_on_bottom_in_random_order(&mut self, mut objects: Vec<ObjectId>) {
+    /// Put each of `objects` still in exile on the bottom of its owner's
+    /// library in a random order (cascade, CR 702.85a). The top insertion
+    /// is temporary; only the shuffled bottom order is placed.
+    fn put_exiled_on_bottom_in_random_order(&mut self, mut objects: Vec<ObjectId>) {
         objects.retain(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile));
-        objects.shuffle(self.state.rng_mut());
-        for object in objects {
-            // The top insertion is temporary, so expose only the final order.
-            let object =
-                self.move_object_with_entry(object, ZoneType::Library, ZoneEntry::default());
-            self.put_on_bottom_of_library(object);
+        let arrived: Vec<_> = objects
+            .into_iter()
+            .map(|object| {
+                self.move_object_with_entry(object, ZoneType::Library, ZoneEntry::default())
+            })
+            .collect();
+        for (owner, mut objects) in self.by_library_owner(arrived) {
+            self.place_library_order(owner, &mut objects, LibraryEnd::BottomRandom);
         }
     }
 
@@ -4786,10 +4691,7 @@ impl Game {
             }
             _ => {
                 let mut rest = passed;
-                rest.shuffle(self.state.rng_mut());
-                for object in rest {
-                    self.reposition_library_object(player, object, 0);
-                }
+                self.place_library_order(player, &mut rest, LibraryEnd::BottomRandom);
             }
         }
         battlefield_move

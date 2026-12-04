@@ -2076,22 +2076,15 @@ impl Game {
                 });
                 let library_top_departure = matches!(what, ObjectSelector::LibraryTop(_));
                 let mut events = Vec::new();
-                let mut random_bottom = Vec::new();
+                let mut reordered = Vec::new();
                 for object in selected {
                     let from = self.state.zones.zone_of(object);
                     // "Put that card on top" of the library it is already in
                     // (Cruel Tutor, after its shuffle) only reorders it.
-                    if let (Some(ZoneType::Library), ZoneType::Library, Some(end)) =
+                    if let (Some(ZoneType::Library), ZoneType::Library, Some(_)) =
                         (from, *to, library_end)
                     {
-                        if *end == LibraryEnd::BottomRandom {
-                            random_bottom.push(object);
-                            continue;
-                        }
-                        let renewed = self.reorder_in_library(object, *end);
-                        if *end == LibraryEnd::Top {
-                            self.remember_placed_top(renewed, object, frame);
-                        }
+                        reordered.push(object);
                         continue;
                     }
                     // A token cannot return after leaving the battlefield (CR 111.7).
@@ -2136,16 +2129,8 @@ impl Game {
                     };
                     events.push(self.zone_move_proposal(object, *to, entry));
                 }
-                // "The rest on the bottom in a random order" (Cartographer's
-                // Survey): one shuffle per library, nobody learns the order.
-                while let Some(&first) = random_bottom.first() {
-                    let owner = self.state[first].owner;
-                    let (mut objects, rest): (Vec<_>, Vec<_>) = random_bottom
-                        .into_iter()
-                        .partition(|object| self.state[*object].owner == owner);
-                    random_bottom = rest;
-                    self.place_library_order(owner, &mut objects, LibraryEnd::BottomRandom);
-                }
+                let order =
+                    library_end.and_then(|end| self.reorder_library_cards(reordered, end, frame));
                 frame.batch = Some(self.event_batch(
                     EventBinding::Moved {
                         linked: linked.and_then(|linked| {
@@ -2159,7 +2144,7 @@ impl Game {
                     },
                     events,
                 ));
-                None
+                order
             }
             Effect::Prepare { what } | Effect::Unprepare { what } => {
                 for id in self.selected_permanents(what, frame) {
@@ -2351,8 +2336,21 @@ impl Game {
                 if_declined,
             } => {
                 // One predicate, read once, both offers the candidates and
-                // is stored as the selection's sampling commitment.
-                let predicate = self.captured_selection_predicate(predicate, frame.controller);
+                // is stored as the selection's sampling commitment. A mana
+                // value bound read now ("less than or equal to the number of
+                // lands you control") joins it, so the offer shows the limit.
+                let mut predicate = self.captured_selection_predicate(predicate, frame.controller);
+                let max_mv = max_mana_value
+                    .as_ref()
+                    .map(|value| self.effect_value(value, frame));
+                if let Some(bound) = max_mv.and_then(|limit| u8::try_from(limit).ok()) {
+                    let predicate = predicate.to_mut();
+                    predicate.max_mana_value = Some(
+                        predicate
+                            .max_mana_value
+                            .map_or(bound, |printed| printed.min(bound)),
+                    );
+                }
                 // A selection from a zone or from milled cards chooses cards, so
                 // a transient token there is not a candidate. Other selectors
                 // name objects: "create a token, then attach this to it" selects
@@ -2375,9 +2373,6 @@ impl Game {
                 if library_top {
                     self.remember_library_objects(frame.controller, &pool);
                 }
-                let max_mv = max_mana_value
-                    .as_ref()
-                    .map(|value| self.effect_value(value, frame));
                 let candidates: Vec<_> = pool
                     .iter()
                     .copied()
@@ -3800,45 +3795,6 @@ impl Game {
                     player: frame.controller,
                     looked,
                     graveyard: Vec::new(),
-                })
-            }
-            Effect::LookAndSelect {
-                random_order,
-                reveal,
-                to_battlefield,
-                look,
-                min_select,
-                max_select,
-                predicate,
-                max_mana_value,
-            } => {
-                let look = self.effect_value(look, frame).max(0) as usize;
-                let looked = self.library_top_objects(frame.controller, look);
-                if looked.is_empty() {
-                    return None;
-                }
-                self.remember_library_objects(frame.controller, &looked);
-                // The decision carries the bound as resolved now.
-                let mut predicate = predicate.clone();
-                if let Some(value) = max_mana_value {
-                    let bound =
-                        u8::try_from(self.effect_value(value, frame).max(0)).unwrap_or(u8::MAX);
-                    predicate.max_mana_value = Some(
-                        predicate
-                            .max_mana_value
-                            .map_or(bound, |printed| printed.min(bound)),
-                    );
-                }
-                Some(Decision::LookAndSelect {
-                    random_order: *random_order,
-                    reveal: *reveal,
-                    to_battlefield: *to_battlefield,
-                    player: frame.controller,
-                    looked,
-                    predicate,
-                    selected: 0,
-                    min_select: *min_select,
-                    max_select: *max_select,
                 })
             }
             Effect::RevealLibraryTop => {

@@ -717,7 +717,6 @@ impl Game {
                 Decision::ManaChoice { .. } => ("mana_color", "Choose the mana to add. The mana ability's activation costs have already committed; this does not open priority."),
                 Decision::ChooseObject { .. } => ("resolution_choice", "Choose a permanent you control for the resolving instruction (sacrifice, tap, ...), not as an announcement cost."),
                 Decision::Learn { .. } => ("learn", "Take a Lesson, discard and draw, or decline Learn. Navigation does not commit a choice."),
-                Decision::LookAndSelect { .. } => ("private_inspection", "Choose from the inspected cards using the complete legal offers."),
                 Decision::Scry { .. } => ("scry", "Choose the placement of the inspected cards."),
                 Decision::OrderLibrary { end, .. } => match OrderedEnd::from(*end) {
                     OrderedEnd::Bottom => ("order_library_bottom", "Choose which remaining card to draw first among these cards. The whole order goes on the bottom after the final choice."),

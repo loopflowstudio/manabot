@@ -288,7 +288,6 @@ impl Game {
                                 | Decision::ManifestDread { .. }
                                 | Decision::PartitionPiles { .. }
                                 | Decision::Surveil { .. }
-                                | Decision::LookAndSelect { .. }
                                 | Decision::OrderLibrary { .. }
                                 | Decision::Learn { .. }
                                 | Decision::Discard { .. }

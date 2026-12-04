@@ -2944,28 +2944,6 @@ pub enum Effect {
     },
     /// Choose any subset of permanents and players with counters (CR 701.34).
     Proliferate,
-    /// "Look at the top `look` cards of your library. Put up to
-    /// `max_select` cards matching [predicate] from among them into your
-    /// hand and the rest on the bottom of your library."
-    /// `min_select` > 0 makes the selection mandatory when possible.
-    LookAndSelect {
-        /// Otherwise the owner chooses the order (CR 401.4).
-        random_order: bool,
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        reveal: bool,
-        /// Selected cards go onto the battlefield instead of into the hand.
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        to_battlefield: bool,
-        look: EffectValue,
-        min_select: usize,
-        max_select: usize,
-        predicate: CardPredicate,
-        /// Read as the instruction resolves: selectable cards have at most
-        /// this mana value ("with mana value less than or equal to the
-        /// number of lands you control").
-        #[serde(skip_serializing_if = "Option::is_none")]
-        max_mana_value: Option<Box<EffectValue>>,
-    },
     /// Reveal the top card and bind it as a card revealed this way.
     RevealLibraryTop,
     /// Put the top `count` cards of the controller's library into their
@@ -3608,8 +3586,7 @@ impl Effect {
             | Self::DrainLife { amount }
             | Self::AddMana { amount, .. }
             | Self::CreateToken { count: amount, .. }
-            | Self::AddOneColorManaValue { amount, .. }
-            | Self::LookAndSelect { look: amount, .. } => Some(amount),
+            | Self::AddOneColorManaValue { amount, .. } => Some(amount),
             _ => None,
         }
     }
@@ -3979,7 +3956,6 @@ impl Effect {
             | Effect::SeparatePiles { .. }
             | Effect::Surveil { .. }
             | Effect::Proliferate
-            | Effect::LookAndSelect { .. }
             | Effect::RevealLibraryTop
             | Effect::PutTopCardsInHand { .. }
             | Effect::Learn
@@ -4352,6 +4328,33 @@ impl Effect {
             add_type: None,
             linked: None,
             attach_to: None,
+        }
+    }
+
+    /// "Look at the top `look` cards of your library. Put up to `max`
+    /// [predicate] cards from among them [`take`] and the rest on the bottom
+    /// of your library [`rest`]": a selection from the library's top whose
+    /// unchosen cards move to `rest` whether or not any card is chosen. `min`
+    /// makes the choice mandatory while a card qualifies.
+    pub fn look_at_top(
+        look: impl Into<EffectValue>,
+        predicate: CardPredicate,
+        min: usize,
+        max: usize,
+        take: Effect,
+        rest: LibraryEnd,
+    ) -> Self {
+        let rest = Self::put_in_library(ObjectSelector::Unselected, rest);
+        Effect::SelectCards {
+            may: false,
+            distinct_names: false,
+            from: ObjectSelector::LibraryTop(Box::new(look.into())),
+            predicate,
+            max_mana_value: None,
+            min,
+            max: EffectValue::Fixed(max as i32),
+            effects: vec![take, rest.clone()],
+            if_declined: vec![rest],
         }
     }
 

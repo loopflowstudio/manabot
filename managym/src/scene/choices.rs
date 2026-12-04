@@ -1184,6 +1184,8 @@ impl<'game> Projection<'game> {
                 }
                 Decision::SelectCards {
                     from,
+                    pool,
+                    inspected,
                     selected,
                     min,
                     max,
@@ -1192,10 +1194,16 @@ impl<'game> Projection<'game> {
                     distinct_names,
                     ..
                 } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    let is_search = from
-                        .as_ref()
-                        .is_some_and(|from| from.zone == ZoneType::Library);
+                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    // Looking at the library's top shows those cards in
+                    // order; a search shows the whole library as its owner's.
+                    if *inspected {
+                        self.inspected_cards(node, pool)?;
+                    }
+                    let is_search = !*inspected
+                        && from
+                            .as_ref()
+                            .is_some_and(|from| from.zone == ZoneType::Library);
                     self.ask_term = if *distinct_names {
                         Some(AskTerm::DistinctNames)
                     } else if is_search {
@@ -1228,45 +1236,6 @@ impl<'game> Projection<'game> {
                         literal(Some(TextTerm::Decline.word()), take.clone())
                     };
                     return self.select_cards(actions, take, Some(finish));
-                }
-                Decision::LookAndSelect {
-                    random_order,
-                    reveal,
-                    to_battlefield,
-                    looked,
-                    predicate,
-                    selected,
-                    min_select,
-                    max_select,
-                    ..
-                } => {
-                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    self.ask_term = Some(AskTerm::LookAndSelect);
-                    // The live predicate already includes any computed mana value bound.
-                    self.ask_text = program(&Effect::LookAndSelect {
-                        random_order: *random_order,
-                        reveal: *reveal,
-                        to_battlefield: *to_battlefield,
-                        look: (looked.len() as i32).into(),
-                        min_select: min_select.saturating_sub(*selected),
-                        max_select: max_select - selected,
-                        predicate: predicate.clone(),
-                        max_mana_value: None,
-                    })?;
-                    self.inspected_cards(node, looked)?;
-                    let destination = if *to_battlefield {
-                        ZoneType::Battlefield
-                    } else {
-                        ZoneType::Hand
-                    };
-                    return self.select_cards(
-                        actions,
-                        program(&(destination, reveal))?,
-                        Some(literal(
-                            Some(TextTerm::Decline.word()),
-                            program(&(LibraryEnd::Bottom, random_order))?,
-                        )),
-                    );
                 }
                 Decision::Scry {
                     looked,

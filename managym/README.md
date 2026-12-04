@@ -1108,10 +1108,11 @@ filters evaluate `CardPredicate` through `object_matches_predicate` with an
 rules operation. Printed-only matching belongs to structural definition
 checks and private layer stages. [Predicates](../docs/engine.md#predicates)
 
-`LookAndSelect` names
-whether the remainder is random; chosen order suspends on native
-`OrderLibrary`, placing cards first-to-draw first through ordinary SelectCard
-Commands. Bottom ordering exposes the remaining inspected cards; Surveil uses
+"Look at the top N cards" is a `SelectCards` from `LibraryTop` whose
+remainder is an `Effect::Move` to a `LibraryEnd` (`Effect::look_at_top`). A
+move of several cards already in one library to `Top` or `Bottom` suspends on
+native `OrderLibrary` for their owner, placing cards first-to-draw first
+through ordinary SelectCard Commands; `BottomRandom` shuffles them there. Bottom ordering exposes the remaining inspected cards; Surveil uses
 the same owner to order kept cards on top, retaining the chosen prefix privately
 until ordering finishes. Top ordering has obligation code 27 (mode is the
 committed prefix length); code 23 retains its bottom-order meaning.

@@ -933,7 +933,7 @@ impl Game {
                     .filter_map(|object_id| self.state.live(*object_id))
                     .collect();
                 retain(Some(&source), &objects);
-                // A private LookAndSelect can decline when no card qualifies.
+                // A private inspection can decline when no card qualifies.
                 // The inspection's positions survive without a match quota.
             }
         }
@@ -1589,9 +1589,7 @@ impl Game {
                 rebind(looked.iter_mut(), &rebinding.objects);
                 rebind(face_up.iter_mut(), &rebinding.objects);
             }
-            Decision::ManifestDread { looked, .. } | Decision::LookAndSelect { looked, .. } => {
-                rebind(looked.iter_mut(), &rebinding.objects)
-            }
+            Decision::ManifestDread { looked, .. } => rebind(looked.iter_mut(), &rebinding.objects),
             Decision::CastDuringResolution {
                 offer:
                     CastOffer {

@@ -1771,21 +1771,6 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(object);
                 }
             }
-            Decision::LookAndSelect {
-                random_order: _,
-                reveal: _,
-                to_battlefield: _,
-                player: _,
-                looked,
-                predicate: _,
-                selected: _,
-                min_select: _,
-                max_select: _,
-            } => {
-                for &object in looked {
-                    self.mark_object(object);
-                }
-            }
             Decision::OrderLibrary {
                 player: _,
                 object_ids,
@@ -2675,7 +2660,6 @@ impl Game {
             | Decision::Scry { .. }
             | Decision::ManifestDread { .. }
             | Decision::Surveil { .. }
-            | Decision::LookAndSelect { .. }
             | Decision::OrderLibrary { .. }
             | Decision::OrderSpellCopies { .. }
             | Decision::PartitionPiles { .. }

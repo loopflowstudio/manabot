@@ -925,16 +925,14 @@ fn howlpack_piper() -> CardDefinition {
                     or_enters: true,
                 },
                 intervening_if: None,
-                effects: vec![Effect::LookAndSelect {
-                    random_order: true,
-                    reveal: true,
-                    to_battlefield: false,
-                    look: EffectValue::Fixed(6),
-                    min_select: 0,
-                    max_select: 1,
-                    predicate: CardPredicate::creature(),
-                    max_mana_value: None,
-                }],
+                effects: vec![Effect::look_at_top(
+                    6,
+                    CardPredicate::creature(),
+                    0,
+                    1,
+                    Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                    LibraryEnd::BottomRandom,
+                )],
             }],
             ..night_face(
                 "Wildsong Howler",
@@ -6794,7 +6792,14 @@ fn screaming_swarm() -> CardDefinition {
                 )],
                 ..Default::default()
             }],
-            ..creature("Screaming Swarm", "{5}{U}", &["Bird", "Horror"], 4, 4, text_box)
+            ..creature(
+                "Screaming Swarm",
+                "{5}{U}",
+                &["Bird", "Horror"],
+                4,
+                4,
+                text_box,
+            )
         },
     )
 }
