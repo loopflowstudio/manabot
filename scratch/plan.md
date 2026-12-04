@@ -125,7 +125,7 @@ Cohort: 51 Innistrad: Crimson Vow cards (49 first-printed in `managym/cards/src/
 ### Slice 3 — Aura Enchant Player / Curses & Any-Color Mana Spending (M4) — DONE `3f7a3e99c`
 - Curse of Hospitality. Enchant-player Auras already existed on main; added `StaticScope::AttackingEnchantedPlayer`, `DamageRecipientFilter::EnchantedPlayer`, `PlayerSelector::TriggeringController`, `spending: Option<ManaSpending>` on grants, appended `attached_to_me`/`attached_to_opponent` permanent columns with archive fallback (see `scratch/questions.md`).
 
-### Slice 4 — Draw Replacement & Temporary Token-Doubling (M5) — DONE (commit below)
+### Slice 4 — Draw Replacement & Temporary Token-Doubling (M5) — DONE `d380bdf0a`
 - Eruth and Kaya. `ReplacementEffect::DrawInstead { who, effects }`: `Game::draw` stops before a replaced draw and returns the replacement's frame plus the draws still owed; resolution enters child frames (replacement, then the remaining draws, then later players'), the draw step and `draw_cards` run the frame. `Modification::MultiplyTokens(i32)` is a player record applied as a creation is proposed (`pending_event`), not a replacement choice (see `scratch/questions.md`). No `ProposedEvent::Draw`, no fast-path flag: `functioning_replacements` already skips sourceless boards.
 - Later slices: continuation draw frames do not add to the parent frame's `cards_drawn`; a "for each card drawn this way" card meeting Eruth would need that carried.
 
