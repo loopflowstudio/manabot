@@ -131,3 +131,15 @@ the incoming additions alongside the permission definitions and regression.
 - The v11 `no_maximum_hand_size` flag still requires a resolved unlimited
   effect and an unlimited effective maximum. Printed abilities remain in the
   card program, as the existing static hand-count witness expects.
+
+## MTG-726 Pass 3 decisions
+
+- Shared play scopes and linked-exile terms retire the old combined program
+  tokens. Like-for-like duration and mana-value names carry their learned
+  vectors forward. The numeric hand-size modifier supplies the vector for
+  `MaxHandSize` in both the program and the effect-name table.
+- Canonical match-state hash version 42 covers the new permission and
+  announcement serialization. The new receipts use the `play-permissions`
+  suffix.
+- The pinned pilot replayed before recording. The declared vocabulary update
+  changes only the recording's reason and revision.

@@ -1,0 +1,184 @@
+{
+  "schema_version": 2,
+  "contract_id": "manabot.semantic-kernel-conformance.v1",
+  "content_digest": "f6d339eb7cec1bccd16bbe1cf87fe300302c5b3b505837d3fc1ec89baa852d1b",
+  "reference": "reference/explicit-step-v1",
+  "optimized": "optimized/skip-trivial-v1",
+  "limitation": "Both executors share low-level rules/card primitives; this is not a second Comprehensive Rules engine.",
+  "replays": [
+    {
+      "case_id": "ur-vs-gw-5eed",
+      "orientation": "ur_lessons_vs_gw_allies",
+      "commands": 123,
+      "outcome": "terminal",
+      "final_state_hash": "v42:08ff4ab2839b02cce09bb84253ae8d047b4ac694f12dd2d189e7dac6a2a173af",
+      "trace_sha256": "7c3acbf7462660b7b6e3cbb57ffca91629c90cd2ee60e81bc1341e8a8b62386f"
+    },
+    {
+      "case_id": "gw-vs-ur-5eee",
+      "orientation": "gw_allies_vs_ur_lessons",
+      "commands": 277,
+      "outcome": "terminal",
+      "final_state_hash": "v42:c140daa6f2b4c63eb561191aa57063cadcc994042069f59fe2935bd884f2333b",
+      "trace_sha256": "73f6143dea79278fbc4b246ad55eed188b4395f6cb02933b09f317dc481206cb"
+    },
+    {
+      "case_id": "ur-vs-gw-5eef",
+      "orientation": "ur_lessons_vs_gw_allies",
+      "commands": 97,
+      "outcome": "terminal",
+      "final_state_hash": "v42:1e5e89549355fb05aad5418efa97a24f4eb7389cd8305eb73dd7bc4ecfaf18db",
+      "trace_sha256": "9aa0a1386ffaebd148a2efc9b9af9587b95e93b39d09c055346e130b969628ab"
+    },
+    {
+      "case_id": "gw-vs-ur-5ef0",
+      "orientation": "gw_allies_vs_ur_lessons",
+      "commands": 120,
+      "outcome": "terminal",
+      "final_state_hash": "v42:a7caf2819fd144f5d7d5fa282456ce81dbd92049ed15d6b5c628806d842f2871",
+      "trace_sha256": "6d5a5504c683ecad45f7f9ce7e7a70c97343c54dd4e579fde414e946e8c06ca1"
+    },
+    {
+      "case_id": "elemental-161",
+      "orientation": "elemental_left_vs_right",
+      "commands": 297,
+      "outcome": "terminal",
+      "final_state_hash": "v42:df04a6e8706d439e88b10d6708c8140828b3831538a8749408446cff1589bdad",
+      "trace_sha256": "9c4a2efc68e180d15f1cfa388e3f6f0c3baf08a99dca5604aba2959fe5c8b3cd"
+    },
+    {
+      "case_id": "elemental-162",
+      "orientation": "elemental_right_vs_left",
+      "commands": 165,
+      "outcome": "terminal",
+      "final_state_hash": "v42:1e48f698e819326bfffa1d0289612db8b71790d0b713b6f8f63e8a665a0f0635",
+      "trace_sha256": "45fa19be21632daa9f0a33a2664adc7384e21b62b9b146c9a6233ad82cc19b78"
+    },
+    {
+      "case_id": "elemental-163",
+      "orientation": "elemental_left_vs_right",
+      "commands": 120,
+      "outcome": "terminal",
+      "final_state_hash": "v42:947572fb3689d2fe425ef2ad67440acc116a4a42290f103486df959ef1155607",
+      "trace_sha256": "32a62c06fc016b5f3a56e4fa3924f5bcb23c1ffbf133b1ad4069011bd0594fa9"
+    },
+    {
+      "case_id": "elemental-164",
+      "orientation": "elemental_right_vs_left",
+      "commands": 191,
+      "outcome": "terminal",
+      "final_state_hash": "v42:7159d6496ba4e9827cce7fcb1c6419d45c34bbfba99d5d5799cb3c9b8587ed55",
+      "trace_sha256": "54bd71d4fde7238971ee8b71e74453941da7a97761dd3d00df38443f1aad64df"
+    },
+    {
+      "case_id": "sacrifice-162",
+      "orientation": "sacrifice_left_vs_right",
+      "commands": 153,
+      "outcome": "terminal",
+      "final_state_hash": "v42:1a35b0bde88ef433919448c1e3f52a1f1a9d1f161709b8e824316358d9a0f21e",
+      "trace_sha256": "64b33e67eb1ea3b451d4a9c71a73c0db18da0f8757dc168a7a4460f8f9410977"
+    },
+    {
+      "case_id": "sacrifice-163",
+      "orientation": "sacrifice_right_vs_left",
+      "commands": 327,
+      "outcome": "terminal",
+      "final_state_hash": "v42:a8caf0ee6a7cce81d9a62bddeddeb90d6e911c0e95dc0ac893ad7eed626ef43b",
+      "trace_sha256": "d8cad241b16285e4f00c2667d0a185ab4379652634072e908174ab849b57166c"
+    },
+    {
+      "case_id": "temur-163",
+      "orientation": "temur_left_vs_right",
+      "commands": 164,
+      "outcome": "terminal",
+      "final_state_hash": "v42:2119835ded68bbcb9eca0704e468cffa93922d24ac98707cfc472167986216bc",
+      "trace_sha256": "633e1c4990d67b9ad4f75d869b511daf1722a6bf930a445dcc0ca7ce3515d957"
+    },
+    {
+      "case_id": "temur-164",
+      "orientation": "temur_right_vs_left",
+      "commands": 459,
+      "outcome": "terminal",
+      "final_state_hash": "v42:ebb82e928a9797e3c018d8f9fc241ca662e2335422bc2fe8f227f2d83ed7e4d3",
+      "trace_sha256": "65225e8a27e2a1c27e793db2060dca2a991b84d4254d2dde5f00f44ca2431bf0"
+    },
+    {
+      "case_id": "elemental-world-gr_vs_ug",
+      "orientation": "elemental_world_gr_vs_ug",
+      "commands": 156,
+      "outcome": "terminal",
+      "final_state_hash": "v42:acd10993b6300b48420d107db919a30c90b73bf3b810bdd5bbc82209cbd2ff22",
+      "trace_sha256": "71d45ae90aac9269c2ff5132595fb0ae70f3b328ad4a48323b4d9b6cc735a3ff"
+    },
+    {
+      "case_id": "elemental-world-ug_vs_gr",
+      "orientation": "elemental_world_ug_vs_gr",
+      "commands": 161,
+      "outcome": "terminal",
+      "final_state_hash": "v42:0ad45ffd0e67e4377b0043f4d4b6ec9a879a6b445014d29274c2305ac496a921",
+      "trace_sha256": "a71a8cadf023007f32453d8baac2f9c747fe0b39dcd00b471769426797c78701"
+    }
+  ],
+  "exercised_prompt_kinds": [
+    "ChooseTarget",
+    "DeclareAttacker",
+    "DeclareBlocker",
+    "Discard",
+    "Learn",
+    "LegendRule",
+    "LookAndSelect",
+    "Modal",
+    "OrderTriggers",
+    "PayOrNot",
+    "Priority",
+    "Scry",
+    "Waterbend"
+  ],
+  "exercised_action_types": [
+    "ChooseMode",
+    "ChooseTarget",
+    "ChooseTrigger",
+    "DeclareAttacker",
+    "DeclareBlocker",
+    "DeclineChoice",
+    "LearnDiscard",
+    "PayCost",
+    "PriorityActivateAbility",
+    "PriorityCastSpell",
+    "PriorityPassPriority",
+    "PriorityPlayLand",
+    "ScryBottom",
+    "ScryKeep",
+    "SelectCard",
+    "TapForCost"
+  ],
+  "property_checks": [
+    "fresh_same_seed_semantic_tapes_are_identical",
+    "semantic_action_lookup_is_independent_of_diagnostic_index",
+    "nonterminal_prompts_are_nonempty",
+    "cloned_sibling_does_not_mutate_root"
+  ],
+  "metamorphic_checks": [
+    "explicit_singletons_equal_trivial_step_collapse",
+    "reallocated_card_definitions_preserve_trace",
+    "fresh_and_cloned_roots_preserve_trace"
+  ],
+  "fuzz": {
+    "seed": 24301,
+    "cases": 32,
+    "max_commands": 512
+  },
+  "phase_revision": "553b97bd5c9f1a28bf7a6ebe80f6cb3a0e296c0d",
+  "phase_status_counts": {
+    "excluded": 7,
+    "match": 3,
+    "mismatch": 5
+  },
+  "phase_mismatches": [
+    "mana-suki-hybrid",
+    "continuous-suki-and-dragonfly",
+    "conditional-cadets-firebending",
+    "card-flow-learn-and-bottom-order",
+    "ward-trigger-scope"
+  ]
+}

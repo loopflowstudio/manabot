@@ -31,10 +31,10 @@ from managym.decision import (
 ROOT = Path(__file__).parents[1]
 RECEIPT_PATH = (
     ROOT
-    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-fra-special-guests-hob-batch-1-vow-commons.json"
+    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-play-permissions.json"
 )
-AUTHORITY_SHA256 = "6af81ae4c24183115a5ebbf52e4a3ee2fec687bf17b01e860b93a154b94b95d9"
-TERMINAL_STATE = "4bd1f083b2b857b161a7763d0a8365c2a0e43be9f572044b0664945e82103b70"
+AUTHORITY_SHA256 = "7e673d63941fbe795a08976b43687aa8eb9d31155b6e015a52c6b918753855f6"
+TERMINAL_STATE = "3ec4d6a0f5316a7cdd6ddf858427536ac0f40c942b9090f6ed199ef41943e7b4"
 
 COMMAND_COUNT = 174
 
