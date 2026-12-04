@@ -40,6 +40,7 @@ from manabot.model.world import (
     validate_agent_setup,
 )
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.rows import SceneRows
 from manabot.training.decks import UniformDecks
 from manabot.training.rollout import collection
 from manabot.training.rollout.collection import (
@@ -395,9 +396,21 @@ def test_failure_records_actual_sampled_decks(
         rows: np.ndarray,
         acting: np.ndarray,
         inference: CollectionScope,
+        action_types: dict[str, int],
+        operation: str = "learner_inference",
+        *,
+        observation: ObservationSelection | SceneRows | None = None,
     ) -> np.ndarray:
         nonlocal calls
-        actions = original(collector, rows, acting, inference)
+        actions = original(
+            collector,
+            rows,
+            acting,
+            inference,
+            action_types,
+            operation,
+            observation=observation,
+        )
         calls += 1
         if calls == 2:
             actions[0] = -1

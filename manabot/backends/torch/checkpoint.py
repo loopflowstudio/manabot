@@ -410,14 +410,22 @@ class TorchBackend:
         *,
         player_configs: Sequence[managym.PlayerConfig] | None,
         extra: dict[str, Any] | None = None,
+        belief_schema: BeliefEncodingSchema | None = None,
     ) -> None:
         if isinstance(agent, ScenePolicy) and isinstance(obs_space, SceneSpace):
+            if belief_schema is not None:
+                raise ValueError("Scene checkpoints do not support belief schemas")
             save_scene_policy(
                 agent, obs_space, path, player_configs=player_configs, extra=extra
             )
         elif isinstance(agent, ActorCritic) and isinstance(obs_space, ObservationSpace):
             save_checkpoint(
-                agent, obs_space, path, player_configs=player_configs, extra=extra
+                agent,
+                obs_space,
+                path,
+                player_configs=player_configs,
+                extra=extra,
+                belief_schema=belief_schema,
             )
         else:
             raise TypeError(
