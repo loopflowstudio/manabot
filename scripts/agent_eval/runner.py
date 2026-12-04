@@ -119,6 +119,7 @@ def audit_transcript(stream_path: Path, checkout: Path) -> dict[str, Any]:
     bash_commands: list[str] = []
     external_reads: list[str] = []
     usage: dict[str, Any] = {}
+    msg_usage: dict[str, dict[str, int]] = {}
     cost_usd: float | None = None
     duration_ms: int | None = None
     num_turns: int | None = None
@@ -147,6 +148,15 @@ def audit_transcript(stream_path: Path, checkout: Path) -> dict[str, Any]:
             }
         elif ev_type == "assistant":
             msg = ev.get("message", {})
+            mid = msg.get("id")
+            mu = msg.get("usage")
+            if mid and isinstance(mu, dict):
+                msg_usage[mid] = {
+                    "input_tokens": int(mu.get("input_tokens", 0)),
+                    "cache_creation_input_tokens": int(mu.get("cache_creation_input_tokens", 0)),
+                    "cache_read_input_tokens": int(mu.get("cache_read_input_tokens", 0)),
+                    "output_tokens": int(mu.get("output_tokens", 0)),
+                }
             for block in msg.get("content", []):
                 if block.get("type") != "tool_use":
                     continue
@@ -158,9 +168,9 @@ def audit_transcript(stream_path: Path, checkout: Path) -> dict[str, Any]:
                         if fp.startswith(checkout_str):
                             rel = fp[len(checkout_str) :].lstrip("/")
                             opened_files.append(rel)
-                        elif fp.startswith("/") and not fp.startswith("/tmp"):
+                        elif fp.startswith("/") and not fp.startswith("/tmp") and "/.claude/projects/" not in fp:
                             external_reads.append(fp)
-                        else:
+                        elif not fp.startswith("/"):
                             opened_files.append(fp)
                 elif name == "Bash":
                     cmd = inp.get("command", "")
@@ -173,6 +183,27 @@ def audit_transcript(stream_path: Path, checkout: Path) -> dict[str, Any]:
             duration_ms = ev.get("duration_ms")
             num_turns = ev.get("num_turns")
             is_error = bool(ev.get("is_error"))
+
+    if not usage and msg_usage:
+        usage = {
+            k: sum(u[k] for u in msg_usage.values())
+            for k in (
+                "input_tokens",
+                "cache_creation_input_tokens",
+                "cache_read_input_tokens",
+                "output_tokens",
+            )
+        }
+        num_turns = len(msg_usage)
+    if cost_usd is None and usage:
+        # Sonnet list pricing fallback for timed-out streams without a final result event.
+        cost_usd = round(
+            usage.get("input_tokens", 0) * 3.0 / 1e6
+            + usage.get("cache_creation_input_tokens", 0) * 3.75 / 1e6
+            + usage.get("cache_read_input_tokens", 0) * 0.30 / 1e6
+            + usage.get("output_tokens", 0) * 15.0 / 1e6,
+            6,
+        )
 
     docs_opened = sorted(
         {
@@ -582,6 +613,9 @@ def main() -> int:
     p_run.add_argument("--tasks", nargs="*", default=list(TASKS))
     p_run.add_argument("--conditions", nargs="*", default=["A", "B", "C"])
 
+    p_rescore = sub.add_parser("rescore", help="Re-run probes, transcript audit, and diff capture on saved runs")
+    p_rescore.add_argument("--out", type=Path, required=True)
+
     p_judge = sub.add_parser("judge", help="Grade anonymized diffs with codex exec")
     p_judge.add_argument("--out", type=Path, required=True)
 
@@ -622,6 +656,42 @@ def main() -> int:
                     f"leaks={len(rec['audit']['leaks'])} docs={len(rec['audit']['docs_opened'])}",
                     flush=True,
                 )
+        return 0
+
+    if args.cmd == "rescore":
+        for run_dir in sorted(args.out.glob("*/*")):
+            if not (run_dir / "repo").is_dir() or not (run_dir / "transcript.jsonl").is_file():
+                continue
+            task_id = run_dir.parent.name
+            cond, rep_s = run_dir.name.split("_r")
+            rep = int(rep_s)
+            prev = json.loads((run_dir / "result.json").read_text()) if (run_dir / "result.json").is_file() else {}
+            checkout = run_dir / "repo"
+            probes = run_probes(task_id, checkout)
+            audit = audit_transcript(run_dir / "transcript.jsonl", checkout)
+            diff_text = _collect_blinded_diff(checkout)
+            (run_dir / "blinded.diff").write_text(diff_text)
+            added_lines = sum(
+                1 for line in diff_text.splitlines() if line.startswith("+") and not line.startswith("+++")
+            )
+            record = {
+                "task_id": task_id,
+                "condition": cond,
+                "replicate": rep,
+                "exit_code": prev.get("exit_code", -9 if prev.get("timed_out") else 0),
+                "timed_out": prev.get("timed_out", audit["duration_ms"] is None),
+                "wall_s": prev.get("wall_s", round((audit["duration_ms"] or 420_000) / 1000.0, 2)),
+                "added_lines": added_lines,
+                "probes": probes,
+                "audit": audit,
+                "diff_bytes": len(diff_text.encode("utf-8")),
+            }
+            (run_dir / "result.json").write_text(json.dumps(record, indent=2) + "\n")
+            print(
+                f"[RESCORE] {task_id} {cond}_r{rep}: probe={probes['probe_score']}/{probes['probe_max']} "
+                f"cost=${audit['cost_usd'] or 0:.3f} to={record['timed_out']} leaks={len(audit['leaks'])} docs={len(audit['docs_opened'])}",
+                flush=True,
+            )
         return 0
 
     if args.cmd == "judge":
