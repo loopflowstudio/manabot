@@ -37,6 +37,7 @@ The earlier December 4 attempt ended before submission at zero games and USD 0.0
 | --- | --- | --- | --- | ---: |
 | Width-64 screen, deals 12–15 | `80b31aeb0363` | `search_filtering/evals-685ccbd71c3c` | mini-r2 (owned) | USD 0.00 |
 | Width-64 calibration 1, deals 12–15 | `ccfb7788c43d` | `search_filtering/evals-749846a42650` | mini-r2 (owned) | USD 0.00 |
+| Width-64 calibration 2, deals 12–15 | `37d00cf7475f` | `search_filtering/evals-a779cc626637` | mini-r2 (owned) | USD 0.00 |
 
 2026-12-04 — Before calibration, assembling the screen and first timing pass in Etude raised `seating_conflict` for the same pairing on deal 12. Each subsequent checkpoint and pass now has its own tournament name. The deals, allocations and scorer are unchanged. [Study Task MTG-720](loopflow://manabot/task/MTG-720)
 
