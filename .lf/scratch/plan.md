@@ -39,8 +39,8 @@ defect, admitted cards whose review row is still open.
   `.lf/wave/coverage/research/coverage-2026-12/` is untouched.
 - `targets.tsv` (19 hand-written rows: VOW, the 14 Standard sets, the three
   cubes, Arena; sheets follow their host from `SHEETS`), `targets/<list>.tsv`
-  (VOW, the 14 Standard sets, every Standard-era SPG and bonus-sheet list,
-  Elemental/Crucible/Gaelaria) and
+  (VOW, the 14 Standard sets, the main-booster list of each flagged set,
+  every Standard-era SPG and bonus-sheet list, Elemental/Crucible/Gaelaria) and
   `review.jsonl` (retained judgment for unbuilt VOW, Standard-set and cube
   identities) are committed and checked offline in CI. Arena has a row in
   `targets.tsv` and no membership file. Review for the 329 VOW and TRK
@@ -108,6 +108,8 @@ with no network and no Rust build.
      `(name.casefold(), oracle_id)`, written only by `refresh`; `report` always
      counts membership from these files (with or without `--bulk`). None for
      `arena`. A `SHEETS` entry without its file fails with "run refresh".
+     `<set>-boosters.tsv` exists only for hosts with populated booster flags;
+     its absence means `booster_flags_unpopulated` (Pass 5).
    - `review.jsonl`: one line per `oracle_id`, sorted by it. `oracle_id`,
      `cohort` (unprefixed), `tier`, `dependencies` (primary family first),
      optional `obligation`, `uncertainty`, `defects` (`MTG-<n>`). Rows exist for
@@ -178,6 +180,16 @@ with no network and no Rust build.
   `targets.tsv` row), the table goes. *Alternatives:* add the direct check and
   keep the table (1b), or as built (1c) — passed over: a hand edit per release
   and 36 rows per run with no action. Reversible.
+- **A set closes for Limited as well as Standard; main-booster lists are
+  committed** (concept review 4, questions 1a and 2a). Banned cards still in
+  a set's boosters (today Vivi Ornitier `fin`, Cori-Steel Cutter `tdm`, both
+  unbuilt; Gran-Gran and Badgermole Cub `tla`, built) move from Stage 2
+  (Gaelaria) to their set's Stage 1 work. The Standard list keeps its
+  legal-today meaning. *Alternatives:* drop `& self.legal` so the set list is
+  the whole paper set (contradicts the roadmap's legal-list Standard); name
+  extras only under `--bulk` (offline card Tasks still miss them); as built
+  (1c/2b, closure reports quote the bulk row). The roadmap does not say
+  whether banned booster cards are Stage 1 work — for ship-review. Reversible.
 - **Records live in `.lf/wave/coverage/`** beside `GOAL.md`, not in
   `managym/cards/` and not over the December snapshot.
 
@@ -271,6 +283,19 @@ editing frozen snapshots.
   from `SHEETS`, adjacent problems narrowed, authoring docs (`551ca358b`).
   Concept review 3 (`86ef2d647`) found all six Pass 3 targets met.
 - Pass 4 — bulk Standard gap check grouped by first paper set (`dd43bd84d`).
+  Concept review 4 (`8bd8fd837`) found all five Pass 4 targets met; zero
+  Standard gaps on the 2026-12-04 snapshot, 3.27 s / 116 MiB full run.
+- Pass 5 (next, last planned) — commit each flagged set's main-booster list
+  (concept review 4 finding 1, question 1a/2a). `refresh` writes
+  `targets/<set>-boosters.tsv` (name avoids `-main`, which Ownership uses for
+  "admitted on main"); `read_targets` derives it after its host and before the
+  host's sheets when the file exists; `report` reads it in both modes and the
+  bulk `ReleaseInventory.booster` path for the row goes. About 2,400 generated
+  rows across nine files. Teaches whether every list now has one writer and
+  whether offline card Tasks see every Limited card of their set. If concept
+  review 5 raises another Fix-here membership finding, block for a person:
+  reviews 2–4 each settled their targets and raised a further list-ownership
+  finding.
 
 ### Evidence (Passes 1–3, reuse; do not rerun)
 
@@ -300,38 +325,38 @@ editing frozen snapshots.
   diff check passed. Frozen December parity test passes; November ledgers and
   December snapshot match main byte for byte.
 
-### Evidence (Pass 4)
-
-- The December 4 snapshot had zero Standard gaps, matching the review's
-  prediction. Full bulk report took 3.27 s with 116 MiB peak RSS.
-- Bulk and offline agreed on membership, admission, index and verified counts
-  for all 30 committed set and sheet rows. Refresh in a temporary directory
-  reproduced all 33 membership files and `targets.tsv` byte for byte.
-  FDN's Demonic Pact and Maze's End were verified. The offline HOB missing
-  report still displayed the recorded cohort.
-- Pass verifier from `4f9f156f5` passed 22 Rust catalog and 241 Python tests
-  in 25.918 s. The 10 focused audit tests passed in 0.05 s, including frozen
-  ownership parity. Workflow validation, Ruff and diff checks passed.
-
 ## Review targets
 
-Pass 4 must make these true (checked first by concept review 4):
+Pass 5 must make these true (checked first by concept review 5):
 
-1. `scripts/cards/coverage.py` has no `ADJACENT` and `report --bulk` prints no
-   Adjacent products table; `grep -rn ADJACENT scripts managym/cards/tests/cards/README.md`
-   is empty.
-2. `report --bulk` (with or without `--set`) prints `standard_outside_targets`
-   lines for Standard-legal identities first printed in paper on or after the
-   earliest Standard target's release and in no Standard list, one line per
-   printing set with a count; on the 2026-12-04 snapshot there are none.
-3. The fixture test flags a new companion card, stays quiet on an old reprint,
-   and reports a legal set with no `targets.tsv` row as one grouped line.
-4. The guide's new-release steps are the `targets.tsv` row, `SHEETS` as needed,
-   then `refresh`; the guide no longer mentions adjacent products.
-5. Pass 1–3 behavior holds: frozen parity test, offline/bulk count agreement,
-   byte-identical `refresh`, FDN Demonic Pact/Maze's End verified.
+1. `refresh` writes `targets/<set>-boosters.tsv` for each set target whose
+   main-set booster flags are populated (vow, fdn, tla, spm, ecl, eoe, dft,
+   fin, tdm) and none for unflagged hosts (fra, hob, msh, sos, tmt, trk);
+   `refresh` in a temporary directory reproduces every committed file byte
+   for byte.
+2. `report` reads the `Limited (main)` row from that file in both modes: the
+   offline `report --set tdm` row has numbers (271 total, not
+   `requires --bulk`), unflagged hosts still print `booster_flags_unpopulated`,
+   and offline and bulk agree on every row. The bulk-only main-booster branch
+   (`coverage.py` ~868–889, `selected_ids.update(inventory.booster…)`) is gone.
+3. `report --set tdm --missing` and `report --set fin --missing` list
+   Cori-Steel Cutter and Vivi Ornitier offline; Ownership gives them to
+   `tdm-boosters` / `fin-boosters` (Stage 1), not Gaelaria. Gran-Gran and
+   Badgermole Cub read admitted on `tla-boosters`.
+4. A fixture test covers a banned booster card: on the `-boosters` list,
+   absent from the Standard list, present in offline `--missing`. The
+   committed-records test pins the boosters file set, so a deleted file fails CI.
+5. The guide (`managym/cards/tests/cards/README.md` Coverage) describes the
+   boosters list beside sheets; earlier behavior holds (frozen December parity,
+   FDN Demonic Pact/Maze's End verified, FRA SPG 10/10, FIN FCA 64).
 
 ## Deferred findings
+
+- **Notes from concept review 4, no fix asked:** Arena buckets prints ~200
+  rows per full run (revisit when Stage 3 starts); a set with no
+  `targets.tsv` row prints all ~280 names on one gap line (count would do;
+  speculative); rotation empties a Standard list and `refresh` then fails
+  "No released members" (fair prompt; first exercised at next rotation).
 
 - **File Task — tests filed under the batch's set, not the card's** (review 3
   finding 2). 59 admitted cards' only test mentions live in another set's

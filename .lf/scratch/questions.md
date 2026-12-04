@@ -108,6 +108,10 @@ headless". Open for ship-review:
   Standard list" over the bulk file and deleting `ADJACENT` and its table
   (1a). Taken for Pass 4; alternatives 1b (keep both) and 1c (as built) in
   the plan's "Choices taken headless".
+- **Banned booster cards are Stage 1 work (concept review 4, 1a/2a).**
+  Taken: commit `<set>-boosters.tsv` so a set closes for Limited; Vivi
+  Ornitier and Cori-Steel Cutter move from Gaelaria to FIN/TDM. Alternative:
+  keep bulk-only (1b) or as built (1c/2b). Roadmap silent; for ship-review.
 - The Standard gap groups each identity under its first paper set. Same-day
   printings use the first set code alphabetically. The cutoff uses Standard
   targets present in the supplied snapshot. With no target dates, the check
