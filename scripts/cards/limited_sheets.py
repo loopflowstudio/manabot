@@ -12,7 +12,8 @@ FIXTURES = Path(__file__).resolve().parents[2] / "managym/cards/tests/fixtures"
 BOOSTER_SET_TYPES = {"core", "expansion", "draft_innovation", "masters"}
 # The List is a bonus slot; Assassin's Creed was sold in Beyond Boosters.
 NON_LIMITED_BOOSTERS = {"acr", "plst"}
-# Every Reality Fracture card appears in Play Boosters.
+# Sets whose every card is in Play Boosters, checked by hand while Scryfall's
+# booster flags are unpopulated.
 WHOLE_SET_BOOSTERS = {"fra"}
 
 

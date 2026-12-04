@@ -216,20 +216,20 @@ entries, or lists larger than 1,000 cards. Each name must resolve to an
 eligible world definition. An invalid name raises `ValueError` identifying
 the card. Pass card names in a sequence, even for a single card.
 
-`Limited.of_boosters` uses supported Scryfall booster-flagged printings—and
-whole-set Play Booster sets listed in `WHOLE_SET_BOOSTERS`—from indexed
-Limited sets and their bonus sheets. Pass the host set code. For example,
+`Limited.of_boosters` returns the supported cards of each set's Play
+Boosters, bonus sheets included. Pass the host set code. For example,
 `["tla"]` includes the 61 TLE Source Material cards, `["fdn"]` includes the
 276 Foundations Play Booster cards plus the 10 Foundations Special Guests
 (SPG, 286 cards total), `["fra"]` includes all 285 main-set Reality Fracture
 cards plus the 10 Reality Fracture Special Guests (295 cards total), and
 `["stx"]` includes supported Mystical Archive cards. Standalone `spg` has no
-booster index. See the
-[bonus sheet pairings and whole-set booster list](../scripts/cards/limited_sheets.py).
+booster index.
 
-Sets with unpopulated Scryfall booster flags outside `WHOLE_SET_BOOSTERS`,
-including `sos`, `hob`, `msh`, `tmt`, and `trk`, have no booster index. Use
-`Limited(cards)` with a verified card list for those environments.
+Some sets have no booster index yet, including `sos`, `hob`, `msh`, `tmt`,
+and `trk`; `of_boosters` raises `ValueError` for them. Use `Limited(cards)`
+with a verified card list for those environments. The bonus sheet pairings
+and the rule that decides which sets are indexed are in
+[limited_sheets.py](../scripts/cards/limited_sheets.py).
 
 `Constructed.of_sets` uses all supported printings in the listed sets,
 including reprints such as *Lightning Strike* in TLA. It takes the same

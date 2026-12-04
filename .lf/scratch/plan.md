@@ -19,7 +19,9 @@ zero `missing_booster_index` problems.
   with zero issues across all 5,731 FRA 17Lands PremierDraft trophy pools
   (leaving `vow`, `tla`, and `fdn` unchanged).
 - `scripts/cards/refresh_printings.py <default-cards.jsonl.gz>` reproduces
-  `managym/cards/src/boosters.tsv` cleanly (including all 295 `fra` rows), and
+  all 295 committed `fra` memberships in `managym/cards/src/boosters.tsv`
+  (unrelated Scryfall drift on other sets is main's, held for a catalog
+  refresh), and
   `scripts/cards/coverage.py refresh --bulk <default-cards.jsonl.gz>` reproduces
   `.lf/wave/coverage/targets/fra-boosters.tsv` (280 rows), with
   `scripts/cards/coverage.py report --set fra` showing zero
@@ -223,28 +225,29 @@ outbound writes, or untrusted runtime inputs; no `lf security-review` required.
 
 ## Review targets
 
-The next concept review passes when:
+Second concept review (`.lf/scratch/concept-review.page.html`, commit
+`0e17ab6b58`) found all four earlier targets met. Its one fix-here finding is
+done in the realign commit:
 
-- `scripts/cards/limited_sheets.py` names the override `WHOLE_SET_BOOSTERS`
-  (no `UNFLAGGED_BOOSTER_SETS` anywhere) and `main_booster` has no promo clause.
-- Every sentence stating the old rule carries the whole-set clause:
-  `docs/deck-building.md:219`, `managym/cards/AGENTS.md:60`,
-  `scripts/cards/refresh_printings.py:7`. The Rust test
-  `non_limited_products_and_unflagged_sets_have_no_booster_index` keeps its
-  name with `fra` removed.
-- The Python FRA format test checks counts and a sample of guests; the
-  per-guest list lives only in the Rust test.
-- The Done-when checks above pass, with recorded output.
+- `docs/deck-building.md` describes the pool and the `ValueError` for
+  unindexed sets without naming `WHOLE_SET_BOOSTERS`, linking
+  `limited_sheets.py` once; maintainer docs (`managym/cards/AGENTS.md`, card
+  test README, `refresh_printings.py` docstring) keep the constant by name.
+- The comment on `WHOLE_SET_BOOSTERS` says why the list exists, not only FRA.
+
+No open targets. Next step: ship review.
 
 ## Deferred findings
 
-- **File Task: one switch decides a sheet's membership (concept review 3, answer 2a).**
+- **File Task → MTG-729: one switch decides a sheet's membership (concept review answer 2a).**
   `LimitedSheet.indexed_in_boosters` lets a host be indexed while its sheet is
   not, so `Limited.of_boosters` silently omits guests. `dft`, `tdm`, `eoe`,
   `ecl`, `spm` are in that state now (21, 26, 12, 9, 6 cards in
   `boosters.tsv`). Fix: delete the field, include a sheet whenever its host
   has a main index, have `refresh_printings.py` skip sheets of unindexed
-  hosts, regenerate and review those five pools. Deferred because it changes
+  hosts, regenerate and review those five pools. MTG-729 ("Index Special Guests,
+  bonus sheets, and missing reprints") already owns these `SHEETS` rows and
+  the same generated table; no new Task. Deferred because it changes
   five other sets' pools, which this Task excludes; FRA lands correctly either
   way. *Alternative 2b* (fold in here) passed over for that scope reason.
 - **Drop: the override never retires itself.** When Scryfall flags `fra` the
@@ -253,12 +256,18 @@ The next concept review passes when:
 - **Drop: `fra-boosters.tsv` equals `fra.tsv`.** Same duplication as `dft`,
   `eoe`, `ecl`, `vow`; it is how a set closes for Limited in the report.
 - **Drop: synthetic coverage test borrows `sos`.** Moves again when `sos` is
-  indexed; acceptable for one constant.
+  indexed; acceptable for one constant. The test also exercises the
+  whole-set rule only through production `WHOLE_SET_BOOSTERS` listing `fra`.
+- **Drop: 285 vs 280.** The pool counts basics; target lists omit them.
+  Each doc uses the number that fits.
 
 ## Passes
 
 - Pass 1 complete in `2e9ef68d84`. The generator, coverage records, and native
   Limited format now use the FRA Play Booster pool.
+- Realign after second concept review: user guide reworded to describe the
+  pool and error (concept-review answer 1a), constant comment generalized.
+  Docs and one comment only; no generated file changes.
 
 ### Verification
 
