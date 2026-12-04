@@ -457,6 +457,31 @@ encoder answer at w160l8 (equal-time + u300 grid) — Done-when 2 and 3.
 5. Fix the front-door launch instructions; re-freeze the catalog; launch;
    score on 64 deals at USD 0 after review.
 
+Implemented in `e93dd021f` from `85c1ed626104735726ceb37139edc8e44b572b69`.
+The scoped verifier passed in 79.590 s (245 passed, eight CUDA skips). Public
+API matched and package boundaries passed (51 passed, one skip in 206.60 s).
+The rebuilt target-clause catalog `5d818e86266e` verified all 26 frames,
+132 native branches and 90 Command branches in 32.29 s with next-state digest
+`d89dd21e3f58`. The verifier also passed on the prior `79289fca66c6` catalog
+and rejected the original catalog's digest against it. Both CPU smoke
+checkpoints reopened and delivered four valid Torch CPU legs each. The live
+R2 readout returned results with standings available and with an injected
+launcher failure. The four-job Blackwell quote was USD 11.70.
+Submission `7b189c41d53b` admitted all four fresh addresses on
+`rp-pro6000-s4-94a2d412b7f2` at `e93dd021f423`.
+
+**Counterexample for review.** The synced catalog replay and CPU smoke
+passed, and all four Blackwell attempts then failed CUDA BF16 warm-printing
+critic parity. Both GRUs reached 0.00251484 after one fused Adam step;
+both Transformers reached 0.00209719 before Adam (tolerance 0.002).
+Same preparation and cold printings were within 2.38e-7, and ordered
+pooling stayed exact on identical token states. This leaves a reproducible
+warm-cache discrepancy on the frozen revision. Review the retained traces
+and compare cold and warm program-vector stages before another paid
+training run. Etude deleted the rental at 16:24:49 UTC for about USD 0.14
+estimated. No writer opened, no policy was saved and no strength scoring
+ran. Pass 3 and Done-when 2–5 remain open.
+
 ### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless the bar switches)
 
 - Gate: the fresh u300 comparison on the corrected revision completes its guards

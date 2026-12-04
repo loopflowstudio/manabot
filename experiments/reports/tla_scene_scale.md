@@ -143,8 +143,8 @@ their existing schema with `MLP hidden = heads * width`):
    rows if the wide bench supports the higher limit and the USD 3.00 bench
    ceiling has room. Measure that pair before pricing the encoder runs.
 2. **Pass 2 (`w160l8` encoder comparison, fresh cohort cap USD 12.00):**
-   Train both encoders at seeds 40901 and 40902 to 300 updates on one
-   four-slot Blackwell using the [current launch](#corrected-u300-launch).
+   The [corrected launch](#corrected-u300-launch) packed both encoders at
+   seeds 40901 and 40902 on one four-slot Blackwell for the u300 comparison.
    The original L4 trial used one two-slot allocation per seed.
 3. **Pass 3 (`w384l8` & width/depth contrast, cap USD 9.00):** Trains
    `w384l8` (using the Pass 2 encoder; second seed if budget allows) and the
@@ -884,7 +884,7 @@ The frozen training source is `e93dd021f423cec0c2b8a9a998ae9c6973d741f9`.
 | Packed GRU | `tla_scene_scale/scene-w160l8-u300-gru@40901`, `tla_scene_scale/scene-w160l8-u300-gru@40902` |
 | Transformer | `tla_scene_scale/scene-w160l8-u300-transformer@40901`, `tla_scene_scale/scene-w160l8-u300-transformer@40902` |
 
-Quote the four jobs together at the full committed revision using the
+The launch quoted the four jobs together at the full committed revision using the
 shared launcher that owns the study ledger. The jobs allow 4.1 hours and
 USD 3.00 each. At the Blackwell template's USD 2.75 hourly ceiling the joint
 window and 15-minute startup allowance total USD 11.9625. Completion
@@ -900,12 +900,49 @@ doppler run -p etude -c prd -- doppler run -p manabot -c prd --preserve-env=RUNP
   --rent rp-pro6000-s4 --source r2://manabot/jobs --quote
 ```
 
-Submit without `--quote` when the launcher quotes one allocation for all
-four jobs within USD 12.00. On a Blackwell capacity refusal, quote the
-same revision and jobs on `rp-l40s-s6` within the same cap. Every writer
-passes the CUDA BF16 gate and joins the four-writer rendezvous before any
+The placement rule requires one allocation for all four jobs within the
+cohort cap. `rp-l40s-s6` is the capacity fallback. Every writer
+must pass CUDA BF16 parity and join the four-writer rendezvous before any
 u0 save. The first u300 save ends the shared window for equal-time
 checkpoints. Scoring follows review and uses local CPU.
+
+The local Torch CPU smoke on the synced catalog saved both raw u1 policies
+and reopened them for one crossed deal per encoder against the pinned
+`screen-ep2@40901` policy. Each completed four valid Command-replayed legs.
+Both training updates had zero nonfinite readings and rejected steps.
+
+| Encoder | Collection s | Learning s | Max selected behavior log-ratio | Raw u1 SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| Packed GRU | 13.595 | 2.123 | `1.19e-7` | `26a42c0b7e542c516f9f2628208bfec83c2bc9868dec28e2df635e2bfe8b8236` |
+| Transformer | 8.910 | 3.028 | `1.19e-7` | `2b801a61c7b02f26873a1908a5fce3a49e86d7848f5f512f4dd1a4b4c0b39d8e` |
+
+The shared launcher quoted USD 11.70 for all four jobs on one Blackwell
+at USD 2.69/hour under the USD 12.00 cohort cap. The quote rented nothing.
+Submission `7b189c41d53b` admitted all four jobs at 16:21 UTC on
+`rp-pro6000-s4-94a2d412b7f2`. The four launcher attempts, in seed order,
+are `c5de8bad9d58` and `aa7f4442c379` for GRU and `80686772b9ec` and
+`fc8ba04e48b8` for Transformer.
+
+All four attempts stopped in setup on the synced catalog. The warm
+printing-cache collection path exceeded the 0.002 absolute critic gate
+at the same Adam step for both replicas of each encoder.
+
+| Encoder | Warm critic delta before Adam | Warm critic delta after Adam | Peak legal log-probability delta |
+| --- | ---: | ---: | ---: |
+| Packed GRU | 0.00111294 | **0.00251484** | `4.07e-5` |
+| Transformer | **0.00209719** | unavailable | `2.04e-5` |
+
+The same-preparation and cold-printing critic deltas stayed at or below
+`2.38e-7`. The runtime and printing pools agreed across grad modes on the
+same preparation. The first same-input difference appeared in trunk block 1
+after Adam for GRU, with a `2.38e-7` critic difference. These traces
+localize the gate failure to the warm collection path. The first differing
+operation within that path still needs a measurement.
+
+Etude confirmed rental deletion at 16:24:49 UTC and reported about
+USD 0.14 in estimated spend. The four attempts produced zero policies and
+zero scored deals. Further training and wide-run selection await review of
+this parity failure.
 
 ### Wide critic diagnostic
 
@@ -982,8 +1019,8 @@ joins to the scored Scene checkpoints by line. If the launcher is
 unreachable, `launcher_unavailable` marks placement and terminal cause as
 unavailable while the readout retains stored checkpoints, metrics and
 scores supported by the stored records. `equal_time` distinguishes pending
-evidence from a known ineligible comparison. The [current four-writer
-launch](#corrected-u300-launch) defines the equal-time window.
+evidence from a known ineligible comparison. The [four-writer placement
+rule](#corrected-u300-launch) defines the equal-time window.
 
 `encoder_choice` shows the encoder selected by the equal-time score.
 `encoder_for_wide_run` reports readiness after all four training guards pass
