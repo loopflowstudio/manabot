@@ -74,7 +74,7 @@ Expected result: all directed CR 608.2 / CR 603.8 / exact-restore tests pass in 
 |---|---|---|
 | Stack resolution & completion | `managym/src/flow/resolution.rs`, `decision.rs`, `zones.rs` | Keep resolving abilities on `stack_objects` by cloning the top ability (as spells do) + `FrameCompletion::Ability(PublicId)`; every exit except `exile_stack` goes through `remove_stack_ability`. |
 | Game state & stabilization | `managym/src/flow/game.rs`, `setup.rs`, `stabilization.rs`, `triggers.rs` | Delete `GameState::resolving_state_trigger` and `resolving_state_trigger_mut`; `state_trigger_waiting` reads `unplaced_triggers()` and `stack_objects` only. |
-| Interchangeability & hashing | `managym/src/flow/interchangeable.rs`, `managym/src/state/hash.rs` | Reword the `MATCH_STATE_HASH_VERSION` comment; handle `FrameCompletion::Ability(_)` in `walk_frame_completion`; delete `resolving_state_trigger` from both. Exact replay digests change **only** at positions suspended during ability resolution. |
+| Interchangeability & hashing | `managym/src/flow/interchangeable.rs`, `managym/src/state/hash.rs` | Reword the `MATCH_STATE_HASH_VERSION` comment; handle `FrameCompletion::Ability(_)` in `walk_frame_completion`; delete `resolving_state_trigger` from both. The Academy run found a later payment-offer change caused by retaining a countered spell's copy data during ward resolution. |
 | Observations & v11 policy input | `managym/src/agent/observation.rs`, `continuation.rs`, `effect_execution.rs`, `observation_encoder.rs` | Outside suspended ability resolution: **no change**. At suspended choices during ability resolution: (1) `Table::Stack` (`obs.stack_objects`) gains the resolving ability row (`ActivatedAbility` or `TriggeredAbility`); (2) `Table::Relations` (`obs.continuation`) gains the resolving ability's `kind::ACTIVATED_ABILITY`/`kind::TRIGGERED_ABILITY` frame before `RESOLUTION`/`OBLIGATION`, shifting subsequent 1-based `FRAME`/`PARENT` indices by +1; (3) `Table::Facts` gains any stack-frame facts and shifts `RESOLUTION`/`OBLIGATION` continuation frame indices by +1. `player.zone_counts[Stack]` (`stack_count`) is unchanged (counts card/spell objects in `ZoneManager`). `effect_execution` adds one hashed name, `"finish ability"`, plus a stack reference on the resolving ability's root frame. |
 | Scene graph | `managym/src/scene/mod.rs`, `scene/execution.rs` | Suspended ability-resolution choices include the resolving ability's `stack_node` and `stack_links`, and the completion match gains the `Ability` arm naming its stack row (declare any new word in `scene/words.rs`). |
 | Academy / DecisionContext / Snapshots | `managym/src/decision_context.rs`, `experience.rs`, `agent/env/snapshot.rs` | `LegacyHeroObservation.stack_objects`, `decision_context`, and `SnapshotMetadata` (`stack_len`, `active_card_defs`) now reflect the resolving ability during suspended choices; cold/exact `GameSnapshot` restore resumes the exact same instruction with the ability still on the stack. |
@@ -137,10 +137,58 @@ Completed in `02eb129d86` with directed tests for stack exits, v11 and Scene lin
 The directed debug selection passed all 33 tests in 0.836 s, or 176.37 s including compilation. The verifier against pass start `e3813b2af9` passed 2,640 Rust and 268 Python checks in 676.734 s including the dev extension build. The log is in `.cache/mtg683/receipts/verify-plan-pass-2.log`. The new tests check the v11 rows during resolution. The pinned pilot and paired semantic traces from Pass 1 cover the earlier boundary evidence. The wider reference-to-candidate v11 tensor comparison remains open.
 
 ### Pass 3 — Documentation verification, evidence reconciliation, and full verification
-1. Re-read `docs/engine.md` and `docs/observation-and-model.md` against the implemented code and adjust if any token name or detail changed.
-2. If Pass 1 found any moved semantic conformance receipt, Engine Budget digest, or pinned-pilot recording, prepare the exact diff and before/after evidence (recording only what is justified and explicitly flagging any baseline or pilot decision for `ship-review`).
-   Reconcile the 64 changed checkpoints using `.cache/mtg683/receipts/conformance-diff.json` and the current corpus under `conformance/semantic-kernel-w17-v6/`. Check paired v11 rows at representative unchanged and suspended boundaries.
-3. Run `cargo fmt --manifest-path managym/Cargo.toml --all`, `cargo check -p managym --features python`, affected debug nextest suites, `uv run python -m pytest tests/model/test_pinned_pilot.py`, affected Academy/replay Python tests, and `uv run python scripts/public_api.py check`.
+
+- Semantic receipt and docs committed in `78005039b1` from pass start
+  `b74a772dcd`. The staged recorder regenerated 14 cases,
+  2,810 commands and 15 Phase rows in 7.72 s. The archived reference
+  `8936514ea` matched the preceding receipt and the earlier candidate matched
+  the new one. The full trace diff changed exactly 64 v41 checkpoint hashes
+  in 11 cases: 37 LookAndSelect, 10 Modal, nine Scry, six Learn and two Discard.
+  Every command, action space and pending-choice digest, event boundary,
+  initial checkpoint and terminal checkpoint matched. The consumer pins
+  `conformance/semantic-kernel-w17-v6/evidence-ability-resolution.json`.
+- Compared default packed v11 offsets and bytes at 192 corpus boundaries and three
+  Mazemind Tome boundaries, from both seats. All 260 viewer observations
+  at the 130 equal-state controls matched across every table. At each of
+  the 65 suspended choices the stack gained exactly one resolving row (34
+  triggered, 31 activated) and the acting viewer's completion named that
+  row. Only `stack`, `relations` and viewer-visible `facts` changed. The other
+  viewer's facts changed in 28 of 65 cases. Per-checkpoint hashes, packed
+  table digests and the comparison are in `.cache/mtg683/receipts/`.
+- **Counterexample for realignment.** The Academy authority reference at
+  `8936514ea` reproduces the checked 174-command receipt byte for byte using
+  the current server. The candidate runs 175 commands. The first four hash
+  changes (after zero-based commands 52, 65, 70 and 89) converge after the
+  next choice. At command 112 Dragonfly Swarm's ward counters Allies at Last
+  and the state hash stops converging. `flow/zones.rs` saves a
+  `SpellLki.copiable` snapshot for a trigger on the stack whose context names
+  the departing spell. Ward now matches that condition during its own
+  resolution. `flow/interchangeable.rs` counts the mana-source references
+  in the retained snapshot's payment receipt. The later South Pole Voyager
+  payment at revision 138 gains a separate Forest tap offer. The Invasion
+  Reinforcements cast at revision 146 gains an explicit payment command at
+  revision 147. Removing that one command aligns every selected offer label
+  and actor. Seat 1 still wins. The terminal digest changes from
+  `4bd1f083b2b857b161a7763d0a8365c2a0e43be9f572044b0664945e82103b70`
+  to `d6096f41bb4c6585c88f230587077ef34aa7ad50b0073c3c38da2d9433bc87f3`.
+  Keep the frozen Academy receipts and realign spell capture before adopting
+  a successor. Exercise ward alongside a pending trigger that can still copy
+  the same departed spell. `flow/retarget.rs` already strips mana from
+  `spell.spent` when copying. `SpellLki` separately records the original
+  spell's total and colors. The paired authority receipts, viewer frames
+  and passing candidate-only replay proof are under
+  `.cache/mtg683/receipts/authored-*`.
+- Move the revised Engine Budget step and search digests and the 20.7%
+  worst-reply increase to ship review. The 1.305 s candidate exceeds the
+  1.190 s ceiling measured against the 1.082 s reference. The borrow produced
+  the same digests and a slower worst reply. The pinned v11 pilot passed.
+- The verifier against `b74a772dcd` passed 365 Rust checks, including all 20
+  semantic-kernel checks, and 231 Python checks in 81.375 s including the
+  dev extension build. Formatting, the Python binding check and the public
+  API check passed. The directed Python run passed 15 tests, including the
+  pinned v11 pilot, stack targets and entry and retarget replay. The two
+  frozen Academy authority and parity checks failed in that 29.81 s run.
+  The bounded fuzz job and broader suites remain with CI.
 
 ## Review targets
 

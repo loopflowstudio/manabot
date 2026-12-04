@@ -1,15 +1,19 @@
-at: 02eb129d86aecc58ab423aee92b1663993a23c04
+at: 78005039b19eb360ce99f5118587270d5bcbaa4f
 first:
   - path: docs/engine.md
     why: Resolving abilities and state-trigger suppression through choices
   - path: docs/observation-and-model.md
     why: Resolving stack entries in v11 and Scene
+  - path: conformance/README.md
+    why: Semantic checkpoints changed during suspended resolution
   - path: managym/src/flow/decision.rs
     why: The root frame owns its ability's final step
   - path: managym/src/flow/resolution.rs
     why: Resolving abilities retain their stack entry
   - path: managym/src/flow/zones.rs
-    why: One removal path for the exact ability
+    why: Exact ability removal and departed spell capture
+  - path: managym/src/flow/interchangeable.rs
+    why: Retained spell references affect payment offer folding
   - path: managym/src/flow/triggers.rs
     why: The stack suppresses duplicate state triggers
   - path: managym/src/flow/selection_sampling.rs
@@ -36,4 +40,8 @@ first:
     why: A resolving trigger leaves below its spell copies
   - path: managym/src/flow/resolution_tests.rs
     why: Sampling keeps all aliases of each hidden capture
+  - path: managym/tests/semantic_conformance_tests.rs
+    why: Seeded lockstep consumes the new receipt
+  - path: conformance/semantic-kernel-w17-v6/evidence-ability-resolution.json
+    why: Eleven updated trace digests
 hide: []
