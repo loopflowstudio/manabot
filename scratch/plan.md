@@ -1145,6 +1145,28 @@ Pass 13 asked whether a forced zero-fee activation could skip its intermediate f
 
 **Iterate.** The retained engine's 1.62–1.78% excess on 761 matched stack-parent playouts remains open. The seven changed trajectories stay outside that comparison. The new profile establishes a frequent branch-specific cost, though its recoverable share is unknown. Cold priority still costs 2.76× on the 16→32 ready-Clone doubling in Slice 23, and Feed selection last measured 2.22× on 32→64 Foods. All 50 manual-payment debug tests passed again, including the final red retry and failure memoization. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI. General layer evaluation and history copying remain separate engine-performance work.
 
+#### Slice 24 — cost reductions before announcing a spell
+
+Pass base `35c40776d`. Pass 14 counted 6,663,868 calls to `spell_cost_reads_the_game` during search and zero hypothetical stack moves. It did not measure the cost of those calls on matched positions. The trial in `managym/src/flow/play.rs` borrowed the layer board to read its reduction flag and skipped the object's zone and ability lookup when its printed statics were empty. Either kind of game-dependent reduction still used the existing announcement fork.
+
+Same M4 Max, rustc 1.98.1, locked release builds, default features. The columns give process retired instructions in billions. The prefix used seed 1 with the CI driver's decision limit set to four. Time varied with host load.
+
+| Workload | Base | Trial | Change |
+|---|---:|---:|---:|
+| 512 games, base first | 35.946 | 36.030 | +0.23% |
+| 512 games, trial first | 36.028 | 36.091 | +0.18% |
+| 120 search decisions, base first | 675.509 | 675.929 | +0.06% |
+| Four search decisions, base first | 30.536 | 30.530 | −0.02% |
+| Four search decisions, trial first | 30.639 | 30.703 | +0.21% |
+
+All games finished in 116,980 steps with digest `14244426205035033196`. Search matched every ordered action count and all three full score digests, with 22,720 simulations and zero cap hits. Both prefix orders reproduced offers 2/2/6/2, 768 simulations, zero cap hits and score digest `1444c9457215e5632ba1cad00fd27c63018945546abed2bfc9bd9c536c4eda4d`.
+
+The trial passed 53 directed debug checks including Gran-Gran's third Lesson, Tolarian Terror's graveyard discount, all 50 manual-payment tests and stale-board rejection (2m 53s build, 1.705s tests). Five cast layer-cache tests and all four `bench_states` self-tests passed (5m 14s build, 6.627s tests).
+
+**Cost of the check.** A separate diagnostic compared both implementations at each call on the four-decision prefix. They agreed 404,989 times, with zero hypothetical announcements. In 347,950 calls (85.9%), the card had no printed static abilities. Every 128th call also measured each implementation on the same warmed board, alternating which ran first. The initial process counter showed order-sensitive per-call readings. A second run using the calling thread's retired-instruction counter reproduced the full prefix digest and all call counts. In both orders the median saving was 80 instructions on empty statics (2,708 samples) and 11 otherwise (456 samples). Weighting those medians by call count gives about 28.5M instructions, or 0.09% of the 30.5B-instruction prefix. That estimates work inside the warmed check only.
+
+**Disposition.** Reverted the trial. Both release controls reproduced their behavior, and neither full workload saved instructions. Rebuilding the retained engine reproduced both pass-base benchmark executables byte for byte. The separate 1.62–1.78% excess across 761 matched stack-parent playouts comes from pass 12. This pass did not rerun that comparison. Performance review can use those matched playouts to measure the remaining cost of spell affordability outside `spell_cost_reads_the_game` before selecting another engine change. The pass verifier against `35c40776d` selected no checks for the three scratch files (0.93s). Full debug Rust, CI Engine Budget and Academy end-to-end remain with CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -1197,6 +1219,8 @@ Pass 13 asked whether a forced zero-fee activation could skip its intermediate f
 ### Slice 22 — rejected. Two proof-local output caches removed all 496 repeated constructions at 32 Clones. Both regressed the release controls.
 
 ### Slice 23 — rejected. Skipping forced zero-fee memo keys preserved ordered witnesses and saved 7.29% on 32 ready Clones, but added 1.37% to curated search. See the paired measurements above.
+
+### Slice 24 — rejected. Borrowing the board flag and skipping empty spell statics added 0.18–0.23% to curated games and 0.06% to full search.
 
 ---
 

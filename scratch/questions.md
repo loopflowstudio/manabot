@@ -77,3 +77,5 @@
 - Slice 23 uses two ready Clones, two graveyard cards and no lands as the failed payment control. Both Clones can supply cards for exile, but their mana falls one short. This exercises converging failures under the same priority query as the successful controls.
 
 - Pass 14 chooses the pre-announcement cost check for the next trial because both curated workloads execute it and neither enters the coupled proof. Its share of the 761 matched playouts' excess still needs measurement.
+
+- Slice 24 uses the same seed-1, four-decision search prefix to sample the cast-cost check. The two implementations see the same card and warmed layer board. The full game and search controls price the change in ordinary play.
