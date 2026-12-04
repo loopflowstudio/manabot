@@ -1412,6 +1412,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "keeps_red_mana": "Keeps unspent red mana",
         "hexproof": "Has hexproof",
         "no_maximum_hand_size": "Has no maximum hand size",
+        "enduring_story": "Has an enduring story",
         "turn_history": "This turn:",
         "noncombat_damage_taken_last_turn": "Took N noncombat damage last turn.",
         "spells_cast": "cast N spells",

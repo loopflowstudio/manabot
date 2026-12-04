@@ -1033,6 +1033,8 @@ class _Renderer:
                 lines.append("Has hexproof.")
             if player.no_maximum_hand_size:
                 lines.append("Has no maximum hand size for the rest of the game.")
+            if player.enduring_story:
+                lines.append("Has an enduring story for the rest of the game.")
             if player.keeps_red_mana:
                 lines.append("Keeps unspent red mana until end of turn.")
             if damage := player.noncombat_damage_taken_last_turn:
