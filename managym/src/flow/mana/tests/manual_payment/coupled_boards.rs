@@ -810,6 +810,64 @@ fn coupled_upfront_spending_checks_life_and_source_presence() {
 }
 
 #[test]
+fn delve_with_combat_and_cast_rules_uses_the_pure_solver() {
+    let mut game = payment_game(
+        365,
+        [
+            ("Forest", 36),
+            ("Teval, Arbiter of Virtue", 1),
+            ("Ovika, Enigma Goliath", 1),
+            ("Gray Ogre", 2),
+        ],
+    );
+    game.keep_opening_hands();
+    for name in ["Teval, Arbiter of Virtue", "Ovika, Enigma Goliath"] {
+        put(&mut game, name);
+    }
+    let mut spirits = EffectFrame::new(PAYER, vec![Effect::create_tokens("token.spirit", 1)]);
+    spirits.completion = crate::flow::decision::FrameCompletion::Continue;
+    game.run_frame(spirits);
+    for _ in 0..10 {
+        put(&mut game, "Forest");
+        put_forest_in_graveyard(&mut game);
+    }
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("4R"));
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, spell).is_none());
+    assert_eq!(game.payment_cache.borrow().coupled.searches, 0);
+
+    game.state[spell].mana_cost = Some(ManaCost::parse("4G"));
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, spell).is_some());
+    assert_eq!(game.payment_cache.borrow().coupled.searches, 0);
+}
+
+#[test]
+fn exile_arrival_updates_a_static_that_counts_exiled_cards() {
+    let mut game = payment_game(365, [("Forest", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    let source = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(source).unwrap();
+    game.state[object]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: Some(Condition::at_least(
+                ObjectSelector::Zone(ZoneType::Exile).count(),
+                1,
+            )),
+            keywords: Keywords::of(&[Keyword::Flying]),
+        }));
+    let library = game.state.zones.zone_objects(ZoneType::Library, PAYER)[0];
+    assert!(!game.characteristics(source).keywords.has(Keyword::Flying));
+    let exile = game.move_object(library, ZoneType::Exile);
+    assert!(game.characteristics(source).keywords.has(Keyword::Flying));
+    game.move_object(exile, ZoneType::Library);
+    assert!(!game.characteristics(source).keywords.has(Keyword::Flying));
+}
+
+#[test]
 fn coupled_delve_waits_for_graveyard_reading_mana() {
     for needs_exile in [false, true] {
         let mut game = payment_game(365, [("Forest", 37), ("Mountain", 1), ("Gray Ogre", 2)]);

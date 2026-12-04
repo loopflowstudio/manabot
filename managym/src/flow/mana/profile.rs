@@ -1,15 +1,16 @@
 //! Board facts that determine whether a frozen payment model is sufficient.
 
 use super::*;
-use crate::flow::layers::StateReads;
-use crate::state::card::StaticAbility;
+use crate::flow::layers::{
+    mana_ability_reads, payment_replacement_reads, payment_static_reads, StateReads,
+};
+use crate::state::card::{Keyword, StaticAbility};
 use crate::state::{effect::Modification, predicate::CardPredicate};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::flow) struct BoardArithmeticProfile {
     pub(super) triggers: bool,
     pub(super) stateful_triggers: bool,
-    stateful_statics: bool,
     pub(super) writes_non_pt: bool,
     stateful_abilities: bool,
     damage_replacements: bool,
@@ -32,11 +33,9 @@ impl BoardArithmeticProfile {
             ..Default::default()
         };
         for ability in &view.activated_abilities {
-            if ability.is_mana_ability() && ability_reads_board(ability) {
-                profile.stateful_abilities = true;
-                profile
-                    .reads
-                    .merge(crate::flow::layers::mana_ability_reads(ability));
+            if ability.is_mana_ability() {
+                profile.stateful_abilities |= ability_reads_board(ability);
+                profile.reads.merge(mana_ability_reads(ability));
             }
         }
         for ability in &view.static_abilities {
@@ -49,51 +48,162 @@ impl BoardArithmeticProfile {
     }
 
     pub(in crate::flow) fn add_static(&mut self, ability: &StaticAbility) {
+        self.merge(Self::for_static(ability));
+    }
+
+    fn for_static(ability: &StaticAbility) -> Self {
+        use StaticAbility::*;
+
+        let mut profile = Self {
+            reads: payment_static_reads(ability),
+            ..Self::default()
+        };
         match ability {
-            StaticAbility::Continuous(effect) => {
-                let pure_pt = effect.modifications.iter().all(|part| {
-                    matches!(
-                        part,
-                        Modification::ModifyPt {
-                            power: EffectValue::Fixed(_),
-                            toughness: EffectValue::Fixed(_)
-                        } | Modification::SetBasePt {
-                            power: None | Some(EffectValue::Fixed(_)),
-                            toughness: None | Some(EffectValue::Fixed(_)),
-                        } | Modification::SwitchPt
-                    )
-                });
-                self.stateful_statics |= effect.condition.is_some() || !pure_pt;
-                self.writes_non_pt |= effect.modifications.iter().any(|part| {
-                    !matches!(
-                        part,
-                        Modification::ModifyPt { .. }
-                            | Modification::SetBasePt { .. }
-                            | Modification::SwitchPt
-                    )
-                });
+            Continuous(effect) => {
+                for modification in &effect.modifications {
+                    profile.add_static_modification(modification);
+                }
             }
-            StaticAbility::ActivatedAbilitiesCostLess { predicate, .. } => {
-                self.stateful_statics = true;
-                self.writes_non_pt = true;
-                self.reads.tapped |= crate::flow::layers::payment_predicate_reads(predicate).tapped;
-            }
-            StaticAbility::Ward(_)
-            | StaticAbility::HexproofFrom(_)
-            | StaticAbility::Protection(_)
-            | StaticAbility::CostsLess { .. }
-            | StaticAbility::AdditionalLandPlay
-            | StaticAbility::AdditionalLandPlayEachPlayer => {}
-            _ => {
-                self.stateful_statics = true;
-                self.writes_non_pt = true;
-            }
+            ControllerHas(modification) => profile.add_static_modification(modification),
+            KeywordGrant(grant) => profile.writes_non_pt = grant.keywords.has(Keyword::Haste),
+            PlayersCantGainLife => profile.life_replacements = true,
+            ReuseExhaustOnceEachTurn
+            | HasChosenCreatureType
+            | GrantsAnyColorManaAbility(_)
+            | HasActivatedAbilitiesOfExiled(_)
+            | ActivatedAbilitiesCostLess { .. }
+            | AttachedHas(_)
+            | AttachedSetsCharacteristics(_)
+            | TypeGrant(_)
+            | SetsLandType(_)
+            | StateBasedActionDoesntApply { .. } => profile.writes_non_pt = true,
+            // Cast prices and permissions are settled before the first mana
+            // payment. Combat, untap and ordinary triggers wait for priority.
+            BeginOnBattlefield
+            | AnyNumberInDeck
+            | HexproofFrom(_)
+            | Protection(_)
+            | SpellsCantBeCountered(_)
+            | GraveyardSpellsHaveFlashback
+            | CastFromHandWithoutManaCost { .. }
+            | CastSpellsAsThoughFlash(_)
+            | CantBeBlockedIf(_)
+            | CantAttackOrBlockUnlessYouControlAnother(_)
+            | BlockRestriction(_)
+            | SpellsCostLess(_)
+            | SpellsCostMore { .. }
+            | Prohibit { .. }
+            | CantBeCountered
+            | CostsLess { .. }
+            | FlashIf(_)
+            | Flashback { .. }
+            | CastFromGraveyardRemovingCounters(_)
+            | Foretell(_)
+            | NoMaximumHandSize
+            | OpponentsCastOnlyFromHand
+            | AdditionalLandPlayEachPlayer
+            | AdditionalLandPlay
+            | CantLoseAndOpponentsCantWin
+            | Ward(_)
+            | LookAtLibraryTop
+            | RevealLibraryTop
+            | OpponentsRevealHands
+            | CantCast { .. }
+            | LoyaltyAbilitiesCostAdditional(_)
+            | CastFromLibraryTop { .. }
+            | PlayExiledWithSource
+            | SpendAnyManaToCast(_)
+            | PlayGraveyardByPermanentType
+            | PlayExiledWithCounter(_)
+            | CostsLessIfTargets(_)
+            | Restriction(_)
+            | CombatRule { .. }
+            | SuppressEntersTriggers(_)
+            | EntersTapped { .. }
+            | TriggersAdditionalTime(_)
+            | TriggeredGrant(_)
+            | SpellsCostLessMana(_)
+            | SpellsFromOutsideHandCostLess(_)
+            | UntapsDuringOtherUntapSteps
+            | SpellsHave { .. }
+            | Disturb(_) => {}
         }
+        profile
+    }
+
+    fn add_static_modification<N>(&mut self, modification: &Modification<N>) {
+        use Modification::*;
+
+        match modification {
+            AddKeywords(keywords) | LoseKeywords(keywords) => {
+                self.writes_non_pt |= keywords.has(Keyword::Haste);
+            }
+            LifeTotalCantChange => self.life_replacements = true,
+            DamageCantBePrevented | ProtectionFromEverything | PreventCombatDamage => {
+                self.damage_replacements = true;
+            }
+            ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            Copy(_)
+            | StateBasedActionDoesntApply(_)
+            | SetName(_)
+            | SetCreatureTypes(_)
+            | AddTypes(_)
+            | SetTypes { .. }
+            | SetColors(_)
+            | AddColors(_)
+            | GrantActivated(_)
+            | GrantStatic(_)
+            | AddSubtypes(_)
+            | BecomeCreature
+            | Nonlegendary
+            | LoseAllAbilities
+            | LoseNonManaAbilities
+            | CantActivateAbilities
+            | PhasedOut
+            | Control
+            | HasAbilitiesOfSource
+            | AllCreatureTypes => self.writes_non_pt = true,
+            GrantTriggered(_)
+            | SwitchPt
+            | Firebending(_)
+            | SetBasePt { .. }
+            | ModifyPt { .. }
+            | CantBeBlocked
+            | CantBlock
+            | DoesntUntap
+            | Saddled
+            | MustBeBlockedByAllAble
+            | MustBeBlocked
+            | KeepUnspentMana(_)
+            | NoMaximumHandSize
+            | ModifyMaxHandSize(_)
+            | AdditionalLandPlay
+            | LoyaltyAtInstantSpeed(_)
+            | NextCreatureCastFlash
+            | CantBeCountered
+            | SkipsCombatPhasesNextTurn
+            | Hexproof
+            | ModeChosen { .. }
+            | MultiplyTokens(_) => {}
+        }
+    }
+
+    /// The shortcut callers also rule out mana abilities that read board
+    /// characteristics. Ordinary P/T and keyword effects leave their taps fixed.
+    pub(super) fn static_allows_independent_taps(ability: &StaticAbility) -> bool {
+        let profile = Self::for_static(ability);
+        !profile.writes_non_pt
+            && !profile.damage_replacements
+            && !profile.life_replacements
+            && !profile.counter_or_zone_replacements
     }
 
     pub(in crate::flow) fn add_replacement(&mut self, replacement: &ReplacementEffect) {
         match replacement {
-            ReplacementEffect::ModifyDamage { .. } => self.damage_replacements = true,
+            ReplacementEffect::ModifyDamage { .. } => {
+                self.damage_replacements = true;
+                self.reads.merge(payment_replacement_reads(replacement));
+            }
             ReplacementEffect::ModifyLifeGain { .. } => self.life_replacements = true,
             ReplacementEffect::ExileIfWouldDie { .. }
             | ReplacementEffect::GraveyardInstead { .. }
@@ -124,7 +234,6 @@ impl BoardArithmeticProfile {
     pub(in crate::flow) fn merge(&mut self, other: Self) {
         self.triggers |= other.triggers;
         self.stateful_triggers |= other.stateful_triggers;
-        self.stateful_statics |= other.stateful_statics;
         self.writes_non_pt |= other.writes_non_pt;
         self.stateful_abilities |= other.stateful_abilities;
         self.damage_replacements |= other.damage_replacements;
@@ -142,7 +251,7 @@ impl BoardArithmeticProfile {
     }
 
     pub(super) fn stateful_delve(self) -> bool {
-        self.stateful_abilities || self.stateful_statics || self.stateful_triggers
+        self.reads.graveyard.any
     }
 
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
@@ -151,15 +260,15 @@ impl BoardArithmeticProfile {
             || facts.unverified_suffix
             || facts.life
                 && (self.reads.life
-                    || self.stateful_statics
+                    || self.reads.history
                     || self.stateful_triggers
                     || self.damage_replacements
                     || self.life_replacements)
             || facts.sacrifices
                 && (facts.rule_source
                     || self.stateful_abilities
-                    || self.stateful_statics
-                    || self.stateful_triggers
+                    || self.reads.graveyard.any
+                    || self.sensitive_tap()
                     || self.counter_or_zone_replacements
                     || help.delve.is_some())
     }

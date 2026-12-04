@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::flow::payment::TapPayment;
-use crate::state::card::{Keyword, Keywords, StaticAbility};
 use crate::state::effect::Modification;
 use crate::state::payment::Toward;
 use std::borrow::Cow;
@@ -153,8 +152,7 @@ fn coupling(
 
 impl<'a> CoupledPayment<'a> {
     /// Count ordinary mana pips only when each tap consumes itself and
-    /// produces one of its current outputs. A hexproof grant can change on
-    /// tap, but no mana ability may read it.
+    /// produces one of its current outputs.
     pub(super) fn independent_tap_pips(&self, obligations: &[Obligation]) -> Option<usize> {
         let game = self.game;
         if game.state.suspended_decision.is_some()
@@ -172,18 +170,24 @@ impl<'a> CoupledPayment<'a> {
         })?;
         // Inspect the copiable rules on both sides, including abilities currently
         // unavailable. A tap could enable one that the payment model cannot see.
-        let hexproof = Keywords::of(&[Keyword::Hexproof]);
-        game.state.permanents.iter().flatten().all(|permanent| {
-            let object = &game.state[permanent.object];
-            object.triggered_mana_abilities.is_empty()
-                && object.statics.iter().all(|ability| {
-                    matches!(ability, StaticAbility::KeywordGrant(grant) if grant.keywords == hexproof)
-                })
-                && object.activated_abilities.iter().all(|ability| {
-                    !ability.is_mana_ability()
-                        || ability.is_simple_mana_tap() && !profile::ability_reads_board(ability)
-                })
-        }).then_some(pips)
+        game.state
+            .permanents
+            .iter()
+            .flatten()
+            .all(|permanent| {
+                let object = &game.state[permanent.object];
+                object.triggered_mana_abilities.is_empty()
+                    && object
+                        .statics
+                        .iter()
+                        .all(BoardArithmeticProfile::static_allows_independent_taps)
+                    && object.activated_abilities.iter().all(|ability| {
+                        !ability.is_mana_ability()
+                            || ability.is_simple_mana_tap()
+                                && !profile::ability_reads_board(ability)
+                    })
+            })
+            .then_some(pips)
     }
 
     pub(super) fn new(
@@ -263,7 +267,6 @@ impl<'a> CoupledPayment<'a> {
         {
             return false;
         }
-        let allowed_keywords = Keywords::of(&[Keyword::Flying, Keyword::Indestructible]);
         game.state.permanents.iter().flatten().all(|permanent| {
             let object = &game.state[permanent.object];
             object.triggered_mana_abilities.is_empty()
@@ -271,14 +274,10 @@ impl<'a> CoupledPayment<'a> {
                     .activated_abilities
                     .iter()
                     .any(ActivatedAbilityDefinition::is_mana_ability)
-                && object.statics.iter().all(|ability| match ability {
-                    // The cost is already priced and no blockers are declared during payment.
-                    StaticAbility::BlockRestriction(_) | StaticAbility::SpellsCostLess(_) => true,
-                    StaticAbility::KeywordGrant(grant) => {
-                        grant.keywords.without(allowed_keywords) == Keywords::default()
-                    }
-                    _ => false,
-                })
+                && object
+                    .statics
+                    .iter()
+                    .all(BoardArithmeticProfile::static_allows_independent_taps)
         })
     }
 

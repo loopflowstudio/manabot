@@ -17,8 +17,8 @@ use crate::{
             PropertyValue, Scope, ValueNeeds,
         },
         card::{
-            AbilityGrant, ActivatedAbilityDefinition, CardType, CardTypes, Keyword, Keywords,
-            StateBasedAction, StaticAbility, StaticScope,
+            AbilityGrant, ActivatedAbilityDefinition, CardType, CardTypes, DamageTransform,
+            Keyword, Keywords, ReplacementEffect, StateBasedAction, StaticAbility, StaticScope,
         },
         effect::Modification,
         game_object::{
@@ -228,6 +228,31 @@ struct LayerObject {
     statics_override: Option<Vec<StaticEntry>>,
     dirty: u8,
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct GraveyardReads {
+    /// Delve removes a card from a graveyard and adds one to exile.
+    pub any: bool,
+    fields: u16,
+    mana_value: bool,
+    arrival: bool,
+}
+
+impl GraveyardReads {
+    pub(super) fn changed(any: bool) -> Self {
+        Self {
+            any,
+            ..Self::default()
+        }
+    }
+
+    fn merge(&mut self, other: Self) {
+        self.any |= other.any;
+        self.fields |= other.fields;
+        self.mana_value |= other.mana_value;
+        self.arrival |= other.arrival;
+    }
+}
+
 /// Non-characteristic state slices a layer board depends on. Changes to a
 /// slice evict `LayerBoard` only when the board reads it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -238,6 +263,7 @@ pub(super) struct StateReads {
     pub life: bool,
     pub counters: bool,
     pub history: bool,
+    pub graveyard: GraveyardReads,
 }
 
 impl StateReads {
@@ -248,10 +274,17 @@ impl StateReads {
         self.life |= other.life;
         self.counters |= other.counters;
         self.history |= other.history;
+        self.graveyard.merge(other.graveyard);
     }
 
     pub(super) fn any(self) -> bool {
-        self.mana || self.hand || self.tapped || self.life || self.counters || self.history
+        self.mana
+            || self.hand
+            || self.tapped
+            || self.life
+            || self.counters
+            || self.history
+            || self.graveyard.any
     }
 
     pub(super) fn overlaps(self, other: Self) -> bool {
@@ -261,6 +294,7 @@ impl StateReads {
             || (self.life && other.life)
             || (self.counters && other.counters)
             || (self.history && other.history)
+            || (self.graveyard.any && other.graveyard.any)
     }
 }
 
@@ -630,7 +664,11 @@ struct ReadSet {
 
 impl ReadSet {
     fn predicate(&mut self, p: &CardPredicate) {
-        self.fields |= match p.source_relation {
+        self.selector_predicate(p, false);
+    }
+
+    fn selector_predicate(&mut self, p: &CardPredicate, changes_on_delve: bool) {
+        let mut fields = match p.source_relation {
             Some(
                 SourceRelation::Namesake
                 | SourceRelation::ChosenName
@@ -644,25 +682,25 @@ impl ReadSet {
             None => 0,
         };
         if p.named.is_some() {
-            self.fields |= NAME;
+            fields |= NAME;
         }
         if p.card_type.is_some() || !p.card_types_any.is_empty() {
-            self.fields |= CARD_TYPES;
+            fields |= CARD_TYPES;
         }
         if p.subtype.is_some() || !p.subtypes_any.is_empty() {
-            self.fields |= SUBTYPES;
+            fields |= SUBTYPES;
         }
         if p.supertype.is_some() {
-            self.fields |= SUPERTYPES;
+            fields |= SUPERTYPES;
         }
         if !p.colors_any.is_empty() {
-            self.fields |= COLORS;
+            fields |= COLORS;
         }
         if p.no_abilities {
-            self.fields |= ABILITIES | KEYWORDS;
+            fields |= ABILITIES | KEYWORDS;
         }
         if p.keyword.is_some() {
-            self.fields |= KEYWORDS;
+            fields |= KEYWORDS;
         }
         if p.min_power.is_some()
             || p.max_power.is_some()
@@ -670,23 +708,71 @@ impl ReadSet {
             || p.max_toughness.is_some()
             || p.toughness_greater_than_power
         {
-            self.fields |= POWER;
+            fields |= POWER;
         }
+        self.fields |= fields;
         self.state.tapped |= p.tapped;
         self.state.counters |= p.no_counters || p.with_counter.is_some();
         self.state.history |= p.entered_this_turn;
+        self.state.graveyard.any |= matches!(
+            p.source_relation,
+            Some(
+                SourceRelation::ExiledWithSourceName
+                    | SourceRelation::SharesCardTypeWithExiledWithSource
+            )
+        );
+        if changes_on_delve {
+            self.state.graveyard.fields |= fields;
+            if p.token {
+                self.state.graveyard.fields |= OBJECT_KIND;
+            }
+            self.state.graveyard.arrival |= p.reads_graveyard_arrival();
+            self.state.graveyard.mana_value |= p.reads_mana_value();
+        }
         for child in p.any_of.iter().chain(&p.none_of) {
-            self.predicate(child);
+            self.selector_predicate(child, changes_on_delve);
         }
     }
 
-    fn selector(&mut self, of: &ObjectSelector) {
+    fn zone(&mut self, zone: ZoneType) -> bool {
+        self.state.hand |= zone == ZoneType::Hand;
+        let changes_on_delve = matches!(zone, ZoneType::Graveyard | ZoneType::Exile);
+        self.state.graveyard.any |= changes_on_delve;
+        changes_on_delve
+    }
+
+    /// Returns whether the result can contain a card moved by Delve.
+    fn selector(&mut self, of: &ObjectSelector) -> bool {
         match of {
             ObjectSelector::Matching { of, predicate } => {
-                self.selector(of);
-                self.predicate(predicate);
+                let changes_on_delve = self.selector(of);
+                self.selector_predicate(predicate, changes_on_delve);
+                changes_on_delve
             }
-            ObjectSelector::ZoneMatching { predicate, .. } => self.predicate(predicate),
+            ObjectSelector::Zone(zone) | ObjectSelector::TargetPlayersZone { zone, .. } => {
+                self.zone(*zone)
+            }
+            ObjectSelector::ZoneMatching {
+                zone,
+                predicate,
+                except,
+                ..
+            } => {
+                let changes_on_delve = self.zone(*zone);
+                self.selector_predicate(predicate, changes_on_delve);
+                if let Some(Except::Matching { predicate, .. }) = except {
+                    self.selector_predicate(predicate, changes_on_delve);
+                }
+                changes_on_delve
+            }
+            ObjectSelector::ExiledWithSource => {
+                self.zone(ZoneType::Exile);
+                false
+            }
+            ObjectSelector::LibraryTop(amount) => {
+                self.value(amount);
+                false
+            }
             ObjectSelector::Each {
                 of,
                 predicate,
@@ -705,8 +791,9 @@ impl ReadSet {
                 for bound in [exact_mana_value, max_mana_value].into_iter().flatten() {
                     self.value(bound);
                 }
+                false
             }
-            _ => {}
+            _ => false,
         }
     }
 
@@ -717,10 +804,18 @@ impl ReadSet {
                 self.value(right);
             }
             EffectValue::Property { of, property, .. } => {
-                self.property(*property);
-                self.selector(of);
+                let changes_on_delve = self.selector(of);
+                self.property(*property, changes_on_delve);
             }
-            EffectValue::Objects { of, .. } => self.selector(of),
+            EffectValue::Objects { of, in_zone } => {
+                self.selector(of);
+                if let Some(zone) = in_zone {
+                    self.zone(*zone);
+                }
+            }
+            EffectValue::SharedCardTypesWithExiledWithSource => {
+                self.zone(ZoneType::Exile);
+            }
             EffectValue::Player {
                 quantity: PlayerQuantity::CardsInHand,
                 ..
@@ -738,15 +833,25 @@ impl ReadSet {
         }
     }
 
-    fn property(&mut self, property: ObjectProperty) {
-        match property {
-            ObjectProperty::Power | ObjectProperty::Toughness => self.fields |= POWER,
-            ObjectProperty::Colors => self.fields |= COLORS,
-            ObjectProperty::BasicLandTypes | ObjectProperty::Subtypes(_) => self.fields |= SUBTYPES,
-            ObjectProperty::Counters(_) => self.state.counters = true,
-            ObjectProperty::CardTypes => self.fields |= CARD_TYPES,
-            ObjectProperty::Keywords(_) => self.fields |= KEYWORDS | ABILITIES,
-            ObjectProperty::ManaValue | ObjectProperty::ManaSpent => {}
+    fn property(&mut self, property: ObjectProperty, changes_on_delve: bool) {
+        let fields = match property {
+            ObjectProperty::Power | ObjectProperty::Toughness => POWER,
+            ObjectProperty::Colors => COLORS,
+            ObjectProperty::BasicLandTypes | ObjectProperty::Subtypes(_) => SUBTYPES,
+            ObjectProperty::CardTypes => CARD_TYPES,
+            ObjectProperty::Keywords(_) => KEYWORDS | ABILITIES,
+            ObjectProperty::Counters(_) | ObjectProperty::ManaValue | ObjectProperty::ManaSpent => {
+                0
+            }
+        };
+        self.state.counters |= matches!(property, ObjectProperty::Counters(_));
+        self.fields |= fields;
+        if changes_on_delve {
+            self.state.graveyard.fields |= fields;
+            if matches!(property, ObjectProperty::Counters(_)) {
+                self.state.graveyard.fields |= OBJECT_COUNTERS;
+            }
+            self.state.graveyard.mana_value |= property == ObjectProperty::ManaValue;
         }
     }
 
@@ -783,14 +888,105 @@ impl ReadSet {
             | Condition::PerformedThisTurn { .. }
             | Condition::SourceDealtCombatDamage => self.state.history = true,
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
+            Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
+            Condition::ObjectsShareColor { of } => {
+                if self.selector(of) {
+                    self.state.graveyard.fields |= COLORS;
+                }
+                self.fields |= COLORS;
+            }
+            _ => {}
+        }
+    }
+
+    fn scope(&mut self, scope: &StaticScope) {
+        match scope {
+            StaticScope::All(p)
+            | StaticScope::Other(p)
+            | StaticScope::OtherYouControl(p)
+            | StaticScope::YouControl(p)
+            | StaticScope::OpponentsControl(p)
+            | StaticScope::SpellsYouControl(p) => self.predicate(p),
+            StaticScope::This | StaticScope::Attached | StaticScope::AttackingEnchantedPlayer => {}
+        }
+    }
+
+    fn modification(&mut self, modification: &Modification<EffectValue>) {
+        match modification {
+            Modification::Control => self.fields |= CONTROL,
+            Modification::SetBasePt { power, toughness } => {
+                for value in power.iter().chain(toughness.iter()) {
+                    self.value(value);
+                }
+            }
+            Modification::ModifyPt { power, toughness } => {
+                self.value(power);
+                self.value(toughness);
+            }
+            Modification::GrantActivated(ability) => self.state.merge(mana_ability_reads(ability)),
+            Modification::GrantStatic(ability) => self.state.merge(payment_static_reads(ability)),
             _ => {}
         }
     }
 }
 
-pub(super) fn payment_predicate_reads(predicate: &CardPredicate) -> StateReads {
+pub(super) fn payment_static_reads(ability: &StaticAbility) -> StateReads {
     let mut reads = ReadSet::default();
-    reads.predicate(predicate);
+    match ability {
+        StaticAbility::Continuous(effect) => {
+            reads.scope(&effect.scope);
+            if let Some(condition) = &effect.condition {
+                reads.condition(condition);
+            }
+            for modification in &effect.modifications {
+                reads.modification(modification);
+            }
+        }
+        StaticAbility::TypeGrant(grant) => {
+            reads.scope(&grant.scope);
+            if let Some(condition) = &grant.condition {
+                reads.condition(condition);
+            }
+        }
+        StaticAbility::KeywordGrant(grant) => {
+            reads.scope(&grant.scope);
+            if let Some(condition) = &grant.condition {
+                reads.condition(condition);
+            }
+        }
+        StaticAbility::SetsLandType(set) => {
+            reads.predicate(&set.predicate);
+            reads.condition(&set.condition);
+        }
+        StaticAbility::AttachedHas(ability) => return mana_ability_reads(ability),
+        StaticAbility::HasActivatedAbilitiesOfExiled(predicate) => {
+            reads.selector_predicate(predicate, true);
+            reads.state.graveyard.any = true;
+        }
+        StaticAbility::ActivatedAbilitiesCostLess { predicate, .. }
+        | StaticAbility::GrantsAnyColorManaAbility(predicate) => reads.predicate(predicate),
+        StaticAbility::StateBasedActionDoesntApply { scope, .. } => reads.scope(scope),
+        _ => {}
+    }
+    reads.state
+}
+
+pub(super) fn payment_replacement_reads(replacement: &ReplacementEffect) -> StateReads {
+    let mut reads = ReadSet::default();
+    if let ReplacementEffect::ModifyDamage {
+        source,
+        recipient,
+        transform,
+        ..
+    } = replacement
+    {
+        for predicate in source.predicate.iter().chain(&recipient.permanents) {
+            reads.predicate(predicate);
+        }
+        if let DamageTransform::Add(value) = transform {
+            reads.value(value);
+        }
+    }
     reads.state
 }
 
@@ -809,8 +1005,19 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> StateR
                     output_reads(reads, output);
                 }
             }
-            Effect::AddMana { amount, .. } | Effect::AddOneColorManaValue { amount, .. } => {
+            Effect::AddMana { amount, .. }
+            | Effect::AddOneColorManaValue { amount, .. }
+            | Effect::GainLife { amount }
+            | Effect::DrainLife { amount }
+            | Effect::LoseLife { amount, .. }
+            | Effect::PutCounters { amount, .. } => {
                 reads.value(amount);
+            }
+            Effect::DealDamageToPlayer { amount, by, .. } => {
+                reads.value(amount);
+                if let Some(source) = by {
+                    reads.selector(source);
+                }
             }
             Effect::AddManaPerColor { predicate } => {
                 reads.fields |= COLORS;
@@ -820,7 +1027,7 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> StateR
         }
     }
     let mut reads = ReadSet::default();
-    if let Some((output, _)) = ability.mana_parts() {
+    if let Some((output, suffix)) = ability.mana_parts() {
         if let Some(condition) = &ability.restrictions.condition {
             reads.condition(condition);
         }
@@ -831,6 +1038,9 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> StateR
             reads.predicate(reduction);
         }
         output_reads(&mut reads, output);
+        for effect in suffix {
+            output_reads(&mut reads, effect);
+        }
     }
     reads.state
 }
@@ -868,35 +1078,20 @@ impl SourcePlan {
 
     fn summarize(mut self) -> Self {
         let mut reads = ReadSet::default();
-        match &self.scope {
-            StaticScope::All(p)
-            | StaticScope::Other(p)
-            | StaticScope::OtherYouControl(p)
-            | StaticScope::YouControl(p)
-            | StaticScope::OpponentsControl(p)
-            | StaticScope::SpellsYouControl(p) => reads.predicate(p),
-            StaticScope::This | StaticScope::Attached | StaticScope::AttackingEnchantedPlayer => {}
-        }
+        reads.scope(&self.scope);
         if let Some(condition) = &self.condition {
             reads.condition(condition);
         }
         let mut layers = 0u16;
         for (part_layer, operation) in &self.parts {
             layers |= part_layer.bit();
-            if let Operation::Modify(modification) = operation {
-                match modification {
-                    Modification::Control => reads.fields |= CONTROL,
-                    Modification::SetBasePt { power, toughness } => {
-                        for value in power.iter().chain(toughness.iter()) {
-                            reads.value(value);
-                        }
-                    }
-                    Modification::ModifyPt { power, toughness } => {
-                        reads.value(power);
-                        reads.value(toughness);
-                    }
-                    _ => {}
+            match operation {
+                Operation::Modify(modification) => reads.modification(modification),
+                Operation::ExiledActivated(predicate) => {
+                    reads.selector_predicate(predicate, true);
+                    reads.state.graveyard.any = true;
                 }
+                _ => {}
             }
         }
         self.layers = layers;
@@ -1136,6 +1331,8 @@ const COLORS: u16 = 16;
 const KEYWORDS: u16 = 32;
 const POWER: u16 = 64;
 const ABILITIES: u16 = 128;
+const OBJECT_KIND: u16 = 512;
+const OBJECT_COUNTERS: u16 = 1024;
 
 impl<N> Operation<N> {
     fn writes(&self) -> u16 {

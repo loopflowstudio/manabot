@@ -764,6 +764,7 @@ pub(crate) struct Revisions {
     pub life: u32,
     pub counters: u32,
     pub history: u32,
+    pub graveyard_and_exile: u32,
 }
 
 /// `GameState` with the `Revisions` its derived caches key on. State can
@@ -1198,6 +1199,10 @@ impl TrackedState {
         if touches(to_zone) || from_zone.is_some_and(touches) {
             self.revisions.characteristics += 1;
         }
+        let reads_delve_zones = |zone| matches!(zone, ZoneType::Graveyard | ZoneType::Exile);
+        if reads_delve_zones(to_zone) || from_zone.is_some_and(reads_delve_zones) {
+            self.revisions.graveyard_and_exile += 1;
+        }
         if to_zone == ZoneType::Battlefield || from_zone == Some(ZoneType::Battlefield) {
             self.revisions.triggers += 1;
         }
@@ -1238,6 +1243,7 @@ impl DerefMut for TrackedState {
         self.revisions.counters += 1;
         self.revisions.history += 1;
         self.revisions.hand += 1;
+        self.revisions.graveyard_and_exile += 1;
         &mut self.state
     }
 }

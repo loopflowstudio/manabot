@@ -6,8 +6,8 @@ use crate::{
         decision::EffectFrame,
         game::{Game, Revisions},
         layers::{
-            evaluate_board, matches_view, EnteringPermanent, EntryLayers, EntryMoment, SourceSeed,
-            StateReads,
+            evaluate_board, matches_view, EnteringPermanent, EntryLayers, EntryMoment,
+            GraveyardReads, SourceSeed, StateReads,
         },
         mana::BoardArithmeticProfile,
         triggers::TriggerIndex,
@@ -668,6 +668,9 @@ impl DerivedCache {
             life: self.revisions.life != revisions.life,
             counters: self.revisions.counters != revisions.counters,
             history: self.revisions.history != revisions.history,
+            graveyard: GraveyardReads::changed(
+                self.revisions.graveyard_and_exile != revisions.graveyard_and_exile,
+            ),
         };
         #[cfg(feature = "benchmark")]
         if state_changed.mana {
