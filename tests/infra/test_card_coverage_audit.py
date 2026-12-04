@@ -1,4 +1,5 @@
 from collections import Counter
+from dataclasses import replace
 import gzip
 from itertools import combinations
 import json
@@ -66,6 +67,15 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
         for row in (
             main,
             printing(21, 1, "Hero // Mask", "fin", final, booster=True, **legal),
+            printing(
+                29,
+                13,
+                "Banned Hero",
+                "fin",
+                final,
+                booster=True,
+                legalities={"standard": "banned"},
+            ),
             printing(12, 2, "Relic", "fca", final),
             printing(13, 2, "Relic", "old", earlier),
             printing(14, 3, "Future Duel", "fra", fracture, **legal),
@@ -91,22 +101,30 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
         bulk, fracture, {identity(15)}, sheets=coverage.SHEETS
     )
     cube = tmp_path / "cube.txt"
-    cube.write_text("Hero\nHero // Mask\nRelic\nCube Card\n")
+    cube.write_text("Hero\nHero // Mask\nRelic\nCube Card\nBanned Hero\n")
     coverage.refresh(wave, inventory, [f"example={cube}"])
     records = coverage.read_records(wave)
     assert records.members["fra"] == {identity(3): "Future Duel"}
     assert records.members["fra-spg"] == {identity(4): "Guest"}
+    assert records.members["fin"] == {identity(1): "Hero // Mask"}
+    assert records.members["fin-boosters"] == {
+        identity(1): "Hero // Mask",
+        identity(13): "Banned Hero",
+    }
     assert records.members["fin-fca"] == {identity(2): "Relic"}
-    assert (wave / "targets/example.tsv").read_text().splitlines()[2].split("\t") == [
+    assert (wave / "targets/example.tsv").read_text().splitlines()[3].split("\t") == [
         identity(1),
         "2",
         "Hero // Mask",
     ]
-    before = (wave / "targets/example.tsv").read_bytes()
+    before = {path.name: path.read_bytes() for path in (wave / "targets").glob("*.tsv")}
     coverage.refresh(wave, inventory, [])
-    assert (wave / "targets/example.tsv").read_bytes() == before
+    assert {
+        path.name: path.read_bytes() for path in (wave / "targets").glob("*.tsv")
+    } == before
     assert target_order.read_bytes() == order_bytes
     assert not (wave / "targets/arena.tsv").exists()
+    assert not (wave / "targets/fra-boosters.tsv").exists()
 
     cards_dir = tmp_path / "cards"
     tests = cards_dir / "tests/cards"
@@ -123,10 +141,11 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
         ],
         {"fin": {"fin.hero"}, "fra": set()},
     )
-    coverage.report(records, catalog, inventory, [], False, None, cards_dir)
+    report_inventory = replace(inventory, booster={})
+    coverage.report(records, catalog, report_inventory, [], False, None, cards_dir)
     result = capsys.readouterr().out
     assert "| Standard | fin | 1 | 1 | 0 | 1 | 1 | 0 | 0 |" in result
-    assert "| Limited (main) | fin | 1 | 1 | 0 | 1 | 1 | 0 | 0 |" in result
+    assert "| Limited (main) | fin-boosters | 2 | 2 | 0 | 1 | 1 | 0 | 1 |" in result
     assert "| Limited (main) | fra | 1 (booster_flags_unpopulated)" in result
     assert (
         "| Limited (Special Guests) | fra-spg | 1 | 0 | 1 | 1 | 0 | 1 | 0 |" in result
@@ -138,7 +157,8 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
     ]
     assert "## Adjacent products" not in result
     assert standard_problems(result) == expected_standard_problems
-    assert "| Stage 2 | example | 3 | 1 |" in result
+    assert "| Stage 1 | fin-boosters | 2 | 1 |" in result
+    assert "| Stage 2 | example | 4 | 1 |" in result
     assert "| old | 1 | 1 | 0 | 0 | 0 |" in result
     assert "open_defect: Hero — MTG-42" in result
     assert "missing_booster_index: fra-spg — old.guest" in result
@@ -161,7 +181,27 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
     coverage.report(records, catalog, None, ["fin"], True, None, cards_dir)
     result = capsys.readouterr().out
     assert f"| Relic | fin-fca | — | — | — | — | — | — | {identity(2)} |" in result
+    assert (
+        f"| Banned Hero | fin-boosters | — | — | — | — | — | — | {identity(13)} |"
+        in result
+    )
     assert "Hero // Mask" not in result
+
+    empty_catalog = coverage.Catalog([], {})
+    coverage.report(records, empty_catalog, None, ["fin"], True, None, cards_dir)
+    assert capsys.readouterr().out.count("| Hero // Mask |") == 1
+    coverage.report(
+        records, empty_catalog, None, ["fin-boosters"], True, None, cards_dir
+    )
+    assert "| Hero // Mask | fin |" in capsys.readouterr().out
+
+    coverage.report(records, catalog, None, ["fin", "fra"], False, None, cards_dir)
+    result = capsys.readouterr().out
+    assert (
+        "| Limited (main) | fin-boosters | 2 | requires --bulk | requires --bulk | 1 | 1 | 0 | 1 |"
+        in result
+    )
+    assert "| Limited (main) | fra | 1 (booster_flags_unpopulated)" in result
 
     coverage.report(
         records,
@@ -207,6 +247,9 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
         assert "| Stage 1 | fra | 2 | 2 |\n| Stage 1 | fra-spg | 1 | 1 |" in result
         expected_gaps = [] if bulk_data is None else expected_standard_problems[1:]
         assert standard_problems(result) == expected_gaps
+
+    coverage.refresh(wave, report_inventory, [])
+    assert not (wave / "targets/fin-boosters.tsv").exists()
 
 
 def test_bulk_report_loads_dates_without_rebuilding_pinned_sheets(tmp_path):
@@ -273,11 +316,17 @@ def test_committed_coverage_records_validate():
     assert order[0] == "vow"
     assert order[-1] == "arena"
     assert len(order) == 19
+    flagged = {"vow", "fdn", "tla", "spm", "ecl", "eoe", "dft", "fin", "tdm"}
+    booster_lists = {f"{host}-boosters" for host in flagged}
+    assert {
+        slug for slug in records.members if slug.endswith("-boosters")
+    } == booster_lists
     assert [target.slug for target in records.targets] == [
         slug
         for host in order
         for slug in (
             host,
+            *(item for item in (f"{host}-boosters",) if host in flagged),
             *(sheet.slug for sheet in coverage.SHEETS if sheet.host == host),
         )
     ]

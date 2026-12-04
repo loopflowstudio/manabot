@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 import csv
 from dataclasses import dataclass, field
 from datetime import date
@@ -24,7 +24,11 @@ RECORDS = ROOT / ".lf/wave/coverage"
 TARGET_FIELDS = ("list", "kind", "label")
 MEMBER_FIELDS = ("oracle_id", "copies", "name")
 SET_KINDS = {"off-standard", "standard"}
-SHEET_KINDS = {"spg", "bonus"}
+LIMITED_SCOPES = {
+    "boosters": "Limited (main)",
+    "spg": "Limited (Special Guests)",
+    "bonus": "Limited (bonus sheet)",
+}
 TARGET_KINDS = SET_KINDS | {"cube", "arena"}
 NONDECK = {
     "art_series",
@@ -58,8 +62,6 @@ class Target:
         return {
             "off-standard": "VOW",
             "standard": "Stage 1",
-            "spg": "Stage 1",
-            "bonus": "Stage 1",
             "cube": "Stage 2",
             "arena": "Stage 3",
         }[self.kind]
@@ -83,7 +85,9 @@ def read_tsv(path: Path, fields: tuple[str, ...]) -> Iterable[dict[str, str]]:
             yield row
 
 
-def read_targets(path: Path) -> list[Target]:
+def read_targets(
+    path: Path, *, booster_hosts: Collection[str] | None = None
+) -> list[Target]:
     targets: list[Target] = []
     seen: set[str] = set()
     for row in read_tsv(path, TARGET_FIELDS):
@@ -97,14 +101,29 @@ def read_targets(path: Path) -> list[Target]:
             raise ValueError(f"{path}: invalid or duplicate target {row}")
         seen.add(slug)
         targets.append(Target(slug, kind, label))
-        if kind in SET_KINDS:
-            for sheet in SHEETS:
-                if sheet.host != slug:
-                    continue
-                if sheet.slug in seen:
-                    raise ValueError(f"{path}: duplicate sheet target {sheet.slug}")
-                seen.add(sheet.slug)
-                targets.append(Target(sheet.slug, sheet.kind, sheet.label, slug))
+        if kind not in SET_KINDS:
+            continue
+        booster_slug = f"{slug}-boosters"
+        has_boosters = (
+            (path.parent / "targets" / f"{booster_slug}.tsv").is_file()
+            if booster_hosts is None
+            else slug in booster_hosts
+        )
+        limited = (
+            [Target(booster_slug, "boosters", "Main boosters", slug)]
+            if has_boosters
+            else []
+        )
+        limited.extend(
+            Target(sheet.slug, sheet.kind, sheet.label, slug)
+            for sheet in SHEETS
+            if sheet.host == slug
+        )
+        for target in limited:
+            if target.slug in seen:
+                raise ValueError(f"{path}: duplicate Limited target {target.slug}")
+            seen.add(target.slug)
+            targets.append(target)
     return targets
 
 
@@ -304,7 +323,9 @@ class ReleaseInventory:
             return self.paper.get(target.slug, set()) & self.legal
         if target.kind == "off-standard":
             return self.paper.get(target.slug, set())
-        if target.kind in SHEET_KINDS:
+        if target.kind == "boosters":
+            return self.booster[target.host]
+        if target.kind in LIMITED_SCOPES:
             return self.sheets.get(target.slug, set())
         raise ValueError(f"No bulk membership for {target.slug}")
 
@@ -331,7 +352,7 @@ def write_tsv(path: Path, header: tuple[str, ...], rows: Iterable[tuple]) -> Non
 
 
 def refresh(directory: Path, inventory: ReleaseInventory, cubes: list[str]) -> None:
-    targets = read_targets(directory / "targets.tsv")
+    targets = read_targets(directory / "targets.tsv", booster_hosts=inventory.booster)
     cube_paths: dict[str, Path] = {}
     for value in cubes:
         slug, sep, path = value.partition("=")
@@ -368,7 +389,7 @@ def refresh(directory: Path, inventory: ReleaseInventory, cubes: list[str]) -> N
                 copies[oid] += 1
         else:
             copies = dict.fromkeys(inventory.members(target), 1)
-            if not copies:
+            if not copies and target.kind != "boosters":
                 raise ValueError(
                     f"No released members for {target.slug} in the bulk data"
                 )
@@ -379,12 +400,18 @@ def refresh(directory: Path, inventory: ReleaseInventory, cubes: list[str]) -> N
             )
         ]
     known = {target.slug for target in targets if target.kind != "arena"}
-    if orphan := {path.stem for path in (directory / "targets").glob("*.tsv")} - known:
+    extra = {path.stem for path in (directory / "targets").glob("*.tsv")} - known
+    obsolete_boosters = extra & {
+        f"{target.slug}-boosters" for target in targets if target.kind in SET_KINDS
+    }
+    if orphan := extra - obsolete_boosters:
         raise ValueError(
             f"{directory}: unknown membership lists: {', '.join(sorted(orphan))}"
         )
     for path, rows in outputs.items():
         write_tsv(path, MEMBER_FIELDS, rows)
+    for slug in obsolete_boosters:
+        (directory / "targets" / f"{slug}.tsv").unlink(missing_ok=True)
 
 
 @dataclass
@@ -674,15 +701,21 @@ def report(
     if missing:
         if external:
             raise ValueError("--missing requires a target with recorded membership")
+        visible_slugs = {target.slug for target in visible}
         for target in visible:
             if target.slug not in members:
                 continue
             title(f"Missing: {target.slug}")
             rows = []
+            host_members = (
+                members[target.host]
+                if target.kind == "boosters" and target.host in visible_slugs
+                else {}
+            )
             for oid, name in sorted(
                 members[target.slug].items(), key=lambda item: item[1].casefold()
             ):
-                if oid in admitted:
+                if oid in admitted or oid in host_members:
                     continue
                 review = records.review.get(oid, {})
                 rows.append(
@@ -725,10 +758,6 @@ def report(
     selected_ids = set().union(*(members.get(target.slug, {}) for target in visible))
     actual = {row["key"]: oid for oid, row in admitted.items()}
     external_keys = {row["key"] for rows in external.values() for row in rows}
-    if inventory:
-        for target in visible:
-            if target.kind in SET_KINDS:
-                selected_ids.update(inventory.booster.get(target.slug, ()))
     for row in catalog.definitions:
         key, name = row["key"], row["registry_name"]
         oid = actual.get(key)
@@ -857,7 +886,7 @@ def report(
     )
     by_host: dict[str, list[Target]] = defaultdict(list)
     for target in visible:
-        if target.kind in SET_KINDS | SHEET_KINDS:
+        if target.kind in SET_KINDS or target.kind in LIMITED_SCOPES:
             by_host[target.host or target.slug].append(target)
     for host, host_targets in by_host.items():
         host_target = next(target for target in targets if target.slug == host)
@@ -868,29 +897,26 @@ def report(
             if target.kind in SET_KINDS:
                 scope = "Standard" if target.kind == "standard" else "Paper"
                 rows.append(row(scope, host, ids, catalog.sets.get(host), host))
-                if inventory:
-                    unpopulated = host not in inventory.booster
-                    main = (
-                        inventory.paper.get(host, ())
-                        if unpopulated
-                        else inventory.booster[host]
-                    )
+                if not any(item.kind == "boosters" for item in host_targets):
                     rows.append(
                         row(
-                            "Limited (main)",
+                            LIMITED_SCOPES["boosters"],
                             host,
-                            main,
-                            None if unpopulated else boosters[host],
+                            ids,
+                            None,
                             host,
-                            unpopulated=unpopulated,
+                            unpopulated=True,
                         )
                     )
-                else:
-                    rows.append(("Limited (main)", host, *("requires --bulk",) * 7))
             else:
-                scope = "Special Guests" if target.kind == "spg" else "bonus sheet"
                 rows.append(
-                    row(f"Limited ({scope})", target.slug, ids, boosters[host], host)
+                    row(
+                        LIMITED_SCOPES[target.kind],
+                        target.slug,
+                        ids,
+                        boosters[host],
+                        host,
+                    )
                 )
         table(header, rows)
 
@@ -956,7 +982,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     show = commands.add_parser("report", help="Audit coverage and show actionable gaps")
     update = commands.add_parser(
-        "refresh", help="Refresh set, sheet and optional cube lists"
+        "refresh", help="Refresh set, booster, sheet and optional cube lists"
     )
     for command in (show, update):
         command.add_argument(

@@ -117,6 +117,11 @@ uv run python scripts/cards/coverage.py report --set hob --missing
 …
 ```
 
+When a set has a main-booster list, its `--missing` section adds cards
+such as Cori-Steel Cutter that are in boosters after a Standard ban. Cards
+shared by the set list and booster list appear once. Use
+`--set tdm-boosters --missing` to see all missing main-booster cards directly.
+
 Omit `--missing` to inspect one set's offline counts and its problems list
 (including admitted cards that have no test in their set file):
 
@@ -146,7 +151,7 @@ uv run python scripts/cards/coverage.py report \
 | Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | Standard | fdn | 512 | 139 | 373 | 512 | 512 | 484 | 0 |
-| Limited (main) | fdn | 271 | 135 | 136 | 271 | 271 | 258 | 0 |
+| Limited (main) | fdn-boosters | 271 | 135 | 136 | 271 | 271 | 258 | 0 |
 | Limited (Special Guests) | fdn-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |
 
 ## fra — Reality Fracture
@@ -162,7 +167,7 @@ uv run python scripts/cards/coverage.py report \
 | Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | Standard | fin | 305 | 300 | 5 | 7 | 7 | 4 | 298 |
-| Limited (main) | fin | 294 | 289 | 5 | 7 | 7 | 4 | 287 |
+| Limited (main) | fin-boosters | 294 | 289 | 5 | 7 | 7 | 4 | 287 |
 | Limited (bonus sheet) | fin-fca | 64 | 0 | 64 | 7 | 7 | 6 | 57 |
 
 ## Ownership
@@ -177,19 +182,18 @@ uv run python scripts/cards/coverage.py report \
 - **Admitted** means an eligible definition in `managym.content_pool("world")`.
 - **Indexed** means present in `managym.set_cards([code])` (set rows) or
   `managym/cards/src/boosters.tsv` (Limited). Sets whose Scryfall `booster`
-  flags are not populated report `booster_flags_unpopulated` with the paper
-  nonbasic count rather than `0/0`; their Special Guests and bonus sheets still
-  report separately.
+  flags are unpopulated show `booster_flags_unpopulated` beside the host list's
+  count. Their Special Guests and bonus sheets still report separately.
 - **Tested** means the card's name appears as a string literal in
   `managym/cards/tests/cards/<definition_set>.rs` with comments stripped, where
   `definition_set` is the prefix of the definition key before `.`. A filler
   mention counts as tested; mentions in other sets' test files appear only as a
   hint and never count as tested.
 - **Verified** means `admitted`, `tested`, and no open defect in `review.jsonl`.
-- Both report modes count the committed set, sheet and cube lists. Bulk data
-  supplies printing dates, Limited main membership, paper Arena membership
-  and the total of all admitted Oracle identities in Ownership. These fields
-  show `requires --bulk` offline. New and Reprinted
+- Both report modes count the committed set, main-booster, sheet and cube lists.
+  Bulk data supplies printing dates, paper Arena membership and the total of
+  all admitted Oracle identities in Ownership. These fields show
+  `requires --bulk` offline. New and Reprinted
   show `dates unavailable` when bulk data lacks the host or a member date.
 - Every bulk report flags Standard-legal cards outside all Standard lists
   whose first paper printing was on or after the earliest Standard target's
@@ -207,11 +211,14 @@ tests.
 
 - `targets.tsv` (`list`, `kind`, `label`) gives the delivery order for
   `vow`, the Standard sets, the cubes (`elemental`, `crucible`, `gaelaria`),
-  and `arena`. Each host's Special Guests and bonus sheets follow it in the
-  order defined in `scripts/cards/limited_sheets.py`.
+  and `arena`. Each set's main-booster list follows the set, then its Special
+  Guests and bonus sheets in the order defined in `scripts/cards/limited_sheets.py`.
 - `targets/<list>.tsv` (`oracle_id`, `copies`, `name`, sorted by
-  `(name.casefold(), oracle_id)`): Oracle membership for each set, sheet and
-  cube list. `arena` has no membership file and is computed from `--bulk`.
+  `(name.casefold(), oracle_id)`): Oracle membership for each set, main-booster,
+  sheet and cube list. `refresh` generates `<set>-boosters.tsv` when Scryfall
+  has populated the set's booster flags. Standard-banned cards can still
+  belong to the set's Limited work. `arena` has no membership file and is
+  computed from `--bulk`.
 - `review.jsonl` (one JSON object per `oracle_id`, sorted by `oracle_id`):
   judgment for unbuilt cards (`cohort`, optional `tier`, `dependencies` with
   primary family first, optional `obligation`, `uncertainty`, and `defects` as
