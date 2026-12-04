@@ -1,16 +1,16 @@
-at: 8ea8f1844d5fd4456e31c021afed940380d46ae7
+at: faa585b1c49936ae6ec22706038974abba4bde7c
 first:
   - path: experiments/reports/tla_scene_throughput.md
-    why: Matched L4 results, strength scores, and replay receipts
+    why: Matched timings, strength estimates, and the incomplete deal
   - path: scratch/plan.md
-    why: Review decision on the incomplete equal-update point
+    why: Decisions on runtime optimization and incomplete comparisons
   - path: experiments/tla_scene_throughput.py
-    why: Sealed seatings, replay receipts, and whole-deal strength tables
+    why: Shared panel schedule, sealed pairings, and replay-backed scores
   - path: manabot/eval/tla_control.py
-    why: Run-scoped deliveries and valid four-leg deal means
-  - path: tests/eval/test_tla_scene_throughput.py
-    why: Later deliveries and checkpoints leave sealed scores intact
+    why: Delivery selection and four-leg deal scoring
   - path: experiments/tla_scene_timing.py
-    why: Serial timing arms, paired traces, and observed attention widths
+    why: Matched timing arms, warm medians, and learner traces
   - path: scripts/bench_training_update.py
-    why: Isolated Etude update execution and metric readback
+    why: Per-update measurements from isolated Etude runs
+  - path: tests/eval/test_tla_scene_throughput.py
+    why: Frozen deals, time windows, and superseding deliveries
