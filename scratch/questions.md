@@ -98,3 +98,17 @@ watchdog evidence reached R2.
 2. **`w384l4`:** diagnosed and excluded satisfies the bench's all-candidate
    requirement. Alternative: must clear the gate and finish eight updates.
 3. **Depth contrast:** `w160l4` and `w160l8` at the same 256-row limit.
+
+## Pass 1e implementation
+
+Made the u300 recipes the default Etude jobs so local training can select
+them by name. The earlier bench jobs retain their names under explicit
+stages. The 8.3-hour cap per arm covers the slower measured active pace plus
+the separate RunPod startup allowance at the prior hourly ceiling.
+
+Equal-time admission uses each run's started Etude writer and retained
+launcher placement. It ends at the first durable u300 save on that machine,
+which excludes its partner's solo tail. Each u0 save must fall inside the
+shared window. The analysis lists absent evidence and withholds the pooled
+estimate until all four pairs have fully replayed deals. This uses the
+standing 15% comparison tolerance.

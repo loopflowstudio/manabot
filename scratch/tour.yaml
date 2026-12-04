@@ -1,17 +1,21 @@
-at: cc994277ae7253acf88aa89e338653f9f2cd9c20
+at: 3e8c630532c65c98e84898797644a890e24d6601
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: L4 timings, parity failure and production budget
+    why: Endpoint amendment, CUDA timings, placement, and diagnostic evidence
   - path: experiments/tla_scene_scale.py
-    why: Scene jobs, including the 256-row encoder pair
-  - path: tests/training/test_scene_self_play.py
-    why: Paired job settings, parity gates and recipe smoke
+    why: Training jobs, checkpoint eligibility, and deal-based scoring
+  - path: manabot/training/state/run_record.py
+    why: Architecture persisted with each admitted training attempt
+  - path: manabot/training/loops/self_play.py
+    why: Scene architecture checks and metrics on training resume
   - path: manabot/backends/torch/scene_policy.py
-    why: Float32 final critic MLP for stable rollout values
-  - path: tests/model/test_scene_checkpoint.py
-    why: Exact persisted scores for both encoders
+    why: Scene trunk dimensions and float32 critic readout
+  - path: tests/eval/test_tla_scene_scale.py
+    why: Offline training records, scoring grid, and retry behavior
+  - path: tests/training/test_scene_self_play.py
+    why: Architecture gates, critic diagnostics, and checkpoint smoke
   - path: scratch/plan.md
-    why: Depth contrast, budget realignment and stalled run evidence
+    why: Benchmark findings and next production pass
 hide:
-  - path: scratch/concept-review.html
+  - path: scratch/concept-review.page.html
     why: Compiled copy of the concept review source
