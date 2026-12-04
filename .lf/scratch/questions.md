@@ -65,6 +65,68 @@ Getaway Barrel. The Academy openings retain main's Commands, which match
 the FRA branch's Commands. The active receipts use the combined catalog.
 The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
 
+## MTG-597 assumptions and choices
+
+Settled choices and their alternatives live in the plan's "Choices taken
+headless". Open for ship-review:
+
+- **Scope widening (premise question).** Standard-set judgment (~2,840 unbuilt
+  identities) moves into `review.jsonl` and the November ledgers freeze, which
+  changes `card-implement.md` and `card-batch.md`. Taken because one record per
+  idea; the roadmap did not say either way.
+- **CLI name** `scripts/cards/coverage.py report|refresh` is cheap now and
+  awkward later.
+
+## MTG-597 implementation choices
+
+- Kept defect-only rows for admitted cards and authored-set reports such as
+  `report --set lea`. Authored sets can report test gaps using the native
+  catalog. Target lists supply the membership for `--missing`.
+- Kept `targets.tsv` as the work order and `--cube <list>=<path>` for cube
+  imports. Sheet rows follow their hosts from the shared sheet inventory.
+- Added `report --members` for per-identity audit evidence, including the
+  complete paper Arena list when bulk data is supplied. `--missing` prints
+  Oracle IDs so authors can find the exact review row.
+- The frozen VOW ledger only covers the 41-card batch now admitted, and the
+  November snapshot has no TRK ledger. Used the available cube and Standard
+  reviews when they overlap. Kept blank cohort fields for the 329 unbuilt
+  identities where the retained sources supplied no judgment.
+- When two ledgers reviewed the same identity, the earlier target supplies
+  the cohort. Kept each distinct obligation and uncertainty and ordered
+  dependencies with the earlier target's entries first.
+- Card authors record cross-Task blockers in the batch plan. The review row
+  keeps rules judgment, and its `defects` field tracks known card bugs.
+- **Sheet rows leave `targets.tsv` (revises the earlier done-when).** Concept
+  review 2 recommended 19 hand-written rows with sheets derived from
+  `SHEETS`, and committed membership in both report modes. Taken (1a, 2a,
+  3a); alternatives in the plan's "Choices taken headless".
+- **Bulk snapshot older than committed membership.** Show `dates unavailable`
+  for the affected New and Reprinted cells and keep the committed identity
+  counts. Refresh alone resolves the pinned sheet printing IDs.
+- **Adjacent products → direct card check (revises done-when).** Concept
+  review 3 recommended asking "which new Standard-legal cards are in no
+  Standard list" over the bulk file and deleting `ADJACENT` and its table
+  (1a). Taken for Pass 4; alternatives 1b (keep both) and 1c (as built) in
+  the plan's "Choices taken headless".
+- **Banned booster cards are Stage 1 work (concept review 4, 1a/2a).**
+  Taken: commit `<set>-boosters.tsv` so a set closes for Limited; Vivi
+  Ornitier and Cori-Steel Cutter move from Gaelaria to FIN/TDM. Alternative:
+  keep bulk-only (1b) or as built (1c/2b). Roadmap silent; for ship-review.
+- When the flags are unpopulated, both report modes show the committed host
+  count with the unpopulated marker. A refresh drops a generated booster list
+  if the supplied snapshot no longer flags its host.
+- The set's `--missing` output prints shared set and main-booster cards once.
+  Selecting the booster list directly still shows all its missing cards.
+- The Standard gap groups each identity under its first paper set. Same-day
+  printings use the first set code alphabetically. The cutoff uses Standard
+  targets present in the supplied snapshot. With no target dates, the check
+  has no cutoff and emits no gap lines.
+
+## MTG-725 sync
+
+The shared plan, concept review and tour continue to describe MTG-597. The
+MTG-725 versions of those three files are in main commit `76532034d`.
+
 ## MTG-582 sync
 
 The Academy openings use main's recorded Commands, which match the VOW branch's
@@ -78,3 +140,22 @@ VOW reading order and handoff record stay with its plan under `scratch/`.
 The FRA sync uses the shared benchmark advance helper and keeps both catalog
 fixtures' entries. The refreshed receipts use the suffix
 `fra-special-guests-hob-batch-1-vow-commons`.
+- **Stale planning rows (concept review 5, 1a).** Taken: removed the seven
+  rows for cards main built after the conversion; rerun `report` after the last
+  sync before landing. Alternative 1b: leave them for the next VOW Task.
+
+## MTG-597 compression
+
+A selected authored set includes linked defects for its eligible definitions,
+including cards outside the visible membership lists. This follows the same
+selection rule as its untested-card and leftover-review problems.
+
+## MTG-597 draft publication
+
+- The installed `lf` lacks `lf pr publish` and its `lf publish` creates ready
+  PRs. Use `gh pr create --draft` after `lf sync`.
+- The final verifier passed 22 Rust catalog tests and 247 Python tests. The
+  December 4 snapshot reproduced all 42 lists and showed zero new Standard
+  identities outside the targets. Reconciliation found all 517 FDN ledger
+  identities admitted and all obligations retained for the 121 unbuilt HOB
+  entries. Each live set list omits the five basic lands in its ledger.
