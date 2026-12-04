@@ -55,6 +55,7 @@ from manabot.model.world import (
     validate_agent_decks,
     validate_agent_setup,
 )
+from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.protocol import BackendPolicy
 from manabot.training.combat_probe import combat_probe
 from manabot.training.corpus import (
@@ -119,6 +120,7 @@ from manabot.training.state.game_errors import (
 from manabot.training.state.incidents import save_incident
 from manabot.training.state.learner_checkpoint import (
     export_learner_milestone,
+    read_pretrained_learner,
     restore_pretrained_learner,
 )
 from manabot.training.state.policy_sources import (
@@ -224,7 +226,8 @@ class SelfPlay(BaseModel):
     # Checkpoint at absolute updates 0, n, 2n, …; a continued run keeps the grid.
     checkpoint_every: int | None = Field(default=None, ge=1)
     checkpoint_weights: Literal["ema", "raw"] = "ema"
-    checkpoint_learner: bool = False
+    # Keep Adam state for forks after the rolling save advances.
+    checkpoint_learner: bool = True
     # Optional decoupled opponent-deck hypothesizer co-trained from recorded closed games.
     deck_belief: DeckBeliefTraining | None = None
     hand_belief: HandBeliefTraining | None = None
@@ -541,13 +544,12 @@ def load_published_policy(
     backend: SelfPlayBackend,
     *,
     role: Literal["pretrained", "teacher"],
+    source: Path | PolicyCheckpoint,
 ) -> BackendPolicy:
     """Load a checkpoint that can read the run's observations and decks."""
-    path = settings.pretrained if role == "pretrained" else settings.teacher
-    assert path is not None
     with backend.runtime.preserve_rng(settings.device):
         policy, published_space = backend.load_policy(
-            path,
+            source,
             bucketed_shapes=settings.bucketed_shapes,
             live_tokens=settings.live_tokens,
         )
@@ -564,7 +566,10 @@ def teacher_policy(
     settings: SelfPlay, space: ObservationSpace, backend: SelfPlayBackend
 ) -> BackendPolicy:
     """The frozen teacher can use its own architecture for distillation."""
-    teacher = load_published_policy(settings, space, backend, role="teacher")
+    assert settings.teacher is not None
+    teacher = load_published_policy(
+        settings, space, backend, role="teacher", source=settings.teacher
+    )
     kickstart = (
         settings.learning.kickstart
         if isinstance(settings.learning, DampedPolicyLearning)
@@ -620,15 +625,17 @@ def create(
     *,
     seed: int,
     backend: SelfPlayBackend | None = None,
+    checkpoint: PolicyCheckpoint | None = None,
 ) -> tuple[SelfPlayLearner, BackendPolicy | None]:
     """Fresh weights from `seed` (or the pretrained policy), EMA a copy, fresh Adam."""
     backend = backend or default_backend()
     space = ObservationSpace(settings.observation)
-    published = (
-        load_published_policy(settings, space, backend, role="pretrained")
-        if settings.pretrained is not None
-        else None
-    )
+    published = None
+    source = checkpoint or settings.pretrained
+    if source is not None:
+        published = load_published_policy(
+            settings, space, backend, role="pretrained", source=source
+        )
     backend.seed(seed)
     agent = backend.runtime.create_policy(
         space,
@@ -733,7 +740,7 @@ def write_milestone(
     deck_belief: Any | None = None,
     hand_belief: Any | None = None,
 ) -> Path:
-    """Write the policies and belief checkpoints, returning the evaluation policy."""
+    """Write milestone files and return the policy Etude should publish for evaluation."""
     raw = run.out / policy_path(counts.updates, "raw")
     raw.parent.mkdir(parents=True, exist_ok=True)
     name = f"{counts.updates:08d}"
@@ -761,6 +768,7 @@ def write_milestone(
     if settings.checkpoint_learner:
         export_learner_milestone(
             run.out / policy_path(counts.updates, "learner"),
+            raw_policy=raw,
             state=require_continuation(backend),
             learner=learner,
             ema=ema,
@@ -1320,7 +1328,13 @@ def self_play(
     ):
         loading = policies.loading_settings(settings)
         settings_digest = learner_digest(settings, policies=policies)
-        learner, ema = create(loading, seed=run.seed, backend=backend)
+        fork = read_pretrained_learner(policies.pretrained, settings=settings)
+        learner, ema = create(
+            loading,
+            seed=run.seed,
+            backend=backend,
+            checkpoint=fork.checkpoint if fork is not None else None,
+        )
         setup = admitted_setup(settings, learner.agent, state, policies.references())
         belief_trainer = deck_trainer(settings, backend, seed=run.seed)
         hands = hand_trainer(settings, learner, backend, seed=run.seed)
@@ -1346,14 +1360,13 @@ def self_play(
         learning_fork = None
         if restored is None:
             learning_fork = restore_pretrained_learner(
-                policies.pretrained,
+                fork,
                 backend=backend,
                 learner=learner,
                 ema=ema,
-                settings=settings,
-                setup=setup,
                 counts=counts,
             )
+        del fork
         if teacher is not None and not kickstart_active(settings, counts):
             teacher = None
 
@@ -1532,19 +1545,24 @@ def fresh_iteration(
         loading = policies.loading_settings(settings)
         settings_digest = learner_digest(settings, policies=policies)
         counts.teacher_sha256 = policies.teacher.sha256 if policies.teacher else None
-        learner, ema = create(loading, seed=seed, backend=backend)
+        fork = read_pretrained_learner(policies.pretrained, settings=settings)
+        learner, ema = create(
+            loading,
+            seed=seed,
+            backend=backend,
+            checkpoint=fork.checkpoint if fork is not None else None,
+        )
         setup = admitted_setup(
             settings, learner.agent, backend.state, policies.references()
         )
         learning_fork = restore_pretrained_learner(
-            policies.pretrained,
+            fork,
             backend=backend,
             learner=learner,
             ema=ema,
-            settings=settings,
-            setup=setup,
             counts=counts,
         )
+        del fork
         belief_trainer = deck_trainer(settings, backend, seed=seed)
         hands = hand_trainer(settings, learner, backend, seed=seed)
         teacher = (
