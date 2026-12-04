@@ -27,8 +27,8 @@ Keep update zero on the same cadence, even though a fresh optimizer has no
 moments yet. Keep learner files beside their policy siblings. The existing
 catalog reader already distinguishes them by checkpoint kind.
 
-Keep the disk opt-out. The local recipe adds about 2.4 MB per positive
-milestone. At `w384l8`, the initial file is about 125 MB and each positive
+Keep the disk opt-out. The local recipe adds about 14 MB per positive
+milestone (7 MB at update 0), just under one 15.5 MB policy file. At `w384l8`, the initial file is about 125 MB and each positive
 milestone about 250 MB. The PR should report approximately 2.1 GB of extra
 uploads per MEDIUM run and 5.1 GB per LARGE run.
 
