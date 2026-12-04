@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Can a researcher choose Scene card frames once and use the resulting policy?</title>
+<title>Can a researcher choose card frames once and use the policy everywhere?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,143 +848,163 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Can a researcher choose Scene card frames once and use the resulting policy?</h1>
-<p>This review follows a private Torch Scene policy from a TLA frontier recipe to an acting seat, a saved checkpoint, a scored matchup and a replay of an unreadable decision. The unit of comparison is the same decision with either 20 or 47 object columns. Reviewed <code>4ddb14fa6</code> against <code>9b7f9d32d</code>. Two consumers reconstruct the default layout after the researcher has chosen the expanded one.</p>
+<h1>Can a researcher choose card frames once and use the policy everywhere?</h1>
+<p>This review follows a private Torch Scene policy from a TLA recipe through a decision, an update, frontier evaluation and failure replay. Both Pass 12 targets are met at <code>2db4e118a</code> against base <code>469207c16</code>. The saved policy owns its input columns. The match owns the legal decision settings. The remaining trade-off is what the default layout costs during projection.</p>
 
-<h2>Pass 11 review targets</h2>
-<table><thead><tr><th>Target</th><th>Verdict</th><th>Evidence</th></tr></thead><tbody>
-<tr><td>Reject v11 with frames enabled</td><td>Met</td><td>The focused test drives <code>settings()</code> with default v11, both Scene layouts and both ways of constructing the contradictory request, including a copied preset. The error gives the remedy <code>policy_input="scene"</code>.</td></tr>
-<tr><td>Preserve spell faces and departed targets through sync</td><td>Met</td><td>The remote main revision <code>9b7f9d32d</code> is in the branch. <code>Projection::permission_program</code> takes the face, and <code>departed_frame</code> takes <code>ObjectLki</code>. The debug Rust test cast Dig Up for {1}{B}{B}{G} and found the cleave marker and mana value 1 on its stack row. The directed Disturb test also passed at the reviewed head.</td></tr>
-<tr><td>Record the opt-in and preserve frozen evidence</td><td>Met</td><td>The <code>tla-scene-card-frames</code> ledger row records <em>kept</em>, names the w64l2 GRU and links the report. The ledger check passed. The scorer and report have identical Git contents before and after this pass.</td></tr>
-<tr><td>Pass mixed Scene/v11 scalar replay on the synced tree</td><td>Met on the sync commit</td><td>Ubuntu evaluation at <code>0c1a1bfab</code> recorded 86.66 s for <code>test_scene_and_v11_share_paired_tla_games</code>. The job’s sole failure was Etude discovery. Its corrected inventory passed locally at the reviewed head. The fresh head job was running at review time. <a href="https://github.com/loopflowstudio/manabot/actions/runs/47360547886/job/145136665873">Synced evaluation log</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/47364796447/job/145151679154">Head evaluation</a></td></tr>
+<h2>Review targets</h2>
+<table><thead><tr><th>Target</th><th>Verdict</th><th>What exercised it</th></tr></thead><tbody>
+<tr><td>Register either layout for one frontier protocol</td><td>Met</td><td>I registered all four stored u200 checkpoints for seeds 60903 and 60904 through the ordinary frontier callback at cap 64. Both 20-column and both 47-column registrations preserved their checkpoint identities. The regression also seats v11 and rejects cap 32 for all three fixture configurations.</td></tr>
+<tr><td>Replay an unreadable decision with the layout that failed</td><td>Met</td><td>The collector recorded one action before an injected failure specific to the expanded projection. The ordinary ledger worker read the JSON from disk, requested frames, matched the decision and reproduced the error. Removing the layout key exercised the historical reader. It requested the base layout and advanced at the same decision. This control would fail if both reads silently used the default.</td></tr>
+</tbody></table>
+<div class="lf-codeblock" data-path="experiments/tla_frontier.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_frontier.py:1252-1259</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1246,7 +1251,7 @@ def _registration(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1247" data-line="1252"><td class="lf-ln lf-ln-old">1247</td><td class="lf-ln lf-ln-new">1252</td><td class="lf-sign"> </td><td>    space = checkpoint.space</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1248" data-line="1253"><td class="lf-ln lf-ln-old">1248</td><td class="lf-ln lf-ln-new">1253</td><td class="lf-sign"> </td><td>    matches = (</td></tr>
+<tr class="lf-add lf-code-row" data-line="1254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1254</td><td class="lf-sign">+</td><td>        space.settings == SceneSpace.from_config(observation).settings</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1250" data-line="1255"><td class="lf-ln lf-ln-old">1250</td><td class="lf-ln lf-ln-new">1255</td><td class="lf-sign"> </td><td>        if isinstance(space, SceneSpace)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1251" data-line="1256"><td class="lf-ln lf-ln-old">1251</td><td class="lf-ln lf-ln-new">1256</td><td class="lf-sign"> </td><td>        else space.config == observation</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1252" data-line="1257"><td class="lf-ln lf-ln-old">1252</td><td class="lf-ln lf-ln-new">1257</td><td class="lf-sign"> </td><td>    )</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="tests/training/test_scene_self_play.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/training/test_scene_self_play.py:347-368</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="347"><td class="lf-ln lf-ln-single">347</td><td>        sys, &quot;argv&quot;, [&quot;game_errors&quot;, str(ledger.path), &quot;--attempt&quot;, &quot;1&quot;, &quot;--worker&quot;]</td></tr>
+<tr class="lf-code-row" data-line="348"><td class="lf-ln lf-ln-single">348</td><td>    )</td></tr>
+<tr class="lf-code-row" data-line="349"><td class="lf-ln lf-ln-single">349</td><td>    game_errors.main()</td></tr>
+<tr class="lf-code-row" data-line="350"><td class="lf-ln lf-ln-single">350</td><td>    replay = json.loads(capsys.readouterr().out)</td></tr>
+<tr class="lf-code-row" data-line="351"><td class="lf-ln lf-ln-single">351</td><td>    assert projected_layouts == [True]</td></tr>
+<tr class="lf-code-row" data-line="352"><td class="lf-ln lf-ln-single">352</td><td>    assert replay[&quot;status&quot;] == &quot;failed&quot;</td></tr>
+<tr class="lf-code-row" data-line="353"><td class="lf-ln lf-ln-single">353</td><td>    assert replay[&quot;matches_runtime&quot;]</td></tr>
+<tr class="lf-code-row" data-line="354"><td class="lf-ln lf-ln-single">354</td><td>    assert replay[&quot;at_retained_failure&quot;]</td></tr>
+<tr class="lf-code-row" data-line="355"><td class="lf-ln lf-ln-single">355</td><td>    assert replay[&quot;matches_binding&quot;]</td></tr>
+<tr class="lf-code-row" data-line="356"><td class="lf-ln lf-ln-single">356</td><td>    assert replay[&quot;matches_error&quot;]</td></tr>
+<tr class="lf-code-row" data-line="357"><td class="lf-ln lf-ln-single">357</td><td>    assert replay[&quot;error&quot;] == ERROR</td></tr>
+<tr class="lf-code-row" data-line="358"><td class="lf-ln lf-ln-single">358</td><td></td></tr>
+<tr class="lf-code-row" data-line="359"><td class="lf-ln lf-ln-single">359</td><td>    legacy = tmp_path / &quot;legacy.jsonl&quot;</td></tr>
+<tr class="lf-code-row" data-line="360"><td class="lf-ln lf-ln-single">360</td><td>    legacy.write_text(json.dumps({**entry, &quot;context&quot;: {}}) + &quot;\n&quot;)</td></tr>
+<tr class="lf-code-row" data-line="361"><td class="lf-ln lf-ln-single">361</td><td>    monkeypatch.setattr(</td></tr>
+<tr class="lf-code-row" data-line="362"><td class="lf-ln lf-ln-single">362</td><td>        sys, &quot;argv&quot;, [&quot;game_errors&quot;, str(legacy), &quot;--attempt&quot;, &quot;1&quot;, &quot;--worker&quot;]</td></tr>
+<tr class="lf-code-row" data-line="363"><td class="lf-ln lf-ln-single">363</td><td>    )</td></tr>
+<tr class="lf-code-row" data-line="364"><td class="lf-ln lf-ln-single">364</td><td>    game_errors.main()</td></tr>
+<tr class="lf-code-row" data-line="365"><td class="lf-ln lf-ln-single">365</td><td>    replay = json.loads(capsys.readouterr().out)</td></tr>
+<tr class="lf-code-row" data-line="366"><td class="lf-ln lf-ln-single">366</td><td>    assert projected_layouts == [True, False]</td></tr>
+<tr class="lf-code-row" data-line="367"><td class="lf-ln lf-ln-single">367</td><td>    assert replay[&quot;status&quot;] == &quot;advanced&quot;</td></tr>
+<tr class="lf-code-row" data-line="368"><td class="lf-ln lf-ln-single">368</td><td>    assert replay[&quot;matches_binding&quot;]</td></tr>
+</tbody></table></div></div>
+
+<h2>What the researcher and the acting seat know</h2>
+<table><thead><tr><th>Interaction</th><th>Code concept</th><th>Aligned?</th></tr></thead><tbody>
+<tr><td>Choose a representation for a new run</td><td><code>FrontierConfig</code> → <code>SceneConfig</code> → <code>SceneSpace</code></td><td>Yes. Choose Scene, then set <code>card_frames=True</code> to supply 47 columns. The default supplies 20. Requesting frames on v11 gives the setting needed to select Scene. This prevents changing the whole architecture accidentally.</td></tr>
+<tr><td>Read what a visible card can do now</td><td><code>ObjectNode</code>, layered characteristics, live or printed frame, last-known information</td><td>Yes. Suki’s power follows the board from a known library position through casting. Battlefield rows use layers and counters. A face-down creature with a public +1/+1 counter can be 3/3 with an undisclosed printing. A disturbed Drogskol Armaments reads mana value 2 at targeting, payment and on the stack. Hidden backs contribute no private frame or program.</td></tr>
+<tr><td>Decide whether to cast Pop Quiz, then take a Lesson</td><td><code>Projection::sideboard</code>, <code>Game::remaining_sideboard</code>, native Learn offer</td><td>Yes. Both layouts show two copies of Combustion Technique before casting. The offer identifies one copy and retrieval leaves one. Extrapolate reveals its committed choices. Swapping the hidden Lesson during a controlled player's Learn leaves the acting policy input identical. For each disclosed seat, its main deck or a visible in-game object must provide outside-game access before Scene includes the remaining inventory. Public reveals and actual offers are represented directly.</td></tr>
+<tr><td>Use the same weights on either side of a deal</td><td><code>read_scene_checkpoint</code>, <code>SceneSpec</code>, frontier registration and Academy session</td><td>Yes. The reader binds the writer’s column names, including for checkpoints predating the flag. Scalar, vector and Academy paths project the seat’s layout. Matching decision settings suffice to register both layouts. Changing the cap still changes the protocol.</td></tr>
+<tr><td>Recover the failing decision</td><td>Private <code>UnreadableAttempt</code> → ledger context → <code>SceneSpace.decision_rows</code></td><td>Yes. The receipt records the projection before the collector resets the stream. Command replay needs the decision settings. Reproducing a projection error also needs the layout. The published <code>GameAttempt</code> signature and ordinary command records keep their contracts.</td></tr>
+<tr><td>Predict default resource use from the 20-column input</td><td>Packed values and temporary Rust <code>Node</code> storage</td><td>No. Column count describes the packed object values. A native node reserves inline space for an optional frame in either layout.</td></tr>
 </tbody></table>
 
-<h2>The checkpoint owns its columns. The match owns its decision settings.</h2>
-<p>A researcher should be able to register either saved Scene policy for the same frontier deal. The match specifies the action cap, overflow behavior and mana settings. The trained weights determine which card columns each seat needs. The ordinary reader already recovers those columns from the checkpoint, including for writers that predate the flag.</p>
+<h2>What “frames off” saves</h2>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>Current frontier registration</h3>
-<div class="lf-codeblock" data-path="experiments/tla_frontier.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_frontier.py:1250-1260</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1250"><td class="lf-ln lf-ln-single">1250</td><td>    path = player.checkpoint.path</td></tr>
-<tr class="lf-code-row" data-line="1251"><td class="lf-ln lf-ln-single">1251</td><td>    checkpoint = read(player.checkpoint)</td></tr>
-<tr class="lf-code-row" data-line="1252"><td class="lf-ln lf-ln-single">1252</td><td>    space = checkpoint.space</td></tr>
-<tr class="lf-code-row" data-line="1253"><td class="lf-ln lf-ln-single">1253</td><td>    matches = (</td></tr>
-<tr class="lf-code-row" data-line="1254"><td class="lf-ln lf-ln-single">1254</td><td>        space == SceneSpace.from_config(observation)</td></tr>
-<tr class="lf-code-row" data-line="1255"><td class="lf-ln lf-ln-single">1255</td><td>        if isinstance(space, SceneSpace)</td></tr>
-<tr class="lf-code-row" data-line="1256"><td class="lf-ln lf-ln-single">1256</td><td>        else space.config == observation</td></tr>
-<tr class="lf-code-row" data-line="1257"><td class="lf-ln lf-ln-single">1257</td><td>    )</td></tr>
-<tr class="lf-code-row" data-line="1258"><td class="lf-ln lf-ln-single">1258</td><td>    if not matches:</td></tr>
-<tr class="lf-code-row" data-line="1259"><td class="lf-ln lf-ln-single">1259</td><td>        raise ValueError(&quot;checkpoint observation differs from frontier protocol&quot;)</td></tr>
-<tr class="lf-code-row" data-line="1260"><td class="lf-ln lf-ln-single">1260</td><td>    return registration(</td></tr>
+    <h3>The learner receives the original object values</h3>
+<div class="lf-codeblock" data-path="managym/src/scene/objects.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/scene/objects.rs:148-161</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="148"><td class="lf-ln lf-ln-single">148</td><td>        self.cards.insert(object, node);</td></tr>
+<tr class="lf-code-row" data-line="149"><td class="lf-ln lf-ln-single">149</td><td>        node</td></tr>
+<tr class="lf-code-row" data-line="150"><td class="lf-ln lf-ln-single">150</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="151"><td class="lf-ln lf-ln-single">151</td><td></td></tr>
+<tr class="lf-code-row" data-line="152"><td class="lf-ln lf-ln-single">152</td><td>    pub(super) fn live_frame(</td></tr>
+<tr class="lf-code-row" data-line="153"><td class="lf-ln lf-ln-single">153</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="154"><td class="lf-ln lf-ln-single">154</td><td>        object: ObjectId,</td></tr>
+<tr class="lf-code-row" data-line="155"><td class="lf-ln lf-ln-single">155</td><td>        record: &amp;Object,</td></tr>
+<tr class="lf-code-row" data-line="156"><td class="lf-ln lf-ln-single">156</td><td>        keywords: impl FnOnce() -&gt; Keywords,</td></tr>
+<tr class="lf-code-row" data-line="157"><td class="lf-ln lf-ln-single">157</td><td>    ) -&gt; ObjectNode {</td></tr>
+<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>        if !self.card_frames {</td></tr>
+<tr class="lf-code-row" data-line="159"><td class="lf-ln lf-ln-single">159</td><td>            return ObjectNode::default();</td></tr>
+<tr class="lf-code-row" data-line="160"><td class="lf-ln lf-ln-single">160</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="161"><td class="lf-ln lf-ln-single">161</td><td>        let game = self.game;</td></tr>
 </tbody></table></div></div>
-<p>Equality against a newly constructed <code>SceneSpace</code> also compares its default <code>card_frames=False</code>. The callback rejects expanded weights before the first decision.</p>
+<p>The early return skips the live-frame reads. The verified open and closed TLA probes had byte-identical base object value buffers. Other metadata and programs added 104 bytes per 16-decision packet. The model spends no additional attention positions on the optional columns.</p>
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>Recommended ownership</h3>
-<div class="lf-codeblock" data-path="manabot/scene/checkpoint.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/scene/checkpoint.py:149-155</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -134,7 +149,9 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -&gt; SceneCheckpo</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="134" data-line="149"><td class="lf-ln lf-ln-old">134</td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign"> </td><td>                f&quot;parameter {name}: expected float32, got {parameter.dtype}&quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="135" data-line="150"><td class="lf-ln lf-ln-old">135</td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign"> </td><td>            )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="136" data-line="151"><td class="lf-ln lf-ln-old">136</td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign"> </td><td>    settings = DecisionSettings.model_validate(hypers[&quot;observation_hypers&quot;])</td></tr>
-<tr class="lf-add lf-code-row" data-line="152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign">+</td><td>    return SceneCheckpoint(</td></tr>
-<tr class="lf-add lf-code-row" data-line="153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign">+</td><td>        model, SceneSpace(settings, model.card_frames), vocabulary, parameters, binding</td></tr>
-<tr class="lf-add lf-code-row" data-line="154"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="138" data-line="155"><td class="lf-ln lf-ln-old">138</td><td class="lf-ln lf-ln-new">155</td><td class="lf-sign"> </td><td></td></tr>
+    <h3>The producer still reserves frame storage</h3>
+<div class="lf-codeblock" data-path="managym/src/scene/nodes.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/scene/nodes.rs:68-79</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -61,14 +67,25 @@ pub(crate) type Column = (&amp;&#39;static str, &amp;&#39;static str, Option&lt;u16&gt;, Option&lt;u16&gt;);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="62" data-line="68"><td class="lf-ln lf-ln-old">62</td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign"> </td><td>// Named construction, Python node order and column readings come from the same fields.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="63" data-line="69"><td class="lf-ln lf-ln-old">63</td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign"> </td><td>macro_rules! columns {</td></tr>
+<tr class="lf-add lf-code-row" data-line="70"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign">+</td><td>    ($name:ident { $($field:ident : $kind:ident),+ $(,)? } $(+ $keywords:ident)? $(; $extra:ident : $extra_type:ty)?) =&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="65" data-line="71"><td class="lf-ln lf-ln-old">65</td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign"> </td><td>        #[derive(Clone, Debug, Default, PartialEq, Eq)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>        pub(crate) struct $name {</td></tr>
+<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>            $(pub(crate) $field: i32,)+</td></tr>
+<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>            $(pub(crate) $keywords: [i32; KEYWORD_COUNT],)?</td></tr>
+<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>            $(pub(crate) $extra: Option&lt;$extra_type&gt;,)?</td></tr>
+<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="67" data-line="77"><td class="lf-ln lf-ln-old">67</td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign"> </td><td>        impl $name {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="68" data-line="78"><td class="lf-ln lf-ln-old">68</td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign"> </td><td>            fn columns() -&gt; Vec&lt;Column&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="69"><td class="lf-ln lf-ln-old">69</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                vec![$((stringify!($field), $kind.name(), $kind.scale(), $kind.size())),+]</td></tr>
+<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td>                let columns = [$((stringify!($field), $kind.name(), $kind.scale(), $kind.size())),+];</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="70" data-line="88"><td class="lf-ln lf-ln-old">70</td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="71"><td class="lf-ln lf-ln-old">71</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            fn values(&amp;self) -&gt; Vec&lt;i32&gt; { vec![$(self.$field),+] }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="72" data-line="89"><td class="lf-ln lf-ln-old">72</td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="73" data-line="90"><td class="lf-ln lf-ln-old">73</td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign"> </td><td>    };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="74" data-line="91"><td class="lf-ln lf-ln-old">74</td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign"> </td><td>}</td></tr>
 </tbody></table></div></div>
-<p>Use the space the reader returned. At registration, compare its <code>settings</code> to <code>SceneSpace.from_config(observation).settings</code>. This keeps the existing history check on the requested protocol. Leave the v11 comparison in place. Building a second layout or weakening the checkpoint reader would duplicate a decision the writer has already made.</p>
+<p><code>NodeData::Object</code> holds the optional frame inline. On CPython 3.13 arm64, the Python-exposed native node’s <code>__basicsize__</code> measured 136 bytes in the earlier MTG-609 build and 248 bytes at this head with either setting. All three opening Scenes contained ten nodes. This measures the fixed Python object allocation, including its native payload. Vector projection uses native storage and does not allocate one Python wrapper per node.</p>
   </div>
 </div>
 
-<p>I called the frontier callback’s <code>_registration</code> with the stored u200 weights for seed 60903, the first frontier pair, and the ordinary checkpoint reader. The control changed only the requested action cap. Both checkpoints carry the same decision settings.</p>
-<table><thead><tr><th>Checkpoint</th><th>Protocol cap 64</th><th>Changed cap 32</th></tr></thead><tbody>
-<tr><td>20 columns</td><td>Registered</td><td>Rejected</td></tr>
-<tr><td>47 columns</td><td>Rejected with “checkpoint observation differs from frontier protocol”</td><td>Rejected</td></tr>
-</tbody></table>
-<p>The published scores use the object-stats experiment’s batch callback. They remain evidence for those weights. This failure affects the frontier’s scalar evaluation callback, a separate route covered today by a base-layout Scene fixture.</p>
+<p>The probe used seed 609 and identical 13-Island, 11-Opt decks. The earlier checkout was <code>5f738809e</code>, whose node definitions match writer <code>50dd3c8fa9</code>. The 112-byte difference is distinct from the 104-byte packet increase. Neither is a wall-time estimate. Keep the compact packed layout as the default. If CPU preparation becomes the bottleneck in MTG-697, measure temporary node storage and packing there before choosing a different representation. Boxing every expanded frame now would introduce an allocation per object without a measured throughput benefit.</p>
 
-<h2>What each actor sees and does</h2>
-<table><thead><tr><th>Interaction</th><th>Code owner</th><th>Aligned?</th></tr></thead><tbody>
-<tr><td>Choose the training arm</td><td><code>FrontierConfig</code> → <code>settings()</code> → <code>SceneConfig</code></td><td>Yes. Scene defaults to the base layout. Opting in changes the object projection for the collector and learner.</td></tr>
-<tr><td>Read a visible card in context</td><td><code>live_frame</code>, <code>printed_frame</code>, <code>departed_frame</code> and native characteristic reads</td><td>Yes. Battlefield stats follow the layers. A known library Suki reads the board-dependent power. An anonymous face-down creature with a public counter shows 3/3. Remembered counts use disclosed printings. A definition reference selects a program shared across cards.</td></tr>
-<tr><td>Plan Pop Quiz at priority, then take a Lesson</td><td><code>Projection::sideboard</code>, <code>remaining_sideboard</code> and native Learn offers</td><td>Yes. Either layout shows the disclosed inventory when relevant. An offer identifies an exact copy. Taking it reduces the count. The controlled-player fixture swaps the hidden Lesson and checks every prepared input field in both layouts.</td></tr>
-<tr><td>Collect, update and reopen the policy</td><td><code>SceneSpace</code>, <code>ProgramCatalog</code>, <code>read_scene_checkpoint</code></td><td>Yes. The two layouts share host-side printing programs. Each policy owns its learned vectors. The checkpoint binds the exact column list, and scalar, vector and Academy scoring can request it. An installed word missing from the saved vocabulary receives a zero embedding.</td></tr>
-<tr><td>Seat those weights in the frontier protocol</td><td><code>tla_frontier._registration</code></td><td>No. The callback treats a policy representation as a condition of the deal. The saved weights above reproduce the refusal.</td></tr>
-<tr><td>Reproduce the projection that failed during training</td><td><code>GameAttempt.scene_settings</code> and <code>replay_attempt</code></td><td>No. The persisted decision settings omit the layout. Replay constructs the default space. Command-only game replay can use shared decision settings. Replaying a failed projection also needs the original columns.</td></tr>
+<h2>What the comparison isolates</h2>
+<table><thead><tr><th>Item</th><th>Classification and evidence</th></tr></thead><tbody>
+<tr><td>Card representation</td><td><strong>Intentional hypothesis.</strong> Expanded Scene adds 27 columns per object, including mana value, nine types, legendary status, 14 keyword flags, +1/+1 counters and outside-game status. It fills the existing P/T columns beyond the battlefield. At width 64 the first projection gains 1,728 weights. Both arms expand definition references into shared printed programs. One process-local catalog serves both layouts. Learned word vectors belong to each policy.</td></tr>
+<tr><td>Incumbent v11</td><td><strong>Intentional whole-policy control.</strong> The native observation layout supplies permanent, spell, choice and relation rows. The Torch v11 policy projects typed rows and binds action focus. Its semantic card encoder reads printed programs. Scene represents target spans, pending decisions and offered or committed choices as graph edges. Both Scene arms keep sickness, land plays, combat state and counters. A comparison against v11 measures the combined representations, trunks and heads.</td></tr>
+<tr><td>Heads and optimization</td><td><strong>Controlled between Scene arms.</strong> Both use per-kind projections, separately normalized text and numeric streams, a ReLU actor with final gain 0.01 and a count-weighted critic with a hidden MLP. Both ran width 64, two blocks, four heads, a GRU program encoder, peak learning rate 0.0001 and 16 streams. Wider input changes initialization draws and the game trajectories diverge. Matching the seed pairs does not guarantee identical downstream initial weights or decision counts.</td></tr>
+<tr><td>Collection versus learning</td><td><strong>Controlled.</strong> Fixed-weight collection caches detached printing vectors. The learner recomputes them with gradients. The optional Transformer has zero dropout. Offer messages and committed messages have independent degree normalization. The CPU train-mode pre/post-update checks and the stacked-versus-expanded logit, value and gradient checks passed for both layouts. The stored CUDA BF16 smoke’s largest discrepancy was 0.000977 against tolerance 0.002. Existing Scene components cover first-step message gradients and jagged attention bounds. The change adds no new belief or history input.</td></tr>
+<tr><td>Serving and interpretation</td><td><strong>Limits on attribution.</strong> Nine FDN word keys absent from the checkpoints received the ordinary zero embedding. The frozen v1 TLA scorer guards the writer’s graph. FDN uses ordinary checkpoint serving. The tests and retained forward probes cover the reading path. They cannot establish playing strength on every unseen printing.</td></tr>
 </tbody></table>
 
-<h2>An unreadable decision can replay through a different projection</h2>
-<div class="lf-codeblock" data-path="manabot/training/rollout/collection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/collection.py:2787-2793</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2787"><td class="lf-ln lf-ln-single">2787</td><td>            native_trace=native_trace,</td></tr>
-<tr class="lf-code-row" data-line="2788"><td class="lf-ln lf-ln-single">2788</td><td>            unreadable_site=unreadable_site,</td></tr>
-<tr class="lf-code-row" data-line="2789"><td class="lf-ln lf-ln-single">2789</td><td>            scene_settings=collector._input.settings</td></tr>
-<tr class="lf-code-row" data-line="2790"><td class="lf-ln lf-ln-single">2790</td><td>            if outcome == &quot;unreadable&quot;</td></tr>
-<tr class="lf-code-row" data-line="2791"><td class="lf-ln lf-ln-single">2791</td><td>            else None,</td></tr>
-<tr class="lf-code-row" data-line="2792"><td class="lf-ln lf-ln-single">2792</td><td>            observation=observation,</td></tr>
-<tr class="lf-code-row" data-line="2793"><td class="lf-ln lf-ln-single">2793</td><td>            discarded_samples=discarded,</td></tr>
+<h2>Playing strength and cost</h2>
+<table><thead><tr><th>Expanded vs base, two fixed seeds</th><th>TLA score, 95% interval</th><th>FDN score, 95% interval</th></tr></thead><tbody>
+<tr><td>u200 against u200</td><td>54.3% [50.8, 58.2]</td><td>48.8% [45.3, 52.3]</td></tr>
+<tr><td>u400 against u400</td><td>51.0% [47.7, 54.1]</td><td>49.0% [45.5, 52.1]</td></tr>
+<tr><td>Equal active-time budget, u350 against u400</td><td>43.4% [40.0, 47.3]</td><td>Outside this readout</td></tr>
+</tbody></table>
+<p>The early TLA advantage occurred at equal update count. Both expanded arms took longer to reach u200. At u400 the L4 time ratios were 1.0550 and 1.0526. The two arms also collected different numbers of decisions. At equal time, the coarse milestone schedule left 188 or 200 seconds unused for the expanded policies. Against native-v4 on FDN at u400 the expanded and base scores were 22.5% and 23.8%. The two u400 TLA scores against retained v11 were 54.1% and 54.5%.</p>
+<p>All 64 deals crossed both seats and both deck assignments. The intervals resample whole deals jointly across two training seeds. They describe deal uncertainty for these saved weights. The early and FDN follow-ups cost USD 0. The FDN receipt lists 3,072 successful Command replays, 213,604 decisions and zero unreadable games. Of 262 FDN main-deck names, 257 were absent from the training main decks. The 55% endpoint and 1.05× timing predictions both missed. These results support keeping frames available as a private opt-in. They supply no basis for repeating this paid configuration.</p>
+<div class="lf-codeblock" data-path="experiments/reports/tla-scene-object-stats.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/reports/tla-scene-object-stats.md:234-246</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="234"><td class="lf-ln lf-ln-single">234</td><td>| v2 u200 vs v1 u200 | 51.6% (46.9–56.2) | 46.1% (41.4–50.4) | 48.8% (45.3–52.3) |</td></tr>
+<tr class="lf-code-row" data-line="235"><td class="lf-ln lf-ln-single">235</td><td>| v2 u200 vs native-v4 | 17.6% (13.3–21.9) | 21.1% (16.8–25.8) | 19.3% (15.6–23.2) |</td></tr>
+<tr class="lf-code-row" data-line="236"><td class="lf-ln lf-ln-single">236</td><td>| v1 u200 vs native-v4 | 21.5% (17.2–26.2) | 19.9% (15.6–24.2) | 20.7% (17.0–24.4) |</td></tr>
+<tr class="lf-code-row" data-line="237"><td class="lf-ln lf-ln-single">237</td><td>| v2 u400 vs v1 u400 | 51.2% (47.3–55.5) | 46.9% (42.2–51.6) | 49.0% (45.5–52.1) |</td></tr>
+<tr class="lf-code-row" data-line="238"><td class="lf-ln lf-ln-single">238</td><td>| v2 u400 vs native-v4 | 22.7% (17.2–27.7) | 22.3% (17.6–27.3) | 22.5% (17.8–27.1) |</td></tr>
+<tr class="lf-code-row" data-line="239"><td class="lf-ln lf-ln-single">239</td><td>| v1 u400 vs native-v4 | 23.8% (18.8–28.9) | 23.8% (18.8–28.9) | 23.8% (19.7–28.1) |</td></tr>
+<tr class="lf-code-row" data-line="240"><td class="lf-ln lf-ln-single">240</td><td></td></tr>
+<tr class="lf-code-row" data-line="241"><td class="lf-ln lf-ln-single">241</td><td>Local Etude run `tla-scene-object-stats-fdn.7598c7ffd967` used scorer</td></tr>
+<tr class="lf-code-row" data-line="242"><td class="lf-ln lf-ln-single">242</td><td>`367315d0e` on four Torch CPU workers in float32. It completed 768 crossed</td></tr>
+<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>matchups in 3,731 seconds and cost USD 0. All 3,072 games passed Command</td></tr>
+<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>replay, covering 213,604 decisions. There were zero unreadable games, failed</td></tr>
+<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>replays, unattempted legs, or draws.</td></tr>
+<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td></td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="manabot/training/state/game_errors.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/state/game_errors.py:427-443</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="427"><td class="lf-ln lf-ln-single">427</td><td>    if attempt.outcome == &quot;unreadable&quot;:</td></tr>
-<tr class="lf-code-row" data-line="428"><td class="lf-ln lf-ln-single">428</td><td>        settings = attempt.scene_settings</td></tr>
-<tr class="lf-code-row" data-line="429"><td class="lf-ln lf-ln-single">429</td><td>        assert settings is not None</td></tr>
-<tr class="lf-code-row" data-line="430"><td class="lf-ln lf-ln-single">430</td><td>        frame = env.semantic_decision_frame_json()</td></tr>
-<tr class="lf-code-row" data-line="431"><td class="lf-ln lf-ln-single">431</td><td>        agreement.matches_binding = frame == attempt.frame_json</td></tr>
-<tr class="lf-code-row" data-line="432"><td class="lf-ln lf-ln-single">432</td><td>        agreement.at_retained_failure = agreement.matches_binding</td></tr>
-<tr class="lf-code-row" data-line="433"><td class="lf-ln lf-ln-single">433</td><td>        if not agreement.matches_binding:</td></tr>
-<tr class="lf-code-row" data-line="434"><td class="lf-ln lf-ln-single">434</td><td>            return {**asdict(agreement), &quot;status&quot;: &quot;binding_mismatch&quot;, &quot;frame&quot;: frame}</td></tr>
-<tr class="lf-code-row" data-line="435"><td class="lf-ln lf-ln-single">435</td><td>        try:</td></tr>
-<tr class="lf-code-row" data-line="436"><td class="lf-ln lf-ln-single">436</td><td>            SceneSpace(settings).decision_rows(</td></tr>
-<tr class="lf-code-row" data-line="437"><td class="lf-ln lf-ln-single">437</td><td>                env, env.observation_for_player(attempt.seat)</td></tr>
-<tr class="lf-code-row" data-line="438"><td class="lf-ln lf-ln-single">438</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="439"><td class="lf-ln lf-ln-single">439</td><td>        except managym.AgentError as error:</td></tr>
-<tr class="lf-code-row" data-line="440"><td class="lf-ln lf-ln-single">440</td><td>            agreement.matches_error = matches_retained_error(</td></tr>
-<tr class="lf-code-row" data-line="441"><td class="lf-ln lf-ln-single">441</td><td>                error, attempt.error_class, attempt.error</td></tr>
-<tr class="lf-code-row" data-line="442"><td class="lf-ln lf-ln-single">442</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="443"><td class="lf-ln lf-ln-single">443</td><td>            return {</td></tr>
-</tbody></table></div></div>
-<p>A bounded probe used one opening decision, the collector’s receipt fields and a controlled error only when frames were enabled. After a JSON round-trip the semantic frame still matched. The native projection arguments were <code>[True, False]</code> for capture and replay, and replay reported <code>advanced</code>. This demonstrates loss of the layout in the receipt. The measured TLA and FDN runs reported zero unreadable games.</p>
-<p>Keep the chosen layout in the private unreadable-attempt evidence alongside the public <code>GameAttempt</code>, and pass it to the replay projection. The ledger already has a context envelope. Preserve existing receipts and their historical reader behavior. There is no need to add a private experiment option to the published <code>GameAttempt</code> signature or the shared <code>DecisionSettings</code>. The fixture in <code>tests/training/test_scene_self_play.py:266</code> accepts the keyword but raises for either value, so it cannot detect this failure.</p>
 
-<h2>What the scores support</h2>
-<table><thead><tr><th>Expanded vs base Scene</th><th>TLA pooled, 95% interval</th><th>FDN pooled, 95% interval</th></tr></thead><tbody>
-<tr><td>u200 vs u200</td><td>54.3% [50.8, 58.2]</td><td>48.8% [45.3, 52.3]</td></tr>
-<tr><td>u400 vs u400</td><td>51.0% [47.7, 54.1]</td><td>49.0% [45.5, 52.1]</td></tr>
-<tr><td>Equal active-time budget, u350 vs u400</td><td>43.4% [40.0, 47.3]</td><td>Outside the FDN comparison</td></tr>
-</tbody></table>
-<p>The early TLA advantage did not establish a cross-set advantage. Of 262 FDN main-deck names, 257 were absent from the training main decks. Nine word keys were absent from each saved vocabulary. At u400 the expanded and base policies scored 22.5% and 23.8% against native-v4 on FDN. On TLA they scored 54.1% and 54.5% against the retained v11 controls. All intervals resample the 64 deals jointly across two fixed training seeds. They quantify deal uncertainty for these weights. Two seeds leave training-seed variability unresolved.</p>
-<p>The width-64 GRU missed both its 55% u400 prediction and its 1.05× time ceiling. Active L4 time ratios were 1.0550 and 1.0526. Collection preparation rose from 0.397 to 0.439 and from 0.407 to 0.458 ms per row, and the arms collected different numbers of rows. The expanded checkpoint left 188 or 200 seconds unused in the equal-time comparison because milestones were 50 updates apart. Keep frames available as a private opt-in. These results provide no basis for another paid run of the same comparison.</p>
-
-
-<h2>Architecture and learning invariants</h2>
-<table><thead><tr><th>Classification</th><th>Comparison and evidence</th></tr></thead><tbody>
-<tr><td>Intentional frame hypothesis</td><td>The expanded layout adds 27 object columns, including mana value, +1/+1 counters, outside-game status, type and legendary flags and the 14 evergreen flags. It supplies off-battlefield P/T and adds 1,728 first-projection weights at width 64. The card features consume no additional attention positions. The base layout skips the frame reads. Disclosed outside-game cards can add nodes in either layout.</td></tr>
-<tr><td>Intentional architecture control</td><td>In <code>agent/observation_layout.rs</code>, <code>torch/policy.py</code> and <code>torch/semantic_cards.py</code>, v11 reads typed rows and action focus. Scene represents targets, pending choices, instruction spans and offers with explicit edges. Both Scene arms retain sickness, land plays, combat and counter state. They expand definition references into printed programs, normalize numeric and program streams, and use per-kind projections, an actor gain of 0.01 and a count-weighted critic with an MLP. The frame comparison fixes the GRU, width 64, two blocks, four heads and peak learning rate 0.0001. A Scene–v11 score compares complete architectures.</td></tr>
-<tr><td>Limits on attribution</td><td>Widening a projection changes the stream of initialization draws. Matched seeds pair the training runs, and their later initial weights can differ. The two arms collected different numbers of decisions. The report preserves its frozen scorers, including earlier card semantics. The two consumer failures above were outside the scored path.</td></tr>
-<tr><td>Collection and learning</td><td><code>torch/scene_policy.py</code> uses zero Transformer dropout. Collection caches detached printing vectors for fixed weights, and the learner recomputes them with gradients. Offered and committed messages have separate degree normalization. Tests exercise first-step residual gradients, stacked versus expanded logits, values and gradients, and jagged attention on actual sequence lengths. The recorded train-mode CUDA BF16 parity check around fused Adam had maximum observed error below 0.001 at tolerance 0.002. This Task adds actor input only. No belief or decision-history input is proposed.</td></tr>
-</tbody></table>
-<p>The public API snapshot matched at the reviewed head and the package-boundary suite passed with one environment skip. The measured default-layout object buffers match the writer on the paired probes. Total packet size grew by 104 bytes per 16 decisions. Shared-host timings leave the default-layout CPU cost unresolved.</p>
-
-<h2>Rules and integration</h2>
-<p><code>stx.rs::pop_quiz_learn_retrieves_owned_lesson_and_finalizes_once</code> exercises moving the selected Lesson. Phase and XMage reuse outside-game search filtered to Lessons, and Forge delegates the move to the player. These are precedents for resolution. The pre-cast inventory gate is a viewer-projection decision specific to Scene. <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/src/game/effects/learn.rs">Phase Learn</a> · <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/ability/effects/LearnEffect.java">Forge Learn</a> · <a href="https://github.com/magefree/mage/blob/master/Mage/src/main/java/mage/abilities/effects/common/LearnEffect.java">XMage Learn</a></p>
-<p><code>tla.rs::suki_cda_power_applies_in_hand_library_graveyard_exile_stack_and_outside</code> exercises the all-zone rule behind the printed-stat reader. The Forge card counts the controller’s creatures. XMage explicitly scopes the ability to all zones. Phase supplies the general layers precedent. <a href="https://github.com/Card-Forge/forge/blob/master/forge-gui/res/cardsfolder/s/suki_kyoshi_warrior.txt">Forge Suki</a> · <a href="https://github.com/magefree/mage/blob/master/Mage.Sets/src/mage/cards/s/SukiKyoshiWarrior.java">XMage Suki</a> · <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/src/game/layers.rs">Phase layers</a></p>
-<p><code>vow.rs::void_winnower_allows_odd_disturb_and_prohibits_even_disturb</code> tests legality. The Drogskol fixture follows the selected face onto the stack. Phase models the Disturb casting choice. Forge derives its mana value from the original face and XMage tests the value of the disturbed spell on the stack. The shared correction reaches Scene, v11, JSON and text. Current readers accept old captures. Earlier strict readers may reject a new exceptional capture carrying the optional field. <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/src/game/casting.rs">Phase casting</a> · <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/card/Card.java">Forge mana value</a> · <a href="https://github.com/magefree/mage/blob/master/Mage.Tests/src/test/java/org/mage/test/cards/abilities/keywords/DisturbTest.java">XMage Disturb test</a></p>
-
-<p>Dig Up illustrates why mana spent and the spell’s mana value remain separate. Forge keeps {G} on the card and declares the cleave payment on its alternate spell. XMage attaches a separate Cleave ability. Phase selects a cleaved definition during casting. The synced native test checks the resulting Scene stack value directly. <a href="https://github.com/Card-Forge/forge/blob/master/forge-gui/res/cardsfolder/d/dig_up.txt">Forge Dig Up</a> · <a href="https://github.com/magefree/mage/blob/master/Mage.Sets/src/mage/cards/d/DigUp.java">XMage Dig Up</a> · <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/src/game/casting.rs">Phase casting</a></p>
+<h2>Rules and contracts</h2>
+<p>The directed native tests cover Pop Quiz moving the selected Lesson, Suki’s characteristic-defined power in all zones, and Void Winnower distinguishing odd and even Disturb spells. The Scene tests exercise disclosure before Learn, the chosen face through payment and the board dependence during scry. Phase reuses outside-game Lesson search, Forge delegates Learn to the player, and XMage uses a Lesson-filtered Wish effect. Those resolution mechanisms provide no precedent for a pre-cast neural inventory budget. That is a Scene design decision. <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/src/game/effects/learn.rs">Phase Learn</a> · <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/ability/effects/LearnEffect.java">Forge Learn</a> · <a href="https://github.com/magefree/mage/blob/master/Mage/src/main/java/mage/abilities/effects/common/LearnEffect.java">XMage Learn</a></p>
+<p>Suki’s card script in Forge counts creatures its controller controls. XMage gives the ability all-zone scope. Those readings agree with the engine’s printed-stat calculation for a disclosed Suki in hand, in the library or outside the game. For Disturb, XMage’s stack test checks the back face and the front face’s mana value together. The directed managym test adds the legality consequence under Void Winnower. The earlier review identified Phase’s layers and casting paths as general precedents. <a href="https://github.com/Card-Forge/forge/blob/master/forge-gui/res/cardsfolder/s/suki_kyoshi_warrior.txt">Forge Suki</a> · <a href="https://github.com/magefree/mage/blob/master/Mage.Sets/src/mage/cards/s/SukiKyoshiWarrior.java">XMage Suki</a> · <a href="https://github.com/magefree/mage/blob/master/Mage.Tests/src/test/java/org/mage/test/cards/abilities/keywords/DisturbTest.java">XMage Disturb</a> · <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/src/game/casting.rs">Phase casting</a></p>
+<p>The public API snapshot matched at this head and the package-boundary checks passed with one environment skip. Scene stays off the published policy API. The optional exceptional spell mana value in observation JSON lets current readers recover older captures. An older strict reader can reject a new exceptional capture. This is the persistent format decision for ship review.</p>
+<p>Fetched main has since advanced to <code>525e8cd8a</code>, changing target clauses in rules files shared by this branch. A read-only merge-tree check merged the trees cleanly. The tests above ran on the reviewed head. At integration, exercise the target/payment and stacked-face fixtures on the synced tree. Keep the original experiment receipts attached to their writing revisions.</p>
 
 <h2>Findings for realignment</h2>
 <ol>
-<li><strong>Fix here. Admit both Scene layouts for a frontier deal.</strong> Change the comparison at <code>experiments/tla_frontier.py:1254</code>. Extend <code>tests/eval/test_pairing_play.py:114</code> to register both layouts through the callback and retain the cap-mismatch control for each. Keep world binding and strict v11 admission.</li>
-<li><strong>Fix here. Replay an unreadable decision with the captured layout.</strong> Preserve the layout at <code>manabot/training/rollout/collection.py:2789</code> and use it at <code>manabot/training/state/game_errors.py:436</code>. Drive an expanded-only controlled failure through capture, on-disk receipt and the ordinary replay reader. Check the native argument and reproduced error. Keep a legacy receipt readable.</li>
-<li><strong>Separate outcomes.</strong> MTG-697 owns preparation and kernel throughput. MTG-699 owns encoder scaling. The original launcher’s USD 0.41 figure remains provisional against the USD 15 cap. The extra checkpoint readouts cost USD 0. The trial supplies no evidence for spending again on this configuration.</li>
+<li><strong>This work.</strong> Both layout ownership fixes hold. Keep frontier admission on decision settings and replay on the persisted layout. Adding a public layout version or widening the public failure record would duplicate information already available to these consumers.</li>
+<li><strong>Separate outcome, MTG-697.</strong> The default packs 20 object values and reserves the larger temporary node. Use the measured footprint above when interpreting default cost. A throughput claim requires paired timings on a quiet host. Encoder scaling belongs to MTG-699 and would test a different hypothesis.</li>
+<li><strong>Ship-review note.</strong> The original launcher recorded USD 0.41 provisionally against the USD 15 cap and confirmed deletion of all five rentals. Final billing remains unverified. The two new readouts used saved checkpoints.</li>
 </ol>
 <h2>Questions for ship review</h2>
 <ol>
-<li>Does the byte-for-byte default object input on the measured deals suffice for the opt-in release, or is a quiet-host CPU timing bound a release condition?</li>
-<li>Is forward-only compatibility acceptable for an exceptional Disturb capture? Current readers accept earlier captures. An older strict reader can reject the new optional field.</li>
+<li>Is the measured memory cost with unresolved CPU timing acceptable for the private opt-in, or is a paired default-layout CPU timing a release condition? I recommend accepting the measured limits and keeping throughput work with MTG-697.</li>
+<li>Is forward reading of older captures sufficient for exceptional Disturb mana values? I recommend keeping the rules-correct value and recording the older strict-reader limitation.</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-698"},"directory":"/Users/jack/src/manabot.mtg-698-add-explicit-card","base":"9b7f9d32d","head":"4ddb14fa6","path":"scratch/concept-review.html","build_id":"c03767ace72e9df4","protocol":{"revision":14,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-698"},"directory":"/Users/jack/src/manabot.mtg-698-add-explicit-card","base":"469207c16","head":"2db4e118a","path":"scratch/concept-review.html","build_id":"73bb1f0d15aff3b0","protocol":{"revision":14,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
