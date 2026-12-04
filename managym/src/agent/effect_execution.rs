@@ -1285,6 +1285,10 @@ impl<'a> Projection<'a> {
                     self.field("life change", &(player, delta));
                     self.note(|| format!("Player {} life change {delta}", player.0));
                 }
+                ProposedEvent::Draw { player, draw_step } => {
+                    self.field("draw", &(player, draw_step));
+                    self.summary(|| format!("Pending: player {} draws a card.", player.0));
+                }
                 ProposedEvent::CounterChange {
                     provenance,
                     target,

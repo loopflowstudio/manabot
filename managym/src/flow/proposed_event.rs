@@ -417,6 +417,12 @@ pub(crate) enum ProposedEvent {
         to: ZoneType,
         entry: ZoneEntry,
     },
+    /// One card drawn (CR 121.2): drawing several cards is that many events.
+    /// `draw_step` marks the active player's turn-based draw (CR 504.1).
+    Draw {
+        player: PlayerId,
+        draw_step: bool,
+    },
 }
 
 // V16 records the former bare row and optional exact identity. Project both
@@ -517,6 +523,13 @@ impl serde::Serialize for ProposedEvent {
                 variant.serialize_field("from", from)?;
                 variant.serialize_field("to", to)?;
                 variant.serialize_field("entry", entry)?;
+                variant.end()
+            }
+            Self::Draw { player, draw_step } => {
+                let mut variant =
+                    serializer.serialize_struct_variant("ProposedEvent", 8, "Draw", 2)?;
+                variant.serialize_field("player", player)?;
+                variant.serialize_field("draw_step", draw_step)?;
                 variant.end()
             }
         }
@@ -726,6 +739,11 @@ pub(crate) struct PendingEvent {
     /// counters it removes and its "this way" trigger, committed with the batch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) counter_removal: Option<PreventedCounterRemoval>,
+    /// The instructions a draw replacement runs in place of this draw
+    /// (CR 614.1a), as the replacement's source controller. Draws among them
+    /// carry this event's applied replacements (CR 614.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) instead: Option<Box<super::decision::EffectFrame>>,
 }
 
 /// What a damage prevention removes instead (CR 615.1a). `source` owns the
@@ -946,6 +964,13 @@ pub(crate) enum EventBinding {
     },
     /// Milled cards can be followed only into a public zone (CR 701.17c).
     Milled,
+    /// One draw of a draw instruction, followed by the draws it still owes
+    /// in order; `start` is each seat's cards drawn this turn when the
+    /// instruction began ("the number of cards drawn this way").
+    Draw {
+        owed: Vec<PlayerId>,
+        start: [u32; 2],
+    },
 }
 
 impl EventBinding {
@@ -1171,6 +1196,7 @@ impl Game {
             entry_payment: None,
             prevented: false,
             counter_removal: None,
+            instead: None,
         })
     }
 
@@ -1221,7 +1247,9 @@ impl Game {
             // Rebuilt each round: an applied replacement changes the entry.
             let entering = ProspectiveEntry::of(self, &pending.event);
             let mut candidates = self.collect_replacements(&pending.event, entering.as_ref());
-            candidates.retain(|c| !pending.applied.contains(&c.identity));
+            // A replaced draw is no longer an event to replace (CR 614.6).
+            candidates
+                .retain(|c| pending.instead.is_none() && !pending.applied.contains(&c.identity));
             let mut copy_choices = self.entry_copy_choices(pending, &candidates);
             if let [(candidate, models)] = copy_choices.as_mut_slice() {
                 if let Some(models) = models.take() {
@@ -2200,7 +2228,8 @@ impl Game {
                 .expect("current target"),
             ProposedEvent::CreateTokens { controller, .. } => *controller,
             ProposedEvent::LifeChange { player, .. }
-            | ProposedEvent::PlayerCounterChange { player, .. } => *player,
+            | ProposedEvent::PlayerCounterChange { player, .. }
+            | ProposedEvent::Draw { player, .. } => *player,
             ProposedEvent::Destroy { target }
             | ProposedEvent::Sacrifice { target }
             | ProposedEvent::CounterChange { target, .. } => {
@@ -2317,6 +2346,7 @@ impl Game {
                     && (*to != ZoneType::Battlefield
                         || self.battlefield_entry_face(*object_id, entry).is_some())
             }
+            ProposedEvent::Draw { player, .. } => self.state.players.get(player.0).is_some(),
         }
     }
 
@@ -2564,6 +2594,21 @@ impl Game {
                             )
                     },
                 )
+                .collect()
+            }
+            ProposedEvent::Draw { player, .. } => {
+                // "Except the first one you draw in each of your draw steps."
+                let first_in_draw_step = *player == self.active_player()
+                    && self.state.turn.current_step_kind() == super::turn::StepKind::Draw
+                    && !self.state.turn.active_drew_this_step;
+                self.matching_replacements(None, |_, controller, effect| {
+                    matches!(effect, ReplacementEffect::DrawInstead {
+                        who,
+                        except_first_in_draw_step,
+                        ..
+                    } if who.includes(controller, *player)
+                        && !(*except_first_in_draw_step && first_in_draw_step))
+                })
                 .collect()
             }
             _ => Vec::new(),
@@ -3143,6 +3188,15 @@ impl Game {
                 let amount = self.effect_value_in(count, &frame, None, asker);
                 entry.counters.change(*kind, amount.max(0));
             }
+            (ProposedEvent::Draw { .. }, ReplacementEffect::DrawInstead { effects, .. }) => {
+                let source = candidate.source();
+                let controller = self.source_controller(source).unwrap_or(PlayerId(0));
+                let mut frame = super::decision::EffectFrame::new(controller, effects.clone());
+                frame.bind_source(Some(source), Some(source));
+                frame.draw_applied = Some(Box::new(pending.applied.clone()));
+                pending.prevented = true;
+                pending.instead = Some(Box::new(frame));
+            }
             _ => {}
         }
     }
@@ -3204,6 +3258,10 @@ impl Game {
                     lki,
                     followups,
                 );
+            }
+            ProposedEvent::Draw { player, draw_step } => {
+                result.moved[0] = self.commit_draw(player, draw_step);
+                result.moved[0].is_some()
             }
         };
         result

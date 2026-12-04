@@ -741,9 +741,13 @@ pub enum ReplacementEffect {
     /// "If [who] would draw a card, [effects] instead" (CR 614.1a, 614.6):
     /// each card drawn is its own event (CR 121.2), and a replaced draw is
     /// no draw, so an empty library loses nothing (CR 121.4). The effects
-    /// run as the source's controller.
+    /// run as the source's controller. With `except_first_in_draw_step`
+    /// the first card the affected player draws in each of their draw steps
+    /// is drawn normally (Bard, King of Dale).
     DrawInstead {
         who: super::ability::Actor,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        except_first_in_draw_step: bool,
         effects: Vec<Effect>,
     },
     /// Combat damage that would be dealt to the protected permanent is

@@ -471,6 +471,7 @@ impl<'a> ReferenceCensus<'a> {
             step_initialized: _,
             turn_based_actions_complete: _,
             cleanup_priority: _,
+            active_drew_this_step: _,
         } = turn;
 
         // Last turn's rules read counts only, so its casts don't pin objects.
@@ -1269,6 +1270,7 @@ impl<'a> ReferenceCensus<'a> {
             accepting: _,
             life_lost: _,
             cards_drawn: _,
+            draw_applied,
             this_way,
             damaged,
             selected,
@@ -1295,6 +1297,9 @@ impl<'a> ReferenceCensus<'a> {
 
         if let Some(batch) = batch {
             self.walk_event_batch(batch);
+        }
+        for ReplacementId { source, .. } in draw_applied.iter().flat_map(|applied| applied.iter()) {
+            self.mark_object(*source);
         }
         if let Some(TargetIteration {
             remaining,
@@ -1409,8 +1414,12 @@ impl<'a> ReferenceCensus<'a> {
                 event,
                 sacrifice,
                 applied,
+                instead,
                 ..
             } = pending;
+            if let Some(instead) = instead {
+                self.walk_effect_frame(instead);
+            }
             match event {
                 ProposedEvent::Damage {
                     source,
@@ -1444,6 +1453,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(*object_id);
                     self.walk_zone_entry(entry);
                 }
+                ProposedEvent::Draw { .. } => {}
             }
             if let Some((object, _)) = sacrifice {
                 self.mark_object(*object);
@@ -1466,7 +1476,8 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::PlaceInLibrary { .. }
             | EventBinding::Shuffle { .. }
             | EventBinding::Bending { .. }
-            | EventBinding::Created { .. } => {}
+            | EventBinding::Created { .. }
+            | EventBinding::Draw { .. } => {}
             EventBinding::Countered { by } => self.mark_opt_object(*by),
             EventBinding::Exploit { exploiter } => self.mark_object(*exploiter),
             EventBinding::Moved {

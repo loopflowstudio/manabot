@@ -710,7 +710,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 13] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 47] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 48] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -735,6 +735,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 47] {
         step_initialized: _,
         turn_based_actions_complete: _,
         cleanup_priority: _,
+        active_drew_this_step: _,
     } = turn;
     let managym::flow::turn::TurnCasts {
         this_turn: _,
@@ -914,6 +915,10 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 47] {
         ("step_initialized", Seen::Identity),
         ("turn_based_actions_complete", Seen::Identity),
         ("cleanup_priority", Seen::Identity),
+        (
+            "active_drew_this_step",
+            Seen::Via("the draw step's turn-based draw precedes its priority: the step and the cards-drawn column"),
+        ),
     ]
 }
 

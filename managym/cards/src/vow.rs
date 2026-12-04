@@ -7376,6 +7376,7 @@ fn eruth_tormented_prophet() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             replacement_effects: vec![ReplacementEffect::DrawInstead {
                 who: Actor::You,
+                except_first_in_draw_step: false,
                 effects: Effect::exile_top_to_play(2, PlayWindow::ThisTurn),
             }],
             ..creature(

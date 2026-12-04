@@ -284,6 +284,11 @@ pub struct EffectFrame {
     pub life_lost: i32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub cards_drawn: i32,
+    /// Inside a draw replacement's instructions: the replacements already
+    /// applied to the draw they replace, which never apply to the draws
+    /// those instructions make (CR 614.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) draw_applied: Option<Box<Vec<crate::flow::proposed_event::ReplacementId>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) chosen_value: Option<Box<EntryChoice>>,
     #[serde(skip_serializing_if = "is_no_acceptance")]
@@ -437,6 +442,7 @@ impl EffectFrame {
             excess_damage: 0,
             life_lost: 0,
             cards_drawn: 0,
+            draw_applied: None,
             chosen_value: None,
             accepting: [false; 2],
             this_way: Vec::new(),
@@ -494,6 +500,7 @@ impl EffectFrame {
             ability: self.ability,
             ability_face: self.ability_face,
             acquired: self.acquired,
+            draw_applied: self.draw_applied.clone(),
             ..Self::new(self.controller, effects)
         }
     }
@@ -2151,6 +2158,26 @@ impl Game {
                             .is_some_and(ZoneType::is_public)
                     })
                     .collect();
+            }
+            EventBinding::Draw { ref owed, start } => {
+                let drawn = self.cards_drawn_by_seat();
+                frame.cards_drawn = (0..2)
+                    .map(|seat| drawn[seat].saturating_sub(start[seat]))
+                    .sum::<u32>() as i32;
+                let instead = batch
+                    .events
+                    .iter()
+                    .find_map(|pending| pending.instead.clone());
+                // A replaced draw runs its replacement's instructions first
+                // (CR 614.6), then the draws still owed; the batch after them
+                // recounts the cards drawn this way, those instructions' included.
+                if instead.is_some() || !owed.is_empty() {
+                    let applied = frame.draw_applied.as_deref().map(Vec::as_slice);
+                    frame.batch = Some(self.draw_batch(applied, owed.clone(), start, false));
+                }
+                if let Some(instead) = instead {
+                    frame.enter_child(*instead);
+                }
             }
             EventBinding::ExileLinked {
                 grantee,

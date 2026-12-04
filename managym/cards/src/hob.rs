@@ -9,8 +9,8 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes,
-        EntryChoiceKind, InsetSpell, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
-        StaticContinuous, StaticScope, TargetCostReduction,
+        EntryChoiceKind, InsetSpell, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
+        StaticAbility, StaticContinuous, StaticScope, TargetCostReduction,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -87,6 +87,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         orcrist_goblin_cleaver(),
         thrors_map(),
         well_worn_spatula(),
+        bard_king_of_dale(),
     ]
 }
 
@@ -2413,6 +2414,32 @@ fn well_worn_spatula() -> CardDefinition {
                 vec![Modification::pump(1, 1)],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{1}"))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn bard_king_of_dale() -> CardDefinition {
+    let text_box = "Reach, vigilance\nIf you would draw a card except the first one you draw in each of your draw steps, draw two cards instead.\nIf one or more tokens would be created under your control, twice that many of those tokens are created instead.";
+    hob_creature(
+        "hob.bard_king_of_dale",
+        "c05c2aa6-29c7-40f8-872e-91099b9225c4",
+        "Bard, King of Dale",
+        "{4}{W}{U}",
+        &["Human", "Noble", "Archer"],
+        (3, 5),
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Vigilance]),
+            replacement_effects: vec![
+                ReplacementEffect::DrawInstead {
+                    who: Actor::You,
+                    except_first_in_draw_step: true,
+                    effects: vec![Effect::draw_cards(2.into())],
+                },
+                ReplacementEffect::MultiplyTokens { multiplier: 2 },
+            ],
             text_box: text_box.into(),
             ..Default::default()
         },

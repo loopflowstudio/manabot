@@ -3422,35 +3422,22 @@ impl Game {
                 None
             }
             Effect::DrawCards { who, count } => {
-                // Drawing from an empty library sets `drew_when_empty`; the player
-                // loses via state-based actions (CR 704.5c), same as the draw step.
+                // Each card is its own draw (CR 121.2), in player order;
+                // drawing from an empty library sets `drew_when_empty`, and
+                // the player loses via state-based actions (CR 704.5c).
                 let count = self.effect_value(count, frame).max(0) as usize;
+                let owed: Vec<PlayerId> = self
+                    .selected_players(who, frame)
+                    .flat_map(|player| std::iter::repeat_n(player, count))
+                    .collect();
                 frame.cards_drawn = 0;
-                let mut players = self.selected_players(who, frame);
-                while let Some(player) = players.next() {
-                    let before = self.state.turn.history[player.0].cards_drawn;
-                    let replaced = self.draw(player, count, false);
-                    frame.cards_drawn +=
-                        (self.state.turn.history[player.0].cards_drawn - before) as i32;
-                    let Some((replacement, owed)) = replaced else {
-                        continue;
-                    };
-                    // CR 121.2, 614.6: the replacement's instructions run
-                    // in the draw's place, then this player's remaining
-                    // draws, then each later player's, then this frame's
-                    // next instruction.
-                    let draws = |player: PlayerId, count: usize| {
-                        EffectFrame::new(player, vec![Effect::draw_cards((count as i32).into())])
-                    };
-                    for later in players.rev() {
-                        frame.enter_child(draws(later, count));
-                    }
-                    if owed > 0 {
-                        frame.enter_child(draws(player, owed));
-                    }
-                    frame.enter_child(replacement);
-                    break;
-                }
+                let start = self.cards_drawn_by_seat();
+                frame.batch = Some(self.draw_batch(
+                    frame.draw_applied.as_deref().map(Vec::as_slice),
+                    owed,
+                    start,
+                    false,
+                ));
                 None
             }
             Effect::CreateEmblem { key } => {

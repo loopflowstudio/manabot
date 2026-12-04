@@ -2999,3 +2999,112 @@ fn hob_artifacts_scry_destroy_fetch_loot_and_equip() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
 }
+
+/// Bard replaces every draw but the first one its controller draws in each
+/// of their draw steps (CR 504.1): an upkeep draw is replaced, the draw
+/// step's turn-based draw is not, a later draw that step is. Each replaced
+/// draw draws exactly two: Bard does not apply to the draws it made (CR
+/// 614.5). An opponent's draws are untouched.
+#[test]
+fn bard_draws_two_except_the_first_card_of_each_draw_step() {
+    use crate::support::inspect::hand;
+    let mut s = five_color_setup(&["Bard, King of Dale"]);
+    enter_and_settle(&mut s, "Bard, King of Dale");
+    s.advance_to_active_step(1, StepKind::Main);
+    let opponent = hand(&s, 1).len();
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    assert_eq!(
+        hand(&s, 1).len(),
+        opponent + 1,
+        "only its controller's draws"
+    );
+
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let before = hand(&s, 0).len();
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    assert_eq!(hand(&s, 0).len(), before + 2, "upkeep draws are replaced");
+
+    s.advance_to_active_step(0, StepKind::Draw);
+    assert_eq!(hand(&s, 0).len(), before + 3, "the draw step's first draw");
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    assert_eq!(hand(&s, 0).len(), before + 5, "a second draw that step");
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    assert_eq!(hand(&s, 0).len(), before + 7);
+    assert_eq!(s.game().state.turn.history[0].cards_drawn, 7);
+
+    // One creation under its controller makes twice as many tokens.
+    s.game_mut().create_token("token.treasure", PlayerId(0));
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+}
+
+/// "The number of cards drawn this way" counts the draws a replacement
+/// made in the draw's place: Rise of the Deathbringer draws three (Bard's
+/// power), each replaced by two, and its caster loses six.
+#[test]
+fn bard_doubles_the_cards_drawn_this_way() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::hand,
+        play::{cast_card, choose_mode, pay_rest, resolve_top},
+    };
+    let mut s = five_color_setup(&["Bard, King of Dale", "Rise of the Deathbringer"]);
+    enter_and_settle(&mut s, "Bard, King of Dale");
+    let spell = force_new_card_in_hand(&mut s, 0, "Rise of the Deathbringer");
+    let before = hand(&s, 0).len() - 1;
+    let life = s.life(0);
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 0);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 6);
+    assert_eq!(s.life(0), life - 6);
+}
+
+/// With Bard and Eruth, the affected player orders the two draw
+/// replacements for each draw (CR 616.1). Bard first draws two cards, and
+/// Eruth replaces each of those: four cards exiled per draw. Eruth first
+/// exiles two cards and draws nothing for Bard to replace.
+#[test]
+fn bard_and_eruth_draw_replacements_are_ordered_per_draw() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, offer_labels},
+        play::{cast_card, choose_mode, pay_rest, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+    for bard_first in [true, false] {
+        let mut s = five_color_setup(&[
+            "Bard, King of Dale",
+            "Eruth, Tormented Prophet",
+            "Divination",
+        ]);
+        enter_and_settle(&mut s, "Bard, King of Dale");
+        enter_and_settle(&mut s, "Eruth, Tormented Prophet");
+        let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+        let before = hand(&s, 0).len() - 1;
+        let exiled = s.game().state.zones.size(ZoneType::Exile, PlayerId(0));
+        cast_card(&mut s, divination);
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        let mut orders = 0;
+        while s.action_space().kind == ActionSpaceKind::Modal {
+            let labels = offer_labels(&s);
+            let bard = labels
+                .iter()
+                .position(|label| label.contains("Bard"))
+                .unwrap_or_else(|| panic!("Bard offered: {labels:?}"));
+            choose_mode(&mut s, if bard_first { bard } else { 1 - bard });
+            orders += 1;
+        }
+        settle(&mut s);
+        assert_eq!(orders, 2, "one order per Divination draw");
+        assert_eq!(hand(&s, 0).len(), before, "every draw was replaced");
+        assert_eq!(s.game().state.turn.history[0].cards_drawn, 0);
+        assert_eq!(
+            s.game().state.zones.size(ZoneType::Exile, PlayerId(0)),
+            exiled + if bard_first { 8 } else { 4 }
+        );
+    }
+}
