@@ -1,0 +1,150 @@
+<h1>Slice 2 Explainer: Closed-Decklist Opponent Deck Beliefs</h1>
+<p>How <code>manabot</code> turns a handful of observed opponent cards into a coherent, format-legal distribution over complete decks <code>P(deck | evidence)</code> — why lookup tables fail in Limited, how the <strong>64-archetype EM multinomial mixture</strong> works under the hood, and what a learned <strong>sorted-residual <code>DeckCompleter</code></strong> adds on top.</p>
+
+<h2>1. The big picture: two-stage closed-decklist search</h2>
+<p>With Slice 1 landed (<strong>MTG-510</strong> <code>known_decklist</code> + <code>hypothesize_decklist</code>, <strong>MTG-511</strong> randomized closed IDs, <strong>MTG-512</strong> foretell deal fix, and <strong>MTG-515</strong> <code>managym.format</code>), closed-decklist search factors cleanly into two stages:</p>
+
+<pre><code>P(deck, hidden_zones | obs) = P(deck | evidence)  ×  P(hidden_zones | deck, obs)
+                              ──────────────────     ───────────────────────────
+                              Slice 2: DeckBelief    Stage 2: engine determinize /
+                              (outputs full Deck)    learned P(hand, face_down | deck)</code></pre>
+
+<ol>
+  <li><strong>Read evidence once:</strong> <code>evidence = deck_evidence(env, history, fmt)</code> pulls <code>KnownDecklist</code> (proven main + sideboard counts, exact sizes) plus hidden <code>ClassSighting</code> counts (e.g. foretold cards in exile).</li>
+  <li><strong>Stage 1 — sample coherent decks:</strong> <code>batch = deck_belief.sample(evidence, count=K, seed=seed)</code> emits <code>K</code> complete, format-legal <code>managym.Deck(main, sideboard)</code> proposals with exact <code>log_probability</code> and unit weight.</li>
+  <li><strong>Materialize into engine branches:</strong> <code>branch = env.hypothesize_decklist(known, sample.deck, deal_seed)</code> swaps all unseen opponent slots in hand, library, face-down exile, and sideboard while preserving the viewer's exact observation and decision frame.</li>
+  <li><strong>Stage 2 — deal hidden zones &amp; search:</strong> run <code>flat_mc_scores</code> / <code>determinize</code> / <code>materialize_sampled_hand</code> on each branch, then aggregate action values across the <code>K</code> worlds.</li>
+</ol>
+
+<h2>2. Why empirical lookup tables fail in Limited</h2>
+<p>In Constructed, a corpus of metagame lists covers most opponents. In 40-card Limited (<code>tla_trophies</code>: 7,859 train / 873 held-out trophy drafts), almost every draft deck is unique. Fable's probe over the corpus measured how often <em>any</em> training deck contains a held-out opponent's revealed cards:</p>
+
+<table>
+  <thead>
+    <tr><th>Known main cards (K)</th><th>0</th><th>4</th><th>8</th><th>12</th><th>16</th><th>20</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Held-out decks identical to any train deck</td><td colspan="6"><strong>0 of 873 (0%)</strong></td></tr>
+    <tr><td>Held-out roots covered by ≥ 1 train deck</td><td>100%</td><td>94%</td><td>51%</td><td><strong>15%</strong></td><td>2%</td><td><strong>0%</strong></td></tr>
+  </tbody>
+</table>
+
+<p>By mid-game (12 cards seen), <strong>85% of real games have zero matching training decks</strong>. Any lookup-table posterior or rejection sampler from a deck pool dies right when search matters most. Every Slice 2 belief must be <strong>constructive</strong>: start from <code>taken = known</code> and add cards forward until reaching <code>main_size</code> and <code>sideboard_size</code>.</p>
+
+<h2>3. How the 64-archetype EM multinomial mixture works</h2>
+<p>Instead of memorizing 7,859 raw decks, we fit <strong>64 latent archetypes</strong> (a soft clustering of the training decks) using Expectation-Maximization (EM) in pure NumPy — zero lookup table at inference, zero GPU needed, and an exact closed-form posterior at every turn.</p>
+
+<h3>What the model stores</h3>
+<ul>
+  <li><strong>Archetype priors</strong> <code>π = (π₁, …, π₆₄)</code>: how common each archetype is in the format (sums to 1).</li>
+  <li><strong>Per-archetype card distributions</strong> <code>θ[z, c]</code>: for each archetype <code>z ∈ {1..64}</code>, a probability distribution over all 347 legal cards (basics + non-basics) describing how frequently archetype <code>z</code> plays card <code>c</code>. Think of archetype <code>z = 17</code> as "UR Spells/Lessons" putting high probability on Islands, Mountains, cheap red removal, and blue cantrips, and near-zero probability on Plains/Forests.</li>
+  <li><strong>Per-archetype sideboard table</strong> <code>φ[z, c]</code>: fitted on each training pool's unused draft picks (<code>pool − main</code>) with the same archetype weights, so sideboard completions stay valid and on-color without spending decoder compute on inert cards (TLA has zero Learn cards).</li>
+  <li><strong>Smoothing</strong> (Dirichlet prior <code>α = 0.05</code>): every legal card keeps a tiny nonzero floor in every archetype, so a surprise off-color splash or day-0 card never causes zero probability or a crash.</li>
+</ul>
+
+<h3>How EM fits it on the 7,859 training decks (offline, ~seconds on CPU)</h3>
+<ol>
+  <li><strong>E-step (assign decks to archetypes):</strong> for each training deck <code>D</code>, compute how likely each of the 64 archetypes was to generate <code>D</code>: <code>r[D, z] ∝ π_z · ∏_c θ[z, c]^{D_c}</code>.</li>
+  <li><strong>M-step (update each archetype's card profile):</strong> set <code>π_z</code> to the average responsibility of archetype <code>z</code>, and set <code>θ[z, c]</code> to the weighted average copy count of card <code>c</code> across decks belonging to archetype <code>z</code> (plus smoothing <code>α = 0.05</code>).</li>
+  <li>Repeat for ~80 iterations. EM automatically discovers 2-color pairs, 3-color splashes, aggro vs. control variants, and synergy pockets — no manual archetype labels required.</li>
+</ol>
+
+<h3>How inference works during a live game (exact closed form!)</h3>
+<p>Suppose the opponent has shown multiset <code>k</code> (e.g., 2 Forests, 1 Island, 1 green ramp spell) and has <code>R = N − K</code> unseen main-deck slots left. Under the multinomial mixture generative process (pick archetype <code>z ~ π</code>, draw <code>N</code> cards i.i.d. from <code>θ_z</code>):</p>
+
+<pre><code>Step 1 — Exact posterior over archetypes given known cards k:
+    π(z | k)  ∝  π_z · ∏_c θ[z, c]^{k_c}
+
+    (Because every card draw is conditionally independent given z,
+     the combinatorial C(D_c, k_c) sighting factor cancels cleanly!)
+
+Step 2 — Sample one coherent deck:
+    a) Draw an archetype z ~ π(· | k)
+    b) Starting from taken = known_main, draw the R remaining slots from θ[z, ·]
+       (renormalizing over managym.format.available(taken) if Constructed copy limits apply)
+    c) Fill remaining sideboard slots from φ[z, ·] using the same archetype z</code></pre>
+
+<p><strong>Why this is so clean:</strong> if the opponent plays one Mountain on turn 1, <code>π(z | k)</code> immediately concentrates on all Red archetypes (WR, UR, BR, GR, 3-color Red) proportional to how many Mountains each plays (a 9-Mountain mono-red deck gets ~9× the likelihood of a 1-Mountain splash!). On turn 2 when they play an Island, <code>π(z | k)</code> snaps onto UR archetypes. Every sampled deck picks <em>one</em> archetype <code>z</code> first, so the 38 unseen cards are all mutually color-consistent — never a smeared 4-color soup.</p>
+
+<h3>Probe results on 873 held-out TLA trophy decks (Fable)</h3>
+<table>
+  <thead>
+    <tr><th>Belief</th><th>K = 0</th><th>K = 4</th><th>K = 8</th><th>K = 12</th><th>K = 16</th><th>K = 20</th><th>K = 28</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Format uniform (347 cards)</td><td>5.85</td><td>5.85</td><td>5.85</td><td>5.85</td><td>5.85</td><td>5.85</td><td>5.85</td></tr>
+    <tr><td>Unigram frequencies (<code>Z = 1</code>)</td><td>4.55</td><td>4.56</td><td>4.55</td><td>4.56</td><td>4.56</td><td>4.56</td><td>4.55</td></tr>
+    <tr><td><strong>EM Archetype Mixture (<code>Z = 64</code>)</strong></td><td><strong>3.80</strong></td><td><strong>3.76</strong></td><td><strong>3.74</strong></td><td><strong>3.74</strong></td><td><strong>3.74</strong></td><td><strong>3.74</strong></td><td><strong>3.73</strong></td></tr>
+  </tbody>
+</table>
+<p><em>Unit: <strong>nats per draw</strong> = <code>(multiset NLL + log(R! / ∏ r_c!)) / R</code>. Plain multiset NLL divided by <code>R</code> rises artificially as <code>K</code> grows because <code>R!</code> shrinks; nats per draw is the exact log-loss of predicting the next revealed card and stays directly comparable across <code>K</code>.</em></p>
+
+<h3>Where the EM mixture falls short (the exact headroom for a neural model)</h3>
+<lf-component name="before-after">
+  <div slot="before">
+    <h4>EM Mixture (<code>Z = 64</code>) — what it misses</h4>
+    <ul>
+      <li><strong>No land-count control:</strong> i.i.d. binomial draws give basic-land count std <strong>3.1</strong> vs. real human decks' <strong>1.5</strong> (it happily deals 10-land or 22-land Limited decks!).</li>
+      <li><strong>Flat curve past K = 4:</strong> once it identifies the archetype, conditional draws are i.i.d. — seeing 10 creatures doesn't tell it the remaining slots are mostly lands/spells, and seeing 2 copies of a card doesn't dampen the 3rd copy (<strong>51%</strong> of mixture decks have a 3-of vs. <strong>40%</strong> real).</li>
+      <li><strong>No card-text generalization:</strong> unseen / day-0 cards (e.g. held-out <em>Warstorm Surge</em>) only get uniform smoothing mass.</li>
+    </ul>
+  </div>
+  <div slot="after">
+    <h4>Learned <code>DeckCompleter</code> — how it fixes all three</h4>
+    <ul>
+      <li><strong>Explicit basic-land count head:</strong> predicts <code>b ~ Cat(0..R)</code> first, locking in realistic 15–17 land mana bases (target: 80% interval covers 75–85% of held-out decks).</li>
+      <li><strong>Autoregressive sorted-residual spells:</strong> each pick conditions on <code>known</code> + picks so far (learns creature/spell balance, mana curve, copy-count dampening, and fine-grained card synergy).</li>
+      <li><strong>Program-token card encoder:</strong> reuses <code>SemanticCardEncoder</code> (zero fixed <code>CardDefId</code> weights), so unseen cards inherit strength/color/curve from their rules program.</li>
+    </ul>
+  </div>
+</lf-component>
+
+<h2>4. Two clever details that make Slice 2 airtight</h2>
+
+<h3>4.1 Exact likelihood via sorted-residual decoding (~25–30 steps vs. 347)</h3>
+<p>Both Astra and Fable independently flagged that free-order / Plackett-Luce deck generation has <strong>no tractable exact multiset NLL</strong> (a 25-card residual has up to <code>25!</code> orderings), making comparisons against the exact EM mixture unfair. Instead, emit the main-deck residual <code>r = D − k</code> (size <code>R</code>) in three exact stages:</p>
+<ol>
+  <li><strong>Basic-land total:</strong> <code>b ~ Cat(0..R)</code> from context <code>(known, N, K)</code>.</li>
+  <li><strong>Sorted non-basics (<code>R − b</code> steps):</strong> emit non-basic cards in a fixed canonical order (color identity → mana value → definition key), allowing repeats at the current index and masking out cards below the last index or capped by <code>managym.format.available</code>. Every multiset has <strong>exactly one valid sequence</strong>, so <code>log P(deck | known)</code> is the plain sum of step log-probs — in ~25 steps instead of scanning all 347 cards (93% zeros).</li>
+  <li><strong>Basic-land color split (≤ 5 steps):</strong> divide <code>b</code> across <code>{W, U, B, R, G}</code> conditioned on the <em>already-chosen</em> non-basic spells.</li>
+</ol>
+<p><em>Combined with Astra's catch:</em> pass <code>known_main + known_sideboard</code> into <code>format.available(..., max_cards=M+S)</code> so Constructed's shared main+sideboard copy limits hold exactly, and never hardcode <code>main_size == 40</code> or <code>sideboard_size == 15</code> (TLA trophy mains span 40–60 and sideboards 0–20).</p>
+
+<h3>4.2 Virtual class sightings for Foretell (solving 94% rejection collapse)</h3>
+<p>TLA has one Foretell card (<em>Sozin's Comet</em>), played in only <strong>0.1%</strong> of trophy decks. When an opponent foretells a card face down, sampling 64 decks from the prior and rejecting <code>InfeasibleHypothesis</code> fails all 64 draws ~94% of the time.</p>
+<p><strong>Exact weight-free fix:</strong> treat a hidden foretold card as a <code>ClassSighting(kind="foretold", cards=(...))</code>. Before completing the deck, sample the hidden card's identity from the belief's own <code>next_card</code> predictive restricted to that class, add it as a <strong>virtual sighting</strong> to <code>known_main</code>, and complete normally. For a 1-card class like TLA Foretell, it deterministically pins <em>Sozin's Comet</em> — zero rejections, exact posterior, unit weight.</p>
+
+<h2>5. Synthesis of all three kickoff designs &amp; Slice 3 boundary</h2>
+<table>
+  <thead>
+    <tr><th>Piece</th><th>Chosen design (best of Gemini / Astra / Fable)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Evidence boundary</td><td><code>deck_evidence(env, history, fmt) -&gt; DeckEvidence</code> (Fable) — one engine read carrying <code>known_json</code>, <code>class_sightings</code>, <code>off_format</code>, <code>history_identity</code>.</td></tr>
+    <tr><td>Sample record</td><td><code>DeckSample(deck, log_probability, weight=1.0)</code> (Fable + Astra) — separates proposal density from estimator weight.</td></tr>
+    <tr><td>Baseline ladder</td><td><code>FormatDeckBelief</code> (5.85) → unigram (4.55) → <strong>64-archetype EM <code>MixtureDeckBelief</code> (3.74 incumbent)</strong> → learned <code>DeckCompleter</code> (target ≤ 3.45 at K=12).</td></tr>
+    <tr><td>Sideboard</td><td>Cheap archetype conditional <code>φ_z</code> from <code>pool − main</code> (exact size, format-valid; TLA has 0 Learn cards).</td></tr>
+    <tr><td>Plumbing proof</td><td><code>closed_flat_mc_scores</code> + Python-level zero-leakage metamorphic test + Foretell virtual-sighting test + Constructed 4-of test.</td></tr>
+    <tr><td>Deferred to Slice 3+</td><td><code>LocalUpdateTeacher</code> closed mode + replay receipts; capability admission in <code>registration.py</code>; Stage-2 <code>P(hand, face_down | deck, obs)</code>; <code>Env.hidden_slot_classes</code>; <strong>counterfactual state-editing APIs supporting cards outside the opponent's true deck</strong> (standalone or conditioned on a deck hypothesis).</td></tr>
+  </tbody>
+</table>
+
+<h2>6. Open decisions before updating <code>plan.md</code> and filing Slice 2</h2>
+
+<div data-choice="q1" data-label="1. Training data for DeckCompleter in Slice 2">
+  <p><strong>1.</strong> How should we train <code>DeckCompleter</code> in Slice 2?</p>
+  <button data-value="1a">1a — Uniform reveals first (Fable: policy-free, minutes on CPU) + measure real-game sighting-bias gap on closed games to decide if Slice 3 needs trajectory training</button>
+  <button data-value="1b">1b — Collect frozen-policy closed trajectories now and train on a 1:1 mix of synthetic + real trajectories with ViewerHistoryEvent GRU (Astra)</button>
+</div>
+
+<div data-choice="q2" data-label="2. Task split for Slice 2">
+  <p><strong>2.</strong> Once MTG-515 lands, should we file Slice 2 as one Task or two?</p>
+  <button data-value="2a">2a — Two Tasks: (1) DeckEvidence + FormatDeckBelief + 64-archetype EM MixtureDeckBelief + closed_flat_mc_scores proof; (2) Torch DeckCompleter + held-out evaluation report</button>
+  <button data-value="2b">2b — One Task covering the full Slice 2 build order (steps 1–4 together)</button>
+</div>
+
+<div data-choice="q3" data-label="3. Update scratch/plan.md now">
+  <p><strong>3.</strong> Should I update <code>scratch/plan.md</code> with this synthesized Slice 2 design (plus the counterfactual-editing follow-up) right now?</p>
+  <button data-value="3a">3a — Yes, update scratch/plan.md now (and hold filing Task(s) until MTG-515 lands)</button>
+  <button data-value="3b">3b — Yes, update scratch/plan.md and file the Task(s) now (unstarted / ready to run)</button>
+</div>

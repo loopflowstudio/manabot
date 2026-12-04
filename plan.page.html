@@ -1,0 +1,70 @@
+<h1>Finalized Plan: Closed-Decklist Search &amp; Deck Beliefs</h1>
+<p>Two-stage closed-decklist search in <code>managym</code> + <code>manabot</code>, updated after landing Slice 1 (MTG-510/511/512 merged, MTG-515 in final review) and synthesizing the three independent Slice 2 kickoffs (Gemini, Astra, Fable).</p>
+
+<pre><code>P(deck, hidden_zones | obs, history) = P(deck | evidence)  ×  P(hidden_zones | deck, obs, history)
+                                       ──────────────────     ────────────────────────────────────
+                                       Slice 2: DeckBelief    Stage 2: determinize / learned hand
+                                       (full managym.Deck)    (+ future face-down exile/manifest)</code></pre>
+
+<h2>1. Slice 1 — Engine &amp; Format Primitives</h2>
+<table>
+  <thead>
+    <tr><th>Task</th><th>PR</th><th>What shipped</th><th>Status</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>MTG-510</strong></td><td><a href="https://github.com/loopflowstudio/manabot/pull/647">#647</a></td><td>Viewer-keyed monotone <code>SeenLedger</code> + 1-byte <code>HypothesisSeat</code> on <code>Game</code>/<code>GameSnapshot</code>, <code>Env.known_decklist</code>, <code>Env.hypothesize_decklist</code>, <code>InfeasibleHypothesis</code> / <code>SamplingExhausted</code>, metamorphic non-leakage proof</td><td><strong>Merged</strong></td></tr>
+    <tr><td><strong>MTG-511</strong></td><td><a href="https://github.com/loopflowstudio/manabot/pull/650">#650</a></td><td>Randomized closed <code>PublicId</code> &amp; slot allocation via independent per-(seat, section) ChaCha8 streams</td><td><strong>Merged</strong></td></tr>
+    <tr><td><strong>MTG-512</strong></td><td><a href="https://github.com/loopflowstudio/manabot/pull/645">#645</a></td><td>Fixed foretell hand-deal bias in <code>Game::determinize_zones</code></td><td><strong>Merged</strong></td></tr>
+    <tr><td><strong>MTG-515</strong></td><td><a href="https://github.com/loopflowstudio/manabot/pull/646">#646</a></td><td><code>managym.format.Constructed</code> + set-level <code>Limited(cards=...)</code> (+ TLE bonus-sheet cards) with vectorized NumPy <code>available()</code>, <code>legal()</code>, <code>issues()</code></td><td><strong>In final review</strong></td></tr>
+  </tbody>
+</table>
+<p>Once <strong>MTG-515</strong> lands, cutting patch-clean <strong><code>managym 0.2.7</code></strong> immediately unblocks <code>RyanSaxe/jace</code> closed-decklist search.</p>
+
+<h2>2. Slice 2 — Deck Beliefs (Two Tasks, Starting After MTG-515)</h2>
+
+<h3>Task 2A — Evidence Boundary, EM Mixture Incumbent, &amp; Closed-Search Plumbing (NumPy-only, Torch-free)</h3>
+<ul>
+  <li><strong>Single evidence read (<code>manabot/belief/deck_belief.py</code>):</strong> <code>deck_evidence(engine, history, fmt) -&gt; DeckEvidence</code> validates <code>history</code> against current revision/hash, refuses open games (<code>known.complete</code>), carries <code>known_json</code>, exact <code>main_size</code> (40–60) &amp; <code>sideboard_size</code> (0–20), <code>known_main</code>, <code>known_sideboard</code>, <code>off_format</code>, and <code>class_sightings</code> (hidden foretold slots).</li>
+  <li><strong>Protocol &amp; validation:</strong> <code>DeckSample(deck, log_probability, weight=1.0)</code>, <code>DeckBatch</code>, <code>DeckBelief.sample(evidence, count, seed, check)</code>, and shared <code>validate_deck</code>. Uses joint <code>fmt.available(known_main + known_sideboard + picks, max_cards=M+S)</code> so Constructed shared copy limits stay exact.</li>
+  <li><strong>Default sideboard mode (<code>sideboard="pad"</code>):</strong> keeps <code>known_sideboard</code> and pads remaining sideboard slots with an unlimited basic land (e.g. <code>Plains</code>) — zero sideboard parameters, never collides with 4-of limits, and leaves a clean seam for future Learn/Wish or BO3 sets.</li>
+  <li><strong>Virtual class sightings for Foretell:</strong> before completing the main deck, sample each hidden foretold card's identity from the belief's <code>next_card</code> predictive restricted to the format's Foretell cards (pinning <em>Sozin's Comet</em> in TLA deterministically), add it as a virtual sighting, and complete normally — eliminating the 94% rejection-sampling collapse.</li>
+  <li><strong>Two pure-NumPy beliefs (no lookup table):</strong>
+    <ol>
+      <li><code>FormatDeckBelief</code> — uniform sequential floor (~5.85 nats/draw).</li>
+      <li><code>MixtureDeckBelief</code> (<code>manabot/belief/deck_mixture.py</code>) — EM multinomial archetype mixture (<code>components=64</code> default, configurable; <code>alpha=0.05</code>; <code>components=1</code> gives the unigram control ~4.55). Exact closed-form posterior <code>π(z | k) ∝ π_z ∏ θ[z,c]^{k_c}</code>, ~<strong>3.74 nats/draw</strong> (~42 effective cards) on held-out TLA trophies, ship-ready for Slice 3 even without neural training.</li>
+    </ol>
+  </li>
+  <li><strong>Plumbing proof (<code>manabot/sim/search/deck_worlds.py</code>):</strong> <code>hypothesized_worlds</code> + <code>closed_flat_mc_scores</code> + 7 end-to-end tests (closed TLA roots, deterministic replay, Python-level metamorphic zero-leakage proof, Stage-2 composition, Foretell virtual sighting, <code>K = N</code> + <code>off_format</code>, 60-card Constructed 4-of).</li>
+</ul>
+
+<h3>Task 2B — Learned Generative <code>DeckCompleter</code> &amp; Held-Out Report (Torch Backend)</h3>
+<ul>
+  <li><strong>Architecture (<code>manabot/backends/torch/deck_completion.py</code> behind <code>DeckCompletion</code> protocol):</strong> reuses <code>SemanticCardEncoder</code> program-token embeddings (<code>H = 64</code>, zero fixed <code>CardDefId</code> weights; compares scratch vs. frozen trophy <code>w64</code> policy encoder) + attention-pooled context over known/picked cards + <strong>exact 3-stage sorted-residual decoder (~25–30 steps/deck)</strong>:
+    <ol>
+      <li>Basic-land total <code>b ~ Cat(0..R)</code> (targets the EM mixture's 3.1 vs. real 1.5 land-count std).</li>
+      <li><code>R − b</code> non-basics in fixed canonical <code>(color_identity, mana_value, key)</code> order with repeats allowed (1 unique path per multiset → exact multiset NLL).</li>
+      <li>Basic-land color split conditioned on the chosen non-basic spells.</li>
+    </ol>
+    Plus a joint <code>next_card</code> head driving virtual class sightings.</li>
+  <li><strong>Training — build and compare both paths (<code>experiments/deck_belief.py</code>):</strong>
+    <ol>
+      <li><strong>Uniform-reveal path:</strong> policy-free hypergeometric reveals on the 7,859 <code>tla_trophies</code> train pools (10% salted-hash validation split).</li>
+      <li><strong>Self-play trajectory path:</strong> real closed-game <code>known_decklist</code> snapshots collected from train-split pools under a frozen behavior policy (plus a 1:1 uniform + trajectory mix ablation).</li>
+    </ol>
+    Report both <strong>accuracy/calibration</strong> (on uniform reveals, in-policy real games, and a <strong>second held-out behavior policy</strong> for shift) and <strong>wall-clock data-collection + training time/cost</strong> side by side.</li>
+  <li><strong>Committed finding bar (<code>experiments/reports/deck_belief.md</code>):</strong> primary metric <strong>nats per draw</strong> (<code>e^{nats/draw}</code> = effective card choices) + total multiset NLL across <code>K ∈ {0, 4, 8, 12, 16, 20, 28}</code> on all 873 held-out pools. Target at <code>K = 12</code>: <strong>≤ 3.45 nats/draw</strong> (~31 cards) vs. EM mixture's <strong>3.74</strong> (~42 cards), refuted if <code>&gt; 3.60</code> or worse at <code>K = 0</code>; plus <strong>75–85% coverage</strong> on the 80% basic-land-count interval, inclusion reliability (ECE + Brier on top 20 removal/bombs), and real-game feasibility rates. Cost cap: USD 10.</li>
+</ul>
+
+<h2>3. Slice 3 — Production Closed Search &amp; Held-Out Tournament</h2>
+<ul>
+  <li><strong><code>LocalUpdateTeacher</code> closed deck-belief mode + new receipt schema:</strong> draw <code>DeckBatch</code> once per root, materialize via <code>hypothesize_decklist</code>, run Stage 2 per branch, exact-fork root actions, average weighted Q-values, call <code>regularized_update</code> once; record <code>deck_belief.identity</code>, <code>evidence.digest</code>, decks, <code>log_probability</code>, <code>weight</code>, and <code>ESS</code> in a replayable receipt (leaving frozen open receipts untouched).</li>
+  <li><strong>Capability-based closed-match admission:</strong> update <code>manabot/sim/registration.py</code> and Academy so sampling players are admitted on closed matches iff they carry a <code>DeckBelief</code>.</li>
+  <li><strong>Held-out TLA playing-strength tournament:</strong> closed policy (floor) vs. closed search (<code>MixtureDeckBelief</code> / <code>DeckCompleter</code>) vs. open-decklist search (ceiling).</li>
+</ul>
+
+<h2>4. Tracked Follow-Ups (Separate Tasks)</h2>
+<ul>
+  <li><strong>Stage-2 joint hidden-zone belief <code>P(hand, face_down | deck, obs)</code>:</strong> upgrade <code>manabot/belief/</code> and <code>managym</code> so chosen face-down slots (Foretell / <em>Sozin's Comet</em>, <em>Manifest Dread</em>) are modeled jointly with hand instead of raising in <code>sampling_data.py</code> or dealing uniformly.</li>
+  <li><strong>Counterfactual state-editing APIs under closed decklists:</strong> extend <code>GameStateEdit</code> / hand &amp; zone overrides so callers can introduce cards outside the opponent's true deck — either standalone or conditioned on an active deck hypothesis.</li>
+  <li><strong>Engine accessors &amp; polish:</strong> <code>Env.hidden_slot_classes(viewer)</code>; public opponent <code>sideboard_size</code> scalar on closed <code>Observation</code>; <strong>MTG-517</strong> (viewer-owned paused <code>OrderReplacement</code> hidden moves); pre-existing <code>Hand → Library</code> mulligan bottom raw slot leak in <code>recent_events</code>.</li>
+</ul>
