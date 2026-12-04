@@ -113718,13 +113718,29 @@
    "sha256": "8582b54e459a267fa4888f7f5d3a3544a3bc5e434eba28b9c79fd4873a288115",
    "bytes": 113208466
   },
+  "experiments/data/tla_fdn_value_head/scalar@66901/action-cutoff-3f1363dc29744759b6f19260de1e1e92.json": {
+   "sha256": "21baa29d7d0556fe9f98bf72ab211345fb849faea2dba4cc3c3d55ea92387d8b",
+   "bytes": 931894
+  },
   "experiments/data/tla_fdn_value_head/scalar@66901/action-cutoff-4f25e5af88174deea4ae6844734a3d6e.json": {
    "sha256": "8d41b9d205fc73b56bfca6cb2203d12ed4e29bc5cf9422e0562205120f68b329",
    "bytes": 919571
   },
+  "experiments/data/tla_fdn_value_head/scalar@66901/attempts-0001.json": {
+   "sha256": "4d4994655a751115e3f5d4d05d9d8c1aa9d754bfa5c28aec71064ecca47f9fd6",
+   "bytes": 60008
+  },
   "experiments/data/tla_fdn_value_head/scalar@66901/attempts-u169.json": {
    "sha256": "e638a15bb0e1ec6807ffb46223c942525d2b52f958a367dba2f6cac34f30e1de",
    "bytes": 161654
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66901/delivery.json": {
+   "sha256": "f4a0e77831a2b6facd6763b437c436ef5f2b0a38b15000398c2fac613cdd86c2",
+   "bytes": 1222
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66901/replays-0001.json": {
+   "sha256": "b8c4382412c64addab14079adf42853bc3659a61acaf312a31cf8a4e56f5d046",
+   "bytes": 190237
   },
   "experiments/data/tla_fdn_value_head/scalar@66901/replays-u169.json": {
    "sha256": "07d93a1175d22701a30381d3e5e0d914c46f85411475a276866325eeedbd2777",
@@ -113738,6 +113754,18 @@
    "sha256": "1fbbd98dcf1aa7e6616bb84314c6b4f3b2f45f675f529316012308bb3dc32995",
    "bytes": 831
   },
+  "experiments/data/tla_fdn_value_head/scalar@66902/attempts-0000.json": {
+   "sha256": "5fe9b8212f96eb5c6ab9fc5866b68e55bc460466b3e3204ae9a5db3726d55945",
+   "bytes": 9707
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66902/delivery.json": {
+   "sha256": "bed72bdf3f799921d484a171a0b6ec0d24d41e41c391c9ec5dbaa7749a51fb5c",
+   "bytes": 417
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66902/replays-0000.json": {
+   "sha256": "3525f14cfe3a7ba5c6b0a7dc86d0c496d7077eece5fdcc79d0f70476bef2da30",
+   "bytes": 29203
+  },
   "experiments/data/tla_fdn_value_head/wdl@66901/00000200-raw.safetensors": {
    "sha256": "49f97a20410bb0487e0af5dd5fb43f56f5423ed3e83a794096cbe6a9f56d7c74",
    "bytes": 113211554
@@ -113746,9 +113774,21 @@
    "sha256": "9f7480ba7696c492c660ae67fd9135b902fbd53f6e8e72c588a88bc3cd21b4fd",
    "bytes": 919941
   },
+  "experiments/data/tla_fdn_value_head/wdl@66901/attempts-0001.json": {
+   "sha256": "c17a75397fa60864db7b14d595b24a0a81ec3ffede70f673c7a85b682e8f1d17",
+   "bytes": 41977
+  },
   "experiments/data/tla_fdn_value_head/wdl@66901/attempts-u169.json": {
    "sha256": "6e212004c668c6c91ca447460909068e4a0a416403291ca048fd1f2f50bc9351",
    "bytes": 132098
+  },
+  "experiments/data/tla_fdn_value_head/wdl@66901/delivery.json": {
+   "sha256": "7ce46660dedb8e0c29664ef4bb3aedfc53303eb494fe58a69339b8301827b395",
+   "bytes": 1221
+  },
+  "experiments/data/tla_fdn_value_head/wdl@66901/replays-0001.json": {
+   "sha256": "d6b990030a8db682e9b024eba5ccc22ce5791be113615d0fea18ff362c0a307c",
+   "bytes": 107117
   },
   "experiments/data/tla_fdn_value_head/wdl@66901/replays-u169.json": {
    "sha256": "3207377c51f40fe6857180c55b4aaceba3182b9df9b1655a243a760fd42d4e93",

@@ -27,41 +27,43 @@ Each seat independently draws Foundations (FDN) or Avatar (TLA) with equal proba
 
 ## Results
 
-Both seed 66901 arms delivered raw update-200 checkpoints. Scalar reached that milestone after 8,299,982 learner decisions in 5.71 active hours (404.0 decisions/s). WDL used 8,505,277 decisions in 5.84 active hours (404.8/s), 2.47% more exposure. The arms completed 54,612 and 54,501 games respectively. Across all 200 recorded updates per arm, nonfinite counts, rejected and skipped steps, legal underflows, and empty actor batches all summed to zero. Both raw update-200 policies and their milestone summaries are in the data manifest. This measures the end of kickstarting. The primary decision uses update 400 on both seeds.
+**The experiment has no verified playing-strength or calibration result.** Seed 66901 produced both raw update-200 policies. Neither seed produced the update-400 pair required to test the 52% head-to-head prediction. Scalar remains the incumbent.
 
-At 14:05 UTC on December 4, held-out scores were unavailable. On mini-r2, Etude scheduled 320 deal matches (1,280 strength games) across the two sets for seed 66901 at u200. The evaluator last reported two FDN deal matches played before connectivity was lost. The delivered legs, results, and replay checks for those matches still require verification. The full experiment denominators are 5,120 strength games and 2,048 calibration games.
+On owned `mini-r2`, Etude started both update-200 tournaments for seed 66901, covering 320 deal matches across Foundations and TLA (1,280 scheduled strength games). Its last progress message reported two FDN deal matches played. The host went offline before their results or replay checks could be verified. A subsequent bucket-only Etude read found three training records and zero evaluation runs in R2. Calibration had not started. Across the full design, **0 of 5,120 strength games have verified scores and 0 of 2,048 calibration games have verified decision rows**. The two reported matches remain unverified.
 
-### Training through the first rental
+### Exposure and throughput at the end of kickstarting
 
-The table uses each run's saved counters at update 169. Decision throughput is learner transitions divided by active training seconds. Both runs shared the same L4 for this interval.
+At update 200, WDL accumulated 2.47% more learner decisions than scalar on seed 66901. Both averaged about 404 learner decisions per active training second. The pair shared an L4, with a brief third-slot allocation during the resume.
 
-| Seed 66901 | Updates | Learner decisions | Active hours | Decisions/s | Completed games | Failed games |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Scalar | 169 | 7,015,616 | 4.82 | 404.1 | 46,148 | 17 |
-| WDL | 169 | 7,112,591 | 4.86 | 406.5 | 46,107 | 15 |
+| Seed 66901 at u200 | Learner decisions | Active training hours | Decisions/s | Completed games |
+| --- | ---: | ---: | ---: | ---: |
+| Scalar | 8,299,982 | 5.71 | 404.0 | 54,612 |
+| WDL | 8,505,277 | 5.84 | 404.8 | 54,501 |
 
-WDL accumulated 1.38% more decisions at this interim update. Both arms recorded zero nonfinite counts, rejected or skipped optimizer steps, legal-probability underflows, and empty actor batches on all 169 updates. These observations precede the end of kickstarting.
+### Training health and failed games
 
-The retained game receipts identify 29 permanent-capacity failures (more than 96 permanents on one side) and three stack-capacity failures (33 stack objects with 32 slots). All 32 reproduced on the frozen source on owned mini-r2 with matching final binding and error. The published receipts retain the seeds, matchups and original action prefixes. Replays also retain the revision-bound Commands reconstructed on that source. The sampled first-legal action cutoffs are separate diagnostics. The previously filed defects are [MTG-548](loopflow://manabot/task/MTG-548) and [MTG-584](loopflow://manabot/task/MTG-584).
+All delivered numerical-health rows were present through update 235 for scalar and 228 for WDL on seed 66901. Both recorded zero nonfinite values, skipped or rejected optimizer steps, empty actor batches, and legal-probability underflows. Seed 66902 has no delivered numerical-health series.
 
-The published files under `experiments/data/tla_fdn_value_head/{scalar,wdl}@66901/` include the failed receipts, reconstructed Commands, action-cutoff samples and numerical counters. Fetch them with `python -m manabot.data fetch experiments/data/tla_fdn_value_head`.
+The delivered game ledgers contain 127,279 completions and 44 resource-limit failures. All 44 reproduced at the retained decision and with the recorded error on the frozen source. Thirty-eight exceeded 96 permanents on one side and six exceeded 32 stack objects. The first 32 were replayed on `mini-r2`; the other 12 were replayed locally after it went offline. The published data retain each seed, matchup, original action prefix, final frame and reconstructed revision-bound Commands. First-legal action-cutoff samples are also retained. These two capacity limits already have Tasks. [MTG-548](loopflow://manabot/task/MTG-548), [MTG-584](loopflow://manabot/task/MTG-584).
 
 ## Decision
 
-Retain scalar pending the paired update-400 comparison. Promotion requires a whole-deal 95% head-to-head interval above 50%, lower Brier and ECE, and at least scalar's learner decisions per active training second on each seed. Compare within 5% learner-decision exposure and at comparable GPU type and concurrent load. Use deals complete for both arms in the calibration comparison.
+Retain scalar. The near-equal u200 throughput on one seed answers only the early training-speed question. WDL promotion requires a whole-deal 95% head-to-head interval above 50%, lower Brier and ECE, and at least scalar's learner decisions per active training second on each seed at u400, within 5% learner-decision exposure and at comparable GPU type and concurrent load. All four policies needed for this decision are missing.
 
 ## Runs and costs
 
-The experiment freeze is commit `0c2590dd62201186b45606f6e008ee0dbcfb3ed3` and the Etude run IDs below. Costs are Etude estimates. The first shared L4 rental ended and its final output was collected by 09:35 UTC.
+The freeze is commit `0c2590dd62201186b45606f6e008ee0dbcfb3ed3` and the Etude run IDs below. The two u200 policies, exposure and health summaries, game receipts, and reproductions are published through `manabot.data`. Fetch them with `python -m manabot.data fetch experiments/data/tla_fdn_value_head`.
 
-| Etude run ID | State at 14:05 UTC | First rental cost |
-| --- | --- | ---: |
-| `tla_fdn_value_head/scalar@66901` | Resumed from u169, delivered raw u200 | ~$0.69 |
-| `tla_fdn_value_head/wdl@66901` | Resumed from u169, delivered raw u200 | ~$0.69 |
-| `tla_fdn_value_head/scalar@66902` | Stopped at u1 after split placement | — |
-| `tla_fdn_value_head/wdl@66902` | Cancelled before machine assignment | — |
+| Etude run ID | Last observed update | Latest rolling save in R2 | Raw checkpoints in R2 | Last launcher cost shown |
+| --- | ---: | ---: | --- | ---: |
+| `tla_fdn_value_head/scalar@66901` | 235 | 233 | 0, 100, 200 | ~$0.80, before rental end |
+| `tla_fdn_value_head/wdl@66901` | 228 | 225 | 0, 100, 200 | ~$0.80, before rental end |
+| `tla_fdn_value_head/scalar@66902` | 1 (launcher) | None delivered | 0 | ~$0.01, cancelled |
+| `tla_fdn_value_head/wdl@66902` | No training attempt started | None | None | No machine acquired |
 
-The retained WDL log contains an HTTP 400 during final transfer of the game-attempt ledger. Its R2 object was readable in full and contained 46,107 completed games, matching the saved game counter, plus 15 failures.
+Etude's Colab provider confirmed at 15:11 UTC on December 4 that neither training rental was assigned and the account had zero active assignments. The last R2 session output arrived at 14:26 UTC. The reason the resumed rental ended, its final launcher cost, and the amount available for retries under the $6 cap remain unknown while the Etude server on `mini-r2` is offline. Owned scoring has zero rental cost.
+
+The original WDL log contains an HTTP 400 during final transfer of the first game-attempt ledger. Its R2 object was readable in full and contained 46,107 completed games, matching the saved game counter, plus 15 failures.
 
 ### Execution log
 
@@ -70,10 +72,10 @@ The retained WDL log contains an HTTP 400 during final transfer of the game-atte
 - **12:43 UTC.** Etude placed both explicit seed 66901 resumes together on L4 `3ea93a3c5d94`. Each retained its run ID, frozen revision, target, and cumulative dollar limit. Increased the job time allowance to 12 hours after both runs reached the first five-hour limit.
 - **12:44 UTC.** G4 refused immediate placement of seed 66902 (launch `ff058a4946e7`, HTTP 503). Neither run started on that placement.
 - **12:53 UTC.** After Etude declined immediate L4 launch `e0a9183fb63c` as busy, it queued both seed 66902 arms on the frozen commit. Both seed 66901 arms reported the restored u169 clock. Etude showed $6.00 committed against the $6.00 cap. A pass of `etude eval` on mini-r2 found zero eligible evaluations.
-
 - **12:56 UTC.** Queue admission `924d97f82c79` put scalar 66902 in the third slot alongside seed 66901. Colab refused both attempts to allocate WDL 66902 a separate L4. Requested a stop for scalar and cancelled the WDL queue so the replicate can use a shared L4 after seed 66901. The brief third-slot allocation affects both seed 66901 arms.
-
 - **14:05 UTC.** Both u200 raw checkpoint records were available for seed 66901. The owned evaluator started `value-head-fdn-66901-u200` and `value-head-tla-66901-u200`. Its SSH connection dropped, and both its LAN address and the Etude server on the same machine became unreachable. R2 still showed the Colab trainers advancing.
+
+- **15:11 UTC.** Colab confirmed both rentals had ended. R2 held the seed 66901 rolling saves at u233 and u225. Both LAN and Tailscale access to the Etude server and owned evaluator were unavailable. Further rental admission and reconciliation of the partial evaluation depend on that host.
 
 ### Execution and diagnostic commands
 
@@ -85,7 +87,10 @@ uv run --extra artifacts --with 'etude-sdk==0.5.3' etude limit set tla_fdn_value
 revision=0c2590dd62201186b45606f6e008ee0dbcfb3ed3
 uv run --extra artifacts --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --source r2 --rent colab-l4-4x-s3 --seed "$SEED" --revision "$revision" --hours "$HOURS" --quote
 uv run --extra artifacts --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --source r2 --rent colab-l4-4x-s3 --seed "$SEED" --revision "$revision" --hours "$HOURS"
-uv run --extra artifacts --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --source r2 --stage evaluate --pool mini-r2
+# Resume an existing run only after the launcher reconciles its cost and state.
+uv run --extra artifacts --with 'etude-sdk==0.5.3' etude queue experiments/tla_fdn_value_head.py --source r2 --rent colab-l4-4x-s3 --job "$ARM" --seed "$SEED" --revision "$revision" --hours 12 --resume
+# From the frozen source on mini-r2, reconcile and play undelivered matches.
+uv run --extra artifacts --extra mlx --extra evaluation --with 'etude-sdk==0.5.3' etude eval experiments/tla_fdn_value_head.py --source r2
 ```
 
 On `mini-r2`, fetch the same two corpora and run the calibration diagnostic for each raw u200 and u400 checkpoint and set (`CHECKPOINT`, `SET` in `fdn` or `tla`, and a distinct `OUTPUT` directory):
