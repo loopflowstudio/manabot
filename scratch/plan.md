@@ -159,6 +159,43 @@ All five boards are in `managym/examples/bench_states/vow.rs` as `window-attack`
 - `vow6-swarm-attack-mill`: `Screaming Swarm` + N attacking creatures (with `Crawling Infestation` and `Dawnhart Disciple` on board) reaching Declare Attackers trigger collection and mill resolution; grows declared attacker count and simultaneously milled creature cards (tests `TriggerMember::AttackBatch` collection and `OnceEachTurn` gating on `PutIntoGraveyard` batches; trigger index cached on `Game::derived`).
 - `vow6-arm-the-cathars-targets`: `Arm the Cathars` with N creatures on board reaching `ActionSpaceKind::ChooseTarget` across its three `DistinctFromEarlier` target clauses; grows legal creature target count `N` (verifies sequential O(N) offer enumeration per clause with no O(N^3) upfront combination growth).
 
+### Performance check at `3be73844e`
+
+The release `bench_states` run on an Apple M4 Max exercised all five boards at sizes 4, 8 and 16. Its 375 measurement rows produced digest `7b98f39ff102adea280416012e48521537109fa7477d3bbde43985ef88924377`.
+
+| Board and operation | Unit | 4 | 8 | 16 |
+|---|---|---:|---:|---:|
+| Boarded Window, cold characteristics after the last attacker commits | instructions | 32,279 | 82,309 | 269,046 |
+| Syncopate, select an X at `announce-x` | instructions | 493,510 | 1,395,761 | 4,695,917 |
+| Syncopate, search at `announce-x` | payment calls / states | 1,009 / 650 | 6,306 / 4,560 | 28,700 / 21,533 |
+| Cartographer’s Survey, commit the second land | instructions | 132,673 | 133,492 | 133,614 |
+| Screaming Swarm, commit the last attacker | instructions | 95,087 | 111,040 | 152,644 |
+| Arm the Cathars, select the first target | instructions | 58,224 | 81,177 | 140,857 |
+| Arm the Cathars, search at the first target | instructions | 4,915,623 | 11,605,436 | 32,787,150 |
+
+For per-operation instructions, a temporary copy of the example read macOS `proc_pid_rusage(getpid(), RUSAGE_INFO_V4, …).ri_instructions` at the two existing stopwatch boundaries and reported the median of three. It linked the candidate’s benchmark-enabled release library. All work counters, outputs and the digest matched the stock example. Setup and root forks are outside those boundaries.
+
+Boarded Window rebuilt the characteristics board once at every size. With four times as many Windows and attackers, that rebuild took 8.3× the instructions. On Syncopate, the X announcement offered 13, 25 and 49 choices. Search made 52, 100 and 196 simulations, taking 19.4, 63.1 and 146.4 payment calls per simulation. Arm the Cathars offered N, N and N−1 actions across its three clauses. Its first-clause search ran 16, 32 and 64 simulations, with 0.31M, 0.36M and 0.51M instructions per simulation. The superlinear total is in search across the offered targets.
+
+Survey’s seven-card look caps the board at seven lands. Committing the second land took 142,498 instructions at size 2 and 134,665 at size 7 (digest `6cf59ef773b245b5787ca650a2e552180afbef4805bd9e7314f13275969a3ff3`). Swarm found one attack trigger from two sources at all three sizes.
+
+The curated benchmarks used identical drivers and default inputs. Both revisions were built on the same M4 Max with Rust 1.98.1 and `cargo build --release --locked --example bench_steps --example bench_search` using the default features. Each instruction count below is one complete binary invocation measured with `/usr/bin/time -l`.
+
+| Curated benchmark | Base `cf973bfd1` | Candidate `3be73844e` | Change |
+|---|---:|---:|---:|
+| `bench_steps` | 36,645,271,478 | 36,278,988,131 | −1.00% |
+| `bench_search` | 654,260,657,233 | 641,251,475,252 | −1.99% |
+
+Both step runs finished 512 games in 117,146 steps with zero caps and digest `14376018159429316568`. Search reproduced the same full BLAKE3 score digests, action counts and simulation totals across all 40 decisions per seed, with zero cap hits.
+
+| Search seed | Simulations | Budget digest | Full score digest (both revisions) |
+|---:|---:|---:|---|
+| 1 | 8,640 | 10922039126271956452 | `e4955bc8b7e09297bcc86f3a6f9f391cfd81fe7333f1e1d431b4110d4c88fe8a` |
+| 2 | 7,360 | 8584956419611041454 | `ae1e20eb60e423777d2105a57cc675bf4449fb3c791e428a69d4a62b38c8e087` |
+| 3 | 6,784 | 2451713630975542384 | `70c447c18e3c0622f63a2b85a784b155b01e49eab6472a7e98e6d3478300cc64` |
+
+**Route to `optimize`.** Scope `engine-measure` to `window-attack` cold characteristics in combat, `syncopate-payment` X announcement and search, and `cathars-targets` aggregate search over the target clauses. Preserve the legal choices and their order. Any pre-existing shared search, layer or payment cost found during attribution belongs in an `engine-performance` Task.
+
 ---
 
 ## Cross-card interactions & synergies
