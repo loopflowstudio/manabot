@@ -353,42 +353,42 @@ Expected result:
 
 ## Passes
 
-### Pass 1: Recipe, local end-to-end gate, both-encoder L4 parity gate, staged bench
+### Pass 1a: Recipe and local gate (complete)
 
-- **Goal:** Prove the w160l8 encoder pair runs correctly and affordably on the
-  intended 2-slot L4 before any 400-update spend, then decide which other
-  arms fit USD 24 including startup.
-- **Work:**
-  1. Create `experiments/tla_scene_scale.py`: arms derived from
-     `tla_trophy.settings` + `SelfPlay.scene` + `SceneConfig` (no second model
-     registry or public encoder option), Scene execution options,
-     `checkpoint_learner=False`, archived pins with full digest/bytes/clock.
-  2. Local gate (USD 0): 1-update CPU smoke through the recipe, save/reopen the
-     new checkpoint, and play one held-out deal (all four legs, Command
-     replay) against a chosen archived opponent.
-  3. Extend `tests/training/test_scene_self_play.py:104` parity to both
-     encoders at the long-run widths/depths (`w160l8`, `w384l8`): all legal
-     log-probs and values, before and after fused Adam, warm and cold
-     printings, inference vectors scoped to fixed weights and one
-     device/precision.
-  4. L4 stage A: `w160l8-gru` and `w160l8-transformer` on the two occupied
-     slots, 8 updates, with the parity test and SDPA receipt in setup. If
-     parity fails, isolate grad mode from cache grouping and name the
-     differing stage (program encoder vs jagged trunk) before changing
-     precision or math. Record warm phase seconds per retained row, rows,
-     games and optimizer steps per update, reserved VRAM, RSS, profile of
-     program encoder vs trunk in collection and learner shapes, and the
-     launcher quote.
-  5. From stage A, project the full plan against USD 24; run stage B (the
-     remaining width/depth arms, chunk 64 vs 256) only as far as it fits.
-     Lock chunk size and the contrast arm; record the bench in the report.
+- `736f9bc88` declares both bench stages and proves both CPU smokes through saved checkpoints, four Command-replayed legs per encoder against the pinned `screen-ep2@40901`, and the rendered report.
+
+### Pass 1b: CUDA parity and measured L4 bench
+
+- **Local verification:** From pass base `5e275d5d2`, `verify_plan.py run`
+  passed 235 tests in 35.47 s and skipped seven CUDA cases on Apple Silicon.
+  Package boundaries passed (51 passed, one skipped), the public API matched,
+  and both `etude check` stages and the stored smoke evaluation passed.
+- **Placement on 2026-12-03:** Colab quoted one slot at USD 0.14 on the
+  occupied `colab-l4-4x-s2-363f41ff6841` and an unpriced rental for the other
+  run. The RunPod L4 quote reported a missing provider key on the launcher
+  despite the key being available in the Doppler-injected client. The L40S
+  quote placed one run on a six-slot lease and queued the other. The quotes
+  rented nothing. The CUDA gate and per-row measurements are pending.
+- **Next:** Quote both default Stage A arms from
+  `experiments/tla_scene_scale.py` together for two slots on one L4 under the
+  bench cap. Run setup parity and SDPA dispatch on each arm, then measure
+  eight updates. If parity fails, use the logged grad-mode and printing-group
+  deltas to identify the program encoder, trunk or readout before changing
+  math. Record phase seconds per retained row, rows, games and optimizer steps
+  per update, reserved VRAM, RSS, encoder and trunk profiles, and the launcher
+  quote in `experiments/reports/tla_scene_scale.md`.
+- **Stage B:** Project the full study against USD 24 from Stage A. Run the
+  remaining width/depth arms and the 64 vs 256 row comparison as budget
+  permits, keeping 256 streams. Choose the execution chunk and contrast arm.
 - **Exit gate:** zero parity failures for both encoders on L4; measured
   per-row cost; written budget projection; contrast arm chosen.
 
 ### Pass 2: Frozen finding paragraph, `w160l8` encoder pair (400 updates, 2 seeds), scoring
 
 - Commit the report's opening paragraph and decision rule (Design choice 6)
-  before scoring. Train `scene-w160l8-{gru,transformer}@{40901,40902}` with one
+  before scoring. Transcribe the remaining archived pins from their Etude
+  records with the full digest, byte count and active clock. Train
+  `scene-w160l8-{gru,transformer}@{40901,40902}` with one
   frozen implementation. Score on Torch float32: H2H at equal eligible time
   and `u400` over 64 deals × 4 seed pairings; each vs `native-v4`; each vs the
   archived `screen-ep1`, `screen-ep2` (equal update; equal time only with

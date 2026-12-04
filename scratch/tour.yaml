@@ -1,0 +1,15 @@
+at: 736f9bc88ee8654e547e072583c6f899fc76313a
+first:
+  - path: experiments/reports/tla_scene_scale.md
+    why: Study design, reproduction commands and local replay evidence
+  - path: experiments/tla_scene_scale.py
+    why: Scene training jobs and checkpoint evaluation
+  - path: tests/training/test_scene_self_play.py
+    why: On-policy parity, CUDA diagnostics and recipe smoke
+  - path: tests/model/test_scene_checkpoint.py
+    why: Exact persisted scores for both encoders
+  - path: scratch/plan.md
+    why: L4 placement and remaining measurements
+hide:
+  - path: scratch/concept-review.html
+    why: Compiled copy of the concept review source
