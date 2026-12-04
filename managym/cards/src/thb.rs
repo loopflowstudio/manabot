@@ -70,9 +70,7 @@ fn soul_guide_lantern() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::exile(ObjectSelector::Target(
-                    TargetSpec::GraveyardCard {
-                        predicate: CardPredicate::default(),
-                    },
+                    TargetSpec::graveyard_card(CardPredicate::default()),
                 ))],
             )],
             activated_abilities: vec![

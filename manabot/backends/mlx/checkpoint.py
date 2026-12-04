@@ -153,6 +153,8 @@ def assemble(
     checkpoint: PolicyCheckpoint,
     *,
     precision: Precision | None = None,
+    bucketed_shapes: bool = False,
+    live_tokens: bool = False,
     object_encoder: bool = False,
 ) -> MLXActorCritic:
     """An MLX policy holding the checkpoint's weights; names and shapes must
@@ -166,6 +168,8 @@ def assemble(
         checkpoint.model,
         checkpoint.space,
         precision=precision,
+        bucketed_shapes=bucketed_shapes,
+        live_tokens=live_tokens,
     )
     expected = dict(tree_flatten(policy.parameters()))
     unmapped = sorted(set(parameters) ^ set(expected))
@@ -316,11 +320,19 @@ class MLXBackend:
     def load_policy(
         self,
         path: str | Path | PolicyCheckpoint,
+        *,
+        bucketed_shapes: bool = False,
+        live_tokens: bool = False,
     ) -> tuple[MLXActorCritic, ObservationSpace]:
         checkpoint = (
             path if isinstance(path, PolicyCheckpoint) else read_container(str(path))
         )
-        policy = assemble(checkpoint, precision=self.precision)
+        policy = assemble(
+            checkpoint,
+            precision=self.precision,
+            bucketed_shapes=bucketed_shapes,
+            live_tokens=live_tokens,
+        )
         # read_container has already validated the world. Keep it on the loaded
         # policy so simulation's common deck admission cannot silently bypass it.
         world_binding = json.loads(checkpoint.metadata["world_binding"])
@@ -349,6 +361,7 @@ class MLXBackend:
         *,
         device: str | None = None,
         precision: Precision | None = None,
+        bucketed_shapes: bool = False,
         minibatch_rows: int = 1,
         execution_rows: int | None = None,
         bootstrap_rows: int | None = None,
@@ -358,6 +371,7 @@ class MLXBackend:
             policy = assemble(
                 checkpoint,
                 precision=self.precision if precision is None else precision,
+                bucketed_shapes=bucketed_shapes,
             ).to(device)
         return policy, self.learner.Learner(
             policy,

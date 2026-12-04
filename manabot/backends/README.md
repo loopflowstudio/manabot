@@ -390,10 +390,10 @@ still differs between the two backends:
 
 - MLX has no float64 on the GPU, so its surrogate ratio and loss sum are
   float32; torch's are float64.
-- Self-play prepares with the batched entry of the one layout table
-  (`InferenceLayout.fastest`): bucketed batches everywhere and live-token
-  attention on CUDA. MLX trains on `mps` or `cpu` without live tokens. The packed MLX layers share the host offsets for all attention
-  heads and layers in a forward.
+- In self-play, `live_tokens=True` is admitted per backend in
+  `backend.runtime.admit_execution`: Torch requires CUDA, while MLX accepts
+  both `mps` and `cpu`. The packed MLX layers share the
+  host offsets for all attention heads and layers in a forward.
 
 ## The torch backend
 
@@ -442,29 +442,28 @@ another model or observation configuration. A batch belongs to a
 configuration, not to one instance: a restored, target or averaged copy of
 the model reads it.
 
-`prepare(obs, layout=...)` trims a batch's variable axes to bucket sizes when
-its `InferenceLayout` is bucketed, and packs live tokens when the layout's
-attention is `"live_tokens"`. The model holds no layout: callers pass one,
-and an omitted layout is the device's one-row entry of
-`InferenceLayout.fastest`. Every lookup a batch needs is measured on the host,
-so the device forward reads nothing back.
+`prepare` trims a batch's variable axes to bucket sizes when the policy was
+built with `bucketed_shapes=True`, and packs live tokens with
+`live_tokens=True`. Both are execution options passed to `ActorCritic(...)`
+or `load_checkpoint(...)`, not checkpoint fields. Every lookup a batch needs
+is measured on the host, so the device forward reads nothing back.
 
 `prepare(obs, inference=True)` prepares inference rows with the complete
-catalog program schedule and the layout's routes
+catalog program schedule and selects the device's inference layout
 ([inference column compaction](../../docs/observation-and-model.md#inference-column-compaction)):
 
-- **CPU:** drops unused object columns (`attention="used_columns"`) and, when
-  unbucketed, unused fact columns (`facts="used_columns"`).
+- **CPU:** drops unused object columns (`attention="used_columns"`) and, unless
+  `bucketed_shapes=True`, unused fact columns (`facts="used_columns"`).
 - **MPS:** pads used object columns with empty columns to a power of two
   (`attention="bucketed_columns"`), bounding distinct Metal attention shapes.
-- **CUDA:** packs live tokens over bucketed rows.
+- **CUDA:** keeps padded object and fact columns.
 
-When `attention_on` is false, object column compaction is skipped; under a
-live-token layout with `attention_on` true, packed live-token attention takes
+When `attention_on` is false, object column compaction is skipped; when
+`live_tokens=True` and `attention_on` is true, packed live-token attention takes
 precedence over column compaction. Simulation, search and rollout bootstrapping
 prepare with `inference=True`. Column compaction changes floating-point
 summation order, so learner rows use the default `inference=False`: they retain
-padded object columns (unless their layout packs live tokens) and select only referenced
+padded object columns (unless `live_tokens=True`) and select only referenced
 catalog programs. Bucketed CUDA learners use the full schedule to keep the
 catalog encoder's shape fixed across batches.
 The argument chooses preparation purpose independently of autograd mode;
@@ -503,8 +502,8 @@ avoiding MPS `nn.GRU`'s roughly twenty dispatched ops per step over a
 `Learner` and `forward_precision` accept `"float32"`, `"tf32"` and `"bf16"`,
 refusing unknown precision names and `"bf16"` on CPU with `ValueError` rather
 than silently falling back to float32. For parity, Torch’s `BACKEND.load`
-accepts optional `device` and `precision` (defaulting to CPU and float32;
-`"bfloat16"` translates to `"bf16"` for `Learner`)
+accepts optional `device`, `precision` and `bucketed_shapes` (defaulting to
+CPU, float32 and padded; `"bfloat16"` translates to `"bf16"` for `Learner`)
 and returns an `ActorCritic` and a `Learner`, whose parameters and gradients
 keep torch's names (`torch_name` in `manabot.policy.checkpoint` maps canonical
 names back).
@@ -566,7 +565,8 @@ files `.safetensors`.
 revision, telling them apart by their first bytes, never by name. Both give
 the same policy: world binding, architecture receipt, `value_semantic` and
 belief binding are validated the same way and fail with the same errors, and
-a refusal names the revision that wrote the file. A file that is neither (a
+a refusal names the revision that wrote the file. Both honor the
+`bucketed_shapes` and `live_tokens` options. A file that is neither (a
 truncated download, an older non-ZIP PyTorch serialization) raises
 `NotAContainer`.
 
@@ -623,7 +623,6 @@ torch  forward logits                           max |Δ| 4.8e-09 (tol 1e-4)  ok
 torch  forward values                           max |Δ| 1.8e-07 (tol 1e-4)  ok
 torch  collection logits                        max |Δ| 0.0e+00 (tol 1e-4)  ok
 torch  collection values                        max |Δ| 0.0e+00 (tol 1e-4)  ok
-torch  learner loss arithmetic                  Δ 0 (tol 0.001)  ok
 torch  learner loss                             rel Δ 0.0000% (tol 0.1%)  ok
 torch  gradient semantic_cards.token_embedding.weight min cosine 1.000000 over 169 tensors (tol 0.999)  ok
 mlx    clipped Adam weights                     max |Δ| 1.2e-07 (tol 1e-6)  ok
@@ -631,7 +630,6 @@ mlx    forward logits                           max |Δ| 5.9e-09 (tol 1e-4)  ok
 mlx    forward values                           max |Δ| 3.9e-07 (tol 1e-4)  ok
 mlx    collection logits                        max |Δ| 4.9e-09 (tol 1e-4)  ok
 mlx    collection values                        max |Δ| 2.7e-07 (tol 1e-4)  ok
-mlx    learner loss arithmetic                  Δ 2.7e-06 (tol 0.001)  ok
 mlx    learner loss                             rel Δ 0.0004% (tol 0.1%)  ok
 mlx    gradient extra_attention.5.mlp.layers.0.weight min cosine 1.000000 over 201 tensors (tol 0.999)  ok
 parity: pass (torch, mlx)
@@ -645,18 +643,13 @@ when decision memory is present). Both learners compute the production
 damped objective. After comparing one clipped Adam step, parity reloads the
 checkpoint on each side for the remaining comparisons.
 
-Float32 requires legal logits and critic values within 1e-4, the end-to-end
-loss and the loss arithmetic within 0.1% of the reference's policy plus critic
-term magnitudes, per-tensor gradient cosine of at least 0.999 and every post-step
+Float32 requires legal logits and critic values within 1e-4, relative loss
+within 0.1%, per-tensor gradient cosine of at least 0.999 and every post-step
 weight within 1e-6. Gradients below 1e-6 of the reference's global norm on
 both sides count as zero. A constant shift of all softmax inputs leaves its
 output unchanged, so policy-score and attention-key biases can have only
-rounding noise in their gradients. Loss arithmetic compares the backend's loss with
-the reference objective applied to the backend's own forward outputs.
-Bfloat16 gates the full gradient's error norm at 0.15 of the larger of the
-minibatch's reference norm and the median reference norm over the checked
-minibatches, with calibrated forward limits and the float32 loss-arithmetic
-limit; its end-to-end loss difference and gradient cosines are diagnostics. [Compute precision guide](mlx.md#compute-precision)
+rounding noise in their gradients. Bfloat16 uses a full-gradient cosine and
+calibrated forward and loss limits. [Compute precision guide](mlx.md#compute-precision)
 
 To check a bucketed Torch MPS candidate in bfloat16, run
 
@@ -668,16 +661,15 @@ uv run --extra mlx python -m manabot.backends.parity capture/initial.pt --captur
 On the M1 w64l2 baseline capture, this command checked eight minibatches and
 eight collection calls. The bucketed Torch MPS forward ran in bfloat16 and
 the clipped Adam step was finite. The largest relative learner-loss difference
-was 3.63% against the 1% end-to-end tolerance then in force, so the command
-exited 1 and wrote `"failures": ["learner loss"]` to the report. Bfloat16 now
-reports that difference as a diagnostic and gates loss arithmetic instead.
+was 3.63% against the 1% tolerance, so the command exited 1 and wrote
+`"failures": ["learner loss"]` to the report.
 
 | Flag | Default | Effect |
 | --- | --- | --- |
 | `--backend` | all installed | Select `torch` or `mlx`. |
 | `--device` | `cpu` (Torch), `mps` (MLX) | Torch accepts `cpu`, `mps`, or `cuda`. MLX accepts `cpu`, `mps`, or its alias `gpu`. |
 | `--precision` | `float32` | Use `float32` or `bfloat16` for the forward. The loss takes float32 logits and values. Torch bfloat16 requires MPS or CUDA. |
-| `--bucketed` | off (one-row entry) | Prepare candidate rows with the layout table's batched entry; the reference stays padded. |
+| `--bucketed` | off (padded) | Trim candidate inputs to bucketed shapes. |
 | `--threads` | current Torch thread count | Set Torch threads during the check. MLX manages its own thread pool. |
 
 The JSON records the checkpoint digest, sample indices, actual device,

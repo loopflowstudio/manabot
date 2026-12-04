@@ -853,7 +853,7 @@ def test_stabilization_switches_record_one_self_play_update(
             "attention_exclusive": True,
         }
     )
-    settings = base.model_copy(update={"model": model})
+    settings = base.model_copy(update={"model": model, "bucketed_shapes": True})
     monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
     with recording(
         experiment="test",

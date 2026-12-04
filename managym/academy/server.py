@@ -292,7 +292,9 @@ DEFAULT_STOPS: dict[str, list[str]] = {
     "my": ["main1", "declare_attackers", "declare_blockers", "main2"],
     "opponent": ["declare_attackers", "declare_blockers", "end_step"],
 }
-app = FastAPI(title="Academy")
+# FastAPI 0.165.1 calls the OpenTelemetry logger API with positional arguments
+# that OpenTelemetry 1.46 rejects. Academy already logs request errors locally.
+app = FastAPI(title="Academy", telemetry={"logs": False})
 
 # Capture loaded runtime identity at process startup, before later source edits
 # can be mistaken for the code that actually served a retained game.

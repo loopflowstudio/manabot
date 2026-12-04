@@ -179,6 +179,9 @@ def settings(config: PilotConfig, start: Path | None = None) -> SelfPlay:
         learner_rows=128,
         device=config.device,
         workers=4 if config.device == "cuda" else 1,
+        # The packed CUDA layout; a CPU smoke keeps the padded one.
+        bucketed_shapes=config.device == "cuda",
+        live_tokens=config.device == "cuda",
         checkpoint_every=CHECKPOINT_EVERY,
         pretrained=start,
         run_settings=config.run_settings,

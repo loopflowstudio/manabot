@@ -5,7 +5,6 @@ import pytest
 
 from manabot.backends import resolve
 from manabot.backends.parity import STEP_PARAMETER_TOLERANCE, minibatch_loss
-from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import reference_distribution
 from manabot.policy.protocol import Settings, Targets
 from tests.training.backend_fixtures import legacy_capture
@@ -32,20 +31,15 @@ def test_profile_updates_every_weight_with_the_full_gradient() -> None:
     backend = resolve("mlx", precision="float32")
     policy, expected = backend.load(weights)
     _, profiled = backend.load(weights)
-    rows_layout = InferenceLayout.fastest("mlx", policy.config.attention_on, rows=2)
+    policy.bucketed_shapes = profiled.agent.bucketed_shapes = True
     catalog_key = "semantic_cards.encoder.Wh"
     before = expected.parameters()[catalog_key]
     expected.set_learning_rate(settings.learning_rate)
     loss = minibatch_loss(
-        backend,
-        policy,
-        expected,
-        policy.prepare(obs, layout=rows_layout),
-        targets,
-        settings,
+        backend, policy, expected, policy.prepare(obs), targets, settings
     )
     norm = expected.step(loss, settings.max_grad_norm)
-    sample = profile_step(backend, profiled, obs, targets, settings, 0, rows_layout)
+    sample = profile_step(backend, profiled, obs, targets, settings, 0)
     assert len(sample.attention_shapes) == 2
     assert sample.rows == len(actions)
     assert sample.loss == pytest.approx(float(loss), abs=1e-7)

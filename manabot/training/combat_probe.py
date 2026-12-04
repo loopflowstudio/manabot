@@ -11,7 +11,6 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from manabot.env.observation import ObservationSpace
-from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.readings import write_numeric_column
@@ -86,13 +85,11 @@ def gap_shifts(
     policy: BackendPolicy,
     chunks: Iterable[ObservationSelection],
     columns: CombatColumns,
-    *,
-    layout: InferenceLayout | None = None,
 ) -> dict[str, float | int]:
     """Pool per-decision readings across chunks, including partial final chunks."""
     samples: dict[tuple[str, str], list[np.ndarray]] = {}
     for chunk in chunks:
-        for key, count_key, values in combat_samples(policy, chunk, columns, layout):
+        for key, count_key, values in combat_samples(policy, chunk, columns):
             samples.setdefault((key, count_key), []).append(values)
 
     metrics: dict[str, float | int] = {}
@@ -107,10 +104,9 @@ def combat_samples(
     policy: BackendPolicy,
     rows: ObservationSelection,
     columns: CombatColumns,
-    layout: InferenceLayout | None,
 ) -> Iterator[tuple[str, str, np.ndarray]]:
     """Per-decision gaps and paired shifts for one execution chunk."""
-    prepared = policy.prepare(rows, layout=layout)
+    prepared = policy.prepare(rows)
     batch, slots = prepared.legal_batches, prepared.legal_slots
     declared = rows.spans.tables["actions"].records["declared"] > 0
     if not all(
@@ -184,10 +180,7 @@ def combat_probe(
     limit: int = 256,
     execution_rows: int | None = None,
 ) -> dict[str, float | int]:
-    """Measure each available kind on at most limit collected decisions per kind.
-
-    Rows are prepared under the layout the batch was collected with.
-    """
+    """Measure each available kind on at most limit collected decisions per kind."""
     if execution_rows is not None and execution_rows < 1:
         raise ValueError("execution_rows must be positive")
     columns = combat_columns(policy.observation_space)
@@ -202,8 +195,6 @@ def combat_probe(
             batch.observations(selected[start : start + width]).observation
             for start in range(0, len(selected), width)
         )
-        for name, value in gap_shifts(
-            policy, chunks, columns, layout=batch.layout
-        ).items():
+        for name, value in gap_shifts(policy, chunks, columns).items():
             metrics[f"combat/{kind}/{name}"] = value
     return metrics

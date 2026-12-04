@@ -31,15 +31,12 @@ for (const theme of ['light', 'dark'] as const) {
 
     await page.goto(addresses.watch);
     await expect(page.getByRole('combobox', { name: 'Seat 1 bot search', exact: true })).toHaveValue('custom');
-    const rollouts = page.getByRole('spinbutton', { name: 'Seat 1 bot search rollouts', exact: true });
-    const rolloutUnit = page.getByRole('combobox', { name: 'Seat 1 bot search rollout unit', exact: true });
-    await expect(rollouts).toHaveValue('1');
-    await expect(rolloutUnit).toHaveValue('offer');
+    await expect(page.getByRole('spinbutton', { name: 'Seat 1 bot search worlds', exact: true })).toHaveValue('1');
     await expect(page.getByRole('spinbutton', { name: 'Seat 1 bot search depth', exact: true })).toHaveValue('1');
     await page.getByRole('combobox', { name: 'Seat 1 bot search', exact: true }).selectOption('none');
     await page.getByRole('combobox', { name: 'Seat 1 bot search', exact: true }).selectOption('quick');
     await page.getByRole('combobox', { name: 'Seat 1 bot search', exact: true }).selectOption('custom');
-    await rollouts.fill('1');
+    await page.getByRole('spinbutton', { name: 'Seat 1 bot search worlds', exact: true }).fill('1');
     await page.getByRole('spinbutton', { name: 'Seat 1 bot search depth', exact: true }).fill('1');
     // A fresh deal can give the non-search seat the first decision; this seed
     // gives it to seat 1's search, whose evidence the next lines read.

@@ -74,14 +74,13 @@ policy FiLM,
 `pretrained_memory_branch` warm starts). Policy input v11 uses the same
 saved column readings as Torch. Collection and learning support both updates
 (`damped_policy` and `ppo`), bucketed shapes, bounded execution chunks, and
-live-token layouts on both `mps` and `cpu`. All five shipped recipes (`local`,
+`live_tokens=True` on both `mps` and `cpu`. All five shipped recipes (`local`,
 `baseline`, `elemental`, `belief_policy` and `belief_sampler`) accept
 `backend="mlx"`.
 
 Run one fresh baseline iteration on Apple Silicon with the recipe’s model,
-learning rule and both-seat routing. Self-play pads to bucketed shapes; live
-tokens are a direct `MLXActorCritic` option that self-play enables only on
-CUDA. Give each run a new output directory.
+learning rule and both-seat routing. Enable packed live tokens for collection and learning.
+Give each run a new output directory.
 
 ```python
 from pathlib import Path
@@ -91,7 +90,7 @@ from manabot.recipes.baseline import BaselineConfig, settings
 from manabot.training.loops.self_play import fresh_iteration
 
 recipe = settings(BaselineConfig(device="mps")).model_copy(
-    update={"streams": 2, "games_per_stream": 1}
+    update={"streams": 2, "games_per_stream": 1, "bucketed_shapes": True, "live_tokens": True}
 )
 result = fresh_iteration(
     recipe, backend=resolve("mlx"), seed=19,
@@ -290,7 +289,7 @@ parameter path names the corresponding component in the Torch state dict.
   and shared-effect encoders;
 - optional `recent_events` and `decision_memory` (`gru` or `transformer`)
   encoders;
-- the optional attention stack. Under a live-token layout, projections, norms,
+- the optional attention stack. With `live_tokens=True`, projections, norms,
   memory gating and the MLP operate on `[L, D]` packed objects. Fused
   `mx.fast.scaled_dot_product_attention` uses `[B, H, max_live, d]` Q/K/V.
   Each forward reuses the compact batch and slot coordinates and additive
@@ -506,27 +505,12 @@ uses the same half-precision gates, see [parity check](README.md#parity-check)):
 uv run --extra mlx python -m manabot.backends.parity capture/initial.pt --capture capture --backend mlx --precision bfloat16 --bucketed
 ```
 
-| Precision | Legal logits, max absolute | Values, max absolute | Loss arithmetic | Full-gradient error |
+| Precision | Legal logits, max absolute | Values, max absolute | Loss, relative | Full-gradient cosine |
 |---|---:|---:|---:|---:|
-| bfloat16 | 0.001 | 0.01 | 0.1% | ≤ 0.15 |
+| bfloat16 | 0.001 | 0.01 | 1% | ≥ 0.99 |
 
-The gradient error is the full gradient's error norm divided by the larger of
-the minibatch's reference norm and the median reference norm over the checked
-minibatches. A minibatch whose reference gradient nearly cancels has an
-unstable direction, so its cosine is reported rather than gated; its error is
-judged against a typical step instead.
-
-Loss differences are relative to the reference's policy plus critic term
-magnitudes. Loss arithmetic feeds the backend's own forward outputs through
-the float32 reference objective, so it catches a loss that reads padding or
-normalizes over the wrong rows while ignoring forward rounding. The
-end-to-end loss difference is reported, not gated, in bfloat16: on unchanged
-padded layouts, bfloat16 critic outputs within the 0.01 value gate move the
-critic term by up to 22% and the loss by up to 4% of the term magnitudes
-([MLX bfloat16 learner loss](../../experiments/reports/eval_throughput.md#mlx-bfloat16-learner-loss-mtg-693)).
-
-`MLXBackend.load` accepts optional `device` and `precision` (defaulting to
-`mps` and the backend's configured precision) and places
+`MLXBackend.load` accepts optional `device`, `precision` and `bucketed_shapes`
+(defaulting to `mps`, the backend's configured precision and padded) and places
 the policy on that device with no silent fallback.
 
 The bound was calibrated on the retained real-input w384/w768 checks in
@@ -549,5 +533,5 @@ gate or trains equivalently. Float32 passed each real-capture check below. Half 
   the relative-loss gate, on near-zero losses.
 
 The [report's QA table](../../experiments/reports/mps_retest.md#later-small-capture-qa-2026-11-13)
-has each measurement. Both loss failures came from the end-to-end loss gate
-that loss arithmetic has since replaced.
+has each measurement. Tolerances are unchanged, and the relative-loss gate has
+no absolute floor.

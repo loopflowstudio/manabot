@@ -116,9 +116,8 @@ def main_arm(path: Path, out: Path) -> None:
             wall_seconds=1200,
             workers=values["workers"],
             threads=values["threads"],
-            # The branch derives these shapes from the device.
-            bucketed_shapes=True,
-            live_tokens=values["device"] == "cuda",
+            bucketed_shapes=values["bucketed_shapes"],
+            live_tokens=values["live_tokens"],
         ),
         **{key: values[key] for key in stage_keys},
     )

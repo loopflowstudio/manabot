@@ -663,6 +663,10 @@ pub struct PaymentProgress {
     /// player pays"): ward answers both.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub counters_on_decline: Option<Target>,
+    /// A spell countered on decline goes to exile instead of its owner's
+    /// graveyard (Syncopate).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exiles_countered: bool,
 }
 
 impl PaymentProgress {
@@ -683,6 +687,7 @@ impl PaymentProgress {
             if_declined,
             spends: None,
             counters_on_decline: None,
+            exiles_countered: false,
         }
     }
 

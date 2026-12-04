@@ -66,6 +66,7 @@ fn fiend_artisan() -> CardDefinition {
                     max: 1.into(),
                     may: false,
                     distinct_names: false,
+                    random: false,
                     effects: vec![
                         Effect::put_onto_battlefield(ObjectSelector::Selected, false),
                         Effect::ShuffleLibrary,
@@ -141,7 +142,7 @@ fn weaponize_the_monsters() -> CardDefinition {
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::deal_damage(
                     2,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
                 ..Default::default()
             }],

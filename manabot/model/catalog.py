@@ -60,7 +60,6 @@ class CheckpointSummary:
     policy_input_version: int | None = None
     policy_input: str | None = None
     search_reason: str | None = None
-    model_config: ModelConfig | None = None
 
     @property
     def compatible(self) -> bool:
@@ -126,12 +125,11 @@ def _inspect_cached(
     step = checkpoint.get("global_step")
     search_reason = checkpoint_search_incompatibility(checkpoint)
     family = checkpoint.get("policy_input")
-    model_config = None
     scene = None
     incompatibility = None
     try:
         if family is None:
-            model_config = backend.read_policy(path).model
+            backend.read_policy(path)
         else:
             scene = read_scene_checkpoint(Path(path), checkpoint)
     except (
@@ -171,7 +169,6 @@ def _inspect_cached(
         weights=_text(checkpoint.get("bc"), "weights"),
         setups=_setups(checkpoint.get("world_binding")),
         incompatibility=incompatibility,
-        model_config=model_config,
         policy_input_version=config.get("observation_hypers", {}).get(
             "policy_input_version", 1
         ),

@@ -5,9 +5,9 @@ heuristic, or a registered code player. Scalar and vector play share the same
 PairingSpec and return each game's replay-verified card evidence as a blob.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -22,7 +22,6 @@ from manabot.eval.admission import register_anchor
 from manabot.eval.agents import (
     CheckpointReader,
     PolicyCache,
-    Sampler,
     policies_for_match,
     read_checkpoint_inputs,
     registration,
@@ -39,7 +38,6 @@ from manabot.eval.evaluation import (
 )
 from manabot.eval.models import EvaluationKey
 from manabot.infra.identity import canonical_sha256
-from manabot.policy.inference import InferenceExecution
 from manabot.sim.heuristic import require_heuristic_version
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
 from manabot.sim.registration import (
@@ -178,7 +176,6 @@ def pairing_result(
     *,
     out: Path,
     cards: Path,
-    inference: Mapping[str, InferenceExecution] | None = None,
 ) -> Result:
     """Assemble Etude tables and card blobs from a settled pairing attempt."""
     if result.error:
@@ -200,14 +197,7 @@ def pairing_result(
     evidence = trace_card_tables(cards, trace, PARTICIPANTS)
     if len(evidence.blobs) != legs:
         raise ValueError("pairing requires card evidence for every leg")
-    execution = (
-        {"inference": {seat: asdict(profile) for seat, profile in inference.items()}}
-        if inference
-        else {}
-    )
-    return Result(
-        tables={**tables, **evidence.tables}, blobs=evidence.blobs, execution=execution
-    )
+    return Result(tables={**tables, **evidence.tables}, blobs=evidence.blobs)
 
 
 def play_pairing(
@@ -224,26 +214,15 @@ def play_pairing(
     if policies is None:
         policies = policies_for_match(match)
     admitted = admit_pairing(match, spec, read=policies.read)
-    players = dict(
-        zip(
-            PARTICIPANTS,
-            scalar_players(match, precision=spec.precision, policies=policies),
-            strict=True,
-        )
-    )
-    inference = {
-        seat: player.policy.execution
-        for seat, player in players.items()
-        if isinstance(player, Sampler)
-    }
+    players = scalar_players(match, precision=spec.precision, policies=policies)
     with pairing_attempt(admitted.retained) as (out, cards):
         result = evaluate(
             admitted.request,
             out_dir=out,
             card_evidence_dir=cards,
-            agents=players,
+            agents=dict(zip(PARTICIPANTS, players, strict=True)),
         )
-        return pairing_result(result, out=out, cards=cards, inference=inference)
+        return pairing_result(result, out=out, cards=cards)
 
 
 @contextmanager

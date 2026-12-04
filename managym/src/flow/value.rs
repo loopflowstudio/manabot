@@ -163,7 +163,7 @@ pub(super) fn assert_read_availability(env: &impl ValueEnv, bindings: ValueNeeds
     use crate::agent::ability_description::value_tests::effect_value_witnesses;
 
     let each_with_bound = ObjectSelector::Each {
-        of: crate::state::ability::Scope::Battlefield,
+        of: crate::state::ability::Scope::BATTLEFIELD,
         predicate: CardPredicate::default(),
         except: None,
         max_mana_value: Some(Box::new(ObjectSelector::Affected.count())),

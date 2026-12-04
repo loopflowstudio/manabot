@@ -1,29 +1,55 @@
-at: 64af853887d3f4df155daea7b8a3f1d2bfe46339
+at: 503848d7666a9d470f7a9b81b9b9ca6fc656d8d9
 first:
-  - path: docs/evaluation.md
-    why: Device defaults and the padded benchmark option
-  - path: experiments/reports/eval_throughput.md
-    why: Matched CUDA timings and paired game outcomes
-  - path: docs/training.md
-    why: How fixed and live weights share inference
-  - path: manabot/policy/inference.py
-    why: The one per-device layout table, host projection, and evaluator contract
-  - path: manabot/training/loops/self_play.py
-    why: Self-play collects and learns under the table's batched entry; saved shape keys load ignored
-  - path: manabot/backends/inference.py
-    why: Device placement and fixed evaluator construction
-  - path: manabot/backends/torch/placement.py
-    why: Shared Torch dispatch for v11 and Scene
-  - path: manabot/eval/agents.py
-    why: Verified checkpoint metadata and resident evaluator cache
-  - path: manabot/sim/policy_provider.py
-    why: Academy policy sessions bind their execution layout
-  - path: tests/eval/test_etude_agents.py
-    why: The layout table, prepared layout parity and signed critic clipping
-  - path: tests/fixtures/layouts.py
-    why: Explicit layouts tests pin outside the table
-  - path: tests/test_package_boundaries.py
-    why: Checkpoint and collection forward ownership
   - path: scratch/plan.md
-    why: Verification results, including the live training trajectory
-hide: []
+    why: Card cohort, rules decisions, measurements and verification
+  - path: managym/README.md
+    why: How private library selections and ordering work
+  - path: managym/cards/src/vow.rs
+    why: Survey, Window, Swarm and 35 other VOW definitions
+  - path: managym/cards/src/ody.rs
+    why: Syncopate reprint using resolving X counter tax and exile
+  - path: managym/cards/shared/src/lib.rs
+    why: The slow lands share one definition across MID and VOW
+  - path: managym/state/src/ability.rs
+    why: Library instructions, counter costs and damage counts
+  - path: managym/src/flow/decision.rs
+    why: Selection domains, owner choices and random bottom order
+  - path: managym/src/flow/resolution.rs
+    why: Captures selection predicates and resolves Syncopate's announced X
+  - path: managym/src/flow/selection_sampling.rs
+    why: Rebuilds eligible picks after a hidden deal
+  - path: managym/src/flow/zones.rs
+    why: Preserves arrival order at the chosen depth
+  - path: managym/src/flow/turn.rs
+    why: Records combat damage taken alongside noncombat damage
+  - path: managym/src/flow/statics.rs
+    why: Matches creatures attacking a player rather than planeswalkers
+  - path: managym/src/flow/layers.rs
+    why: Shares Boarded Window attacker ranges and defender lookups
+  - path: managym/src/scene/choices.rs
+    why: Shows inspected cards and resolving payment options
+  - path: managym/src/agent/heuristic/knowledge.rs
+    why: Reads library picks and announced counter taxes
+  - path: managym/cards/tests/cards/vow.rs
+    why: Exercises the cards and their interactions
+  - path: managym/src/flow/resolution_tests.rs
+    why: Checks private picks, resampled prefixes and placement knowledge
+  - path: tests/env/test_observation_batch_archive.py
+    why: Restores prior layouts with zero combat damage
+  - path: managym/examples/bench_states/vow.rs
+    why: Reproduces the five measured card positions
+hide:
+  - path: conformance/authored-match-w17-v2/
+    why: Generated authored match recording
+  - path: conformance/authored-match-parity-w17-v2/
+    why: Generated live, headless and replay comparisons
+  - path: conformance/semantic-kernel-w17-v6/
+    why: Generated semantic kernel trace digests
+  - path: managym/academy/fixtures/
+    why: Regenerated opening digests and catalog IDs
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Scryfall reference rows for the added cards
+  - path: tests/public_api.json
+    why: Generated snapshot of the turn-history field
+  - path: managym/Cargo.lock
+    why: Generated shared card crate dependencies

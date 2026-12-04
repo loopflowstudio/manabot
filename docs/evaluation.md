@@ -554,8 +554,6 @@ count fixed.
 | `--deals` | 128 for `vector` and `managed`, 32 for `scalar`. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
 | `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
 | `--precision` | `auto` uses the checkpoint shape and available hardware. Pass `float32` or `bf16` to select either explicitly. |
-| `--layout padded` | Vector only. Use full observation capacities for a reference comparison. Omit it to select the device layout automatically. |
-| `--profile-inference` | Vector only. Write per-worker forward phases and counters to `performance.json`. CUDA diagnostics synchronize each forward. |
 | `--slots` | Vector and managed only. Up to 64 game slots per vector worker by default. |
 | `--replay-workers` | Vector and managed only. Two replay threads per vector worker by default. |
 
@@ -597,24 +595,6 @@ workers, which can overlap each other and gameplay. Each live decision round
 divides its elapsed time among the active slots. A game's budget and recorded
 execution time use its share. The Etude run deadline covers admission, replay
 and result delivery too.
-
-Scalar and vector evaluation, pooled search, and Academy open fixed weights
-through `PolicyEvaluator`. Its v11 layout defaults to the fastest measured
-layout for the device. CUDA buckets observation shapes and packs live
-attention tokens. CPU and MLX trim unused columns, and MPS buckets attention
-columns and live fact rows. Use `experiments/eval_throughput.py --layout padded`
-to benchmark with full observation capacities. The [matched L4 trial](../experiments/reports/eval_throughput.md#trained-tla-checkpoints-on-runpod-l4-mtg-693)
-records the throughput and paired game outcomes for both CUDA layouts.
-
-Each forward projects the observed rows and reuses the catalog on the device.
-The forward profile records host preparation and the nested transfer, model,
-synchronization, readback and mask phases where the backend exposes them.
-CUDA event durations and transfer counts sit beside the host timers. Use
-unprofiled runs for the games/hour comparison and separate profiled runs for
-phase and transfer diagnostics. Paired Etude results record the resolved
-layout, precision, device and backend for each checkpoint seat in
-`Result.execution`. Scene uses its native graph rows through the Torch
-evaluator.
 
 The [M4 Max synchronous worker smoke](../experiments/reports/eval_throughput.md#etude-synchronous-worker-smoke-mtg-527-november-29-2026)
 records the managed and standalone measurements and their host load.
@@ -684,56 +664,17 @@ per slot and keeps warm entries when a later batch uses fewer slots. Its weight
 limit is `capacity` forwards keyed by digest and precision. Admission prefers
 resident policies, reserves them until their deal settles, and evicts the least
 recently used idle policy when space is needed. An invalid receipt or a deal
-requiring more policies than capacity emits a match-local error. Small batches open only the slots their legs need. Checkpoint opponents and
-heuristic opponents share one vector. When active paired-deal legs include a
-`local_update` search seat, `play_pairings` gathers the root priors in the
-ordinary checkpoint batch and pools the waiting worlds by policy, precision
-and depth. One `managym.search.rollout_values` call advances each group.
-Each ply has one policy and critic forward, split at the rollout row limit.
-Paired legs and their Command replays use the same recording and verification
-as ordinary checkpoint seats.
-
-Give an Etude checkpoint player a `local_update` config to seat it with
-search in this arena.
-
-```python
-from etude.eval.records import checkpoint_player
-
-searcher = checkpoint_player(ref).model_copy(
-    update={
-        "config": {
-            "local_update": {
-                "worlds": 16,
-                "depth": 12,
-                "decision_seconds": 5,
-                "prior_floor": 0.01,
-                "sampling": "physical_deal",
-            },
-        }
-    }
-)
-```
-
-Pooled search requires `sampling="physical_deal"` and compact rollout evidence
-(the default). It draws worlds from open decklists with the same sampler as
-Academy. The checkpoint must have a signed-outcome critic and take
-observation-only inputs. The optional prior floor defaults to zero. If it leaves
-one offer, search commits that offer without drawing worlds. You can specify
-`worlds` rollouts per searched offer or a `rollouts` target per decision. Search
-divides the target by the number of offers that survive pruning and rounds the
-world count up. The arena records the search
-settings in the player registration and keeps the committed action and its
-state digest in the game record.
+requiring more policies than capacity emits a match-local error. Small batches
+open only the slots their legs need. Checkpoint opponents and heuristic
+opponents share one vector.
 
 `resident_policies()` keeps one process-local `PolicyCache` keyed by the
 resolved `EvalTarget`, so switching `MANABOT_EVAL_DEVICE` in a test gets a
 fresh cache. `policy_cache(device, capacity)` constructs a cache wired to
 `load_with_precision` and the backend allocator's eviction hook. To supply your
 own loader, construct `PolicyCache(load, capacity, on_evict)` where
-`load(ref, precision)` returns an evaluator that prepares its own native
-rows, accepts a host `Prepared` batch, and exposes its execution settings.
-Search uses the evaluator's critic and logits. Checkpoint choices use its
-logits. Both can share one copy of the weights.
+`load(ref, precision)` returns a synchronous `Logits` forward
+(`Prepared[np.ndarray] -> np.ndarray`).
 
 Vector games record compact decision annotations carrying only runner-owned
 facts: actor, revision, `player_id`, `player_seed`, `player_decision_ordinal`,
@@ -751,10 +692,9 @@ Academy Replay shows the checkpoint's recorded decisions and the heuristic's
 reconstructed choices, each from the seat that made it.
 
 `manabot.eval.agent_loader.load_with_precision(checkpoint, precision, device=...)`
-returns a `PolicyEvaluator` at the declared precision. Calling it on a host
-`Prepared` batch returns masked float32 logits. Its `forward(batch)` returns
-both masked logits and critic values. Academy uses the same checkpoint
-loaders.
+reads `checkpoint.path` in `"float32"`, `"bf16"`, or `"tf32"` and returns a
+deterministic synchronous `Logits` forward (`Prepared[np.ndarray] -> np.ndarray`
+of float32 masked logits on the host, masking illegal actions once).
 `select_device()` resolves the target in order: explicit argument,
 `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE` (`metal` → `mlx` when the MLX extra
 and Metal are usable, else `mps`; `cuda` and `cpu` as named; unknown values

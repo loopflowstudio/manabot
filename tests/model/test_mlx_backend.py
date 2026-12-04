@@ -15,7 +15,6 @@ import pytest
 import torch
 
 from tests.belief.support import fixture_decision
-from tests.fixtures.layouts import layout
 from tests.model.checkpoint_fixture import read_checkpoint
 from tests.training.backend_fixtures import policy_weights, self_play_batch
 from tests.training.memory_chunks import chunk_input
@@ -454,7 +453,6 @@ def test_a_refused_converted_checkpoint_names_the_original_revision(
         pytest.param(
             {
                 "attention_on": False,
-                "attention_qk_norm": False,
                 "stream_norm": False,
                 "attention_layers": 1,
                 "value_aggregation": "historical_mean",
@@ -483,9 +481,7 @@ def test_policy_architecture_matches_torch_forward_gradients_and_step(
             max_decision_members=2048 if memory else 0,
         )
     )
-    agent = ActorCritic(space, config)
-    torch_rows = layout(bucketed=bucketed)
-    mlx_rows = layout(backend="mlx", bucketed=bucketed, live_tokens=memory)
+    agent = ActorCritic(space, config, bucketed_shapes=bucketed)
     # Give zero-initialized residual/FiLM layers non-zero weights so every
     # branch (stack_source, policy_film, links, focus_film) actually fires.
     with torch.no_grad():
@@ -514,7 +510,7 @@ def test_policy_architecture_matches_torch_forward_gradients_and_step(
         behavior_logs[0] = -np.inf
         behavior_logs[0, :count] = -np.log(count)
 
-    policy = assemble(checkpoint)
+    policy = assemble(checkpoint, bucketed_shapes=bucketed, live_tokens=memory)
     belief_rows = None
     if config.belief_count_buckets:
         decision, schema = fixture_decision()
@@ -539,7 +535,7 @@ def test_policy_architecture_matches_torch_forward_gradients_and_step(
             player_configs=lesson_match().to_rust(),
             belief_schema=schema,
         )
-        policy, _ = backend.load_policy(path)
+        policy, _ = backend.load_policy(path, bucketed_shapes=bucketed)
         policy.admit_belief(schema)
         assert policy.belief_binding == BeliefCheckpointBinding.from_schema(schema)
     round_tripped = canonical_from_mlx(flat_numpy(policy.parameters()))
@@ -547,23 +543,18 @@ def test_policy_architecture_matches_torch_forward_gradients_and_step(
     for name, expected in checkpoint.parameters.items():
         np.testing.assert_array_equal(round_tripped[name], expected)
 
-    torch_batch = agent.prepare(obs, layout=torch_rows, belief=belief_rows)
-    mlx_batch = policy.prepare(obs, layout=mlx_rows, belief=belief_rows)
+    torch_batch = agent.prepare(obs, belief=belief_rows)
+    mlx_batch = policy.prepare(obs, belief=belief_rows)
     torch_logits, torch_values = agent.evaluate(torch_batch)
     if memory:
         assert mlx_batch.memory is not None and max(mlx_batch.memory.lengths) > 0
         assert len(set(np.diff(mlx_batch.live_offsets))) > 1
-        padded = assemble(checkpoint)
-        live = ActorCritic(space, config)
+        padded = assemble(checkpoint, bucketed_shapes=bucketed)
+        live = ActorCritic(space, config, bucketed_shapes=bucketed, live_tokens=True)
         live.load_state_dict(agent.state_dict())
-        for candidate, candidate_rows in (
-            (padded, layout(backend="mlx", bucketed=bucketed)),
-            (live, layout(bucketed=bucketed, live_tokens=True)),
-        ):
+        for candidate in (padded, live):
             for actual, reference in zip(
-                candidate.evaluate(
-                    candidate.prepare(obs, layout=candidate_rows, belief=belief_rows)
-                ),
+                candidate.evaluate(candidate.prepare(obs, belief=belief_rows)),
                 (torch_logits, torch_values),
                 strict=True,
             ):
@@ -577,8 +568,8 @@ def test_policy_architecture_matches_torch_forward_gradients_and_step(
     assert float(np.abs(mlx_logits - torch_logits)[legal].max()) <= LOGIT_TOLERANCE
     assert float(np.abs(mlx_values - torch_values).max()) <= LOGIT_TOLERANCE
     if config.attention_exclusive:
-        compact = assemble(checkpoint)
-        prepared = compact.prepare(obs, layout=layout(backend="mlx", live_tokens=True))
+        compact = assemble(checkpoint, live_tokens=True)
+        prepared = compact.prepare(obs)
         assert prepared.compact_attention is not None
         compact_logits, compact_values = compact.evaluate(prepared)
         np.testing.assert_allclose(
@@ -591,10 +582,10 @@ def test_policy_architecture_matches_torch_forward_gradients_and_step(
     # Collection can trim globally empty columns. The token remains neutral and
     # every focus index still addresses its original object after attention.
     probs, values = policy.evaluate_probabilities(
-        policy.prepare(obs, inference=True, layout=mlx_rows, belief=belief_rows)
+        policy.prepare(obs, inference=True, belief=belief_rows)
     )
     ref_probs, ref_values = agent.evaluate_probabilities(
-        agent.prepare(obs, inference=True, layout=torch_rows, belief=belief_rows)
+        agent.prepare(obs, inference=True, belief=belief_rows)
     )
     np.testing.assert_allclose(probs, ref_probs, rtol=0, atol=LOGIT_TOLERANCE)
     np.testing.assert_allclose(values, ref_values, rtol=0, atol=LOGIT_TOLERANCE)
@@ -670,12 +661,13 @@ def test_mlx_gru_reuses_only_stable_records_in_the_same_lifetime() -> None:
                 decision_memory_summaries=4,
                 policy_film=True,
             ),
+            live_tokens=True,
+            bucketed_shapes=True,
         )
         .to("cpu")
     )
     policy.attention.memory_gate = mx.array(0.5)
-    served = layout(backend="mlx", bucketed=True, live_tokens=True)
-    with policy.inference_scope(layout=served) as scope:
+    with policy.inference_scope() as scope:
         for history, expected_records in (
             (prefix, 65),
             (prefix, 1),
@@ -689,7 +681,7 @@ def test_mlx_gru_reuses_only_stable_records_in_the_same_lifetime() -> None:
             assert prepared.memory is not None
             assert len(prepared.memory.numbers) == expected_records
             actual = policy.evaluate(prepared)
-            dense = policy.evaluate(policy.prepare(raw, layout=served))
+            dense = policy.evaluate(policy.prepare(raw))
             for value, expected in zip(actual, dense, strict=True):
                 np.testing.assert_allclose(
                     value, expected, rtol=0, atol=LOGIT_TOLERANCE
@@ -717,9 +709,11 @@ def test_mlx_live_self_play_branches_from_control_and_trains_memory(
     trunk = ActorCritic(space, baseline_model, readings=legacy_readings(space))
     start = tmp_path / "control.safetensors"
     save_checkpoint(trunk, space, start, player_configs=lesson_match().to_rust())
-    control, _ = backend.load_policy(start)
+    control, _ = backend.load_policy(start, live_tokens=True, bucketed_shapes=True)
     config = baseline_model.model_copy(update={"decision_memory": "gru"})
-    arm = backend.runtime.create_policy(space, config, pretrained=control)
+    arm = backend.runtime.create_policy(
+        space, config, pretrained=control, live_tokens=True, bucketed_shapes=True
+    )
     assert arm.readings == control.readings
     assert all(v == 0 for v in arm.memory_gates().values())
     weights = flat_numpy(arm.parameters())
@@ -738,6 +732,8 @@ def test_mlx_live_self_play_branches_from_control_and_trains_memory(
             "collection_rows": 1,
             "bootstrap_rows": 1,
             "learner_rows": 4,
+            "live_tokens": True,
+            "bucketed_shapes": True,
             "transitions": 8,
         }
     )
@@ -746,7 +742,7 @@ def test_mlx_live_self_play_branches_from_control_and_trains_memory(
     )
     assert result.counts.updates == 1 and result.counts.optimizer_updates > 0
     assert any(v != 0 for v in result.raw.memory_gates().values())
-    restored, _ = backend.load_policy(result.checkpoint)
+    restored, _ = backend.load_policy(result.checkpoint, live_tokens=True)
     assert restored.memory_gates() == result.raw.memory_gates()
 
 
@@ -965,15 +961,16 @@ def test_mlx_learner_encodes_only_referenced_catalog_programs(
     baseline_model: ModelConfig, monkeypatch: pytest.MonkeyPatch, bucketed: bool
 ) -> None:
     space = ObservationSpace()
-    policy = resolve("mlx").runtime.create_policy(space, baseline_model)
-    rows = layout(backend="mlx", bucketed=bucketed)
+    policy = resolve("mlx").runtime.create_policy(
+        space, baseline_model, bucketed_shapes=bucketed
+    )
     env = managym.Env(seed=7)
     env.reset(lesson_match().to_rust())
     inputs = encode_policy_batch(
         space, [env.observation_for_player(env.current_agent_index())]
     )
-    batch = policy.prepare(inputs, layout=rows)
-    inference = policy.prepare(inputs, inference=True, layout=rows)
+    batch = policy.prepare(inputs)
+    inference = policy.prepare(inputs, inference=True)
     assert batch.programs is not None and inference.programs is not None
     assert 0 < len(batch.programs.rows) < len(inference.programs.rows)
 
@@ -1048,6 +1045,7 @@ def test_mlx_fresh_recipe_exports_both_live_policies(
             "streams": 2,
             "games_per_stream": 1,
             "transitions": 1,
+            "bucketed_shapes": True,
         }
     )
     seed = 19
@@ -1369,15 +1367,14 @@ def test_mlx_catalog_cache_requires_eval_and_rejects_changed_weights(
 
 def test_mlx_scope_rejects_a_changed_observation_binding(tmp_path: Path) -> None:
     _, _, agent = _converted(tmp_path)
-    policy = assemble(policy_weights(agent))
+    policy = assemble(policy_weights(agent), bucketed_shapes=True)
     space = policy.observation_space
     env = managym.Env(seed=7)
     env.reset(Match().to_rust())
     obs = encode_policy_batch(
         space, [env.observation_for_player(env.current_agent_index())]
     )
-    served = layout(backend="mlx", bucketed=True)
-    with policy.inference_scope(layout=served) as scope:
+    with policy.inference_scope() as scope:
         prepared = scope.prepare(obs)
         space.config.max_facts = 8
         with pytest.raises(
@@ -1548,19 +1545,17 @@ def test_bucket_trim_preserves_mlx_logits_values_and_gradients(
     expected_logits, expected_values = agent.evaluate(agent.prepare(obs))
     results = []
     for bucketed in (False, True):
-        policy = assemble(checkpoint)
-        rows = layout(backend="mlx", bucketed=bucketed)
-        prepared = policy.prepare(obs, layout=rows)
+        policy = assemble(checkpoint, bucketed_shapes=bucketed)
+        prepared = policy.prepare(obs)
         assert (prepared.bucket_needs is not None) == bucketed
         assert (
             prepared.agent_cards.shape[1] < space.shapes["agent_cards"][0]
         ) == bucketed
         assert prepared.is_agent.shape == prepared.validity.shape
         # Learner rows can reuse the measured extents from admission.
-        needs = policy.check_observation(obs, layout=rows)
+        needs = policy.check_observation(obs)
         np.testing.assert_equal(
-            asdict(prepared),
-            asdict(policy.prepare_admitted(obs, layout=rows, needs=needs)),
+            asdict(prepared), asdict(policy.prepare_admitted(obs, needs=needs))
         )
         assert prepared.facts.compact == bucketed
         table_widths.append(prepared.validity.shape[1])
@@ -1580,16 +1575,14 @@ def test_bucket_trim_preserves_mlx_logits_values_and_gradients(
     logits, values = results[1][:2]
     # Inference and single-length batches keep the cheaper single attention call.
     widths.clear()
-    infer_logits, infer_values = policy.evaluate(
-        policy.prepare(obs, inference=True, layout=rows)
-    )
+    infer_logits, infer_values = policy.evaluate(policy.prepare(obs, inference=True))
     assert len(set(widths)) == 1
     np.testing.assert_allclose(infer_logits[:, :2], logits[:, :2], atol=2e-6)
     np.testing.assert_allclose(infer_values, values, atol=2e-6)
     for identical_rows in ([0], [0, 0]):
         widths.clear()
         same = obs.select(np.array(identical_rows))
-        same_logits, same_values = policy.evaluate(policy.prepare(same, layout=rows))
+        same_logits, same_values = policy.evaluate(policy.prepare(same))
         assert len(set(widths)) == 1
         np.testing.assert_allclose(
             same_logits[:, :2], logits[identical_rows, :2], atol=2e-6
@@ -1600,7 +1593,7 @@ def test_bucket_trim_preserves_mlx_logits_values_and_gradients(
     widths.clear()
     odd_rows = [0, 1, 2]
     odd_logits, odd_values = policy.evaluate(
-        policy.prepare(obs.select(np.array(odd_rows)), layout=rows)
+        policy.prepare(obs.select(np.array(odd_rows)))
     )
     assert len(set(widths)) == 2
     np.testing.assert_allclose(odd_logits[:, :2], logits[odd_rows, :2], atol=2e-6)
@@ -1626,8 +1619,8 @@ def test_large_bucketed_batches_pack_more_attention_groups(
     checkpoint = policy_weights(agent)
     results = []
     for bucketed in (False, True):
-        policy = assemble(checkpoint)
-        prepared = policy.prepare(obs, layout=layout(backend="mlx", bucketed=bucketed))
+        policy = assemble(checkpoint, bucketed_shapes=bucketed)
+        prepared = policy.prepare(obs)
         packed = prepared.packed_attention
         if bucketed:
             assert packed is not None and len(packed.groups) == groups

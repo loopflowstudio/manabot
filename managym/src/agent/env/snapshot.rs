@@ -65,7 +65,6 @@ pub struct RestoreOptions {
     pub enable_decision_memory: Option<bool>,
     pub forced_first_action: Option<usize>,
     pub game_state_edits: Option<Arc<[GameStateEdit]>>,
-    pub external_choosers: bool,
 }
 
 impl RestoreOptions {
@@ -75,7 +74,6 @@ impl RestoreOptions {
             enable_decision_memory: None,
             forced_first_action: None,
             game_state_edits: None,
-            external_choosers: false,
         }
     }
 }
@@ -184,9 +182,6 @@ impl GameSnapshot {
             None
         };
         let mut env = self.live_env();
-        if options.external_choosers {
-            env = env.with_player_policies([PlayerPolicy::Agent; 2]);
-        }
         if let Some(edits) = edits {
             env.apply_intervention(Intervention::GameStateEdits { edits })?;
         }
@@ -293,18 +288,6 @@ impl GameSnapshot {
         self.reset_seed
     }
 
-    pub fn skip_trivial(&self) -> bool {
-        self.skip_trivial
-    }
-
-    pub fn decision_memory_enabled(&self) -> bool {
-        self.memory_enabled
-    }
-
-    pub fn decision_memory_include_own(&self) -> bool {
-        self.include_own
-    }
-
     pub fn state_digest(&self) -> &str {
         self.digest.get_or_init(|| {
             state_digest(
@@ -325,9 +308,10 @@ impl GameSnapshot {
         include_own: bool,
     ) -> bool {
         self.skip_trivial == skip_trivial
-            && (options.external_choosers
-                || options.enable_decision_memory.unwrap_or(self.memory_enabled)
-                    == (memory || include_own))
+            && options
+                .enable_decision_memory
+                .unwrap_or(self.memory_enabled)
+                == (memory || include_own)
             && self.include_own == include_own
     }
 }

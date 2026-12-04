@@ -155,6 +155,7 @@ def settings(arm: Arm) -> SelfPlay:
         ),
         device=arm.device,
         precision="float32" if local else "bf16",
+        bucketed_shapes=True,
         checkpoint_every=25,
     )
 

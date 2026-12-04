@@ -24,7 +24,6 @@ import manabot.policy.decision_memory as memory
 from manabot.policy.decision_memory import MemoryFeatures, validate_retained_memory
 from manabot.policy.prepare import Tables
 from manabot.policy.spans import ObservationSelection
-from tests.fixtures.layouts import layout
 from tests.fixtures.memory_rows import memory_rows, retained
 from tests.model.test_decision_memory import _two_reference_input, policy
 from tests.training.memory_chunks import (
@@ -53,10 +52,9 @@ def test_chunk_cache_preserves_native_features_outputs_and_gradients() -> None:
     prefix = store.capture(raw, 0, PrefixIdentity("game", 0, "root"))
     native = raw.select(np.array([0, 0]))
     selected = with_prefixes(native, [prefix, prefix], caps)
-    model = policy(space, "gru", 1)
-    rows = layout(bucketed=True)
-    expected = model.prepare(native, inference=True, layout=rows)
-    actual = model.prepare(selected, inference=True, layout=rows)
+    model = policy(space, "gru", 1, bucketed=True)
+    expected = model.prepare(native, inference=True)
+    actual = model.prepare(selected, inference=True)
     for name, values in array_fields(expected, np.ndarray).items():
         if name.startswith("/memory/"):
             continue  # causal nodes are shared, while native rows repeat them
@@ -85,7 +83,7 @@ def test_chunk_cache_preserves_native_features_outputs_and_gradients() -> None:
             gradients[0][name], gradients[1][name], atol=2e-5, rtol=2e-4
         )
     # Cache warmup preserves results; a different vocabulary must be admitted.
-    warm = model.prepare(selected, inference=True, layout=rows)
+    warm = model.prepare(selected, inference=True)
     for name, values in array_fields(actual, np.ndarray).items():
         np.testing.assert_array_equal(array_fields(warm, np.ndarray)[name], values)
     tables = model._admission_spec().tables
@@ -145,10 +143,9 @@ def test_record_features_do_not_depend_on_selected_prefix_length(
 ) -> None:
     space, raw = chunk_input()
     _, short = chunk_input(32)
-    model = policy(space, encoder, 1)
-    rows = layout(bucketed=True)
-    before = model.prepare(short, layout=rows).memory
-    after = model.prepare(raw, layout=rows).memory
+    model = policy(space, encoder, 1, bucketed=True)
+    before = model.prepare(short).memory
+    after = model.prepare(raw).memory
     assert before is not None and after is not None
     # Appending history changes sequence coordinates, never an earlier record's
     # embedding input. The GRU's ordering and the transformer's position signal
@@ -164,9 +161,7 @@ def test_record_features_do_not_depend_on_selected_prefix_length(
     later = store.capture(raw, 0, identity)
     assert earlier.tail is later.tail.previous.previous
     for prefix, dense in ((earlier, before), (later, after)):
-        kept = model.prepare(
-            with_prefixes(raw, [prefix], caps), inference=True, layout=rows
-        ).memory
+        kept = model.prepare(with_prefixes(raw, [prefix], caps), inference=True).memory
         assert kept is not None
         for field in fields(MemoryFeatures):
             np.testing.assert_array_equal(

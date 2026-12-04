@@ -29,7 +29,6 @@ from manabot.policy.prepare import Prepared
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.matchup import AuthoredMatchup
 import managym
-from tests.eval.policy_fixture import stub_evaluator
 from tests.fixtures.evaluation_callbacks import PanicException
 
 
@@ -133,9 +132,7 @@ def test_match_retry_preserves_failure_journal(
             raise error_type("controlled failure")
         return np.zeros(batch.legal.shape, dtype=np.float32)
 
-    policies = PolicyCache(
-        lambda ref, precision: stub_evaluator(ref, precision, forward)
-    )
+    policies = PolicyCache(lambda ref, precision: forward)
     monkeypatch.setattr(elemental_play, "resident_policies", lambda: policies)
     verified: list[Path] = []
 

@@ -2,8 +2,10 @@
 
 The object table is padded: every observation carries all of its slots, and
 padded attention runs every block (projections, attention, norms, feedforward)
-over each slot before masking padding to zero. Live-token preparation packs
-a batch's valid objects into one sequence [L,D] (row-major, so each observation's objects are contiguous and in
+over each slot before masking padding to zero. With
+`ActorCritic(..., live_tokens=True)`, set by a training stage's
+`Execution.live_tokens`, the policy packs a batch's valid objects into one
+sequence [L,D] (row-major, so each observation's objects are contiguous and in
 slot order), runs the blocks over that sequence and scatters the result back to
 [B,N,D] with zero padding, which is what the padded path returns.
 

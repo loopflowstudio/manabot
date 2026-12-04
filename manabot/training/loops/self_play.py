@@ -56,8 +56,7 @@ from manabot.model.world import (
     validate_agent_setup,
 )
 from manabot.policy.checkpoint import PolicyCheckpoint
-from manabot.policy.inference import InferenceLayout
-from manabot.policy.protocol import BackendName, BackendPolicy
+from manabot.policy.protocol import BackendPolicy
 from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
 from manabot.training.combat_probe import combat_probe
@@ -210,6 +209,8 @@ class SelfPlay(BaseModel):
     precision: Precision = "float32"
     workers: int = Field(default=1, ge=1)
     threads: int = Field(default=1, ge=1)
+    bucketed_shapes: bool = False
+    live_tokens: bool = False
     # Rows per forward in collection, bootstrap and learning. They bound how
     # many decision-memory prefixes are materialized at once, independently of
     # streams and of the optimizer's logical minibatch; None runs groups whole.
@@ -234,19 +235,6 @@ class SelfPlay(BaseModel):
     # Optional decoupled opponent-deck hypothesizer co-trained from recorded closed games.
     deck_belief: DeckBeliefTraining | None = None
     hand_belief: HandBeliefTraining | None = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def drop_execution_shapes(cls, data: Any) -> Any:
-        # compatibility: remove in 0.4.0 (self-play execution shapes)
-        # Saved settings chose shapes the loop now derives from the device.
-        if isinstance(data, dict):
-            return {
-                key: value
-                for key, value in data.items()
-                if key not in ("bucketed_shapes", "live_tokens")
-            }
-        return data
 
     @model_validator(mode="after")
     def valid_settings(self) -> "SelfPlay":
@@ -412,22 +400,6 @@ def default_backend() -> SelfPlayBackend:
     return resolve("torch")
 
 
-def collection_layout(
-    settings: SelfPlay, backend: BackendName
-) -> InferenceLayout | None:
-    """The table's batched layout; the run collects and learns its rows under it.
-
-    Scene rows have their own layout.
-    """
-    if settings.scene is not None:
-        return None
-    return InferenceLayout.fastest(
-        "mlx" if backend == "mlx" else settings.device,
-        settings.model.attention_on,
-        rows=settings.streams,
-    )
-
-
 def self_play_collector(
     settings: SelfPlay,
     *,
@@ -503,7 +475,6 @@ def self_play_collector(
             device=settings.device,
             seed=seed + COLLECTION_SEED + start,
             precision=settings.precision,
-            layout=collection_layout(settings, backend.name),
         ),
         **collection_settings(settings),
     )
@@ -595,7 +566,11 @@ def load_published_policy(
 ) -> BackendPolicy:
     """Load a checkpoint that can read the run's observations and decks."""
     with backend.runtime.preserve_rng(settings.device):
-        policy, published_space = backend.load_policy(source)
+        policy, published_space = backend.load_policy(
+            source,
+            bucketed_shapes=settings.bucketed_shapes,
+            live_tokens=settings.live_tokens,
+        )
     if isinstance(published_space, SceneSpace):
         raise ValueError(f"{role} checkpoint uses Scene; this run requires v11")
     if mismatch := policy_input_mismatch(published_space, space):
@@ -630,7 +605,7 @@ def teacher_policy(
             "teacher value distillation for a categorical_wdl student requires "
             "a categorical_wdl teacher"
         )
-    return teacher.to(settings.device).eval()
+    return backend.runtime.prepare_teacher(teacher, settings.device)
 
 
 def kickstart_active(settings: SelfPlay, counts: Counts) -> bool:
@@ -698,6 +673,8 @@ def create(
             settings.model,
             pretrained=published,
             precision=settings.precision,
+            bucketed_shapes=settings.bucketed_shapes,
+            live_tokens=settings.live_tokens,
         )
     agent = agent.to(settings.device)
     learner = backend.runtime.create_learner(
@@ -1357,7 +1334,7 @@ def self_play(
     backend = backend or default_backend()
     state = require_continuation(backend)
     settings = SelfPlay.model_validate(settings.model_dump())
-    backend.runtime.admit_execution(settings.device)
+    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
     if updates < 1:
         raise ValueError("updates must be positive")
     declaration = run.files.run_file()
@@ -1589,7 +1566,7 @@ def fresh_iteration(
 ) -> FreshIteration:
     """Run one ordinary collect/update iteration and export it into a new directory."""
     settings = SelfPlay.model_validate(settings.model_dump())
-    backend.runtime.admit_execution(settings.device)
+    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
     out.mkdir(parents=True, exist_ok=False)
     run = FreshRun(out, seed)
     counts = Counts()

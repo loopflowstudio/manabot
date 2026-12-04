@@ -367,48 +367,10 @@ def test_backends_never_import_each_other() -> None:
     assert violations == []
 
 
-def test_checkpoint_evaluation_and_collection_own_backend_forwards() -> None:
-    """Keep the backend dispatch behind checkpoint loading and live collection."""
-    allowed = {
-        "forward_inference": {
-            "backends/mlx/collection.py": "CollectionScope.",
-            "backends/mlx/policy.py": "MLXActorCritic.host_forward.",
-            "backends/torch/collection.py": "CollectionScope.",
-            "backends/torch/placement.py": "load_forward.",
-        },
-        "host_forward": {"backends/inference.py": "load_evaluator."},
-        "load_forward": {
-            "backends/inference.py": ("load_evaluator.", "load_scene_evaluator.")
-        },
-    }
-    package = REPO_ROOT / "manabot"
-    violations: list[str] = []
-
-    def visit(path: str, node: ast.AST, scope: str = "") -> None:
-        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            scope += node.name + "."
-        if isinstance(node, ast.Call):
-            name = (
-                node.func.attr
-                if isinstance(node.func, ast.Attribute)
-                else node.func.id
-                if isinstance(node.func, ast.Name)
-                else None
-            )
-            if name in allowed and not scope.startswith(allowed[name].get(path, ())):
-                violations.append(f"{path}:{node.lineno}: {name}")
-        for child in ast.iter_child_nodes(node):
-            visit(path, child, scope)
-
-    for path in package.rglob("*.py"):
-        visit(path.relative_to(package).as_posix(), ast.parse(path.read_text()))
-    assert violations == []
-
-
 def test_only_the_mlx_backend_imports_mlx() -> None:
     # MLX is an optional Apple Silicon extra: the PyTorch path, training and
     # every other module import neither it nor its backend, eagerly or lazily.
-    # Composition roots can import shared placement and the Torch backend.
+    # Outside `manabot/backends/`, only the torch backend is imported.
     mlx = _BACKENDS / "mlx"
     violations = [
         f"{path.relative_to(REPO_ROOT)}:{line}: {module}"
@@ -416,7 +378,7 @@ def test_only_the_mlx_backend_imports_mlx() -> None:
         if (module.split(".")[0] == "mlx" and mlx not in path.parents)
         or (
             module.startswith("manabot.backends.")
-            and module.split(".")[2] not in {"torch", "inference"}
+            and module.split(".")[2] != "torch"
             and _BACKENDS not in path.parents
         )
     ]
@@ -435,6 +397,7 @@ _TORCH_NOT_YET_MOVED = frozenset(
         "manabot/backends/parity.py",
         "manabot/belief/population.py",
         "manabot/eval/evaluate.py",
+        "manabot/eval/agent_loader.py",
         "manabot/experiment/numerics.py",
         "manabot/infra/torch.py",
         "manabot/llm/transformers_runtime.py",
@@ -461,13 +424,11 @@ def test_only_listed_modules_import_torch_outside_its_backend() -> None:
 # unchanged, so they never reach the game, its observations, the player model,
 # collection or the engine.
 _GENERIC = (
-    "manabot/backends/torch/precision.py",
     "manabot/backends/torch/rl.py",
     "manabot/backends/torch/learner.py",
     "manabot/backends/torch/arrays.py",
 )
 _GENERIC_ALLOWED = (
-    "manabot.backends.torch.precision",
     "manabot.backends.torch.rl",
     "manabot.backends.torch.arrays",
     "manabot.infra.profiler",

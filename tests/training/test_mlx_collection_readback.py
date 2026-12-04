@@ -1,7 +1,6 @@
 """MLX collection evaluates one draw and preserves strict failure evidence."""
 
 from dataclasses import replace
-from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -21,7 +20,7 @@ mx = pytest.importorskip("mlx.core")
 
 # ruff: noqa: E402 (optional MLX imports follow importorskip)
 
-from manabot.backends.mlx import policy, rl
+from manabot.backends.mlx import rl
 import manabot.backends.mlx.collection as collection
 from manabot.backends.mlx.runtime import Runtime
 
@@ -59,8 +58,6 @@ def test_mlx_collection_samples_once_after_evaluating_all_outputs(
     sampled = collection.CollectionSession(device="mps", seed=17)
     profiler = Profiler(enabled=False)
     with sampled.scope(agent) as scope:
-        forward = Mock(wraps=policy.forward_inference)
-        monkeypatch.setattr(policy, "forward_inference", forward)
         logs, values, outcomes = [], [], []
         for obs in prepared_chunks(
             rows, execution_rows, scope.inference.prepare, profiler
@@ -120,7 +117,6 @@ def test_mlx_collection_samples_once_after_evaluating_all_outputs(
         monkeypatch.setattr(rl, "require", unexpected_require)
         actual = scope.sample(rows, profiler, execution_rows=execution_rows)
     assert pending is None
-    assert forward.call_count == len(logs)
     assert launched == len(logs) - 1
     for observed, target in zip(
         (actual.actions, actual.logprobs, actual.values, actual.log_probabilities),

@@ -57,7 +57,11 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   `node` invocations, launch Chromium once with `--remote-debugging-port` and
   attach each step with `chromium.connectOverCDP`; contexts from
   `chromium.connect` close when that client exits. Run the scripts from
-  `academy/ui` (for `playwright`) and move them out afterwards.
+  `academy/ui` (for `playwright`) and move them out afterwards. When
+  `academy/ui/node_modules` is absent, run `npm ci` there first (about a minute).
+  A heuristic opponent holding 16 Lightning Bolt aimed them at the player,
+  not at creatures, in two MTG-685 games. To test a dies trigger, use a
+  constructed engine position instead.
 - Turn steps in the table: to stop where skip_trivial would pass, press a
   `[data-testid=bar-stop-<my|opponent>-<step>]` cell until `data-state=every`.
   First-strike damage: `20 Mountain / 20 Mindsparker / 20 Lightning Bolt`
@@ -290,33 +294,26 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   **Open replay** is a link, not a button. The tab's game is
   `localStorage['academy.game']`; its in-flight Command and last frame are
   `sessionStorage['academy.tab.<game>']`.
-- Search (search-capable policy in Play/Watch): the hosted default
-  (Manabot · TLA Trophies u1000, w64, loads as MLX float32 on Apple Silicon)
-  supports Search, so `./scripts/play` needs no training. Setup defaults to
-  Closed decklists for the held-out pool, where Search presets are disabled
-  ("Search needs open decklists"): choose Open under Decklists first, then
-  Quick (16×12) or Thorough (128×12). Wait for `networkidle` plus a second
-  before clicking setup controls; earlier clicks are lost to hydration. In
-  Watch, seat 1 defaults to Heuristic (no Search), so the policy's search
-  combobox is the second `getByRole('combobox', {name: /search$/i})`. In
-  MTG-677 QA at load ~60, Quick searches took ≤0.29 s and Thorough a median
-  0.61 s (max 0.78 s); about 70% of bot decisions were settled by the 0.01
-  prior floor with zero rollouts. The UI uses a 30-second ceiling. Exercise
-  the completed-probe and retry paths with
-  `managym.search.search_decision` on a position from
-  `experiments.search_sweep.positions` and a small `decision_seconds`.
-  For a custom checkpoint, `uv run etude train manabot/recipes/local.py`
-  and register `{"provider": "manabot", "artifact": "<abs path>", "config": {}}`
-  with `managym academy --policy <alias>.json play --opponent <alias>
-  --search '{"worlds":16,"depth":12}'`. To time decisions
+- Search (search-capable policy in Play/Watch): `uv run etude train
+  manabot/recipes/local.py` gives a compatible
+  `out/policies/<update>-raw.safetensors` in about 90 s; save `{"provider": "manabot",
+  "artifact": "<abs path>", "config": {}}` as `<alias>.json` and launch `uv run managym
+  academy --policy <alias>.json play --opponent <alias> --search
+  '{"worlds":1,"depth":1}' --seed 7` (or `watch --player <alias> --player
+  random --search '[{...},null]'`, then press Start watching). Seed 7 puts the
+  bot on the play. The initial budget is 1×1 with a 30 s ceiling. With the
+  provider's cached card catalog, full games at 1×1 (Watch, both seats) and
+  4×2 (Play) completed with median decisions near 0.5 s and 1 s at load ~150;
+  16×20 still exceeded 30 s. If one evaluation takes seconds, profile it:
+  re-encoding the card catalog per forward (`_encode_programs`, `torch.gru`)
+  means the session is not using `inference_scope()`. To time decisions
   without a browser, drive `create_watch`/`step_watch` in-process as
   `tests/academy/test_search_baseline.py` does. Retained evidence is in
   the attempts table's `trace_json`
-  (`events[].bot_decision.mirror`, including `searched_actions`);
-  a finished game's `/replay?trace=<id>` shows it under each bot choice's
-  **Search detail**. To probe reconnect, set a larger Custom budget, click an
-  offer that hands priority to the bot, and reload while the table says the
-  bot is searching. The game must stay `active` and resume at the committed state.
+  (`events[].bot_decision.mirror`). To probe reconnect, click an offer that hands
+  priority to the bot and reload about 1.5 s later while the table shows
+  `Search W×D· N s`; the game must stay `active` and resume at the
+  committed state.
 - Live Academy QA without fixtures: build first, then start the ordinary
   `managym.academy.server:app` with `ACADEMY_TRACES_DIR` pointing into an ignored
   `.runs/` directory and `ACADEMY_PLAY_RECORD_ORIGIN=automated_validation`.
@@ -654,3 +651,12 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   token (Ajani's Pridemate) returns the card's printing only to a deck entry
   (`?of=card` on the image, `cards=<name>` on credits); as an object on the table
   it returns 204 and no credit. Fixtures return 204.
+- Scripted Play drivers: select offers with
+  `[data-testid=action-option]:enabled:not([aria-disabled]):visible`. At
+  attack and block declarations the raw offers sit in a collapsed disclosure
+  and the visible control is "No attack" (Space), so press Space when no
+  visible offer is clickable; otherwise the driver loops silently. Target
+  choices read "Choose a target for <card>" in the panel after "Your
+  decision". `managym academy play --deck a.txt --opponent-deck b.txt
+  --opponent heuristic --order play --seed 7` with Lightning Bolt and Abrade
+  reaches player and creature target lists within about 20 decisions.

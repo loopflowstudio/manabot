@@ -25,11 +25,7 @@ import numpy as np
 import torch
 
 from manabot.backends.torch import arrays, rl
-from manabot.backends.torch.policy import (
-    ActorCritic,
-    ObjectEncoder,
-    warn_execution_shapes,
-)
+from manabot.backends.torch.policy import ActorCritic, ObjectEncoder
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.belief.encoding import (
     BeliefCheckpointBinding,
@@ -102,8 +98,8 @@ def load_etude_checkpoint(record_path: Path) -> tuple[ActorCritic, ObservationSp
 def load_checkpoint(
     path: str | StoredArtifact,
     *,
-    bucketed_shapes: bool | None = None,
-    live_tokens: bool | None = None,
+    bucketed_shapes: bool = False,
+    live_tokens: bool = False,
 ) -> tuple[ActorCritic, ObservationSpace]: ...
 
 
@@ -112,8 +108,8 @@ def load_checkpoint(
     path: str | StoredArtifact,
     *,
     include_belief_binding: Literal[True],
-    bucketed_shapes: bool | None = None,
-    live_tokens: bool | None = None,
+    bucketed_shapes: bool = False,
+    live_tokens: bool = False,
 ) -> tuple[ActorCritic, ObservationSpace, BeliefCheckpointBinding | None]: ...
 
 
@@ -121,8 +117,8 @@ def load_checkpoint(
     path: str | StoredArtifact,
     *,
     include_belief_binding: bool = False,
-    bucketed_shapes: bool | None = None,
-    live_tokens: bool | None = None,
+    bucketed_shapes: bool = False,
+    live_tokens: bool = False,
 ) -> (
     tuple[ActorCritic, ObservationSpace]
     | tuple[ActorCritic, ObservationSpace, BeliefCheckpointBinding | None]
@@ -133,15 +129,17 @@ def load_checkpoint(
     read as the shared container. Raises `NotAContainer` for a file that is
     neither (a truncated download, say), `UnsupportedPolicy` for a
     configuration the container does not carry, and `UnsupportedPolicyInput`
-    for a checkpoint of another policy input. Callers choose the execution
-    layout when they prepare rows; the loaded model has none.
+    for a checkpoint of another policy input. `bucketed_shapes` and
+    `live_tokens` select the forward's padding and attention layout (see
+    `ActorCritic`); they are execution choices, not checkpoint fields.
     """
-    # compatibility: remove in 0.4.0 (model execution shapes)
-    warn_execution_shapes(bucketed_shapes, live_tokens)
+
     if isinstance(path, StoredArtifact):
         path = str(materialize_artifact(path))
     checkpoint = read_policy(path)
-    agent = restore_policy(checkpoint)
+    agent = restore_policy(
+        checkpoint, bucketed_shapes=bucketed_shapes, live_tokens=live_tokens
+    )
     if include_belief_binding:
         return agent, checkpoint.space, agent.belief_binding
     return agent, checkpoint.space
@@ -158,9 +156,16 @@ def read_policy(path: str) -> PolicyCheckpoint:
         ) from error
 
 
-def restore_policy(checkpoint: PolicyCheckpoint) -> ActorCritic:
+def restore_policy(
+    checkpoint: PolicyCheckpoint,
+    *,
+    bucketed_shapes: bool = False,
+    live_tokens: bool = False,
+) -> ActorCritic:
     """Assemble an admitted checkpoint with its saved decision and value semantics."""
-    agent = assemble(checkpoint)
+    agent = assemble(
+        checkpoint, bucketed_shapes=bucketed_shapes, live_tokens=live_tokens
+    )
     record = checkpoint.record()
     restore_value_semantic(agent, record.get("bc", {}).get("value_semantic"))
     world_binding = record["world_binding"]
@@ -225,6 +230,8 @@ def _is_torch_file(path: Path) -> bool:
 def assemble(
     checkpoint: PolicyCheckpoint,
     *,
+    bucketed_shapes: bool = False,
+    live_tokens: bool = False,
     object_encoder: bool = False,
 ) -> ActorCritic:
     """An `ActorCritic` holding a container's parameters and buffers; binds
@@ -235,6 +242,8 @@ def assemble(
         checkpoint.model,
         readings=checkpoint.readings,
         fact_kinds=checkpoint.fact_kinds,
+        bucketed_shapes=bucketed_shapes,
+        live_tokens=live_tokens,
     )
     cards = agent.semantic_cards
     if cards is not None and checkpoint.report is not None:
@@ -464,6 +473,9 @@ class TorchBackend:
     @staticmethod
     def load_policy(
         path: str | Path | PolicyCheckpoint,
+        *,
+        bucketed_shapes: bool = False,
+        live_tokens: bool = False,
     ) -> tuple[ActorCritic, ObservationSpace] | tuple[ScenePolicy, SceneSpace]:
         if not isinstance(path, PolicyCheckpoint):
             target = Path(path)
@@ -479,7 +491,10 @@ class TorchBackend:
         checkpoint = (
             path if isinstance(path, PolicyCheckpoint) else read_policy(str(path))
         )
-        return restore_policy(checkpoint), checkpoint.space
+        agent = restore_policy(
+            checkpoint, bucketed_shapes=bucketed_shapes, live_tokens=live_tokens
+        )
+        return agent, checkpoint.space
 
     read_policy = staticmethod(read_policy)
 
@@ -497,6 +512,7 @@ class TorchBackend:
         *,
         device: str | None = None,
         precision: Precision | None = None,
+        bucketed_shapes: bool = False,
         minibatch_rows: int = 1,
         execution_rows: int | None = None,
         bootstrap_rows: int | None = None,
@@ -505,7 +521,7 @@ class TorchBackend:
         self.runtime.require_device(torch.device(device).type)
         if precision is None:
             precision = "float32"
-        agent = assemble(checkpoint)
+        agent = assemble(checkpoint, bucketed_shapes=bucketed_shapes)
         return agent, self.learner.Learner(
             agent,
             device,

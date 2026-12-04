@@ -80,8 +80,7 @@ def _object_definitions(
     assert agent.semantic_cards is not None and prepared.programs is not None
     return agent._definition_table(
         agent.name_candidates.public_definitions(
-            agent.semantic_cards.definitions(prepared.programs),
-            bucketed=prepared.bucket_needs is not None,
+            agent.semantic_cards.definitions(prepared.programs)
         )
     )
 

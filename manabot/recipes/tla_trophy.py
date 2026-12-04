@@ -19,7 +19,7 @@ from manabot.infra.config import (
     validate_training_model,
 )
 from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe
-from manabot.recipes.tla_trophy_cohort import LARGE_40902, MEDIUM, Preset
+from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, Preset
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
@@ -102,7 +102,7 @@ def settings(config: Config) -> SelfPlay:
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         iteration_schedule=IterationSchedule(
-            steps=2000, reference_steps=REFERENCE_UPDATES
+            steps=LARGE.updates, reference_steps=REFERENCE_UPDATES
         ),
         tau_scale=0.1,
         advantage_quantile=0.75,
@@ -139,6 +139,8 @@ def settings(config: Config) -> SelfPlay:
         transitions=1 if local else 64,
         workers=config.workers,
         precision=precision,
+        bucketed_shapes=True,
+        live_tokens=not local,
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,
@@ -158,7 +160,7 @@ def train_settings(settings: SelfPlay, config: Config) -> None:
     from manabot.backends import resolve
 
     backend = resolve(config.backend)
-    backend.runtime.admit_execution(settings.device)
+    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
     with track(clocks=CLOCKS, config=config) as run:
         resolved = settings
         if resolved.learning.kickstart is not None and resolved.teacher is None:

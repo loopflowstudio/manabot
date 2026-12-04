@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Protocol, runtime_checkable
 import numpy as np
 
 from manabot.env.observation import ObservationSpace
-from manabot.policy.inference import InferenceLayout
 from manabot.policy.protocol import Backend, BackendName, BackendPolicy, PolicyLoader
 from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
@@ -69,6 +68,9 @@ class PolicyFactory(Protocol):
         self,
         space: ObservationSpace,
         config: ModelConfig,
+        *,
+        bucketed_shapes: bool = False,
+        live_tokens: bool = False,
     ) -> BackendPolicy: ...
 
 
@@ -80,12 +82,7 @@ class FreshPolicies(Protocol):
 
 class CollectionSessions(Protocol):
     def CollectionSession(
-        self,
-        *,
-        device: str,
-        seed: int,
-        precision: Precision = "float32",
-        layout: InferenceLayout | None = None,
+        self, *, device: str, seed: int, precision: Precision = "float32"
     ) -> CollectionSession: ...
 
 
@@ -135,7 +132,7 @@ class VerificationBackend(Backend, Protocol):
 
 
 class SelfPlayRuntime(ExecutionScope, Protocol):
-    def admit_execution(self, device: str) -> None: ...
+    def admit_execution(self, device: str, *, live_tokens: bool) -> None: ...
     def synchronize(self, device: str) -> None: ...
     def memory_metrics(self, device: str) -> dict[str, int]: ...
     def vram_peak_bytes(self, device: str) -> int | None: ...
@@ -145,6 +142,8 @@ class SelfPlayRuntime(ExecutionScope, Protocol):
         space: ObservationSpace,
         config: ModelConfig,
         *,
+        bucketed_shapes: bool = False,
+        live_tokens: bool = False,
         pretrained: BackendPolicy | None = None,
         precision: Precision | None = None,
     ) -> SelfPlayPolicy: ...
@@ -158,6 +157,7 @@ class SelfPlayRuntime(ExecutionScope, Protocol):
         execution_rows: int | None,
         bootstrap_rows: int | None,
     ) -> SelfPlayLearner: ...
+    def prepare_teacher(self, agent: BackendPolicy, device: str) -> BackendPolicy: ...
 
 
 class SelfPlayLearning(LearnerFile, Protocol):
@@ -176,7 +176,7 @@ class SelfPlayBackend(UpdateBackend, Protocol):
     """Numerics for one fresh self-play iteration and its portable policies."""
 
     @property
-    def name(self) -> BackendName: ...
+    def name(self) -> str: ...
     @property
     def runtime(self) -> SelfPlayRuntime: ...
     @property
@@ -190,6 +190,9 @@ class SelfPlayBackend(UpdateBackend, Protocol):
     def load_policy(
         self,
         path: str | Path | PolicyCheckpoint,
+        *,
+        bucketed_shapes: bool = False,
+        live_tokens: bool = False,
     ) -> tuple[BackendPolicy, ObservationSpace | SceneSpace]: ...
     def save_policy(
         self,

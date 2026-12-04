@@ -86,7 +86,7 @@ impl SourceRelation {
 }
 
 /// Turn history belongs to the candidate's current graveyard appearance.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct GraveyardArrival {
     pub from_battlefield_this_turn: bool,
     pub put_into_graveyard_this_turn: bool,
@@ -203,6 +203,57 @@ pub struct CardPredicate {
 }
 
 impl CardPredicate {
+    pub fn is_default(&self) -> bool {
+        self.card_type.is_none() && self.card_types_any.is_empty() && self.only_card_types()
+    }
+
+    /// Whether effective card types suffice to answer this predicate.
+    pub fn only_card_types(&self) -> bool {
+        matches!(
+            self,
+            Self {
+                source_relation: None,
+                named: None,
+                keyword: None,
+                no_counters: false,
+                in_combat: false,
+                token: false,
+                with_counter: None,
+                attacking: false,
+                tapped: false,
+                entered_this_turn: false,
+                from_battlefield_this_turn: false,
+                put_into_graveyard_this_turn: false,
+                subtypes_any,
+                colors_any,
+                no_abilities: false,
+                even_mana_value: false,
+                supertype: None,
+                any_of,
+                none_of,
+                min_power: None,
+                min_toughness: None,
+                max_toughness: None,
+                toughness_greater_than_power: false,
+                card_type: _,
+                card_types_any: _,
+                subtype: None,
+                max_power: None,
+                attacked_this_turn: false,
+                min_mana_value: None,
+                max_mana_value: None,
+            } if subtypes_any.is_empty()
+                && colors_any.is_empty()
+                && any_of.is_empty()
+                && none_of.is_empty()
+        )
+    }
+
+    pub fn matches_card_types(&self, has_type: impl Fn(CardType) -> bool) -> bool {
+        self.card_type.is_none_or(&has_type)
+            && (self.card_types_any.is_empty() || self.card_types_any.iter().copied().any(has_type))
+    }
+
     pub fn card_type(card_type: CardType) -> Self {
         Self {
             card_type: Some(card_type),
@@ -244,6 +295,14 @@ impl CardPredicate {
             card_types_any: vec![CardType::Instant, CardType::Sorcery],
             ..Self::default()
         }
+    }
+
+    /// "colorless": no color at all (CR 105.2c).
+    pub fn colorless() -> Self {
+        Self::excluding(Self {
+            colors_any: Color::COLORS.to_vec(),
+            ..Self::default()
+        })
     }
 
     pub fn noncreature() -> Self {
@@ -460,8 +519,7 @@ impl CardPredicate {
                 && p.supertype
                     .as_ref()
                     .is_none_or(|s| object.supertypes.iter().any(|t| t.eq_ignore_ascii_case(s)))
-                && p.card_type.is_none_or(has_type)
-                && (p.card_types_any.is_empty() || p.card_types_any.iter().copied().any(has_type))
+                && p.matches_card_types(has_type)
                 && p.subtype.as_ref().is_none_or(|s| object.has_subtype(s))
                 && p.min_power.is_none_or(|min| power >= min)
                 && p.max_power.is_none_or(|max| power <= max)

@@ -106,7 +106,7 @@ fn fists_of_flame() -> CardDefinition {
             spell_effects: vec![
                 Effect::draw_cards(EffectValue::Fixed(1)),
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::ModifyPt {
                         power: EffectValue::this_turn_count(
                             PlayerSelector::You,
@@ -116,7 +116,7 @@ fn fists_of_flame() -> CardDefinition {
                     },
                 ),
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
                 ),
             ],

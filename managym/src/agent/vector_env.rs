@@ -917,21 +917,6 @@ impl VectorEnv {
             .collect()
     }
 
-    /// Per-slot winning seat, or -1 when there is no terminal winner.
-    pub fn winner_indices(&self) -> Vec<i64> {
-        self.envs
-            .iter()
-            .zip(&self.slots)
-            .map(|(env, state)| {
-                if matches!(state, SlotState::Terminal) {
-                    env.winner_index().map_or(-1, |i| i as i64)
-                } else {
-                    -1
-                }
-            })
-            .collect()
-    }
-
     pub fn current_action_summaries(&self) -> Vec<(usize, String)> {
         self.envs.iter().map(Env::current_action_summary).collect()
     }

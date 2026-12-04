@@ -30,9 +30,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 fn koma_cosmos_serpent() -> CardDefinition {
     let text_box = "This spell can't be countered.\nAt the beginning of each upkeep, create a 3/3 blue Serpent creature token named Koma's Coil.\nSacrifice another Serpent: Choose one —\n• Tap target permanent. Its activated abilities can't be activated this turn.\n• Koma gains indestructible until end of turn.";
-    let target = TargetSpec::Permanent {
-        predicate: CardPredicate::default(),
-    };
+    let target = TargetSpec::permanent(CardPredicate::default());
     // "Choose one" of an activated ability is chosen as it is activated
     // (CR 700.2a), so each mode is its own ability with the shared cost.
     let mode = |effects: Vec<Effect>| ActivatedAbilityDefinition {
@@ -89,9 +87,7 @@ fn koma_cosmos_serpent() -> CardDefinition {
 
 fn immersturm_predator() -> CardDefinition {
     let text_box = "Flying\nWhenever this creature becomes tapped, exile up to one target card from a graveyard and put a +1/+1 counter on this creature.\nSacrifice another creature: This creature gains indestructible until end of turn. Tap it.";
-    let card = TargetSpec::GraveyardCard {
-        predicate: CardPredicate::default(),
-    };
+    let card = TargetSpec::graveyard_card(CardPredicate::default());
     CardDefinition {
         key: "khm.immersturm_predator",
         scryfall_id: "0d83d2d9-b9d0-47f5-989b-f2c726401ade",
@@ -207,12 +203,12 @@ fn snakeskin_veil() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::put_counters(
-                    ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
                     CounterKind::PlusOnePlusOne,
                     1,
                 ),
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
                 ),
             ],
@@ -300,7 +296,7 @@ fn axgard_cavalry() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
                 )],
                 ..Default::default()
@@ -337,9 +333,7 @@ fn rune_of_flight() -> CardDefinition {
         predicate::CardPredicate,
     };
 
-    let permanent = TargetSpec::Permanent {
-        predicate: CardPredicate::default(),
-    };
+    let permanent = TargetSpec::permanent(CardPredicate::default());
     let add_flying = Modification::AddKeywords(Keywords::of(&[Keyword::Flying]));
     let equipped_has_flying =
         StaticAbility::continuous(StaticScope::Attached, None, vec![add_flying.clone()]);

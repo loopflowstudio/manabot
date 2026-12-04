@@ -381,69 +381,32 @@ must match the match's world, use observation-only inputs, and supply either a
 categorical win/draw/loss value or a scalar declared as `signed_outcome`.
 Search requires open decklists.
 
-[Academy Search](../docs/academy.md#search) and compact `LocalUpdateTeacher`
-search (v4 receipts) use `managym.search.rollout_values` and
-`managym.search.regularized_update`. Academy accepts up to 1024 explicit
-worlds per offer or a total rollout target per decision. Its
-`SearchPolicySession` supplies the observation layout and evaluates a batch
-of acting-seat observations. The manabot baseline records the selected device,
-precision and inference layout in its runner identity. The hosted width-64
-policy uses MLX float32 on Apple Silicon. Wider policies can use bf16 on MLX or supported
-CUDA hardware. Automatic selection falls back to CPU float32, and
-`MANABOT_EVAL_DEVICE` selects a device explicitly. Qwen v1 remains
-search-disabled.
+Academy can compose the baseline provider with its own framework-free
+[Search](../docs/academy.md#search) in `managym.search`, in Play and either
+Watch seat. Academy starts with one world at depth one and a 30-second
+ceiling; its controls accept larger explicit budgets. Other providers with
+compatible probabilities, signed values and isolated current-view forks can use
+it too. Qwen v1 remains search-disabled. Arena's samplers, receipts and
+numerical update stay here, unchanged; Academy Search carries an equal copy of
+the update, and a test holds the two to identical results.
 
-Search evaluates the base policy once and rolls out each searched action
-across the sampled worlds for up to `depth` policy choices including the root
-action. Academy applies its prior floor and plays immediately when it leaves
-one action. The teacher searches every action on the base support. Native
-trivial-decision skipping remains enabled. All live
-branches step in parallel inside `managym.VectorEnv` and share one batched
-policy-and-value forward per ply (chunked to bound memory). Finished games
-leave the batch. Each branch retains its own random stream and uses only its
-acting player's observation. Terminal wins, losses and draws score +1, −1 and 0
-for the root player; unfinished leaves use the critic value, sign-flipped when
-the leaf's actor is the other player.
+At each decision, search samples 16 worlds and rolls out every root action with
+positive base-policy probability in each world, for up to 20 policy choices
+including the root action. Native trivial-decision skipping remains enabled.
+All live branches advance together: after each step, branches needing a policy
+and value share one network forward. Finished games leave the batch. Each
+branch retains its own random stream and uses only its acting player's
+observation. Terminal wins, losses and draws score +1, −1 and 0 for the root
+player; unfinished leaves use the critic value, sign-flipped when the leaf's
+actor is the other player.
 
-Batching is automatic. Set `worlds` to choose rollouts per searched offer or
-`rollouts` to target a total per decision. The latter divides the target by
-the number of searched offers and rounds up to whole worlds. Defaults on
-`LocalSearchConfig` are one world, depth two and a one-second decision
-budget. Teacher sampling defaults to `compatible_prior`. Pooled paired-deal
-seats use `physical_deal`, Academy's open-deck sampler.
-`full_probability=1` uses all requested worlds. Lowering `full_probability`
-selects a random per-decision cheaper allocation of up to `cheap_worlds`
-(`cheap_worlds=1` by default). The teacher allocates worlds randomly. Academy
-completes a probe before refining. The local update (`managym.search.regularized_update`)
-uses `alpha=0.02` and `beta=1.0` by default, retaining exact zero probability
-outside the searched support (both exact base zeros and pruned actions) without
-synthesizing rollout values. Batching does not by itself establish a
-playing-strength gain or a fixed latency.
-
-`managym.search.rollout_values` accepts pre-built worlds and weights from any
-sampler (`determinize`, `materialize_sampled_hand`, `BeliefSpace.materialize`,
-or closed-deck `hypothesized_worlds` with `DeckSample.weight`):
-
-```python
-import numpy as np
-from managym.search import Root, regularized_update, restrict_prior, rollout_values
-
-restricted_base, searched_actions = restrict_prior(base_probs, prior_floor)
-root = Root(
-    viewer=viewer, worlds=worlds, weights=weights, actions=searched_actions,
-    rollout_seeds=branch_seeds,  # One seed per world and searched action.
-)
-[result] = rollout_values([root], evaluate_batch, layout, depth=12, threads=8, check=check)
-# result.values has shape [len(worlds), len(searched_actions)]; result.pooled == weights @ result.values
-q_values = np.full(len(base_probs), np.nan)
-q_values[searched_actions] = result.pooled
-target = regularized_update(restricted_base, q_values, reference, alpha=0.02, beta=1.0)
-# target sums to 1 over searched_actions and is exact 0.0 on pruned or zero-prior actions
-```
-
-Passing multiple `Root` values pools waiting decisions across games into one
-batched forward per ply.
-
+Batching is automatic; `worlds` and `depth` still control search work. Defaults
+are one world, depth two and a one-second decision budget. Sampling defaults to
+`compatible_prior`; `full_probability=1` uses all requested worlds. Lowering it
+selects a cheaper allocation of `min(cheap_worlds, worlds)` on the remaining
+decisions (`cheap_worlds=1` by default). The local update uses `alpha=0.02` and
+`beta=1.0` by default, retaining zero probability outside the base policy's
+support. Batching does not establish a playing-strength gain or a fixed latency.
 CPU inference omits object columns unused by the entire batch from attention,
 then restores their original coordinates before action scoring and value pooling.
 It also omits unused fact columns before embedding them, preserving each
@@ -455,10 +418,12 @@ input layout and capacities. Search still requires every legal action, including
 for checkpoints that allow action truncation during training.
 
 After a successful choice, `player.last_receipt` holds the target distribution,
-root-action values and per-rollout seeds, signed values, terminal flags and
-Command counts. Full evidence adds actor-observation hashes and branch audits.
-These are private replay evidence. Per-ply hashes in full evidence remain
-SHA-256 of the semantic observation's fixed-viewer JSON.
+root-action values and per-rollout seeds, signed values, terminal flags,
+actor-observation hashes and branch audits. These are private replay evidence.
+Per-ply hashes remain SHA-256 of the semantic observation's fixed-viewer JSON.
+Search reads them without constructing the unused composite decision envelope.
+Each read rebuilds the projection; presentation events and witness hashes keep
+their separate meanings.
 Replay requires the original root and viewer history, checkpoint, native
 runtime and teacher source; keep their identities with the receipt. Batched float32
 inference and padding removal can round slightly differently from
@@ -492,15 +457,22 @@ player, observation_space = make_player(
 
 Omit `"rollout_evidence"` (or set it to `"compact"`) and
 `player.last_receipt.schema` is `regularized-local-update/v4`. Every rollout
-keeps its seed, signed value, terminal flag and successful vector step count.
-Its `actor_observation_hashes` and `branch_audit_json` fields are empty.
-Search checks the viewer and legal offers once per sampled world.
-`verify_replay` re-executes the search and compares the retained evidence.
+keeps its seed, signed value, terminal flag and Command count. Its
+`actor_observation_hashes` list is empty, and its branch audit records
+`audit: false` with empty tapes. During rollouts, search records no native
+witness for each Command and computes no viewer hash for each actor. Each
+Command it applies still increments a count, and the receipt checks that count
+against the native session's counters. Search still checks the root viewer,
+validates every sampled world, checks Command preconditions and keeps the same
+policy inputs and rollout budgets. Compact receipts cannot show that each
+rollout step matches the witness that full evidence would have recorded.
+`verify_replay` checks only the evidence a receipt retains.
 
 `rollout_evidence="full"` writes `regularized-local-update/v3` receipts, with
-the same `config_json` bytes that receipts had before the field existed.
-Full evidence steps the same policy indices through the audited native
-Command interface and retains a witness and actor hash per rollout step.
+the same `config_json` bytes that receipts had before the field existed. For
+the same checkpoint, root, history and seed, compact and full evidence choose
+the same Commands and produce the same tensors and values; they differ only in
+what the receipt retains.
 
 The evidence mode is part of the implementation and receipt identity. Readers
 accept historical v1–v4 receipts, and a v1–v3 receipt is always read as full
@@ -512,18 +484,13 @@ relabels an existing experiment's receipts or registrations.
 
 ### Native frontier encoding
 
-Compact-evidence search (`rollout_evidence="compact"`, the default) steps and
-encodes all live branches directly inside `managym.VectorEnv` via
-`load_slots_into_buffers` and `step_into_buffers`, returning one packed
-`ObservationBatch` per ply. Full-evidence search (`rollout_evidence="full"`,
-`v3` receipts) retains `SelectedBranchRuntime(audit=True)` for per-Command
-native witnesses and actor viewer hashes, passing its live branches to
-`managym.encode_observation_batch(envs, space.layout)`. In both paths, the
-returned batch owns immutable typed rows and their int32 offsets in frontier
-order. Both backends bind the checkpoint's vocabulary and apply its saved
-readings to these rows through the shared host preparation. The teacher reads
-each branch's legal support from `batch.action_counts`. Search requires every
-legal action to fit the checkpoint's layout.
+A teacher passes the live branches to
+`managym.encode_observation_batch(envs, space.layout)`. The returned batch
+owns immutable typed rows and their int32 offsets in frontier order. Both
+backends bind the checkpoint's vocabulary and apply its saved readings to these
+rows through the shared host preparation. The teacher
+reads each branch's legal support from `batch.action_counts`. Search requires
+every legal action to fit the checkpoint's layout.
 
 A teacher owns its search state, so only one search may use it at a time; give
 each concurrent search its own teacher. Recorded search specs that set
@@ -542,16 +509,13 @@ share the machine.
 
 ### Budgets and failures
 
-The decision budget includes viewer-history work. Exceeding it in
-`LocalUpdateTeacher` raises `TimeoutError` with no target; increase
-`decision_seconds` or reduce `worlds` or `depth` before retrying. (In Academy's
-staged Search, a deadline after the probe stage completes returns the last
-finished stage's decision; a deadline before the first stage finishes still
-fails with no action committed.) The 30-second example is an explicit budget,
-not a timing estimate. An incompatible checkpoint, incomplete legal-action
-encoding or stale history is an error, not a partial search result. Use a
-compatible checkpoint and observation space, and keep the player lifecycle
-current. [Removed compound policies](../docs/training.md#compound-decisions-removed)
+The decision budget includes viewer-history work. Exceeding it raises
+`TimeoutError` with no target; increase `decision_seconds` or reduce `worlds` or
+`depth` before retrying. The 30-second example is an explicit budget, not a
+timing estimate. An incompatible checkpoint, incomplete legal-action encoding
+or stale history is an error, not a partial search result. Use a compatible
+checkpoint and observation space, and keep the player lifecycle current.
+[Removed compound policies](../docs/training.md#compound-decisions-removed)
 remain rejected; their historical receipts remain readable.
 
 The [measurement record](../docs/benchmarks/local-update.md) separates the
@@ -985,8 +949,8 @@ Declare training comparisons with [typed Python experiments](../docs/experiments
 
 Each current experiment is one module in [experiments/](../experiments/), holding
 its recipes and anything only it needs to run and report; `manabot/` keeps
-the reusable instruments. The experiment discipline and ledger are in
-[experiments/README.md](../experiments/README.md).
+the reusable instruments. See the [experiment discipline](../experiments/README.md#discipline)
+and the [experiment ledger](../experiments/ledger.tsv).
 
 ### Watch a game the loop played
 

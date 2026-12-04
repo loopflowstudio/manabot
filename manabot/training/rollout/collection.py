@@ -60,7 +60,6 @@ from manabot.infra.config import MatchConfig
 from manabot.infra.profiler import Profiler
 from manabot.policy.buckets import AXES
 from manabot.policy.game_input import PolicyRows
-from manabot.policy.inference import InferenceLayout
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.spans import BatchRow, ObservationSelection
 from manabot.scene.collection import SceneCollection
@@ -327,9 +326,6 @@ class RolloutBatch:
     sample_weight: np.ndarray | None = None
     # Recorded rows' bucket needs [N, len(AXES)], -1 where unmeasured.
     observation_needs: np.ndarray | None = None
-    # The layout these rows were collected under; learners prepare them with
-    # the same extents. None is the policy's one-row default.
-    layout: InferenceLayout | None = None
 
     def __post_init__(self) -> None:
         validate_rollout_metadata(self)
@@ -3089,7 +3085,6 @@ def _build_batch(
         else None,
         trajectories=trajectories,
         observation_needs=observation_needs,
-        layout=collector.numerics.layout,
         **provenance,
     )
     if snapshots is not None and snapshots.plan is not None:

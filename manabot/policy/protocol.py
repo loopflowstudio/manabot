@@ -24,7 +24,6 @@ from manabot.policy.spans import PolicyObservation
 
 if TYPE_CHECKING:
     from manabot.infra.config import ModelConfig
-    from manabot.policy.inference import InferenceLayout
 
 BackendName = Literal["torch", "mlx"]
 Precision = Literal["float32", "bfloat16"]
@@ -161,11 +160,10 @@ class BackendPolicy(Protocol):
         obs: PolicyObservation,
         *,
         inference: bool = False,
-        layout: "InferenceLayout | None" = None,
         belief: BeliefRows[np.ndarray] | None = None,
     ) -> Prepared[np.ndarray]:
-        """Index one admitted observation batch under `layout` (default: the
-        device's one-row layout); `inference` selects the forward's routes."""
+        """Index one admitted observation batch (`inference`: compact as
+        PyTorch CPU inference does)."""
         ...
 
     def evaluate(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
@@ -221,6 +219,9 @@ class PolicyLoader(Protocol):
     def load_policy(
         self,
         path: str | Path | PolicyCheckpoint,
+        *,
+        bucketed_shapes: bool = False,
+        live_tokens: bool = False,
     ) -> tuple[BackendPolicy, ObservationSpace]:
         """Read a portable policy and validate its world and input contract."""
         ...

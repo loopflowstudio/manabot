@@ -21,8 +21,8 @@ from manabot.backends.torch.arrays import device_of, on_device
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
+from manabot.backends.torch.learner import forward_precision
 from manabot.backends.torch.policy import ActorCritic, PolicyInference
-from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.semantic_cards import SemanticCardEncoder
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
@@ -32,14 +32,12 @@ from manabot.infra.config import (
     ObservationConfig,
     RewardConfig,
 )
-from manabot.policy.inference import InferenceLayout
 from manabot.policy.spans import ObservationSelection
 from manabot.training.rollout import collection
 from manabot.training.rollout.collection import (
     close_collector,
     open_collector,
 )
-from tests.fixtures.layouts import layout
 from tests.model.prepared_routes import device_input, program_input
 from tests.model.test_decision_memory import policy
 from tests.model.test_packed_gru import cast_gru_output
@@ -52,14 +50,12 @@ def exercise_gru_memory(
     model: ActorCritic,
     retained: ObservationSelection,
     precision: Literal["float32", "bf16"] = "float32",
-    *,
-    served: InferenceLayout | None = None,
 ) -> None:
     """Exercise cold/warm serving folds, learner fold, and stateless GRU memory."""
     assert model.decision_memory is not None and model.decision_memory.gru is not None
     device = device_of(model)
     with (
-        PolicyInference(model, layout=served) as scope,
+        PolicyInference(model) as scope,
         torch.no_grad(),
         forward_precision(precision, device),
     ):
@@ -79,12 +75,11 @@ def exercise_gru_memory(
         assert torch.isfinite(warm_logits).all() and torch.isfinite(warm_values).all()
 
     for batch, expect_fold in (
-        (on_device(model.prepare(retained, layout=served), device), True),
+        (on_device(model.prepare(retained), device), True),
         (
             on_device(
                 model.prepare(
-                    ObservationSelection(retained.space, retained.coordinates),
-                    layout=served,
+                    ObservationSelection(retained.space, retained.coordinates)
                 ),
                 device,
             ),
@@ -148,10 +143,10 @@ def test_decision_memory_joins_accept_recurrent_output_dtype(
 ) -> None:
     """Inject reduced `nn.GRU` outputs across serving, learner and stateless memory."""
     space, retained = memory_fold_observation()
-    model = policy(space, "gru", 4)
+    model = policy(space, "gru", 4, live=True, bucketed=True)
     assert model.decision_memory is not None and model.decision_memory.gru is not None
     model.decision_memory.gru.register_forward_hook(cast_gru_output(dtype))
-    exercise_gru_memory(model, retained, served=layout(bucketed=True, live_tokens=True))
+    exercise_gru_memory(model, retained)
 
 
 @pytest.mark.parametrize("declared", ["float32", "bf16"])
@@ -176,7 +171,7 @@ def test_cuda_semantic_policy_admission(declared: Literal["float32", "bf16"]) ->
     cards = agent.semantic_cards
     assert cards is not None
     mem_space, retained = memory_fold_observation()
-    mem_agent = policy(mem_space, "gru", 4).cuda().train()
+    mem_agent = policy(mem_space, "gru", 4, live=True, bucketed=True).cuda().train()
     assert (
         mem_agent.decision_memory is not None
         and mem_agent.decision_memory.gru is not None
@@ -262,12 +257,7 @@ def test_cuda_semantic_policy_admission(declared: Literal["float32", "bf16"]) ->
                 strict=True,
             ):
                 torch.testing.assert_close(a, b, atol=0, rtol=0)
-        exercise_gru_memory(
-            mem_agent,
-            retained,
-            declared,
-            served=layout(bucketed=True, live_tokens=True, device="cuda"),
-        )
+        exercise_gru_memory(mem_agent, retained, declared)
         assert dtypes == {"torch.float32"}
         print(
             json.dumps(

@@ -14,7 +14,6 @@ from manabot.policy.spans import ObservationSelection
 from manabot.scene.rows import SceneRows
 
 if TYPE_CHECKING:
-    from manabot.policy.inference import InferenceLayout
     from manabot.policy.prepare import Prepared
     from manabot.training.rollout.actions import ActionRows
     from manabot.training.rollout.collection import RolloutBatch
@@ -22,23 +21,15 @@ if TYPE_CHECKING:
 
 class RowPolicy(Protocol):
     def check_observation(
-        self,
-        obs: ObservationSelection | SceneRows,
-        *,
-        layout: InferenceLayout | None = None,
+        self, obs: ObservationSelection | SceneRows
     ) -> np.ndarray | None: ...
     def prepare(
-        self,
-        obs: ObservationSelection | SceneRows,
-        *,
-        inference: bool = False,
-        layout: InferenceLayout | None = None,
+        self, obs: ObservationSelection | SceneRows, *, inference: bool = False
     ) -> Prepared[np.ndarray]: ...
     def prepare_admitted(
         self,
         obs: ObservationSelection | SceneRows,
         *,
-        layout: InferenceLayout | None = None,
         needs: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]: ...
 
@@ -48,7 +39,6 @@ class AdmittedRows:
 
     Rows may change before admission and must remain immutable across epochs.
     Collection extents provide a floor for action rows dropped during packing.
-    Every preparation uses the layout the batch was collected under.
     """
 
     def __init__(self, agent: RowPolicy, batch: RolloutBatch) -> None:
@@ -62,7 +52,7 @@ class AdmittedRows:
         for start in range(0, len(pending), chunk_rows):
             chunk = pending[start : start + chunk_rows]
             obs = self.batch.observations(chunk).observation
-            needs = self.agent.check_observation(obs, layout=self.batch.layout)
+            needs = self.agent.check_observation(obs)
             self._admitted[chunk] = True
             if needs is None:
                 continue
@@ -85,9 +75,7 @@ class AdmittedRows:
         needs = self._needs[indexes] if self._needs is not None else None
         if needs is not None and (needs < 0).any():
             needs = None
-        prepared = self.agent.prepare_admitted(
-            rows.observation, layout=self.batch.layout, needs=needs
-        )
+        prepared = self.agent.prepare_admitted(rows.observation, needs=needs)
         return prepared, rows
 
     @contextmanager
@@ -133,7 +121,5 @@ class AdmittedRows:
         for start in range(0, count, size):
             indexes = slice(start, start + size)
             yield self.agent.prepare(
-                self.batch.next_obs.select(indexes),
-                inference=True,
-                layout=self.batch.layout,
+                self.batch.next_obs.select(indexes), inference=True
             )

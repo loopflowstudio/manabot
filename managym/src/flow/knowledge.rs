@@ -70,6 +70,19 @@ impl Game {
         self.state.known_library_mut(owner).forget_order();
     }
 
+    /// Whether both seats know this library card where it lies.
+    pub(crate) fn library_position_is_public(&self, object: ObjectId) -> bool {
+        let owner = self.state[object].owner;
+        self.library_from_top(owner)
+            .position(|other| other == object)
+            .is_some_and(|position| {
+                self.state.players[owner.0]
+                    .known_library
+                    .public
+                    .contains_key(&position)
+            })
+    }
+
     /// `owner`'s library from the top: position 0 is the next card drawn.
     pub(crate) fn library_from_top(&self, owner: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
         self.state

@@ -18,9 +18,7 @@ from manabot.infra.config import RewardConfig
 from manabot.policy.buckets import BucketSizes, bucket, sizes_of
 from manabot.policy.prepare import MIN_LIVE_FACT_ROWS, PROGRAM_KINDS
 from manabot.policy.spans import ObservationSelection, batch_layout, observation_spans
-from manabot.training.rollout.admission import AdmittedRows
 from manabot.training.rollout.collection import Collector, collect, open_collector
-from tests.fixtures.layouts import layout
 from tests.model.policy_fixture import recipe
 from tests.model.prepared_routes import device_input
 
@@ -40,7 +38,7 @@ def _policy(*, history: bool = False, bucketed_shapes: bool = False) -> PolicyFi
         config.observation.policy_history_version = 1
         config.agent.recent_events = True
     space = ObservationSpace(config.observation)
-    agent = ActorCritic(space, config.agent).eval()
+    agent = ActorCritic(space, config.agent, bucketed_shapes=bucketed_shapes).eval()
     collector = open_collector(
         space,
         Match(config.match),
@@ -48,19 +46,16 @@ def _policy(*, history: bool = False, bucketed_shapes: bool = False) -> PolicyFi
         num_envs=2,
         seed=91,
         opponent_mode="self",
-        numerics=CollectionSession(
-            device="cpu",
-            seed=91,
-            precision="float32",
-            layout=layout(bucketed=bucketed_shapes),
-        ),
+        numerics=CollectionSession(device="cpu", seed=91, precision="float32"),
     )
     return PolicyFixture(agent, collector)
 
 
 def _bucketed(reference: ActorCritic) -> ActorCritic:
-    """A copy of a policy with identical weights, to run bucketed."""
-    agent = ActorCritic(reference.observation_space, reference.config).eval()
+    """A bucketed copy of a policy with identical weights."""
+    agent = ActorCritic(
+        reference.observation_space, reference.config, bucketed_shapes=True
+    ).eval()
     agent.load_state_dict(reference.state_dict())
     # Fresh fact and link outputs are zero; give those joins real signal.
     with torch.no_grad():
@@ -146,10 +141,8 @@ def test_outputs_and_gradients_match_default(history: bool, streams: bool) -> No
     buckets = _buckets(obs, agent.observation_space, objects=True)
     assert buckets.trims_objects
     outputs = []
-    for model, bucketed in ((reference, False), (agent, True)):
-        logits, values = model.forward_distribution(
-            device_input(model, obs, layout(bucketed=bucketed))
-        )
+    for model in (reference, agent):
+        logits, values = model.forward_distribution(device_input(model, obs))
         outputs.append((logits, values))
         legal = _legal(obs)
         (logits[legal].square().mean() + values.square().mean()).backward()
@@ -165,7 +158,7 @@ def test_outputs_and_gradients_match_default(history: bool, streams: bool) -> No
         else:
             assert b.grad is not None, name
             torch.testing.assert_close(b.grad, a.grad, atol=1e-5, rtol=1e-4)
-    with torch.no_grad(), PolicyInference(agent, layout=layout(bucketed=True)) as scope:
+    with torch.no_grad(), PolicyInference(agent) as scope:
         prepared = scope.prepare(obs)
         assert isinstance(prepared.bucket_needs, np.ndarray)
         assert (
@@ -217,21 +210,6 @@ def test_collection_records_each_rows_measured_needs() -> None:
 
 
 @pytest.mark.parametrize("bucketed", [False, True])
-def test_learner_prepares_rows_under_the_collection_layout(bucketed: bool) -> None:
-    """The model holds no layout; the batch carries its collection's to learners."""
-    case = _policy(bucketed_shapes=bucketed)
-    batch = collect(case.collector, case.agent, 4)
-    assert batch.layout == layout(bucketed=bucketed)
-    admitted = AdmittedRows(case.agent, batch)
-    indexes = np.arange(batch.actions.size)
-    admitted.admit_rows(indexes, len(indexes))
-    prepared, _ = admitted.prepare_rows(indexes)
-    assert (prepared.bucket_needs is not None) is bucketed
-    (bootstrap,) = admitted.bootstrap_inputs(len(batch.next_done))
-    assert (bootstrap.bucket_needs is not None) is bucketed
-
-
-@pytest.mark.parametrize("bucketed", [False, True])
 def test_mps_live_fact_routes_match_padded_outputs_and_gradients(
     bucketed: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -240,10 +218,11 @@ def test_mps_live_fact_routes_match_padded_outputs_and_gradients(
     case = _policy(history=False)
     obs = _later_decisions(case, require_programs=True)
     reference = _bucketed(case.agent)
-    padded_input = device_input(reference, obs, layout(bucketed=bucketed))
+    if not bucketed:
+        reference.bucketed_shapes = False
+    padded_input = device_input(reference, obs)
     monkeypatch.setattr(ActorCritic, "device_type", "mps")
-    mps = layout(bucketed=bucketed, device="mps")
-    live_input = device_input(reference, obs, mps)
+    live_input = device_input(reference, obs)
     live = int(obs.spans.tables["facts"].counts.sum())
     assert live > 0 and padded_input.facts.programs is not None
     assert live_input.facts.compact
@@ -265,7 +244,7 @@ def test_mps_live_fact_routes_match_padded_outputs_and_gradients(
         assert (a is None) == (b is None), name
         if a is not None:
             torch.testing.assert_close(b, a, atol=1e-5, rtol=1e-4)
-    with torch.no_grad(), PolicyInference(reference, layout=mps) as scope:
+    with torch.no_grad(), PolicyInference(reference) as scope:
         served = scope.prepare(obs)
         assert served.facts.compact
         if not bucketed:

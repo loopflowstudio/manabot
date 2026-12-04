@@ -2,13 +2,14 @@
 
 import json
 from pathlib import Path
-from typing import Any
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 import torch
 
-from manabot.backends import parity, resolve
+from experiments.tla_compile import check_parity
+from manabot.backends import resolve
 from manabot.backends.parity import (
     check,
     installed_backends,
@@ -26,11 +27,16 @@ from manabot.policy.prepare import Prepared
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops.self_play import CLOCKS, SelfPlay
 import managym
-from tests.fixtures.layouts import layout
 from tests.fixtures.training_records import recording
 
 
-def make_capture(tmp_path_factory: pytest.TempPathFactory, *, memory: bool) -> Path:
+def make_capture(
+    tmp_path_factory: pytest.TempPathFactory,
+    *,
+    memory: bool,
+    collection_indices: tuple[int, ...] | None = None,
+    learner_count: int | None = None,
+) -> Path:
     tmp_path = tmp_path_factory.mktemp("backend-capture")
     settings = SelfPlay(
         match=MatchConfig(
@@ -62,6 +68,7 @@ def make_capture(tmp_path_factory: pytest.TempPathFactory, *, memory: bool) -> P
         ),
         streams=2,
         transitions=4,
+        bucketed_shapes=True,
         learning=DampedPolicyLearning(
             gradient="damped_policy",
             min_advantage=0,
@@ -79,7 +86,13 @@ def make_capture(tmp_path_factory: pytest.TempPathFactory, *, memory: bool) -> P
             seed=197,
             directory=tmp_path / "track",
         ) as run:
-            capture(out, settings, run)
+            capture(
+                out,
+                settings,
+                run,
+                collection_indices=collection_indices,
+                learner_count=learner_count,
+            )
     return out
 
 
@@ -122,8 +135,41 @@ def test_capture_replays_both_seat_update(captured: Path) -> None:
     assert_recorded_losses(out)
 
 
+def test_same_row_parity_detects_a_changed_critic(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    captured = make_capture(
+        tmp_path_factory, memory=False, collection_indices=(1, 3), learner_count=1
+    )
+    calls = json.loads((captured / "calls.json").read_text())
+    meta = json.loads((captured / "capture.json").read_text())
+    assert meta["minibatches"] == 1
+    assert meta["collection_policy"] > sum(
+        call["prepare"] + call["forward"] for call in calls
+    )
+    settings = SelfPlay.model_validate_json((captured / "settings.json").read_text())
+    forward = ActorCritic._forward_distribution_body
+
+    def shifted(
+        self: ActorCritic, obs: Prepared[torch.Tensor], programs: torch.Tensor | None
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        logits, values = forward(self, obs, programs)
+        return logits, values + 0.25
+
+    report = check_parity(
+        captured,
+        settings,
+        patch.object(ActorCritic, "_forward_distribution_body", shifted),
+    )
+    assert [row["call"] for row in report["collection"]] == [1, 3]
+    assert report["within_eager_repeat"] is False
+    assert report["learner"]["eager_repeat"]["values"] == 0.0
+    assert report["learner"]["candidate"]["values"] == pytest.approx(0.25)
+    assert all(row["candidate"]["values"] > 0.24 for row in report["collection"])
+
+
 def assert_recorded_losses(out: Path) -> None:
-    agent, space = load_checkpoint(str(out / "initial.pt"))
+    agent, space = load_checkpoint(str(out / "initial.pt"), bucketed_shapes=True)
     weights = from_torch_state(
         agent.config,
         space.config,
@@ -232,8 +278,7 @@ def test_nonfinite_collection_output_cannot_pass(
         self: ActorCritic, batch: Prepared[torch.Tensor]
     ) -> tuple[torch.Tensor, torch.Tensor]:
         logits, values = forward(self, batch)
-        # Only the tested policy's rows are bucketed; the reference runs PADDED.
-        if batch.bucket_needs is not None and not self.training:
+        if self.bucketed_shapes and not self.training:
             values = torch.full_like(values, float("nan"))
         return logits, values
 
@@ -244,34 +289,8 @@ def test_nonfinite_collection_output_cannot_pass(
         1,
         1,
         backend_name="torch",
-        layout=layout(bucketed=True),
+        bucketed_shapes=True,
         threads=1,
     )
     assert "nonfinite collection value" in str(report.execution_error)
     assert "execution" in report.failures()
-
-
-def test_loss_arithmetic_catches_a_backend_loss_bug(
-    captured: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A loss that disagrees with the reference objective on the backend's own
-    forward outputs fails the arithmetic gate, which every precision applies."""
-    loss = parity.minibatch_loss
-
-    def inflated(*args: Any) -> Any:
-        value = loss(*args)
-        # Only the tested policy's rows are bucketed; the reference runs PADDED.
-        return value * 1.01 if args[3].bucket_needs is not None else value
-
-    monkeypatch.setattr(parity, "minibatch_loss", inflated)
-    report = check(
-        captured / "initial.pt",
-        captured,
-        1,
-        1,
-        backend_name="torch",
-        layout=layout(bucketed=True),
-        threads=1,
-    )
-    assert report.forward_logits <= parity.TOLERANCES["float32"].logits
-    assert "learner loss arithmetic" in report.failures()

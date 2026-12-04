@@ -27,8 +27,7 @@ import numpy as np
 from manabot.backends import resolve
 from manabot.backends.mlx.learner import Learner
 from manabot.backends.mlx.policy import ObjectAttention
-from manabot.backends.parity import minibatch_loss, minibatches
-from manabot.policy.inference import InferenceLayout
+from manabot.backends.parity import TOLERANCES, minibatch_loss, minibatches
 from manabot.policy.protocol import Precision, Settings, Targets
 from manabot.policy.spans import PolicyObservation
 from manabot.training.updates.backend import UpdateBackend
@@ -62,7 +61,6 @@ def profile_step(
     targets: Targets,
     settings: Settings,
     index: int,
-    layout: InferenceLayout,
 ) -> BatchProfile:
     """Measure one batch and advance the learner by its ordinary damped update."""
     policy = learner.agent
@@ -70,7 +68,7 @@ def profile_step(
     load = os.getloadavg()[0]
     mx.synchronize()
     start = perf_counter()
-    prepared = policy.prepare(obs, layout=layout)
+    prepared = policy.prepare(obs)
     prep = perf_counter() - start
     programs = prepared.programs
     assert programs is not None
@@ -121,7 +119,7 @@ def profile_step(
             times[mode] = (perf_counter() - start) * 1000
             losses.append(float(loss))
     # Repeated ordinary bfloat16 losses can differ at identical weights.
-    rtol = 1e-2 if policy.precision == "bfloat16" else 1e-6
+    rtol = TOLERANCES["bfloat16"].loss if policy.precision == "bfloat16" else 1e-6
     np.testing.assert_allclose(
         losses, losses[-1], rtol=rtol, atol=1e-7, equal_nan=False
     )
@@ -158,11 +156,8 @@ def profile(
     backend = resolve("mlx", precision=precision)
     recipe_precision = "bf16" if precision == "bfloat16" else "float32"
     with backend.runtime.scoped(4, recipe_precision, "mps"):
-        policy, _ = backend.load_policy(source / "initial.pt")
+        policy, _ = backend.load_policy(source / "initial.pt", bucketed_shapes=bucketed)
         policy.to("mps")
-        layout = InferenceLayout.fastest(
-            "mlx", policy.config.attention_on, rows=2 if bucketed else 1
-        )
         learner = backend.runtime.create_learner(
             policy,
             "mps",
@@ -175,7 +170,7 @@ def profile(
         for i, (obs, targets, settings, _) in enumerate(
             minibatches(source, count, space=policy.observation_space)
         ):
-            sample = profile_step(backend, learner, obs, targets, settings, i, layout)
+            sample = profile_step(backend, learner, obs, targets, settings, i)
             samples.append(sample)
             print(json.dumps(asdict(sample)), flush=True)
     if len(samples) < 2:

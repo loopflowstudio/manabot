@@ -134,8 +134,11 @@ impl Game {
                     *life = life.saturating_sub(amount);
                 }
                 let new_life = *life;
-                if !combat {
-                    self.state.turn_history_mut(player).noncombat_damage_taken += amount as u32;
+                let history = self.state.turn_history_mut(player);
+                if combat {
+                    history.combat_damage_taken += amount as u32;
+                } else {
+                    history.noncombat_damage_taken += amount as u32;
                 }
                 if let Some(source) = source.filter(|_| combat) {
                     result.combat_hit = Some(CombatPlayerHit {
@@ -194,12 +197,10 @@ impl Game {
                     self.state.mark_dealt_damage(permanent_id);
                 }
                 if view.types.is_planeswalker() {
-                    self.state
-                        .change_counters(permanent_id, CounterKind::Loyalty, -amount);
+                    self.change_counter_total(permanent_id, CounterKind::Loyalty, -amount);
                 }
                 if view.types.is_battle() {
-                    self.state
-                        .change_counters(permanent_id, CounterKind::Defense, -amount);
+                    self.change_counter_total(permanent_id, CounterKind::Defense, -amount);
                 }
                 self.emit(GameEvent::DamageDealt {
                     source,

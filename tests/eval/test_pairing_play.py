@@ -24,14 +24,13 @@ import pytest
 import torch
 
 from experiments import tla_frontier
-from manabot.backends import inference
 from manabot.backends.torch.checkpoint import save_checkpoint, save_scene_policy
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
-from manabot.eval import agents, pairing
-from manabot.eval.agents import Sampler, blank_decision_memory
+from manabot.eval import agent_loader, agents, pairing
+from manabot.eval.agents import ScalarSampler, blank_decision_memory
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.eval.evaluation import EvaluationRequest
 from manabot.eval.match import derive_seed
@@ -147,7 +146,7 @@ def test_frontier_play_keeps_the_scoring_cache_through_both_registrations(
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
     available = {"cuda": False, "mlx": True, "mps": False, "cpu": True}
-    monkeypatch.setattr(inference, "device_available", available.__getitem__)
+    monkeypatch.setattr(agent_loader, "device_available", available.__getitem__)
     observation = tla_frontier.OBSERVATION
     scene = fixture_scene_checkpoint(tmp_path, observation)
     v11 = fixture_checkpoint(tmp_path, 20, ObservationSpace(observation))
@@ -242,8 +241,8 @@ def test_pairing_plays_native_disclosure_and_blanked_checkpoint(
     assert bool(decklists[1].any()) == (disclosure == "open")
     assert request.opponent.player_spec.get("blank_decision_memory", False) == blank
     sampled_opponent = evaluate.call_args.kwargs["agents"]["opponent"]
-    assert isinstance(sampled_opponent, Sampler)
-    assert sampled_opponent.blank_decision_memory == blank
+    assert isinstance(sampled_opponent, ScalarSampler)
+    assert sampled_opponent.sampler.blank_decision_memory == blank
     if blank:
         assert request.candidate.checkpoint_sha256 == request.opponent.checkpoint_sha256
         assert request.candidate.identity_sha256 != request.opponent.identity_sha256

@@ -50,7 +50,7 @@ class SearchFactory:
         return session
 
 
-def test_search_flag_cannot_bypass_missing_batch_evaluator(
+def test_search_flag_cannot_bypass_missing_evaluator_and_forks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     class IncorrectFlagFactory(IndependentFactory):
@@ -72,7 +72,7 @@ def test_search_flag_cannot_bypass_missing_batch_evaluator(
             )
         assert failure.value.status_code == 400
         assert failure.value.detail["code"] == "mirror_unavailable"
-        assert "batched policy and value evaluator" in failure.value.detail["message"]
+        assert "isolated forks" in failure.value.detail["message"]
         assert factory.sessions[0].closed
         assert set(server.LIVE_GAMES) == original
     finally:
@@ -220,7 +220,8 @@ def test_play_search_timeout_survives_reconnect_and_stop_changes(
         assert game.mirror_retry is None
         assert game.revision > revision
         assert len(game.trace.events) > events
-        assert live.evaluations
+        assert not live.evaluations
+        assert all(child.closed for child in live.children)
     finally:
         game.close("test")
         runner.close()

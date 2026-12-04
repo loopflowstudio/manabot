@@ -20,7 +20,7 @@ from managym.policy import PolicySpec
 from managym.search import SearchConfig
 from tests.academy.test_policy_runtime import IndependentFactory
 from tests.academy.test_policy_search_play import SearchFactory
-from tests.fixtures.search_checkpoint import write_search_checkpoint
+from tests.academy.test_search_baseline import write_search_checkpoint
 from tests.semantic.test_policy_search import Clock
 
 

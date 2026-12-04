@@ -6,7 +6,7 @@ update. The initial configuration is a view of the first attempt of the run.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 import json
 from pathlib import Path
 import re
@@ -20,7 +20,6 @@ from manabot.infra.config import MatchConfig
 from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.model.world import checkpoint_source
-from manabot.policy.inference import InferenceExecution
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import Learning
 from manabot.training.state.policy_sources import AdmittedPolicies, retain_policy
@@ -37,7 +36,6 @@ if TYPE_CHECKING:
     from etude.records import Continuation
     from etude.train.state import RestoredState
 
-    from manabot.policy.protocol import BackendName
     from manabot.training.loops.self_play import RunLocation, SelfPlay
     from manabot.training.rollout.collection import Collector
     from manabot.training.rollout.snapshot_vector import (
@@ -305,7 +303,7 @@ def commit_attempt(records: Path, attempt: dict[str, object]) -> None:
 def write_run_record(
     settings: SelfPlay,
     run: RunLocation,
-    backend: BackendName,
+    backend: str,
     collector: Collector,
     *,
     policies: AdmittedPolicies,
@@ -353,15 +351,6 @@ def write_run_record(
         "source_commit": source["commit"],
         "source_dirty": source["dirty"],
     }
-    if settings.scene is None:
-        attempt["collection_inference"] = asdict(
-            InferenceExecution(
-                backend,
-                settings.device,
-                settings.precision,
-                collector.numerics.layout,
-            )
-        )
     if learning_fork is not None:
         attempt["learning_fork"] = learning_fork
     if continuation is not None:

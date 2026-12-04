@@ -86,6 +86,10 @@ def create_learner(
     )
 
 
+def prepare_teacher(agent: MLXActorCritic, device: str) -> MLXActorCritic:
+    return agent.to(device).eval()
+
+
 @dataclass
 class Runtime:
     """Coherent policy precision and memory windows for one MLX backend."""
@@ -98,6 +102,7 @@ class Runtime:
     synchronize = staticmethod(synchronize)
     memory_metrics = staticmethod(memory_metrics)
     create_learner = staticmethod(create_learner)
+    prepare_teacher = staticmethod(prepare_teacher)
 
     def vram_peak_bytes(self, device: str) -> int | None:
         if device in {"mps", "gpu"}:
@@ -112,7 +117,7 @@ class Runtime:
             mx.reset_peak_memory()
 
     @staticmethod
-    def admit_execution(device: str) -> None:
+    def admit_execution(device: str, *, live_tokens: bool) -> None:
         mlx_device(device)
 
     def create_policy(
@@ -122,6 +127,8 @@ class Runtime:
         *,
         pretrained: MLXActorCritic | None = None,
         precision: Precision | None = None,
+        bucketed_shapes: bool = False,
+        live_tokens: bool = False,
         object_encoder: bool = False,
     ) -> MLXActorCritic:
         requested = training_precision(precision) if precision is not None else None
@@ -166,6 +173,8 @@ class Runtime:
                 config,
                 space,
                 precision=effective,
+                bucketed_shapes=bucketed_shapes,
+                live_tokens=live_tokens,
             )
         if pretrained is not None:
             if not same_model:

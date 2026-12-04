@@ -317,32 +317,35 @@ both layouts. Inference uses the full catalog so it can cache the encoded
 programs across calls. Shared-effect routing, fact programs and legal-action
 selection keep their packed, data-dependent layouts.
 
-A model carries no layout. Whoever prepares rows passes an
-`InferenceLayout` (`manabot.policy.inference`) to `prepare`,
-`prepare_admitted`, `check_observation` or an inference scope, so one loaded
-model can run any layout. `InferenceLayout.fastest(device, attention_on,
-rows=...)` is the one table of measured defaults, keyed by device (`"mlx"`
-names the MLX backend) and the rows expected per forward:
+A loop's settings choose it, with
+[live-token attention](#live-token-attention). Both are plain `SelfPlay`
+fields that default to off, and a recipe turns them on for the device it runs
+on:
 
-| Device | One row (interactive play) | Batched (collection, learning) |
-| --- | --- | --- |
-| CUDA | bucketed, live tokens | bucketed, live tokens |
-| CPU, MLX | unbucketed, used columns and facts | bucketed, used columns, padded facts |
-| MPS | unbucketed, bucketed columns, live fact rows | bucketed, bucketed columns, live fact rows |
+```python
+from manabot.recipes.builders import gray_ogre_self_play
 
-The self-play loop prepares with the batched entry for its device
-(`manabot.training.loops.self_play.collection_layout`). Its collection session
-carries the layout, every `RolloutBatch` records it, and learners prepare the
-batch's rows under the same extents. `SelfPlay` has no layout setting. A
-saved setting that still names `bucketed_shapes` or `live_tokens` loads with
-them ignored. Each attempt records the collection layout as
-`collection_inference`. Fixed-weight evaluation, search and Academy open
-checkpoints through the evaluator, which binds the one-row entry unless the
-caller passes another layout ([evaluation](evaluation.md)). A prepare call
-without a layout uses the model device's one-row entry.
-`ActorCritic(..., bucketed_shapes=..., live_tokens=...)` and
-`load_checkpoint(..., bucketed_shapes=..., live_tokens=...)` still accept the
-old switches until 0.4.0, ignore them and warn.
+settings = gray_ogre_self_play(horizon=100).model_copy(
+    update={"device": "cuda", "bucketed_shapes": True, "live_tokens": True}
+)
+settings.bucketed_shapes, settings.live_tokens  # (True, True)
+```
+
+The baseline recipe does this when its `device` is `cuda` and
+`padded_shapes` is false; to compare the paths on CUDA, run it with
+`--config '{"device": "cuda", "padded_shapes": true}'`
+([run training](training.md#run-training)). Self-play checks `live_tokens`
+at run admission. Torch supports it on CUDA and MLX supports it on MPS and
+CPU. You can enable bucketed shapes explicitly on CPU or MPS.
+
+The loop's collection and learner policies use the settings' layout. Code
+that builds a policy outside a loop chooses it itself: `ActorCritic(...)`,
+`MLXActorCritic(...)`, `load_checkpoint(...)` and `backend.load_policy(...)`
+default both switches to off; pass `bucketed_shapes=True` or `live_tokens=True`
+to enable them.
+[Served evaluation](evaluation.md#shared-inference) accepts both switches and
+leaves them off: its batches are small, and the padded forward was the faster
+one there. Search players load their policies padded.
 
 Bucketed shapes are 2.4× faster per learner step than padding to capacity at
 w160l8 and 2.6× at w384l8 on an L4. Collection over full tables was faster at
@@ -380,7 +383,7 @@ layers leave it. Permanent links, shared-effect membership and local facts join
 the table before packing; action focus slots and the critic read it after, so
 an action still scores against the post-attention embeddings of the objects it
 names. The catalog encoder, shared-effect routing, fact programs and the action
-head run as they do without the setting; under a bucketed layout their axes
+head run as they do without the setting; with `bucketed_shapes=True` their axes
 are still trimmed to buckets.
 
 On Torch, attention within each observation uses `scaled_dot_product_attention`
@@ -393,18 +396,25 @@ per-object layer runs on packed `[L, D]` tokens and, around
 `mx.fast.scaled_dot_product_attention` only, Q/K/V are compacted to
 `[B, H, max_live, d]` using the prepared batch and slot coordinates, for
 `O(B * max_live^2)` attention. A broadcast key mask excludes the shorter
-sequences' padding. The layout table enables live tokens on CUDA only; an
-explicit live-token layout also runs on CPU and on MLX's `mps` and `cpu`.
+sequences' padding. Self-play admits `live_tokens` per backend in
+`backend.runtime.admit_execution` before opening a run, rather than in
+`SelfPlay` settings validation: Torch refuses `live_tokens=True` when
+`device != "cuda"` (`live tokens require CUDA on the torch backend`), while
+MLX accepts `live_tokens=True` on both `mps` and `cpu`.
 
 For both collection and learning, `prepare` measures the live lengths on the
 host once per batch. Torch uses the flat object index and sequence offsets.
 MLX reuses the compact coordinates and key mask on each forward without a
 device readback.
 
-Live tokens are part of the layout, independent of bucketing: an
-`InferenceLayout` with `attention="live_tokens"` selects them for inference,
-and learners pack live tokens when their rows' layout does. Like bucketed
-shapes, they change no model, checkpoint or input contract. Action
+The setting resolves, serializes and reaches policies exactly as
+[bucketed shapes](#bucketed-padding) do, and the two are independent: either
+may be on without the other. Code that builds a policy directly passes
+`ActorCritic(..., live_tokens=True)`, `MLXActorCritic(..., live_tokens=True)`,
+`load_checkpoint(..., live_tokens=True)` or
+`backend.load_policy(..., live_tokens=True)`, which allow it on CPU so tests
+and `.to("cuda")` callers can compare or move the layouts. Like
+bucketed shapes, it changes no model, checkpoint or input contract. Action
 probabilities, values, losses and gradients agree with the padded path to
 within 1e-5 on CPU; on CUDA they differ only by accumulation order, as bucketed
 shapes do. On an L4, live tokens over buckets make a learner step 1.45× faster than bucketed shapes
@@ -414,8 +424,8 @@ alone at w160l8 and 1.91× at w384l8, where it falls from 386 ms to 202 ms
 ### Inference column compaction
 
 On Torch CPU and MPS, rollout batches often leave most object slots empty
-across every row. Calling `policy.prepare(obs, inference=True)` without a
-layout selects the device's one-row table entry.
+across every row. Calling `policy.prepare(obs, inference=True)` selects the
+device's inference layout automatically.
 
 ```python
 from manabot.backends.torch.checkpoint import load_checkpoint
@@ -426,14 +436,14 @@ batch = policy.prepare(obs, inference=True)  # power-of-two attention_columns on
 logits, values = policy.evaluate(batch)      # original action coordinates, logits [B,A], values [B]
 ```
 
-The table's entries use these host-preparation routes in
+Each Torch device maps `inference=True` to its host-preparation layout in
 `manabot.policy.prepare.prepare`:
 
 | Device (`inference=True`) | Object attention layout | Fact layout |
 | --- | --- | --- |
-| CPU | `"used_columns"`: exact columns valid in at least one row | `"used_columns"` (`"padded"` when bucketed) |
+| CPU | `"used_columns"`: exact columns valid in at least one row | `"used_columns"` (or `"padded"` when `bucketed_shapes=True`) |
 | MPS | `"bucketed_columns"`: used columns padded with empty columns to the next power of two (minimum 8) | `"bucketed_live_rows"`: live facts padded to a power of two (minimum 64) |
-| CUDA | `"live_tokens"` | `"padded"` |
+| CUDA | `"padded"` (or `"live_tokens"` when `live_tokens=True`) | `"padded"` |
 
 On MPS, exact per-batch column counts change shape from step to step and trigger
 Metal graph recompiles. Padding the used object columns with empty (all-zero
@@ -447,17 +457,17 @@ in every row, so it is masked in softmax keys, zeroed after attention, and
 scattered back to its original object slot as zero before action scoring and
 value pooling.
 
-Column compaction composes with bucketed layouts (further shrinking or
+Column compaction composes with `bucketed_shapes=True` (further shrinking or
 collapsing the trimmed object table when fewer columns are used),
 `historical_mean`, `value_token` (which appends one token after column
 gathering, preserving the small shape count), `attention_readout` and explicit
 `BeliefRows`. When `attention_on` is false, no object columns are selected;
-under a live-token layout with `attention_on` true, live-token packing takes
+when `live_tokens=True` and `attention_on` is true, live-token packing takes
 precedence.
 
 Because dropping or reordering empty columns changes floating-point summation
 order, learner batches (`inference=False`) keep padded columns on Torch (unless
-their layout packs live tokens). Rollout collection, evaluation, search and rollout
+`live_tokens=True`). Rollout collection, evaluation, search and rollout
 bootstrapping (`next_observation`) use `inference=True`. Like bucketed padding
 and live-token attention, column compaction changes no `ModelConfig` field,
 checkpoint or policy input; float32 logits and values match the padded forward
@@ -843,9 +853,9 @@ when the evaluation layout changes.
 Raising the default `max_permanents_per_player` from 40 to 256 widens the full
 object table from 234 to 666 slots (`2 + 2·60 + 2·256 + 32`). Native encoding
 stores packed CSR rows and does not allocate by capacity, but the padded Python
-forward does: a policy built directly defaults to unbucketed shapes, and
+forward does: `SelfPlay.bucketed_shapes` defaults to `False`, and
 `ModelConfig.value_aggregation` defaults to `"historical_mean"`, which keeps
-object padding even when bucketed. Self-play always buckets.
+object padding even when bucketed.
 
 The table gives median milliseconds for preparation and forward, in
 **learner / inference** order. Both use one CPU thread, width 64, two
@@ -868,7 +878,7 @@ padding at the cost of rejecting boards that exceed it. For example,
 
 #### Memory cost of fact rows
 
-Native CSR observations store only live fact rows. Under a live-token layout,
+Native CSR observations store only live fact rows. With `live_tokens=True`,
 the padded fact bucket depends on the largest live count in the minibatch.
 The table gives saved tensor sizes for `w160l8` (5 heads of width 32) at 256
 rows. The target two-slot L4 allows 11 GiB per process. Measuring peak VRAM

@@ -3,22 +3,29 @@ requires: an updated experiment report and its run results
 produces: a recorded conclusion, or the specific missing portion to run
 action_style: conversational
 ---
+Read `experiments/AGENTS.md` before starting.
+
 Review with a person what the experiment showed and whether it is done.
 
-1. Read `experiments/reports/<name>.md` from the top as a reader. It must
-   answer its questions in plain words before tables, with provenance in a
-   closing appendix; a report opening with counts, ledgers or execution
-   status isn't done.
+Experiments produce knowledge for future work in the report and
+[experiment ledger](../../experiments/ledger.tsv). They move the standing
+recipe forward when verified wins become the applicable default.
+
+1. Read `experiments/reports/<name>.md` from the top as a reader. It should
+   answer its questions in plain words before tables. Check that the opening
+   gives the effect and its uncertainty, with provenance in a closing appendix.
 2. Check that every claim matches the numbers, exploratory numbers aren't
    presented as findings, a finding answers the question committed before its
    runs, and its recommendation reads the result against the incumbent rather
    than a pre-set bar. A merged PR, a complete schedule or a tiny update
    doesn't show learning. An inconclusive result can finish an honest
    experiment.
-3. Record what the person decided in their own words rather than turning a
-   casual reply into approval. When a finding changes what we know, update
-   the README and research program in the same delivery. If a needed judgment
-   is unavailable, record it in the report and stop.
+3. Record the person's decision in their own words. Bring each tested lever's
+   ledger row up to date with the verdict, tested regime and report. When a
+   finding changes the research program, update it in the same delivery.
+   Include verified wins in the default. A measured win still outside the
+   default is `deferred`. If a needed judgment is unavailable, record it in
+   the report and stop.
 
 When deciding whether to continue:
 

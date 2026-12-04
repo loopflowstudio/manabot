@@ -93,6 +93,8 @@ def settings(config: SeatConfig) -> SelfPlay:
         batch_closure="complete-games",
         matchup_curriculum="cross-balanced",
         device=config.device,
+        bucketed_shapes=config.device == "cuda",
+        live_tokens=config.device == "cuda",
         checkpoint_every=CHECKPOINT_UPDATES,
     )
 

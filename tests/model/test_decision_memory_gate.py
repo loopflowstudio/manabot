@@ -24,7 +24,6 @@ from manabot.backends.torch.runtime import load_pretrained
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from managym.decision_memory import DecisionContext, DecisionRecord, PublicChoice
-from tests.fixtures.layouts import layout
 
 
 def _priority(index: int) -> DecisionRecord:
@@ -77,15 +76,21 @@ def test_trunk_branch_is_exact_and_checkpoint_retains_gates(
         short_space.config.model_copy(update={"max_decision_records": 128})
     )
     obs = encode_with_records(space, root, [_priority(0)])
-    template = policy(space, encoder, summaries, aggregation=aggregation)
-    served = layout(bucketed=bucketed, live_tokens=live)
+    template = policy(
+        space, encoder, summaries, live=live, bucketed=bucketed, aggregation=aggregation
+    )
     trunk = ActorCritic(
-        space, template.config.model_copy(update={"decision_memory": "none"})
+        space,
+        template.config.model_copy(update={"decision_memory": "none"}),
+        live_tokens=live,
+        bucketed_shapes=bucketed,
     ).eval()
     path = tmp_path / "trunk.safetensors"
     save_checkpoint(trunk, space, path, player_configs=None)
     admitted, _ = load_checkpoint(str(path))
-    arm = ActorCritic(space, template.config).eval()
+    arm = ActorCritic(
+        space, template.config, live_tokens=live, bucketed_shapes=bucketed
+    ).eval()
     load_pretrained(arm, admitted.state_dict(), admitted.config)
     longer = encode_with_records(space, root, [_priority(i) for i in range(128)])
     mixed = rows_of(space, longer, blank(obs))
@@ -93,9 +98,7 @@ def test_trunk_branch_is_exact_and_checkpoint_retains_gates(
         for context in (torch.enable_grad(), torch.inference_mode()):
             with context:
                 for actual, expected in zip(
-                    forward(arm, rows, layout=served),
-                    forward(trunk, rows, layout=served),
-                    strict=True,
+                    forward(arm, rows), forward(trunk, rows), strict=True
                 ):
                     torch.testing.assert_close(actual, expected, atol=0, rtol=0)
     assert arm.memory_gates() == {"gate_0": 0, "gate_1": 0}
@@ -103,19 +106,17 @@ def test_trunk_branch_is_exact_and_checkpoint_retains_gates(
         assert arm.attention.memory_gate is not None
         arm.attention.memory_gate.fill_(0.25)
     for actual, expected in zip(
-        forward(arm, blank(obs), layout=served),
-        forward(trunk, blank(obs), layout=served),
-        strict=True,
+        forward(arm, blank(obs)), forward(trunk, blank(obs)), strict=True
     ):
         torch.testing.assert_close(actual, expected, atol=0, rtol=0)
     saved = tmp_path / "arm.safetensors"
     save_checkpoint(arm, space, saved, player_configs=None)
-    restored, _ = load_checkpoint(str(saved))
+    restored, _ = load_checkpoint(
+        str(saved), live_tokens=live, bucketed_shapes=bucketed
+    )
     assert restored.memory_gates() == arm.memory_gates()
     for actual, expected in zip(
-        forward(restored, mixed, layout=served),
-        forward(arm, mixed, layout=served),
-        strict=True,
+        forward(restored, mixed), forward(arm, mixed), strict=True
     ):
         torch.testing.assert_close(actual, expected, atol=0, rtol=0)
 
@@ -127,12 +128,12 @@ def test_zero_gate_receives_gradient_then_encoder_learns(
     live: bool,
 ) -> None:
     space, obs = memory_input()
-    model = policy(space, encoder, 1)
+    model = policy(space, encoder, 1, live=live)
     with torch.no_grad():
         for layer in (model.attention, *model.extra_attention):
             assert layer.memory_gate is not None
             layer.memory_gate.zero_()
-    logits, value = forward(model, obs, layout=layout(live_tokens=live))
+    logits, value = forward(model, obs)
     (logits.softmax(-1)[:, 0].sum() + value.sum()).backward()
     for layer in (model.attention, *model.extra_attention):
         assert layer.memory_gate is not None

@@ -1,4 +1,4 @@
-import { parseSearchConfig, type SearchConfig, type PendingSearch } from './search';
+import { parseSearchConfigs, type SearchConfig, type PendingSearch } from './search';
 import {
   loadStoredDeckSelection,
   sanitizeDeckSelection,
@@ -122,7 +122,7 @@ export class GameStore {
     if (named) { this.setHeroDeck(named.hero); this.setVillainDeck(named.villain); }
     this.decklists = draft.decklists === 'closed' ? 'closed' : 'open';
     this.openHands = draft.open_hands === true;
-    this.searchConfig = parseSearchConfig(draft.mirror ?? null);
+    this.searchConfig = parseSearchConfigs([draft.mirror ?? null, null])[0];
     const stops = sanitizeStops({...((draft.stops ?? {}) as Record<string, unknown>), stop_on_stack:draft.stop_on_stack, auto_pass:draft.auto_pass});
     if (stops) this.stops = stops;
     if (draft.villain_type === 'policy' && typeof draft.opponent_sha256 === 'string') this.opponentChoice = policyChoice(draft.opponent_sha256);
@@ -252,16 +252,15 @@ export class GameStore {
   setDecklists(next: Decklists): void {
     this.decklists = next;
     if (next === 'closed') {
-      // Built-in rollout Search and policy search both read the opponent's
-      // decklist; switch away so the selection cannot stay on a disabled option.
+      // Built-in rollout Search requires open decklists; switch away so the
+      // selection cannot stay on a disabled option. Policy-backed `mirror`
+      // search uses physical-deal belief and remains valid on closed lists.
       if (this.opponentChoice.startsWith('search-')) {
         this.opponentChoice = 'random';
       }
       if (this.watchPlayerChoice.startsWith('search-')) {
         this.watchPlayerChoice = 'random';
       }
-      this.searchConfig = null;
-      this.watchSearchConfig = null;
     }
   }
 

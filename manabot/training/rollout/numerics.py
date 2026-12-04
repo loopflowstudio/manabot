@@ -12,7 +12,6 @@ from typing import Protocol
 import numpy as np
 
 from manabot.infra.profiler import Profiler
-from manabot.policy.inference import InferenceLayout
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.spans import ObservationSelection
 from manabot.scene.rows import SceneRows
@@ -72,8 +71,6 @@ class CollectionScope(Protocol):
 class CollectionSession(ActionValidator, Protocol):
     @property
     def device_name(self) -> str: ...
-    @property
-    def layout(self) -> InferenceLayout | None: ...
     def scope(
         self, agent: BackendPolicy
     ) -> AbstractContextManager[CollectionScope]: ...

@@ -32,7 +32,7 @@ The workflow measures the update and plans each improvement as a slice. It
 syncs and implements slice after slice (`experiment-implement` decides whether
 more slices remain), then lets the performance review decide whether another
 bottleneck is worth a pass. Once optimization finishes, a single `compress`
-pass simplifies the settled diff before `pr-publish`, interactive `ship-review`
+pass simplifies the settled diff before `review-and-publish`, interactive `ship-review`
 and `deliver`. Its result is a software change with supported timing evidence,
 or a documented reason to stop when no useful improvement is supported.
 
@@ -151,7 +151,7 @@ engine's rules vocabulary.
    A clean result goes straight to `compress`.
 
 After the performance check or optimization pass, `compress` simplifies the
-diff and brings the handoff results up to date before `pr-publish`,
+diff and brings the handoff results up to date before `review-and-publish`,
 interactive `ship-review` and `deliver`.
 
 A semantic counterexample invalidates dependent evidence and requires repairing
@@ -165,7 +165,7 @@ create that Task, start its campaign or complete it on the card author's behalf.
 
 ## Experiments
 
-`experiment` is `design → loop(run → report → pr-publish → interactive review) → deliver`.
+`experiment` is `design → loop(run → report → review-and-publish → interactive review) → deliver`.
 Every experiment opens a pull request, passes through `experiment-review` (which
 can return to the run for a specific missing portion of the same question), and
 lands its report and artifacts on `main` via `deliver`.

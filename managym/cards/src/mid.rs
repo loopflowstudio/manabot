@@ -1,18 +1,17 @@
 //! Innistrad: Midnight Hunt.
-use managym_state::ability::PlayerQuantity;
+use managym_cards_shared::slow_land;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
-        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
-        TurnStep,
+        PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnCount, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
-        EntryUnless, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, SacrificeCost,
-        StaticAbility,
+        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
+        Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
     },
-    effect::CopyException,
-    mana::{Color, Mana, ManaCost},
+    effect::{CopyException, Modification},
+    mana::{Color, ManaCost},
     payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -58,13 +57,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
             ["U", "B"],
         ),
         search_party_captain(),
+        bramble_armor(),
     ]
 }
 
 fn croaking_counterpart() -> CardDefinition {
-    let target = TargetSpec::Permanent {
-        predicate: CardPredicate::creature().and_not(CardPredicate::subtype("Frog")),
-    };
+    let target =
+        TargetSpec::permanent(CardPredicate::creature().and_not(CardPredicate::subtype("Frog")));
     CardDefinition {
         key: "mid.croaking_counterpart",
         scryfall_id: "9847b22f-6660-4654-91a9-e0adb8606bab",
@@ -104,9 +103,7 @@ fn opponent_lost_life() -> Option<Condition> {
 
 fn stromkirk_bloodthief() -> CardDefinition {
     let text_box = "At the beginning of your end step, if an opponent lost life this turn, put a +1/+1 counter on target Vampire you control.";
-    let vampire = TargetSpec::PermanentYouControl {
-        predicate: CardPredicate::subtype("Vampire"),
-    };
+    let vampire = TargetSpec::permanent_you_control(CardPredicate::subtype("Vampire"));
     CardDefinition {
         key: "mid.stromkirk_bloodthief",
         scryfall_id: "fa819123-bf13-44ea-9a6e-06c8ab023e44",
@@ -228,9 +225,7 @@ fn cathar_commando() -> CardDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::destroy(ObjectSelector::Target(
-                    TargetSpec::Permanent {
-                        predicate: artifact_or_enchantment,
-                    },
+                    TargetSpec::permanent(artifact_or_enchantment),
                 ))],
                 ..Default::default()
             }],
@@ -259,48 +254,11 @@ fn eaten_alive() -> CardDefinition {
                 PaymentCost::Mana(ManaCost::parse("{3}{B}")),
             ]))],
             spell_effects: vec![Effect::exile(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                    ..Default::default()
+                }),
             ))],
-            text_box: text_box.into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
-}
-
-fn slow_land(
-    key: &'static str,
-    scryfall_id: &'static str,
-    name: &str,
-    colors: [&str; 2],
-) -> CardDefinition {
-    let [first, second] = colors;
-    let text_box = format!(
-        "This land enters tapped unless you control two or more other lands.\n{{T}}: Add {{{first}}} or {{{second}}}."
-    );
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            types: CardTypes::new([CardType::Land]),
-            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
-                EntryUnless::Condition(Condition::at_least(
-                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
-                        .count(),
-                    2,
-                )),
-            )],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
-                ..Default::default()
-            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -328,6 +286,32 @@ fn search_party_captain() -> CardDefinition {
                 condition: None,
             }],
             abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn bramble_armor() -> CardDefinition {
+    let text_box = "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+1.\nEquip {4} ({4}: Attach to target creature you control. Equip only as a sorcery.)";
+    CardDefinition {
+        key: "mid.bramble_armor",
+        scryfall_id: "621b58aa-c809-4baf-b2c8-3a46969598d7",
+        printed: PrintedCharacteristics {
+            name: "Bramble Armor".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            abilities: vec![Ability::enters(vec![Effect::AttachSourceTo {
+                what: ObjectSelector::Target(TargetSpec::creature_you_control()),
+            }])],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{4}"))],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(2, 1)],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

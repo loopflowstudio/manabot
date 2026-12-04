@@ -53,6 +53,7 @@ from experiments import (
     opponent_memory,
     seat_comparison,
     tla_aligned_bf16,
+    tla_compile,
     tla_frontier,
     tla_frontier_snapshots,
     tla_learning_utilization,
@@ -114,6 +115,11 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
             **{name: 1 for name in tla_aligned_bf16.BENCH_ARMS},
             **{name: 2 for name in tla_aligned_bf16.SCREEN_ARMS},
         },
+    ),
+    (
+        tla_compile,
+        (),
+        {"solo-timing": 1, "v3-parity-rerun": 1, "integrated-scale": 1},
     ),
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
     (tla_scene_parity, (), {"scene-smoke": 1, "scene-medium": 2}),
@@ -190,9 +196,9 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "gpu_packing_bench",
         "mana_taps",
         "opponent_memory",
-        "search_sweep",
         "seat_comparison",
         "tla_aligned_bf16",
+        "tla_compile",
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
@@ -244,7 +250,7 @@ def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
     files = [
         path
         for path in experiment_files(EXPERIMENTS)
-        if "training_jobs" in defined_functions(path) and path.stem != "search_sweep"
+        if "training_jobs" in defined_functions(path)
     ]
     files.extend(
         ROOT / "manabot/recipes" / f"{name}.py"

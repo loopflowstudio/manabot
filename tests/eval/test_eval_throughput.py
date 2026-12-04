@@ -14,8 +14,7 @@ import pytest
 
 from experiments import eval_throughput, tla_trophies
 from experiments.eval_throughput import ManagedWave, managed_reports
-from manabot.backends import inference
-from manabot.eval import tla_trophy_deals
+from manabot.eval import agent_loader, tla_trophy_deals
 from manabot.eval.batch_play import BatchReport, MatchConfig, SpecFor
 from manabot.pools import Pool
 from manabot.sim.registration import EvalPrecision
@@ -161,7 +160,7 @@ def test_managed_device_defaults_to_etude_lane_despite_ambient_overrides(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(eval_throughput, "detect_accelerator", lambda: "metal")
-    monkeypatch.setattr(inference, "mlx_available", lambda: True)
+    monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
     monkeypatch.setenv("ETUDE_EVAL_DEVICE", "cpu")
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     assert eval_throughput.select_managed_device(None) == "mlx"
