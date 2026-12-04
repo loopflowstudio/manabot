@@ -1,44 +1,50 @@
-<h1>MTG-597 concept review 4: the coverage audit after the card-level Standard check</h1>
+<h1>MTG-597 concept review 5: the coverage audit after committed main-booster lists</h1>
 
 <p><strong>Area taken.</strong> How the coverage Wave knows where a card list stands, with the whole branch in
-it against <code>main</code>: the ordered targets, the committed membership lists, the per-card judgment in
-<code>review.jsonl</code>, the <code>report</code> and <code>refresh</code> verbs, and the two card skills that
-read them. The use is two card Tasks of about fifty cards at once, each in its own worktree with a built
-extension and usually no Scryfall download, plus one operator who has the bulk file, reports set closures and
-adds each new release.</p>
+it against <code>main</code>: the ordered targets, the committed membership lists (set, main-booster, sheet,
+cube), the per-card judgment in <code>review.jsonl</code>, the <code>report</code> and <code>refresh</code>
+verbs, and the two card skills that read them. The use is two card Tasks of about fifty cards at once, each in
+its own worktree with a built extension and usually no Scryfall download, plus one operator who has the bulk
+file, reports set closures and adds each new release.</p>
 
-<p><strong>Verdict.</strong> The five targets from the last review hold. The product list is gone and the
-Standard question is asked of cards. One surface is left where the branch's own rule is not applied
-(finding 1): a set's main boosters are the only list <code>report</code> still computes from the bulk file
-instead of reading from a committed file. The Task's brief is about Limited, and that gap already hides real
-cards: four banned cards are in their sets' boosters and on no set list, and two of them are unbuilt.</p>
+<p><strong>Verdict.</strong> The five targets hold, and this review found no further membership gap. Every
+list a person can name now has one committed file, one writer (<code>refresh</code>) and one reader path in
+both report modes. What is left is one small record cleanup that belongs to this branch (finding 1: seven
+cards that <code>main</code> built while this branch was open still carry planning rows) and the deferred
+findings already in the plan. The concept loop can stop here.</p>
 
 <h2>Review targets</h2>
 
 <table>
 <thead><tr><th>#</th><th>Target</th><th>Met</th><th>What was seen</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>No <code>ADJACENT</code>; no Adjacent products table</td><td>yes</td>
-<td><code>grep -rn ADJACENT scripts managym/cards/tests/cards/README.md</code> prints nothing. The full bulk
-report's sections are the fifteen sets, Ownership, Arena buckets and Problems.</td></tr>
-<tr><td>2</td><td><code>report --bulk</code> prints grouped <code>standard_outside_targets</code> lines, with or
-without <code>--set</code>; none on the 2026-12-04 snapshot</td><td>yes</td>
-<td>Full run: 119 problem lines (85 <code>admitted_untested</code>, 32 <code>missing_booster_index</code>, 2
-<code>missing_set_index</code>), none of them <code>standard_outside_targets</code>. The check runs before the
-<code>--set</code> filter and in the <code>--missing</code> and <code>--members</code> views.</td></tr>
-<tr><td>3</td><td>The fixture flags a new companion card, stays quiet on an old reprint and groups an unlisted
-legal set into one line</td><td>yes</td>
-<td>The test expects exactly <code>fic — 1 card (Companion)</code> and
-<code>new — 2 cards (First Card, Second Card)</code>, in the full, <code>--set</code>, <code>--missing</code>
-and <code>--members</code> runs. Old Companion never appears.</td></tr>
-<tr><td>4</td><td>New-release steps are the <code>targets.tsv</code> row, <code>SHEETS</code>, then
-<code>refresh</code>; no mention of adjacent products</td><td>yes</td>
-<td>The guide's paragraph at lines 226–231 reads that way. "adjacent" appears nowhere in the guide, the scripts
-or the two card skills.</td></tr>
-<tr><td>5</td><td>Earlier behavior holds</td><td>yes</td>
-<td>The ten audit tests pass, the frozen December parity test among them. Offline and bulk agree on every
-committed set, sheet and cube row. <code>report --set fdn --members</code> shows Demonic Pact and Maze's End
-admitted and verified.</td></tr>
+<tr><td>1</td><td><code>refresh</code> writes <code>&lt;set&gt;-boosters.tsv</code> for the nine flagged hosts,
+none for the six unflagged; a temporary-directory refresh reproduces every file</td><td>yes</td>
+<td>Refreshed into an empty directory from the 2026-12-04 snapshot: the same 42 files, none differing by a
+byte (5.7 s, 75 MiB peak). Booster files: vow, fdn, tla, spm, ecl, eoe, dft, fin, tdm. The snapshot has zero
+flagged printings for fra, hob, msh, sos, tmt and trk.</td></tr>
+<tr><td>2</td><td>Offline <code>Limited (main)</code> has numbers; unflagged hosts keep the marker; offline and
+bulk agree; the bulk-only branch is gone</td><td>yes</td>
+<td>Offline <code>report --set tdm</code>: <code>Limited (main) | tdm-boosters | 271 | … | 26 | 26 | 26 | 245</code>.
+<code>fra</code> prints <code>280 (booster_flags_unpopulated)</code>. All 45 set and Limited rows agree between
+the offline and bulk runs on Total, Admitted, Indexed, Verified and Missing. <code>report</code> has no
+<code>inventory.booster</code> read left; only <code>refresh</code> touches it.</td></tr>
+<tr><td>3</td><td>Cori-Steel Cutter and Vivi Ornitier are in offline <code>--missing</code>, owned by their
+sets; Gran-Gran and Badgermole Cub read admitted</td><td>yes</td>
+<td><code>report --set tdm --set fin --missing</code> prints a one-row <code>Missing: tdm-boosters</code> and
+<code>Missing: fin-boosters</code> section naming each card with its Gaelaria judgment and owner
+<code>tdm-boosters</code> / <code>fin-boosters</code>. Ownership shows one net addition on each.
+<code>report --set tla-boosters --members</code> shows both TLA cards with a definition, tested and
+verified.</td></tr>
+<tr><td>4</td><td>A fixture covers a banned booster card; the committed-records test pins the file set</td>
+<td>yes</td>
+<td>The fixture's Banned Hero is on <code>fin-boosters</code>, off <code>fin</code>, and in the offline
+<code>--missing</code> output. <code>test_committed_coverage_records_validate</code> compares the
+<code>-boosters</code> lists with the nine flagged hosts, so a deleted file fails.</td></tr>
+<tr><td>5</td><td>The guide describes the boosters list beside sheets; earlier behavior holds</td><td>yes</td>
+<td>The guide's Coverage section covers the list in the <code>--missing</code> paragraph, the sample tables and
+the records list. Frozen December parity passes (10 audit tests, 0.05 s). FDN is 512/512 admitted, FRA SPG
+10/10 verified, FIN FCA 64 identities, zero <code>standard_outside_targets</code> lines.</td></tr>
 </tbody>
 </table>
 
@@ -56,188 +62,162 @@ admitted and verified.</td></tr>
 <td><code>targets/&lt;list&gt;.tsv</code>, written only by <code>refresh</code>, read in both report modes</td>
 <td>yes</td><td></td></tr>
 <tr><td>The cards in a set's main boosters</td>
-<td><code>ReleaseInventory.booster</code>, rebuilt from the bulk file on each run; no file, no owner, not in
-<code>--missing</code></td><td><strong>no</strong></td>
-<td>One idea ("what is in a list") with one member that has no record. Offline the row is seven
-<code>requires --bulk</code> cells. A booster card that is not Standard-legal is on no list of its set
-(finding 1).</td></tr>
+<td><code>targets/&lt;set&gt;-boosters.tsv</code>, same writer and reader; derived as a target after its host
+when the file exists</td><td>yes</td>
+<td>This was the last review's mismatch. It is a real list, not a copy: FDN's boosters hold 271 of the set's
+512 Standard cards and FIN's 294 of 305.</td></tr>
+<tr><td>The main boosters of the six newest sets (fra, hob, msh, sos, tmt, trk)</td>
+<td>No file; the row repeats the Standard list with <code>booster_flags_unpopulated</code></td><td>partly</td>
+<td>Scryfall has no booster flags for any set released since March 2026, so there is nothing to commit. The
+row says so. Today each of those sets' paper cards equals its Standard list, so no card hides (note 1).</td></tr>
 <tr><td>What we judged about an unbuilt card</td>
 <td><code>review.jsonl</code>, keyed by Oracle ID; <code>--missing</code> prints all of it</td>
-<td>yes</td><td></td></tr>
+<td>yes, with seven stale rows</td>
+<td>Seven cards built on <code>main</code> since the conversion still have planning rows (finding 1).</td></tr>
 <tr><td>Is this card built? Tested? Verified?</td>
 <td>Derived from the catalog, the definition set's test file and <code>defects</code></td><td>mostly</td>
-<td>A test filed with another set's file does not count; 59 cards read untested for that reason (deferred
-finding, unchanged).</td></tr>
+<td>A test filed with another set's file does not count; 59 of the 85 untested lines are that case (deferred
+finding 2, unchanged).</td></tr>
 <tr><td>"Did the per-set lists miss a Standard card?"</td>
-<td><code>standard_target_problems</code>: one pass over the bulk file, no product list</td><td>yes</td>
-<td>This was the last review's mismatch. It now reads as the question does.</td></tr>
+<td><code>standard_target_problems</code>: one pass over the bulk file</td><td>yes</td><td></td></tr>
 <tr><td>A new set released</td>
-<td>A <code>targets.tsv</code> row, <code>SHEETS</code> if it has sheets, then <code>refresh</code></td>
-<td>yes</td><td></td></tr>
-<tr><td>"What do I have to fix?"</td>
-<td><code>## Problems</code>, 119 lines on a full run</td><td>yes</td><td></td></tr>
-<tr><td>This card has an open defect</td>
-<td><code>defects</code> in <code>review.jsonl</code>, optional <code>--tasks-json</code></td><td>yes</td>
-<td>No row carries one yet (note 3).</td></tr>
+<td>A <code>targets.tsv</code> row, <code>SHEETS</code> if it has sheets, then <code>refresh</code>; a boosters
+file appears on the first refresh after Scryfall flags the set</td><td>yes</td><td></td></tr>
+<tr><td>The engine's booster index</td>
+<td><code>managym/cards/src/boosters.tsv</code>, written by <code>refresh_printings.py</code> with the same
+<code>main_booster</code> rule</td><td>yes</td>
+<td>Two files are now called "boosters". They answer different questions (what the engine can open; what the
+set's boosters contain) and the Indexed column compares them. No change asked.</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: main boosters are the one list with no record</h2>
+<h2>The biggest mismatch: the record already disagrees with <code>main</code> on seven cards</h2>
 
-<p>The second review set the rule that <code>report</code> counts committed membership in both modes and only
-<code>refresh</code> writes it. Sets, sheets and cubes follow it. The main-booster row does not:</p>
+<p>This is small, and it is data, not design. <code>review.jsonl</code> was converted before the Crimson Vow
+commons batch landed on <code>main</code>. That batch could not remove its rows because the file exists only on
+this branch. After the merge at <code>0c0a150a5</code> the full report prints seven
+<code>admitted_review</code> lines, so the audit would land already reporting problems of its own making:</p>
 
-<lf-file path="scripts/cards/coverage.py" lines="868-889"></lf-file>
+<pre>- admitted_review: ody.syncopate (Syncopate) — planning judgment still present
+- admitted_review: vow.ancestral_anger (Ancestral Anger) — planning judgment still present
+- admitted_review: vow.deathcap_glade (Deathcap Glade) — planning judgment still present
+- admitted_review: vow.dreamroot_cascade (Dreamroot Cascade) — planning judgment still present
+- admitted_review: vow.shattered_sanctum (Shattered Sanctum) — planning judgment still present
+- admitted_review: vow.stormcarved_coast (Stormcarved Coast) — planning judgment still present
+- admitted_review: vow.sundown_pass (Sundown Pass) — planning judgment still present</pre>
 
-<p>For most sets this costs only an offline number, because a set's booster cards are also on its Standard
-list. It stops being true for a banned card. The Standard list is the set's paper cards that are legal
-today:</p>
-
-<lf-file path="scripts/cards/coverage.py" lines="302-310"></lf-file>
-
-<p>That reading is the roadmap's on purpose ("Full Standard deck coverage uses the legal list at the active
-date, with ban and rotation updates"), and this review does not ask to change it. I compared each of the
-fourteen Standard sets' paper cards with its committed list on the 2026-12-04 snapshot. They differ by four
-cards, all banned in Standard and all in their set's main boosters:</p>
-
-<table>
-<thead><tr><th>Set</th><th>Card</th><th>Built</th><th>Lists that hold it</th><th>Ownership says</th></tr></thead>
-<tbody>
-<tr><td>tla</td><td>Gran-Gran</td><td>yes</td><td>elemental</td><td>admitted</td></tr>
-<tr><td>tla</td><td>Badgermole Cub</td><td>yes</td><td>elemental, gaelaria</td><td>admitted</td></tr>
-<tr><td>fin</td><td>Vivi Ornitier</td><td>no</td><td>gaelaria</td><td>Stage 2, gaelaria</td></tr>
-<tr><td>tdm</td><td>Cori-Steel Cutter</td><td>no</td><td>gaelaria</td><td>Stage 2, gaelaria</td></tr>
-</tbody>
-</table>
-
-<p>So Final Fantasy and Tarkir: Dragonstorm can each close at Standard and sheets with a main-booster card
-unbuilt. The operator's bulk report shows it as a count (<code>Limited (main) | tdm | 271 | … | Missing 245</code>
-beside <code>Standard | tdm | 270 | … | Missing 244</code>) and no view names the card:
-<code>report --set tdm --missing</code> and <code>report --set fin --missing</code> list neither. The two
-cards are only on the plan because a cube happens to hold them. This is the same kind of miss the brief
-names for FRA's Special Guests and FCA: a Limited card that a Standard count does not see.</p>
+<p><code>report --set vow --members</code> shows all seven with a definition, tested and verified. The rule in
+the guide ("remove the row in the PR that admits the card and tests its obligation") is the one this branch
+wrote; here this branch is the only PR that can apply it.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Built</strong> (<code>report --set tdm</code>, offline)</p>
-<pre>| Scope                    | List    | Total           | Missing         |
-| Standard                 | tdm     | 270             | 244             |
-| Limited (main)           | tdm     | requires --bulk | requires --bulk |
-| Limited (Special Guests) | tdm-spg | 10              | 10              |
+<p><strong>Built</strong> (<code>report --bulk</code>, problems by kind)</p>
+<pre> 85 admitted_untested
+ 32 missing_booster_index
+  7 admitted_review
+  2 missing_set_index
+126 lines
 
-report --set tdm --missing
-  244 cards; Cori-Steel Cutter absent
-
-Ownership
-  Cori-Steel Cutter -> Stage 2, gaelaria
-
-refresh
-  writes tdm.tsv, tdm-spg.tsv</pre>
+review.jsonl: 3,007 rows</pre>
 </slot>
 <slot name="after">
 <p><strong>Recommended</strong> (proposed, not built)</p>
-<pre>| Scope                    | List         | Total | Missing |
-| Standard                 | tdm          | 270   | 244     |
-| Limited (main)           | tdm-boosters | 271   | 245     |
-| Limited (Special Guests) | tdm-spg      | 10    | 10      |
+<pre> 85 admitted_untested
+ 32 missing_booster_index
+  2 missing_set_index
+119 lines
 
-report --set tdm --missing
-  245 cards; Cori-Steel Cutter owned by tdm-boosters
-
-Ownership
-  Stage 1 | tdm-boosters | 271 | 1
-
-refresh
-  writes tdm.tsv, tdm-boosters.tsv, tdm-spg.tsv
-  (no boosters file while the set's booster flags are unpopulated)</pre>
+review.jsonl: 3,000 rows
+(lines 592, 860, 1089, 2330, 2602, 2642, 2900 removed)</pre>
 </slot>
 </lf-component>
 
-<p><strong>Normal path.</strong> A card Task works Tarkir from <code>report --set tdm --missing</code> with no
-download. Cori-Steel Cutter is in the list, with its Gaelaria judgment from <code>review.jsonl</code>, and the
-set table shows all three rows with numbers. Bulk data then adds only dates, Arena and the Standard gap
-check.</p>
-<p><strong>Likely failure.</strong> A card in a set being worked is banned. The next <code>refresh</code> removes
-it from <code>&lt;set&gt;.tsv</code>, as it should, and it stays in <code>&lt;set&gt;-boosters.tsv</code>, so
-it does not leave the set's work. Today it would leave both the list and <code>--missing</code> in that one
-diff.</p>
-<p><strong>What must survive.</strong> The <code>booster_flags_unpopulated</code> row for <code>fra</code>,
-<code>hob</code>, <code>msh</code>, <code>sos</code>, <code>tmt</code> and <code>trk</code>: no boosters file is
-written for a host the bulk file does not flag, and <code>report</code> prints that row when the file is
-absent. The Standard list keeps its legal-today meaning. The frozen December parity test is untouched because
-it feeds the owner function its own lists.</p>
-<p><strong>What changes on purpose.</strong> Nine generated files (vow, fdn, tla, spm, ecl, eoe, dft, fin,
-tdm), about 2,400 rows that mostly repeat the set list. Ownership gains nine rows; two cards move from
-Gaelaria to their sets. When Scryfall populates a set's flags, the next <code>refresh</code> adds its file, so
-the change from "unpopulated" to a real count arrives as a diff instead of unannounced.</p>
-<p><strong>Counterexample kept.</strong> A deleted boosters file reads as "unpopulated" where a deleted sheet
-file is an error. The committed-records test pins the file set, so CI catches it. The name avoids
-<code>-main</code> because Ownership already uses <code>main</code> for "admitted on the main branch".</p>
+<p><strong>Normal path.</strong> A card Task that starts after this lands removes its own rows, and the
+problem line is how it notices a forgotten one. That part works as designed.</p>
+<p><strong>Likely failure.</strong> Any card PR that merges to <code>main</code> between now and this branch
+landing repeats the seam. The fix is the same: after the last sync before landing, run the report and delete
+the rows it names. No tool change is needed and none is asked; a leftover row is a problem line, never a CI
+failure, so a late miss costs one line in the next report.</p>
+<p><strong>What must survive.</strong> The other 3,000 rows, byte for byte. Each of the seven obligations is
+witnessed in the card's own test file, so no judgment is lost.</p>
+
+<h2>What Pass 5 built, read fresh</h2>
+
+<p>The derived target is the whole mechanism. A set row gets a <code>-boosters</code> target when the file
+exists (or, inside <code>refresh</code>, when the snapshot flags the host), then its sheets:</p>
+
+<lf-file path="scripts/cards/coverage.py" lines="104-126"></lf-file>
+
+<p>The report has one branch for the set row and one for every Limited list. The only special case left is the
+stand-in row for a host with no boosters list:</p>
+
+<lf-file path="scripts/cards/coverage.py" lines="895-920"></lf-file>
+
+<p><strong>Counterexample tried.</strong> A card that is Standard-banned and in a set whose flags are
+unpopulated would sit on no list of its set. I compared paper cards with the Standard list for all fifteen
+hosts: the only differences are the four known cards (Gran-Gran and Badgermole Cub in tla, Vivi Ornitier in
+fin, Cori-Steel Cutter in tdm), all in flagged sets and all on a boosters list. No card is in that position
+today, so it stays a note.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Commit each set's main-booster list" recommendation="Fix here">
-<p><strong>This work.</strong> It finishes the branch's own membership rule on the last row that does not
-follow it, and it is the Limited half of the brief. <code>refresh</code> writes
-<code>targets/&lt;set&gt;-boosters.tsv</code> for each set target whose booster flags are populated;
-<code>read_targets</code> derives that list after its host and before the host's sheets when the file exists;
-<code>report</code> reads it in both modes. The bulk branch at lines 871–889 and the
-<code>selected_ids.update(inventory.booster…)</code> lines go.</p>
-<p><strong>Passed over: put the whole paper set on the set list</strong> (drop <code>&amp; self.legal</code>).
-It is one line and makes a list a printing fact, but it contradicts the roadmap's legal-list reading of
-Standard and its rule that rotating cards leave the Stage 1 queue.</p>
-<p><strong>Passed over: name the extra cards only with <code>--bulk</code>.</strong> Smaller, but card Tasks
-run offline and would still not see them, and Ownership would still give them to a cube.</p>
-<p><strong>Passed over: as built.</strong> Four cards today, two unbuilt, both in sets at the end of the queue
-and both held by Gaelaria. Defensible if closure reports quote the Limited (main) row from a bulk run.</p>
-<p><strong>For a person:</strong> this moves two banned cards from Stage 2 into Stage 1 work. That follows
-from "a set closes for Limited", which the brief asks the audit to show, but the roadmap does not say it.</p>
+<lf-component name="decision" id="f1" title="1. Remove the seven planning rows for cards main already built" recommendation="Fix here">
+<p><strong>This work.</strong> Delete the <code>review.jsonl</code> rows for Syncopate, Ancestral Anger,
+Deathcap Glade, Dreamroot Cascade, Shattered Sanctum, Stormcarved Coast and Sundown Pass, and rerun the report
+after the last sync before landing. It is a record edit under the branch's own rule, not a membership or
+ownership change, so it does not reopen the loop the plan asked to stop.</p>
+<p><strong>Passed over: leave them for the next VOW Task.</strong> They would be seven standing problem lines
+on the day the audit lands, in the set the Wave is reporting closed.</p>
 </lf-component>
 
 <lf-component name="decision" id="f2" title="2. 59 cards are tested in another set's file" recommendation="File Task">
-<p><strong>Separate outcome, unchanged from the plan's deferred findings.</strong> Move each directed test to
-its definition set's file and write a test where the mention was only a prop. It edits Rust card tests across
-42 set files and adds no audit concept. Until then a closure report quotes the count with the "also named
-in" hint.</p>
+<p><strong>Separate outcome, unchanged from the plan.</strong> Move each directed test to its definition set's
+file and write one where the mention was only a prop. It edits Rust card tests across about 42 set files and
+adds no audit concept. Until then a closure report quotes the count with the "also named in" hint.</p>
 </lf-component>
 
 <lf-component name="decision" id="f3" title="3. The engine's boosters do not open the sheets the audit counts" recommendation="File Task">
-<p><strong>Separate outcome, unchanged.</strong> 32 <code>missing_booster_index</code> lines. Pairing those
-sheets in <code>refresh_printings.py</code> changes what <code>Limited.of_boosters</code> opens, an engine pool
-change outside this Task. If finding 1 is taken, the four banned cards' index status shows on the
-<code>-boosters</code> rows with no further work.</p>
+<p><strong>Separate outcome, unchanged.</strong> 32 <code>missing_booster_index</code> lines, all on sheets
+(none on a <code>-boosters</code> list). Pairing those sheets in <code>refresh_printings.py</code> changes what
+<code>Limited.of_boosters</code> opens, an engine pool change outside this Task.</p>
 </lf-component>
 
 <h2>Notes (no fix asked)</h2>
 <ul>
-<li><strong>1. Arena buckets is 200 rows of every full run.</strong> Stage 3 is not being worked and nobody
-acts on a per-set row yet. The done-when asks for the table, so it stays; when Stage 3 starts, decide whether
-it wants the table or a membership file.</li>
-<li><strong>2. A missing set prints every card name on one line.</strong> A set with no
-<code>targets.tsv</code> row gives one <code>standard_outside_targets</code> line of about 280 names. The fix
-is the row, so the count would do. Speculative until it happens once.</li>
-<li><strong>3. No row carries a defect.</strong> The field, defect-only rows and <code>--tasks-json</code> have
-no data yet. Reshape on the first real defect.</li>
-<li><strong>4. 329 unbuilt identities have no judgment</strong> (294 TRK, 35 VOW). <code>--missing</code>
-shows a blank cohort and <code>card-batch.md</code> says to review before batching.</li>
-<li><strong>5. Rotation empties a Standard list on the next <code>refresh</code>.</strong>
-<code>refresh</code> then fails with "No released members", which is a fair prompt to move the row. Not
-exercised; the next rotation is the first time it runs.</li>
+<li><strong>1. Six sets have no main-booster list and may not get one soon.</strong> Secrets of Strixhaven
+(April 2026) is eight months old and still unflagged, so the stand-in row is the usual case for the sets being
+worked now, not a short wait. It is honest and costs nothing today. If one of those sets gets a ban, its
+banned card leaves the set's lists; decide then whether to pin that set's boosters by fixture the way
+<code>tla-tle</code> is pinned.</li>
+<li><strong>2. <code>refresh</code> deletes a boosters file when the snapshot no longer flags its host.</strong>
+About six lines and one assertion for flags that depopulate, which has not happened. Without it the same run
+would stop with "unknown membership lists", which is also a fair answer. Harmless; a candidate to drop if the
+function is touched again.</li>
+<li><strong>3. Ownership grew to 42 rows, and seven of the nine boosters rows read 0 net additions.</strong>
+That is correct (the set list comes first) and matches how sheets read. Nobody acts on the zero rows.</li>
+<li><strong>4. <code>--members</code> for a set prints a booster card twice</strong>, once under the set and
+once under its boosters list, where <code>--missing</code> prints it once. Both are documented and the audit
+view is meant to be complete per list.</li>
+<li><strong>5. Carried from review 4:</strong> Arena buckets is about 200 rows of every full run; a set with no
+<code>targets.tsv</code> row prints every name on one gap line; no row carries a defect yet; 329 unbuilt
+identities have no judgment (294 TRK, 35 VOW); rotation empties a Standard list on the next
+<code>refresh</code>.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Main-booster lists">
-<p>1. Should each set's main-booster cards be a committed list like its sheets (finding 1)? It adds about
-2,400 generated rows and moves Vivi Ornitier and Cori-Steel Cutter into Stage 1.</p>
-<button data-value="1a">1a. Commit &lt;set&gt;-boosters.tsv; report reads it in both modes</button>
-<button data-value="1b">1b. Keep it bulk-only; name the extra cards in the bulk report</button>
-<button data-value="1c">1c. As built; closure reports quote the Limited (main) row</button>
+<div data-choice="q1" data-label="1. Stale planning rows">
+<p>1. Remove the seven planning rows for cards <code>main</code> already built before this lands (finding
+1)?</p>
+<button data-value="1a">1a. Remove them here and rerun the report after the last sync</button>
+<button data-value="1b">1b. Leave them as problem lines for the next VOW Task</button>
 </div>
 
 <div data-choice="q2" data-label="2. Banned booster cards and Stage 1">
-<p>2. Does closing a Standard set include the banned cards still in its boosters?</p>
-<button data-value="2a">2a. Yes, a set closes for Limited as well as Standard</button>
+<p>2. Still open from review 4 and taken headless as 2a: does closing a Standard set include the banned cards
+still in its boosters? Vivi Ornitier and Cori-Steel Cutter are now Stage 1 work for fin and tdm.</p>
+<button data-value="2a">2a. Yes, a set closes for Limited as well as Standard (as built)</button>
 <button data-value="2b">2b. No, they wait for the cube or Arena stage that holds them</button>
 </div>
 
