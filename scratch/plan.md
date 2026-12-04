@@ -449,3 +449,39 @@ Pass-scoped verification from `171a8300c` passed in 215.314 s at code commit
 2,188 card tests (31.135 s), 40 vector tests (10.283 s), and 218 Python tests
 against the rebuilt extension (14.85 s). Both planned performance slices
 are complete and ready for performance review.
+
+#### Performance review, pass 3 — advance to compress
+
+Pass 2 left two findings. Dollhouse still checked 512 dependency pairs at
+16 Constructs, and the layer and resolution evaluators accepted Prowler's
+shared-type value without a spell face. On the final engine at `1af830d99`,
+both binding tests pass. The debug dependency oracle and all 40 CR 613
+tests passed in the implementation check. The Dollhouse release probe counted
+zero dependency pairs at 4, 8 and 16 Constructs. Against the synced engine
+at `588583cda`, both slices together cut cold-read instructions by 28.6%,
+50.7% and 70.2% respectively. The two board doublings now cost 1.70× and 1.81×.
+
+Compared the preceding slice's release probe with the final stock
+`bench_states` across all six VOW recipes at 4, 8 and 16. All 342 default
+work rows matched after removing elapsed time, with digest
+`30c798f06afef41a63cf8830f65faf8ccdc6ba270e611d10f036de5ecaa6a3f9`.
+All 45 `--recipes` records also matched, including the acting player's
+observation, continuation and decision capture. A fresh instruction probe
+found less than 2× growth on both doublings for each recipe's primary
+operation (priority offers for Cleave, Prowler and Grolnok, resolution for
+Toxrill and Kaya, cold characteristics for Dollhouse).
+
+The uninstrumented M4 Max release comparison against mainline `8e31d35e7`
+showed +0.73% instructions for steps and +1.05% for search. The benchmark
+drivers match across revisions. The step digest, all 120 decision action
+counts, all three full score hashes, simulation counts and cap counts
+matched. Fresh Time Profiler captures on the final engine found
+`evaluate_board` in 371/3,945 step stacks and 954/5,511 search stacks,
+consistent with the earlier profiles. These short samples cannot attribute
+the small whole-program differences. The measured gain is specific to
+Dollhouse. Prowler's 1.0–1.3% increase in offer enumeration is the measured
+cost of supplying the spell face and preserves all ten offers at each size.
+
+Neither scoped regression remains open. General board evaluation on curated
+decks and state hashing during fixture setup remain separate
+`engine-performance` follow-ups.
