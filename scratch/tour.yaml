@@ -1,11 +1,15 @@
-at: 0df454d4f688b0a15af14b6121a776334d6a1a3f
+at: 863e0e73bad36afa63c09e2d9a9e4f47d1d9ebb9
 first:
   - path: experiments/reports/tla_scene_throughput.md
-    why: Sealed strength, L4 timing, and BF16 follow-up
+    why: Sealed strength, L4 timings, and critic attribution
   - path: experiments/ledger.tsv
-    why: Current preparation result and rejected kernel trials
+    why: Preparation promotion and rejected CUDA trials
   - path: scratch/plan.md
-    why: Open numerical acceptance criterion and review decision
+    why: Remaining fixed-printing critic drift and next probe
+  - path: tests/training/test_scene_self_play.py
+    why: Fixed native positions and fused Adam parity
+  - path: manabot/backends/torch/scene_policy.py
+    why: Printing cache, message accumulation, and value readout
   - path: docs/experiment-metrics.md
     why: Preparation rates and missing timer display
   - path: manabot/scene/input.py
@@ -16,8 +20,6 @@ first:
     why: Same-host timings and first-chunk diagnostics
   - path: experiments/tla_scene_throughput.py
     why: Etude jobs and sealed strength pairings
-  - path: tests/training/test_scene_self_play.py
-    why: Fixed-row parity and filtered-window trace coverage
   - path: tests/model/test_scene_vector.py
     why: Prepared arrays, native slots, scores, and gradients
   - path: tests/eval/test_tla_scene_throughput.py
