@@ -95,3 +95,5 @@
 - Pass 18 compares Slice 27 with its immediate base for the curated controls. Bloom Tender and counted taps exercise boards where individual mana abilities can depend on the board, alongside the two Wolfrider land controls.
 
 - Slice 28 reuses the 81-fork cold-priority median on two Swamps and on a Swamp and Mountain. A two-Clone board without lands exercises a failed proof. Bloom Tender and counted taps exercise the per-ability check on a board with a set flag.
+
+- Pass 19 uses the immutable starting board of one coupled search as the reference for its failure keys. The component measurement prepares that board once outside the counter. The implementation comparison must include preparation in every full priority decision.

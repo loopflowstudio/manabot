@@ -1387,6 +1387,35 @@ Retain `b72c26322` for the cold priority savings. The directed debug run passed 
 
 Performance review can reproduce the residual 2.69× doubling in `managym/examples/bench_states.rs` with `wolfrider-shortfall --sizes 8,16,32 --layers actions,step:activate,step:choice`. This slice measures the identified ability check. It leaves attribution of the remaining work to review.
 
+#### Performance review after Slice 28 — decision pass 19
+
+Pass 18 found 560 repeated ability checks at 32 Clones. Slice 28 measured the full decision after using the layer board’s existing classification. Retain `b72c26322`. Cold Wolfrider priority used 4.61% fewer instructions with two Swamps and 8.89% fewer with a Mountain. The preceding pass had no measurement of the cost of storing only permanent slots that changed during the proof.
+
+**Curated controls.** Pass base `dda24881a` and review HEAD `09113a403` (engine tree identical to `b72c26322`) used the same M4 Max, rustc 1.98.1, Cargo.lock, curated decks and workspace-default release drivers, with the benchmark feature off. The candidate ran first. Counts cover each uninstrumented process.
+
+| Workload | Base → candidate, billion instructions | Base → candidate, seconds | Behavior |
+|---|---:|---:|---|
+| 512 games | 35.857 → 35.824 (−0.09%) | 2.66 → 2.23 | 116,980 steps, digest `14244426205035033196`, zero caps |
+| 120 search decisions | 672.082 → 672.504 (+0.06%) | 41.56 → 46.37 | Every ordered action count and all three score digests matched, 22,720 simulations, zero caps |
+
+The preceding search pair measured −0.11%. The sign changed with run order. Separate CPU profiles reproduced the deterministic outputs. The layer board appeared in 80/1,140 base and 81/1,149 candidate game-step samples, and 515/4,571 base and 599/4,752 candidate playout samples. Neither driver sampled the coupled payment search. The full drivers support the localized Wolfrider result without establishing a curated speedup. Pass 16 remains the latest comparison with synced main on the 761 identical playouts. General layer evaluation and game-history copying remain `engine-performance` follow-ups.
+
+**Cold priority.** On 81 fresh forks per cell, the candidate took 1.287M / 2.958M / 7.953M instructions at 8 / 16 / 32 Clones with two Swamps. The Mountain control took 0.265M / 0.398M / 0.657M. Each enumeration still offered two actions and requested one plan. The last stock doubling cost 2.69× in instructions and 2.70× in allocated bytes (1,413,316 → 3,822,468). Stock rebuilt 9 / 17 / 33 boards. The Mountain needed one at every size. The 15 stock work rows and nine observation, continuation and capture records reproduced digests `43c5610d…` and `ba687ce4…`. The five payment recipes and two night-entry recipes also reproduced their recorded digests.
+
+A running-main-thread profile of 7,500 fresh 32-Clone enumerations kept the ordered witness `5339893095597248240`. Of 1,261 priority samples, 66 reached the permanent-vector clone directly from the failure-key construction in `CoupledSearch::visit`. The sampled call site copies all slots and then sorts each permanent’s two ability-use lists. Another 32 reached that vector clone directly from `Game::clone`. Only the first call site is proposed for this pass.
+
+A separate release probe compared the existing normalized permanent vector with an exact representation relative to one normalized search root. It recorded the current length, removed slot indices and changed or added permanents. At 32 Clones the root had 36 slots. Native moves put 0, 16 or 32 Clones into the graveyard before measuring. Instruction counts include building and dropping the permanent part of one key, with the root prepared outside the measurement.
+
+| Clones moved | Full → relative, instructions | Full → relative, allocated bytes |
+|---:|---:|---:|
+| 0 | 9,423 → 7,789 | 6,048 → 0 |
+| 16 | 6,031 → 5,331 | 6,048 → 224 |
+| 32 | 2,639 → 2,546 | 6,048 → 480 |
+
+Reconstruction matched the full vector in all nine 8/16/32-Clone cells. Additional comparisons covered reordered spent and once-per-turn ability lists, a tap, an appended hole and permanent, and a shorter vector. The probe still scans each slot. The 97-step witness, root setup, hashing, equality lookups and failure hits have yet to be measured together with this representation.
+
+**Iterate.** In `managym/src/flow/mana/coupled.rs`, test storing only the permanent-slot differences from the immutable search root in `CoupledMemoKey`. Preserve the current key equivalence, including holes, length and normalized ability-use history. Check it against the full key in debug and keep every failure lookup and insertion. Use `wolfrider-shortfall` in `managym/examples/bench_states.rs` on both land controls and the failed two-Clone payment. Charge root preparation to the full decision, compare memo hits and ordered witnesses, and verify the five colors and restored exile receipt. Retain the change only with a whole-decision saving and intact curated release controls. This review reran 53 payment, 10 Wolfrider/daybound and four benchmark debug tests. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
