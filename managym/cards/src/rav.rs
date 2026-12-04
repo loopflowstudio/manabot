@@ -143,7 +143,7 @@ fn last_gasp() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 Modification::pump(-3, -3),
             )],
             text_box: "Target creature gets -3/-3 until end of turn.".into(),

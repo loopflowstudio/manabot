@@ -455,8 +455,8 @@ New registered real cards also need their Scryfall shell and Oracle text in
 `tests/fixtures/scryfall_cards.json`. The CI suite `conformance_tests`
 checks every registration against that snapshot. For an accepted rules-world
 change, record a new versioned conformance corpus and update the CI/test root
-without rewriting earlier receipts. The current corpus is
-[semantic-kernel-w17-v6](../conformance/semantic-kernel-w17-v6/evidence-cr-effects-announcement.json).
+without rewriting earlier receipts. The
+[conformance fixture index](../conformance/README.md) lists the current corpus.
 
 For an edit limited to `src/python/bindings.rs`, type-check the top crate from
 `managym/` before rebuilding the extension (set `PYO3_PYTHON=../.venv/bin/python`
@@ -929,8 +929,13 @@ cost or mana output. For those payments, `PaymentModel` tries activations,
 taps, Delve exiles and choices on game forks. Each fork uses its own mana pool
 and can finish with the pure solver once its remaining sources suffice. The
 search remembers failed payment states within the query. Its key includes the
-remaining obligations, board resources and continuation. Ordinary boards use
-the pure solver and its shared `PaymentCache`.
+remaining obligations, board resources and continuation. Each branch tests
+one representative of interchangeable sources or graveyard cards. The
+graveyard and exile reads determine which card characteristics matter. Each
+legal Delve card is still available in the payment decision. Ordinary boards
+use the pure solver and its shared `PaymentCache`. Delve uses the graveyard
+count directly when no payment rule reads the moved cards or their zones.
+Granting Delve sets the spell's payment permissions during announcement.
 
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
 The engine tests one Druid's activation by reserving its tap and checking

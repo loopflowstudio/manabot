@@ -1296,11 +1296,11 @@ fn a_bite_names_only_the_creature_it_damaged_this_way() {
         ogre,
         vec![
             Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
+                requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
                 effects: vec![],
             },
             Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                requirement: TargetRequirement::one(TargetSpec::creature_opponent_controls()),
                 effects: vec![],
             },
             Effect::deal_damage(
@@ -2962,9 +2962,8 @@ fn returning_attacking_outside_combat_just_enters() {
     use managym::state::ability::{Effect, ObjectSelector, TargetRequirement, TargetSpec};
     let mut s = five_color_setup(&["Gray Ogre", "Llanowar Elves"]);
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    let spec = TargetSpec::GraveyardCardYouOwn {
-        predicate: managym::state::predicate::CardPredicate::creature(),
-    };
+    let spec =
+        TargetSpec::graveyard_card_you_own(managym::state::predicate::CardPredicate::creature());
     let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
     let elves = inspect::card_of(&s, elves);
     game::inject_ability(
@@ -3084,6 +3083,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
     };
     let select = |from: ObjectSelector, effects: Vec<Effect>| Effect::SelectCards {
         distinct_names: false,
+        random: false,
         may: false,
         from,
         predicate: CardPredicate::default(),
@@ -6773,7 +6773,8 @@ fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
     assert_eq!(offered, ["Island", "Swamp"]);
     // Sampling reads the land types captured as the search began.
     let Some(managym::flow::decision::Decision::SelectCards {
-        from: Some(managym::flow::decision::SelectionDomain::Zone(from)), ..
+        from: Some(managym::flow::decision::SelectionDomain::Zone(from)),
+        ..
     }) = s
         .game()
         .state

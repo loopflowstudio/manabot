@@ -89,7 +89,7 @@ impl Game {
         }
     }
 
-    fn stack_decision_label(&self, stacked: &StackObject) -> String {
+    pub(crate) fn stack_decision_label(&self, stacked: &StackObject) -> String {
         match stacked {
             StackObject::Spell(spell) => self.state[spell.object].name.clone(),
             ability => format!(
@@ -569,17 +569,18 @@ impl Game {
         // What is committed to the pending cost, for a cast, an activation
         // and a resolving payment alike: each object and each unit of mana
         // spent toward it as it was produced, in the order paid.
+        let visible = self.visible_objects(viewer);
         view.paid = self
             .pending_receipt()
             .iter()
             .flat_map(PaymentReceipt::in_order)
             .map(|paid| match paid {
                 PaidWith::Object(paid) => PaidView {
-                    phrase: contribution_phrase(self, viewer, paid),
+                    phrase: contribution_phrase(&visible, paid),
                     object: self.paid_object(paid.object, viewer),
                 },
                 PaidWith::Mana(unit) => PaidView {
-                    phrase: spent_mana_phrase(self, viewer, unit),
+                    phrase: spent_mana_phrase(&visible, unit),
                     object: unit
                         .source
                         .and_then(|origin| self.paid_object(origin.object, viewer)),

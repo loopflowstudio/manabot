@@ -4,6 +4,8 @@
 //! JSON lines retain deterministic work beside the median of three timings.
 //! `--allocations` instead counts one operation per row, without timing it;
 //! setup and forks remain outside the counted region.
+#[path = "bench_states/hob.rs"]
+mod hob;
 #[path = "bench_states/vow.rs"]
 mod vow;
 
@@ -33,6 +35,13 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, hint::black_box, sync::Mutex, time::Instant};
 
 const STATES: &[(&str, &str)] = &[
+    ("forest-gate", "Through the Forest Gate selects N distinct lands among twenty beside two landfall observers (1..20)"),
+    ("last-light", "Last Light of Durin's Day searches a library with N distinct Dragons, then the hand"),
+    ("getaway-barrel", "Getaway Barrel reveals a library of N cards (1..13), finds a creature and randomly bottoms the rest"),
+    ("part-in-friendship", "Part in Friendship reveals a creature at depth N and randomly bottoms the preceding cards"),
+    ("riddles-piles", "Riddles in the Dark splits four cards each of five ways, determinizing N worlds per split"),
+    ("settle-wreckage", "Settle the Wreckage exiles N attackers and puts N tapped basics onto the battlefield beside two landfall observers"),
+    ("orcrist-treasures", "Orcrist on Gray Ogre hits a player beside N Advisors, Fateful Discovery and Ravenhill Flock"),
     ("disturb-offers", "N graveyard cards cycling five disturb Auras, eight creatures and mana for each back face"),
     ("rallier-attack", "N Militia Ralliers, N Gray Ogres and two Flamewake Phoenixes declaring attackers"),
     ("katilda-protection", "Katilda and her disturbed Aura among N Spirits, facing N Vampires and Changelings plus Olivia Voldaren"),
@@ -265,6 +274,7 @@ struct Recipe {
 fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
+        name if hob::is_state(name) => hob::seats(name, size, &mut seats),
         "disturb-offers" => {
             seats[0].graveyard = [
                 "Lantern Bearer",
@@ -1582,6 +1592,9 @@ fn build(recipe: &Recipe) -> Env {
     if recipe.state.starts_with("kuruk-waterbend") {
         benchmark_payments::prepare_kuruk(env.fixture_game_mut());
     }
+    if hob::is_state(&recipe.state) {
+        hob::prepare(recipe, &mut env);
+    }
     vow::prepare(recipe, &mut env);
     env.scenario_refresh().unwrap();
     env
@@ -1850,6 +1863,9 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
 }
 
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
+    if hob::is_state(&recipe.state) {
+        return hob::checkpoints(recipe, root);
+    }
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
         "disturb-offers" => {
@@ -2673,6 +2689,21 @@ fn run(
     let actor = root.current_agent_index().unwrap();
     let obs = root.observation_for_player(actor).unwrap();
     let mut config = config(&obs);
+    if matches!(recipe.state.as_str(), "last-light" | "settle-wreckage") {
+        // The next vector step can expose the searched library.
+        for player in root.player_configs() {
+            let deck_size = player.deck.main.values().sum();
+            config.layout.limits.cards_per_player =
+                config.layout.limits.cards_per_player.max(deck_size);
+        }
+    }
+    if recipe.state == "orcrist-treasures" {
+        config.layout.limits.permanents_per_player = config
+            .layout
+            .limits
+            .permanents_per_player
+            .max(obs.agent_permanents.len() + recipe.size);
+    }
     if recipe.state == "necroduality-copies" {
         // The vector step can put the last copy or the land in hand onto the board.
         config.layout.limits.permanents_per_player += 1;
@@ -2958,6 +2989,7 @@ fn main() {
         }
         let sizes = match (name, &sizes) {
             (_, Some(given)) => given.clone(),
+            ("getaway-barrel", None) => vec![4, 8, 13],
             ("lathril-elves", None) => vec![10, 11, 12],
             ("kuruk-waterbend-ozai", None) => vec![4, 6, 8],
             ("restricted-filter" | "distinct-restrictions" | "mixed-pools", None) => vec![2, 3, 4],

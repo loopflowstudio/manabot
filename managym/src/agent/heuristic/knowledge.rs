@@ -86,19 +86,14 @@ impl Damage {
                 self.add(right, repeat);
             }
             EffectValue::Objects { of, in_zone: None } => match of.as_ref() {
-                ObjectSelector::Each {
-                    of: Scope::YouControl,
-                    predicate,
-                    ..
-                } if predicate.card_type == Some(CardType::Creature) => {
-                    self.creatures += repeat;
-                }
-                ObjectSelector::Each {
-                    of: Scope::YouControl,
-                    predicate,
-                    ..
-                } if predicate.card_type == Some(CardType::Land) => {
-                    self.lands += repeat;
+                ObjectSelector::Each { of, predicate, .. }
+                    if *of == Scope::controlled_by(Actor::You) =>
+                {
+                    match predicate.card_type {
+                        Some(CardType::Creature) => self.creatures += repeat,
+                        Some(CardType::Land) => self.lands += repeat,
+                        _ => {}
+                    }
                 }
                 ObjectSelector::ZoneMatching {
                     zone: ZoneType::Graveyard,
@@ -209,7 +204,7 @@ impl Effects {
             }
         }
         if result.clauses.is_empty() {
-            result.targeting = effect_target_requirements(effects);
+            result.targeting = effect_target_requirements(effects).into_owned();
         }
         result
     }
@@ -421,14 +416,9 @@ impl Effects {
                 } => self.remove(what, Removal::Destroy),
                 Effect::Move { what, to, .. }
                     if matches!(to, ZoneType::Hand | ZoneType::Battlefield)
-                        && matches!(
-                            what.target_spec(),
-                            Some(
-                                TargetSpec::GraveyardCard { .. }
-                                    | TargetSpec::GraveyardCardYouOwn { .. }
-                                    | TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. }
-                            )
-                        ) =>
+                        && what
+                            .target_spec()
+                            .is_some_and(|spec| spec.accepts_zone(ZoneType::Graveyard)) =>
                 {
                     self.mark(what, Polarity::Beneficial);
                     self.recurs_to_battlefield |= *to == ZoneType::Battlefield;

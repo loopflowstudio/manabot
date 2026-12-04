@@ -38,7 +38,7 @@ fn watch(s: &mut Scenario, source: PermanentId, condition: TriggerCondition) {
 fn destroy_permanent_types(s: &mut Scenario, card_types_any: Vec<CardType>) {
     let spell = move_to_hand(s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-        Scope::Battlefield,
+        Scope::BATTLEFIELD,
         CardPredicate {
             card_types_any,
             ..Default::default()
@@ -80,7 +80,7 @@ fn cr_603_2c_each_land_destroyed_in_the_batch_triggers() {
 
 fn tap_spell(s: &mut Scenario, name: &str, source: PermanentId, tap: bool) {
     let spell = move_to_hand(s, name);
-    let target = ObjectSelector::Target(TargetSpec::Creature);
+    let target = ObjectSelector::Target(TargetSpec::creature());
     s.game_mut().state[spell].spell_effects = vec![if tap {
         Effect::tap(target)
     } else {

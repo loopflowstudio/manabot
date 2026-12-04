@@ -36,10 +36,11 @@ use crate::{
 /// Exact objects exposed in otherwise hidden zones. The immutable game borrow
 /// limits sharing to one position; individual zone reads need only their own evidence.
 pub(crate) struct VisibleObjects<'a> {
-    game: &'a Game,
+    pub(crate) game: &'a Game,
     pub(crate) viewer: PlayerId,
     public: OnceCell<Vec<ObjectId>>,
     opponent_hand: OnceCell<Vec<ObjectId>>,
+    libraries: [OnceCell<Vec<ObjectId>>; 2],
     pinned: OnceCell<Vec<ObjectId>>,
 }
 
@@ -88,7 +89,11 @@ impl VisibleObjects<'_> {
 
     /// Exact library objects visible now. Remembered positions provide a
     /// definition, while a current inspection exposes the object itself.
-    pub(crate) fn library(&self, owner: PlayerId) -> Vec<ObjectId> {
+    pub(crate) fn library(&self, owner: PlayerId) -> &[ObjectId] {
+        self.libraries[owner.0].get_or_init(|| self.read_library(owner))
+    }
+
+    fn read_library(&self, owner: PlayerId) -> Vec<ObjectId> {
         let game = self.game;
         let viewer = self.viewer;
         let library = game.state.zones.zone_objects(ZoneType::Library, owner);
@@ -127,7 +132,7 @@ impl VisibleObjects<'_> {
         pinned.extend(self.game.known_captures(self.viewer));
         pinned.extend_from_slice(self.opponent_hand());
         for owner in [self.viewer, PlayerId(1 - self.viewer.0)] {
-            pinned.extend(self.library(owner));
+            pinned.extend_from_slice(self.library(owner));
         }
         pinned.sort_unstable();
         pinned.dedup();
@@ -791,6 +796,7 @@ impl Game {
             viewer,
             public: OnceCell::new(),
             opponent_hand: OnceCell::new(),
+            libraries: Default::default(),
             pinned: OnceCell::new(),
         }
     }
@@ -1499,7 +1505,21 @@ impl Game {
             objects,
         );
         rebind(frame.moved.iter_mut(), objects);
-        rebind(frame.moved_from.iter_mut(), objects);
+        if frame
+            .moved_from
+            .iter()
+            .any(|d| objects.get(&d.object).is_some_and(|&id| id != d.object))
+        {
+            frame.moved_from = frame
+                .moved_from
+                .iter()
+                .map(|departure| {
+                    super::decision::RetainedDeparture::new(
+                        *objects.get(&departure.object).unwrap_or(&departure.object),
+                    )
+                })
+                .collect();
+        }
         rebind(frame.this_way.iter_mut(), objects);
         rebind(frame.damaged.iter_mut(), objects);
         rebind(frame.created.iter_mut(), objects);

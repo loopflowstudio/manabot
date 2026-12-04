@@ -66,7 +66,7 @@ fn intruder_alarm() -> CardDefinition {
                     subject: TriggerSubject::another(CardPredicate::creature()),
                 },
                 effects: vec![Effect::untap(ObjectSelector::each(
-                    Scope::Battlefield,
+                    Scope::BATTLEFIELD,
                     CardPredicate::creature(),
                 ))],
             }],
@@ -124,7 +124,7 @@ fn fling() -> CardDefinition {
             spell_effects: vec![Effect::deal_damage(
                 ObjectSelector::Paid(How::Sacrificed)
                     .property(ObjectProperty::Power, Aggregate::Sum),
-                ObjectSelector::Target(TargetSpec::AnyTarget),
+                ObjectSelector::Target(TargetSpec::any_target()),
             )],
             text_box: text_box.into(),
             ..Default::default()

@@ -1552,9 +1552,12 @@ impl Game {
                     let card = self.state.entry_object(*object_id);
                     let (owner, definition) = (card.owner, card.definition_id);
                     // Graveyard cards and revealed outside-game cards are
-                    // already public. A library card must be revealed before
+                    // already public, as is a library card at a revealed
+                    // position. Another library card must be revealed before
                     // its move into the hand.
-                    if *from == Some(ZoneType::Library) {
+                    if *from == Some(ZoneType::Library)
+                        && !self.library_position_is_public(*object_id)
+                    {
                         self.remember_decklist(owner, &[*object_id]);
                         self.emit(GameEvent::CardRevealed { owner, definition });
                     }
@@ -2023,9 +2026,7 @@ impl Game {
                 } => {
                     let player = self.entry_controller(*object_id, entry);
                     let models: Vec<_> = self
-                        .scope_players(scope, player, Some(*object_id), None)
-                        .into_iter()
-                        .flat_map(|seat| self.iter_battlefield_permanents(seat))
+                        .permanents_in_scope(*scope, player, Some(*object_id), None)
                         .filter(|&id| {
                             self.permanent_matches_predicate(
                                 id,

@@ -438,3 +438,15 @@ The combined catalog regenerated all five Academy openings with their
 recorded offers. Semantic conformance preserved the outcomes and command
 counts of all 14 cases (2,810 Commands). The authored match preserved its
 174 choices and winner. Its two library looks use the shared “Select” label.
+
+## Sync with the Hobbit batch
+
+The VOW cards use main's target clauses and share library selection and
+placement with the Hobbit cards. Main's single-card bottom placement retains
+the known library position.
+
+All five Academy openings replayed their recorded Commands. The combined
+semantic corpus retained 14 outcomes and 2,810 Commands. The authored match
+kept its 174 choices and winner, with “Select” on the two library picks.
+Live, headless and replay agreed at all 175 checkpoints. The public API
+snapshot matched.

@@ -23325,6 +23325,716 @@
     "toughness": "1",
     "type_line": "Creature — Horror"
   },
+
+  "Attercop": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach",
+      "Deathtouch",
+      "Landfall"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Attercop",
+    "oracle_text": "Reach, deathtouch\nLandfall — Whenever a land you control enters, this creature gets +1/+1 until end of turn.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Spider"
+  },
+
+  "Bejeweled Warg": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Treasure",
+      "Trample"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Bejeweled Warg",
+    "oracle_text": "Trample\nWhenever this creature deals combat damage to a player, choose one —\n• Put a +1/+1 counter on target Wolf you control.\n• Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Wolf"
+  },
+
+  "Bilbo's Deadly Slice": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}{B}",
+    "name": "Bilbo's Deadly Slice",
+    "oracle_text": "Destroy target creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Boughside Wanderers": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{4}{G}{G}",
+    "name": "Boughside Wanderers",
+    "oracle_text": "When this creature enters, look at the top four cards of your library. You may reveal a permanent card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nLandfall — Whenever a land you control enters, this creature gets +2/+2 until end of turn.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Elf Scout"
+  },
+
+  "Burn, Burn, Tree and Fern": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{R}",
+    "name": "Burn, Burn, Tree and Fern",
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — This Saga deals 6 damage to target creature an opponent controls.\nII — Destroy target artifact an opponent controls.\nIII, IV — Add {R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Saga"
+  },
+
+  "Cantankerous Keepers": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Affinity",
+      "Mill"
+    ],
+    "mana_cost": "{5}{G}",
+    "name": "Cantankerous Keepers",
+    "oracle_text": "Affinity for Elves (This spell costs {1} less to cast for each Elf you control.)\nWhen this creature enters, mill four cards, then put all Elf cards from among them into your hand.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Creature — Elf Soldier"
+  },
+
+  "Confusticate and Bebother": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Confusticate and Bebother",
+    "oracle_text": "Choose one —\n• Counter target spell unless its controller pays {4}.\n• Draw two cards, then discard a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Crude Bent Blade": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Crude Bent Blade",
+    "oracle_text": "When this Equipment enters, target opponent sacrifices a creature of their choice.\nEquipped creature gets +2/+1.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+
+  "Dori, Bearer of Friends": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Treasure",
+      "Trample"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Dori, Bearer of Friends",
+    "oracle_text": "Trample\nWhen Dori enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Dwarf Warrior"
+  },
+
+  "Duskwatch Hunter": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B/G}",
+    "name": "Duskwatch Hunter",
+    "oracle_text": "This creature can't be blocked by tokens.\nWhen this creature enters, put a +1/+1 counter on target creature.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Wolf"
+  },
+
+  "Dwarven Provisioner": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Dwarven Provisioner",
+    "oracle_text": "{3}{W}: Creatures you control get +1/+1 until end of turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Dwarf Citizen"
+  },
+
+  "Dáin's Company": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}{W}",
+    "name": "Dáin's Company",
+    "oracle_text": "This creature has lifelink as long as you control another Dwarf.\nWhen this creature enters, look at the top four cards of your library. You may reveal a Dwarf or Equipment card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Dwarf Warrior"
+  },
+
+  "Eagle of the Great Shelf": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{4}{W}",
+    "name": "Eagle of the Great Shelf",
+    "oracle_text": "Flying\nWhenever this creature attacks, it gets +1/+1 until end of turn for each other creature you control.",
+    "power": "2",
+    "toughness": "5",
+    "type_line": "Creature — Bird Soldier"
+  },
+
+  "Elven Passage": {
+    "colors": [],
+    "keywords": [
+      "Behold"
+    ],
+    "mana_cost": "",
+    "name": "Elven Passage",
+    "oracle_text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. You may behold an Elf. If you do, untap that land. (To behold an Elf, choose an Elf you control or reveal an Elf card from your hand.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+
+  "Elven Raft-Steerer": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Elven Raft-Steerer",
+    "oracle_text": "Landfall — Whenever a land you control enters, choose one —\n• Tap target creature an opponent controls.\n• Untap target creature you control.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Elf Pilot"
+  },
+
+  "Elvenking's Harper": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Elvenking's Harper",
+    "oracle_text": "{4}{U}: Target creature can't be blocked this turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Elf Bard"
+  },
+
+  "Fateful Discovery": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{U}{U}",
+    "name": "Fateful Discovery",
+    "oracle_text": "Whenever an artifact you control enters, draw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Front Porch Sentries": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Front Porch Sentries",
+    "oracle_text": "When this creature dies, target creature an opponent controls gets -1/-1 until end of turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Goblin Soldier"
+  },
+
+  "Getaway Barrel": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{R}",
+    "name": "Getaway Barrel",
+    "oracle_text": "When this artifact is put into a graveyard from the battlefield, reveal the top thirteen cards of your library. Put a random creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+
+  "Giant's Boulder": {
+    "colors": [],
+    "keywords": [
+      "Scry"
+    ],
+    "mana_cost": "{1}",
+    "name": "Giant's Boulder",
+    "oracle_text": "When this artifact enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)\n{1}, {T}: Add one mana of any color.\n{7}, {T}, Sacrifice this artifact: Destroy target permanent.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+
+  "Gigantic Big Bear": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Hexproof",
+      "Haste"
+    ],
+    "mana_cost": "{5}{G}{G}",
+    "name": "Gigantic Big Bear",
+    "oracle_text": "This spell can't be countered.\nHexproof, haste",
+    "power": "10",
+    "toughness": "7",
+    "type_line": "Creature — Bear"
+  },
+
+  "Guardian of the Halls": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Guardian of the Halls",
+    "oracle_text": "Trample\n{5}{G}{G}: Put three +1/+1 counters on this creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Elf Soldier"
+  },
+
+  "Hobbit Hole": {
+    "colors": [],
+    "keywords": [
+      "Cycling",
+      "Halflingcycling"
+    ],
+    "mana_cost": "",
+    "name": "Hobbit Hole",
+    "oracle_text": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nHalflingcycling {4} ({4}, Discard this card: Search your library for a Halfling card, reveal it, put it into your hand, then shuffle.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+
+  "Large Bear": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [
+      "Reach",
+      "Haste",
+      "Trample"
+    ],
+    "mana_cost": "{3}{B/G}{B/G}",
+    "name": "Large Bear",
+    "oracle_text": "Reach, trample, haste",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Creature — Bear"
+  },
+
+  "Last Light of Durin's Day": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Mountaincycling",
+      "Landcycling",
+      "Typecycling",
+      "Cycling"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Last Light of Durin's Day",
+    "oracle_text": "Whenever a Mountain you control enters, put a quest counter on this enchantment. If it has six or more quest counters on it, sacrifice it. If you do, search your hand and/or library for a Dragon card and put it onto the battlefield. If you search your library this way, shuffle.\nMountaincycling {2} ({2}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Little Bear": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{2}{G}",
+    "name": "Little Bear",
+    "oracle_text": "Flash\nWhen this creature enters, untap another target creature you control. If that creature is a Bear, put a +1/+1 counter on it.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Bear"
+  },
+
+  "Mirkwood Meditator": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Mirkwood Meditator",
+    "oracle_text": "Landfall — Whenever a land you control enters, you may have this creature's base power and toughness become 4/2 until end of turn.",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Creature — Elf Druid"
+  },
+
+  "Nori, Teller of Tales": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R/W}",
+    "name": "Nori, Teller of Tales",
+    "oracle_text": "Whenever Nori attacks, target attacking creature gains first strike until end of turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Dwarf Bard"
+  },
+
+  "Old Fat Spider": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach"
+    ],
+    "mana_cost": "{4}{G}{G}",
+    "name": "Old Fat Spider",
+    "oracle_text": "Reach\nThis creature can't be blocked by creatures with power 2 or less.\nWhenever this creature becomes the target of a spell or ability an opponent controls, draw a card.",
+    "power": "6",
+    "toughness": "7",
+    "type_line": "Creature — Spider"
+  },
+
+  "Old Thrush": {
+    "colors": [],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}",
+    "name": "Old Thrush",
+    "oracle_text": "Flying\nWhen this creature enters, you gain 2 life. You may search your library for a basic land card, reveal it, then shuffle and put that card on top.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Bird"
+  },
+
+  "Orcrist, Goblin-cleaver": {
+    "colors": [],
+    "keywords": [
+      "Treasure",
+      "Equip"
+    ],
+    "mana_cost": "{3}",
+    "name": "Orcrist, Goblin-cleaver",
+    "oracle_text": "Equipped creature gets +2/+2 and has trample.\nWhenever equipped creature deals combat damage to a player, choose a creature type. Create a Treasure token for each creature you control of that type.\nEquip {3}",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact — Equipment"
+  },
+
+  "Ordinary Bear": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Ordinary Bear",
+    "oracle_text": "",
+    "power": "4",
+    "toughness": "5",
+    "type_line": "Creature — Bear"
+  },
+
+  "Part in Friendship": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{G}",
+    "name": "Part in Friendship",
+    "oracle_text": "Whenever a nontoken creature you control dies, reveal cards from the top of your library until you reveal a creature card. If its mana value is less than or equal to the number of lands you control, put it onto the battlefield. Otherwise, put it into your hand. Put the rest on the bottom of your library in a random order. This ability triggers only once each turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Quarrel": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Quarrel",
+    "oracle_text": "Target creature you control deals damage equal to its power to target creature an opponent controls.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Ravenhill Flock": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{3}{U}",
+    "name": "Ravenhill Flock",
+    "oracle_text": "Flying\nWhenever you draw a card, put a +1/+1 counter on this creature.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Bird"
+  },
+
+  "Reverent Howl": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Reverent Howl",
+    "oracle_text": "Choose one —\n• Target player draws two cards and loses 2 life.\n• Target creature gets +2/+2 and gains lifelink until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Riddles in the Dark": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Riddles in the Dark",
+    "oracle_text": "Look at the top four cards of your library and separate them into a face-down pile and a face-up pile. An opponent chooses one of the piles. Put that pile into your hand and the other into your graveyard.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Roads Go Ever, Ever On": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Roads Go Ever, Ever On",
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Search your library for up to two basic Plains cards, exile them, then shuffle. You gain 2 life.\nII, III — Put a card exiled with this Saga into its owner's hand.\nIV — Whenever you attack this turn, target creature you control gets +1/+1 until end of turn for each Plains you control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Saga"
+  },
+
+  "Settle the Wreckage": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}{W}",
+    "name": "Settle the Wreckage",
+    "oracle_text": "Exile all attacking creatures target player controls. That player may search their library for that many basic land cards, put those cards onto the battlefield tapped, then shuffle.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Smaug's Fury": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Smaug's Fury",
+    "oracle_text": "Target creature gets +3/+0 and gains reach and first strike until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Stone by Sunlight": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Stone by Sunlight",
+    "oracle_text": "Choose one —\n• Destroy target creature with power 4 or greater.\n• Until end of turn, target creature becomes an artifact in addition to its other types and gains indestructible. (Damage and effects that say \"destroy\" don't destroy it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Stony-Voiced Goblins": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Stony-Voiced Goblins",
+    "oracle_text": "When this creature enters, each opponent discards a card.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Goblin Bard"
+  },
+
+  "Thorin's Last Stand": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}{W}",
+    "name": "Thorin's Last Stand",
+    "oracle_text": "Choose one —\n• Creatures you control get +2/+1 until end of turn.\n• Destroy target artifact or enchantment. You gain 2 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Through the Forest Gate": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{6}{G}{G}",
+    "name": "Through the Forest Gate",
+    "oracle_text": "Look at the top twenty cards of your library, put any number of land cards from among them onto the battlefield tapped, then shuffle. You gain 8 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Thrór's Map": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{2}",
+    "name": "Thrór's Map",
+    "oracle_text": "When Thrór's Map enters, search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n{2}, {T}: Draw a card, then discard a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact"
+  },
+
+  "Troll Negotiations": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Fight"
+    ],
+    "mana_cost": "{2}{G}{G}",
+    "name": "Troll Negotiations",
+    "oracle_text": "Put two +1/+1 counters on target creature you control. Then it fights target creature an opponent controls. (Each deals damage equal to its power to the other.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Troop of Ponies": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{2}",
+    "name": "Troop of Ponies",
+    "oracle_text": "{2}, {T}, Sacrifice this creature: Search your library for up to two basic land cards, reveal them, put one onto the battlefield tapped and the other into your hand, then shuffle.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Horse"
+  },
+
+  "Uneasy Partings": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{U}",
+    "name": "Uneasy Partings",
+    "oracle_text": "This spell costs {1} less to cast if it targets an attacking nontoken creature.\nTarget creature's owner puts it on their choice of the top or bottom of their library.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Warg Tactics": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Warg Tactics",
+    "oracle_text": "Choose one —\n• Destroy target creature with flying.\n• Put a +1/+1 counter on target creature you control. It gains trample and hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Well-Worn Spatula": {
+    "colors": [],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{1}",
+    "name": "Well-Worn Spatula",
+    "oracle_text": "When this Equipment enters, you gain 2 life.\nEquipped creature gets +1/+1.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+
+  "Wood Elves": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Wood Elves",
+    "oracle_text": "When this creature enters, search your library for a Forest card, put that card onto the battlefield, then shuffle.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Elf Scout"
+  },
   "Boarded Window": {
     "colors": [],
     "keywords": [],
