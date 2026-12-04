@@ -185,7 +185,7 @@ Much of the November 2026 audit already landed before `d6d668c2f`: `Effect::ForE
   - **XMage:** `Mage/src/main/java/mage/abilities/effects/common/AttachEffect.java` and `Mage/src/main/java/mage/filter/predicate/permanent/EquippedPredicate.java` (`anyMatch(attachment -> attachment.hasSubtype(SubType.EQUIPMENT, game))`).
 - **Why this fits managym:** Eliminates a split vocabulary (`AttachSourceTo` vs a hypothetical `AttachRememberedTo`), preserves checkpoint compatibility via `token_renames.rs`, keeps `CardPredicate::equipped` O(attachments on host) with proper layer read-set invalidation, and lets `Dwarven Shortsword` + `Dáin Ironfoot` share one attachment path.
 - **Affected workload:** Combat-phase anthem evaluation (`layers.rs` cache invalidation on attach/unattach) and Bard + Dáin token creation; bounded by attachment count on attacking creatures.
-- **Directed Rust test:** `hob::dain_ironfoot_bard_double_axe_and_equipped_vs_aura` — Scenario: (1) `Dáin Ironfoot` + `Bard, King of Dale` -> ETB creates two Axe tokens and puts **one** reflexive trigger on the stack attaching both Axes to one target creature you control; (2) an attacking creature with an Equipment gets +1/+0 and menace, while an attacking creature with only an Aura does not.
+- **Directed Rust test:** `hob::dain_ironfoot_bard_double_axe_and_equipped_vs_aura` — Scenario: (1) `Dáin Ironfoot` + `Bard, King of Dale` -> ETB creates two Axe tokens and puts **one** reflexive trigger on the stack attaching both Axes to one target creature you control; (2) when Dáin attacks, an attacking creature with an Equipment gains double strike, while an attacker with only an Aura (and Dáin itself) does not.
 
 ---
 
@@ -331,7 +331,32 @@ CI: Engine Budget, full Rust and Python suites (including
 `test_pinned_pilot.py` for the appended modification name and grown duration
 category), extension rebuild, `scripts/verify_plan.py`.
 
-### Slice 4 — Unified `Effect::Attach` & `equipped` (`M5`) + delayed `x` / `SourceOwner` / triggered division (`M6`) + 4 cards
+### Slice 4a — done in `d1aa39aea` (`M5` + Dáin Ironfoot + `token.axe`)
+
+`Effect::Attach { attachment, what }` (attachment defaults to `This`, unserialized)
+replaces `AttachSourceTo`; `token_renames.rs` maps the old Variant and Structure
+names. Aura spells now use `Effect::enchant`. `attach_permanent_to(attachment,
+host)` is the one attach path (protection and self-attach checks); Aura
+spell completion and enchant-player are unchanged. `CardPredicate::equipped`
+matches on three paths: live (`Game::permanent_equipped` over
+`Game::attachments`, layered subtypes), in-layer (`CharacteristicView.equipped`
+from intermediate views, like `statics_present`) and departed
+(`BattlefieldFacts.equipped`, skip-serialized). Its `ReadSet` adds `SUBTYPES`.
+The M5 test sketch was wrong: Dáin grants **double strike** to each equipped
+attacker; Oracle has no menace. Checks (debug): `--test hob dain` 2 ok;
+observability 101, hob 72, and the equip/aura/attach filters over fra, fdn,
+tla, d_g, m and s_z ok; engine lib attach/equip 10 ok; `rules_tests` equip/attach/aura
+1 ok; `cargo check -p managym --features python` clean. Deferred to CI: the
+extension rebuild, `test_pinned_pilot.py` (`AttachSourceTo` → `Attach`
+rename), Engine Budget, the full suites and `verify_plan.py`.
+
+### Slice 4b — delayed `x` / `SourceOwner` / triggered division (`M6`) + 3 cards (next)
+
+Remaining from the original Slice 4: `The Eagles Are Coming!`, `Gandalf,
+Wandering Wizard` and `Gandalf, Spark Starter`, with the
+`token.bird_soldier_4_4_w_flying` token. The Slice 4 notes below still apply to them.
+
+#### Original Slice 4 notes
 
 - **Cards unlocked (4):** `The Eagles Are Coming!` (HOB 12), `Gandalf, Wandering Wizard` (HOB 41), `Dáin Ironfoot` (HOB 91), `Gandalf, Spark Starter` (HOB 97).
 - **Tokens added (2):** `token.axe`, `token.bird_soldier_4_4_w_flying` (`managym/cards/src/tokens.rs`).
