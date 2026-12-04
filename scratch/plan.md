@@ -141,6 +141,10 @@ MTG-689 (PR #738, open) compiles `ActorCritic._forward_distribution_body` with I
 2. **Deferred to #738** (still open; no compile helper on this branch). Compiled Torch is on by default for CUDA evaluation, now that MTG-689 shares the compile cache. MTG-689's helper is not on this branch: leave a `compiled` bit on `load_evaluator`/`InferenceExecution` only if that is trivial here, and otherwise #738 wires it at `load_evaluator`, defaulting to on for CUDA, after #736 lands.
 3. Then deliver.
 
+## Pass 8: land on main with compile on (2026-12-04)
+
+#723 (MTG-677) and #738 (MTG-689) have merged. Sync onto `main`, so PR #736 targets main. #738 put `_compile_forward` in `placement.py`/`agent_loader.py`/`learner.py`. #736 lands second, so it wires compile: one `compiled` bit on `load_evaluator`, recorded in `InferenceExecution`, defaulting to on for CUDA and off elsewhere. It goes through `ActorCritic._compile_forward` and the shared compile cache, with no second wrapper. Remove any evaluation loading path #738 kept in `agent_loader` that `load_evaluator` replaces. Verify locally (CPU: off and unchanged; the CUDA path is unit-tested by its selection), then deliver.
+
 ## Delete — do not maintain
 
 - The arena-only padded projection in `manabot/eval/agents.py` and per-caller reconstruction of an already admitted policy's execution settings.
