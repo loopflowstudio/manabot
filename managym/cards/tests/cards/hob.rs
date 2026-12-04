@@ -3561,3 +3561,65 @@ fn old_fat_spider_duration_control_change_ability_loss_and_unpreventable() {
     assert!(!prevents(&s));
     assert!(!keywords(&s, guarded).has(Keyword::Hexproof));
 }
+
+/// Under Bard, Dáin's entry creates two Axes and one reflexive trigger
+/// attaches both to the chosen creature (CR 603.12). When Dáin attacks, only
+/// an equipped attacker gains double strike: an Aura does not make a
+/// creature equipped (CR 301.5c), and Dáin itself carries nothing.
+#[test]
+fn dain_ironfoot_bard_double_axe_and_equipped_vs_aura() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::permanent,
+        play::{attack_with_group, cast},
+    };
+    let mut s = five_color_setup(&[
+        "Bard, King of Dale",
+        "Dáin Ironfoot",
+        "Gray Ogre",
+        "Ferocity of the Hunt",
+    ]);
+    enter_and_settle(&mut s, "Bard, King of Dale");
+    let equipped = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let enchanted = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_until_decision(&mut s, "Dáin Ironfoot");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(equipped)));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "one reflexive trigger for both Axes"
+    );
+    assert!(s.game().state.pending_triggers.is_empty());
+    settle(&mut s);
+    let axes = s.battlefield_permanents_named(0, "Axe");
+    assert_eq!(axes.len(), 2, "Bard doubles the Axe");
+    let host = permanent(&s, equipped).object;
+    for axe in axes {
+        assert_eq!(permanent(&s, axe).attached_object(), Some(host));
+    }
+    assert_eq!(s.game().characteristics(equipped).pt(), (4, 2));
+
+    s.set_player_mana_pool(0, "1G");
+    cast(&mut s, "Ferocity of the Hunt");
+    assert!(s.choose_target(Target::Permanent(enchanted)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(enchanted).pt(), (3, 2));
+
+    let dain = permanent_named(&s, "Dáin Ironfoot");
+    for id in [dain, equipped, enchanted] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[dain, equipped, enchanted]);
+    settle(&mut s);
+    let double_strike = |id| {
+        s.game()
+            .characteristics(id)
+            .keywords
+            .has(Keyword::DoubleStrike)
+    };
+    assert!(double_strike(equipped));
+    assert!(!double_strike(enchanted), "an Aura does not equip");
+    assert!(!double_strike(dain), "Dáin is not equipped");
+}

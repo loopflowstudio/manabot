@@ -1026,7 +1026,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::MayOnceEachTurn { .. } => "Effect::MayOnceEachTurn",
         Effect::WhenYouDo { .. } => "Effect::WhenYouDo",
         Effect::TriggerModes(_) => "Effect::TriggerModes",
-        Effect::AttachSourceTo { .. } => "Effect::AttachSourceTo",
+        Effect::Attach { .. } => "Effect::Attach",
         Effect::DistributeCountersToTappedOpponentCreatures { .. } => {
             "Effect::DistributeCountersToTappedOpponentCreatures"
         }
@@ -1373,7 +1373,8 @@ fn effect_witnesses() -> Vec<Effect> {
             first: ObjectSelector::This,
             second: ObjectSelector::Target(target()),
         },
-        Effect::AttachSourceTo {
+        Effect::Attach {
+            attachment: ObjectSelector::Remembered,
             what: ObjectSelector::Target(TargetSpec::creature_you_control()),
         },
         Effect::DistributeCountersToTappedOpponentCreatures {

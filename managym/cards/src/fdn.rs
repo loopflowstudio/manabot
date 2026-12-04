@@ -658,9 +658,9 @@ fn fishing_pole() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{2}"),
-                effects: vec![Effect::AttachSourceTo {
-                    what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-                }],
+                effects: vec![Effect::attach(ObjectSelector::Target(
+                    TargetSpec::creature_you_control(),
+                ))],
                 ..Default::default()
             }],
             statics: vec![StaticAbility::AttachedHas(ActivatedAbilityDefinition {
@@ -3740,9 +3740,7 @@ fn celestial_armor() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![
-                    Effect::AttachSourceTo {
-                        what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-                    },
+                    Effect::attach(ObjectSelector::Target(TargetSpec::creature_you_control())),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::creature_you_control()),
                         Modification::AddKeywords(Keywords::of(&[
@@ -3755,9 +3753,9 @@ fn celestial_armor() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{3}{W}"),
-                effects: vec![Effect::AttachSourceTo {
-                    what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-                }],
+                effects: vec![Effect::attach(ObjectSelector::Target(
+                    TargetSpec::creature_you_control(),
+                ))],
                 ..Default::default()
             }],
             statics: vec![

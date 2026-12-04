@@ -194,9 +194,7 @@ fn angelic_destiny() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
-            spell_effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::creature()),
-            }],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::Attached,
                 condition: None,

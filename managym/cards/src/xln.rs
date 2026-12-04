@@ -132,11 +132,9 @@ fn pirate_s_cutlass() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::AttachSourceTo {
-                    what: ObjectSelector::Target(TargetSpec::permanent_you_control(
-                        CardPredicate::subtype("Pirate"),
-                    )),
-                }],
+                effects: vec![Effect::attach(ObjectSelector::Target(
+                    TargetSpec::permanent_you_control(CardPredicate::subtype("Pirate")),
+                ))],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
             statics: vec![StaticAbility::continuous(

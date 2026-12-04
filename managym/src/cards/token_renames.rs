@@ -90,6 +90,13 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Effect::CounterAbility", None),
     (Variant, "Effect::CounterSpell", Some("Effect::Counter")),
     (Structure, "/Effect::CounterSpell", Some("/Effect::Counter")),
+    // Attaching the source is the default attachment of one attach verb.
+    (Variant, "Effect::AttachSourceTo", Some("Effect::Attach")),
+    (
+        Structure,
+        "/Effect::AttachSourceTo",
+        Some("/Effect::Attach"),
+    ),
     // A discard of several cards is one simultaneous batch bound `ThisWay`;
     // the binding no longer counts the cards still to discard.
     (Variant, "EventBinding::Discard", None),

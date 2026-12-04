@@ -1079,12 +1079,16 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         max_toughness,
         toughness_greater_than_power,
         attacked_this_turn,
+        equipped,
         min_mana_value,
         max_mana_value,
     } = p;
     let mut terms = Vec::new();
     if *tapped {
         terms.push("tapped".into());
+    }
+    if *equipped {
+        terms.push("equipped".into());
     }
     if !colors_any.is_empty() {
         terms.push(
@@ -2719,7 +2723,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         AddManaPerColor { predicate } => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
         AddMana { mana, amount: EffectValue::Fixed(1), until_end_of_combat } => format!("Add {}{}",mana_description(mana),if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
         AddMana { mana, amount, until_end_of_combat } => format!("Add {} for each of {}{}", mana_description(mana), value_description(triggering, amount), if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
-        AttachSourceTo { what } => format!("Attach this to {}",selector_description(triggering, what)),
+        Attach { attachment, what } => format!("Attach {} to {}",if attachment.is_this() { "this".into() } else { selector_description(triggering, attachment) },selector_description(triggering, what)),
         DistributeCountersToTappedOpponentCreatures { kind, count } => format!("Distribute {count} {} counters among any number of tapped creatures your opponents control",counter_description(*kind)),
         ForEachTarget { effects } => format!("For each chosen target: {}",effects_description_in(triggering, effects)),
         Simultaneously { effects } => format!("At the same time: {}",effects_description_in(triggering, effects)),

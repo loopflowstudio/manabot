@@ -2012,6 +2012,29 @@ impl Game {
         self.lookup_current_permanent(attached).ok()
     }
 
+    /// The phased-in permanents attached to `host` (CR 301.5, 303.4).
+    pub(crate) fn attachments(&self, host: PermanentId) -> impl Iterator<Item = PermanentId> + '_ {
+        let host = self.permanent_object(host);
+        self.state
+            .permanents
+            .iter()
+            .enumerate()
+            .filter(move |(_, permanent)| {
+                host.is_some()
+                    && permanent
+                        .as_ref()
+                        .is_some_and(|permanent| permanent.attached_object() == host)
+            })
+            .map(|(slot, _)| PermanentId(slot))
+            .filter(|&id| !self.is_phased_out(id))
+    }
+
+    /// "Equipped" (CR 301.5c): an Equipment is attached to the permanent.
+    pub(crate) fn permanent_equipped(&self, host: PermanentId) -> bool {
+        self.attachments(host)
+            .any(|id| self.with_layer_view(id, |view| view.has_subtype("Equipment")))
+    }
+
     /// The attached permanent, if it is still a creature.
     pub(crate) fn attached_creature(&self, source: PermanentId) -> Option<PermanentId> {
         self.attached_permanent(source)

@@ -436,9 +436,7 @@ fn infinite_coursework() -> CardDefinition {
             subtypes: vec!["Aura".into()],
             text_box: text.into(),
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
-            spell_effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::creature()),
-            }],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
@@ -8260,9 +8258,7 @@ fn ferocity_of_the_hunt() -> CardDefinition {
             subtypes: vec!["Aura".into()],
             keywords: Keywords::of(&[Keyword::Flash]),
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
-            spell_effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::creature()),
-            }],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             statics: vec![StaticAbility::continuous(
                 StaticScope::Attached,
                 None,

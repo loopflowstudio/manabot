@@ -194,6 +194,10 @@ pub struct CardPredicate {
     pub max_power: Option<i32>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attacked_this_turn: bool,
+    /// "Equipped" (CR 301.5c): a battlefield permanent with an Equipment
+    /// attached to it. Only battlefield permanents carry attachments.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub equipped: bool,
     /// Card's mana value must be `min_mana_value` or greater ("with mana
     /// value 3 or greater"). Cards without a mana cost have mana value 0.
     pub min_mana_value: Option<u8>,
@@ -240,6 +244,7 @@ impl CardPredicate {
                 subtype: None,
                 max_power: None,
                 attacked_this_turn: false,
+                equipped: false,
                 min_mana_value: None,
                 max_mana_value: None,
             } if subtypes_any.is_empty()
@@ -411,6 +416,11 @@ impl CardPredicate {
         self.no_abilities || self.children().any(Self::reads_abilities)
     }
 
+    /// Whether matching reads what is attached to the permanent.
+    pub fn reads_equipped(&self) -> bool {
+        self.equipped || self.children().any(Self::reads_equipped)
+    }
+
     pub fn reads_graveyard_arrival(&self) -> bool {
         self.from_battlefield_this_turn
             || self.put_into_graveyard_this_turn
@@ -507,6 +517,7 @@ impl CardPredicate {
             p.with_counter.is_none()
                 && !p.attacking
                 && !p.attacked_this_turn
+                && !p.equipped
                 && !p.tapped
                 && !p.entered_this_turn
                 && (!p.from_battlefield_this_turn || arrival.from_battlefield_this_turn)

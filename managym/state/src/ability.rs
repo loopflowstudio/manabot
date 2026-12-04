@@ -2148,7 +2148,11 @@ pub enum Except {
 }
 
 impl ObjectSelector {
-    fn is_this(&self) -> bool {
+    pub fn this() -> Self {
+        ObjectSelector::This
+    }
+
+    pub fn is_this(&self) -> bool {
         matches!(self, Self::This)
     }
 
@@ -3028,9 +3032,15 @@ pub enum Effect {
         token: String,
         count: EffectValue,
     },
-    /// Attach the source Equipment to the target creature (CR 701.3). A
-    /// resolving Aura spell instead enters attached to it (CR 303.4f).
-    AttachSourceTo {
+    /// Attach `attachment` (the source unless stated) to the object `what`
+    /// names (CR 701.3). A resolving Aura spell attaching itself instead
+    /// enters attached to it (CR 303.4f).
+    Attach {
+        #[serde(
+            default = "ObjectSelector::this",
+            skip_serializing_if = "ObjectSelector::is_this"
+        )]
+        attachment: ObjectSelector,
         what: ObjectSelector,
     },
     /// "Distribute `count` [kind] counters among any number of tapped
@@ -4115,6 +4125,7 @@ impl Effect {
                 second: on,
             } => f(from).or_else(|| f(on)),
             Effect::BecomeCopy { what, of, .. } => f(what).or_else(|| f(of)),
+            Effect::Attach { attachment, what } => f(attachment).or_else(|| f(what)),
             Effect::DealDamage { what, by, .. } => f(what).or_else(|| by.as_ref().and_then(f)),
             Effect::CopySpell { what, targets, .. } => f(what).or_else(|| match targets {
                 CopyTargets::Each(selector) | CopyTargets::Set(selector) => f(selector),
@@ -4149,7 +4160,6 @@ impl Effect {
             | Effect::GainControl { what: selector, .. }
             | Effect::ControlPlayer { what: selector, .. }
             | Effect::Counter { what: selector, .. }
-            | Effect::AttachSourceTo { what: selector }
             | Effect::Earthbend { what: selector, .. }
             | Effect::Discard { what: selector, .. }
             | Effect::Reveal { what: selector }
@@ -4403,7 +4413,7 @@ impl Effect {
             | Effect::ForEachTarget { .. }
             | Effect::Simultaneously { .. }
             | Effect::TargetCreaturesDealPowerDamageToLastTarget
-            | Effect::AttachSourceTo { .. } => None,
+            | Effect::Attach { .. } => None,
         }
     }
 
@@ -5033,8 +5043,14 @@ impl Effect {
     /// one target matching `spec`. `Object::enchant` reads the spec back, so
     /// the cast target and the CR 704.5m recheck come from this one clause.
     pub fn enchant(spec: TargetSpec) -> Self {
-        Effect::AttachSourceTo {
-            what: ObjectSelector::Target(spec),
+        Effect::attach(ObjectSelector::Target(spec))
+    }
+
+    /// "Attach this to [what]" (CR 701.3).
+    pub fn attach(what: ObjectSelector) -> Self {
+        Effect::Attach {
+            attachment: ObjectSelector::This,
+            what,
         }
     }
 

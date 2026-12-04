@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc};
 
 use super::zone::ZoneType;
 use super::{
-    ability::{Effect, TargetSpec},
+    ability::{Effect, ObjectSelector, TargetSpec},
     card::{CardDefId, PrintedCharacteristics, SpellProfile},
     mana::ManaCost,
 };
@@ -330,6 +330,9 @@ pub struct BattlefieldFacts {
     pub attacking: bool,
     pub in_combat: bool,
     pub tapped: bool,
+    /// An Equipment was attached to it (CR 301.5c).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub equipped: bool,
     /// The exact object's battlefield entry turn, zero for a preexisting object.
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub entry_turn: u32,
@@ -1241,7 +1244,10 @@ impl PrintedCharacteristics {
             return None;
         }
         self.spell_effects.iter().find_map(|effect| match effect {
-            Effect::AttachSourceTo { what } => what.target_spec(),
+            Effect::Attach {
+                attachment: ObjectSelector::This,
+                what,
+            } => what.target_spec(),
             _ => None,
         })
     }

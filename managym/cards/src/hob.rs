@@ -22,6 +22,7 @@ use managym_state::{
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        dain_ironfoot(),
         most_decrepit_old_bird(),
         my_precious(),
         thranduil_sindarin_liege(),
@@ -749,9 +750,9 @@ fn glamdring_foe_hammer() -> CardDefinition {
             activated_abilities: vec![managym_state::card::ActivatedAbilityDefinition {
                 restrictions: managym_state::card::ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{2}"),
-                effects: vec![Effect::AttachSourceTo {
-                    what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-                }],
+                effects: vec![Effect::attach(ObjectSelector::Target(
+                    TargetSpec::creature_you_control(),
+                ))],
                 ..Default::default()
             }],
             inset: Some(InsetSpell::Adventure(inset.into())),
@@ -807,9 +808,9 @@ fn my_precious() -> CardDefinition {
                 costs: vec![PaymentCost::Life(2)],
                 restrictions: managym_state::card::ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{2}"),
-                effects: vec![Effect::AttachSourceTo {
-                    what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-                }],
+                effects: vec![Effect::attach(ObjectSelector::Target(
+                    TargetSpec::creature_you_control(),
+                ))],
                 ..Default::default()
             }],
             inset: Some(InsetSpell::Adventure(inset.into())),
@@ -2833,9 +2834,7 @@ fn goblin_plate_mail() -> CardDefinition {
         PrintedCharacteristics {
             abilities: vec![Ability::enters(vec![
                 amass_goblins(1),
-                Effect::AttachSourceTo {
-                    what: ObjectSelector::Amassed,
-                },
+                Effect::attach(ObjectSelector::Amassed),
             ])],
             statics: vec![StaticAbility::continuous(
                 StaticScope::Attached,
@@ -2896,6 +2895,64 @@ fn old_fat_spider_cant_see_me() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn dain_ironfoot() -> CardDefinition {
+    let text_box = "When Dáin enters, create a colorless Equipment artifact token named Axe with \"Equipped creature gets +1/+0\" and equip {2}. When you do, attach it to target creature you control.\nWhenever Dáin attacks, each equipped attacking creature gains double strike until end of turn.";
+    hob_creature(
+        "hob.dain_ironfoot",
+        "7112e460-9160-4535-ad94-93f1f4ac04cf",
+        "Dáin Ironfoot",
+        "{2}{R}",
+        &["Dwarf", "Warrior"],
+        (1, 4),
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            abilities: vec![
+                // CR 603.12: one reflexive trigger attaches every Axe created
+                // this way, so a doubled creation still asks for one target.
+                Ability::enters(vec![
+                    Effect::create_tokens("token.axe", 1),
+                    Effect::If {
+                        condition: Condition::at_least(ObjectSelector::CreatedThisWay.count(), 1),
+                        then: vec![
+                            Effect::Remember {
+                                what: ObjectSelector::CreatedThisWay,
+                            },
+                            Effect::WhenYouDo {
+                                x: None,
+                                effects: vec![Effect::Attach {
+                                    attachment: ObjectSelector::Remembered,
+                                    what: ObjectSelector::Target(TargetSpec::creature_you_control()),
+                                }],
+                            },
+                        ],
+                        otherwise: vec![],
+                    },
+                ]),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::Each {
+                            of: Scope::BATTLEFIELD,
+                            predicate: CardPredicate {
+                                attacking: true,
+                                equipped: true,
+                                ..CardPredicate::creature()
+                            },
+                            except: None,
+                            max_mana_value: None,
+                            exact_mana_value: None,
+                        },
+                        Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+                    )],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
 }
 
 fn head_of_the_hunt() -> CardDefinition {

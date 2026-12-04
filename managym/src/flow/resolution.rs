@@ -43,7 +43,7 @@ use crate::{
         },
         mana::{Color, ManaCost},
         payment::{How, Toward},
-        permanent::{CounterKind, Counters, Permanent},
+        permanent::{CounterKind, Counters},
         predicate::{CardPredicate, SourceRelation},
         stack_object::{
             ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
@@ -3552,7 +3552,14 @@ impl Game {
                 }
                 None
             }
-            Effect::AttachSourceTo { what } => {
+            Effect::Attach { attachment, what } => {
+                if !attachment.is_this() {
+                    let host = *self.selected_permanents(what, frame).first()?;
+                    for attachment in self.selected_permanents(attachment, frame) {
+                        self.attach_permanent_to(attachment, host);
+                    }
+                    return None;
+                }
                 // Enchant player (CR 303.4, 702.5d): the chosen target is a player.
                 if let (ObjectSelector::Target(_), Some(Target::Player(player))) =
                     (what, self.present_primary_target(frame))
@@ -3569,8 +3576,8 @@ impl Game {
                         *attach_to = self
                             .permanent_object(permanent_id)
                             .map(AttachmentTarget::Permanent);
-                    } else {
-                        self.attach_source_to(frame, permanent_id);
+                    } else if let Some(source) = self.source_permanent_id(frame) {
+                        self.attach_permanent_to(source, permanent_id);
                     }
                 }
                 None
@@ -4770,19 +4777,21 @@ impl Game {
             .and_then(|source| self.lookup_current_permanent(source).ok())
     }
 
-    /// Attach the source Equipment to a battlefield creature (CR 701.3). It
-    /// does nothing once the Equipment has left the battlefield.
-    pub(crate) fn attach_source_to(&mut self, frame: &EffectFrame, permanent_id: PermanentId) {
-        let Some(object) = self.permanent_object(permanent_id) else {
-            return;
-        };
-        if self
-            .source_permanent_id(frame)
-            .is_some_and(|source| self.protected_from_permanent(permanent_id, source))
-        {
+    /// Attach the battlefield permanent `attachment` to the permanent `host`
+    /// (CR 701.3a). Nothing happens once either has left the battlefield, for
+    /// an object attaching to itself, or when the host has protection from
+    /// the attachment (CR 702.16c).
+    pub(crate) fn attach_permanent_to(&mut self, attachment: PermanentId, host: PermanentId) {
+        if attachment == host || self.state.permanents[attachment].is_none() {
             return;
         }
-        self.attach_source(frame, AttachmentTarget::Permanent(object));
+        let Some(object) = self.permanent_object(host) else {
+            return;
+        };
+        if self.protected_from_permanent(host, attachment) {
+            return;
+        }
+        self.attach(attachment, AttachmentTarget::Permanent(object));
     }
 
     /// Attach the resolving Aura to `player` if it can enchant them.
@@ -4798,22 +4807,17 @@ impl Game {
             .enchant()
             .is_some_and(|enchant| self.can_enchant_player(player, enchant, controller));
         if legal {
-            self.attach_source(frame, AttachmentTarget::of_player(player));
+            self.attach(aura, AttachmentTarget::of_player(player));
         }
     }
 
-    fn attach_source(&mut self, frame: &EffectFrame, attachment: AttachmentTarget) {
+    fn attach(&mut self, attachment: PermanentId, host: AttachmentTarget) {
         let timestamp = self.state.id_gen_mut().next_id();
-        if let Some(source) = self.source_permanent_mut(frame) {
-            source.attached_to = Some(attachment);
+        if let Some(permanent) = self.state.permanents[attachment].as_mut() {
+            permanent.attached_to = Some(host);
             // CR 613.7e: an attachment receives a new timestamp.
-            source.timestamp = timestamp;
+            permanent.timestamp = timestamp;
         }
-    }
-
-    fn source_permanent_mut(&mut self, frame: &EffectFrame) -> Option<&mut Permanent> {
-        let permanent_id = self.source_permanent_id(frame)?;
-        self.state.permanents[permanent_id].as_mut()
     }
 
     fn resolve_copy_exceptions(

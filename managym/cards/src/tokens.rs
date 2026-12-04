@@ -23,6 +23,7 @@ use managym_state::{
 pub(super) fn tokens() -> Vec<TokenDefinition> {
     vec![
         ally(),
+        axe(),
         ballistic_boulder(),
         bat(),
         bear(),
@@ -778,6 +779,28 @@ fn zeppelin() -> TokenDefinition {
             )
         },
     }
+}
+
+/// Dáin Ironfoot's colorless Equipment artifact token named Axe.
+fn axe() -> TokenDefinition {
+    token(
+        "token.axe",
+        "6f7a3999-e341-43bb-9b8f-6c1a05b98906",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(1, 0)],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
+            ..named_face(
+                "Axe",
+                [CardType::Artifact],
+                &["Equipment"],
+                "Equipped creature gets +1/+0.\nEquip {2}",
+            )
+        },
+    )
 }
 
 fn knight_3_3_w() -> TokenDefinition {

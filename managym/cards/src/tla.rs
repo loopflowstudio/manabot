@@ -5842,9 +5842,7 @@ fn kyoshi_battle_fan() -> CardDefinition {
                         CardPredicate::creature(),
                         1,
                         EffectValue::Fixed(1),
-                        vec![Effect::AttachSourceTo {
-                            what: ObjectSelector::Selected,
-                        }],
+                        vec![Effect::attach(ObjectSelector::Selected)],
                         vec![],
                     ),
                 ],
@@ -10137,9 +10135,7 @@ fn twin_blades() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![
-                    Effect::AttachSourceTo {
-                        what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-                    },
+                    Effect::attach(ObjectSelector::Target(TargetSpec::creature_you_control())),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::creature_you_control()),
                         Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),

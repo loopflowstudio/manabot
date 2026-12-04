@@ -211,6 +211,7 @@ impl Game {
                 attacking: permanent.attacking,
                 in_combat: self.permanent_in_combat(permanent_id),
                 tapped: permanent.tapped,
+                equipped: self.permanent_equipped(permanent_id),
                 entry_turn: permanent.entry_turn,
                 manifested: permanent.manifested,
                 face_down: definition.is_face_down(),

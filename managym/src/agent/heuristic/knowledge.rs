@@ -478,7 +478,7 @@ impl Effects {
                     }
                     self.lasting |= *duration != EffectDuration::EndOfTurn;
                 }
-                Effect::AttachSourceTo { what } => {
+                Effect::Attach { what, .. } => {
                     self.mark(what, Polarity::Beneficial);
                     self.attach = true;
                 }
