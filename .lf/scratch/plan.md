@@ -122,10 +122,13 @@ shows `Limited (main) | fra-boosters | 280 ... Indexed: 280` and
 
 - **`scripts/cards/limited_sheets.py`** owns booster membership rules for both
   `refresh_printings.py` and `coverage_records.py`:
-  - Add `UNFLAGGED_BOOSTER_SETS = {"fra"}` (verified whole-set Play Booster pools
-    whose Scryfall `booster` flags are still unpopulated) and update
-    `main_booster(printing)` to admit `(printing["booster"] or (printing["set"] in UNFLAGGED_BOOSTER_SETS and not printing.get("promo", False)))`
+  - Add `WHOLE_SET_BOOSTERS = {"fra"}` beside `NON_LIMITED_BOOSTERS` (sets
+    whose every card is in its Play Boosters, checked by hand because
+    Scryfall has not flagged them) and update `main_booster(printing)` to
+    admit `(printing["booster"] or printing["set"] in WHOLE_SET_BOOSTERS)`
     under the existing `BOOSTER_SET_TYPES` and `NON_LIMITED_BOOSTERS` guards.
+    No promo clause: all 461 `fra` printings resolve to the same 285 Oracle
+    identities, and membership is collected by identity.
   - Flip `LimitedSheet("fra", "spg", "Special Guests", True, released_at="2026-10-02")`
     so `indexed_in_boosters` is `True`.
 - **`scripts/cards/refresh_printings.py`** generates `managym/cards/src/boosters.tsv`
@@ -141,19 +144,18 @@ shows `Limited (main) | fra-boosters | 280 ... Indexed: 280` and
 
 ## Choices made headless (for review)
 
-- **Share `UNFLAGGED_BOOSTER_SETS = {"fra"}` in `scripts/cards/limited_sheets.py::main_booster` and commit `.lf/wave/coverage/targets/fra-boosters.tsv` (reversible).**
-  Because Scryfall still sets `booster: false` on all 461 `fra` printings,
-  hand-editing `boosters.tsv` alone would be wiped by the next
-  `refresh_printings.py` run. Sharing the verified `fra` Play Booster rule in
-  `limited_sheets.py` keeps one source of truth across `refresh_printings.py`
-  and `coverage.py`, lets `coverage.py report --set fra` audit both main-set
-  (`fra-boosters`) and Special Guest (`fra-spg`) booster indexing, and simplifies
-  to removing `"fra"` from `UNFLAGGED_BOOSTER_SETS` once Scryfall populates the
-  flags.
-  *Alternatives passed over:* (a) hand-edit `boosters.tsv` only (silently
-  clobbered by `refresh_printings.py`); (b) keep the `fra` override private to
-  `refresh_printings.py` (leaves `coverage.py` reporting `booster_flags_unpopulated`
-  for `fra` and never auditing main-set FRA entries in `boosters.tsv`).
+- **Share `WHOLE_SET_BOOSTERS = {"fra"}` in `scripts/cards/limited_sheets.py::main_booster` and commit `.lf/wave/coverage/targets/fra-boosters.tsv` (reversible).**
+  Scryfall still sets `booster: false` on all 461 `fra` printings, so a
+  hand-edited `boosters.tsv` would be wiped by the next `refresh_printings.py`
+  run. One rule in `limited_sheets.py` moves both `refresh_printings.py` and
+  `coverage.py`; removing `"fra"` once Scryfall flags it changes no output.
+  The name follows concept-review answer 1a: "unflagged" keeps its one
+  meaning, "has no index" (docs, the Rust test name, the
+  `booster_flags_unpopulated` marker), since `sos`/`hob`/`msh`/`tmt`/`trk` are
+  unflagged and deliberately absent.
+  *Passed over:* `UNFLAGGED_BOOSTER_SETS` with a `not promo` clause (1c: name
+  collides, clause selects nothing); keeping the promo clause (1b); hand-edit
+  only; an `fra` override private to `refresh_printings.py`.
 - **Keep `fra-spg` selected by `released_at="2026-10-02"` with no new fixture file (reversible).**
   Unlike TLE (61 Source Material cards out of 114 TLE printings), `set:spg` +
   `released_at == "2026-10-02"` uniquely selects all 10 FRA Special Guests on
@@ -165,20 +167,21 @@ shows `Limited (main) | fra-boosters | 280 ... Indexed: 280` and
 ## Affected surfaces and consumers
 
 - **Generator & coverage rules:**
-  - `scripts/cards/limited_sheets.py` — add `UNFLAGGED_BOOSTER_SETS = {"fra"}` to `main_booster()`, set `indexed_in_boosters=True` on `fra-spg`.
+  - `scripts/cards/limited_sheets.py` — add `WHOLE_SET_BOOSTERS = {"fra"}` to `main_booster()`, set `indexed_in_boosters=True` on `fra-spg`.
+  - `scripts/cards/refresh_printings.py:7` docstring — "A set without flags has no index" gains "unless it is listed in `WHOLE_SET_BOOSTERS`".
   - `managym/cards/src/boosters.tsv` — regenerated via `refresh_printings.py` (adds `fra` to all 285 main-set FRA cards + 10 FRA SPG guests = 295 entries; verify diff on all other sets is zero or only expected Scryfall updates, keeping `reprints.tsv` unchanged if no unintended drift).
   - `.lf/wave/coverage/targets/fra-boosters.tsv` — generated via `coverage.py refresh --bulk ...` (280 non-basic FRA cards).
 - **Tests:**
   - `managym/cards/tests/cards/scryfall.rs` — remove `"fra"` from `non_limited_products_and_unflagged_sets_have_no_booster_index`; add `fra_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet` verifying `cards_in_booster("fra") == cards_printed_in("fra") ∪ fra_spg` (285 + 10 = 295, disjoint, every guest in `spg`).
-  - `tests/training/test_format_legality.py` — remove `"fra"` from `test_limited_booster_sets_report_missing_indexes`; add `test_fra_booster_format_includes_exactly_the_reality_fracture_special_guests` verifying `Limited.of_boosters(["fra"])` has 295 cards (285 FRA + 10 SPG), accepts an FRA main-set card, basic lands, and all 10 FRA SPG cards, and rejects non-FRA cards.
+  - `tests/training/test_format_legality.py` — remove `"fra"` from `test_limited_booster_sets_report_missing_indexes`; add `test_fra_booster_format_includes_exactly_the_reality_fracture_special_guests` verifying `Limited.of_boosters(["fra"])` has 295 cards (285 FRA + 10 SPG), accepts an FRA main-set card, basic lands, and a sample FRA SPG card (the Rust test holds the full guest list), and rejects non-FRA cards.
   - `tests/infra/test_card_coverage_audit.py` — update the synthetic unpopulated-flags test fixture from `"fra"` to `"sos"` (genuinely unflagged, keeping `spg` date isolation tested against `2026-04-24` vs `2026-10-02`) and add `"fra"` to the committed `*-boosters` host assertion in `test_committed_coverage_records_validate`.
 - **Docs:**
   - `managym/README.md` — add `Limited.of_boosters(["fra"])` beside `tla` and `fdn`.
-  - `docs/deck-building.md` — document `["fra"]` (295 cards: 285 main-set + 10 SPG) and remove `fra` from the unindexed sets list.
+  - `docs/deck-building.md` — document `["fra"]` (295 cards: 285 main-set + 10 SPG), remove `fra` from the unindexed sets list, and extend line 219 ("uses supported Scryfall booster-flagged printings") with the whole-set clause.
   - `README.md` — update the FRA summary line to show `285` `fra` + `10` `spg` (`295` in `Limited.of_boosters(["fra"])`).
   - `docs/engine.md` — add one sentence for `Limited.of_boosters(["fra"])` beside `tla` and `fdn`.
   - `managym/cards/tests/cards/README.md` — update the `coverage.py report --set fra` example table to show `fra-boosters` (280/280 indexed) and `fra-spg` (10/10 indexed).
-  - `managym/cards/AGENTS.md` — note that `scripts/cards/limited_sheets.py` also covers verified whole-set booster pools whose Scryfall flags are unpopulated (`fra`) and release-date-grouped SPG sheets.
+  - `managym/cards/AGENTS.md` — line 60 ("A set with unpopulated flags has no booster index") gains "unless `WHOLE_SET_BOOSTERS` lists it"; note release-date-grouped SPG sheets.
 - **Unchanged:** `scripts/refresh_card_fixture.py`, `managym/src/format/`, `managym/src/python/deck_bindings.rs`, `tests/public_api.json`, Academy fixtures, `vow`/`tla`/`fdn` booster pools.
 
 ## Absent and error states
@@ -216,12 +219,47 @@ outbound writes, or untrusted runtime inputs; no `lf security-review` required.
 - No files or symbols are deleted; existing `vow`, `tla`, `fdn`, and bonus-sheet
   booster pools must survive unchanged.
 
+## Review targets
+
+The next concept review passes when:
+
+- `scripts/cards/limited_sheets.py` names the override `WHOLE_SET_BOOSTERS`
+  (no `UNFLAGGED_BOOSTER_SETS` anywhere) and `main_booster` has no promo clause.
+- Every sentence stating the old rule carries the whole-set clause:
+  `docs/deck-building.md:219`, `managym/cards/AGENTS.md:60`,
+  `scripts/cards/refresh_printings.py:7`. The Rust test
+  `non_limited_products_and_unflagged_sets_have_no_booster_index` keeps its
+  name with `fra` removed.
+- The Python FRA format test checks counts and a sample of guests; the
+  per-guest list lives only in the Rust test.
+- The Done-when checks above pass, with recorded output.
+
+## Deferred findings
+
+- **File Task: one switch decides a sheet's membership (concept review 3, answer 2a).**
+  `LimitedSheet.indexed_in_boosters` lets a host be indexed while its sheet is
+  not, so `Limited.of_boosters` silently omits guests. `dft`, `tdm`, `eoe`,
+  `ecl`, `spm` are in that state now (21, 26, 12, 9, 6 cards in
+  `boosters.tsv`). Fix: delete the field, include a sheet whenever its host
+  has a main index, have `refresh_printings.py` skip sheets of unindexed
+  hosts, regenerate and review those five pools. Deferred because it changes
+  five other sets' pools, which this Task excludes; FRA lands correctly either
+  way. *Alternative 2b* (fold in here) passed over for that scope reason.
+- **Drop: the override never retires itself.** When Scryfall flags `fra` the
+  entry is redundant with identical output; a guard would be machinery for a
+  harmless case.
+- **Drop: `fra-boosters.tsv` equals `fra.tsv`.** Same duplication as `dft`,
+  `eoe`, `ecl`, `vow`; it is how a set closes for Limited in the report.
+- **Drop: synthetic coverage test borrows `sos`.** Moves again when `sos` is
+  indexed; acceptable for one constant.
+
 ## Passes
 
 ### Pass 1 (single end-to-end pass)
 
-1. Update `scripts/cards/limited_sheets.py` (`UNFLAGGED_BOOSTER_SETS = {"fra"}`
-   in `main_booster`, `indexed_in_boosters=True` on `fra-spg`).
+1. Update `scripts/cards/limited_sheets.py` (`WHOLE_SET_BOOSTERS = {"fra"}`
+   in `main_booster`, no promo clause, `indexed_in_boosters=True` on `fra-spg`)
+   and the `refresh_printings.py` docstring.
 2. Download Scryfall `default-cards.jsonl.gz` into gitignored
    `.cache/scryfall/default-cards.jsonl.gz` via `curl` (after verifying the
    extension is built or using the synced dev venv), run
