@@ -265,17 +265,15 @@ Finished slices (details in their commits and the commit messages):
 
 ## Review targets
 
-For the next `concept-review` pass:
-
-- `grep -rn "equipped" managym/state/src managym/src/flow/identity.rs` shows no `BattlefieldFacts.equipped`; snapshots do no attachment scan; `hob::dain_*` passes. Either the in-layer path is gone, or the plan records that the MTG-671 guard would not catch an under-read `equipped` static and so it stays.
-- The effect-execution view of a frame with `EffectFrame.amassed` lists the Army under `amassed`, with a directed test, and the vocabulary/text tables cover it.
-- `trigger_requirements` gets its cap from `Game::effective_clause_max`; no second copy of the "each target gets at least one" rule remains.
+All met at concept-review pass 8 (`cb46c17b5`, page `.lf/scratch/concept-review.html`): no `BattlefieldFacts.equipped` and the in-layer path's reason recorded; `amassed` in the effect-execution view with its directed test; `trigger_requirements` caps through `Game::effective_clause_max`. Pass 8 rebuilt the release extension at `cb46c17b5`: `test_pinned_pilot.py`, `test_record_coverage.py`, `test_effect_vocabulary.py` 39 ok; `--test hob` 90 ok (this settles pass 7's CI deferral). No new findings for this Task; next step is `ship-review`.
 
 ## Deferred findings
 
 - **File Task — unify spell division (review finding 4).** Spells divide through two vocabularies: `PrintedCharacteristics.division` -> `PendingChoice::DivideAmongTargets` -> `SpellOnStack.target_shares` -> `EffectValue::TargetShare` (only Biogenic Upgrade, `managym/cards/src/rna.rs` 166), and `TargetRequirement.division` -> `DivideAmount` -> `target_divisions` -> `EffectValue::TargetDivision`, which this branch extended to triggers. Work: move Biogenic Upgrade to `TargetRequirement.division`, rename `TargetShare -> TargetDivision` in `token_renames.rs`, delete `DivideAmongTargets`, `target_shares` and their observation/Scene/continuation/payment arms; needs a pinned-pilot check and fresh Academy fixtures. Reason: pre-existing, unchanged by this diff, and it changes one card's action space. Recommended: file now (`ship-review` decides).
 - **Drop (note) — draw hot path.** Every draw builds a frame and batch; if release `bench_steps` regresses in CI, add a direct commit when no draw replacement applies. Not a finding until Engine Budget measures it.
 - **Drop (note) — Dáin under Bard** attaches both Axes with one reflexive trigger (CR 603.12); Forge queues two. No Oracle ruling checked.
+- **Drop (note) — two total computations.** `trigger_division_total` and `effective_clause_max` both compute `announcement_division_total`; thin wrappers, not a finding.
+- **Drop (note) — `draw_step` naming.** `ProposedEvent::Draw.draw_step` means the turn-based draw (presentation); Bard reads the step kind. Correct, easy to misread.
 - **Not verified:** the `WhileSourceOnBattlefield` badge on a rendered Academy board.
 
 ## Handoff check log
