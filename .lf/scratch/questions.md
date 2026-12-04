@@ -1,3 +1,26 @@
+# MTG-725 open questions
+
+- **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of
+  `22 h / $3.00 / 4`). Alternative: `40 h / $5.50 / 6`.
+- **Equal-updates endpoint against shorter frozen cohorts (reversible).** Taken:
+  `equal_update_target` reads the highest shared update (`u400` / `u2000`).
+  Alternative: mark equal-updates missing when the control ends early.
+- **Keep `tla-v3` for the 4,000-step schedule (hard to undo once `tla-v3`
+  control pins exist).** Taken: keep the version, dated ledger amendment.
+  Alternative: bump to `tla-v4`. For `ship-review`. Note: MTG-655's 2,000-step
+  TLA+FDN champion is also titled `tla-v3` but never used the standing `settings()`.
+- **Equal-time endpoint release (changes a documented rule for future trials).**
+  Taken: read once the candidate is past the control end. Alternative: wait for
+  run end (~13 h later on L4). For `ship-review`.
+
+- **`tla-v3` cohort owner (outward).** Recommended: steer MTG-662 to also pin
+  the `tla-v3` `MEDIUM` cohort. Alternative: a separate Task. For `ship-review`.
+
+- The evaluator uses Etude’s saved checkpoint order for the last save at each
+  update, including saves on a continuation.
+- Draft publication uses `gh pr create --draft` with the installed Loopflow
+  version. Its `lf publish` command marks PRs ready.
+
 # MTG-671 open questions
 
 - **CR 601.2g/h payment order (needs a person).** The engine offers one interleaved
@@ -44,6 +67,7 @@ The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
 
 ## MTG-706 assumptions (reversible)
 
+- The sync at `76532034d` keeps the HOB 2 plan in the shared scratch path. The MTG-725 plan is recorded in that main commit.
 - **Tarmogoyf already on `main` (`d6d668c2f`).** `fut.tarmogoyf` is defined in `managym/cards/src/fut.rs:138`, mapped to `fra` in `managym/cards/src/reprints.tsv:240`, marked `"implemented"` in `fra.jsonl:116`, and tested in `managym/cards/tests/cards/fut.rs:114`. Taken: verify its existing tests in Slice 5 (`--test d_g fut::`) rather than duplicating or rewriting it.
 - **Recruit composed as a catalog helper (no dedicated `Effect::Recruit`).** Zero HOB cards trigger on or replace "recruit" as a keyword action, and `Decision::Discard` already populates `frame.this_way` through `discard_batch(EventBinding::ThisWay, ...)`. Taken: compose `recruit()` in `managym/cards/src/hob.rs`; promote to an engine variant only if a future card references recruit events.
 - **Unifying `Effect::AttachSourceTo` -> `Effect::Attach` (M5).** Taken: unify into `Effect::Attach { attachment, what }` (defaulting `attachment` to `ObjectSelector::This` with `skip_serializing_if`) and map `Effect::AttachSourceTo` -> `Effect::Attach` in `managym/src/cards/token_renames.rs`. Reversible fallback: keep the variant name `AttachSourceTo` and add optional `attachment` if any frozen pilot asserts the literal name without `token_renames.rs` resolution.
