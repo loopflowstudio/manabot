@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 import resource
 import sys
@@ -20,6 +20,7 @@ from manabot.eval.vector import (
     ForwardTiming,
     play_pairings,
 )
+from manabot.infra.profiler import ForwardMetrics
 
 type MatchConfig = BaseModel | Mapping[str, JsonValue]
 type SpecFor[C: MatchConfig] = Callable[[Match[C]], PairingSpec]
@@ -51,6 +52,12 @@ def resolve_pairings[C: MatchConfig](
 
 
 @dataclass(frozen=True)
+class InferenceTiming:
+    phases: dict[str, float]
+    counters: ForwardMetrics
+
+
+@dataclass(frozen=True)
 class BatchReport:
     matches: int
     seconds: float
@@ -59,6 +66,7 @@ class BatchReport:
     forward_seconds: float
     forward_rows: tuple[int, ...]
     process_peak_rss_bytes: int
+    inference: tuple[InferenceTiming, ...] = ()
 
 
 def play_batch[C: MatchConfig](
@@ -94,6 +102,10 @@ def play_resolved[C: MatchConfig](
     """Play a resolved wave whose match keys have been checked."""
     started = perf_counter()
     load_start = policies.load_seconds
+    if policies.profiler is not None:
+        policies.profiler.reset()
+    if policies.metrics is not None:
+        policies.metrics.reset()
 
     timing = ForwardTiming()
     with closing(
@@ -112,6 +124,13 @@ def play_resolved[C: MatchConfig](
     seconds = perf_counter() - started
     load_seconds = policies.load_seconds - load_start
     peak_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    inference = ()
+    if policies.profiler is not None and policies.metrics is not None:
+        inference = (
+            InferenceTiming(
+                policies.profiler.flame_seconds(), replace(policies.metrics)
+            ),
+        )
     return BatchReport(
         matches=len(batch),
         seconds=seconds,
@@ -122,6 +141,7 @@ def play_resolved[C: MatchConfig](
         process_peak_rss_bytes=int(
             peak_rss * (1 if sys.platform == "darwin" else 1024)
         ),
+        inference=inference,
     )
 
 

@@ -237,10 +237,13 @@ def test_baseline_session_projects_signed_outcome_estimates_onto_their_range(
     )
     batch = managym.encode_observation_batch([obs], session.observation_layout())
 
-    original = session.evaluator.forward
+    original = session.evaluator.run
     session.evaluator = replace(
         session.evaluator,
-        forward=lambda prepared: (original(prepared)[0], np.array([estimate])),
+        run=lambda prepared, values: (
+            original(prepared, values)[0],
+            np.array([estimate]),
+        ),
     )
     try:
         if not np.isfinite(estimate):

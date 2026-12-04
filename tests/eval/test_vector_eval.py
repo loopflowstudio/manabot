@@ -38,7 +38,8 @@ from manabot.env.observation import ObservationSpace
 from manabot.eval import agents as agent_module, search_seat, vector as vector_runner
 from manabot.eval.admission import register_anchor
 from manabot.eval.agent_loader import Logits, load_with_precision
-from manabot.eval.agents import ForwardError, PolicyCache, code_seat
+from manabot.eval.agents import ForwardError, PolicyCache, code_seat, policy_cache
+from manabot.eval.batch_play import play_batch
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.eval.evaluate import registration_source_paths, source_digest
 from manabot.eval.pairing import PairingSpec, admit_pairing, play_pairing
@@ -228,6 +229,61 @@ def _allies_lessons_matchup() -> DeckMatchup:
     )
 
 
+def test_vector_benchmark_records_resident_forward_phases(
+    tmp_path: Path, cpu_eval: None
+) -> None:
+    ref = _fixture_checkpoint(tmp_path, 38, ObservationSpace())
+    matchup = DeckMatchup(
+        population_sha256="a" * 64,
+        entries=("red", "green"),
+        lists=(
+            managym.Deck({"Mountain": 10, "Lightning Bolt": 4}),
+            managym.Deck({"Forest": 10, "Llanowar Elves": 4}),
+        ),
+    )
+    match = Match(
+        players=(
+            checkpoint_player(ref),
+            Code(name="heuristic", config={"version": HEURISTIC_VERSION}),
+        ),
+        games=4,
+        config={"deal": 38},
+    )
+    results: list[Result | Exception] = []
+    report = play_batch(
+        [(match, PairingSpec(matchup, 38, "cross", 60, "fixture"))],
+        lambda _, result: results.append(result),
+        policies=policy_cache("cpu", profile_inference=True),
+        slots=4,
+        output_dir=tmp_path,
+    )
+    [result] = results
+    assert isinstance(result, Result), result
+    assert all(row["valid"] for row in result.tables["plays"])
+    assert result.execution["inference"] == {
+        "candidate": {
+            "profile": "arena",
+            "backend": "torch",
+            "device": "cpu",
+            "precision": "float32",
+            "bucketed_shapes": False,
+            "attention": "padded",
+            "facts": "padded",
+        }
+    }
+    [timing] = report.inference
+    assert timing.counters.calls == len(report.forward_rows) > 0
+    assert timing.counters.rows == sum(report.forward_rows)
+    for phase in (
+        "prepare",
+        "forward/transfer",
+        "forward/model",
+        "forward/readback",
+        "forward/mask",
+    ):
+        assert timing.phases[f"time/{phase}"] > 0
+
+
 def test_local_update_pools_waiting_paired_legs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
 ) -> None:
@@ -399,20 +455,22 @@ def test_quick_search_matches_academy_on_cpu(
         evaluator = policy.evaluator
         assert evaluator is not None
 
-        def evaluate(batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-            logits, values = evaluator.forward(batch)
+        def evaluate(
+            batch: Prepared[np.ndarray], values: bool
+        ) -> tuple[np.ndarray, np.ndarray | None]:
+            logits, critic = evaluator.run(batch, values)
             if batch.batch == 1 and batch.legal[0].sum() == 3:
                 # Leave two supported root offers and one positive prior below the floor.
                 logits[0, :3] = [0.0, 0.0, -7.0]
-            return logits, values
+            return logits, critic
 
-        policy.evaluator = replace(evaluator, forward=evaluate)
+        policy.evaluator = replace(evaluator, run=evaluate)
         seat = agent_module.SearchSeat(
             config, agent_module.ResidentPolicy(policy.evaluator)
         )
         layout = policy.observation_layout()
         batch = managym.encode_observation_batch([obs], layout)
-        logits, _ = seat.policy.evaluate(agent_module.prepare_batch(batch, inputs.spec))
+        logits, _ = seat.policy.evaluate(seat.policy.prepare(batch, inputs.spec))
         (base,) = search.policy_probabilities(logits, batch.action_counts)
         prior, actions = search.restrict_prior(base, config.prior_floor)
         assert actions == [0, 1] and base[2] > 0

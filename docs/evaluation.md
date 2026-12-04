@@ -540,6 +540,8 @@ count fixed.
 | `--deals` | 128 for `vector` and `managed`, 32 for `scalar`. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
 | `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
 | `--precision` | `auto` uses the checkpoint shape and available hardware. Pass `float32` or `bf16` to select either explicitly. |
+| `--inference-profile` | `arena` uses the established evaluation layout. Use `compact` with `--runner vector --device cuda` for the bucketed live-token trial. |
+| `--profile-inference` | Vector only. Write per-worker forward phases and counters to `performance.json`. CUDA diagnostics synchronize each forward. |
 | `--slots` | Vector and managed only. Up to 64 game slots per vector worker by default. |
 | `--replay-workers` | Vector and managed only. Two replay threads per vector worker by default. |
 
@@ -581,6 +583,13 @@ workers, which can overlap each other and gameplay. Each live decision round
 divides its elapsed time among the active slots. A game's budget and recorded
 execution time use its share. The Etude run deadline covers admission, replay
 and result delivery too.
+
+The forward profile records host preparation and the nested transfer, model,
+synchronization, readback and mask phases where the backend exposes them.
+CUDA event durations and transfer counts sit beside the host timers. Use the
+same profiling setting for both arms. Paired Etude results record the resolved
+profile, precision, backend and input layout for each checkpoint seat in
+`Result.execution`.
 
 The [M4 Max synchronous worker smoke](../experiments/reports/eval_throughput.md#etude-synchronous-worker-smoke-mtg-527-november-29-2026)
 records the managed and standalone measurements and their host load.

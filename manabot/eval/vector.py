@@ -51,7 +51,6 @@ from manabot.eval.agents import (
     checkpoint_player_spec,
     checkpoint_sampler,
     code_seat,
-    prepare_batch,
 )
 from manabot.eval.behaviour import Play
 from manabot.eval.evaluation import CellResult, retain_attempt
@@ -71,6 +70,7 @@ from manabot.eval.pairing import (
 from manabot.eval.search_seat import SearchRequest, prepare_search, search_actions
 from manabot.infra.config import MatchConfig
 from manabot.policy.admission import Spec
+from manabot.policy.inference import InferenceExecution
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import BatchRow, ObservationSelection
 from manabot.sim.agent import GameChoice
@@ -128,6 +128,7 @@ class ActiveMatch[M: Match]:
     inputs: dict[str, CheckpointInputs]
     precision: EvalPrecision
     started: float
+    inference: dict[str, InferenceExecution] = field(default_factory=dict)
     finished_games: int = 0
 
 
@@ -251,6 +252,8 @@ def admit_active_match[M: Match](
         )
     for name, player in checkpoints.items():
         forward = policies.forward(player.checkpoint, spec.precision, active=active)
+        if forward.execution is not None:
+            active_match.inference[name] = forward.execution
         registration = (
             admitted.request.candidate
             if name == "candidate"
@@ -330,7 +333,9 @@ def finalize_match[M: Match](active_match: ActiveMatch[M]) -> Result:
             started=active_match.started,
             card_evidence_dir=cards,
         )
-        return pairing_result(result, out=out, cards=cards)
+        return pairing_result(
+            result, out=out, cards=cards, inference=active_match.inference
+        )
 
 
 def open_vector(
@@ -518,7 +523,7 @@ def step_round[M: Match](
             spec = first.leg.active_match.inputs[turns[first.slot].player_id].spec
             try:
                 selection = selection_for(members, spec)
-                prepared = prepare_batch(selection, spec)
+                prepared = sampler.forward.prepare(selection, spec)
                 began = monotonic()
                 logits = forward_logits(sampler, prepared)
                 elapsed = monotonic() - began

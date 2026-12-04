@@ -2,30 +2,29 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
 import os
 from pathlib import Path
 import platform
-from typing import TYPE_CHECKING, Literal, cast
-
-import numpy as np
+from typing import TYPE_CHECKING, cast
 
 from manabot.backends import resolve
 from manabot.infra.config import BF16_MIN_HIDDEN_DIM, cuda_bf16_model_supported
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.policy.checkpoint import PolicyCheckpoint
-from manabot.policy.prepare import Prepared
-from manabot.policy.protocol import BackendPolicy
+from manabot.policy.inference import (
+    EvalTarget as EvalTarget,
+    InferenceExecution,
+    InferenceProfile,
+    Logits as Logits,
+    PolicyEvaluator,
+)
+from manabot.policy.prepare import AttentionLayout, FactLayout
 from manabot.sim.registration import EvalPrecision, etude_compute_class
 
 if TYPE_CHECKING:
     from manabot.infra.config import ModelConfig
 
-EvalTarget = Literal["cuda", "mlx", "mps", "cpu"]
 EVAL_DEVICES: tuple[EvalTarget, ...] = ("cuda", "mlx", "mps", "cpu")
-Logits = Callable[[Prepared[np.ndarray]], np.ndarray]
-Evaluation = Callable[[Prepared[np.ndarray]], tuple[np.ndarray, np.ndarray]]
 
 
 def mlx_available() -> bool:
@@ -158,30 +157,25 @@ def clear_backend_cache(device: EvalTarget) -> None:
         placement.clear_cache(device)
 
 
-@dataclass(frozen=True)
-class PolicyEvaluator:
-    """An admitted policy and its precision-specific host forward."""
-
-    policy: BackendPolicy
-    logits: Logits
-    forward: Evaluation
-
-    def __call__(self, batch: Prepared[np.ndarray]) -> np.ndarray:
-        return np.where(batch.legal, self.logits(batch), -np.inf)
-
-
 def load_evaluator(
     path: Path | PolicyCheckpoint,
-    precision: EvalPrecision,
+    precision: EvalPrecision | None,
     *,
     device: EvalTarget,
+    profile: InferenceProfile,
     profiler: Profiler | None = None,
     metrics: ForwardMetrics | None = None,
-    bucketed_shapes: bool = False,
-    live_tokens: bool = False,
 ) -> PolicyEvaluator:
-    """Return masked host logits and critic values in one precision-aware forward."""
+    """Place an admitted policy and bind the execution choices for its lifetime."""
+    if precision is None:
+        if isinstance(path, Path):
+            path = resolve("torch").read_policy(str(path))
+        precision = resolve_eval_precision(device, path.model)
     validate_eval_precision(device, precision)
+    if (profile.bucketed or profile.live_tokens) and device != "cuda":
+        raise ValueError(f"inference profile {profile} requires CUDA")
+    profiler = profiler if profiler is not None else Profiler(enabled=False)
+
     if device == "mlx":
         backend = resolve(
             "mlx", precision="bfloat16" if precision == "bf16" else "float32"
@@ -189,29 +183,36 @@ def load_evaluator(
         model, _ = backend.load_policy(path)
         model.to("gpu")
         model.prepare_inference()
-        logits = model.evaluate_logits
-        forward = model.evaluate
+        run = model.host_forward(profiler)
     else:
         from manabot.backends.torch import placement
 
-        model, logits, forward = placement.load_forward(
-            path,
-            precision,
-            device,
-            profiler=profiler,
-            metrics=metrics,
-            bucketed_shapes=bucketed_shapes,
-            live_tokens=live_tokens,
+        model, run = placement.load_forward(
+            path, precision, device, profile=profile, profiler=profiler, metrics=metrics
         )
 
-    def evaluate(batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-        if profiler is None or not profiler.enabled:
-            scores, values = forward(batch)
-            return np.where(batch.legal, scores, -np.inf), values
-        with profiler.track("forward"):
-            scores, values = forward(batch)
-            with profiler.track("mask"):
-                masked = np.where(batch.legal, scores, -np.inf)
-            return masked, values
+    attention: AttentionLayout = "padded"
+    facts: FactLayout = "padded"
+    if profile != InferenceProfile.ARENA:
+        match device:
+            case "cpu" | "mlx":
+                if device == "mlx" or model.config.attention_on:
+                    attention = "used_columns"
+                facts = "used_columns"
+            case "mps":
+                if model.config.attention_on:
+                    attention = "bucketed_columns"
+                facts = "bucketed_live_rows"
+            case "cuda" if profile.live_tokens and model.config.attention_on:
+                attention = "live_tokens"
 
-    return PolicyEvaluator(model, logits, evaluate)
+    execution = InferenceExecution(
+        profile=profile,
+        backend="mlx" if device == "mlx" else "torch",
+        device=device,
+        precision=precision,
+        bucketed_shapes=profile.bucketed,
+        attention=attention,
+        facts=facts,
+    )
+    return PolicyEvaluator(model, execution, run, profiler, metrics)

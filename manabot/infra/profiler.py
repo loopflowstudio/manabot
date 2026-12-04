@@ -44,6 +44,7 @@ class ForwardMetrics:
     cuda_transfer_seconds: float = 0.0
     cuda_model_seconds: float = 0.0
     cuda_total_seconds: float = 0.0
+    forward_seconds: float = 0.0
 
     def reset(self) -> None:
         self.calls = 0
@@ -53,6 +54,7 @@ class ForwardMetrics:
         self.cuda_transfer_seconds = 0.0
         self.cuda_model_seconds = 0.0
         self.cuda_total_seconds = 0.0
+        self.forward_seconds = 0.0
 
 
 class TimingNode:
@@ -190,6 +192,13 @@ class Profiler:
         """
         if self.enabled:
             self._node(label).add(seconds)
+
+    def flame_seconds(self) -> dict[str, float]:
+        """Export cumulative seconds under Etude's Flame metric prefix."""
+        return {
+            f"time/{path}": node.running_total()
+            for path, node in self.node_cache.items()
+        }
 
     def _get_full_path(self, node: TimingNode) -> str:
         """Return the full hierarchical path for a node."""

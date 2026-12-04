@@ -11,7 +11,6 @@ from experiments.search_sweep import (
     PositionRecord,
     Recording,
     ataraxos_budget,
-    profiler_seconds,
     report,
     score_prefix,
     seatings,
@@ -141,7 +140,7 @@ def test_benchmark_job_and_flame_report_declare_nested_timers() -> None:
                 check=lambda: None,
                 profiler=profiler,
             )
-    phases = profiler_seconds(profiler)
+    phases = profiler.flame_seconds()
     expected = {
         "time/search",
         "time/search/rollout",

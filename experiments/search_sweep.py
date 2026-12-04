@@ -56,10 +56,15 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.infra.provenance import REPO_ROOT, source_bundle_sha256
+from manabot.policy.inference import InferenceProfile
 from manabot.policy.prepare import Prepared
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.matchup import selected_match
-from manabot.sim.policy_provider import BaselineFactory, BaselineSession
+from manabot.sim.policy_provider import (
+    BaselineFactory,
+    BaselineSession,
+    baseline_device,
+)
 from manabot.sim.registration import EvalPrecision
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
 import managym
@@ -121,14 +126,6 @@ class Budget:
     beta: float = 1.0
 
 
-def profiler_seconds(profiler: Profiler) -> dict[str, float]:
-    """Export nested profiler totals under Etude's `time/` Flame prefix."""
-    return {
-        f"time/{path}": node.running_total()
-        for path, node in profiler.node_cache.items()
-    }
-
-
 class TimedSession(BaselineSession):
     """A real Academy session with nested `Profiler` and CUDA event timing."""
 
@@ -137,39 +134,26 @@ class TimedSession(BaselineSession):
         spec: PolicySpec,
         *,
         seed: int,
-        bucketed_shapes: bool | None = None,
-        live_tokens: bool | None = None,
+        profile: InferenceProfile | None = None,
     ) -> None:
-        profiler = Profiler(enabled=True)
-        metrics = ForwardMetrics()
+        self.profiler = Profiler(enabled=True)
+        self.forward_metrics = ForwardMetrics()
         super().__init__(
             spec,
             seed=seed,
-            profiler=profiler,
-            metrics=metrics,
-            bucketed_shapes=bucketed_shapes,
-            live_tokens=live_tokens,
+            profile=profile,
+            profiler=self.profiler,
+            metrics=self.forward_metrics,
         )
-        self.profiler = profiler
-        self.forward_metrics = metrics
         self.reset_timings()
-        assert self.evaluator is not None
-        forward = self.evaluator.forward
 
-        def timed_forward(
-            prepared: Prepared[np.ndarray],
-        ) -> tuple[np.ndarray, np.ndarray]:
-            started = perf_counter()
-            result = forward(prepared)
-            self.forward_seconds += perf_counter() - started
-            return result
-
-        self.evaluator = replace(self.evaluator, forward=timed_forward)
+    @property
+    def forward_seconds(self) -> float:
+        return self.forward_metrics.forward_seconds
 
     def reset_rollout_counters(self) -> None:
         self.rows: list[int] = []
         self.evaluation_seconds = 0.0
-        self.forward_seconds = 0.0
         self.forward_metrics.reset()
 
     def reset_timings(self) -> None:
@@ -241,14 +225,18 @@ def open_session(
         raise ValueError(
             descriptor.search_reason or "Checkpoint does not support search."
         )
-    with closing(
-        TimedSession(
-            spec,
-            seed=0,
-            bucketed_shapes=bucketed_shapes,
-            live_tokens=live_tokens,
-        )
-    ) as session:
+    profile = None
+    if bucketed_shapes is not None or live_tokens is not None:
+        cuda = baseline_device() == "cuda"
+        bucketed = cuda if bucketed_shapes is None else bucketed_shapes
+        live = cuda if live_tokens is None else live_tokens
+        profile = {
+            (False, False): InferenceProfile.INTERACTIVE,
+            (True, False): InferenceProfile.BUCKETED,
+            (False, True): InferenceProfile.LIVE_TOKENS,
+            (True, True): InferenceProfile.COMPACT,
+        }[bucketed, live]
+    with closing(TimedSession(spec, seed=0, profile=profile)) as session:
         yield descriptor, session
 
 
@@ -546,7 +534,7 @@ def ataraxos(
                     prefix = score_prefix(record, budget)
                     action = sample_search_target(prefix.target, seed=position.seed)
             seconds = perf_counter() - started
-            phases = profiler_seconds(session.profiler)
+            phases = session.profiler.flame_seconds()
             yield {
                 **record.position.model_dump(mode="json"),
                 **asdict(budget),
@@ -1334,7 +1322,7 @@ def run_matched_comparison(
                         "cuda_total_seconds": rec.position.cuda_total_seconds,
                         "simulated_commands": rec.position.simulated_commands,
                         "action": act,
-                        "phases": profiler_seconds(sess.profiler),
+                        "phases": sess.profiler.flame_seconds(),
                     }
                 pairs.append(pair_entry)
 

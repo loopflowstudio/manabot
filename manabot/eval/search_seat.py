@@ -8,7 +8,7 @@ from time import monotonic
 from etude.errors import RetryRequested
 import numpy as np
 
-from manabot.eval.agents import ForwardError, SearchSeat, checked_logits, prepare_batch
+from manabot.eval.agents import ForwardError, SearchSeat, checked_logits
 from manabot.policy.admission import Spec
 from manabot.sim.search.local_update import local_world_count
 import managym
@@ -82,7 +82,7 @@ def search_actions(
 
     def evaluate(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
         try:
-            prepared = prepare_batch(batch, spec)
+            prepared = first.seat.policy.prepare(batch, spec)
             started = monotonic()
             logits, values = first.seat.policy.evaluate(prepared)
             logits = checked_logits(logits, prepared)

@@ -27,12 +27,12 @@ import numpy as np
 
 from manabot.backends.inference import (
     EvalTarget,
-    PolicyEvaluator,
     load_evaluator,
     resolve_eval_precision,
     select_device,
 )
 from manabot.infra.profiler import ForwardMetrics, Profiler
+from manabot.policy.inference import InferenceProfile, PolicyEvaluator
 from manabot.sim.registration import EvalPrecision
 import managym
 from managym.policy import (
@@ -246,31 +246,31 @@ class BaselineSession:
         seed: int,
         profiler: Profiler | None = None,
         metrics: ForwardMetrics | None = None,
-        bucketed_shapes: bool | None = None,
-        live_tokens: bool | None = None,
+        profile: InferenceProfile | None = None,
     ) -> None:
         from manabot.backends import resolve
 
         assert spec.artifact is not None
         self.spec = spec
         self._rng = random.Random(seed)
-        self.profiler = profiler
-        self.forward_metrics = metrics
         checkpoint = resolve("torch").read_policy(spec.artifact)
         device = baseline_device()
-        precision = resolve_eval_precision(device, checkpoint.model)
-        self.runner_identity = runner_identity(device, precision)
-        use_cuda_compaction = device == "cuda"
+        if profile is None:
+            profile = (
+                InferenceProfile.COMPACT
+                if device == "cuda"
+                else InferenceProfile.INTERACTIVE
+            )
         self.evaluator: PolicyEvaluator | None = load_evaluator(
             checkpoint,
-            precision,
+            None,
             device=device,
+            profile=profile,
             profiler=profiler,
             metrics=metrics,
-            bucketed_shapes=use_cuda_compaction
-            if bucketed_shapes is None
-            else bucketed_shapes,
-            live_tokens=use_cuda_compaction if live_tokens is None else live_tokens,
+        )
+        self.runner_identity = runner_identity(
+            device, self.evaluator.execution.precision
         )
 
     def observe(self, view: PolicyView) -> None:
@@ -308,12 +308,7 @@ class BaselineSession:
     ) -> tuple[np.ndarray, np.ndarray]:
         if self.evaluator is None:
             raise ValueError("Policy session is closed.")
-        if self.profiler is not None and self.profiler.enabled:
-            with self.profiler.track("prepare"):
-                prepared = self.evaluator.policy.prepare(batch, inference=True)
-        else:
-            prepared = self.evaluator.policy.prepare(batch, inference=True)
-        logits, values = self.evaluator.forward(prepared)
+        logits, values = self.evaluator.forward(self.evaluator.prepare(batch))
         if not np.isfinite(values).all():
             raise ValueError("Policy returned a nonfinite value estimate.")
         if self.evaluator.policy.value_semantic == "signed_outcome":

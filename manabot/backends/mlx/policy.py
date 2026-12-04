@@ -53,12 +53,14 @@ from manabot.belief.encoding import (
 )
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
+from manabot.infra.profiler import Profiler
 from manabot.policy import admission
 from manabot.policy.buckets import (
     object_trimming,
 )
 from manabot.policy.checkpoint import Dimensions
 from manabot.policy.collection_memory import CollectionMemory
+from manabot.policy.inference import HostForward
 from manabot.policy.prepare import (
     AttentionLayout,
     CatalogPrograms,
@@ -883,12 +885,29 @@ class MLXActorCritic(nn.Module):
             mx.eval(self.parameters())
         self.cache_programs()
 
-    def evaluate_logits(self, batch: Prepared[np.ndarray]) -> np.ndarray:
-        """Evaluate and transfer only policy logits to the host."""
-        with mx.stream(self.inference_device):
-            logits, _ = self.forward_distribution(batch)
-            mx.eval(logits)
-        return to_numpy(logits)
+    def host_forward(self, profiler: Profiler) -> HostForward:
+        def run(
+            batch: Prepared[np.ndarray], values: bool
+        ) -> tuple[np.ndarray, np.ndarray | None]:
+            with mx.stream(self.inference_device):
+                with profiler.track("model"):
+                    if values:
+                        logits, critic = self(batch)
+                    else:
+                        logits, _ = self.forward_distribution(batch)
+                        critic = None
+                # MLX materializes lazy input conversion with the model graph.
+                with profiler.track("sync"):
+                    if critic is None:
+                        mx.eval(logits)
+                    else:
+                        mx.eval(logits, critic)
+            with profiler.track("readback"):
+                return to_numpy(logits), to_numpy(
+                    critic
+                ) if critic is not None else None
+
+        return run
 
     def evaluate(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
         """Evaluated logits [B,A] and values [B] as NumPy (`BackendPolicy.evaluate`)."""

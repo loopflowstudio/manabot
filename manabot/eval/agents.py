@@ -23,18 +23,24 @@ from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.eval.agent_loader import (
     EvalTarget,
     Logits,
-    PolicyEvaluator,
     clear_backend_cache,
     load_with_precision,
     select_device,
 )
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
+from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.infra.provenance import arena_source_sha256, runtime_fingerprints
 from manabot.model.world import validate_setup_binding
-from manabot.policy.admission import Spec, native_rows
+from manabot.policy.admission import Spec
 from manabot.policy.checkpoint import read_container
-from manabot.policy.prepare import Layout, Prepared, Tables, prepare
+from manabot.policy.inference import (
+    InferenceExecution,
+    InferenceProfile,
+    PolicyEvaluator,
+    prepare_arena,
+)
+from manabot.policy.prepare import Layout, Prepared, Tables
 from manabot.policy.spans import PolicyObservation
 from manabot.sim.agent import GameChoice, GamePlayer
 from manabot.sim.heuristic import HeuristicPlayer, require_heuristic_version
@@ -147,6 +153,20 @@ class ResidentPolicy:
             raise ValueError("local-update seats require a policy with critic values")
         return self.forward
 
+    @property
+    def execution(self) -> InferenceExecution | None:
+        return (
+            self.forward.execution
+            if isinstance(self.forward, PolicyEvaluator)
+            else None
+        )
+
+    def prepare(self, batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
+        assert self.forward is not None, "an active policy was evicted"
+        if isinstance(self.forward, PolicyEvaluator):
+            return self.forward.prepare(batch, spec)
+        return prepare_arena(batch, spec)
+
     def evaluate(self, inputs: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
         return self.evaluator().forward(inputs)
 
@@ -163,12 +183,17 @@ class PolicyCache:
         load: LoadPolicy,
         capacity: int = 4,
         on_evict: Callable[[], None] | None = None,
+        *,
+        profiler: Profiler | None = None,
+        metrics: ForwardMetrics | None = None,
     ) -> None:
         if capacity < 1:
             raise ValueError("policy cache capacity must be at least 1")
         self._load = load
         self._capacity = capacity
         self._on_evict = on_evict
+        self.profiler = profiler
+        self.metrics = metrics
         self._inputs: OrderedDict[Path, VerifiedCheckpoint] = OrderedDict()
         self._forwards: OrderedDict[PolicyKey, ResidentPolicy] = OrderedDict()
         self._input_capacity = capacity
@@ -248,11 +273,27 @@ class PolicyCache:
             self.load_seconds += perf_counter() - started
 
 
-def policy_cache(device: EvalTarget, capacity: int = 4) -> PolicyCache:
+def policy_cache(
+    device: EvalTarget,
+    capacity: int = 4,
+    *,
+    profile: InferenceProfile = InferenceProfile.ARENA,
+    profile_inference: bool = False,
+) -> PolicyCache:
+    profiler = Profiler() if profile_inference else None
+    metrics = ForwardMetrics() if profile_inference else None
     return PolicyCache(
-        partial(load_with_precision, device=device),
+        partial(
+            load_with_precision,
+            device=device,
+            profile=profile,
+            profiler=profiler,
+            metrics=metrics,
+        ),
         capacity=capacity,
         on_evict=partial(clear_backend_cache, device),
+        profiler=profiler,
+        metrics=metrics,
     )
 
 
@@ -264,22 +305,6 @@ def resident_policies(device: EvalTarget | None = None) -> PolicyCache:
     return _worker_policies(device if device is not None else select_device())
 
 
-def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
-    """Admit and prepare the batch after its callers apply seat-level ablations."""
-    rows = native_rows(batch, spec, bucketed=False)
-    model = spec.model
-    return prepare(
-        rows,
-        spec.packed_input,
-        include_programs=False,
-        binding=spec.binding,
-        memory_summaries=model.decision_memory_summaries
-        if model.decision_memory != "none"
-        else 0,
-        memory_fold=model.decision_memory == "gru",
-    )
-
-
 @dataclass(frozen=True)
 class SearchSeat:
     config: LocalSearchConfig
@@ -289,7 +314,7 @@ class SearchSeat:
 @dataclass(frozen=True)
 class Sampler:
     checkpoint_key: str
-    forward: Logits
+    forward: ResidentPolicy
     deterministic: bool = False
     allow_deck_repetition: bool = False
     # Memory ablation: the policy sees the live board with an empty decision log.
@@ -333,7 +358,7 @@ class ScalarSampler:
             [obs],
             blank_decision_memory=self.sampler.blank_decision_memory,
         )
-        batch = prepare_batch(encoded, self.inputs.spec)
+        batch = self.sampler.forward.prepare(encoded, self.inputs.spec)
         logits = checked_logits(self.sampler.forward(batch), batch)
         return self.sampler.sample(logits[0], batch.legal[0], seed)
 

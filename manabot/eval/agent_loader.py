@@ -6,7 +6,6 @@ from manabot.backends.inference import (
     EVAL_DEVICES as EVAL_DEVICES,
     EvalTarget as EvalTarget,
     Logits as Logits,
-    PolicyEvaluator,
     bf16_supported as bf16_supported,
     clear_backend_cache as clear_backend_cache,
     cuda_total_memory_bytes as cuda_total_memory_bytes,
@@ -18,6 +17,8 @@ from manabot.backends.inference import (
     select_device as select_device,
     validate_eval_precision as validate_eval_precision,
 )
+from manabot.infra.profiler import ForwardMetrics, Profiler
+from manabot.policy.inference import InferenceProfile, PolicyEvaluator
 from manabot.sim.registration import EvalPrecision
 
 
@@ -26,5 +27,15 @@ def load_with_precision(
     precision: EvalPrecision,
     *,
     device: EvalTarget | None = None,
+    profile: InferenceProfile = InferenceProfile.ARENA,
+    profiler: Profiler | None = None,
+    metrics: ForwardMetrics | None = None,
 ) -> PolicyEvaluator:
-    return load_evaluator(checkpoint.path, precision, device=select_device(device))
+    return load_evaluator(
+        checkpoint.path,
+        precision,
+        device=select_device(device),
+        profile=profile,
+        profiler=profiler,
+        metrics=metrics,
+    )

@@ -23,7 +23,6 @@ from manabot.eval.agents import (
     ScalarSampler,
     code_seat,
     etude_registration,
-    prepare_batch,
     registration,
     scalar_players,
 )
@@ -33,6 +32,7 @@ from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.batching import concatenate
 from manabot.policy.decision_memory import MemoryFold
+from manabot.policy.inference import InferenceProfile, prepare_arena
 from manabot.policy.prepare import Prepared
 from manabot.sim.card_evidence import EvidenceRef
 from manabot.sim.heuristic import HEURISTIC_VERSION
@@ -111,11 +111,11 @@ def test_loader_batches_prepared_rows_without_sampling(
     env = Env(match, space, Reward(RewardConfig()), seed=71)
     try:
         obs, _ = env.reset()
-        row = prepare_batch(encode_policy_batch(space, [obs]), spec)
+        row = prepare_arena(encode_policy_batch(space, [obs]), spec)
         single = forward(row)
         assert single.shape == row.legal.shape and single.dtype == np.float32
         assert np.isneginf(single[~row.legal]).all()
-        batched = prepare_batch(encode_policy_batch(space, [obs, obs]), spec)
+        batched = prepare_arena(encode_policy_batch(space, [obs, obs]), spec)
         combined = forward(batched)
         assert combined.shape == batched.legal.shape and combined.dtype == np.float32
         for index in range(2):
@@ -231,7 +231,7 @@ def test_loader_keeps_effect_and_program_routes_across_distinct_rows(
         batch = encode_policy_batch(
             space, [env.observation_for_player(env.current_agent_index())]
         )
-        rows.append(prepare_batch(batch, spec))
+        rows.append(prepare_arena(batch, spec))
     expected = [forward(row) for row in rows]
     actual = np.split(forward(concatenate(rows)), len(rows))
     for single, joined in zip(expected, actual, strict=True):
@@ -383,6 +383,7 @@ def test_mlx_rejects_unknown_precision_before_loading(tmp_path: Path) -> None:
             tmp_path / "missing.safetensors",
             "fp16",  # type: ignore[arg-type]
             device="mlx",
+            profile=InferenceProfile.ARENA,
         )
 
 
@@ -514,7 +515,7 @@ def test_concatenate_joins_decision_memory_rows_and_rejects_folds(
 
     for obs in raw_obs:
         batch = encode_policy_batch(space, [obs])
-        rows.append(prepare_batch(batch, spec))
+        rows.append(prepare_arena(batch, spec))
     lengths = [row.memory.lengths[0] for row in rows if row.memory is not None]
     assert lengths[0] == 0 and lengths[1] > 0 and lengths[2] > lengths[1]
 
@@ -600,7 +601,7 @@ def test_loader_apple_gpu_matches_cpu_logits_and_supports_bf16(
         obs, _ = env.reset(seed=74)
         for step_idx in range(10):
             if step_idx in (0, 8):
-                rows.append(prepare_batch(encode_policy_batch(space, [obs]), spec))
+                rows.append(prepare_arena(encode_policy_batch(space, [obs]), spec))
             obs, _, terminated, truncated, _ = env.step(0)
             if terminated or truncated:
                 break
