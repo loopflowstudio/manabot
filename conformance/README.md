@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-vow-training-exploit.json`.
+  traces must match the per-case `trace_sha256` in `evidence-vow-training-disturb.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,10 +19,10 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The `vow-training-exploit` receipts bind the catalog with the VOW training,
-exploit, Zombie and counter batch and the engine that captures state triggers
-at committed event boundaries. The `state-triggers` receipts retain the
-original Emperor Crocodile evidence.
+The `vow-training-disturb` receipts bind the combined catalog with the VOW
+training, exploit, Zombie, counter, Disturb, Spirit and Aura batches.
+The `vow-training-exploit` and `state-triggers` receipts retain their
+original evidence.
 Match-state hash version 41 covers day or night and the completed turn's
 active seat, casts and player histories, including +1/+1 counters put on
 creatures in the combined engine. The `fra-rules-examples-vow-combined`,

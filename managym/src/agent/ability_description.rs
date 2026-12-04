@@ -297,10 +297,22 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::TappedForMana { subject } => {
             format!("When {} is tapped for mana", subject_description(subject, attached))
         }
-        TriggerCondition::BecomesTargeted { subject } => format!(
-            "When {} becomes the target of an opponent's spell or ability",
-            subject_description(subject, attached)
-        ),
+        TriggerCondition::BecomesTargeted { subject, by, spell } => {
+            let targeting = spell.as_ref().map_or_else(
+                || "spell or ability".to_string(),
+                |predicate| predicate_description(predicate, "spell"),
+            );
+            let controlled = match by {
+                Actor::You => " you control",
+                Actor::Opponent => " an opponent controls",
+                Actor::AnyPlayer => "",
+            };
+            format!(
+                "When {} becomes the target of {}{controlled}",
+                subject_description(subject, attached),
+                with_indefinite_article(&targeting)
+            )
+        }
         TriggerCondition::YourAttackingCreatureTriggers => "Whenever a creature you control attacking causes a triggered ability of that creature to trigger".into(),
         TriggerCondition::WhileSourceAttacking { condition } => format!(
             "{} while this is attacking",
@@ -933,6 +945,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         }
         Condition::SourceUnprepared => "this is unprepared".into(),
         Condition::SourceTapped => "this is tapped".into(),
+        Condition::SourceAttackingAlone => "it's attacking alone".into(),
         Condition::SourceSaddled => "this is saddled".into(),
         Condition::TriggeringHadCounters => "it had counters on it".into(),
         Condition::TriggeringMatches(predicate) => {
@@ -1342,6 +1355,7 @@ fn player_description(player: &PlayerSelector) -> String {
         PlayerSelector::TargetClause(_) => "target player".into(),
         PlayerSelector::Target(target) => target_description(target),
         PlayerSelector::Owner => "its owner".into(),
+        PlayerSelector::EnchantedPlayer => "enchanted player".into(),
     }
 }
 
@@ -2226,7 +2240,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(who), selector_description(triggering, what)),
         },
-        Move { what, to, tapped, transformed, attacking, under, with_counter, add_type, linked, library_end, unrevealed, face_down: _ } => {
+        Move { what, to, tapped, transformed, attacking, under, with_counter, add_type, linked, library_end, unrevealed, face_down: _, attach_to } => {
             if let Some(end) = library_end { format!("Put {} on the {} of its owner's library", selector_description(triggering, what), format!("{end:?}").to_lowercase()) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
             else {
@@ -2235,6 +2249,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                     let article = if matches!(kind, CardType::Artifact | CardType::Enchantment | CardType::Instant) { "an" } else { "a" };
                     let card_type = card_type(*kind);
                     text.push_str(&format!(". It is {article} {card_type} in addition to its other types"));
+                }
+                if let Some(player) = attach_to {
+                    text.push_str(&format!(" attached to {}", player_description(player)));
                 }
                 text
             }
@@ -3270,7 +3287,7 @@ mod tests {
                 Effect::exile(ObjectSelector::Target(TargetSpec::CreatureYouControl)),
                 Effect::Move {
                     unrevealed: false,
-            face_down: false,
+                    face_down: false,
                     what: ObjectSelector::Moved,
                     to: ZoneType::Battlefield,
                     tapped: false,
@@ -3281,6 +3298,7 @@ mod tests {
                     add_type: None,
                     linked: None,
                     library_end: None,
+                    attach_to: None,
                 },
             ]),
             "Exile target creature you control. Put it onto the battlefield under its owner's control"

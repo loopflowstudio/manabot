@@ -3638,6 +3638,7 @@ fn gallia_tragic_host() -> CardDefinition {
                     under: None,
                     add_type: None,
                     linked: None,
+                    attach_to: None,
                 }],
                 ..Default::default()
             }],
@@ -6164,6 +6165,7 @@ fn return_with_finality(cost: &str, condition: Condition) -> ActivatedAbilityDef
             under: None,
             with_counter: Some(CounterKind::Finality.into()),
             linked: None,
+            attach_to: None,
             library_end: None,
             face_down: false,
             unrevealed: false,
@@ -8909,6 +8911,8 @@ fn ruric_thar_biomagus() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::BecomesTargeted {
                         subject: TriggerSubject::This,
+                        by: Actor::Opponent,
+                        spell: None,
                     },
                     intervening_if: None,
                     effects: vec![Effect::draw_cards(1.into())],

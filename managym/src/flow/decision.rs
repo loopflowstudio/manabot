@@ -151,7 +151,7 @@ pub enum FrameCompletion {
         object: ObjectId,
         #[serde(skip_serializing_if = "Option::is_none")]
         #[serde(serialize_with = "crate::state::game_object::exact")]
-        attach_to: Option<ObjectId>,
+        attach_to: Option<crate::state::game_object::AttachmentTarget>,
     },
 }
 
@@ -748,10 +748,12 @@ pub enum Decision {
         accepting: Vec<PlayerId>,
         effects: Vec<Effect>,
     },
+    /// CR 303.4f: the legal objects or players an Aura entering without
+    /// being cast may enchant.
     AttachOnEntry {
         player: PlayerId,
         aura: ObjectId,
-        candidates: Vec<PermanentId>,
+        candidates: Vec<Target>,
     },
     Proliferate {
         player: PlayerId,
@@ -1851,7 +1853,7 @@ impl Game {
                                             .spell_on_stack(object)
                                             .filter(|_| self.state[object].is_card())
                                             .map(|spell| spell.cast_from),
-                                        face: EntryFace::played_as(profile),
+                                        face: EntryFace::played_as(profile, &self.state[object]),
                                         ..ZoneEntry::from_spell(frame.controller, spell)
                                     },
                                 )
@@ -2541,9 +2543,9 @@ impl Game {
                 kind: ActionSpaceKind::ChooseTarget,
                 actions: candidates
                     .iter()
-                    .map(|&candidate| Action::ChooseTarget {
+                    .map(|&target| Action::ChooseTarget {
                         player: *player,
-                        target: Target::Permanent(candidate),
+                        target,
                     })
                     .collect(),
                 focus: self.object_focus(&[*aura]),
@@ -3506,14 +3508,17 @@ impl Game {
                 }
                 Ok(())
             }
-            (
-                Decision::AttachOnEntry { candidates, .. },
-                Action::ChooseTarget {
-                    target: Target::Permanent(id),
-                    ..
-                },
-            ) if candidates.contains(id) => {
-                let attachment = self.permanent_object(*id).expect("pending attachment");
+            (Decision::AttachOnEntry { candidates, .. }, Action::ChooseTarget { target, .. })
+                if candidates.contains(target) =>
+            {
+                use crate::state::game_object::AttachmentTarget;
+                let attachment = match *target {
+                    Target::Permanent(id) => AttachmentTarget::Permanent(
+                        self.permanent_object(id).expect("pending attachment"),
+                    ),
+                    Target::Player(player) => AttachmentTarget::of_player(player),
+                    _ => unreachable!("entry attachments are permanents or players"),
+                };
                 suspended
                     .frame
                     .batch

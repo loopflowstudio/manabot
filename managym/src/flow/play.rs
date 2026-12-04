@@ -376,6 +376,9 @@ impl Game {
                     if card.graveyard_counter_cast().is_some() {
                         routes.push(PlayRoute::PrintedGraveyard);
                     }
+                    if card.disturb().is_some() {
+                        routes.push(PlayRoute::Disturb);
+                    }
                     let sources = &permissions.graveyard_type_sources;
                     if !active
                         || sources.is_empty()
@@ -385,8 +388,13 @@ impl Game {
                     }
                     // CR 305.9: a land face (even an artifact land) uses only the
                     // Land permission; other permanent types come from spell faces.
-                    let back = crate::cards::content_pack::default_content_pack()
-                        .spell_definition(card, SpellProfile::BackFace);
+                    let back = card
+                        .modal_back
+                        .then(|| {
+                            crate::cards::content_pack::default_content_pack()
+                                .spell_definition(card, SpellProfile::BackFace)
+                        })
+                        .flatten();
                     let mut kinds = Vec::new();
                     for types in std::iter::once(&card.types).chain(back.map(|spell| &spell.types))
                     {
@@ -485,8 +493,8 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> bool {
-        let Some(face) = crate::cards::content_pack::spell_face(&self.state[object], cast.profile)
-        else {
+        let card = &self.state[object];
+        let Some(face) = crate::cards::content_pack::spell_face(card, cast.profile) else {
             return false;
         };
         let route = cast.route.unwrap_or(PlayRoute::Hand);
@@ -497,9 +505,12 @@ impl Game {
         {
             return false;
         }
-        // The one land-play rule: a land face is played only through a
-        // permission to play lands ("you may play"), never one to cast
-        // spells (CR 305.9: a land can't be cast).
+        // A transforming back face can only be cast through disturb (CR 712.11).
+        if cast.profile == SpellProfile::BackFace && !card.modal_back && route != PlayRoute::Disturb
+        {
+            return false;
+        }
+        // Land faces require permission to play lands (CR 305.9).
         match route {
             // Every printed face of the card: its Adventure, Omen or back face too.
             PlayRoute::Hand | PlayRoute::ExileCounter(_) => true,
@@ -574,6 +585,9 @@ impl Game {
             }
             PlayRoute::PrintedGraveyard => {
                 !land && cast.profile.is_front() && face.graveyard_counter_cast().is_some()
+            }
+            PlayRoute::Disturb => {
+                !land && cast.profile == SpellProfile::BackFace && card.disturb().is_some()
             }
         }
     }
@@ -734,6 +748,8 @@ impl Game {
             match cast.route? {
                 PlayRoute::PrintedFlashback => spell.flashback().map(|(mana, _)| mana.clone()),
                 PlayRoute::GrantedFlashback => self.granted_flashback_cost(object),
+                // Printed on the front face, which the card shows until cast.
+                PlayRoute::Disturb => self.state[object].disturb().cloned(),
                 PlayRoute::Grant(_) => self.grant_base_cost(cast.grant(self, object)?, spell),
                 _ => spell.mana_cost.clone(),
             }
@@ -1065,7 +1081,7 @@ impl Game {
                     ZoneType::Battlefield,
                     ZoneEntry {
                         controller,
-                        face: EntryFace::played_as(profile),
+                        face: EntryFace::played_as(profile, &game.state[object]),
                         library_top_departure: game.is_library_top(object),
                         ..Default::default()
                     },
@@ -3220,7 +3236,7 @@ impl Game {
             targets: Vec::new(),
             attached: self.state.permanents[permanent_id]
                 .as_ref()
-                .and_then(|p| p.attached_to),
+                .and_then(|p| p.attached_object()),
             x,
             loyalty_change: None,
             granted_by: ability.granted_by,

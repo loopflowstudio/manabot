@@ -2,19 +2,20 @@
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
-        DamageRecipientFilter, DayNight, Effect, EffectValue, Except, LibraryEnd, LinkedExile,
-        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope,
-        SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnCount, TurnStep,
+        DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+        EffectValue, Except, LibraryEnd, LinkedExile, ObjectProperty, ObjectSelector, PaymentCost,
+        Per, PlayWindow, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
-        DamageTransform, EntryScope, ExiledPlay, InsetSpell, Keyword, Keywords, ManaAbility,
-        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SpellCostReduction,
+        BlockRestriction, CardDefinition, CardType, CardTypes, CombatRule, DamageRecipient,
+        DamageSource, DamageTransform, EntersUnder, EntryCopyScope, EntryScope, ExiledPlay,
+        GraveyardMover, InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        Redirect, ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
         StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
-    effect::{EffectDuration, Modification},
+    effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction},
     payment::How,
     permanent::CounterKind,
@@ -150,6 +151,47 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         markov_purifier(),
         markov_waltzer(),
         wedding_invitation(),
+        distracting_geist(),
+        drogskol_infantry(),
+        kindly_ancestor(),
+        twinblade_geist(),
+        binding_geist(),
+        lantern_bearer(),
+        mirrorhall_mimic(),
+        mischievous_catgeist(),
+        dorothea_vengeful_victim(),
+        faithbound_judge(),
+        radiant_grace(),
+        soulcipher_board(),
+        katilda_dawnhart_martyr(),
+        brine_comber(),
+        stormchaser_drake(),
+        gutter_skulker(),
+        militia_rallier(),
+        dreamshackle_geist(),
+        fleeting_spirit(),
+        dawnhart_geist(),
+        hallowed_haunting(),
+        heron_blessed_geist(),
+        nebelgast_beguiler(),
+        nurturing_presence(),
+        sigardas_imprisonment(),
+        supernatural_rescue(),
+        voice_of_the_blessed(),
+        cradle_of_safety(),
+        fear_of_death(),
+        geistlight_snare(),
+        steelclad_spirit(),
+        wanderlight_spirit(),
+        whispering_wizard(),
+        rending_flame(),
+        natures_embrace(),
+        sheltering_boughs(),
+        heron_of_hope(),
+        estwald_shieldbasher(),
+        traveling_minister(),
+        cruel_witness(),
+        resistance_squad(),
         fierce_retribution(),
         lantern_flare(),
         alchemists_retrieval(),
@@ -2636,6 +2678,7 @@ fn olivia_crimson_bride() -> CardDefinition {
                             with_counter: None,
                             add_type: None,
                             linked: None,
+                            attach_to: None,
                         },
                         // A state trigger (CR 603.8) the returned creature
                         // keeps for as long as it is that object.
@@ -3046,6 +3089,7 @@ fn edgar_charmed_groom() -> CardDefinition {
                     with_counter: None,
                     add_type: None,
                     linked: None,
+                    attach_to: None,
                 }],
             }],
             text_box: text_box.into(),
@@ -5117,6 +5161,1566 @@ fn sawblade_slinger() -> CardDefinition {
             )
         },
     )
+}
+
+// Disturb ------------------------------------------------------------------
+
+/// Add disturb and its printed reminder to an otherwise complete front face.
+fn disturb(cost: &str, mut front: PrintedCharacteristics) -> PrintedCharacteristics {
+    front
+        .statics
+        .push(StaticAbility::Disturb(ManaCost::parse(cost)));
+    let separator = if front.text_box.is_empty() { "" } else { "\n" };
+    front.text_box = format!(
+        "{}{separator}Disturb {cost} (You may cast this card from your graveyard transformed for its disturb cost.)",
+        front.text_box
+    ).into();
+    front
+}
+
+/// The back face of a disturb card (CR 702.146): an Aura with a color
+/// indicator and an exile replacement when it would go to a graveyard.
+fn disturbed_aura(
+    name: &str,
+    colors: &[Color],
+    enchant: TargetSpec,
+    statics: Vec<StaticAbility>,
+    abilities: Vec<Ability>,
+    rules: &str,
+) -> PrintedCharacteristics {
+    let mut aura = back_aura(name, colors, enchant, statics, abilities, rules);
+    aura.replacement_effects = vec![ReplacementEffect::GraveyardInstead {
+        what: GraveyardMover::This,
+        to: Redirect::Exile,
+    }];
+    aura.text_box = format!(
+        "{}\nIf {name} would be put into a graveyard from anywhere, exile it instead.",
+        aura.text_box
+    )
+    .into();
+    aura
+}
+
+/// The Aura back face of a transforming card: "Enchant creature" or, for a
+/// Curse, "Enchant player" (CR 303.4, 702.5d), with a color indicator.
+fn back_aura(
+    name: &str,
+    colors: &[Color],
+    enchant: TargetSpec,
+    statics: Vec<StaticAbility>,
+    abilities: Vec<Ability>,
+    rules: &str,
+) -> PrintedCharacteristics {
+    let (curse, enchant_line) = match enchant {
+        TargetSpec::Player => (true, "Enchant player"),
+        _ => (false, "Enchant creature"),
+    };
+    let mut face = aura(name, enchant, &format!("{enchant_line}\n{rules}"));
+    if curse {
+        face.subtypes.push("Curse".into());
+    }
+    PrintedCharacteristics {
+        color_override: Some(colors.iter().copied().collect()),
+        statics,
+        abilities,
+        ..face
+    }
+}
+
+/// An Aura enchanting what `enchant` names (CR 303.4a); its mana cost or
+/// color indicator, abilities and full printed text are the caller's.
+fn aura(name: &str, enchant: TargetSpec, text_box: &str) -> PrintedCharacteristics {
+    PrintedCharacteristics {
+        name: name.into(),
+        types: CardTypes::new([CardType::Enchantment]),
+        subtypes: vec!["Aura".into()],
+        spell_effects: vec![Effect::enchant(enchant)],
+        text_box: text_box.into(),
+        ..Default::default()
+    }
+}
+
+/// "Enchanted creature [gets/has] ...": one continuous effect on the
+/// enchanted creature.
+fn enchanted(modifications: Vec<Modification<EffectValue>>) -> Vec<StaticAbility> {
+    vec![StaticAbility::continuous(
+        StaticScope::Attached,
+        None,
+        modifications,
+    )]
+}
+
+/// "Whenever this creature attacks, tap target creature defending player
+/// controls." In a two-player game the defending player is the attacking
+/// creature's controller's opponent (CR 506.2).
+fn attacks_tap_defender() -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+        intervening_if: None,
+        effects: vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+            effects: vec![Effect::tap(ObjectSelector::Target(
+                TargetSpec::CreatureOpponentControls,
+            ))],
+        }],
+    }
+}
+
+fn distracting_geist() -> CardDefinition {
+    let trigger = "Whenever this creature attacks, tap target creature defending player controls.";
+    CardDefinition {
+        key: "vow.distracting_geist",
+        scryfall_id: "a7fc0939-6286-44de-a727-c83bfd3fa752",
+        printed: disturb(
+            "{4}{W}",
+            PrintedCharacteristics {
+                abilities: vec![attacks_tap_defender()],
+                ..creature("Distracting Geist", "{2}{W}", &["Spirit"], 2, 1, trigger)
+            },
+        ),
+        back_face: Some(Box::new(disturbed_aura(
+            "Clever Distraction",
+            &[Color::White],
+            TargetSpec::Creature,
+            enchanted(vec![Modification::GrantTriggered(Box::new(
+                attacks_tap_defender(),
+            ))]),
+            vec![],
+            &format!("Enchanted creature has \"{trigger}\""),
+        ))),
+        ..Default::default()
+    }
+}
+
+fn drogskol_infantry() -> CardDefinition {
+    CardDefinition {
+        key: "vow.drogskol_infantry",
+        scryfall_id: "f88e269e-ff3d-4775-8520-5b7a6dddf23d",
+        printed: disturb(
+            "{3}{W}",
+            creature(
+                "Drogskol Infantry",
+                "{1}{W}",
+                &["Spirit", "Soldier"],
+                2,
+                2,
+                "",
+            ),
+        ),
+        back_face: Some(Box::new(disturbed_aura(
+            "Drogskol Armaments",
+            &[Color::White],
+            TargetSpec::Creature,
+            enchanted(vec![Modification::pump(2, 2)]),
+            vec![],
+            "Enchanted creature gets +2/+2.",
+        ))),
+        ..Default::default()
+    }
+}
+
+fn kindly_ancestor() -> CardDefinition {
+    CardDefinition {
+        key: "vow.kindly_ancestor",
+        scryfall_id: "25193485-7f41-4b05-9a69-4c112679f97c",
+        printed: disturb(
+            "{1}{W}",
+            PrintedCharacteristics {
+                keywords: Keywords::of(&[Keyword::Lifelink]),
+                ..creature("Kindly Ancestor", "{2}{W}", &["Spirit"], 2, 3, "Lifelink")
+            },
+        ),
+        back_face: Some(Box::new(disturbed_aura(
+            "Ancestor's Embrace",
+            &[Color::White],
+            TargetSpec::Creature,
+            enchanted(vec![Modification::AddKeywords(Keywords::of(&[
+                Keyword::Lifelink,
+            ]))]),
+            vec![],
+            "Enchanted creature has lifelink.",
+        ))),
+        ..Default::default()
+    }
+}
+
+fn twinblade_geist() -> CardDefinition {
+    CardDefinition {
+        key: "vow.twinblade_geist",
+        scryfall_id: "f1deb24b-3d8f-4251-a901-85eeb891f26f",
+        printed: disturb(
+            "{2}{W}",
+            PrintedCharacteristics {
+                keywords: Keywords::of(&[Keyword::DoubleStrike]),
+                ..creature(
+                    "Twinblade Geist",
+                    "{1}{W}",
+                    &["Spirit", "Warrior"],
+                    1,
+                    1,
+                    "Double strike",
+                )
+            },
+        ),
+        back_face: Some(Box::new(disturbed_aura(
+            "Twinblade Invocation",
+            &[Color::White],
+            TargetSpec::Creature,
+            enchanted(vec![Modification::AddKeywords(Keywords::of(&[
+                Keyword::DoubleStrike,
+            ]))]),
+            vec![],
+            "Enchanted creature has double strike.",
+        ))),
+        ..Default::default()
+    }
+}
+
+fn binding_geist() -> CardDefinition {
+    let text_box = "Whenever this creature attacks, target creature an opponent controls gets -2/-0 until end of turn.";
+    let target = || ObjectSelector::Target(TargetSpec::CreatureOpponentControls);
+    CardDefinition {
+        key: "vow.binding_geist",
+        scryfall_id: "730e4629-dc54-415d-9493-88885788ca19",
+        printed: disturb(
+            "{1}{U}",
+            PrintedCharacteristics {
+                abilities: vec![Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                        effects: vec![Effect::until_end_of_turn(
+                            target(),
+                            Modification::pump(-2, 0),
+                        )],
+                    }],
+                }],
+                ..creature("Binding Geist", "{2}{U}", &["Spirit"], 3, 1, text_box)
+            },
+        ),
+        back_face: Some(Box::new(disturbed_aura(
+            "Spectral Binding",
+            &[Color::Blue],
+            TargetSpec::Creature,
+            enchanted(vec![Modification::pump(-2, 0)]),
+            vec![],
+            "Enchanted creature gets -2/-0.",
+        ))),
+        ..Default::default()
+    }
+}
+
+fn lantern_bearer() -> CardDefinition {
+    CardDefinition {
+        key: "vow.lantern_bearer",
+        scryfall_id: "a4d3652a-6774-4b16-aa8b-cb11d72ec7aa",
+        printed: disturb(
+            "{2}{U}",
+            PrintedCharacteristics {
+                keywords: Keywords::of(&[Keyword::Flying]),
+                ..creature("Lantern Bearer", "{U}", &["Spirit"], 1, 1, "Flying")
+            },
+        ),
+        back_face: Some(Box::new(disturbed_aura(
+            "Lanterns' Lift",
+            &[Color::Blue],
+            TargetSpec::Creature,
+            enchanted(vec![
+                Modification::pump(1, 1),
+                Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+            ]),
+            vec![],
+            "Enchanted creature gets +1/+1 and has flying.",
+        ))),
+        ..Default::default()
+    }
+}
+
+fn mirrorhall_mimic() -> CardDefinition {
+    let text_box = "You may have this creature enter as a copy of any creature on the battlefield, except it's a Spirit in addition to its other types.";
+    CardDefinition {
+        key: "vow.mirrorhall_mimic",
+        scryfall_id: "823ad188-bd56-476d-9853-bed90bfad582",
+        printed: disturb("{3}{U}{U}", PrintedCharacteristics {
+                replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                    on: EntryCopyScope::This {
+                        scope: Scope::Battlefield,
+                        predicate: CardPredicate::creature(),
+                    },
+                    exceptions: vec![CopyException::AddSubtypes(vec!["Spirit".into()])],
+                    additional_counters: None,
+                }],
+                ..creature("Mirrorhall Mimic", "{3}{U}", &["Spirit"], 0, 0, text_box)
+            }),
+        back_face: Some(Box::new(disturbed_aura(
+            "Ghastly Mimicry",
+            &[Color::Blue],
+            TargetSpec::Creature,
+            vec![],
+            vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                effects: vec![Effect::CreateTokenCopy {
+                    count: EffectValue::Fixed(1),
+                    of: ObjectSelector::Attached,
+                    exceptions: vec![CopyException::AddSubtypes(vec!["Spirit".into()])],
+                    tapped_and_attacking: false,
+                }],
+            }],
+            "At the beginning of your upkeep, create a token that's a copy of enchanted creature, except it's a Spirit in addition to its other types.",
+        ))),
+        ..Default::default()
+    }
+}
+
+/// "Whenever this creature deals combat damage to a player, draw a card."
+fn combat_damage_draws() -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::DealsCombatDamage {
+            subject: TriggerSubject::This,
+            to: Some(Actor::AnyPlayer),
+            per: Per::Object,
+        },
+        intervening_if: None,
+        effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+    }
+}
+
+fn mischievous_catgeist() -> CardDefinition {
+    let trigger = "Whenever this creature deals combat damage to a player, draw a card.";
+    CardDefinition {
+        key: "vow.mischievous_catgeist",
+        scryfall_id: "a3ff628a-ef8e-45c4-84e7-a33ec28f025a",
+        printed: disturb(
+            "{2}{U}",
+            PrintedCharacteristics {
+                abilities: vec![combat_damage_draws()],
+                ..creature(
+                    "Mischievous Catgeist",
+                    "{1}{U}",
+                    &["Cat", "Spirit"],
+                    1,
+                    1,
+                    trigger,
+                )
+            },
+        ),
+        back_face: Some(Box::new(disturbed_aura(
+            "Catlike Curiosity",
+            &[Color::Blue],
+            TargetSpec::Creature,
+            enchanted(vec![Modification::GrantTriggered(Box::new(
+                combat_damage_draws(),
+            ))]),
+            vec![],
+            &format!("Enchanted creature has \"{trigger}\""),
+        ))),
+        ..Default::default()
+    }
+}
+
+/// "Sacrifice [what] at end of combat": a delayed trigger at the beginning
+/// of this turn's end of combat step (CR 511.2) for the remembered object.
+fn sacrifice_at_end_of_combat(remember: ObjectSelector) -> Effect {
+    Effect::CreateDelayedTrigger {
+        remember: Some(remember),
+        event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::EndOfCombat,
+            Actor::AnyPlayer,
+        ))),
+        frequency: DelayedFrequency::Once,
+        expiry: DelayedExpiry::ThisTurn,
+        effects: vec![Effect::Sacrifice {
+            who: PlayerSelector::You,
+            what: ObjectSelector::Remembered,
+            optional: false,
+            exploit: false,
+        }],
+    }
+}
+
+fn dorothea_vengeful_victim() -> CardDefinition {
+    let text_box = "Flying\nWhen Dorothea attacks or blocks, sacrifice it at end of combat.";
+    let retribution = Ability::Triggered {
+        condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+        intervening_if: None,
+        effects: vec![
+            Effect::CreateToken {
+                token: "token.spirit_4_4_w_flying".into(),
+                count: EffectValue::Fixed(1),
+                tapped_and_attacking: true,
+                tapped: false,
+                base_pt: None,
+            },
+            sacrifice_at_end_of_combat(ObjectSelector::CreatedThisWay),
+        ],
+    };
+    CardDefinition {
+        key: "vow.dorothea_vengeful_victim",
+        scryfall_id: "8c927707-abb5-4a9d-ac53-25df182d6e9b",
+        printed: disturb(
+            "{1}{W}{U}",
+            PrintedCharacteristics {
+                supertypes: vec!["Legendary".into()],
+                keywords: Keywords::of(&[Keyword::Flying]),
+                abilities: vec![Ability::Triggered {
+                    condition: TriggerCondition::AnyOf(vec![
+                        TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                        TriggerCondition::Blocks {
+                            subject: TriggerSubject::This,
+                            attacker: None,
+                        },
+                    ]),
+                    intervening_if: None,
+                    effects: vec![sacrifice_at_end_of_combat(ObjectSelector::This)],
+                }],
+                ..creature(
+                    "Dorothea, Vengeful Victim",
+                    "{W}{U}",
+                    &["Spirit"],
+                    4,
+                    4,
+                    text_box,
+                )
+            },
+        ),
+        back_face: Some(Box::new(disturbed_aura(
+            "Dorothea's Retribution",
+            &[Color::White, Color::Blue],
+            TargetSpec::Creature,
+            enchanted(vec![Modification::GrantTriggered(Box::new(retribution))]),
+            vec![],
+            "Enchanted creature has \"Whenever this creature attacks, create a 4/4 white Spirit creature token with flying that's tapped and attacking. Sacrifice that token at end of combat.\"",
+        ))),
+        ..Default::default()
+    }
+}
+
+/// "The number of permanents you control that are Spirits and/or
+/// enchantments": a Spirit enchantment counts once.
+fn spirits_and_enchantments_you_control() -> EffectValue {
+    ObjectSelector::each_you_control(CardPredicate {
+        any_of: vec![
+            CardPredicate::subtype("Spirit"),
+            CardPredicate::card_type(CardType::Enchantment),
+        ],
+        ..Default::default()
+    })
+    .count()
+}
+
+fn katilda_dawnhart_martyr() -> CardDefinition {
+    let text_box = "Flying, lifelink, protection from Vampires\nKatilda's power and toughness are each equal to the number of permanents you control that are Spirits and/or enchantments.";
+    let count = spirits_and_enchantments_you_control();
+    let protection = || StaticAbility::Protection(SourceQuality::subtype("Vampire"));
+    CardDefinition {
+        key: "vow.katilda_dawnhart_martyr",
+        scryfall_id: "0ef240aa-2a88-4ec4-888a-918466372adb",
+        printed: disturb(
+            "{3}{W}{W}",
+            PrintedCharacteristics {
+                supertypes: vec!["Legendary".into()],
+                power: None,
+                toughness: None,
+                keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
+                statics: vec![
+                    protection(),
+                    StaticAbility::cda(vec![Modification::SetBasePt {
+                        power: Some(count.clone()),
+                        toughness: Some(count.clone()),
+                    }]),
+                ],
+                ..creature(
+                    "Katilda, Dawnhart Martyr",
+                    "{1}{W}{W}",
+                    &["Spirit", "Warlock"],
+                    0,
+                    0,
+                    text_box,
+                )
+            },
+        ),
+        back_face: Some(Box::new(PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            ..disturbed_aura(
+                "Katilda's Rising Dawn",
+                &[Color::White],
+                TargetSpec::Creature,
+                enchanted(vec![
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying, Keyword::Lifelink])),
+                    Modification::GrantStatic(Box::new(protection())),
+                    Modification::ModifyPt {
+                        power: count.clone(),
+                        toughness: count,
+                    },
+                ]),
+                vec![],
+                "Enchanted creature has flying, lifelink, and protection from Vampires, and it gets +X/+X, where X is the number of permanents you control that are Spirits and/or enchantments.",
+            )
+        })),
+        ..Default::default()
+    }
+}
+
+/// "[Whenever subject] becomes the target of an Aura spell, create a 1/1
+/// white Spirit creature token with flying", also on entering.
+fn spirit_on_enter_or_aura_target(subject: TriggerSubject) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::AnyOf(vec![
+            TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::This,
+            },
+            TriggerCondition::BecomesTargeted {
+                subject,
+                by: Actor::AnyPlayer,
+                spell: Some(CardPredicate::subtype("Aura")),
+            },
+        ]),
+        intervening_if: None,
+        effects: vec![Effect::create_tokens("token.flying_spirit", 1)],
+    }
+}
+
+fn brine_comber() -> CardDefinition {
+    let text_box = "Whenever this creature enters or becomes the target of an Aura spell, create a 1/1 white Spirit creature token with flying.";
+    CardDefinition {
+        key: "vow.brine_comber",
+        scryfall_id: "8d233bc5-8a08-4d38-abd4-21a112141afd",
+        printed: disturb("{W}{U}", PrintedCharacteristics {
+                abilities: vec![spirit_on_enter_or_aura_target(TriggerSubject::This)],
+                ..creature("Brine Comber", "{1}{W}{U}", &["Spirit"], 1, 1, text_box)
+            }),
+        // Unlike the other disturbed Auras, its Oracle exile line reads "this
+        // Aura" rather than its name.
+        back_face: Some(Box::new(PrintedCharacteristics {
+            text_box: "Enchant creature\nWhenever this Aura enters or enchanted creature becomes the target of an Aura spell, create a 1/1 white Spirit creature token with flying.\nIf this Aura would be put into a graveyard from anywhere, exile it instead.".into(),
+            ..disturbed_aura(
+                "Brinebound Gift",
+                &[Color::White, Color::Blue],
+                TargetSpec::Creature,
+                vec![],
+                vec![spirit_on_enter_or_aura_target(TriggerSubject::Attached)],
+                "Whenever this Aura enters or enchanted creature becomes the target of an Aura spell, create a 1/1 white Spirit creature token with flying.",
+            )
+        })),
+        ..Default::default()
+    }
+}
+
+fn stormchaser_drake() -> CardDefinition {
+    CardDefinition {
+        key: "vow.stormchaser_drake",
+        scryfall_id: "3dd5c860-9d27-40d9-af38-aaf40bd52423",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::BecomesTargeted {
+                    subject: TriggerSubject::This,
+                    by: Actor::You,
+                    spell: Some(CardPredicate::default()),
+                },
+                intervening_if: None,
+                effects: vec![Effect::draw_cards(1.into())],
+            }],
+            ..creature(
+                "Stormchaser Drake",
+                "{1}{U}",
+                &["Drake"],
+                2,
+                1,
+                "Flying\nWhenever this creature becomes the target of a spell you control, draw a card.",
+            )
+        },
+        ..Default::default()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Enchant player Curses and omen counters
+// ---------------------------------------------------------------------------
+
+fn faithbound_judge() -> CardDefinition {
+    let judgment = || Condition::SourceCountersAtLeast {
+        kind: CounterKind::Judgment,
+        count: 3,
+    };
+    let text_box = "Defender, flying, vigilance\nAt the beginning of your upkeep, if this creature has two or fewer judgment counters on it, put a judgment counter on it.\nAs long as this creature has three or more judgment counters on it, it can attack as though it didn't have defender.";
+    let sinners_judgment = disturbed_aura(
+            "Sinner's Judgment",
+            &[Color::White],
+            TargetSpec::Player,
+        vec![],
+        vec![Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+            intervening_if: None,
+            effects: vec![
+                Effect::put_counters(ObjectSelector::This, CounterKind::Judgment, 1),
+                Effect::If {
+                    condition: judgment(),
+                    then: vec![Effect::ForPlayer {
+                        player: PlayerSelector::EnchantedPlayer,
+                        effects: vec![Effect::LoseGame],
+                    }],
+                    otherwise: vec![],
+                },
+            ],
+        }],
+        "At the beginning of your upkeep, put a judgment counter on this Aura. Then if there are three or more judgment counters on it, enchanted player loses the game.",
+    );
+    CardDefinition {
+        key: "vow.faithbound_judge",
+        scryfall_id: "db791fb6-b0ff-4ded-bd3d-9447cf398312",
+        printed: disturb(
+            "{5}{W}{W}",
+            PrintedCharacteristics {
+                keywords: Keywords::of(&[Keyword::Defender, Keyword::Flying, Keyword::Vigilance]),
+                abilities: vec![Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                    intervening_if: Some(Condition::not(judgment())),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::Judgment,
+                        1,
+                    )],
+                }],
+                statics: vec![StaticAbility::CombatRule {
+                    scope: StaticScope::This,
+                    rule: CombatRule::AttacksDespiteDefender,
+                    condition: Some(judgment()),
+                }],
+                ..creature(
+                    "Faithbound Judge",
+                    "{1}{W}{W}",
+                    &["Spirit", "Soldier"],
+                    4,
+                    4,
+                    text_box,
+                )
+            },
+        ),
+        back_face: Some(Box::new(sinners_judgment)),
+        ..Default::default()
+    }
+}
+
+fn radiant_grace() -> CardDefinition {
+    let text_box = "Enchant creature\nEnchanted creature gets +1/+0 and has vigilance.\nWhen enchanted creature dies, return this card to the battlefield transformed under your control attached to target opponent.";
+    CardDefinition {
+        key: "vow.radiant_grace",
+        scryfall_id: "4a708243-42a1-4fa7-8b0b-9d5163da84bb",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{W}")),
+            statics: enchanted(vec![
+                Modification::pump(1, 0),
+                Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+            ]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::Attached,
+                },
+                intervening_if: None,
+                effects: vec![Effect::Move {
+                    unrevealed: false,
+                    face_down: false,
+                    library_end: None,
+                    what: ObjectSelector::This,
+                    to: ZoneType::Battlefield,
+                    tapped: false,
+                    transformed: true,
+                    attacking: false,
+                    under: None,
+                    with_counter: None,
+                    add_type: None,
+                    linked: None,
+                    attach_to: Some(PlayerSelector::Target(Box::new(TargetSpec::Opponent))),
+                }],
+            }],
+            ..aura("Radiant Grace", TargetSpec::Creature, text_box)
+        },
+        back_face: Some(Box::new(back_aura(
+            "Radiant Restraints",
+            &[Color::White],
+            TargetSpec::Player,
+            vec![StaticAbility::EntersTapped {
+                under: EntersUnder::EnchantedPlayer,
+                predicate: CardPredicate::creature(),
+            }],
+            vec![],
+            "Creatures enchanted player controls enter tapped.",
+        ))),
+        ..Default::default()
+    }
+}
+
+fn soulcipher_board() -> CardDefinition {
+    let text_box = "This artifact enters with three omen counters on it.\n{1}{U}, {T}: Look at the top two cards of your library. Put one of them into your graveyard.\nWhenever a creature card is put into your graveyard from anywhere, remove an omen counter from this artifact. Then if it has no omen counters on it, transform it.";
+    CardDefinition {
+        key: "vow.soulcipher_board",
+        scryfall_id: "3c0fae23-1278-499f-9df7-4a29691726b1",
+        printed: PrintedCharacteristics {
+            name: "Soulcipher Board".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Artifact]),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                condition: None,
+                kind: CounterKind::Omen,
+                count: 3.into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{U}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
+                    from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2))),
+                    predicate: CardPredicate::default(),
+                    max_mana_value: None,
+                    min: 1,
+                    max: EffectValue::Fixed(1),
+                    effects: vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard)],
+                    if_declined: vec![],
+                }],
+                ..Default::default()
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::PutIntoGraveyard {
+                    whose: Actor::You,
+                    predicate: CardPredicate::creature(),
+                    except_from: None,
+                },
+                intervening_if: None,
+                effects: vec![
+                    Effect::RemoveCounters {
+                        from: ObjectSelector::This,
+                        up_to: 1,
+                        chosen: Some(CounterKind::Omen),
+                    },
+                    Effect::If {
+                        condition: Condition::not(Condition::SourceCountersAtLeast {
+                            kind: CounterKind::Omen,
+                            count: 1,
+                        }),
+                        then: vec![Effect::TransformSource],
+                        otherwise: vec![],
+                    },
+                ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::BlockRestriction(BlockRestriction::CantBlock(
+                CardPredicate::creature().and_not(CardPredicate::keyword(Keyword::Flying)),
+            ))],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{U}"),
+                effects: vec![Effect::draw_cards(2.into()), Effect::discard()],
+                ..Default::default()
+            }],
+            ..back_face(
+                "Cipherbound Spirit",
+                &[Color::Blue],
+                &["Spirit"],
+                3,
+                2,
+                "Flying\nThis creature can block only creatures with flying.\n{3}{U}: Draw two cards, then discard a card.",
+            )
+        })),
+        ..Default::default()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Attacking alone, untap-step freezes and graveyard-exile costs
+// ---------------------------------------------------------------------------
+
+/// "This creature can't be blocked as long as it's attacking alone"
+/// (CR 506.5): asked of the creature that has the ability.
+fn unblockable_attacking_alone() -> StaticAbility {
+    StaticAbility::CantBeBlockedIf(Condition::SourceAttackingAlone)
+}
+
+fn gutter_skulker() -> CardDefinition {
+    CardDefinition {
+        key: "vow.gutter_skulker",
+        scryfall_id: "ceb84515-7b8f-444d-b6a9-61231621f9b7",
+        printed: disturb(
+            "{3}{U}",
+            PrintedCharacteristics {
+                statics: vec![unblockable_attacking_alone()],
+                ..creature(
+                    "Gutter Skulker",
+                    "{3}{U}",
+                    &["Spirit"],
+                    3,
+                    3,
+                    "This creature can't be blocked as long as it's attacking alone.",
+                )
+            },
+        ),
+        back_face: Some(Box::new(disturbed_aura(
+            "Gutter Shortcut",
+            &[Color::Blue],
+            TargetSpec::Creature,
+            enchanted(vec![Modification::GrantStatic(Box::new(
+                unblockable_attacking_alone(),
+            ))]),
+            vec![],
+            "Enchanted creature can't be blocked as long as it's attacking alone.",
+        ))),
+        ..Default::default()
+    }
+}
+
+fn militia_rallier() -> CardDefinition {
+    let text_box =
+        "This creature can't attack alone.\nWhenever this creature attacks, untap target creature.";
+    CardDefinition {
+        key: "vow.militia_rallier",
+        scryfall_id: "51b3ff40-3185-4369-985e-17613bb6ad22",
+        printed: PrintedCharacteristics {
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                kind: Restriction::CantAttackAlone,
+                scope: StaticScope::This,
+                unless: None,
+            })],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::Creature),
+                    effects: vec![Effect::untap(ObjectSelector::Target(TargetSpec::Creature))],
+                }],
+            }],
+            ..creature(
+                "Militia Rallier",
+                "{2}{W}",
+                &["Human", "Soldier"],
+                3,
+                3,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn dreamshackle_geist() -> CardDefinition {
+    let text_box = "Flying\nAt the beginning of combat on your turn, choose up to one —\n• Tap target creature.\n• Target creature doesn't untap during its controller's next untap step.";
+    CardDefinition {
+        key: "vow.dreamshackle_geist",
+        scryfall_id: "1b81d90b-708a-48c9-a478-e3b0a3d7e982",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                effects: vec![Effect::TriggerModes {
+                    min: 0,
+                    up_to: Some(1.into()),
+                    unchosen: false,
+                    modes: vec![
+                        vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
+                        vec![Effect::ApplyContinuous {
+                            affected: ObjectSelector::Target(TargetSpec::Creature),
+                            modification: Modification::DoesntUntap,
+                            duration: EffectDuration::ControllersNextUntapStep,
+                        }],
+                    ],
+                }],
+            }],
+            ..creature(
+                "Dreamshackle Geist",
+                "{1}{U}{U}",
+                &["Spirit"],
+                3,
+                1,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn fleeting_spirit() -> CardDefinition {
+    let text_box = "{W}, Exile three cards from your graveyard: This creature gains first strike until end of turn.\nDiscard a card: Exile this creature. Return it to the battlefield under its owner's control at the beginning of the next end step.";
+    CardDefinition {
+        key: "vow.fleeting_spirit",
+        scryfall_id: "db9d80f7-9742-4437-a9f4-6717a678f935",
+        printed: PrintedCharacteristics {
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::ExileFromGraveyard {
+                        predicate: CardPredicate::default(),
+                        count: 3,
+                    }],
+                    ..gains_until_end_of_turn("{W}", Keyword::FirstStrike)
+                },
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::Discard],
+                    effects: vec![
+                        Effect::exile(ObjectSelector::This),
+                        Effect::at_next_end_step(
+                            ObjectSelector::Moved,
+                            vec![Effect::return_to_owner(
+                                ObjectSelector::Remembered,
+                                false,
+                                None,
+                            )],
+                        ),
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..creature("Fleeting Spirit", "{1}{W}", &["Spirit"], 3, 1, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// White and blue Spirits, Auras and enchantments
+// ---------------------------------------------------------------------------
+
+/// "if you control a [predicate]" / "you control seven or more
+/// [predicate]s".
+fn you_control_at_least(count: usize, predicate: CardPredicate) -> Condition {
+    Condition::ControlsAtLeast {
+        distinct_names: false,
+        count,
+        predicate,
+    }
+}
+
+fn enchantment() -> CardPredicate {
+    CardPredicate::card_type(CardType::Enchantment)
+}
+
+/// "Whenever you cast an enchantment spell, [effects]."
+fn on_enchantment_cast(effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::casts(Actor::You, enchantment()),
+        intervening_if: None,
+        effects,
+    }
+}
+
+fn dawnhart_geist() -> CardDefinition {
+    CardDefinition {
+        key: "vow.dawnhart_geist",
+        scryfall_id: "a1d27617-2d3d-44a1-b93f-0694253b6774",
+        printed: PrintedCharacteristics {
+            abilities: vec![on_enchantment_cast(vec![Effect::gain_life(2)])],
+            ..creature(
+                "Dawnhart Geist",
+                "{1}{W}",
+                &["Spirit", "Warlock"],
+                1,
+                3,
+                "Whenever you cast an enchantment spell, you gain 2 life.",
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn hallowed_haunting() -> CardDefinition {
+    let text_box = "As long as you control seven or more enchantments, creatures you control have flying and vigilance.\nWhenever you cast an enchantment spell, create a white Spirit Cleric creature token with \"This token's power and toughness are each equal to the number of Spirits you control.\"";
+    CardDefinition {
+        key: "vow.hallowed_haunting",
+        scryfall_id: "674c0a50-9c37-4c29-84d8-eb3e34f34d37",
+        printed: PrintedCharacteristics {
+            name: "Hallowed Haunting".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::YouControl(CardPredicate::creature()),
+                condition: Some(you_control_at_least(7, enchantment())),
+                keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            })],
+            abilities: vec![on_enchantment_cast(vec![Effect::create_tokens(
+                "token.spirit_cleric",
+                1,
+            )])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn heron_blessed_geist() -> CardDefinition {
+    let text_box = "Flying\n{3}{W}, Exile this card from your graveyard: Create two 1/1 white Spirit creature tokens with flying. Activate only if you control an enchantment and only as a sorcery.";
+    CardDefinition {
+        key: "vow.heron_blessed_geist",
+        scryfall_id: "83bacf4a-4e99-4008-97e4-3a82dddd4e45",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{3}{W}"),
+                costs: vec![PaymentCost::source(How::Exiled)],
+                restrictions: ActivationRestrictions {
+                    sorcery_timing: true,
+                    condition: Some(you_control_at_least(1, enchantment())),
+                    ..Default::default()
+                },
+                effects: vec![Effect::create_tokens("token.flying_spirit", 2)],
+                ..Default::default()
+            }],
+            ..creature("Heron-Blessed Geist", "{4}{W}", &["Spirit"], 3, 3, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn nebelgast_beguiler() -> CardDefinition {
+    CardDefinition {
+        key: "vow.nebelgast_beguiler",
+        scryfall_id: "04c68dbd-e61b-49a7-aa17-da6b26c9fd29",
+        printed: PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{W}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
+                ..Default::default()
+            }],
+            ..creature(
+                "Nebelgast Beguiler",
+                "{4}{W}",
+                &["Spirit"],
+                2,
+                5,
+                "{W}, {T}: Tap target creature.",
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn nurturing_presence() -> CardDefinition {
+    let text_box = "Enchant creature\nEnchanted creature has \"Whenever a creature you control enters, this creature gets +1/+1 until end of turn.\"\nWhen this Aura enters, create a 1/1 white Spirit creature token with flying.";
+    let grows = Ability::when_enters(
+        TriggerSubject::you_control(CardPredicate::creature()),
+        vec![Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::pump(1, 1),
+        )],
+    );
+    CardDefinition {
+        key: "vow.nurturing_presence",
+        scryfall_id: "35e109ea-8b86-4432-b15e-5a6201caf2aa",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            statics: enchanted(vec![Modification::GrantTriggered(Box::new(grows))]),
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.flying_spirit",
+                1,
+            )])],
+            ..aura("Nurturing Presence", TargetSpec::Creature, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn sigardas_imprisonment() -> CardDefinition {
+    let text_box = "Enchant creature\nEnchanted creature can't attack or block.\n{4}{W}: Exile enchanted creature. Create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")";
+    CardDefinition {
+        key: "vow.sigardas_imprisonment",
+        scryfall_id: "118995a6-8471-47ac-9404-700ce7fc46f6",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                kind: Restriction::CantAttackOrBlock,
+                scope: StaticScope::Attached,
+                unless: None,
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{W}"),
+                effects: vec![
+                    Effect::exile(ObjectSelector::Attached),
+                    Effect::create_tokens("token.blood", 1),
+                ],
+                ..Default::default()
+            }],
+            ..aura("Sigarda's Imprisonment", TargetSpec::Creature, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn supernatural_rescue() -> CardDefinition {
+    let text_box = "This spell has flash as long as you control a Spirit.\nWhen you cast this spell, tap up to two target creatures you don't control.\nEnchant creature you control\nEnchanted creature gets +1/+2.";
+    CardDefinition {
+        key: "vow.supernatural_rescue",
+        scryfall_id: "960ca69c-916d-4af3-82a4-5f6fb614d6a4",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            statics: vec![
+                StaticAbility::FlashIf(you_control_at_least(1, CardPredicate::subtype("Spirit"))),
+                StaticAbility::continuous(
+                    StaticScope::Attached,
+                    None,
+                    vec![Modification::pump(1, 2)],
+                ),
+            ],
+            // In a two-player game "creatures you don't control" are the
+            // opponent's.
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::YouCastThis,
+                intervening_if: None,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(2, TargetSpec::CreatureOpponentControls),
+                    effects: vec![Effect::tap(ObjectSelector::Targets(
+                        TargetSpec::CreatureOpponentControls,
+                    ))],
+                }],
+            }],
+            ..aura(
+                "Supernatural Rescue",
+                TargetSpec::CreatureYouControl,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+/// "As long as this creature has `count` or more +1/+1 counters on it, it
+/// has [keywords]."
+fn keywords_at_counters(count: i32, keywords: &[Keyword]) -> StaticAbility {
+    StaticAbility::KeywordGrant(StaticKeywordGrant {
+        scope: StaticScope::This,
+        condition: Some(Condition::SourceCountersAtLeast {
+            kind: CounterKind::PlusOnePlusOne,
+            count,
+        }),
+        keywords: Keywords::of(keywords),
+    })
+}
+
+fn voice_of_the_blessed() -> CardDefinition {
+    let text_box = "Whenever you gain life, put a +1/+1 counter on this creature.\nAs long as this creature has four or more +1/+1 counters on it, it has flying and vigilance.\nAs long as this creature has ten or more +1/+1 counters on it, it has indestructible.";
+    CardDefinition {
+        key: "vow.voice_of_the_blessed",
+        scryfall_id: "a16c0871-3f40-4d5a-9d21-e7f944b64a65",
+        printed: PrintedCharacteristics {
+            abilities: vec![Ability::when_you_gain_life(Effect::put_counters(
+                ObjectSelector::This,
+                CounterKind::PlusOnePlusOne,
+                1,
+            ))],
+            statics: vec![
+                keywords_at_counters(4, &[Keyword::Flying, Keyword::Vigilance]),
+                keywords_at_counters(10, &[Keyword::Indestructible]),
+            ],
+            ..creature(
+                "Voice of the Blessed",
+                "{W}{W}",
+                &["Spirit", "Cleric"],
+                2,
+                2,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn cradle_of_safety() -> CardDefinition {
+    let text_box = "Flash\nEnchant creature you control\nWhen this Aura enters, enchanted creature gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)\nEnchanted creature gets +1/+1.";
+    CardDefinition {
+        key: "vow.cradle_of_safety",
+        scryfall_id: "42cbad81-152a-435f-9289-f4b6483a059b",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::enters(vec![Effect::until_end_of_turn(
+                ObjectSelector::Attached,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+            )])],
+            statics: enchanted(vec![Modification::pump(1, 1)]),
+            ..aura("Cradle of Safety", TargetSpec::CreatureYouControl, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn fear_of_death() -> CardDefinition {
+    let text_box = "Enchant creature\nWhen this Aura enters, mill two cards. (Put the top two cards of your library into your graveyard.)\nEnchanted creature gets -X/-0, where X is the number of cards in your graveyard.";
+    CardDefinition {
+        key: "vow.fear_of_death",
+        scryfall_id: "b81704d2-d555-4894-b36c-6b65d1ebe681",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            abilities: vec![Ability::enters(vec![Effect::MillCards {
+                count: 2.into(),
+                target: None,
+                player: None,
+            }])],
+            statics: enchanted(vec![Modification::ModifyPt {
+                power: EffectValue::Scaled {
+                    factor: -1,
+                    divisor: None,
+                    value: Box::new(EffectValue::GraveyardMatching {
+                        base: 0,
+                        predicate: CardPredicate::default(),
+                    }),
+                },
+                toughness: 0.into(),
+            }]),
+            ..aura("Fear of Death", TargetSpec::Creature, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn geistlight_snare() -> CardDefinition {
+    let text_box = "This spell costs {1} less to cast if you control a Spirit. It also costs {1} less to cast if you control an enchantment.\nCounter target spell unless its controller pays {3}.";
+    let costs_one_less = |predicate| StaticAbility::CostsLess {
+        amount: 1.into(),
+        condition: Some(you_control_at_least(1, predicate)),
+    };
+    CardDefinition {
+        key: "vow.geistlight_snare",
+        scryfall_id: "7302b5da-cac5-4ce7-ad38-2ff4e410891b",
+        printed: PrintedCharacteristics {
+            name: "Geistlight Snare".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            statics: vec![
+                costs_one_less(CardPredicate::subtype("Spirit")),
+                costs_one_less(enchantment()),
+            ],
+            targeting: vec![TargetRequirement::one(TargetSpec::Spell)],
+            spell_effects: vec![Effect::CounterUnlessPays {
+                cost: PaymentCost::Mana(ManaCost::parse("{3}")),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn steelclad_spirit() -> CardDefinition {
+    let text_box = "Defender\nWhenever an enchantment you control enters, this creature can attack this turn as though it didn't have defender.";
+    CardDefinition {
+        key: "vow.steelclad_spirit",
+        scryfall_id: "55fb1426-5a6f-48dd-938b-c64b1a28ee59",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Defender]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(enchantment()),
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::GrantStatic(Box::new(StaticAbility::CombatRule {
+                        scope: StaticScope::This,
+                        rule: CombatRule::AttacksDespiteDefender,
+                        condition: None,
+                    })),
+                )],
+            )],
+            ..creature("Steelclad Spirit", "{1}{U}", &["Spirit"], 3, 3, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn wanderlight_spirit() -> CardDefinition {
+    CardDefinition {
+        key: "vow.wanderlight_spirit",
+        scryfall_id: "7bb3ce5d-330d-427e-a053-8cc4eeb2941b",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::BlockRestriction(
+                BlockRestriction::CantBlock(CardPredicate::excluding(CardPredicate::keyword(
+                    Keyword::Flying,
+                ))),
+            )],
+            ..creature(
+                "Wanderlight Spirit",
+                "{2}{U}",
+                &["Spirit"],
+                2,
+                3,
+                "Flying\nThis creature can block only creatures with flying.",
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn whispering_wizard() -> CardDefinition {
+    let text_box = "Whenever you cast a noncreature spell, create a 1/1 white Spirit creature token with flying. This ability triggers only once each turn.";
+    CardDefinition {
+        key: "vow.whispering_wizard",
+        scryfall_id: "54fb422d-71f2-44ed-9589-32630ab87050",
+        printed: PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::casts(
+                        Actor::You,
+                        CardPredicate::noncreature(),
+                    )),
+                },
+                intervening_if: None,
+                effects: vec![Effect::create_tokens("token.flying_spirit", 1)],
+            }],
+            ..creature(
+                "Whispering Wizard",
+                "{3}{U}",
+                &["Human", "Wizard"],
+                3,
+                2,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lifegain, Humans and the cohort's other colors
+// ---------------------------------------------------------------------------
+
+fn rending_flame() -> CardDefinition {
+    let text_box = "Rending Flame deals 5 damage to target creature or planeswalker. If that permanent is a Spirit, Rending Flame also deals 2 damage to that permanent's controller.";
+    CardDefinition {
+        key: "vow.rending_flame",
+        scryfall_id: "51332c31-41df-4379-aa63-6a734a4df618",
+        printed: PrintedCharacteristics {
+            name: "Rending Flame".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            // State-based actions wait for resolution (CR 704.3), so a
+            // Spirit dealt lethal damage is still a Spirit when the second
+            // instruction reads it.
+            spell_effects: vec![
+                Effect::deal_damage(
+                    5,
+                    ObjectSelector::Target(TargetSpec::Permanent {
+                        predicate: CardPredicate::creature_or_planeswalker(),
+                    }),
+                ),
+                Effect::If {
+                    condition: Condition::TargetMatches(CardPredicate::subtype("Spirit")),
+                    then: vec![Effect::DealDamageToPlayer {
+                        player: PlayerSelector::TargetController,
+                        amount: 2.into(),
+                        by: None,
+                    }],
+                    otherwise: Vec::new(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn natures_embrace() -> CardDefinition {
+    let text_box = "Enchant creature or land\nAs long as enchanted permanent is a creature, it gets +2/+2.\nAs long as enchanted permanent is a land, it has \"{T}: Add two mana of any one color.\"";
+    let enchanted_is = |card_type| {
+        Some(Condition::AttachedMatches(CardPredicate::card_type(
+            card_type,
+        )))
+    };
+    let two_of_one_color = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::AddOneColorManaValue {
+            amount: 2.into(),
+            chosen_color: false,
+            creature_purposes: vec![],
+        }],
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "vow.natures_embrace",
+        scryfall_id: "39d757af-86fd-4f99-a09a-0f3898ed95f6",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            // An animated land is both, and gets both (CR 303.4).
+            statics: vec![
+                StaticAbility::continuous(
+                    StaticScope::Attached,
+                    enchanted_is(CardType::Creature),
+                    vec![Modification::pump(2, 2)],
+                ),
+                StaticAbility::continuous(
+                    StaticScope::Attached,
+                    enchanted_is(CardType::Land),
+                    vec![Modification::GrantActivated(Box::new(two_of_one_color))],
+                ),
+            ],
+            ..aura(
+                "Nature's Embrace",
+                TargetSpec::Permanent {
+                    predicate: CardPredicate {
+                        card_types_any: vec![CardType::Creature, CardType::Land],
+                        ..Default::default()
+                    },
+                },
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn sheltering_boughs() -> CardDefinition {
+    let text_box =
+        "Enchant creature\nWhen this Aura enters, draw a card.\nEnchanted creature gets +1/+3.";
+    CardDefinition {
+        key: "vow.sheltering_boughs",
+        scryfall_id: "915dd4c2-0e9f-440c-8e4c-80db351a5eba",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
+            statics: enchanted(vec![Modification::pump(1, 3)]),
+            ..aura("Sheltering Boughs", TargetSpec::Creature, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn heron_of_hope() -> CardDefinition {
+    let text_box = "Flying\nIf you would gain life, you gain that much life plus 1 instead.\n{1}{W}: This creature gains lifelink until end of turn.";
+    CardDefinition {
+        key: "vow.heron_of_hope",
+        scryfall_id: "fa7e6933-5c64-4fcd-bb7f-740767a149cb",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            replacement_effects: vec![ReplacementEffect::ModifyLifeGain {
+                who: Actor::You,
+                additional: 1,
+            }],
+            activated_abilities: vec![gains_until_end_of_turn("{1}{W}", Keyword::Lifelink)],
+            ..creature("Heron of Hope", "{3}{W}", &["Bird"], 2, 3, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn estwald_shieldbasher() -> CardDefinition {
+    let text_box = "Whenever this creature attacks, you may pay {1}. If you do, it gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)";
+    CardDefinition {
+        key: "vow.estwald_shieldbasher",
+        scryfall_id: "61c7d889-8cc0-4e80-b6d5-d41961820224",
+        printed: PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                effects: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+                    if_paid: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                    )],
+                    if_declined: vec![],
+                }],
+            }],
+            ..creature(
+                "Estwald Shieldbasher",
+                "{3}{W}",
+                &["Human", "Soldier"],
+                4,
+                2,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn traveling_minister() -> CardDefinition {
+    CardDefinition {
+        key: "vow.traveling_minister",
+        scryfall_id: "e672a05c-5f1a-4aa6-9398-e33df01c7c96",
+        printed: PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(TargetSpec::Creature),
+                        Modification::pump(1, 0),
+                    ),
+                    Effect::gain_life(1),
+                ],
+                ..Default::default()
+            }],
+            ..creature(
+                "Traveling Minister",
+                "{W}",
+                &["Human", "Cleric"],
+                1,
+                1,
+                "{T}: Target creature gets +1/+0 until end of turn. You gain 1 life. Activate only as a sorcery.",
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn cruel_witness() -> CardDefinition {
+    let text_box = "Flying\nWhenever you cast a noncreature spell, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)";
+    CardDefinition {
+        key: "vow.cruel_witness",
+        scryfall_id: "5bf2c686-efb0-46c7-b34e-c77987914b96",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                effects: vec![Effect::Surveil { count: 1 }],
+            }],
+            ..creature(
+                "Cruel Witness",
+                "{2}{U}{U}",
+                &["Bird", "Horror"],
+                3,
+                3,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn resistance_squad() -> CardDefinition {
+    CardDefinition {
+        key: "vow.resistance_squad",
+        scryfall_id: "093ae747-350f-4253-b903-8c6892d78c83",
+        printed: PrintedCharacteristics {
+            // An intervening "if" clause, checked as the trigger fires and
+            // again on resolution (CR 603.4).
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: Some(Condition::compare(
+                    ObjectSelector::each_other_you_control(CardPredicate::subtype("Human")).count(),
+                    CompareOp::Ge,
+                    1,
+                )),
+                effects: vec![Effect::draw_cards(1.into())],
+            }],
+            ..creature(
+                "Resistance Squad",
+                "{2}{W}",
+                &["Human", "Soldier"],
+                3,
+                2,
+                "When this creature enters, if you control another Human, draw a card.",
+            )
+        },
+        ..Default::default()
+    }
 }
 
 // ---------------------------------------------------------------------------

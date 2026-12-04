@@ -56,6 +56,9 @@ pub enum PlayRoute {
     /// graveyard for an additional cost other than flashback (Quilled
     /// Greatwurm's counters).
     PrintedGraveyard,
+    /// Disturb (CR 702.146a): the card's back face, cast transformed from
+    /// its owner's graveyard for its disturb cost.
+    Disturb,
     /// This exact permanent's "once each turn, you may cast a spell from the
     /// top of your library" (Cemetery Illuminator).
     LibraryTopOnce(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
@@ -78,8 +81,9 @@ pub fn play_route_code(route: PlayRoute) -> u8 {
         PlayRoute::GraveyardType { .. } => 7,
         PlayRoute::ExileCounter(_) => 8,
         PlayRoute::PrintedGraveyard => 9,
-        PlayRoute::LibraryTopOnce(_) => 10,
-        PlayRoute::ExiledWithSource(_) => 11,
+        PlayRoute::Disturb => 10,
+        PlayRoute::LibraryTopOnce(_) => 11,
+        PlayRoute::ExiledWithSource(_) => 12,
     }
 }
 
