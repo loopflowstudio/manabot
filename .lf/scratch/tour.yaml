@@ -1,51 +1,54 @@
-at: 1c85601c51954c5fc87ca1892fd20a6c3cd2f00d
+at: 9e6b6707096c242d58dea6d6cf28e395f43fa1b3
 first:
-  - path: managym/state/src/ability.rs
-    why: New rules types for amass, draws, delayed X
-  - path: managym/state/src/card.rs
-    why: ExileIfWouldDie reflexive follow-up
-  - path: managym/state/src/predicate.rs
-    why: CardPredicate::equipped
-  - path: managym/state/src/effect.rs
-    why: WhileSourceOnBattlefield duration, damage prevention by source
-  - path: managym/src/flow/proposed_event.rs
-    why: Draw events, Amass and Draw bindings, reflexive slot
-  - path: managym/src/flow/resolution.rs
-    why: Amass in place, Attach, triggered division
-  - path: managym/src/flow/zones.rs
-    why: Draw replacements and committed draws
-  - path: managym/src/flow/game.rs
-    why: Completed draws advance the history revision
-  - path: managym/src/flow/triggers.rs
-    why: LeavesGraveyard, delayed X, division parent
-  - path: managym/src/flow/decision.rs
-  - path: managym/src/flow/layers.rs
-    why: Equipped in-layer view
-  - path: managym/src/cards/token_renames.rs
-    why: Retired AttachSourceTo and graveyard trigger names
-  - path: managym/src/agent/record_vocabulary.rs
-    why: Draw and Amass binding tokens join the vocabulary
-  - path: managym/src/agent/effect_execution.rs
   - path: managym/cards/src/hob.rs
-    why: The 41 cards, recruit and shared helpers
+    why: Bard, Goblin Plate Mail and Gandalf use the rules
+  - path: managym/state/src/ability.rs
+    why: Amass, Army selection, attachment and delayed counts
+  - path: managym/state/src/card.rs
+    why: Draw and graveyard replacements
+  - path: managym/state/src/effect.rs
+    why: Source-bound duration and damage prevention
+  - path: managym/state/src/predicate.rs
+    why: Equipped and Army predicates
+  - path: managym/src/flow/proposed_event.rs
+    why: One proposal per draw and its replacement
+  - path: managym/src/flow/zones.rs
+    why: Proposes the next owed draw and commits completed draws
+  - path: managym/src/flow/decision.rs
+    why: Transfers remaining draws and binds Army results
+  - path: managym/src/flow/resolution.rs
+    why: Resolves amass, attachments and delayed counts
+  - path: managym/src/flow/game.rs
+    why: Completed draws advance turn history
+  - path: managym/src/flow/triggers.rs
+    why: Graveyard departures and triggered target division
+  - path: managym/src/flow/layers.rs
+    why: Equipment predicates during layer evaluation
+  - path: managym/src/cards/token_renames.rs
+    why: Maps historical attachment and graveyard trigger names
+  - path: managym/src/agent/effect_execution.rs
+    why: Exposes pending draws and the chosen Army
+  - path: managym/src/agent/record_vocabulary.rs
   - path: managym/cards/src/tokens.rs
-    why: Army, Axe, Bird Soldier, Dwarf, Dragon, Boulder
+    why: Army, Axe, Bird Soldier, Dwarf, Dragon and Boulder
   - path: managym/cards/tests/cards/hob.rs
-    why: Directed tests per mechanism and card
-  - path: managym/cards/tests/cards/observability.rs
+    why: Card choices and outcomes
+  - path: managym/src/flow/resolution_tests.rs
+    why: Nested draws preserve player order and total
   - path: managym/src/flow/statics.rs
-    why: Draw revision regression test against a plain zone move
+    why: Draw history and layer cache regression
+  - path: managym/cards/tests/cards/observability.rs
   - path: managym/examples/bench_states/hob.rs
-    why: Six HOB 2 stress shapes for card-perf
+    why: Six HOB measurement scenarios
   - path: managym/examples/bench_states.rs
 hide:
   - path: managym/academy/fixtures/
-    why: Regenerated offer digests after definition ids shift
+    why: Regenerated openings after definition IDs shifted
   - path: conformance/authored-match-w17-v2/
-    why: Re-recorded authority receipt, same 174 Commands
+    why: Regenerated receipt for the same 174 Commands
   - path: conformance/authored-match-parity-w17-v2/
-    why: Re-recorded parity receipt
+    why: Regenerated parity receipt
   - path: conformance/semantic-kernel-w17-v6/
-    why: Re-recorded trace hashes for the new catalog
+    why: Regenerated trace hashes for the catalog
   - path: managym/tests/fixtures/scryfall_cards.json
-    why: Scryfall Oracle rows; conformance test checks them
+    why: Oracle rows checked by conformance tests

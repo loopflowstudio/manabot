@@ -533,3 +533,29 @@ which the release extension was built and installed). All checks pass:
 Deferred to CI: Engine Budget (release `bench_search`/`bench_steps`; draws
 go through the batch path since Slice 1), the full Rust and Python suites,
 and `scripts/verify_plan.py` over the whole branch.
+
+### Compress handoff
+
+Tested source `9e6b670709`. Completed draw batches transfer their remaining
+draws and replacement instructions to the resolving frame. Amass checks the
+same Army predicate before and after token creation. A two-seat regression
+checks that a doubled draw finishes for the active player before the other
+player draws, and that the next instruction counts all six cards.
+
+| Check | Passed |
+|---|---:|
+| Card catalog type check | yes |
+| HOB card tests | 90 |
+| Eruth and Fang regressions in VOW and FIN | 5 |
+| Card catalog, including all 11 Scryfall checks | 22 |
+| Conformance | 3 |
+| Engine state edits | 23 |
+| Record vocabulary and draw-history revision | 5 |
+| Card observability | 101 |
+| Benchmark example self-tests | 7 |
+| Two-seat draw order and count | 1 |
+| Text labels, observed fields and policy input scales | 28 |
+
+The focused nextest run used two build jobs and two test threads. The
+two-seat regression ran separately. The Python checks used the atomically
+installed CPython 3.13 dev extension built from the tested source.
