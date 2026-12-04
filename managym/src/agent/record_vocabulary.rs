@@ -404,7 +404,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "attacking",
         "kicked",
         "flash_surcharge",
-        "flashback",
         "from_prepared",
         "leave_stack",
         "limited_route",

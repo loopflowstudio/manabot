@@ -162,11 +162,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Effect::CastExiledWithSource", None),
     (Field, "max_total_mana_value", None),
     (Field, "below", None),
-    (
-        Field,
-        "exile_instants_and_sorceries",
-        Some("exile_instead_of_graveyard"),
-    ),
+    (Field, "exile_instants_and_sorceries", None),
     (Variant, "Condition::AttachedCountersAtLeast", None),
     (Structure, "/Condition::AttachedCountersAtLeast", None),
     (Variant, "Condition::AtMostHalfStartingLife", None),
@@ -660,22 +656,87 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     // an opponent's entry reads `EntersUnder::Opponent`.
     (Variant, "StaticAbility::OpponentsEnterTapped", None),
     (Structure, "/StaticAbility::OpponentsEnterTapped", None),
-    // Exile-counter play permissions state their terms: whose cards, which
-    // turns and how mana may be spent.
-    (
-        Variant,
-        "StaticAbility::PlayUnownedExiledWithCounter",
-        Some("StaticAbility::PlayExiledWithCounter"),
-    ),
+    // Play permissions describe scope, limits and terms independently.
+    (Variant, "StaticAbility::PlayUnownedExiledWithCounter", None),
     (
         Structure,
         "/StaticAbility::PlayUnownedExiledWithCounter",
-        Some("/StaticAbility::PlayExiledWithCounter"),
+        None,
+    ),
+    (Variant, "StaticAbility::PlayExiledWithCounter", None),
+    (Structure, "/StaticAbility::PlayExiledWithCounter", None),
+    (Structure, "CounterExilePlay", None),
+    (Structure, "/CounterExilePlay", None),
+    (Variant, "StaticAbility::CastFromLibraryTop", None),
+    (Structure, "/StaticAbility::CastFromLibraryTop", None),
+    (Variant, "StaticAbility::PlayExiledWithSource", None),
+    (Variant, "StaticAbility::PlayGraveyardByPermanentType", None),
+    (Variant, "StaticAbility::GraveyardSpellsHaveFlashback", None),
+    (Variant, "StaticAbility::CastFromHandWithoutManaCost", None),
+    (
+        Structure,
+        "/StaticAbility::CastFromHandWithoutManaCost",
+        None,
+    ),
+    (
+        Variant,
+        "StaticAbility::CastFromGraveyardRemovingCounters",
+        None,
+    ),
+    (
+        Structure,
+        "/StaticAbility::CastFromGraveyardRemovingCounters",
+        None,
+    ),
+    (Field, "max_mv", Some("max_mana_value")),
+    (Field, "grant", None),
+    (Variant, "LinkedGrant::AnyMana", None),
+    (Structure, "/LinkedGrant::AnyMana", None),
+    (Variant, "LinkedGrant::FlashAnyMana", None),
+    (Variant, "LinkedGrant::WaterbendManaValue", None),
+    (Field, "exile_instead_of_graveyard", None),
+    (Field, "flashback", None),
+    (
+        Variant,
+        "PlayWindow::ThisTurn",
+        Some("PlayDuration::ThisTurn"),
+    ),
+    (
+        Variant,
+        "PlayWindow::ThroughYourNextTurn",
+        Some("PlayDuration::ThroughYourNextTurn"),
+    ),
+    (
+        Variant,
+        "PlayWindow::WhileExiled",
+        Some("PlayDuration::WhileInZone"),
+    ),
+    // One hand-size modifier carries the operation. Its numeric predecessor
+    // supplies the learned vector for both the program and the effect record.
+    (Variant, "StaticAbility::NoMaximumHandSize", None),
+    (Variant, "StaticAbility::SetMaxHandSize", None),
+    (Structure, "/StaticAbility::SetMaxHandSize", None),
+    (Variant, "Modification::NoMaximumHandSize", None),
+    (
+        Variant,
+        "Modification::ModifyMaxHandSize",
+        Some("Modification::MaxHandSize"),
+    ),
+    (
+        Structure,
+        "/Modification::ModifyMaxHandSize",
+        Some("/Modification::MaxHandSize"),
     ),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
     ("token", "Modification::ControlChanged", None),
+    ("token", "Modification::NoMaximumHandSize", None),
+    (
+        "token",
+        "Modification::ModifyMaxHandSize",
+        Some("Modification::MaxHandSize"),
+    ),
     // MTG-612: an unnamed token is named for its subtypes plus "Token" (CR 111.4).
     ("name", "Ally", Some("Ally Token")),
     ("name", "Bat", Some("Bat Token")),

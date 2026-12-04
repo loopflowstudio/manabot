@@ -562,7 +562,7 @@ token or record name, add its old spelling and optional live successor to
 
 ```rust
 (Field, "opponent_picks", Some("picks")),
-(Field, "exile_instants_and_sorceries", Some("exile_instead_of_graveyard")),
+(Variant, "PlayWindow::ThisTurn", Some("PlayDuration::ThisTurn")),
 (Structure, "ManaUse", None),
 ```
 

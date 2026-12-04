@@ -2810,7 +2810,7 @@ pub enum Effect {
     /// their hands.
     OpponentsCastOnlyFromHand,
     /// Grant the resolving player permission to cast — or with `play_lands`,
-    /// play — each card `what` names for `until`. `flashback` exiles the
+    /// play — each card `what` names for `until`. `LeaveStack::Exile` exiles the
     /// spell when it leaves the stack (CR 702.34); `spending` relaxes the
     /// mana it takes (CR 609.4b); `condition` must hold for the player
     /// to use it (Flameshape).
