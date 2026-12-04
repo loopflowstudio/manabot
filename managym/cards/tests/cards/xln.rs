@@ -322,6 +322,40 @@ fn new_horizons_grants_the_land_two_mana_of_one_color() {
     );
 }
 
+#[test]
+fn crushing_canopy_destroys_a_flier_or_an_enchantment() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::offered_targets;
+    use crate::support::play::{cast, choose_mode, settle, spend_colorless};
+    use managym::state::game_object::Target;
+    for mode in [0, 1] {
+        let mut s = five_color_setup(&[
+            "Crushing Canopy",
+            "Courier Bat",
+            "Gray Ogre",
+            "Crawling Infestation",
+        ]);
+        let bat = s.force_permanent_on_battlefield(1, "Courier Bat");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let infestation = s.force_permanent_on_battlefield(1, "Crawling Infestation");
+        cast(&mut s, "Crushing Canopy");
+        choose_mode(&mut s, mode);
+        let offered = offered_targets(&s);
+        assert!(!offered.contains(&Target::Permanent(ogre)));
+        let (hit, missed) = if mode == 0 {
+            (bat, infestation)
+        } else {
+            (infestation, bat)
+        };
+        assert!(!offered.contains(&Target::Permanent(missed)));
+        assert!(s.choose_target(Target::Permanent(hit)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.permanents[hit].is_none());
+        assert!(s.game().state.permanents[missed].is_some());
+    }
+}
+
 /// Settle the Wreckage exiles every creature the target player attacks
 /// with, tokens included, and lets that player search for that many basics,
 /// which enter tapped. Not searching leaves their library in order.

@@ -427,7 +427,8 @@ def test_cross_architecture_kickstart_fades_to_zero_and_skips_teacher_forwards(
     # Teacher KL and value loss logged only on active updates (1 and 2).
     kl_points = data.points("teacher_policy_kl", "updates")
     assert list(kl_points.x) == [1, 2]
-    assert all(v >= 0 for v in kl_points.y)
+    # An exact KL is nonnegative; float32 roundoff leaves near-zero values ~1e-8 below.
+    assert all(v >= -1e-6 for v in kl_points.y)
     val_points = data.points("teacher_value_loss", "updates")
     assert list(val_points.x) == [1, 2]
     assert all(v >= 0 for v in val_points.y)

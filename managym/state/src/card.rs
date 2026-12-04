@@ -413,6 +413,11 @@ pub enum StaticScope {
     /// "[predicate] spells you control" (Lo and Li's Lesson spells): stack
     /// spells only, read by `Game::spell_keywords`; no permanent matches.
     SpellsYouControl(CardPredicate),
+    /// "Creatures attacking you" (Boarded Window): matching permanents whose
+    /// combat defender is the source's controller. A creature attacking a
+    /// planeswalker or battle that player controls is not attacking them
+    /// (CR 506.3, 508.1b).
+    AttackingYou(CardPredicate),
     /// "Creatures attacking enchanted player" (Curse of Hospitality): each
     /// attacking creature whose declared attack target is the player the
     /// source Aura enchants, not a planeswalker or battle (CR 506.2).

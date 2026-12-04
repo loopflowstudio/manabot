@@ -4,7 +4,7 @@ use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PlayWindow, PlayerSelector,
-        TargetSpec, TriggerCondition,
+        TargetRequirement, TargetSpec, TriggerCondition,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, ManaAbility,
@@ -22,6 +22,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         standstill(),
         tarnished_citadel(),
         recoup(),
+        syncopate(),
     ]
 }
 
@@ -154,6 +155,27 @@ fn recoup() -> CardDefinition {
                 mana: ManaCost::parse("{3}{R}"),
                 extra: Vec::new(),
             }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn syncopate() -> CardDefinition {
+    let text_box = "Counter target spell unless its controller pays {X}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.";
+    CardDefinition {
+        key: "ody.syncopate",
+        scryfall_id: "b7850794-4c85-4844-a461-650cd4eaec93",
+        printed: PrintedCharacteristics {
+            name: "Syncopate".into(),
+            mana_cost: Some(ManaCost::parse("{X}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::CounterUnlessPays {
+                cost: PaymentCost::Mana(ManaCost::parse("{X}")),
+                exile: true,
+            }],
+            targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             text_box: text_box.into(),
             ..Default::default()
         },

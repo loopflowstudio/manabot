@@ -64,3 +64,17 @@ batch through the random selection path used by Curse-Marring Demon and
 Getaway Barrel. The Academy openings retain main's Commands, which match
 the FRA branch's Commands. The active receipts use the combined catalog.
 The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
+
+## MTG-582 sync
+
+The Academy openings use main's recorded Commands, which match the VOW branch's
+Commands. The Hobbit and VOW receipts use the suffix `hob-batch-1-vow-commons`.
+The branch keeps its VOW plan and tour in `scratch/`.
+
+The MTG-582 compress pass keeps the existing JSON shapes for searches and
+library looks. It uses the Serde attributes on each selection domain. The
+VOW reading order and handoff record stay with its plan under `scratch/`.
+
+The FRA sync uses the shared benchmark advance helper and keeps both catalog
+fixtures' entries. The refreshed receipts use the suffix
+`fra-special-guests-hob-batch-1-vow-commons`.

@@ -746,6 +746,14 @@ fn this_turn_at_least_text(
         TurnCount::SpellsCast => return None,
         TurnCount::LifeGained => format!("{subject} gained {}", amount("life", "life")),
         TurnCount::LifeLost => format!("{subject} lost {}", amount("life", "life")),
+        TurnCount::DamageTaken => {
+            let were = if matches!(who, PlayerSelector::You | PlayerSelector::EachPlayer) {
+                "were"
+            } else {
+                "was"
+            };
+            format!("{subject} {were} dealt {}", amount("damage", "damage"))
+        }
         TurnCount::LoyaltyActivations => format!(
             "{subject} activated {}",
             amount("a loyalty ability", "loyalty abilities")
@@ -1454,6 +1462,23 @@ fn player_description(player: &PlayerSelector) -> String {
     }
 }
 
+/// "Put X on top of / second from the top of / on the bottom of its owner's library".
+fn library_placement(what: &str, end: LibraryEnd) -> String {
+    match end {
+        LibraryEnd::Top => format!("Put {what} on top of its owner's library"),
+        LibraryEnd::Bottom => format!("Put {what} on the bottom of its owner's library"),
+        LibraryEnd::BottomRandom => {
+            format!("Put {what} on the bottom of its owner's library in a random order")
+        }
+        LibraryEnd::FromTop(n) => {
+            format!(
+                "Put {what} into its owner's library {} from the top",
+                ordinal(n.into())
+            )
+        }
+    }
+}
+
 fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> String {
     describe_selector(triggering, selector, false)
 }
@@ -1945,6 +1970,7 @@ fn turn_history_description(
         }
         TurnCount::LifeGained => by_player("life gained"),
         TurnCount::LifeLost => by_player("life lost"),
+        TurnCount::DamageTaken => format!("damage dealt {when} to {prefix}{player}"),
         TurnCount::LoyaltyActivations => by_player("loyalty abilities activated"),
         TurnCount::CardsDiscarded => by_player("the number of cards discarded"),
         TurnCount::PlusOneCountersPutOnCreatures => {
@@ -2356,7 +2382,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             _ => format!("{} sacrifices {} they control", player_description(who), selector_description(triggering, what)),
         },
         Move { what, to, tapped, transformed, attacking, under, with_counter, add_type, linked, library_end, unrevealed, face_down: _, attach_to } => {
-            if let Some(end) = library_end { format!("Put {} {} of its owner's library", selector_description(triggering, what), match end { LibraryEnd::Top => "on the top", LibraryEnd::Bottom => "on the bottom", LibraryEnd::BottomRandom => "in a random order on the bottom" }) }
+            if let Some(end) = library_end { library_placement(&selector_description(triggering, what), *end) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
             else {
                 let mut text = move_description(triggering, what, *to, *tapped, *transformed, *attacking, under.as_ref(), with_counter.as_ref(), *linked);
@@ -2622,8 +2648,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         RevealHandDiscardChosen { target, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", target_description(target), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
         OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", target_description(target)),
         OwnerPutsIntoLibrary { target, top: false, .. } => format!("The owner of {} puts it into their library second from the top or on the bottom", target_description(target)),
-        PlaceTargetInLibrary { second_from_top: true } => "Put it into its owner's library second from the top".into(),
-        PlaceTargetInLibrary { second_from_top: false } => "Put it on the bottom of its owner's library".into(),
         MayOnceEachTurn { effects } => format!(
             "You may: {}. Do this only once each turn",
             effects_description_in(triggering, effects)
@@ -2678,11 +2702,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         SeparatePiles { look, public: false } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
         Proliferate => "Proliferate".into(),
         Surveil { count } => format!("Surveil {count}"),
-        LookAndSelect { random_order, reveal, to_battlefield, look, min_select, max_select, predicate, max_mana_value } => format!("{} the top {} cards of your library. Put {min_select}–{max_select} {}{} from among them {} and the rest on the bottom in {} order",if *reveal { "Reveal" } else { "Look at" },value_description(triggering, look),predicate_description(predicate,"cards"), max_mana_value.as_ref().map(|value| format!(" with mana value at most {}", value_description(triggering, value))).unwrap_or_default(), if *to_battlefield { "onto the battlefield" } else { "into your hand" }, if *random_order { "a random" } else { "your chosen" }),
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
-        CounterUnlessPays { cost } => format!("Counter the spell unless its controller pays {}",payment_description(cost)),
+        CounterUnlessPays { cost, exile } => format!("Counter the spell unless its controller pays {}{}",payment_description(cost), if *exile { ". If it is countered this way, exile it instead of putting it into its owner's graveyard" } else { "" }),
         TargetCreaturesDealPowerDamageToLastTarget => "Each chosen creature except the last target deals damage equal to its power to the last target".into(),
         Earthbend { count, what } => { let count = value_description(triggering, count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
         AddOneColorManaValue { amount, chosen_color, creature_purposes } => {
@@ -3232,6 +3255,13 @@ mod tests {
                 TurnCount::LifeLost,
                 2,
                 "an opponent lost 2 or more life this turn",
+            ),
+            // Boarded Window.
+            (
+                PlayerSelector::You,
+                TurnCount::DamageTaken,
+                4,
+                "you were dealt 4 or more damage this turn",
             ),
             (
                 PlayerSelector::You,
