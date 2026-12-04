@@ -39,11 +39,7 @@ fn mazes_end() -> CardDefinition {
                             vec![Effect::put_onto_battlefield(ObjectSelector::Selected, false)],
                         ),
                         Effect::If {
-                            condition: Condition::ControlsAtLeast {
-                                count: 10,
-                                predicate: CardPredicate::subtype("Gate"),
-                                distinct_names: true,
-                            },
+                            condition: Condition::ControlsDistinctNamesAtLeast { count: 10, predicate: CardPredicate::subtype("Gate") },
                             then: vec![Effect::WinGame],
                             otherwise: vec![],
                         },

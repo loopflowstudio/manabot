@@ -1334,9 +1334,111 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   dealt is "that many". `BecomesTapped` and `BecomesUntapped` fire on a
   transition only: every untap, the untap step's included, goes through
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
-  The ability description and learning tokens use the same template for each event.
-- A state trigger (CR 603.8) tests a condition on its source. Emperor
-  Crocodile triggers when its controller has no other creatures.
+  The ability description and learning tokens use the same template for
+  each event.
+- A numeric quantity is an `EffectValue` composed from reads, arithmetic and
+  aggregates — shared across resolving effects, number comparisons
+  (`Condition::Compare` / `Condition::at_least`), spell cost reductions
+  (`StaticAbility::CostsLess` / `StaticAbility::costs_less`) and continuous
+  effects (`StaticContinuous`). For example, The Great Henge
+  ([`managym/cards/src/eld.rs`](../managym/cards/src/eld.rs)), Diligent
+  Zookeeper ([`managym/cards/src/tla.rs`](../managym/cards/src/tla.rs)) and
+  Elenda, Saint of Dusk
+  ([`managym/cards/src/fdn.rs`](../managym/cards/src/fdn.rs)) all build from
+  the same pieces:
+
+  ```rust
+  // The Great Henge: costs {X} less, where X is the greatest power among
+  // creatures you control (5 with a 5/5; clamped to 0 if all have negative power)
+  StaticAbility::costs_less(
+      ObjectSelector::each_you_control(CardPredicate::creature())
+          .property(ObjectProperty::Power, Aggregate::Max)
+          .non_negative(),
+  )
+
+  // Diligent Zookeeper: each non-Human creature you control gets +1/+1
+  // for each of its creature types, to a maximum of 10.
+  let bonus = ObjectSelector::Affected
+      .property(
+          ObjectProperty::Subtypes(SubtypeCategory::Creature),
+          Aggregate::Distinct,
+      )
+      .at_most(10);
+
+  // Elenda, Saint of Dusk: holds at 30+ life when starting life is 20
+  Condition::at_least(
+      EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal)
+          .minus(EffectValue::player(PlayerSelector::You, PlayerQuantity::StartingLife)),
+      10,
+  )
+  ```
+
+  - **Object reads.** `selector.count()` (`EffectValue::Objects`) counts the
+    objects an `ObjectSelector` names (`Each`, `ZoneMatching`, `Zone`,
+    `Matching`, etc., including `Scope::YouOwnOpponentsControl` for permanents
+    you own that an opponent controls). `Moved.count()` counts committed
+    moves. A filtered `Moved` count and a `Moved` property read both consider
+    battlefield departures using last known information and other live
+    arrivals using their current characteristics. A sacrificed token can
+    count even after it ceases to exist, and a departing card and its successor
+    count once. A count qualified by `in_zone` checks arrivals still in that
+    zone. `selector.property(property, aggregate)`
+    (`EffectValue::Property`) reads a scalar property (`Power`, `Toughness`,
+    `ManaValue`, `ManaSpent`, `Counters(kind)`) or set property (`Colors`,
+    `BasicLandTypes`, `CardTypes`, `Subtypes(category)`, `Keywords`) and folds
+    the selected objects with `Aggregate::{Sum, Max, Min, Distinct, MostCommon}`.
+    For a set property, `Sum`, `Max` and `Min` use each object's set size.
+    `Distinct` counts different members and `MostCommon` counts the objects
+    that share the most common member. Both count Changeling toward every
+    creature type per CR 205.3m. An empty selection gives `0`.
+    Single-object reads (`This`, `Target`, `Triggering`,
+    `Attached`, `Paid`) use the same `.property(..., Aggregate::Sum)` path.
+    Exact source, target, triggering object and payment properties can read
+    last known information after departure.
+  - **Player and event reads.** `EffectValue::player(who, quantity)`
+    (`EffectValue::Player`) sums a `PlayerQuantity` (`LifeTotal`,
+    `StartingLife`, `CardsInHand` or `CreaturesAttackedThisTurn`) over the
+    selected players. `EffectValue::TurnHistory` aggregates a `TurnCount`
+    (such as cards drawn, life gained, or creatures that died) over the
+    selected players in the current or preceding turn. Resolution-frame reads
+    (`X`, `TargetShare`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
+    `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
+    `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
+    variants. Morbid checks whether `TurnCount::CreaturesDied` summed over
+    `EachPlayer` this turn is at least 1.
+  - **Arithmetic and clamping.** `EffectValue::Arithmetic { op, left, right }`
+    (`ArithmeticOp::{Add, Sub, Mul, DivDown, DivUp, Min, Max}`) builds through
+    `.plus`, `.minus`, `.times`, `.negated()`, `.div_down`, `.div_up`,
+    `.floor_at`, `.non_negative()` and `.at_most` (each taking
+    `impl Into<EffectValue>`, so integer literals work directly). Evaluation
+    uses 64-bit signed arithmetic clamped to `i32`; `DivDown` floors toward
+    negative infinity (CR 107.1a), `DivUp` rounds up, and both return `0` when
+    the divisor is zero or negative. Negative intermediate values stay signed
+    through arithmetic and comparisons (CR 107.1b); clamp explicitly with
+    `.non_negative()` where the card or rule floors at zero.
+  - **Evaluation contexts.** One evaluator (`managym/src/flow/value.rs`) serves
+    resolution, continuous-effect layers and static/cost checks, while each
+    context answers only the reads meaningful there: resolution-only reads
+    (`X`, `Target`, `Paid`, etc.) exist during resolution, and
+    `ObjectSelector::Affected` reads the modified object inside continuous
+    effects only. An off-battlefield characteristic-defining ability can
+    read the affected printing while counting objects in the game.
+    Spell discounts, damage replacement amounts and `ActiveIf` conditions
+    can read their source.
+    Intervening-if conditions can also read the triggering event.
+    The catalog test checks the bindings at known value and condition slots
+    and reports unclassified composed value slots by JSON pointer. The
+    evaluator asserts in debug builds when a binding is unavailable and
+    yields zero in release builds. A delayed trigger created after its source
+    has already left freezes the departing source's properties to last known
+    information. Other terms in the expression still read at resolution, as
+    do the source's properties when it stays live. Ability descriptions and
+    learning tokens derive compositionally from one template per piece, so
+    new combinations need no new variant.
+- A state trigger (CR 603.8) tests a condition on its source at committed
+  event boundaries. It can fire again after its previous occurrence leaves
+  the stack. Emperor Crocodile triggers when its controller has no other
+  creatures.
 
   ```rust
   condition: TriggerCondition::State(Condition::compare(
@@ -1359,7 +1461,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   Tasks and don't revoke a card's playability, so playable doesn't mean
   bug-free.
 - Each definition lives in the set file of its first printing and carries that
-  printing's Scryfall id. Run `cargo test` in `managym/` to cover all four crates.
+  printing's Scryfall id. Run `cargo test` in `managym/` to cover the default
+  workspace members.
 - Tokens are not cards. A token is a `TokenDefinition` in
   [`managym/cards/src/tokens.rs`](../managym/cards/src/tokens.rs), in its own
   catalog under `token.*` keys: a key, an optional Scryfall id and the same

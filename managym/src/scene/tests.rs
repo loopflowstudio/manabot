@@ -8,7 +8,7 @@ use crate::{
     },
     flow::{event::GameEvent, proposed_event::EventCause},
     state::{
-        ability::{Effect, EffectValue, ObjectSelector, TargetSpec},
+        ability::{Aggregate, Effect, ObjectProperty, ObjectSelector, TargetSpec},
         card::{CardDefId, CardTypes, Keyword, Keywords},
         game_object::{ObjectId, PermanentId},
         mana::{Mana, ManaCost},
@@ -517,9 +517,10 @@ pub(crate) fn check_execution_choice(
                     .definition_id("Gray Ogre")
                     .map(|id| id.0)
             );
+            let value = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
             assert!(resolving
                 .programs
-                .contains(&program(&(EffectValue::SourcePower, 2 + choice)).unwrap()));
+                .contains(&program(&(value, 2 + choice)).unwrap()));
             assert_eq!(
                 branch.state.players[viewer.0].life - game.state.players[viewer.0].life,
                 2 + choice

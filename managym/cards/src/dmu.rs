@@ -77,7 +77,10 @@ fn tolarian_terror() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             statics: vec![
-                StaticAbility::CostsLessPerGraveyardCard(CardPredicate::instant_or_sorcery()),
+                StaticAbility::costs_less(
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::instant_or_sorcery())
+                        .count(),
+                ),
                 StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}"))),
             ],
             text_box: text_box.into(),
