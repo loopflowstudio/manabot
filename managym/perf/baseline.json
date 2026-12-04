@@ -1,35 +1,35 @@
 {
   "tolerance": 0.1,
   "reference": {
-    "commit": "5535060bbc0ef18ac229e50294c664df6994040e",
-    "date": "2026-12-02",
-    "run": "https://github.com/loopflowstudio/manabot/actions/runs/46989493856",
-    "runner": "GitHub-hosted ubuntu-24.04, AMD EPYC 9V74 80-Core Processor (4 vCPU), release",
-    "reason": "FRA turn history distinguishes combat copies and changes curated step and search digests"
+    "commit": "7b6a7834c4a741d8491ea35b3fe59f70e4d826f6",
+    "date": "2026-12-03",
+    "run": "https://github.com/loopflowstudio/manabot/actions/runs/47193018428",
+    "runner": "GitHub-hosted ubuntu-24.04, AMD EPYC 9V45 96-Core Processor (4 vCPU), release",
+    "reason": "Use the landed VOW training engine after its repeated search cost against the FRA reference, keeping the exact workload digests and 10% tolerance"
   },
   "bench_search": {
-    "worst_s": 1.9279598605,
-    "total_s": 78.96,
+    "worst_s": 1.4843858535,
+    "total_s": 59.151,
     "seeds": {
       "1": {
-        "worst_s": 1.9279598605,
-        "total_s": 36.6145486525,
+        "worst_s": 1.4843858535,
+        "total_s": 27.793306838,
         "digest": 10922039126271956452
       },
       "2": {
-        "worst_s": 1.1792250065,
-        "total_s": 22.206561462499998,
+        "worst_s": 0.8881416555,
+        "total_s": 16.4870117775,
         "digest": 8584956419611041454
       },
       "3": {
-        "worst_s": 1.3135077755,
-        "total_s": 20.139041311000003,
+        "worst_s": 0.9579396825,
+        "total_s": 14.871051988999998,
         "digest": 2451713630975542384
       }
     }
   },
   "bench_steps": {
-    "steps_per_s": 25839.53682629922,
+    "steps_per_s": 35909.9771363985,
     "steps": 117146,
     "games": 512,
     "digest": 14376018159429316568

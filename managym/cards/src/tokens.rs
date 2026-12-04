@@ -48,6 +48,8 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         monk(),
         plain_spirit(),
         flying_spirit(),
+        spirit_4_4_w_flying(),
+        spirit_cleric(),
         powerstone(),
         rabbit(),
         black_rat(),
@@ -970,6 +972,42 @@ fn flying_spirit() -> TokenDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flying]),
             ..creature(base, 1, 1, [Color::White])
+        },
+    )
+}
+
+/// Dorothea's Retribution's token (first token printing, VOW).
+fn spirit_4_4_w_flying() -> TokenDefinition {
+    let base = face([CardType::Creature], &["Spirit"], "Flying");
+    token(
+        "token.spirit_4_4_w_flying",
+        "b61e7f44-c112-4501-8850-0565fc857397",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(base, 4, 4, [Color::White])
+        },
+    )
+}
+
+/// Hallowed Haunting's token (first token printing, VOW): a `*/*` whose
+/// characteristic-defining ability counts the Spirits its controller
+/// controls, itself included (CR 604.3).
+fn spirit_cleric() -> TokenDefinition {
+    let spirits = ObjectSelector::each_you_control(CardPredicate::subtype("Spirit")).count();
+    token(
+        "token.spirit_cleric",
+        "5212bae5-d768-45ab-aba8-94c4f9fabc79",
+        PrintedCharacteristics {
+            color_override: Some(Colors::from_iter([Color::White])),
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(spirits.clone()),
+                toughness: Some(spirits),
+            }])],
+            ..face(
+                [CardType::Creature],
+                &["Spirit", "Cleric"],
+                "This creature's power and toughness are each equal to the number of Spirits you control.",
+            )
         },
     )
 }

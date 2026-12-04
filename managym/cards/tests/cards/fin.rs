@@ -182,9 +182,10 @@ fn esper_origins_reveals_a_sorcery_and_stays_exiled_on_an_ordinary_return() {
     let land = s.force_permanent_on_battlefield(1, "Plains");
     let land_object = crate::support::inspect::card_of(&s, land);
     s.game_mut().state[land_object].statics.push(
-        managym::state::card::StaticAbility::EntersTapped(
-            managym::state::predicate::CardPredicate::creature(),
-        ),
+        managym::state::card::StaticAbility::EntersTapped {
+            under: managym::state::card::EntersUnder::AnyPlayer,
+            predicate: managym::state::predicate::CardPredicate::creature(),
+        },
     );
     let grave = crate::support::game::plant_in_graveyard(&mut s, 0, "Esper Origins");
     cast_card(&mut s, grave);
@@ -231,7 +232,9 @@ fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers()
     s.game_mut().state.permanents[equipment]
         .as_mut()
         .unwrap()
-        .attached_to = Some(source);
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        source,
+    ));
     s.game_mut().state.permanents[cecil]
         .as_mut()
         .unwrap()
@@ -285,7 +288,7 @@ fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers()
         .unwrap();
     assert_eq!((back.id, back.object_id), (front.id, front.object_id));
     assert_eq!(s.game().permanent_object(cecil), Some(source));
-    assert_eq!(permanent(&s, equipment).attached_to, Some(source));
+    assert_eq!(permanent(&s, equipment).attached_object(), Some(source));
     assert_eq!(back.plus1_counters, 1);
     assert!(!back.tapped);
     assert!(back.characteristics.keywords.has(Keyword::Lifelink));

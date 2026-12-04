@@ -63,7 +63,7 @@ Seventeen distinct focused tests passed across arena capture and replay, residen
 
 ### Publication review
 
-The PR is stacked on the published MTG-677 head. Its diff includes shared inference, the measured search path and the MTG-681 checkpoint-admission prerequisite. The original comparison branch keeps the catalog and engine used for the recorded measurements.
+The updated MTG-677 base includes the measured search path and the MTG-681 checkpoint-admission prerequisite. The PR applies shared inference on top of that base. The original comparison branch keeps the source used for the recorded measurements. [MTG-677 search measurements](../experiments/reports/search_sweep.md#cuda-forward-breakdown-and-compaction)
 
 The parent's evaluation job failed because its experiment list omitted `search_sweep`. The candidate's discovery test passed, alongside the search-sweep and package boundary checks (58 passed, one skipped).
 

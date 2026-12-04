@@ -378,7 +378,8 @@ impl SlotLoadContext<'_> {
                     )
                     .into());
                 }
-                let env = source.restore_checked(options.clone())?;
+                let mut env = source.restore_checked(options.clone())?;
+                env.retain_slot_root(source.clone(), options.clone());
                 let obs = env.observation_for_player(env.current_agent_index().unwrap_or(0))?;
                 if rewind {
                     next_seed = previous.reset_seed();
