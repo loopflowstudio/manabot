@@ -4342,11 +4342,16 @@ impl Game {
     ) -> Option<Decision> {
         let mut order = None;
         for (owner, mut objects) in self.by_library_owner(objects) {
-            let ordered = matches!(end, LibraryEnd::Top | LibraryEnd::Bottom);
-            if end == LibraryEnd::BottomRandom {
-                self.place_library_order(owner, &mut objects, end);
-            } else if ordered && objects.len() > 1 && order.is_none() {
-                order = self.library_order_decision(owner, objects, end);
+            let several = objects.len() > 1;
+            let placed = match end {
+                // A lone card on the bottom keeps a known place there.
+                LibraryEnd::BottomRandom => true,
+                LibraryEnd::Bottom => !several || order.is_none(),
+                LibraryEnd::Top => several && order.is_none(),
+                LibraryEnd::FromTop(_) => false,
+            };
+            if placed {
+                order = order.or(self.library_order_decision(owner, objects, end));
             } else {
                 for object in objects {
                     let renewed = self.reorder_in_library(object, end);
