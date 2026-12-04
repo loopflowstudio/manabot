@@ -239,13 +239,10 @@ def cgroup_readings(directory: Path, *names: str) -> dict[str, str]:
 
 
 def record_host(out: Path) -> None:
-    if (
-        command_output("nvidia-smi", "--query-gpu=name", "--format=csv,noheader")
-        != "NVIDIA L4"
-    ):
-        raise RuntimeError("this comparison needs one NVIDIA L4")
+    gpu_name = command_output("nvidia-smi", "--query-gpu=name", "--format=csv,noheader")
     readings = {
         "hostname": platform.node(),
+        "gpu_name": gpu_name,
         "python": sys.version,
         "torch": torch.__version__,
         "etude": version("etude-sdk"),
@@ -724,9 +721,9 @@ def train_feature_cell(config: FeatureCell) -> None:
             "observation": {
                 **base.observation.model_dump(),
                 "max_decision_records": 32,
-                "max_decision_reference_details": 512,
-                "max_decision_references": 128,
-                "max_decision_members": 128,
+                "max_decision_reference_details": 2048,
+                "max_decision_references": 256,
+                "max_decision_members": 256,
             },
             "learning": {**base.learning.model_dump(), "ema": 0.99},
             "batch_closure": "exact-quota",

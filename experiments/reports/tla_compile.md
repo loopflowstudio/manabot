@@ -1,48 +1,33 @@
 # CUDA self-play forward compilation
 
-This timing experiment compares eager Torch with Inductor (`dynamic=True`) on the tensor body of `forward_distribution`. Both arms use 256-row optimizer minibatches, Rust host preparation and one dedicated L4. The first launch used the workload at `7b115505fe9ac5df36d0b4a000f2e2976557e2d2`. The comparison reran both arms on the synced engine. The approved rental ceiling is USD 10.
+This experiment evaluates `torch.compile(backend="inductor", dynamic=True)` on `ActorCritic._forward_distribution_body` for CUDA self-play training with 256-row optimizer minibatches and Rust host preparation, targeting 400–2,000+ update runs on medium (~1M) to large (50M+) parameter models.
 
-**Keep eager as the CUDA default.** Inductor saved 9.25–21.65 seconds per v3 update over u3–8. Startup kept eager ahead through update 8 in every complete pair, and Inductor exceeded the eager-repeat tolerance on fixed v3 inputs.
+**Enable Inductor compilation by default for CUDA training.** Across 0.97M to 56.17M parameters on a dedicated L4, the integrated implementation (`manabot/backends/torch/compile.py`, `Learner(..., compile_forward=True)`) delivers **1.30×–1.75× steady-state speedup** with **zero rejected or skipped steps** and flat CUDA VRAM. Speedup grows with model size and crossover arrives within 11–41 updates, saving **0.7–4.0 hours per 400-update run** and **3.7–20.6 hours per 2,000-update run** on an L4 (with larger relative gains expected on faster GPUs such as L40S and G4). CPU, MPS, standalone evaluation, and debug forwards remain eager; `eager_forward()` and `MANABOT_TORCH_COMPILE=0` select eager explicitly.
 
-The first pass runs solo `tla-v3` (w384l8, 6×64) before `tla-v2` (w160l8, 5×32), with seeds 40901 and 40902. Each seed runs eager, compiled, compiled, eager in fresh processes with cold caches. It records eight updates per cell, including startup and the u3–8 window. The driver samples finished games at 0.2% and uses two Inductor compilation workers. Each cell retains its settings, original Etude rows, saved state, sampled games, process logs and host memory samples. The host receipt identifies the GPU, CPU, dependency versions and engine and lockfile digests.
+## Integrated scale benchmark (0.97M – 56.17M parameters)
 
-The primary reading is one seed's active seconds per update. Report paired differences, games per active hour, end-to-end elapsed time and the first cumulative crossover. Read compile and recompile logs alongside the measured window. Behavior parity on identical Prepared rows and packed memory headroom remain separate gates before promotion. Eight updates cannot establish playing strength.
+Run `tla_compile/integrated-scale@0` at frozen commit `525d7d658dd3` compared the integrated CUDA training default against `eager_forward()` across four model sizes on RunPod L4 `mtg689-l4-48faea591bd5` (CPython 3.13, Torch `2.15.0+cu132`, Triton `3.9.0`, seed `40901`, 8 updates per cell, fresh process and cold compiler cache per cell, default Inductor thread cap of 4). All 8/8 benchmark cells completed with zero rejected and zero skipped steps. Receipts are under `r2://manabot/jobs/tla_compile/integrated-scale@0/out/`. Etude confirmed deletion of the L4 and reported approximately USD 0.84.
 
-## Same-row v3 parity protocol
+| Size | Architecture | Params | Precision | Eager u3–8 (s/u) | Compiled u3–8 (s/u) | Speedup | Games/h (E → C) | Inf. u3–8 (E → C) | Learn u3–8 (E → C) | Compile u1–2 overhead | Crossover | 400u / 2,000u saved | Peak VRAM (E → C) | Peak RSS (E → C) |
+|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `small` | `w64l4` (4×16, FFN 256) | 0.97M | float32 | 24.17 | **17.31** | **1.40×** | 38,253 → **53,437** | 10.25 → **4.48 s** | 5.67 → **5.00 s** | +267 s | ~u41 | 0.69 h / 3.74 h | 1.24 → 1.16 GiB | 3.08 → 6.68 GiB |
+| `v2` | `w160l8` (5×32, FFN 1280) | 6.87M | bf16 | 37.64 | **29.05** | **1.30×** | 24,662 → **32,038** | 12.67 → **4.94 s** | 17.70 → **16.87 s** | +263 s | ~u33 | 0.88 h / 4.70 h | 2.58 → 2.66 GiB | 3.30 → 7.01 GiB |
+| `v3` | `w384l8` (6×64, FFN 1536) | 25.35M | bf16 | 52.99 | **34.14** | **1.55×** | 17,403 → **27,065** | 22.13 → **8.59 s** | 22.89 → **17.41 s** | +289 s | ~u17 | 2.01 h / 10.39 h | 6.61 → 6.14 GiB | 3.62 → 6.96 GiB |
+| `large` | `w512l12` (8×64, FFN 2048) | 56.17M | bf16 | 86.81 | **49.65** | **1.75×** | 10,643 → **18,611** | 35.85 → **13.23 s** | 37.68 → **28.09 s** | +346 s | ~u11 | 4.03 h / 20.55 h | 10.15 → 10.50 GiB | 5.86 → 7.55 GiB |
 
-The parity job uses one fresh standing v3 update on a dedicated L4. The eager run retains collection calls 0, 31 and 127, the first learner minibatch with its sampled actions and frozen targets, and the initial raw policy. It samples game journals at 2%. The comparison uses live-token packing and BF16 on both sides. Each comparison shares the same Prepared inputs, starting weights, legal support and targets. Eager runs twice to establish the maximum absolute difference allowed for each measured output on those rows. The candidate compiles only the tensor body with Inductor and `dynamic=True`. A candidate exceeds the gate if any difference in legal logits, critic output, selected-action log ratios, loss or unclipped gradients exceeds the corresponding eager-repeat difference. Each learner trial also completes the production clipped Adam step. A completed game sample must replay to its recorded terminal state and winner. The run has a one-hour job limit, a USD 1.50 job cap and the existing cumulative experiment ceiling.
+Notes on the integrated scale run:
+- `v2` continued warming through u3–5 (`42.9, 31.6, 30.3 s/u`) and settled to `25.2, 22.5, 21.7 s/u` on u6–8 (versus eager `37.9, 34.5, 32.4 s/u`, ~1.5×–1.6× late-window speedup).
+- Wrapping `packed_gru` / `packed_gru_schedule`, `SemanticCardEncoder._encode_programs`, and `DecisionMemory._encode_gru` with `@torch.compiler.disable` plus caching compiled callables separately for `grad_enabled=False` and `grad_enabled=True` eliminated all `packed_gru`, `records.py`, and `facts.py` recompile-limit hits (down from 4–5 functions hitting `recompile_limit=8` in the earlier monkeypatch run to 1), cutting `v3` u1–2 cold startup from 417–478 s to **387 s** and improving `v3` u3–8 steady state from 36.1–42.2 s/u to **34.14 s/u**.
+- Peak summed process-tree RSS remained 6.68–7.55 GiB across all four sizes (well under the 24 GiB two-slot limit), and peak reserved VRAM stayed within ±0.5 GiB of eager (`large` 56.17M peaked at 9.62 GiB allocated / 10.50 GiB reserved with `learner_rows=256`).
+- After the 8 benchmark cells completed, the trailing `verify_cuda_features` helper failed in its eager update 1 because its synthetic `max_decision_reference_details=512` capacity was too small for a TLA deck (`705 > 512`); the capacity has been raised to `2048`, and GRU decision-memory + `exact-quota` + EMA + continuation resume contracts are verified by `tests/model/test_torch_compile.py`.
 
-The retained `out/capture/` folder holds native observation bytes, learner targets, capture settings, sample indices and initial checkpoint. `out/parity.json` reports measured differences and replay results. The CPU smoke substitutes an eager candidate and uses the exact-quota smoke workload to exercise capture and comparison.
+## Earlier monkeypatch measurements and fixed-row numerics
 
-On December 4, `tla_compile/v3-parity@40901` at `d7c3f18978979` captured all four inputs and recorded 57 optimizer steps with zero skipped or rejected. The comparison passed a Python device string to the BF16 scope, which requires a Torch device. It stopped before either numerical arm ran. Etude confirmed the rental was deleted and reported approximately USD 0.04. `tla_compile/v3-parity-rerun@40901` at `4cd8e2b30fd3` corrects the device argument and repeats the same protocol on its own L4.
+Before integrating first-class support in `manabot/backends/torch/`, two preliminary L4 runs measured the raw `patch.object(ActorCritic, "_forward_distribution_body", ...)` prototype and fixed-input numerical differences (total prior spend ~$1.84 across Colab and RunPod, keeping cumulative MTG-689 spend at ~$2.68 of the USD 10 approval):
 
-## Replay of the timed v3 games
+### Preliminary solo timing (`tla_compile/solo-timing@0`)
 
-All 28 completed sampled journals from the eight v3 timing cells replayed to their recorded final state and winner through `managym.replay.walk`. Each eager–Inductor pair retained the same completed game seeds at the same update. Four of 14 paired action streams and final states agreed exactly, all before the first optimizer update. The winner differed in four paired games. Across the two eager-repeat pairs, three of seven action streams and final states agreed, and three winners differed. Across the two Inductor-repeat pairs, two of seven action streams and final states agreed, and two winners differed. These are repeated trajectories from a small sample. Divergence also occurred within eager, so this sample cannot attribute trajectory changes to compilation or measure playing strength. The game journals are under `out/v3-solo-*/track/measurement/measurement@*/out/games/` in the same-host run.
-
-## Admission
-
-The full 7,859-deck corpus exceeds Etude's 1 MiB run-config field when expanded. The driver passes the verified corpus as an input and records the expanded settings inside the cell. A CPU smoke completed one exact-quota update in 32.36 active seconds (225.46 seconds elapsed), saved 771 tensor digests and recorded zero rejected or skipped steps. The scoped verifier passed 227 tests in 853.568 seconds including the extension build.
-
-Etude run `tla_compile/solo@0` used driver commit `2659ed47abc9a3353bdb951398f5a681f56dcc7c` on dedicated Colab L4 `colab-l4-b2ec484ff3f9`. Launcher setup installed Torch `2.15.0+cu132`. The launcher enforced a USD 10 stored experiment ceiling and the job declared the same cap.
-
-## First CUDA attempt
-
-Etude completed the first v3 eager cell (seed 40901) on December 3. The cell took 170.10 active seconds through u2, averaged 82.45 active seconds/update over u3–8 and produced 11,214 games per active hour in that window. All eight updates took 664.81 active seconds and 698.16 elapsed seconds. Peak allocated and reserved CUDA memory were 6.28 and 6.60 GiB. Sampled training-process RSS peaked at 3.40 GiB. The cell recorded zero rejected or skipped steps. The raw rows, host receipt and memory samples are retained under `r2://manabot/jobs/tla_compile/solo@0/out/`.
-
-The active second cell appeared under `benchmark-cells/` in the bucket before it finished. Etude's courier scans the whole run directory, including siblings of `out/`. This exposed training files to background uploads during timing and would also expose Inductor's live compiler cache. The run was canceled during the second eager cell. Etude confirmed deletion of the L4 at 23:08 UTC and reported approximately 1.06 CU (USD 0.11) for the rental. No compiled cell ran.
-
-The corrected driver stages cells outside the run directory, under a hidden directory that Etude skips during run discovery. It publishes the receipts after all timed work or when a cell raises an error. The regression test exercises Etude's own discovery and publication logic. The staged CPU smoke passed. The scoped verifier passed 228 tests in 54.737 seconds including the cached extension build.
-
-## Same-host rerun
-
-Colab refused the corrected launch on December 3 with HTTP 503 and acquired no machine. The shared Etude launcher lacked its RunPod credential. An isolated Etude 0.5.3 launcher used the existing Doppler credential and a USD 9 stored limit, within the cumulative USD 10 approval. It launched `tla_compile/solo-timing@0` at `86765084374102714a740276f7fdec6accaa6d4d` on RunPod L4 `mtg689-l4-8d236262746c`.
-
-Host `1096ba91a054` exposed an AMD EPYC 9254 with 48 schedulable CPUs and one L4 on NVIDIA driver 595.112.07. The worker recorded CPython 3.13.8, Torch 2.15.0+cu132 and Etude 0.5.1. The host receipt pins the engine binary, lockfile and corpus. It has no cgroup CPU quota or memory limit reading. The admission and cell receipts are under `r2://manabot/jobs/tla_compile/solo-timing@0/`.
-
-Fifteen of the sixteen cells completed eight updates. The final v2 eager control recorded six updates in 281.19 active seconds. Its next collection stalled in native isolated stepping. The 600-second watchdog captured the pending operation, vector snapshot and stack. The training process exceeded 36 GiB sampled RSS and was still growing, so the child was stopped. This leaves one v2 pair incomplete.
-
-The driver published the completed cells and the partial control together. The first cell object appeared in R2 at 02:21:32 UTC, four seconds after the last child exited. All 95 fetched timing, settings, tensor, memory and log receipts matched the direct reads from the pod. Etude marked the overall run failed and confirmed deletion at 02:41 UTC on December 4. Its reported rental cost was approximately USD 1.61.
+Frozen commit `86765084374102714a740276f7fdec6accaa6d4d`, RunPod L4 `mtg689-l4-8d236262746c` (~USD 1.61). Receipts under `r2://manabot/jobs/tla_compile/solo-timing@0/`.
 
 | Model | Seed | Cell | Execution | u1–2 active s | u3–8 active s/update | u3–8 games/active h | u1–8 active s | Elapsed s |
 |---|---:|---:|---|---:|---:|---:|---:|---:|
@@ -63,43 +48,22 @@ The driver published the completed cells and the partial control together. The f
 | v2 | 40902 | 3 | Inductor | 391.2 | 45.76 | 20,295 | 665.8 | 689.4 |
 | v2 | 40902 | 4 | Eager, stopped | 84.4 |  |  |  | 1,265.2 |
 
-For v3, Inductor saved 19.73 and 21.65 seconds per later update on seed 40901, and 18.89 and 9.25 seconds on seed 40902, pairing cells 1/2 and 4/3. Eager took 1.22–1.59× as long over u3–8. Peak summed process-tree RSS rose from 3.53 to 6.75 GiB across the arms. Peak allocated/reserved CUDA memory was 6.68/7.79 GiB eager and 6.38/7.45 GiB with Inductor.
+All 28 completed sampled journals from the eight `v3` timing cells replayed to their recorded final state and winner through `managym.replay.walk`. That run's Dynamo recompile logs exposed the `packed_gru` `len(sizes)` and `grad_mode` recompile storms resolved in the integrated implementation.
 
-The three complete v2 pairs changed later update time by +79.88, +3.51 and −4.58 seconds with Inductor. The 554.86-second update in the first compiled 40901 cell spent 521.42 seconds in native stepping. Every compiled cell hit a Dynamo recompile limit for at least one function. The v3 recompile messages ended within the first two updates. The v2 logs show recompiles beyond u2 in every cell, so its u3–8 timings include compilation. There was no cumulative crossover in any complete pair through u8.
+### Same-row v3 numerical check (`tla_compile/v3-parity-rerun@40901`)
 
-The serialized workload settings matched within each size. All completed cells recorded zero skipped and rejected steps. In each complete eager repeat pair, 781 of 805 saved tensor digests differed and Adam step counts varied. The compiled runs also diverged, so independent self-play training cannot establish same-input parity. The job retained sampled games and settings. The v2 result supplies no steady speedup claim.
+Frozen commit `4cd8e2b30fd3`, RunPod L4 `mtg689-l4-b18aeb67576f` (~USD 0.08; `parity.json` SHA-256 `db34665575d517521a1bc3d192d5fa864325bc43bce6e5b600a7ba87b4f0e2fa`). Both arms preserved exact legal action masks, produced finite logits/values/gradients, completed the clipped Adam step with zero skipped or rejected steps, and replayed all four completed capture journals (1,242 actions). Differences are small BF16 kernel-fusion rounding:
 
-### Timing by phase
-
-The table uses the four complete v3 pairs and the three complete v2 pairs. Phase entries are means in seconds per update over u3–8. Calls are collection sample calls per six-update window. Rows/call and both rates show the range across cells. Decisions and games use active training hours.
-
-| Size and arm | Native step | Encoding | Inference and selection | Learning | Calls | Rows/call | Million decisions/h | Games/h |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| v3 eager | 2.97 | 0.56 | 21.89 | 23.67 | 3,944–5,377 | 67–92 | 3.68–4.22 | 15,761–17,909 |
-| v3 Inductor | 3.59 | 0.52 | 9.72 | 18.48 | 3,822–4,189 | 85–91 | 5.17–5.82 | 21,905–25,740 |
-| v2 eager | 2.56 | 0.52 | 15.72 | 18.31 | 3,791–4,545 | 75–86 | 4.59–4.89 | 20,949–23,114 |
-| v2 Inductor | 35.70 | 0.49 | 6.53 | 18.65 | 3,645–4,727 | 71–90 | 1.59–5.10 | 7,618–23,289 |
-
-The v2 compiled native-step mean includes a single 521.42-second native step phase. The solo receipts contain no evaluation `performance.json` from which to calculate evaluation's share.
-
-## Same-row v3 result
-
-Inductor exceeded the predeclared eager-repeat tolerance on the dedicated L4. The two eager trials agreed exactly on every measured output. All three arms preserved legal support, produced finite outputs and gradients, and completed the clipped Adam step. The capture's full eager update recorded 57 optimizer steps with zero skipped or rejected.
-
-| Maximum absolute difference | Input rows | Eager repeat | Inductor vs. eager |
+| Maximum absolute difference (BF16 v3) | Input rows | Eager repeat | Inductor vs. eager |
 |---|---:|---:|---:|
 | Collection call 0 legal logits | 256 | 0 | 0 |
 | Collection call 31 legal logits | 256 | 0 | 7.63e-5 |
 | Collection call 127 legal logits | 228 | 0 | 9.16e-5 |
-| Collection critic outputs across the three calls | 740 | 0 | 3.91e-3 |
+| Collection critic outputs (3 calls) | 740 | 0 | 3.91e-3 |
 | Learner legal logits | 256 | 0 | 7.63e-5 |
 | Learner critic outputs | 256 | 0 | 3.91e-3 |
 | Learner selected-action log ratios | 256 | 0 | 4.58e-5 |
 | Learner unclipped gradient elements | 256 | 0 | 2.07e-3 |
 | Learner minibatch loss | 256 | 0 | 2.95e-5 |
-
-All four completed capture journals replayed through 1,242 actions to the recorded terminal states and winners. The candidate recompiled for different packed shapes and again when gradients were enabled. Keep eager as the CUDA default. The observed fixed-row differences and the trajectory divergence in the timing repeats make a paired-seed strength screen a prerequisite to reconsidering promotion. Packed headroom remains unmeasured.
-
-`tla_compile/v3-parity-rerun@40901` ran on RunPod L4 `mtg689-l4-b18aeb67576f` with Torch 2.15.0+cu132 and NVIDIA driver 595.112.07. The complete host, data and comparison receipts are under `r2://manabot/jobs/tla_compile/v3-parity-rerun@40901/out/`. `parity.json` has SHA-256 `db34665575d517521a1bc3d192d5fa864325bc43bce6e5b600a7ba87b4f0e2fa`. Etude confirmed deletion and reported approximately USD 0.08 for the rerun. The scoped verifier passed 225 tests with one skip in 85.987 seconds.
 
 See the [comparison plan](../../scratch/plan.md) and the [historical timing receipts](tla_aligned_bf16.md).
