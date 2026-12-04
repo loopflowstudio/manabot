@@ -1,9 +1,9 @@
 # Share policy inference across evaluation, search, Academy and collection
 
-**Decision.** Evaluation uses padded checkpoint inputs. On the matched L4,
-the width-64 throughput ratios straddled one. Compact execution made the
-champion 2.487× faster and changed four of 512 winners. CUDA Academy search
-uses compact inputs, and collection follows its recipe. [Matched CUDA results](../experiments/reports/eval_throughput.md#trained-tla-checkpoints-on-runpod-l4-mtg-693)
+**Decision.** CUDA evaluation and Academy search default to compact rows.
+The matched L4 trial measured a 2.487× median gain on the champion with a
+316–0–196 aggregate in both arms. Four of 512 individual winners changed.
+Width-64 Commands matched across all pairs. [Matched CUDA results](../experiments/reports/eval_throughput.md#trained-tla-checkpoints-on-runpod-l4-mtg-693)
 
 ## Measurements
 
@@ -74,11 +74,47 @@ On a fresh native build of the initial publication stack, 21 focused tests passe
 
 MTG-677's champion search comparison used 256 rows per forward in both arms. The three sampled root offers matched and 476 of 120,080 simulated Command indices differed (0.396%). The sync retains that benchmark, its optional Command tracing and its published receipts. Its results describe search rollouts. [Champion search timings and traces](../experiments/reports/search_sweep.md#cuda-forward-breakdown-and-compaction)
 
+## Fast device defaults (direction 2026-12-04)
+
+Jack Heart asked for the simplest system that is fast by default, including
+training, and to "fix your stuff and then see how 677s changes line up".
+The earlier review decisions are in `scratch/direction.md` and the latest
+direction is in steer `34f52a21-5d6a-4f0a-b2ec-de487bd2c6f9`. No new
+rentals are needed.
+
+**Pass 3 · `0b9815155`.** Fixed weights use one evaluator and device layout for scalar and vector evaluation, pooled search, and Academy, with explicit padded parity runs, signed critic clipping, and a boundary test.
+
+Ten targeted checks passed in 25.78 s, covering device defaults, compact vs
+padded Torch on CPU, retained effect rows, Scene in Academy, MLX bf16, search
+and the shared forward boundary. Five more cases covering cache eviction,
+vector counters, pooled search, and training attempt records passed in
+244.25 s. The public API snapshot and Ruff passed. The mixed Scene/v11 test hit the test harness's 300 s limit during replay.
+The scoped verifier from `d758d7de3` was interrupted after about six minutes
+in the native rebuild under heavy shared-host load. The full replay and scoped
+verification remain for CI. The current build has no new CUDA timings.
+
+### Next pass
+
+After bringing in MTG-677, finish the live v11 policy path. Remove
+`SelfPlay.bucketed_shapes` and `SelfPlay.live_tokens` with a
+`0.4.0` compatibility reader for saved inputs. Resolve training collection
+and learner layouts from `InferenceLayout.fastest` on the selected backend
+and device, and remove the internal checkpoint loader flags. Preserve
+published `ActorCritic` and `load_checkpoint` signatures on the patch line.
+Keep saved experiment evidence keys, the collection grouping and learner
+denominators. Verify the 24-iteration CPU trajectory against the saved
+reference in `.runs/mtg693/deterministic/trajectory/`, including tensors,
+sampling RNG and all replayed Commands. Check targeted training and package
+boundaries and the public API. If local captured-row parity for further
+MLX compaction is unavailable, retain the current MLX layout. Update the
+training docs and PR #736 to describe the shared fixed and live inference
+paths.
+
 ## Delete — do not maintain
 
 - The arena-only padded projection in `manabot/eval/agents.py` and per-caller reconstruction of an already admitted policy's execution settings.
 - Duplicated transfer/forward/mask/timing code in search, arena and training where the resource supplies it. Preserve existing fast logits-only execution and training's single grouped readback in the replacement.
-- Ad hoc internal `bucketed_shapes` and `live_tokens` switches at call sites covered by profiles. The backend implementation, compatibility readers and frozen recipe settings still need the underlying choices. Do not resurrect the retired serving harness.
+- Ad hoc internal shape and attention switches when `InferenceLayout` supplies the choices. Preserve the published entry points and the spelling of frozen settings.
 
 ## Frozen L4 comparison
 

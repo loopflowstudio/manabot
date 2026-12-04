@@ -19,3 +19,8 @@ I used Etude's job relay on the existing L4 after its mapped SSH port refused co
 I chose `padded` and `device_default` for the two layouts previously named for callers. New receipts use the layout names. The parser accepts the original labels so the frozen benchmark commands still run.
 
 I kept Scene checkpoints on the parent’s Torch inference path while syncing. Mixed evaluation batches v11 and Scene decisions by policy. Torch collection shares the profiled model dispatch for both families.
+
+I split the layout work at the fixed-weight boundary so the live policy and
+learner migration can be verified as one training trajectory. Precision
+capture keeps an explicit padded layout because it joins separately prepared
+rows when replaying a different grid size.
