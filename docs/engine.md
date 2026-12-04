@@ -1584,6 +1584,10 @@ battlefield order. An object matching two branches is offered once.
 triggered abilities, which have a controller and no owner.
 `single_target` restricts the clause to stack objects with exactly one target.
 
+Targeting restrictions apply when offering and rechecking targets.
+`ObjectSelector::Chosen` and `ObjectSelector::Each` can still select
+permanents with hexproof or protection from the source.
+
 `TargetRequirement` sets the count, dynamic bounds and relations to earlier
 clauses. A minimum of zero offers a decline. Alesha's reanimation trigger
 bounds mana value by her power. The engine checks the bound at announcement

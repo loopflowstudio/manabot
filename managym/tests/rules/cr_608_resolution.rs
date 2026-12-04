@@ -150,6 +150,64 @@ fn chosen_selector_offers_the_choice_for_any_verb() {
     assert!(s.game().state.stack_objects.is_empty());
 }
 
+/// CR 115.10a: choosing or affecting an object does not by itself target it.
+#[test]
+fn chosen_and_each_reach_creatures_with_targeting_protection() {
+    use crate::support::{
+        inspect::{card_of, counters, offered_targets, permanent},
+        play::{cast, resolve_top},
+    };
+    use managym::state::{
+        ability::{Actor, Scope},
+        game_object::Target,
+        permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre", "Progenitus", "Lightning Bolt"]);
+    let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let protected = s.force_permanent_on_battlefield(0, "Progenitus");
+    let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for id in [own, opponent] {
+        until_end_of_turn(
+            &mut s,
+            id,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+        );
+    }
+    cast(&mut s, "Lightning Bolt");
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(own)));
+    assert!(!targets.contains(&Target::Permanent(protected)));
+    assert!(!targets.contains(&Target::Permanent(opponent)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+
+    let source = card_of(&s, own);
+    let each = ObjectSelector::each(Scope::controlled_by(Actor::You), CardPredicate::creature());
+    queue_effects(
+        &mut s,
+        source,
+        vec![
+            Effect::tap(ObjectSelector::chosen(CardPredicate::creature())),
+            Effect::put_counters(each, CounterKind::PlusOnePlusOne, 1),
+        ],
+    );
+    s.pass_priority();
+    s.pass_priority();
+    s.pass_priority();
+    let choices = &s.action_space().actions;
+    assert!(choices
+        .iter()
+        .any(|action| matches!(action, Action::SelectCard { object, .. } if *object == source)));
+    let picked = card_of(&s, protected);
+    select_card(&mut s, picked);
+    assert!(permanent(&s, protected).tapped);
+    assert!(!permanent(&s, own).tapped);
+    assert_eq!(counters(&s, own), 1);
+    assert_eq!(counters(&s, protected), 1);
+    assert_eq!(counters(&s, opponent), 0);
+}
+
 /// Stopping a nested counter choice ends that instruction's object binding.
 #[test]
 fn chosen_selector_is_released_after_stopping_counter_removal() {
