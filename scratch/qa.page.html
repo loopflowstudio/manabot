@@ -1,0 +1,67 @@
+<h1>QA — public 17Lands games (MTG-665)</h1>
+
+<p>I used the corpus the way its reader will: fetch it on a machine that has never seen it, watch games in Academy, read the transcripts, then run <code>check</code> and <code>gather</code> with good and bad input. Two things were wrong and are fixed: transcripts didn't say whose permanent entered, and the README's watch command doesn't work from a source checkout as written.</p>
+
+<h2>1. Fresh fetch from the artifact store</h2>
+<p>I moved the local corpus aside and fetched with an empty <code>MANABOT_DATA_CACHE</code>, so every byte came from the bucket.</p>
+<pre>fetched 42 files; 0 already present; 0 digests from the cache, 42 downloaded (1288982 bytes)
+diff -r before after → IDENTICAL</pre>
+<p>This closes the review's open point ("a first fetch… was served from the local artifact cache").</p>
+
+<h2>2. Watch games in Academy</h2>
+<p>The README command as written, from this checkout:</p>
+<pre>ACADEMY_PLAY_ERROR {"code": "site.missing", "message": "Packaged frontend missing (git/source installs omit the built UI). …"}</pre>
+<p>The message is clear, but the README didn't say this. <strong>Fixed:</strong> the README now gives the three build commands and <code>ACADEMY_FRONTEND_BUILD</code>. After building, I opened three games at 1280×800 in Chromium, stepped forward with the slider, then pressed End:</p>
+<table>
+  <thead><tr><th>Game</th><th>Positions</th><th>Browser errors</th><th>Result shown</th></tr></thead>
+  <tbody>
+    <tr><td>Dafore, Cube - Powered, rank 1</td><td>165</td><td>0</td><td>Opponent wins (concede on turn 12, Dafore 17 / Opponent 14). This matches the index (<code>won: false</code>, winner lowest life 14).</td></tr>
+    <tr><td>LSV, rank 4</td><td>377</td><td>0</td><td>Played through.</td></tr>
+    <tr><td>Veveil, TradDraft match 0 game 2</td><td>192</td><td>0</td><td>Bryan Hohns wins (Opponent at −1 on turn 15)</td></tr>
+  </tbody>
+</table>
+<p>Cards outside the engine (Teferi, Hero of Dominaria; Sacred Foundry; Star Trek cards) show names and art. The opponent is always "Opponent". In my first pass, art looked missing for some cards. That was my screenshot firing 0.7 s after a jump; with a 3 s wait, every card had art.</p>
+<img src="qa/dafore-cube-end.png" alt="Dafore Powered Cube game, final position">
+<img src="qa/lsv.png" alt="LSV game, position 81">
+<img src="qa/veveil-g2-end.png" alt="Veveil game 2, final position">
+
+<h2>3. Read a transcript</h2>
+<p>LSV's game, turn 3 and turn 5, as published:</p>
+<lf-component name="before-after">
+<pre slot="before">- Battlefield gains Forest.
+- Opponent puts Badgermole Cub on the stack.
+- Battlefield gains Badgermole Cub.
+…
+- Graveyard gains Booster Tutor.</pre>
+<pre slot="after">- Opponent's battlefield gains Forest.
+- Opponent puts Badgermole Cub on the stack.
+- Opponent's battlefield gains Badgermole Cub.
+…
+- Opponent's graveyard gains Booster Tutor.</pre>
+</lf-component>
+<p>The old text was ambiguous on any turn where both players acted, for example tokens the opponent created on LSV's turn. <strong>Fixed</strong> in <code>transcribe.py</code>: each public-zone entry names its controller, or its owner where the log records no controller. Across all 20 games, no line says "Unknown player". The gather test now asserts <code>Opponent's battlefield gains Mox Emerald.</code></p>
+<lf-diff path="manabot/seventeenlands/transcribe.py"></lf-diff>
+<p>Because the published transcripts changed, I re-gathered from cache. Only the 20 <code>.md</code> files differed; logs, <code>index.json</code> and <code>cards.json</code> were byte-identical. I republished them and fetched again with a second empty cache: 42 downloaded, identical to the fresh gather. The experiment-data untracked test passes.</p>
+
+<h2>4. <code>check</code> and <code>gather</code>, including wrong input</h2>
+<pre>$ uv run python -m manabot.seventeenlands check        # exit 0, ~3 s, live
+chord_o_calls   linked event 8 replayable games (…/deck/5fb59aff…/0?view=deck)
+chord_o_calls   linked event 9 replayable games (…/deck/e71d6cfa…/0?view=deck)
+lsv             ok    history LSV#13201 (…)
+dafore          ok    history Dafore — 5E1E (…)
+veveil          ok    history Veveil#04357 (…)
+(7 players: none  no public sources)
+
+check --player nobody          → error: unknown player slug(s): nobody
+gather --sources /nonexistent  → error: [Errno 2] No such file or directory: '/nonexistent.json'
+gather --min-interval 0.1      → error: 17Lands request interval must be at least 0.5s
+gather --per-player 0          → error: --per-player must be positive
+gather (no --out)              → error: the following arguments are required: --out</pre>
+<p>A cache-only <code>gather</code> into an empty directory wrote 20 games in 91 s cold, mostly the Scryfall bulk scan, and about 12 s warm. Gathering again into the same directory gave identical files.</p>
+
+<h2>What works, what I couldn't reach, what is still wrong</h2>
+<ul>
+  <li><strong>Works:</strong> fetch from the store on an empty cache, Academy playback of Cube and draft games to the end, attributed transcripts, live <code>check</code>, cache-only <code>gather</code> matching the published corpus byte for byte, and clear errors for bad input.</li>
+  <li><strong>Not reached:</strong> interrupting a <code>gather</code> partway. A warm gather finished before my interrupt arrived in two attempts. Outputs are written atomically at the end, so a partial directory cannot occur, but I didn't observe it. I also didn't fetch on a second machine. The empty-cache fetch covers the bucket path.</li>
+  <li><strong>Still wrong, outside this Task:</strong> Academy's History shows "Counter #108 counter o…" in LSV's game (turn 6), a raw counter-kind label. That belongs to MTG-666's Arena-log projection, and this Task doesn't touch Academy.</li>
+</ul>

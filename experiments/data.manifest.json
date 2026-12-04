@@ -2,6 +2,174 @@
  "schema_version": 1,
  "store": "r2://manabot/",
  "files": {
+  "experiments/data/17lands_pro_games/cards.json": {
+   "sha256": "9cdfcf2d6882fdf91febc5a98d97a5dd562bfb48598b592685743edfb8fd8eee",
+   "bytes": 180784
+  },
+  "experiments/data/17lands_pro_games/chord_o_calls/5fb59aff1fde453aa956a9727ed0a674-0-0.log.gz": {
+   "sha256": "c23ae62855b923190e53689b686bf368410518c712ec430e1a08e13184b6f09b",
+   "bytes": 63259
+  },
+  "experiments/data/17lands_pro_games/chord_o_calls/5fb59aff1fde453aa956a9727ed0a674-0-0.md": {
+   "sha256": "d89277405d178febe9b154911f5b43a8a68ed3c930c0ab9325d9389b6588a2fc",
+   "bytes": 10116
+  },
+  "experiments/data/17lands_pro_games/chord_o_calls/5fb59aff1fde453aa956a9727ed0a674-3-0.log.gz": {
+   "sha256": "f0151577185a860e7bd89f2236e29001ac5765ee7c67a3f9ea45c88619ace310",
+   "bytes": 65107
+  },
+  "experiments/data/17lands_pro_games/chord_o_calls/5fb59aff1fde453aa956a9727ed0a674-3-0.md": {
+   "sha256": "004eee30187e1f0d4e408684da961ad6003f73ef809cb801206aefbb979a4dc8",
+   "bytes": 10943
+  },
+  "experiments/data/17lands_pro_games/chord_o_calls/e71d6cfa5d8e46a39818926343d04ee9-6-0.log.gz": {
+   "sha256": "5265250d14350e14e5512a901c2d5601e40bef66b7e5923d432a56b9ee042968",
+   "bytes": 65152
+  },
+  "experiments/data/17lands_pro_games/chord_o_calls/e71d6cfa5d8e46a39818926343d04ee9-6-0.md": {
+   "sha256": "b31347c2de1efc16e99e264b05e55fac6506a716531d023c027a1d51d4e31b99",
+   "bytes": 11687
+  },
+  "experiments/data/17lands_pro_games/chord_o_calls/e71d6cfa5d8e46a39818926343d04ee9-7-0.log.gz": {
+   "sha256": "074dbfdd12d5a9ef4d2b12bf7dabd26e7370e1718f1f3210c01f9b5caffaf367",
+   "bytes": 50844
+  },
+  "experiments/data/17lands_pro_games/chord_o_calls/e71d6cfa5d8e46a39818926343d04ee9-7-0.md": {
+   "sha256": "0853b3f70a2c85bb1b200d8a0da5b5c7c145db6fb8a14b6973c8519bfe068fc9",
+   "bytes": 9459
+  },
+  "experiments/data/17lands_pro_games/chord_o_calls/e71d6cfa5d8e46a39818926343d04ee9-8-0.log.gz": {
+   "sha256": "16b157dd649d0e21bae993247ad977c8f4f537c2336f899f0023562c8f0b8f9b",
+   "bytes": 47662
+  },
+  "experiments/data/17lands_pro_games/chord_o_calls/e71d6cfa5d8e46a39818926343d04ee9-8-0.md": {
+   "sha256": "0288b7cc161d164593092d3c4a6eca99c1e485b00d6c4b1b5d6ba839a0e30820",
+   "bytes": 9362
+  },
+  "experiments/data/17lands_pro_games/dafore/2b157bb3304d40d2838f7cb54e63dd96-1-0.log.gz": {
+   "sha256": "4d5502e47480d83df3b66779e7dd85c9eef2d275d3b5ed69facd0bfc1952e60d",
+   "bytes": 30104
+  },
+  "experiments/data/17lands_pro_games/dafore/2b157bb3304d40d2838f7cb54e63dd96-1-0.md": {
+   "sha256": "0244fcd6bba46f7c4414d4c65028189c96a50b284c634d57a8ef146183aeeef4",
+   "bytes": 7236
+  },
+  "experiments/data/17lands_pro_games/dafore/ad3d4816ea7f4a5fa3ee7a14f9bfa8b5-1-0.log.gz": {
+   "sha256": "7019da05c0401d342b5a0489c6c857c44915c10f7447c30dd96dc22ff9ef828c",
+   "bytes": 38324
+  },
+  "experiments/data/17lands_pro_games/dafore/ad3d4816ea7f4a5fa3ee7a14f9bfa8b5-1-0.md": {
+   "sha256": "60236bc7e7582721889ef68e2f8d400b9e2f150dde2bc1d8e808f58aa8432d64",
+   "bytes": 10187
+  },
+  "experiments/data/17lands_pro_games/dafore/ad3d4816ea7f4a5fa3ee7a14f9bfa8b5-4-0.log.gz": {
+   "sha256": "8bdac81dad3cb0b8c275411cdf05f016fec67af39ac69bcd0a18decf46534c7c",
+   "bytes": 45845
+  },
+  "experiments/data/17lands_pro_games/dafore/ad3d4816ea7f4a5fa3ee7a14f9bfa8b5-4-0.md": {
+   "sha256": "3edc2a6662ed372e27e98dd4609c74c20ca8886f62b9a8cb57f0ea80b2b11e91",
+   "bytes": 12167
+  },
+  "experiments/data/17lands_pro_games/dafore/ad3d4816ea7f4a5fa3ee7a14f9bfa8b5-6-0.log.gz": {
+   "sha256": "ae30ee5fbe5a2cf35ef3eb88107c2bf354322dd471fd92641af4e73f00cd6193",
+   "bytes": 46628
+  },
+  "experiments/data/17lands_pro_games/dafore/ad3d4816ea7f4a5fa3ee7a14f9bfa8b5-6-0.md": {
+   "sha256": "be4813c7ac1c0e12df1542f2a343fafd53b58ac30c6c61c3472c958168253e9d",
+   "bytes": 13566
+  },
+  "experiments/data/17lands_pro_games/dafore/ad3d4816ea7f4a5fa3ee7a14f9bfa8b5-7-0.log.gz": {
+   "sha256": "6b94544a345424715c7eb6f33595ddb9cfcf6c47886350434bd693721ac1e9f0",
+   "bytes": 22123
+  },
+  "experiments/data/17lands_pro_games/dafore/ad3d4816ea7f4a5fa3ee7a14f9bfa8b5-7-0.md": {
+   "sha256": "c5891ee487a6e064a5d26343eec653f0fa7b83733ff3ab8188e5276af84d7a81",
+   "bytes": 5501
+  },
+  "experiments/data/17lands_pro_games/index.json": {
+   "sha256": "816e75203e0e24748385e037391af6363d9819513a52020094b4279ef926237d",
+   "bytes": 30208
+  },
+  "experiments/data/17lands_pro_games/lsv/09b67e9bb93f411bb43722f162698f4c-2-0.log.gz": {
+   "sha256": "8435e58f444d1654dd182757ca5f28f5290fdc8b64796a9826f0aae7b1b01274",
+   "bytes": 56556
+  },
+  "experiments/data/17lands_pro_games/lsv/09b67e9bb93f411bb43722f162698f4c-2-0.md": {
+   "sha256": "50eb2769890749762566d68b8e992c77040aa23790624572dc9a0abf0abd901a",
+   "bytes": 17396
+  },
+  "experiments/data/17lands_pro_games/lsv/155924760bfe48458a70fdeb48ba7a8a-0-0.log.gz": {
+   "sha256": "5f1bd9b140b7e02fb7277bd9216da15d9dc10c4b444de99e44d816b58c7cfa39",
+   "bytes": 39671
+  },
+  "experiments/data/17lands_pro_games/lsv/155924760bfe48458a70fdeb48ba7a8a-0-0.md": {
+   "sha256": "1b4661f0dbda6390069b79b85795c47888052b5447b21aa592c00b7e74531f18",
+   "bytes": 12813
+  },
+  "experiments/data/17lands_pro_games/lsv/155924760bfe48458a70fdeb48ba7a8a-6-0.log.gz": {
+   "sha256": "8f4ad3601d6769a88949a09556600b0fd1cdb8575cc2433c27dcdd3b00ba66e2",
+   "bytes": 24638
+  },
+  "experiments/data/17lands_pro_games/lsv/155924760bfe48458a70fdeb48ba7a8a-6-0.md": {
+   "sha256": "0875ac46c55cf5af4b465618f393b9e94da0fa12f587f87c72eb36f257cad5fa",
+   "bytes": 7838
+  },
+  "experiments/data/17lands_pro_games/lsv/5af0ce71ae22496a9f6d02f9368f12a5-6-0.log.gz": {
+   "sha256": "07d061acd3a123ec8af059be127a1ea039ed336d3f39f027ee90748042afd504",
+   "bytes": 31926
+  },
+  "experiments/data/17lands_pro_games/lsv/5af0ce71ae22496a9f6d02f9368f12a5-6-0.md": {
+   "sha256": "0da058643ed36a6a9f5e138fc7c2b29b32c1ba690a626b582ae5b63c66042666",
+   "bytes": 10124
+  },
+  "experiments/data/17lands_pro_games/lsv/76614451e3864e1eb8ef466cd815db5d-5-0.log.gz": {
+   "sha256": "44861dbce044e5a78deebbd8ed6c75d4d67376d360bbb0cdab75550f19a9b8a5",
+   "bytes": 55653
+  },
+  "experiments/data/17lands_pro_games/lsv/76614451e3864e1eb8ef466cd815db5d-5-0.md": {
+   "sha256": "5824600f4677840a8da29605cf1d6e95a001278817038340a269ce89c44ac0c6",
+   "bytes": 19210
+  },
+  "experiments/data/17lands_pro_games/veveil/0f348dc4dce34b52a890e68a95c8b256-0-0.log.gz": {
+   "sha256": "e9d8aec9b761f06f83ceb1bfddb635c016dada4cfe7cc00379281fac6e6c1563",
+   "bytes": 31153
+  },
+  "experiments/data/17lands_pro_games/veveil/0f348dc4dce34b52a890e68a95c8b256-0-0.md": {
+   "sha256": "233e4a1537f87873a74da383eea40af67af49b43c94a894f2057d838a1943942",
+   "bytes": 8804
+  },
+  "experiments/data/17lands_pro_games/veveil/0f348dc4dce34b52a890e68a95c8b256-0-1.log.gz": {
+   "sha256": "449feaf3c6b90aad48bea7e1be43ce89436e933b27aa07f75670c60b41282252",
+   "bytes": 23986
+  },
+  "experiments/data/17lands_pro_games/veveil/0f348dc4dce34b52a890e68a95c8b256-0-1.md": {
+   "sha256": "219e14e52a9807a610b202bd1747d442a690459ae281ef18c228382fbcb1b61c",
+   "bytes": 6871
+  },
+  "experiments/data/17lands_pro_games/veveil/7ca0040d058549059c2cb73315b334a5-3-0.log.gz": {
+   "sha256": "e6dc10c181bbc028086901ced5e3ecda382ffb4da387b4a30d3a1ed6b775e1e0",
+   "bytes": 48514
+  },
+  "experiments/data/17lands_pro_games/veveil/7ca0040d058549059c2cb73315b334a5-3-0.md": {
+   "sha256": "7ebd519da13cbbab6377371baf27969993bbf7f4fade45ae5d099998c5097fe0",
+   "bytes": 16745
+  },
+  "experiments/data/17lands_pro_games/veveil/7ca0040d058549059c2cb73315b334a5-7-0.log.gz": {
+   "sha256": "a320e27b779a6bb40d23c5306aa42c0e5008dad137d5c1061b1f538c4dfd65b8",
+   "bytes": 43915
+  },
+  "experiments/data/17lands_pro_games/veveil/7ca0040d058549059c2cb73315b334a5-7-0.md": {
+   "sha256": "e67642316421f94e95fa00583135632d3f620d0a79bcd62a3a34fff5a7c04763",
+   "bytes": 12885
+  },
+  "experiments/data/17lands_pro_games/veveil/aa891d026f4948c9bdbd85ce247b4491-1-0.log.gz": {
+   "sha256": "45cc30d3cae847f3b70da5d13010cb5a43c33254f4c4e0f3b73906bab0d66bf4",
+   "bytes": 36356
+  },
+  "experiments/data/17lands_pro_games/veveil/aa891d026f4948c9bdbd85ce247b4491-1-0.md": {
+   "sha256": "4329cfca7727a99685d2cc0c478a3615c5d52ebf8c68c44067bb57b39f631948",
+   "bytes": 12216
+  },
   "experiments/data/archive/academy/visual-references/README.md": {
    "sha256": "ccc7b4479f7134539350e542d2d46fa3d6a4f588b71806eab3875cb94fa1318c",
    "bytes": 231
