@@ -229,13 +229,13 @@ fn known_decklist_keeps_reveal_until_cards_put_back_in_random_order() {
     let library_size = game.library_from_top(OWNER).count();
     game.run_frame(EffectFrame::new(
         OWNER,
-        vec![Effect::RevealUntil {
-            predicate: CardPredicate {
+        vec![Effect::reveal_until_to(
+            CardPredicate {
                 named: Some("Forest".into()),
                 ..Default::default()
             },
-            to: ZoneType::Hand,
-        }],
+            ZoneType::Hand,
+        )],
     ));
     assert!(game.library_facts(OWNER, VIEWER).is_empty());
     assert_eq!(main(&game), counts(&[("Island", library_size)]));

@@ -1648,3 +1648,383 @@ fn dains_company_has_lifelink_only_with_another_dwarf_and_finds_dwarves_or_equip
         "the Dwarf left"
     );
 }
+
+/// Part in Friendship with `lands` Forests and two Gray Ogres; `top` pinned
+/// on player 0's library. Kills one Ogre and stops with the trigger waiting.
+fn friendship_death(
+    lands: usize,
+    top: &[&str],
+) -> (
+    crate::support::game::Scenario,
+    Vec<managym::state::game_object::ObjectId>,
+    managym::state::game_object::PermanentId,
+) {
+    use crate::support::{
+        game::{force_lands, move_card, pin_top},
+        inspect::card_of,
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Part in Friendship",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Boughside Wanderers",
+    ]);
+    s.force_permanent_on_battlefield(0, "Part in Friendship");
+    force_lands(&mut s, 0, "Forest", lands);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let pinned = pin_top(&mut s, top);
+    let card = card_of(&s, first);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.drain_events();
+    (s, pinned, second)
+}
+
+/// The revealed creature enters when its mana value is at most the lands
+/// you control and goes to hand otherwise; the cards revealed before it go
+/// to the bottom. The trigger fires once per turn, and with no creature
+/// left every card is revealed and put back.
+#[test]
+fn part_in_friendship_puts_the_revealed_creature_by_land_count_once_each_turn() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, library, zone_of},
+    };
+    use managym::{flow::event::GameEvent, state::zone::ZoneType};
+    let revealed = |s: &mut crate::support::game::Scenario| {
+        s.drain_events()
+            .iter()
+            .filter(|event| matches!(event, GameEvent::CardRevealed { .. }))
+            .count()
+    };
+
+    // Llanowar Elves (1) fits under three lands.
+    let (mut s, top, second) = friendship_death(3, &["Plains", "Island", "Llanowar Elves"]);
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Battlefield));
+    assert_eq!(revealed(&mut s), 3, "each revealed card once");
+    let bottom: std::collections::BTreeSet<_> = library(&s, 0)[..2].iter().copied().collect();
+    assert_eq!(bottom, top[..2].iter().copied().collect());
+
+    // A second death this turn does not trigger.
+    let order = library(&s, 0);
+    let card = card_of(&s, second);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s.game().state.pending_triggers.is_empty());
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(library(&s, 0), order);
+
+    // Boughside Wanderers (6) is above three lands: it goes to hand, revealed once.
+    let (mut s, top, _) = friendship_death(3, &["Forest", "Boughside Wanderers"]);
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    assert_eq!(revealed(&mut s), 2);
+    assert_eq!(library(&s, 0)[0], top[0], "the Forest is on the bottom");
+
+    // No creature: everything is revealed and stays in the library.
+    let (mut s, _, _) = friendship_death(3, &[]);
+    for object in library(&s, 0) {
+        if s.game().state[object].types.is_creature() {
+            move_card(&mut s, object, ZoneType::Exile);
+        }
+    }
+    let mut cards = library(&s, 0);
+    let battlefield = s.zone_size(0, ZoneType::Battlefield);
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(revealed(&mut s), cards.len());
+    assert_eq!(s.zone_size(0, ZoneType::Battlefield), battlefield);
+    let mut after = library(&s, 0);
+    cards.sort();
+    after.sort();
+    assert_eq!(after, cards);
+}
+
+/// Riddles in the Dark is Curator of Destinies' private split of four.
+#[test]
+fn riddles_in_the_dark_splits_four_privately_for_the_opponent_to_choose() {
+    use crate::support::{
+        game::pin_top,
+        inspect::zone_of,
+        play::{cast, choose_mode, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Riddles in the Dark"]);
+    let top = pin_top(&mut s, &["Island", "Swamp", "Forest", "Mountain"]);
+    cast(&mut s, "Riddles in the Dark");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    // Island face up, the rest face down.
+    for i in 0..4 {
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        s.step_action(usize::from(i > 0));
+    }
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
+    for card in &top[1..] {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Hand));
+    }
+}
+
+/// Old Thrush gains 2 whether or not it searches; a found basic is revealed
+/// and ends on top after the shuffle, and not searching keeps the order.
+#[test]
+fn old_thrush_gains_life_and_may_put_a_revealed_basic_on_top() {
+    use crate::support::{
+        game::move_card,
+        inspect::{library, library_card, offered_cards},
+        play::{choose_mode, select_card},
+    };
+    use managym::{flow::event::GameEvent, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Old Thrush", "Gray Ogre"]);
+    let life = s.life(0);
+    let thrush = library_card(&s, 0, "Old Thrush");
+    move_card(&mut s, thrush, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.life(0), life + 2);
+    let order = library(&s, 0);
+
+    let mut decline = s.clone();
+    choose_mode(&mut decline, 1);
+    settle(&mut decline);
+    assert_eq!(library(&decline, 0), order, "no search, no shuffle");
+
+    choose_mode(&mut s, 0);
+    let offered = offered_cards(&s);
+    assert!(offered
+        .iter()
+        .all(|card| s.game().state[*card].types.is_land()));
+    let plains = *offered
+        .iter()
+        .find(|card| s.game().state[**card].name == "Plains")
+        .unwrap();
+    s.drain_events();
+    select_card(&mut s, plains);
+    settle(&mut s);
+    let top = *library(&s, 0).last().unwrap();
+    assert_eq!(s.game().state[top].name, "Plains");
+    assert!(s
+        .drain_events()
+        .iter()
+        .any(|event| matches!(event, GameEvent::CardRevealed { .. })));
+}
+
+/// Two found basics: the player picks which enters tapped and the other goes
+/// to hand. One found: it enters tapped.
+#[test]
+fn troop_of_ponies_puts_one_found_basic_onto_the_battlefield_tapped_and_the_other_into_hand() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{offered_cards, permanent_of, tapped, zone_of},
+        play::{activate, select_card},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Troop of Ponies"]);
+    let troop = s.force_permanent_on_battlefield(0, "Troop of Ponies");
+    clear_summoning_sickness(&mut s, troop);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, troop, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert!(s.game().state.permanents[troop].is_none(), "sacrificed");
+    let named = |s: &crate::support::game::Scenario, name: &str| {
+        *offered_cards(s)
+            .iter()
+            .find(|card| s.game().state[**card].name == name)
+            .unwrap()
+    };
+    let plains = named(&s, "Plains");
+    let island = named(&s, "Island");
+
+    let mut one = s.clone();
+    select_card(&mut one, plains);
+    settle(&mut one);
+    let land = permanent_of(&one, plains).expect("on the battlefield");
+    assert!(tapped(&one, land));
+
+    select_card(&mut s, plains);
+    select_card(&mut s, island);
+    let mut offered = offered_cards(&s);
+    offered.sort();
+    let mut both = vec![
+        crate::support::inspect::now(&s, plains),
+        crate::support::inspect::now(&s, island),
+    ];
+    both.sort();
+    assert_eq!(offered, both);
+    select_card(&mut s, island);
+    settle(&mut s);
+    let land = permanent_of(&s, island).expect("on the battlefield");
+    assert!(tapped(&s, land));
+    assert_eq!(zone_of(&s, plains), Some(ZoneType::Hand));
+}
+
+/// Chapter I exiles up to two basic Plains with the Saga and gains 2; II and
+/// III each return one; IV pumps a creature you control on each attack.
+#[test]
+fn roads_go_ever_ever_on_exiles_plains_returns_them_and_pumps_attackers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        inspect::{offered_cards, zone_of},
+        play::{attack_with, select_card},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Roads Go Ever, Ever On", "Gray Ogre"]);
+    let life = s.life(0);
+    let saga = crate::support::game::put_onto_battlefield(&mut s, 0, "Roads Go Ever, Ever On");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert!(offered
+        .iter()
+        .all(|card| s.game().state[*card].name == "Plains"));
+    let found = [offered[0], offered[1]];
+    for card in found {
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 2);
+    for card in found {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    for _ in 0..2 {
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+    }
+    for card in found {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    }
+
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.force_permanent_on_battlefield(0, "Plains");
+    set_counters(&mut s, saga, CounterKind::Lore, 3);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let plains_count = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Battlefield, PlayerId(0))
+        .iter()
+        .filter(|object| {
+            s.game().state[**object]
+                .subtypes
+                .iter()
+                .any(|t| t == "Plains")
+        })
+        .count() as i32;
+    assert_eq!(plains_count, 1, "the returned Plains are in hand");
+    assert_eq!(
+        s.game().characteristics(ogre).pt(),
+        (3, 3),
+        "Gray Ogre is 2/2"
+    );
+}
+
+/// The land enters tapped; beholding an Elf on the battlefield or in hand
+/// untaps it, and declining leaves it tapped.
+#[test]
+fn elven_passage_fetches_a_tapped_basic_and_untaps_it_when_an_elf_is_beheld() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, offered_cards, permanent_of, tapped},
+        play::{activate, choose, select_card},
+    };
+    use managym::agent::action::Action;
+
+    for elf in ["battlefield", "hand", "none"] {
+        let mut s = five_color_setup(&["Elven Passage", "Llanowar Elves"]);
+        let passage = s.force_permanent_on_battlefield(0, "Elven Passage");
+        let beheld = match elf {
+            "battlefield" => {
+                let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+                Some(card_of(&s, elves))
+            }
+            "hand" => Some(force_new_card_in_hand(&mut s, 0, "Llanowar Elves")),
+            _ => None,
+        };
+        let life = s.life(0);
+        activate(&mut s, passage, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.life(0), life - 1);
+        let forest = *offered_cards(&s)
+            .iter()
+            .find(|card| s.game().state[**card].name == "Forest")
+            .unwrap();
+        select_card(&mut s, forest);
+        match beheld {
+            Some(object) => {
+                let object = crate::support::inspect::now(&s, object);
+                choose(
+                    &mut s,
+                    |a| matches!(a, Action::SelectCard { object: chosen, .. } if *chosen == object),
+                );
+            }
+            None => {}
+        }
+        settle(&mut s);
+        let land = permanent_of(&s, forest).expect("on the battlefield");
+        assert_eq!(tapped(&s, land), beheld.is_none(), "{elf}");
+    }
+}
+
+/// The land fetches a tapped basic; Halflingcycling finds a Halfling.
+#[test]
+fn hobbit_hole_fetches_a_tapped_basic_and_halflingcycles_for_a_halfling() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, offered_cards, permanent_of, tapped, zone_of},
+        play::{activate, activate_card, select_card},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Hobbit Hole", "Bilbo, Thief in the Night"]);
+    let hole = s.force_permanent_on_battlefield(0, "Hobbit Hole");
+    activate(&mut s, hole, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let island = *offered_cards(&s)
+        .iter()
+        .find(|card| s.game().state[**card].name == "Island")
+        .unwrap();
+    select_card(&mut s, island);
+    settle(&mut s);
+    let land = permanent_of(&s, island).expect("on the battlefield");
+    assert!(tapped(&s, land));
+
+    let cycler = force_new_card_in_hand(&mut s, 0, "Hobbit Hole");
+    s.set_player_mana_pool(0, "4");
+    activate_card(&mut s, cycler, 1);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert!(!offered.is_empty());
+    assert!(offered
+        .iter()
+        .all(|card| s.game().state[*card].name == "Bilbo, Thief in the Night"));
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cycler), Some(ZoneType::Graveyard));
+    assert!(hand(&s, 0)
+        .iter()
+        .any(|card| s.game().state[*card].name == "Bilbo, Thief in the Night"));
+}

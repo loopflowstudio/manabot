@@ -2959,12 +2959,10 @@ impl Game {
                 frame.this_way = objects;
                 None
             }
-            Effect::RevealUntil { predicate, to } => {
-                if let Some(event) =
-                    self.reveal_until(frame.controller, predicate, *to, Asker::Frame(frame))
-                {
-                    frame.batch = Some(self.event_batch(EventBinding::None, [event]));
-                }
+            Effect::RevealUntil { predicate, effects } => {
+                let (found, passed) =
+                    self.reveal_until(frame.controller, predicate, Asker::Frame(frame));
+                frame.select_scope(found.into_iter().collect(), passed, None, effects.clone());
                 None
             }
             Effect::RevealHandDiscardChosen {

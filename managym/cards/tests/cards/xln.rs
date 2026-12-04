@@ -321,3 +321,73 @@ fn new_horizons_grants_the_land_two_mana_of_one_color() {
         (2, 2)
     );
 }
+
+/// Settle the Wreckage exiles every creature the target player attacks
+/// with, tokens included, and lets that player search for that many basics,
+/// which enter tapped. Not searching leaves their library in order.
+#[test]
+fn settle_the_wreckage_exiles_attackers_and_offers_that_many_tapped_basics() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, library, offered_cards, permanent_of, tapped, zone_of},
+        play::{attack_with_group, cast, choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Settle the Wreckage", "Gray Ogre", "Llanowar Elves"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let token = s
+        .game_mut()
+        .create_token("token.cat_1_1_w", PlayerId(1))
+        .unwrap();
+    let home = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    for creature in [ogre, token, home] {
+        clear_summoning_sickness(&mut s, creature);
+    }
+    let ogre_card = card_of(&s, ogre);
+    let home_card = card_of(&s, home);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[ogre, token]);
+    if s.action_space().player == Some(PlayerId(1)) {
+        s.pass_priority();
+    }
+    s.set_player_mana_pool(0, "2WW");
+    cast(&mut s, "Settle the Wreckage");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    assert!(s.game().state.permanents[token].is_none());
+    assert!(permanent_of(&s, home_card).is_some(), "not attacking");
+
+    let order = library(&s, 1);
+    let mut decline = s.clone();
+    choose_mode(&mut decline, 1);
+    settle(&mut decline);
+    assert_eq!(library(&decline, 1), order);
+
+    choose_mode(&mut s, 0);
+    let found: Vec<_> = offered_cards(&s).into_iter().take(2).collect();
+    for card in &found {
+        select_card(&mut s, *card);
+    }
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        panic!("two exiled creatures allow two basics");
+    }
+    settle(&mut s);
+    for card in found {
+        let land = permanent_of(&s, card).expect("on the battlefield");
+        assert!(tapped(&s, land));
+        assert_eq!(
+            s.game().state.permanents[land].as_ref().unwrap().controller,
+            PlayerId(1)
+        );
+    }
+}

@@ -1156,10 +1156,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Reveal {
             what: ObjectSelector::Selected,
         },
-        Effect::RevealUntil {
-            predicate: CardPredicate::creature(),
-            to: ZoneType::Hand,
-        },
+        Effect::reveal_until_to(CardPredicate::creature(), ZoneType::Hand),
         Effect::If {
             condition: Condition::YourTurn,
             then: draw(),

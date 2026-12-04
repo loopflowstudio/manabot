@@ -2802,13 +2802,15 @@ pub enum Effect {
         what: ObjectSelector,
     },
     /// "Reveal cards from the top of your library until you reveal a
-    /// [predicate] card. Put that card into `to` (hand or battlefield) and the
-    /// rest on the bottom of your library in a random order." The cards stay in
-    /// the library while revealed; with no match, every card is revealed and
-    /// the library is put back in a random order.
+    /// [predicate] card" (CR 701.20a), then run `effects` with the matching
+    /// card bound as `Selected` and the cards revealed before it as
+    /// `Unselected`. The cards stay in the library while revealed, at public
+    /// positions; with no match, every card is revealed and `Selected` is
+    /// empty. `Effect::reveal_until_to` writes the common "put that card
+    /// [there] and the rest on the bottom in a random order".
     RevealUntil {
         predicate: CardPredicate,
-        to: ZoneType,
+        effects: Vec<Effect>,
     },
     /// The target player reveals their hand (it becomes public knowledge);
     /// the effect's controller chooses a matching card and that player
@@ -3762,6 +3764,7 @@ impl Effect {
             | Self::EachPlayerMay { effects }
             | Self::EachPlayerChooses { effects, .. }
             | Self::OpponentChoosesRevealed { effects, .. }
+            | Self::RevealUntil { effects, .. }
             | Self::ChooseValue { effects, .. }
             | Self::MayOnceEachTurn { effects } => effects.iter().any(test),
             Self::Modal(Modes { modes, .. }) | Self::TriggerModes(Modes { modes, .. }) => {
@@ -3991,6 +3994,7 @@ impl Effect {
             | Effect::EachPlayerMay { effects }
             | Effect::EachPlayerChooses { effects, .. }
             | Effect::OpponentChoosesRevealed { effects, .. }
+            | Effect::RevealUntil { effects, .. }
             | Effect::ChooseValue { effects, .. }
             | Effect::RepeatWhile { effects, .. } => effects.iter().find_map(Effect::target_spec),
             Effect::BecomeCopy { .. }
@@ -4014,7 +4018,6 @@ impl Effect {
             | Effect::Earthbend { .. }
             | Effect::Discard { .. }
             | Effect::Reveal { .. }
-            | Effect::RevealUntil { .. }
             | Effect::DrainLife { .. }
             | Effect::SelectTargetRequirement { .. }
             | Effect::ApplyContinuous { .. }
@@ -4491,6 +4494,40 @@ impl Effect {
 
     /// Put an object on the stated end without shuffling. Placement commits
     /// with the move, before linked returns can ask a subsequent question.
+    /// "Put one onto the battlefield tapped and the other into your hand",
+    /// inside a search: the found cards are chosen between once both are
+    /// known, and "the other" is whichever of them is still in the library.
+    pub fn one_tapped_other_to_hand() -> Vec<Effect> {
+        vec![
+            Effect::SelectCards {
+                may: false,
+                distinct_names: false,
+                random: false,
+                from: ObjectSelector::Selected,
+                predicate: CardPredicate::default(),
+                max_mana_value: None,
+                min: 1,
+                max: EffectValue::Fixed(1),
+                effects: vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                if_declined: vec![],
+            },
+            Effect::return_to_hand(ObjectSelector::Selected),
+        ]
+    }
+
+    /// "Reveal cards from the top of your library until you reveal a
+    /// [predicate] card. Put that card [into `to`] and the rest on the bottom
+    /// of your library in a random order."
+    pub fn reveal_until_to(predicate: CardPredicate, to: ZoneType) -> Self {
+        Effect::RevealUntil {
+            predicate,
+            effects: vec![
+                Self::move_to(ObjectSelector::Selected, to),
+                Self::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom),
+            ],
+        }
+    }
+
     pub fn put_in_library(what: ObjectSelector, end: LibraryEnd) -> Self {
         Effect::Move {
             unrevealed: false,

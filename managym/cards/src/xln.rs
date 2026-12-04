@@ -1,8 +1,8 @@
 //! Ixalan.
 use managym_state::ability::PaymentCost;
 use managym_state::ability::{
-    Ability, Condition, Effect, ObjectSelector, Scope, TargetRequirement, TargetSpec,
-    TriggerCondition, TriggerSubject,
+    Ability, Condition, Effect, ObjectSelector, PlayerSelector, Scope, TargetRequirement,
+    TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryChoiceKind, Keyword,
@@ -24,6 +24,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         dive_down(),
         rivers_rebuke(),
         bishops_soldier(),
+        settle_the_wreckage(),
     ]
 }
 
@@ -213,6 +214,44 @@ fn new_horizons() -> CardDefinition {
                 }],
                 ..Default::default()
             })],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn settle_the_wreckage() -> CardDefinition {
+    let text_box = "Exile all attacking creatures target player controls. That player may search their library for that many basic land cards, put those cards onto the battlefield tapped, then shuffle.";
+    CardDefinition {
+        key: "xln.settle_the_wreckage",
+        scryfall_id: "9cbd346e-098a-4cf6-a72f-468376fd2e8f",
+        printed: PrintedCharacteristics {
+            name: "Settle the Wreckage".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::exile(ObjectSelector::each(
+                    Scope::TargetPlayerControls,
+                    CardPredicate {
+                        attacking: true,
+                        ..CardPredicate::creature()
+                    },
+                )),
+                // "That many" counts every exiled creature, tokens included.
+                // Not searching leaves their library unshuffled.
+                Effect::ForPlayer {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+                    effects: vec![Effect::choose_one(vec![
+                        vec![Effect::search_library(
+                            CardPredicate::basic_land(),
+                            ObjectSelector::Moved.count(),
+                            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                        )],
+                        vec![],
+                    ])],
+                },
+            ],
             text_box: text_box.into(),
             ..Default::default()
         },

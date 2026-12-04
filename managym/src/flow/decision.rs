@@ -4718,6 +4718,11 @@ impl Game {
     ) {
         match objects.as_slice() {
             [] => {}
+            // The top card's move to the bottom is public, so every fact
+            // keeps its place relative to the others.
+            [object] if self.state.zones.top(ZoneType::Library, owner) == Some(*object) => {
+                self.place_entrant_on_bottom(*object);
+            }
             [object] => {
                 self.reorder_in_library(*object, LibraryEnd::Bottom);
             }
@@ -4766,80 +4771,27 @@ impl Game {
     }
 
     /// Reveal cards from the top of `player`'s library until one matches
-    /// `predicate`; it moves to `to` (hand immediately, or battlefield as a
-    /// returned entry proposal) and the cards revealed before it go to the
-    /// bottom in a random order. The cards never leave the library while
-    /// revealed, so the match leaves a public position and a single passed
-    /// card keeps every fact below it and is publicly known on the bottom.
+    /// `predicate` (CR 701.20a), returning the match and the cards revealed
+    /// before it, from the top. The cards stay in the library while
+    /// revealed, so both seats learn them and their positions; the caller's
+    /// instructions move them.
     pub(crate) fn reveal_until(
         &mut self,
         player: PlayerId,
         predicate: &CardPredicate,
-        to: ZoneType,
         asker: Asker<'_>,
-    ) -> Option<crate::flow::proposed_event::ProposedEvent> {
-        let from_top: Vec<ObjectId> = self.library_from_top(player).collect();
-        let hit = from_top
+    ) -> (Option<ObjectId>, Vec<ObjectId>) {
+        let mut passed: Vec<ObjectId> = self.library_from_top(player).collect();
+        let hit = passed
             .iter()
             .position(|object| self.object_matches_predicate(*object, predicate, asker));
-        let passed_count = hit.unwrap_or(from_top.len());
-        self.remember_decklist(
-            player,
-            &from_top[..passed_count + usize::from(hit.is_some())],
-        );
-        let passed = from_top[..passed_count].to_vec();
-        for object in &passed {
-            self.emit(GameEvent::CardRevealed {
-                owner: player,
-                definition: self.state[*object].definition_id,
-            });
-        }
-        let mut battlefield_move = None;
-        if let Some(index) = hit {
-            let found = from_top[index];
-            let entry = ZoneEntry {
-                inspected_library_departure: true,
-                ..ZoneEntry::default()
-            };
-            match to {
-                ZoneType::Battlefield => {
-                    self.emit(GameEvent::CardRevealed {
-                        owner: player,
-                        definition: self.state[found].definition_id,
-                    });
-                    battlefield_move = Some(self.zone_move_proposal(
-                        found,
-                        ZoneType::Battlefield,
-                        ZoneEntry {
-                            controller: Some(player),
-                            ..entry
-                        },
-                    ));
-                }
-                ZoneType::Hand => self.reveal_object_to_hand(found, player, entry),
-                other => unreachable!("RevealUntil expects Hand or Battlefield, got {other:?}"),
-            }
-        }
-        match passed.as_slice() {
-            [] => {}
-            [top] => {
-                let definition = self.state[*top].definition_id;
-                let knowledge = self.state.known_library_mut(player);
-                for view in [&mut knowledge.public, &mut knowledge.own] {
-                    view.insert(0, definition);
-                    LibraryKnowledge::bound(view);
-                }
-                self.place_entrant_on_bottom(*top);
-            }
-            _ => {
-                let mut rest = passed;
-                rest.shuffle(self.state.rng_mut());
-                for object in rest {
-                    self.reposition_library_object(player, object, 0);
-                }
-            }
-        }
-        battlefield_move
+        let revealed = hit.map_or(passed.len(), |index| index + 1);
+        passed.truncate(revealed);
+        self.reveal_cards(&passed);
+        self.reveal_library_objects(player, &passed);
+        self.remember_library_objects(player, &passed);
+        let found = hit.and_then(|_| passed.pop());
+        (found, passed)
     }
 
     /// Put the top card of its owner's library on the bottom ("on the bottom

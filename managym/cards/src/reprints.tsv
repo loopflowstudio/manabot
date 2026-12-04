@@ -514,6 +514,7 @@ pm15.reclamation_sage	2xm c14 c18 c20 cma cmr fdn j22 khc ltc m15 m19 plst prm s
 por.cruel_tutor	plst pz2 tle
 por.raging_goblin	10e 6ed 7ed 8ed 9ed anb ath brb btd dd1 evg exo m10 oana p02 psal s99
 por.wind_drake	6ed 7ed 8ed 9ed brb dgm kld m10 m13 plst s99 tmp tpr
+por.wood_elves	hob
 prtr.dryad_militant	fdn gk1 plst prm rtr
 psal.frenzied_goblin	a25 clu ddn f15 fdn gk1 j22 m15 prm rav
 psal.three_dreams	pc2 pca rav tle
@@ -960,6 +961,7 @@ xln.dive_down	fdn plst
 xln.new_horizons	40k fdn jmp plst war
 xln.pirate_s_cutlass	cmr fdn jmp
 xln.rivers_rebuke	fdn gn2 ncc pxln
+xln.settle_the_wreckage	hob
 xln.sorcerous_spyglass	eld fdn lci peld pxln sld tsr
 xln.storm_fleet_spy	fdn
 zen.adventuring_gear	fdn j22

@@ -3388,10 +3388,10 @@ fn spinner_of_souls() -> CardDefinition {
                     ),
                 },
                 effects: vec![Effect::choose_one(vec![
-                    vec![Effect::RevealUntil {
-                        predicate: CardPredicate::creature(),
-                        to: ZoneType::Hand,
-                    }],
+                    vec![Effect::reveal_until_to(
+                        CardPredicate::creature(),
+                        ZoneType::Hand,
+                    )],
                     vec![],
                 ])],
             }],

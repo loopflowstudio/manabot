@@ -3254,10 +3254,10 @@ fn identity_echo() -> CardDefinition {
                     Effect::exile(ObjectSelector::Target(TargetSpec::PermanentYouControl {
                         predicate: CardPredicate::creature_or_planeswalker(),
                     })),
-                    Effect::RevealUntil {
-                        predicate: CardPredicate::creature_or_planeswalker(),
-                        to: ZoneType::Battlefield,
-                    },
+                    Effect::reveal_until_to(
+                        CardPredicate::creature_or_planeswalker(),
+                        ZoneType::Battlefield,
+                    ),
                 ],
                 ..Default::default()
             }],

@@ -2,8 +2,9 @@
 use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Condition, Effect, EffectValue, LibraryEnd, ObjectProperty,
-        ObjectSelector, PaymentCost, PlayWindow, PlayerSelector, Scope, TargetRequirement,
+        Ability, Actor, Aggregate, CompareOp, Condition, DelayedEvent, DelayedExpiry,
+        DelayedFrequency, Effect, EffectValue, LibraryEnd, LinkedExile, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope, TargetRequirement,
         TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
@@ -42,6 +43,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         through_the_forest_gate(),
         boughside_wanderers(),
         dains_company(),
+        part_in_friendship(),
+        riddles_in_the_dark(),
+        old_thrush(),
+        troop_of_ponies(),
+        roads_go_ever_ever_on(),
+        elven_passage(),
+        hobbit_hole(),
     ]
 }
 
@@ -1084,6 +1092,316 @@ fn dains_company() -> CardDefinition {
                 subtypes_any: vec!["Dwarf".into(), "Equipment".into()],
                 ..Default::default()
             })])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn part_in_friendship() -> CardDefinition {
+    let text_box = "Whenever a nontoken creature you control dies, reveal cards from the top of your library until you reveal a creature card. If its mana value is less than or equal to the number of lands you control, put it onto the battlefield. Otherwise, put it into your hand. Put the rest on the bottom of your library in a random order. This ability triggers only once each turn.";
+    CardDefinition {
+        key: "hob.part_in_friendship",
+        scryfall_id: "b4ff1eac-6d97-40ab-9b7c-c2fdca0917d9",
+        printed: PrintedCharacteristics {
+            name: "Part in Friendship".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            text_box: text_box.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::Dies {
+                        subject: TriggerSubject::you_control(
+                            CardPredicate::creature().and_not(CardPredicate::token()),
+                        ),
+                    }),
+                },
+                intervening_if: None,
+                // With no creature revealed, nothing is selected and both
+                // moves of the match do nothing.
+                effects: vec![Effect::RevealUntil {
+                    predicate: CardPredicate::creature(),
+                    effects: vec![
+                        Effect::If {
+                            condition: Condition::compare(
+                                ObjectSelector::Selected
+                                    .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                                CompareOp::Le,
+                                ObjectSelector::each_you_control(CardPredicate::card_type(
+                                    CardType::Land,
+                                ))
+                                .count(),
+                            ),
+                            then: vec![Effect::put_onto_battlefield(
+                                ObjectSelector::Selected,
+                                false,
+                            )],
+                            otherwise: vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                        },
+                        Effect::put_in_library(
+                            ObjectSelector::Unselected,
+                            LibraryEnd::BottomRandom,
+                        ),
+                    ],
+                }],
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn riddles_in_the_dark() -> CardDefinition {
+    let text_box = "Look at the top four cards of your library and separate them into a face-down pile and a face-up pile. An opponent chooses one of the piles. Put that pile into your hand and the other into your graveyard.";
+    CardDefinition {
+        key: "hob.riddles_in_the_dark",
+        scryfall_id: "a6129286-7437-4ba4-be55-586a22cd67ca",
+        printed: PrintedCharacteristics {
+            name: "Riddles in the Dark".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::SeparatePiles {
+                look: 4,
+                public: false,
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn old_thrush() -> CardDefinition {
+    let text_box = "Flying\nWhen this creature enters, you gain 2 life. You may search your library for a basic land card, reveal it, then shuffle and put that card on top.";
+    CardDefinition {
+        key: "hob.old_thrush",
+        scryfall_id: "3ad02b56-13ec-46ef-92bd-ae078b8bb517",
+        printed: PrintedCharacteristics {
+            name: "Old Thrush".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Bird".into()],
+            power: Some(1),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            text_box: text_box.into(),
+            abilities: vec![Ability::enters(vec![
+                Effect::gain_life(2),
+                // Not searching leaves the library unshuffled.
+                Effect::choose_one(vec![
+                    vec![Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
+                        random: false,
+                        from: ObjectSelector::Zone(ZoneType::Library),
+                        predicate: CardPredicate::basic_land(),
+                        max_mana_value: None,
+                        min: 0,
+                        max: EffectValue::Fixed(1),
+                        effects: vec![
+                            Effect::Reveal {
+                                what: ObjectSelector::Selected,
+                            },
+                            Effect::ShuffleLibrary,
+                            Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top),
+                        ],
+                        if_declined: vec![Effect::ShuffleLibrary],
+                    }],
+                    vec![],
+                ]),
+            ])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn troop_of_ponies() -> CardDefinition {
+    let text_box = "{2}, {T}, Sacrifice this creature: Search your library for up to two basic land cards, reveal them, put one onto the battlefield tapped and the other into your hand, then shuffle.";
+    CardDefinition {
+        key: "hob.troop_of_ponies",
+        scryfall_id: "0b4b1c59-bcec-4779-9e27-0e6f9feb4e11",
+        printed: PrintedCharacteristics {
+            name: "Troop of Ponies".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Horse".into()],
+            power: Some(2),
+            toughness: Some(1),
+            text_box: text_box.into(),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                effects: vec![Effect::search_library(
+                    CardPredicate::basic_land(),
+                    EffectValue::Fixed(2),
+                    Effect::one_tapped_other_to_hand(),
+                )],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn roads_go_ever_ever_on() -> CardDefinition {
+    let text_box = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Search your library for up to two basic Plains cards, exile them, then shuffle. You gain 2 life.\nII, III — Put a card exiled with this Saga into its owner's hand.\nIV — Whenever you attack this turn, target creature you control gets +1/+1 until end of turn for each Plains you control.";
+    let return_one = || {
+        vec![Effect::SelectCards {
+            may: false,
+            distinct_names: false,
+            random: false,
+            from: ObjectSelector::ExiledWithSource,
+            predicate: CardPredicate::default(),
+            max_mana_value: None,
+            min: 1,
+            max: EffectValue::Fixed(1),
+            effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
+            if_declined: vec![],
+        }]
+    };
+    let plains = || ObjectSelector::each_you_control(CardPredicate::subtype("Plains")).count();
+    let creature_you_control = ObjectSelector::Target(TargetSpec::CreatureYouControl);
+    CardDefinition {
+        key: "hob.roads_go_ever_ever_on",
+        scryfall_id: "b3c1ebd6-967f-4b8c-8f1f-442ce8c1da24",
+        printed: PrintedCharacteristics {
+            name: "Roads Go Ever, Ever On".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            text_box: text_box.into(),
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![
+                        Effect::search_library(
+                            CardPredicate {
+                                subtype: Some("Plains".into()),
+                                ..CardPredicate::basic_land()
+                            },
+                            EffectValue::Fixed(2),
+                            vec![Effect::exile_linked(
+                                ObjectSelector::Selected,
+                                LinkedExile::WithSource,
+                            )],
+                        ),
+                        Effect::gain_life(2),
+                    ],
+                ),
+                Ability::chapter(2, return_one()),
+                Ability::chapter(3, return_one()),
+                Ability::chapter(
+                    4,
+                    vec![Effect::CreateDelayedTrigger {
+                        event: DelayedEvent::Whenever(Box::new(TriggerCondition::attacks(
+                            TriggerSubject::you_control(CardPredicate::creature()),
+                            Per::Batch,
+                        ))),
+                        frequency: DelayedFrequency::EachMatch,
+                        expiry: DelayedExpiry::ThisTurn,
+                        remember: None,
+                        effects: vec![Effect::until_end_of_turn(
+                            creature_you_control,
+                            Modification::ModifyPt {
+                                power: plains(),
+                                toughness: plains(),
+                            },
+                        )],
+                    }],
+                ),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn elven_passage() -> CardDefinition {
+    let text_box = "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. You may behold an Elf. If you do, untap that land. (To behold an Elf, choose an Elf you control or reveal an Elf card from your hand.)";
+    CardDefinition {
+        key: "hob.elven_passage",
+        scryfall_id: "dd1fd2ab-2565-4798-a832-fc849df82f74",
+        printed: PrintedCharacteristics {
+            name: "Elven Passage".into(),
+            types: CardTypes::new([CardType::Land]),
+            text_box: text_box.into(),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Life(1),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                // "That land" is the search's move, read in the selection's
+                // scope; the shuffle moves nothing. Beholding with no land
+                // found would untap nothing, so it is not offered.
+                effects: vec![Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
+                    random: false,
+                    from: ObjectSelector::Zone(ZoneType::Library),
+                    predicate: CardPredicate::basic_land(),
+                    max_mana_value: None,
+                    min: 0,
+                    max: EffectValue::Fixed(1),
+                    effects: vec![
+                        Effect::put_onto_battlefield(ObjectSelector::Selected, true),
+                        Effect::ShuffleLibrary,
+                        Effect::OptionalPayment {
+                            cost: PaymentCost::Behold(CardPredicate::subtype("Elf")),
+                            if_paid: vec![Effect::untap(ObjectSelector::Moved)],
+                            if_declined: vec![],
+                        },
+                    ],
+                    if_declined: vec![Effect::ShuffleLibrary],
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn hobbit_hole() -> CardDefinition {
+    let text_box = "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nHalflingcycling {4} ({4}, Discard this card: Search your library for a Halfling card, reveal it, put it into your hand, then shuffle.)";
+    CardDefinition {
+        key: "hob.hobbit_hole",
+        scryfall_id: "0365c439-30bf-4d32-a791-166751bdb996",
+        printed: PrintedCharacteristics {
+            name: "Hobbit Hole".into(),
+            types: CardTypes::new([CardType::Land]),
+            text_box: text_box.into(),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
+                    effects: vec![Effect::search_library(
+                        CardPredicate::basic_land(),
+                        EffectValue::Fixed(1),
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                    )],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    zone: ActivationZone::Hand,
+                    costs: vec![PaymentCost::source(How::Discarded)],
+                    cycling: true,
+                    mana_cost: ManaCost::parse("{4}"),
+                    effects: vec![Effect::search_library(
+                        CardPredicate::subtype("Halfling"),
+                        EffectValue::Fixed(1),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    )],
+                    ..Default::default()
+                },
+            ],
             ..Default::default()
         },
         ..Default::default()
