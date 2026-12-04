@@ -94,7 +94,6 @@ The README explains how a part works; the guide holds constraints an agent would
 - [docs/experiments.md](../docs/experiments.md): states the two experiment goals, adds `## Experiment ledger` with schema/query example, and distinguishes "experiment ledger" (`experiments/ledger.tsv`) from "recipe promotion history" (`manabot/recipes/tla_trophy.md`).
 - [experiments/README.md](../experiments/README.md): states the two experiment goals, adds `## Experiment ledger`, and deletes `## Index` (Pass 2 reads the pre-deletion index from base commit `7b115505fe:experiments/README.md`).
 - [docs/development.md](../docs/development.md): documents directory-scoped `AGENTS.md` guides and `CLAUDE.md` symlinks, updates the arena-suite pointer to `manabot/AGENTS.md`, documents `tests/infra/test_context_docs.py` / `verify_plan.py` / release exclusion, and updates the CI selection table (`AGENTS.md`/`CLAUDE.md`/`experiments/ledger.tsv` → `Python unit`; `manabot/RESEARCH.md` → docs no-op).
-- `manabot/RESEARCH.md` stays for Pass 3 because its refreshed "What we know" section cites concrete `experiments/ledger.tsv` IDs created in Pass 2.
 
 ### Pass 1 — Complete
 
@@ -104,9 +103,22 @@ The README explains how a part works; the guide holds constraints an agent would
 
 `3999fb2bd` seeded 97 levers in `experiments/ledger.tsv`, checked the schema and live report paths, and wired the experiment and performance workflows into the ledger. `uv run --no-sync python scripts/verify_plan.py run --base 107acc709ca1f6d2cee788718fa08b19adb22b33` passed four tests in 0.506 s without an extension build. Workflow validation compiled seven graphs in 0.83 s using the running Graph's cached `lf` build `9e35958c5` from `~/.lf/bin/`; the older app CLI cannot resolve the current graph definitions.
 
-### Pass 3 — RESEARCH.md direction + acceptance
-- Rewrite around what the program is learning, what it knows (ledger ids), what is open; link the recipe; keep the five anchors.
-- Run acceptance commands below; clean `git status`.
+### Pass 3 — Complete
+
+`22447acfb` refreshed `manabot/RESEARCH.md` around the TLA and FDN program,
+linked the standing recipe, and used dated receipts for the cost baselines.
+The link check resolved 24 ledger IDs, 20 local links and all five incoming
+anchors. The original pass-scoped verifier
+(`uv run --no-sync python scripts/verify_plan.py run --base 44462faa87c8a772d5a90a1cd7b861391db5679f`)
+classified both changed Markdown files as docs-only.
+
+Across the four infrastructure test files below, 280 tests passed in the
+201.82 s run and eight fixtures needed Maturin beside the test interpreter.
+Those eight passed in 23.76 s after installing locked Maturin 1.14.1 beside
+CPython 3.13 in a temporary uv environment. The workflow validator compiled
+seven graphs in 2.58 s with cached Loopflow 0.16.0 build `03907e431`. Root is
+12,517 B and the largest guide is 17,863 B. The removed experiment index has
+no incoming links. Full CI and live harness discovery remain deferred.
 
 ## Acceptance check and demo
 

@@ -10,3 +10,4 @@ Reversible choices taken in headless realign (2026-12-03), following the concept
 6. Kept documentation verification independent of a native build. The diff verifier skips the build when its selected tests are limited to the four infrastructure files checked in Pass 1.
 7. Seeded the ledger from scored and measured work, including bounded observations from the old index. Used the report's result date when available and the source history to date undated entries. The G4 epoch screen uses the four-slot Colab G4 regime from PR #692.
 8. Exact quota is `kept` because the switch shipped and its learning comparison against complete games is open. CI checks the shape of PR and pinned references and checks that live report files exist in the checkout.
+9. Used the earlier TLA cohort and the FDN comparison as dated cost baselines. New trials use a quote for their own workload and packing.
