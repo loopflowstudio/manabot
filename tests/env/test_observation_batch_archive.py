@@ -109,9 +109,13 @@ TURN_BEFORE_LAST_TURN_FIELDS = (
     "was_active_last_turn",
     *TURN_BEFORE_PROLIFERATE,
 )
+STORY = {
+    "agent_player": ("enduring_story",),
+    "opponent_player": ("enduring_story",),
+}
 DAY_NIGHT = {
-    "agent_player": ("is_day", "is_night"),
-    "opponent_player": ("is_day", "is_night"),
+    "agent_player": ("is_day", "is_night", "enduring_story"),
+    "opponent_player": ("is_day", "is_night", "enduring_story"),
 }
 ATTACHED_PLAYER = ("attached_to_me", "attached_to_opponent")
 PERMANENT_SUFFIXES = {
@@ -172,7 +176,7 @@ FRA_TABLE_SUFFIXES = {
         ),
         pytest.param(
             "df9ded6e1356188c0b90f4cbde667b44f9cb1854accdccc5664796f5668364df",
-            {**PERMANENT_SUFFIXES, "player_turn_state": TURN_BEFORE_PROLIFERATE},
+            {**STORY, **PERMANENT_SUFFIXES, "player_turn_state": TURN_BEFORE_PROLIFERATE},
             id="pre-proliferate",
         ),
         pytest.param(
@@ -186,22 +190,26 @@ FRA_TABLE_SUFFIXES = {
         ),
         pytest.param(
             "e126e507e9dc554e4f121a8563c6fb0394a29e7b03b979fe135a2bfb6a15bf73",
-            {**PERMANENT_SUFFIXES, "player_turn_state": TURN_BEFORE_COUNTERS},
+            {**STORY, **PERMANENT_SUFFIXES, "player_turn_state": TURN_BEFORE_COUNTERS},
             id="pre-counters",
         ),
         pytest.param(
             "c990e2eb9ef1fa7b5562e021e94747b255f529ac73950e980146b094adbcc8aa",
-            {**PERMANENT_SUFFIXES, "player_turn_state": TURN_BEFORE_COMBAT_DAMAGE},
+            {
+                **STORY,
+                **PERMANENT_SUFFIXES,
+                "player_turn_state": TURN_BEFORE_COMBAT_DAMAGE,
+            },
             id="pre-attached-player-and-combat-damage",
         ),
         pytest.param(
             "d211a69815147b61a304fc10cb0d208de911448765f3f76b02acaa252284ee0d",
-            {"player_turn_state": TURN_BEFORE_COMBAT_DAMAGE},
+            {**STORY, "player_turn_state": TURN_BEFORE_COMBAT_DAMAGE},
             id="pre-combat-damage",
         ),
         pytest.param(
             "dcd2612b1a4a1160dea665298ffe7979b50ff03769aada7bdd7538ffbc44c220",
-            PERMANENT_SUFFIXES,
+            {**STORY, **PERMANENT_SUFFIXES},
             id="pre-attached-player",
         ),
     ],

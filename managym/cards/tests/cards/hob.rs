@@ -2999,3 +2999,226 @@ fn hob_artifacts_scry_destroy_fetch_loot_and_equip() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
 }
+
+mod storied {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card, Scenario},
+        inspect::{counters_of, hand, keywords, library_card, permanent_named, tapped},
+        play::{cast, choose_mode, enter_and_settle, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            card::{Keyword, StaticAbility},
+            game_object::{PermanentId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    const STORY_DWARVES: [&str; 7] = [
+        "Ori, Keeper of Songs",
+        "Bombur, Gentle Dreamer",
+        "Óin the Brave",
+        "Fíli the Pathfinder",
+        "Thorin Oakenshield",
+        "Balin, Loremaster",
+        "Bifur, Melodic Rider",
+    ];
+
+    fn has_story(s: &Scenario) -> bool {
+        s.game().state.players[0].enduring_story
+    }
+
+    fn force(s: &mut Scenario, name: &str) -> PermanentId {
+        let id = s.force_permanent_on_battlefield(0, name);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        id
+    }
+
+    /// Pay, pass and order until a target choice.
+    fn drive_to_target(s: &mut Scenario) {
+        for _ in 0..50 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => return,
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => s.step_action(0),
+            }
+        }
+        panic!("no target choice");
+    }
+
+    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+        s.game().characteristics(id).pt()
+    }
+
+    /// CR 702.195a: the third legendary latches the designation before the
+    /// legend rule removes a duplicate, the designation outlives every
+    /// permanent that earned it, and Bifur's own entry trigger is doubled.
+    #[test]
+    fn storied_establishes_before_legend_rule_and_doubles_bifur_own_entry() {
+        let mut s = five_color_setup(&STORY_DWARVES);
+        force(&mut s, "Thorin Oakenshield");
+        force(&mut s, "Ori, Keeper of Songs");
+        assert!(!has_story(&s), "two legendaries tell no story");
+
+        cast(&mut s, "Ori, Keeper of Songs");
+        settle(&mut s);
+        let oris = s
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|permanent| s.game().state[permanent.object].name == "Ori, Keeper of Songs")
+            .count();
+        assert_eq!(oris, 1, "the legend rule kept one Ori");
+        assert!(
+            has_story(&s),
+            "the duplicate counted before the legend rule"
+        );
+
+        for name in ["Thorin Oakenshield", "Ori, Keeper of Songs"] {
+            let object = s.game().state.permanents[permanent_named(&s, name)]
+                .as_ref()
+                .unwrap()
+                .object;
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            has_story(&s),
+            "an enduring story lasts for the rest of the game"
+        );
+
+        let mut s = five_color_setup(&STORY_DWARVES);
+        let thorin = force(&mut s, "Thorin Oakenshield");
+        let ori = force(&mut s, "Ori, Keeper of Songs");
+        cast(&mut s, "Bifur, Melodic Rider");
+        drive_to_target(&mut s);
+        assert!(has_story(&s), "Bifur is the third legendary");
+        assert!(s.choose_target(Target::Permanent(thorin)));
+        drive_to_target(&mut s);
+        assert!(s.choose_target(Target::Permanent(ori)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, thorin, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, ori, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Ori, Óin and Fíli switch on together as the third legendary arrives.
+    #[test]
+    fn enduring_story_turns_on_ori_oin_and_filis_anthem() {
+        let mut s = five_color_setup(&STORY_DWARVES);
+        let ori = force(&mut s, "Ori, Keeper of Songs");
+        let oin = force(&mut s, "Óin the Brave");
+        assert!(!has_story(&s));
+        assert_eq!(pt(&s, ori), (3, 3));
+        assert!(!keywords(&s, ori).has(Keyword::Vigilance));
+        assert_eq!(pt(&s, oin), (1, 3));
+        assert!(!keywords(&s, oin).has(Keyword::Haste));
+
+        let fili = force(&mut s, "Fíli the Pathfinder");
+        assert!(has_story(&s));
+        assert_eq!(pt(&s, ori), (5, 4));
+        assert!(keywords(&s, ori).has(Keyword::Vigilance));
+        assert_eq!(pt(&s, oin), (3, 4));
+        assert!(keywords(&s, oin).has(Keyword::Haste));
+        assert_eq!(pt(&s, fili), (3, 3));
+    }
+
+    /// Thorin's grant adds one ward {1} to an artifact creature, not one per
+    /// matching card type, and nothing before the story.
+    #[test]
+    fn thorin_grants_one_ward_to_artifacts_and_creatures_you_control() {
+        let mut s = five_color_setup(&STORY_DWARVES);
+        let thorin = force(&mut s, "Thorin Oakenshield");
+        let wards = |s: &Scenario, id| {
+            s.game()
+                .characteristics(id)
+                .static_abilities
+                .iter()
+                .filter(|ability| matches!(ability, StaticAbility::Ward(_)))
+                .count()
+        };
+        assert_eq!(wards(&s, thorin), 0);
+        let opponent = s.force_permanent_on_battlefield(1, "Ori, Keeper of Songs");
+        let ori = force(&mut s, "Ori, Keeper of Songs");
+        force(&mut s, "Óin the Brave");
+        assert!(has_story(&s));
+        assert_eq!(wards(&s, thorin), 1);
+        assert_eq!(wards(&s, ori), 1);
+        assert_eq!(wards(&s, opponent), 0, "only your permanents have ward");
+    }
+
+    /// Bombur stays tapped through its controller's untap step until the
+    /// story is told.
+    #[test]
+    fn bombur_untaps_only_with_an_enduring_story() {
+        for story in [false, true] {
+            let mut s = five_color_setup(&STORY_DWARVES);
+            let bombur = force(&mut s, "Bombur, Gentle Dreamer");
+            s.game_mut().state.players[0].enduring_story = story;
+            s.game_mut().state.permanents[bombur]
+                .as_mut()
+                .unwrap()
+                .tapped = true;
+            s.advance_to_active_step(1, StepKind::Main);
+            s.advance_to_active_step(0, StepKind::Main);
+            assert_eq!(tapped(&s, bombur), !story);
+        }
+    }
+
+    /// Fíli's own entry and a nontoken Dwarf's each make a Dwarf; the tokens
+    /// it makes are Dwarves but trigger nothing.
+    #[test]
+    fn fili_makes_a_dwarf_for_each_nontoken_dwarf_but_not_for_its_tokens() {
+        let mut s = five_color_setup(&STORY_DWARVES);
+        enter_and_settle(&mut s, "Fíli the Pathfinder");
+        enter_and_settle(&mut s, "Bombur, Gentle Dreamer");
+        let tokens: Vec<_> = s
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| s.game().state[p.object].name == "Dwarf Token")
+            .map(|p| s.game().state.permanent_of(p.object).unwrap())
+            .collect();
+        assert_eq!(tokens.len(), 2);
+        for token in tokens {
+            assert_eq!(pt(&s, token), (2, 2));
+        }
+    }
+
+    /// Balin discards the whole hand to draw that many; only with an enduring
+    /// story does it deal that much damage to each opponent. Declining keeps
+    /// the hand.
+    #[test]
+    fn balin_draws_and_burns_for_each_discarded_card() {
+        for (discard, story) in [(false, true), (true, false), (true, true)] {
+            let mut s = five_color_setup(&STORY_DWARVES);
+            s.game_mut().state.players[0].enduring_story = story;
+            for _ in 0..2 {
+                force_new_card_in_hand(&mut s, 0, "Mountain");
+            }
+            let before = hand(&s, 0);
+            let life = s.life(1);
+            let balin = library_card(&s, 0, "Balin, Loremaster");
+            move_card(&mut s, balin, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, if discard { 0 } else { 1 });
+            settle(&mut s);
+            let after = hand(&s, 0);
+            assert_eq!(after.len(), 2);
+            assert_eq!(
+                after.iter().any(|card| before.contains(card)),
+                !discard,
+                "discarding replaces the hand"
+            );
+            let burned = if discard && story { 2 } else { 0 };
+            assert_eq!(s.life(1), life - burned);
+        }
+    }
+}

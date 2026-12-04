@@ -1918,6 +1918,7 @@
           }
         },
         "enduring_story": {
+          "description": "The enduring story designation (CR 702.195a).",
           "type": "boolean"
         },
         "exile": {

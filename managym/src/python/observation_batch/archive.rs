@@ -123,6 +123,15 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
+    // Every earlier writer predates the enduring story player column.
+    let mut before_story = layout.clone();
+    for key in ["agent_player", "opponent_player"] {
+        truncate_columns(&mut before_story, key, player::ENDURING_STORY)?;
+    }
+    if writer_schema == schema(&before_story) {
+        return Ok(before_story);
+    }
+    let layout = &before_story;
     // The two VOW batches each appended fields to a different table.
     let mut before_combat_damage = layout.clone();
     truncate_columns(

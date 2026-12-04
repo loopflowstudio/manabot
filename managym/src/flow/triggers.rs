@@ -1143,6 +1143,9 @@ impl Game {
         graveyard_sources: &[TriggerSourceSnapshot],
     ) {
         while !self.state.pending_events.is_empty() {
+            // Triggered abilities see the designation a storied permanent
+            // grants as the batch's events finish (CR 702.195a, 603.2d).
+            self.sync_enduring_story();
             let events = std::mem::take(self.state.pending_events_mut());
             self.check_source_damage_triggers(&events);
             self.check_recipient_damage_triggers(&events);
