@@ -1,31 +1,37 @@
-at: d3922875087f13e6e253fb9ea6a70bbcf53ce767
+at: 82b190d19e0d30f4492586a01073bb6a1858bc13
 first:
   - path: scratch/plan.md
-    why: card cohort, Window measurements and behavior digests
-  - path: managym/state/src/ability.rs
-    why: LibraryEnd placements, CounterUnlessPays exile, AttackingYou scope
-  - path: managym/state/src/card.rs
-    why: combat damage taken in turn history
-  - path: managym/src/flow/resolution.rs
-    why: library placement and counter-unless-pays resolution
-  - path: managym/src/flow/payment.rs
-    why: X binding and exile on declined counter tax
-  - path: managym/src/flow/zones.rs
-    why: placing a card at depth or random bottom
-  - path: managym/src/flow/layers.rs
-    why: combat recipients in battlefield order and shared modifier ranges
-  - path: managym/cards/shared/src/lib.rs
-    why: slow_land shared by MID and VOW
+    why: Cohort, rules decisions, performance measurements and verification
   - path: managym/cards/src/vow.rs
-    why: the VOW cohort's card definitions
+    why: Boarded Window, Screaming Swarm and Survey exercise shared rules
+  - path: managym/state/src/ability.rs
+    why: Damage counts, library placement and counter costs
+  - path: managym/state/src/card.rs
+    why: Defender scope for creatures attacking a player
+  - path: managym/src/flow/resolution.rs
+    why: Owner's library choices and Syncopate's announced X
+  - path: managym/src/flow/zones.rs
+    why: Draw order and depth for single and melded arrivals
+  - path: managym/src/flow/decision.rs
+    why: Chosen orders, random bottoms and declined counter payments
+  - path: managym/src/flow/statics.rs
+    why: Individual attachment and defender scope checks
+  - path: managym/src/flow/layers.rs
+    why: Battlefield order and shared attacker modifier ranges
+  - path: managym/cards/shared/src/lib.rs
+    why: One slow-land definition for MID and VOW
   - path: managym/cards/tests/cards/vow.rs
-    why: directed and cross-card tests
+    why: Card choices, outcomes and interactions
+  - path: tests/env/test_observation_batch_archive.py
+    why: Historical turn rows restore with zero combat damage
   - path: managym/examples/bench_states/vow.rs
-    why: five stress boards for the new mechanisms
+    why: Five playable stress boards with witnessed decision counts
 hide:
   - path: managym/academy/fixtures/
-    why: regenerated digests after definition ids shifted
+    why: Regenerated replay digests and catalog IDs
   - path: managym/tests/fixtures/scryfall_cards.json
-    why: appended Scryfall rows for new cards
+    why: Scryfall reference rows for the added cards
   - path: tests/public_api.json
-    why: recorded additive API snapshot
+    why: Snapshot of the additive turn-history field
+  - path: managym/Cargo.lock
+    why: Generated dependencies for the shared slow-land constructor
