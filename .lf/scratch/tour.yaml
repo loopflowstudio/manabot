@@ -1,28 +1,17 @@
-at: eab7dd15f5719aa24e77691151a32a8610fd6332
+at: 5039459c49aea232c91cd8354af63736315698b4
 first:
-  - path: managym/README.md
-    why: Which Delve choices a player can make
-  - path: managym/src/flow/mana/profile.rs
-    why: Exhaustive static payment classifier and catalog guard
-  - path: managym/src/flow/layers.rs
-    why: Graveyard read slice and distinguishable card keys
-  - path: managym/state/src/predicate.rs
-    why: Hashable graveyard arrival facts for card keys
-  - path: managym/src/flow/game.rs
-    why: Graveyard/exile revision counter and DerivedCache ceiling
-  - path: managym/src/flow/statics.rs
-    why: Cache invalidation and reads from suppressed abilities
-  - path: managym/src/flow/interchangeable.rs
-    why: Detecting live rules references to individual candidates
-  - path: managym/src/flow/mana.rs
-    why: Parameterized equivalence matching in SourceClassCache
-  - path: managym/src/flow/mana/coupled.rs
-    why: One representative per class in coupled search
-  - path: managym/src/flow/mana/help.rs
-    why: Caching Delve legality per class while offering every card
-  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Pure Delve, search bounds, payment order, filtered Delve
-  - path: managym/src/flow/mana/tests/manual_payment.rs
-    why: Ten-Forest search bound and payable control
-  - path: .lf/qa/engine.md
-    why: Release ceiling check and Teval payment sweep notes
+  - path: managym/cards/tests/cards/README.md
+    why: Release audit commands and coverage definitions
+  - path: .lf/wave/coverage/targets.tsv
+    why: Delivery order and separate Limited lists
+  - path: scripts/cards/limited_sheets.py
+    why: Shared release and booster selectors
+  - path: scripts/cards/coverage.py
+    why: Membership generation, catalog joins and reports
+  - path: tests/infra/test_card_coverage_audit.py
+    why: Release fixture and frozen December cube parity
+  - path: .lf/wave/coverage/review.jsonl
+    why: Preserved card judgment keyed by Oracle identity
+hide:
+  - path: .lf/wave/coverage/targets/
+    why: Generated membership tables validated by the audit tests

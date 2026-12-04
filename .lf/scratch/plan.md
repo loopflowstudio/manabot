@@ -230,29 +230,54 @@ editing frozen snapshots.
 
 ## Passes
 
-### Pass 1 — Engine, records and parity (next)
-- `limited_sheets.py`; `refresh_printings.py` reads it with byte-identical
-  `reprints.tsv`/`boosters.tsv`.
-- `coverage.py`: record loading and validation, comment-aware test scan, owner
-  function, `report` (tables, ownership, cube additions, Arena buckets,
-  problems, `--missing`, `--set`, `--tasks-json`) and `refresh` (writes
-  `targets.tsv` and set/sheet/cube lists from bulk + cube sources).
-- One-time conversion: December cubes + VOW and the 14 November Standard
-  ledgers → `review.jsonl` (judgment for unbuilt cards only; drop
-  `implementation`, `confidence`, `fixture`; carry "pending on MTG-n" into
-  `defects` or `uncertainty`). Record row counts and conflicts here.
-- `tests/infra/test_card_coverage_audit.py`: December parity
-  (401/250/511, 164/213/326, 131 Standard, 703 Stage 2, 13/52/54 overlaps, 21
-  single-mechanic); Standard/Limited-main/SPG/bonus separation on a fixture;
-  doc-comment quote and helper cases; record validation.
-- Teaches: whether conversion is lossless and whether 3,700 rows are reviewable.
+- Pass 1 delivered the CLI, generated records, shared sheet selectors and frozen ownership parity in `5039459c4`.
 
-### Pass 2 — Live run and migration of the card workflow
-- Fetch bulk; `refresh`; commit records. `report` over all sets with time and
-  RSS. Check FRA SPG and FIN FCA rows.
-- FDN/HOB one-time ledger comparison; record results here.
-- Rewrite the two skills; delete old `coverage.py`; README; frozen note;
-  CI routing; `ruff`; targeted tests.
+### Evidence from Pass 1
+
+- Starting commit `236963afe35174aa4ed2f04b7e12dde1da61954d`. The pass-scoped
+  verifier passed 233 tests in 11.647 s including the dev extension and
+  `test_card_coverage_audit.py`. The audit tests alone passed in 0.06 s.
+  Ruff and the staged diff check passed.
+- Scryfall Default Cards snapshot from 2026-12-04 10:06:28 UTC is cached at
+  `.cache/scryfall/default-cards.jsonl.gz`. The full report took 3.30 s
+  and 113.3 MiB peak RSS with the checkout's dev extension. The old and new
+  printing refreshers produced byte-identical `reprints.tsv` and `boosters.tsv`
+  against that same bulk snapshot and catalog.
+- FRA has 280/280 admitted Standard identities and 10/10 admitted and
+  verified Special Guests, with zero indexed in FRA boosters. Its main row
+  reports `booster_flags_unpopulated`. FIN has 305 Standard identities,
+  294 Limited main identities and 64 FCA identities, with seven admitted
+  and six verified on the FCA row.
+- FDN reported 512/512 admitted Standard identities and 484 verified.
+  `report --set fdn --members` shows `ori.demonic_pact` and `dgm.mazes_end`
+  admitted and verified. FDN Kaito and HOB Large Bear have no witness in
+  their definition-set test file. Compared the CLI output to all 121
+  unbuilt HOB obligations and confirmed each original obligation appears.
+- Converted 4,827 source rows into 3,007 distinct unbuilt reviews. For 128
+  overlapping reviews, the earliest target supplies the cohort and all
+  distinct obligations are retained. No pending implementation metadata
+  named a Task for these rows.
+- The plan assumed fourteen November Standard ledgers and a VOW ledger
+  covering unbuilt cards. The November records predate TRK, and the
+  December VOW record only covers a now-admitted 41-card batch. Of 3,336
+  unbuilt VOW, Standard and cube identities, 329 lack judgment in the
+  retained input after cross-list reuse (35 VOW and 294 TRK). The report
+  lists each with its Oracle ID and blank judgment. Filling those gaps
+  requires card review beyond the conversion.
+
+### Pass 2 — Move the card authoring workflow to the audit
+
+- Switch `.lf/skills/card-batch.md` and `.lf/skills/card-implement.md` from
+  ledger status to `report --missing` and `review.jsonl`. Preserve the
+  November and December records as historical evidence.
+- Delete `managym/cards/tests/cards/coverage.py`. Update that directory's
+  README for the actual CLI, including `--members`, current examples and
+  how to handle an unreviewed identity. Fix the November README if the
+  existing freeze note omits a required instruction.
+- Route `scripts/cards/*` and the three coverage records to Python Unit
+  Tests using `.github/ci/select-tests.sh` and exercise the rules in
+  `tests/infra/test_ci_selection.py`. Run the targeted verifier and the
+  workflow validation for skill changes.
 
 ## Review targets
 
