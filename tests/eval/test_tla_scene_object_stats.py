@@ -1,11 +1,14 @@
 """The TLA scorer admits the writer's Scene layout and isolates invalid deals."""
 
+from collections import Counter
+from dataclasses import replace
 import json
 from pathlib import Path
 
-from etude.checkpoints import CheckpointRef
-from etude.eval.records import Match, checkpoint_player
+from etude.checkpoints import CheckpointRecord, CheckpointRef
+from etude.eval.records import CheckpointPlayer, Match, checkpoint_player
 from etude.eval.result import Result, Tables
+from etude.jobs import Checkpoints, ExperimentState, TrainingRunSummary
 from etude.records import ArtifactRef
 import pytest
 import torch
@@ -16,7 +19,7 @@ from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.eval.agents import UnadmittedPolicyRows, read_checkpoint_inputs
 from manabot.eval.pairing import PairingSpec, play_pairing
-from manabot.eval.tla_trophy_deals import Deal, trophy_heuristic
+from manabot.eval.tla_trophy_deals import Deal, held_out_deal, trophy_heuristic
 from manabot.infra.identity import file_sha256
 from manabot.policy.checkpoint import (
     UnsupportedPolicy,
@@ -32,6 +35,59 @@ import managym
 from managym._managym import _scene
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import columns, resolve
+
+
+def test_tla_schedule_preserves_deal_seeds_and_uses_earlier_checkpoint() -> None:
+    experiment = "tla_scene_object_stats"
+    runs = []
+    for seed in scorer.SEEDS:
+        for job, last_seconds in ((scorer.V1, 382.0), (scorer.V2, 403.0)):
+            job_run = f"{job}@{seed}"
+            checkpoints = Checkpoints(
+                CheckpointRecord(
+                    run=job_run,
+                    experiment=experiment,
+                    ordinal=ordinal,
+                    at={"updates": update, "training_seconds": seconds},
+                    artifact=ArtifactRef(
+                        uri=f"r2://manabot/jobs/{experiment}/{job_run}/{update}.safetensors",
+                        sha256="a" * 64,
+                        size_bytes=1,
+                    ),
+                )
+                for ordinal, (update, seconds) in enumerate(
+                    ((50, 50.0), (350, 350.0), (400, last_seconds)), start=1
+                )
+            )
+            runs.append(
+                replace(
+                    TrainingRunSummary.queued(job_run, experiment, job, seed),
+                    state="finished",
+                    checkpoints=checkpoints,
+                )
+            )
+    state = ExperimentState(experiment, runs=tuple(runs))
+    deals = tuple(held_out_deal(index) for index in scorer.PANEL)
+    seatings = scorer.comparison_seatings(state, deals)
+    counts = Counter(label for seating in seatings for label in seating.tags)
+    assert counts == {
+        f"{comparison}-{seed}": 16 if comparison == "v2-own-u50" else 64
+        for seed in scorer.SEEDS
+        for comparison in scorer.COMPARISONS
+    }
+    timed = [
+        seating for seating in seatings if seating.tags == ("v2-v1-equal-time-60903",)
+    ]
+    assert [seating.config for seating in timed] == list(deals)
+    (match,) = timed[0].matches()
+    assert match.index == 0 and match.games == 1
+    candidate, control = match.players
+    assert isinstance(candidate, CheckpointPlayer) and isinstance(
+        control, CheckpointPlayer
+    )
+    assert candidate.checkpoint.at["updates"] == 350
+    assert control.checkpoint.at["updates"] == 400
+    assert Deal.model_validate(match.config) == deals[0]
 
 
 def v1_checkpoint(path: Path) -> CheckpointRef:

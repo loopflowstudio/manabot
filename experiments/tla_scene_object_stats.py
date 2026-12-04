@@ -1,17 +1,30 @@
-"""Score Scene card frames on TLA deals using the paired arena and Command replay."""
+"""Train matched Scene policies and replay their deck-disjoint TLA comparisons."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from functools import cache, partial
 import os
 from pathlib import Path
 from typing import Any
 
-from etude.checkpoints import CheckpointRef
-from etude.eval.records import Match
+from etude.checkpoints import CheckpointRecord, CheckpointRef
+from etude.eval.records import (
+    Benchmark,
+    CheckpointPlayer,
+    Code,
+    Environment,
+    Match,
+    Seating,
+    checkpoint_player,
+)
 from etude.eval.result import Emit
+from etude.jobs import EvalJob, ExperimentState, TrainingJob
+from etude.report import Curve, Matches, Report, Score
 import numpy as np
 
+from experiments import tla_frontier as frontier
+from experiments.tla_scene_parity import CONTROLS
 from manabot.eval.agent_loader import (
     EvalTarget,
     Logits,
@@ -27,10 +40,19 @@ from manabot.eval.agents import (
 )
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
-from manabot.eval.tla_trophy_deals import Deal, held_out_pairing
+from manabot.eval.tla_trophy_deals import (
+    Deal,
+    held_out_deal,
+    held_out_pairing,
+    scoring_sources,
+    trophy_heuristic,
+)
+from manabot.experiment.setup import machine_setup
+from manabot.infra.config import validate_training_model
+from manabot.infra.provenance import source_bundle_sha256
 from manabot.policy.checkpoint import read_metadata
 from manabot.policy.prepare import Prepared
-from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
+from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path, deck, read_pools
 from manabot.scene.checkpoint import (
     SceneCheckpoint,
     SceneVocabulary,
@@ -40,10 +62,241 @@ from manabot.scene.evaluation import SceneSpec, read_scene_input
 from manabot.scene.input import Vocabulary, Word, prepare_rows, program_vocabulary
 from manabot.scene.rows import PackedScenes, SceneRows
 from manabot.sim.registration import EvalPrecision
+from manabot.training.panels import ML, PERF
 import managym
 
 ARENA = "tla-scene-object-stats"
 V1_REVISION = "50dd3c8fa900ed19ac9eb83c36eefa7c19950498"
+SMOKE = "scene-v2-smoke"
+V1 = "scene-v1-medium"
+V2 = "scene-v2-medium"
+SMOKE_SEED = 60901
+SEEDS = (60903, 60904)
+NATIVE = "native-v4"
+BOOTSTRAP_SEED = 60992001
+OVERLAPPING_DEALS = frozenset({5, 6, 8, 15, 26, 27, 30, 35, 38, 49})
+PANEL = tuple(i for i in range(74) if i not in OVERLAPPING_DEALS)
+COMPARISONS = (
+    "v2-v1",
+    "v2-v1-equal-time",
+    "v2-v11",
+    "v1-v11",
+    "v2-native",
+    "v1-native",
+    "v2-own-u50",
+)
+
+
+def training_jobs(
+    revision: str = "HEAD",
+) -> list[TrainingJob[frontier.FrontierConfig]]:
+    validate_training_model(frontier.model(frontier.SMALL))
+    setup = machine_setup(" --extra artifacts")
+    config = frontier.FrontierConfig(
+        size=frontier.SMALL,
+        updates=400,
+        streams=16,
+        policy_input="scene",
+        checkpoint_every=50,
+        checkpoint_weights="raw",
+        unreadable_threshold=0.01,
+    )
+    medium = TrainingJob(
+        name=V2,
+        train=frontier.train_input_comparison,
+        config=config,
+        smoke=config.model_copy(
+            update={"device": "cpu", "updates": 1, "workers": 2, "streams": 2}
+        ),
+        seeds=SEEDS,
+        repo=str(frontier.ROOT),
+        revision=revision,
+        setup=setup,
+        max_hours=3.5,
+        max_usd=Decimal("3.00"),
+        max_attempts=1,
+    )
+    smoke = medium.model_copy(
+        update={
+            "name": SMOKE,
+            "config": config.model_copy(update={"updates": 10, "checkpoint_every": 10}),
+            "seeds": (SMOKE_SEED,),
+            "max_hours": 0.5,
+            "max_usd": Decimal("0.85"),
+            "setup": setup
+            + "uv run --no-sync python -c 'import torch; assert torch.cuda.is_available() "
+            "and torch.cuda.is_bf16_supported()'\n"
+            "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
+            "tests/training/test_scene_self_play.py "
+            "-k 'train_mode_collection_and_learner_agree and cuda'\n",
+        }
+    )
+    return [
+        smoke,
+        medium,
+        medium.model_copy(update={"name": V1, "revision": V1_REVISION}),
+    ]
+
+
+@cache
+def held_out_panel() -> tuple[Deal, ...]:
+    """Verify the frozen panel against the native identities used in scoring."""
+    training = {entry.identity for entry in frontier.corpus().decks}
+    source = corpus_input()
+    pools = read_pools(corpus_path(), source.sha256, "held_out")
+    eligible = []
+    for index in range(74):
+        deal = held_out_deal(index)
+        if training.isdisjoint(
+            deck(pools[position]).identity for position in (deal.first, deal.second)
+        ):
+            eligible.append(index)
+    if tuple(eligible) != PANEL or len(eligible) != 64:
+        raise ValueError(
+            f"TLA panel no longer matches the frozen deck-disjoint deals: {eligible}"
+        )
+    return tuple(held_out_deal(index) for index in PANEL)
+
+
+def tag(comparison: str, seed: int) -> str:
+    return f"{comparison}-{seed}"
+
+
+def checkpoint_at_time(
+    checkpoints: Sequence[CheckpointRecord], budget: float
+) -> CheckpointRecord:
+    return max(
+        (
+            checkpoint
+            for checkpoint in checkpoints
+            if checkpoint.at["training_seconds"] <= budget
+        ),
+        key=lambda checkpoint: checkpoint.at["updates"],
+    )
+
+
+def deal_seatings(
+    label: str,
+    candidate: CheckpointPlayer,
+    opponent: CheckpointPlayer | Code,
+    deals: Sequence[Deal],
+) -> list[Seating[Deal]]:
+    return [
+        Seating(
+            name=f"{label}-deal-{deal.seed}",
+            tags=(label,),
+            players=(candidate, opponent),
+            config=deal,
+            games=1,
+            seeds="one",
+        )
+        for deal in deals
+    ]
+
+
+def comparison_seatings(
+    state: ExperimentState, deals: Sequence[Deal]
+) -> list[Seating[Deal]]:
+    seatings = []
+    for seed, control in zip(SEEDS, CONTROLS, strict=True):
+        v1 = frontier.one_run(state, V1, seed=seed)
+        v2 = frontier.one_run(state, V2, seed=seed)
+        if v1 is None or v2 is None:
+            continue
+        before = v1.checkpoints.at("updates", 400).last
+        after = v2.checkpoints.at("updates", 400).last
+        first = v2.checkpoints.at("updates", 50).last
+        if before is None or after is None or first is None:
+            continue
+        v1_endpoint, v2_endpoint = (
+            checkpoint_player(before.ref),
+            checkpoint_player(after.ref),
+        )
+        retained, native = control.player(400), trophy_heuristic(NATIVE)
+        budget = min(before.at["training_seconds"], after.at["training_seconds"])
+        v1_timed = checkpoint_at_time(v1.checkpoints, budget)
+        v2_timed = checkpoint_at_time(v2.checkpoints, budget)
+        for label, candidate, opponent, panel in (
+            ("v2-v1", v2_endpoint, v1_endpoint, deals),
+            (
+                "v2-v1-equal-time",
+                checkpoint_player(v2_timed.ref),
+                checkpoint_player(v1_timed.ref),
+                deals,
+            ),
+            ("v2-v11", v2_endpoint, retained, deals),
+            ("v1-v11", v1_endpoint, retained, deals),
+            ("v2-native", v2_endpoint, native, deals),
+            ("v1-native", v1_endpoint, native, deals),
+            ("v2-own-u50", v2_endpoint, checkpoint_player(first.ref), deals[:16]),
+        ):
+            seatings.extend(deal_seatings(tag(label, seed), candidate, opponent, panel))
+    return seatings
+
+
+def eval_jobs(state: ExperimentState) -> list[EvalJob]:
+    from experiments.tla_scene_object_stats import play_batch
+
+    smoke = frontier.one_run(state, SMOKE, seed=SMOKE_SEED)
+    smoke_checkpoint = (
+        None if smoke is None else smoke.checkpoints.at("updates", 10).last
+    )
+    if smoke_checkpoint is None:
+        return []
+    deals = held_out_panel()
+    pools = corpus_input()
+    environment = Environment(
+        name=ARENA,
+        files=source_bundle_sha256([*scoring_sources(), Path(__file__).resolve()]),
+        config={
+            "pools": pools.sha256,
+            "deals": list(PANEL),
+            "heuristic_version": NATIVE,
+            "card_digest": managym.world_identity()["card_digest"],
+        },
+    )
+    smoke_seatings = deal_seatings(
+        tag("smoke", SMOKE_SEED),
+        checkpoint_player(smoke_checkpoint.ref),
+        trophy_heuristic(NATIVE),
+        deals[:1],
+    )
+    comparisons = comparison_seatings(state, deals)
+    return [
+        EvalJob(
+            play_batch=play_batch,
+            tournament=Benchmark(
+                name=f"{ARENA}-{stage}",
+                environment=environment,
+                seatings=tuple(seatings),
+            ),
+            inputs=(pools,),
+            setup=machine_setup(" --extra artifacts --extra evaluation"),
+            extras=("artifacts", "evaluation"),
+            max_hours=0.25 if stage == "smoke" else 1.5,
+            max_usd=Decimal("0.40" if stage == "smoke" else "1.75"),
+            max_attempts=1,
+        )
+        for stage, seatings in (("smoke", smoke_seatings), ("comparison", comparisons))
+        if seatings
+    ]
+
+
+def report() -> Report:
+    return Report(
+        score=Score(table="plays", value="score", reference=0.5, unit="games"),
+        clock="updates",
+        evals=tuple(
+            Curve(
+                title=f"{comparison} seed {seed}",
+                matches=Matches(tag=tag(comparison, seed)),
+            )
+            for comparison in COMPARISONS
+            for seed in SEEDS
+        ),
+        ml=ML,
+        perf=PERF,
+    )
 
 
 # compatibility: remove in 0.4.0 (scene-v1-layout)
