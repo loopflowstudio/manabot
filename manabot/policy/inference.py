@@ -70,6 +70,7 @@ class InferenceExecution:
     device: EvalTarget
     precision: EvalPrecision
     layout: InferenceLayout | None
+    compiled: bool = False
 
 
 def checkpoint_projection(

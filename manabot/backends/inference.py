@@ -176,10 +176,16 @@ def load_evaluator(
     *,
     device: EvalTarget,
     layout: InferenceLayout | None = None,
+    compiled: bool = True,
     profiler: Profiler | None = None,
     metrics: ForwardMetrics | None = None,
 ) -> PolicyEvaluator[BackendPolicy]:
-    """Place an admitted policy and bind the execution choices for its lifetime."""
+    """Place an admitted policy and bind the execution choices for its lifetime.
+
+    `compiled` runs the Torch forward through `torch.compile` and the shared
+    compile cache, the same path as CUDA training. It applies on CUDA only;
+    the execution records whether it took effect.
+    """
     if precision is None:
         checkpoint = resolve("torch").read_policy(str(path))
         precision = resolve_eval_precision(device, checkpoint.model)
@@ -187,6 +193,7 @@ def load_evaluator(
         checkpoint = path
     validate_eval_precision(device, precision)
     profiler = profiler if profiler is not None else Profiler(enabled=False)
+    compiled = compiled and device == "cuda"
 
     if device == "mlx":
         backend = resolve(
@@ -203,6 +210,7 @@ def load_evaluator(
             checkpoint,
             precision,
             device,
+            compiled=compiled,
             profiler=profiler,
             metrics=metrics,
         )
@@ -212,7 +220,7 @@ def load_evaluator(
         # bucketed rows for batched evaluation off CUDA.
         layout = InferenceLayout.fastest(device, model.config.attention_on, rows=1)
     execution = InferenceExecution(
-        "mlx" if device == "mlx" else "torch", device, precision, layout
+        "mlx" if device == "mlx" else "torch", device, precision, layout, compiled
     )
     project = checkpoint_projection(model._admission_spec(), layout=layout)
     return PolicyEvaluator(
