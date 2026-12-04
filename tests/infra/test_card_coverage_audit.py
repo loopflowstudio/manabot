@@ -124,7 +124,15 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
     assert "stale_defect: Hero — MTG-42" in result
 
     coverage.report(records, catalog, None, ["fra"], True, None, cards_dir)
-    assert "| Future Duel | fra | costs | — | — | Pay X |" in capsys.readouterr().out
+    assert (
+        f"| Future Duel | fra | costs | — | — | Pay X | — | {identity(3)} |"
+        in capsys.readouterr().out
+    )
+
+    coverage.report(records, catalog, None, ["fin"], True, None, cards_dir)
+    result = capsys.readouterr().out
+    assert f"| Relic | fin-fca | — | — | — | — | — | {identity(2)} |" in result
+    assert "Hero // Mask" not in result
 
     coverage.report(
         records,

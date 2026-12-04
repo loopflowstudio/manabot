@@ -111,9 +111,9 @@ uv run python scripts/cards/coverage.py report --set hob --missing
 ```text
 ## Missing: hob
 
-| Card | Owner | Cohort | Tier | Dependencies | Obligation |
-|---|---|---|---|---|---|
-| Long-Bodied Grey Dog | hob | scoped-results | — | payment-provenance | Flash/reach body creates a tapped Treasure; creation terms must not tap pre-existing tokens. |
+| Card | Owner | Cohort | Tier | Dependencies | Obligation | Uncertainty | Oracle ID |
+|---|---|---|---|---|---|---|---|
+| Long-Bodied Grey Dog | hob | scoped-results | — | payment-provenance | Flash/reach body creates a tapped Treasure; creation terms must not tap pre-existing tokens. | — | 6f83da19-fd89-44ec-88f3-0c3fddfbd1b2 |
 …
 ```
 
@@ -123,6 +123,10 @@ Omit `--missing` to inspect one set's offline counts and its problems list
 ```sh
 uv run python scripts/cards/coverage.py report --set fdn
 ```
+
+Add `--members` to see each identity's Oracle ID, owner, definition key,
+test witness status and verification. For an authored set outside the target
+lists, such as `lea`, `report --set lea` gives admission and test gaps.
 
 For a full release audit — separating Standard from Limited main boosters,
 Special Guests (`spg`) and bonus sheets, and checking adjacent products and
@@ -141,33 +145,35 @@ uv run python scripts/cards/coverage.py report \
 
 | Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Standard | fdn | 512 | … | … | 512 | 512 | 511 | 0 |
-| Limited (main) | fdn | 276 | … | … | 276 | 276 | 275 | 0 |
+| Standard | fdn | 512 | 139 | 373 | 512 | 512 | 484 | 0 |
+| Limited (main) | fdn | 271 | 135 | 136 | 271 | 271 | 258 | 0 |
 | Limited (Special Guests) | fdn-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |
 
 ## fra — Reality Fracture
 
 | Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Standard | fra | 280 | … | … | … | … | … | … |
-| Limited (main) | fra | 280 (booster_flags_unpopulated) | — | — | … | — | … | … |
+| Standard | fra | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
+| Limited (main) | fra | 280 (booster_flags_unpopulated) | — | — | 280 | — | 274 | 0 |
 | Limited (Special Guests) | fra-spg | 10 | 0 | 10 | 10 | 0 | 10 | 0 |
 
 ## fin — Final Fantasy
 
 | Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Standard | fin | 305 | … | … | … | … | … | … |
-| Limited (main) | fin | … | … | … | … | … | … | … |
-| Limited (bonus sheet) | fin-fca | 64 | 0 | 64 | … | … | … | … |
+| Standard | fin | 305 | 300 | 5 | 7 | 7 | 4 | 298 |
+| Limited (main) | fin | 294 | 289 | 5 | 7 | 7 | 4 | 287 |
+| Limited (bonus sheet) | fin-fca | 64 | 0 | 64 | 7 | 7 | 6 | 57 |
 
 ## Adjacent products
 …
 ## Ownership
 …
+## Arena buckets
+…
 ## Problems
-- admitted_untested: fdn.kaito_cunning_infiltrator (Kaito, Cunning Infiltrator) — not named in managym/cards/tests/cards/fdn.rs
-- admitted_untested: hob.large_bear (Large Bear) — not named in managym/cards/tests/cards/hob.rs
+- admitted_untested: fdn.kaito_cunning_infiltrator (Kaito, Cunning Infiltrator) — no literal in fdn.rs (also named in fra.rs)
+- admitted_untested: hob.large_bear (Large Bear) — no literal in hob.rs
 ```
 
 - **Admitted** means an eligible definition in `managym.content_pool("world")`.
@@ -191,9 +197,9 @@ uv run python scripts/cards/coverage.py report \
 
 ### Coverage records and refresh
 
-Three versioned files under `.lf/wave/coverage/` hold target ordering,
-membership and card judgment. Build and test status are always derived by
-`report`, never written by hand.
+The records under `.lf/wave/coverage/` hold target ordering, membership and
+card judgment. `report` derives build and test status from the catalog and
+tests.
 
 - `targets.tsv` (`list`, `kind`, `host`, `label`): ordered delivery ownership —
   `vow`, then Standard sets each followed by its Special Guests (`spg`) and
@@ -204,14 +210,19 @@ membership and card judgment. Build and test status are always derived by
   cube list. `arena` has no membership file and is computed from `--bulk`.
 - `review.jsonl` (one JSON object per `oracle_id`, sorted by `oracle_id`):
   judgment for unbuilt cards (`cohort`, optional `tier`, `dependencies` with
-  primary family first, optional `obligation`, `uncertainty`, `defects` as
-  `MTG-<n>`). Remove a card's row in the PR that builds and tests it, or keep
-  only `oracle_id` and `defects` while a known bug Task stays open. A leftover
-  planning row on an admitted card shows up under `Problems`, not as a CI
-  failure.
+  primary family first, optional `obligation`, `uncertainty`, and `defects` as
+  `MTG-<n>`). A blank cohort in `--missing` means the identity has no recorded
+  cohort. Read its Oracle text and review the affected rules before assigning
+  it to a batch. Use the reported Oracle ID to record the cohort and the
+  behavior the tests must exercise. Remove the row in the PR that admits the
+  card and tests its obligation, or keep only `oracle_id` and `defects` while
+  a known bug Task stays open. Planning rows for admitted cards appear under
+  `Problems`.
 
-Refresh set and sheet membership lists after a release or printing update (and
-optionally pass `--cube <list>=<path>` to update a plain-text cube export):
+Add a new release to `targets.tsv` in delivery order, then refresh its
+membership and the sheets listed for it in `scripts/cards/limited_sheets.py`.
+Run the same refresh after a printing update. Pass `--cube <list>=<path>` to
+replace a cube's membership from a plain-text export.
 
 ```sh
 uv run python scripts/cards/coverage.py refresh \
