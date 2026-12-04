@@ -230,3 +230,5 @@ Record and verify these multi-card interactions in `managym/cards/tests/cards/vo
 ## Handoff verification record
 
 *(Populated by `card-implement` and updated on fixes / `compress` with tested commit SHA and command results.)*
+
+- 679b7579f: `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test vow --test m --test catalog` — catalog 21, m 121, vow 269 passed (7 min build). The bench_states boards (ad8add3ea) have not been compiled yet.
