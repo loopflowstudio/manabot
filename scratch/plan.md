@@ -225,11 +225,24 @@ The host's one-minute load average reached 96. The wall times describe those run
 | Bind and apply selected effects | 3,546 | 11,817 | 42,460 |
 | Recipient and modifier instructions materialized | 16 | 64 | 256 |
 
-**Slice 7 — Reuse Boarded Window's modifier instructions within one layer pass.** At size 16, building 16 copies of the same 16-entry range accounts for roughly 60% of the stock cold read (269,046 retired instructions). Each Window finds the same creatures attacking its controller and resolves the same fixed −1/0 modifier. Reusing the first range should remove the repeated defender lookups, predicate checks, fixed-value resolution and vector entries for the other 15 Windows.
+**Slice 7 — done at `0ebc460c9`.** Equivalent fixed attacker modifiers share one instruction range per effective controller inside a single immutable layer batch. Each Window still applies in its own timestamp position. Dependency probes, the independent debug board and prospective entry evaluate their own recipients.
 
-- Extend the existing batch-local instruction sharing to this unconditional `AttackingYou(creature)` scope and its single fixed layer-7c modifier. Match the effective controller and both modifier values. Keep each node, its timestamp, and its application to every recipient. Scope the range to the same immutable layer pass, and keep independent enumeration for dependency probes, prospective entry and fresh board revisions.
-- Run `cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- window-attack --sizes 4,8,16 --layers characteristics` and compare its digest to the one above. At the size-16 `attacked` checkpoint, expect 16 entries materialized and all 256 modifications applied. Remeasure the cold read with the existing counter boundaries and retain the change only if it reduces whole-operation instructions. Exercise the debug layer oracle, both `boarded_window` card tests (including the planeswalker defender), and the stock bench_states recipe assertions.
-- Check all five boards against the combined digest and compare uninstrumented curated steps and search with the recorded baseline. Keep legal offers, their order, observation capacities, native trivial skipping, cache invalidation and the debug dependency checks intact.
+On the M4 Max, a temporary copy of `bench_states` read retired instructions at the existing cold-read stopwatch boundaries (median of three, with the same driver for both revisions). The nine Window rows agreed with the stock driver on work, outputs and digest. At size 16, one 16-entry range serves all 16 Windows. The stock recipe checks every Ogre's power is −14 after declaration, accounting for all 256 modifier applications.
+
+| Cold characteristics at `attacked` | Start `37a647b63` | `0ebc460c9` | Change |
+|---|---:|---:|---:|
+| 4 Windows × 4 attackers | 32,350 | 26,070 | −19.4% |
+| 8 × 8 | 82,472 | 50,240 | −39.1% |
+| 16 × 16 | 269,158 | 123,102 | −54.3% |
+
+The stock release `bench_states` reproduced the Window characteristics digest `019655f4fd7c8b6756fc49c2c14b1821c387c3239b11d2d4c948c9ba5822eabd` and the five-board, 375-row digest `7b98f39ff102adea280416012e48521537109fa7477d3bbde43985ef88924377`.
+
+| Uninstrumented release, one process per revision | Start instructions | Candidate instructions | Change | Start / candidate wall seconds |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 36,194,893,976 | 36,356,644,708 | +0.45% | 4.01 / 2.96 |
+| `bench_search` | 641,031,365,005 | 647,339,765,177 | +0.98% | 139.73 / 76.43 |
+
+The curated runs matched on all 117,146 steps across 512 games, every per-seed action count, simulation count and full search score digest, with zero caps. The gain is specific to the measured Window boards. Both curated instruction counts remain below the original pre-batch comparison at `cf973bfd1`. Shared X payment and playout costs retain their engine-performance disposition above.
 
 ---
 
@@ -288,3 +301,4 @@ Concept review at 8ff4dd470 (`scratch/concept-review.html`): all four mechanisms
   - `cargo test --test conformance_tests` — 3 passed (114 s); `-p managym-cards --test catalog scryfall::` — 11 passed; `-p managym-engine --lib state_edit` — 23 passed (187 s).
   - `scripts/refresh_academy_fixtures.py` — 5 fixtures refreshed, every offer label replayed (75 s; b66bbadf0).
   - pytest: text_observation label/every_observed_field 14 passed; test_input_scales 14 passed (41 s); effect_vocabulary + admission + record_coverage + pinned_pilot 42 passed (62 s); named_observation_layout + observation_batch_archive 33 passed; public_api contract + external consumer 18 passed. `scripts/public_api.py check` passes after recording the additive `PlayerTurnHistory.combat_damage_taken`.
+- 0ebc460c9, scoped from 37a647b63: `cargo check -p managym-cards` passed in 0.90 s. Both directed `boarded_window` tests passed in 75.56 s including build. The four debug `bench_states` self-tests and the `bench_layers` payment test passed in 75.21 s including build. Debug layer reads exercised the independent board and dependency assertions.

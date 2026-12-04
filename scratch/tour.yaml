@@ -1,5 +1,7 @@
-at: 8f62a616a190e8a83a6a9fcf1bd6c698ba69bf86
+at: 0ebc460c97f0d1627c2609aad833b93deaa164e0
 first:
+  - path: scratch/plan.md
+    why: card cohort, Window measurements and behavior digests
   - path: managym/state/src/ability.rs
     why: LibraryEnd placements, CounterUnlessPays exile, AttackingYou scope
   - path: managym/state/src/card.rs
@@ -11,7 +13,7 @@ first:
   - path: managym/src/flow/zones.rs
     why: placing a card at depth or random bottom
   - path: managym/src/flow/layers.rs
-    why: attacking-you static scope
+    why: defender matching and per-controller modifier range reuse
   - path: managym/cards/shared/src/lib.rs
     why: slow_land shared by MID and VOW
   - path: managym/cards/src/vow.rs
