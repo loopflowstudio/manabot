@@ -91,3 +91,5 @@
 - Pass 17 uses the two-Swamp and Mountain Wolfrider boards to compare the entire optional fixed-source witness at every eligible payment check. The ordinary projection supplies the reference for both failed and successful attempts.
 
 - Slice 27 uses a second pair of uninstrumented release runs in reverse order to check the small curated instruction differences. The 81-fork median measures the cold priority decision on each land configuration.
+
+- Pass 18 compares Slice 27 with its immediate base for the curated controls. Bloom Tender and counted taps exercise boards where individual mana abilities can depend on the board, alongside the two Wolfrider land controls.

@@ -1327,6 +1327,36 @@ All games finished in 116,980 steps with digest `14244426205035033196`. Search p
 
 The directed debug run passed 75 tests (1m 33s build, 4.480s tests), including both Wolfrider card tests, the fixed-source oracle, manual payments, layer caches and four benchmark self-tests. The tests exercise all five colors and restore the exact three-card exile receipt. The pass verifier ran on the working diff against `371cddfe3`, committed as `1880f6dac`. It passed 2,386 Rust and 218 Python tests in 348.846s. Workspace Rust formatting passed. Full debug Rust, the CI Engine Budget and Academy end-to-end remain with CI.
 
+#### Performance review after Slice 27 — decision pass 18
+
+Pass 17 proposed borrowing fixed mana sources. Slice 27 eliminated all 601 projected source copies at 32 ready Clones and saved 2.78% of cold Wolfrider priority instructions. Its paired runs retained the ordered payment witness, all five color choices and the three-card exile receipt after restore. That gain is specific to the payment decision.
+
+Pass base `371cddfe3` and candidate `1826ba054` (engine tree identical to `1880f6dac`) used the same M4 Max, rustc 1.98.1, lockfile, curated decks and workspace-default release drivers with benchmark instrumentation off. The table gives process retired instructions in billions.
+
+| Workload | Base | Candidate | Behavior |
+|---|---:|---:|---|
+| 512 games, candidate first | 35.850 | 35.905 | 116,980 steps, zero caps, digest `14244426205035033196` |
+| Same games, base first | 35.814 | 35.817 | Same count and digest |
+| 120 search decisions | 672.160 | 672.502 | All ordered action counts and three score digests matched, 22,720 simulations, zero caps |
+
+Search used 0.051% more instructions, consistent with Slice 27’s two small increases. Separate Mach CPU profiles reproduced the digests. Layer evaluation appeared in 63/636 base and 66/658 candidate game-step samples, and 1,478/7,624 base and 1,654/8,162 candidate playout samples. Neither workload sampled the coupled search. These profiles do not attribute the small difference to the changed function. Pass 16 remains the last comparison with synced main on the 761 identical playouts (+0.58–0.69%). General layer evaluation and history cloning remain with `engine-performance`.
+
+**Cold priority still scales superlinearly.** Each instruction count below is the median of 81 native action enumerations on fresh forks, with setup and cache clearing outside the counter. Both land configurations offered two actions and requested one plan at every size.
+
+| Ready Clones | Two Swamps, instructions | Swamp and Mountain, instructions | Per-ability board-read checks, two Swamps / Mountain |
+|---:|---:|---:|---:|
+| 8 | 1,323,698 | 281,245 | 44 / 23 |
+| 16 | 3,063,100 | 430,052 | 152 / 47 |
+| 32 | 8,339,001 | 723,241 | 560 / 95 |
+
+The last doubling took 2.72× the instructions and 2.70× the allocated bytes on two Swamps. With a Mountain it took 1.68× the instructions and one board rebuild at every size. On 32 ready Clones, 166 of 744 cold priority CPU samples included source construction. Of those, 49 included `mana_parts`, including 22 that reached it through the dynamic-output check.
+
+A separate counting build compared the existing layer board’s `stateful_abilities` flag with each raw ability’s `ability_reads_board` result during enumeration. On both Wolfrider controls the flag was clear and every individual check returned false. On the four-Bloom-Tender control the flag was set and eight of ten checks returned true. The counted-tap control also set the flag and its one check returned true. A set flag still requires the per-ability answer.
+
+**Iterate on that repeated check.** In `managym/src/flow/mana.rs::payment_sources` and `managym/src/flow/mana/profile.rs`, test using the current board’s clear flag to supply `ActivationFacts.reads = false`. Keep the existing raw-ability check on flagged boards and compare every result with it in debug. Measure the full decision on both land controls with `managym/examples/bench_states.rs`. Verify the Bloom Tender and counted-tap cases, the failed payment, ordered witnesses, aliases and restored receipts, then compare both curated release drivers. The count identifies removable work. Its instruction saving has not been measured.
+
+This review reproduced the 15 Wolfrider work rows and nine checkpoint records (`43c5610d…`, `ba687ce4…`), the five-payment, Feed and night-entry workload digests, and passed 73 debug tests covering manual payment, Wolfrider, night entry and the benchmark fixtures. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
