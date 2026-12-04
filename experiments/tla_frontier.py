@@ -10,7 +10,7 @@ size on the current self-play loop with policy input v11.
 `training_jobs()` declares one wall-bounded job per size,
 `eval_jobs(state)` plays the comparisons below and `report()` draws them.
 
-    uv run etude launch experiments/tla_frontier.py --revision COMMIT --rent l4
+    uv run etude launch experiments/tla_frontier.py --revision COMMIT --rent l40s
     uv run etude report experiments/tla_frontier.py --source r2://manabot/jobs --open
 
 `etude launch` reads both declarations: typed again once checkpoints are

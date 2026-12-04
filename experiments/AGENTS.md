@@ -15,6 +15,10 @@ Read [experiment practice](../docs/experiments.md) and the [Etude declarations g
   directory to `uv run etude smoke --step eval --step report --source`.
 - Base training, learnability and performance trials on `experiments/tla_frontier.py`
   and its model sizes. TLA games are comparable to Elemental in size and length.
+  For new `tla-v3` GPU rentals, default to packed **RunPod L40S** (4–6 slots,
+  best games/$) or **RunPod RTX PRO 6000 Blackwell / G4** (6–8 slots, best
+  games/hr); do not rent L4 unless reproducing an earlier L4 control
+  ([GPU packing benchmark](reports/gpu_packing_bench.md)).
   When a recipe chooses a new architecture, call
   `validate_training_model` to enforce attention head widths divisible by 8.
   Frozen recipes and checkpoint readers must still accept their original widths.

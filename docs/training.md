@@ -571,7 +571,7 @@ Ogre match, whose rates follow the horizon the recipe states
 `BeliefConfig` accept `backend="mlx"` (default `"torch"`) on Apple Silicon.
 
 ```bash
-uv run etude launch experiments/belief.py --rent l4   # the policy; again once it finishes, the sampler
+uv run etude launch experiments/belief.py --rent l40s   # the policy; again once it finishes, the sampler
 uv run etude train experiments/belief.py              # the same jobs on this computer
 uv run --extra mlx etude train experiments/belief.py --experiment belief-mlx --job policy --config '{"backend":"mlx","device":"mps"}'
 uv run --extra mlx etude train experiments/belief.py --experiment belief-mlx --job sampler --config '{"backend":"mlx"}'
@@ -1009,7 +1009,7 @@ that to `TrainingJob`.
 
 ```sh
 uv run etude smoke experiments/elemental.py --step train --revision COMMIT --updates 3200 --hours 11.9 --usd-per-run 9
-uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 --hours 11.9 --usd-per-run 9 --rent l4
+uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 --hours 11.9 --usd-per-run 9 --rent l40s
 uv run etude status
 uv run etude report experiments/elemental.py --source r2://manabot/jobs --open
 ```

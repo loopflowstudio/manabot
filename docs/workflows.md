@@ -101,10 +101,9 @@ revision `83b77e6c64`; they do not read this output.
 
 Use `--cuda-counts PATH` in a separate diagnostic run for kernel launches and
 synchronizations. It requires real CUDA and changes timing; its whole-run counts
-are not phase-specific counts. `scripts/diagnose_training_transfers.py` provides
-bounded retained-input probes for recording and transfers, not whole-update speed
-evidence. For evaluation, use the predeclared plan and receipt guidance in
-[performance evidence and calibration](evaluation.md#performance-evidence-and-calibration).
+are not phase-specific counts. For evaluation, use `experiments/eval_throughput.py`
+and the performance evidence guidance in
+[performance evidence](evaluation.md#performance-evidence).
 
 Compare baseline and candidate on the same machine with matched workloads and
 behavior digests. A GPU label alone does not identify a comparable host; the

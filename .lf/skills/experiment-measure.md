@@ -17,7 +17,7 @@ by integrating verified gains into the workload's default.
    receipts first. Separate observations from suspected causes. Stay on this
    Task's workload and model sizes. Keep frozen worlds, observation versions
    and recipes fixed. Never induce load.
-2. Fix the comparison on one machine before running: `TrainingRun.host` (not
+2. Fix the comparison on one machine before running: exact host identity (not
    just the GPU label), revisions, build, device, model size, precision,
    input capacities, vocabulary, recipe or checkpoint, seeds, warmup,
    included updates and repetitions. For backend comparisons, use the fastest
@@ -29,18 +29,17 @@ by integrating verified gains into the workload's default.
    (stepping, encoding, preparation, inference, recording, assembly) from
    learner work, alongside inference calls and rows per call. Nested clocks
    don't add; across a recovery read per-update rows, not the last attempt's
-   timers. Check `StageRecord.idle_stream_steps` before blaming small batches
-   on serving (older receipts default it to zero).
+   timers. Check idle stream steps before blaming small batches
+   on serving.
 4. Use the maintained tools:
    - Training: `scripts/bench_training_update.py` with `--recipe`, `--seed`,
      `--device` and separate `--json` paths (or the size-ladder command once
      documented in `docs/workflows.md`). Stop on a capacity failure; don't
      shrink the workload.
    - CUDA diagnostics: `--device cuda --cuda-counts PATH` (whole-run counts,
-     not per phase) and `scripts/diagnose_training_transfers.py` for transfer
-     probes; neither measures throughput.
-   - Evaluation: `manabot.eval.serving_benchmark` with a declared
-     `BenchmarkPlan` ([evaluation performance](../../docs/evaluation.md#performance-evidence-and-calibration)),
+     not per phase); diagnostics do not measure throughput.
+   - Evaluation: `experiments/eval_throughput.py` and the replay-checked
+     performance evidence path ([evaluation performance](../../docs/evaluation.md#performance-evidence)),
      keeping `performance.json`.
 5. Keep behavior digests beside timings: raw and EMA weights, optimizer state
    and sampled games for deterministic training; matched decisions for

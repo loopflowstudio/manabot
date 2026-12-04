@@ -37,7 +37,7 @@ runs track under its stem:
 
 ```sh
 uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 \
-    --hours 11.9 --usd-per-run 9 --rent l4
+    --hours 11.9 --usd-per-run 9 --rent l40s
 uv run etude eval experiments/elemental.py --source r2://manabot/jobs     # play what is new
 uv run etude report experiments/elemental.py --source r2://manabot/jobs --open  # draw what it played
 ```
