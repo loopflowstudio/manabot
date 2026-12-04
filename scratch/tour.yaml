@@ -1,4 +1,4 @@
-at: 12a690d72c7a0bab00b7c4ec0552b3c2b42540c9
+at: bac8f2424d9b8e0ba1019ce691b9e5182b3fcad6
 first:
   - path: docs/engine.md
     why: Scene card frames and disclosure in play
@@ -14,6 +14,8 @@ first:
     why: Rules mana value on public stack spells
   - path: managym/src/agent/observation_json.rs
     why: Optional spell mana value and historical fallback
+  - path: manabot/semantic/text_observation.py
+    why: Bound definitions supply matching printed costs
   - path: managym/src/scene/choices.rs
     why: Apply the chosen spell's mana value
   - path: managym/src/scene/objects.rs
@@ -31,7 +33,9 @@ first:
   - path: tests/model/test_scene_faces.py
     why: Disturb mana value in Scene, v11 and text
   - path: tests/env/test_game_snapshot.py
-    why: Exude Toxin with X and JSON round-trip
+    why: Exude Toxin across seats, cold replay, and JSON
+  - path: tests/semantic/test_text_observation.py
+    why: Printed zero, differing costs, and legacy X symbols
   - path: managym/cards/tests/cards/observability.rs
     why: Spell mana value owns the existing v11 column
   - path: managym/cards/tests/cards/vow.rs

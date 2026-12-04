@@ -183,3 +183,22 @@ boundaries, and directed stack text test passed with 53 passed and one MLX
 skip in 13.60 s. The public API snapshot, Rust formatting, and targeted Python
 formatting and lint checks passed. Broad card, rules and conformance suites
 are deferred to CI.
+
+## Pass 6 printed costs in text decisions
+
+Started at `98371620f6c2dd165264e2314433e09c3fa7090d`. The renderer in
+`bac8f2424` uses the bound definition when its face and cost describe the
+occurrence. The definition distinguishes a printed `{0}` from an absent
+cost. An occurrence without a matching definition keeps its recorded symbols.
+Exude Toxin binds Scavenger Regent, so its spell line keeps `{X}{B}{B}`.
+Older captures and off-stack observations can omit the count of `{X}` symbols.
+When the other symbols agree, the matching definition supplies the full cost.
+The prompt format is labeled `manabot-text-11`; native captures keep their
+existing format.
+
+The pass verifier ran against the starting commit and passed 389 tests in
+60.232 s. It covered both viewers at the Disturb and Exude Toxin priority
+stops, cold Command replay, zero and differing costs, and the legacy X
+projection. The LLM native game replay, pinned pilot and package boundaries
+passed with 56 passed and one MLX skip in 26.45 s. The public API snapshot,
+targeted Ruff checks and `git diff --check` passed.

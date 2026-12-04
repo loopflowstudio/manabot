@@ -115,7 +115,7 @@ No authentication, credentials, external telemetry, untrusted network parsing, o
 1–3. Projection, writer parity, paired experiment — `c70c52f7b`..`f3a22edf5`.
 4. Second concept review's five targets — `a1c08464e`, `edd11456f`. The third review (`969e529f9`) found all five met.
 5. Public stack mana value follows the rules in v11, text and observation JSON — `12a690d72`. The fourth review (`2700358ac`, `scratch/concept-review.html`) found both targets met at `c33d5d7bb`: Disturb reads 2 for both seats through Scene, the getter, v11 (effective 0.2, printed 0.0) and text; Exude Toxin X=1 reads 3; the exceptional capture round-trips; pinned pilot, public API and package boundaries pass.
-6. **Next:** printed cost in text decisions states only what the capture establishes (review targets below). Teaches whether the text surface can separate an absent cost from a zero cost without a new wire field.
+6. Printed costs use the bound definition when it describes the occurrence — `bac8f2424`. Both viewers see Drogskol Armaments at mana value 2 with no printed price and Exude Toxin at mana value 3 with `{X}{B}{B}` on its spell line.
 
 ## Review targets
 
