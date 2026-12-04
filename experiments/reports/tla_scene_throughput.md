@@ -551,6 +551,35 @@ outputs around the first differing sublayer and replay its projection
 with identical inputs. The one-slot L4 job is capped at USD 1.50 and
 records the ordinary fused-Adam gate separately under its usual precision.
 
+On the same Colab L4, the first repeated-forward difference was the
+`index_add` in `ScenePolicy.pool_programs`. Its input states were identical.
+The pooled output differed by up to `1.1920929e-7` within and across grad
+modes. The block-0 MLP input differed by up to `4.7683716e-7` after
+normalization. Both BF16 projections returned identical outputs on
+replayed inputs. Deterministic CUDA removed every captured activation
+difference. All four forwards under each setting produced identical
+legal log-probabilities and values. The even rows read `0.6875` and the
+odd rows `0.7421875` in both settings.
+
+The fixed-printing rerun located a source of internal drift. Its eager
+repeats did not reproduce Pass 10's value gap, so this run cannot establish
+that changing program pooling alone repairs collection. With the usual
+printing cache and precision, the ordinary gate stopped before Adam at
+both widths.
+
+| Model | Max legal log-probability error before Adam | Max value error before Adam | After Adam |
+| --- | ---: | ---: | --- |
+| w64l2 | 4.1365623e-5 | 0.00390625 | n/a |
+| w160l8 | 3.0696392e-5 | 0.00390625 | n/a |
+
+Etude verified the complete activation and per-position receipt
+`bf16-parity.txt` for `tla_scene_throughput/bf16-block-attribution@60909`
+at `0c3031952aed` (launch `705ee21327e5`, attempt `58062a628c21`),
+SHA-256 `a2a4f8fec3469f263b2a52f28366468457e7a6a2ea6d2dd5ee4ff2c2fa01f473`.
+The row and w160l8 weight digests matched Pass 10. Etude estimated
+USD 0.00773 and released the shared L4 slot. The run produced no
+throughput readings.
+
 ### Scene block compilation
 
 Exploratory. Can Torch Inductor cut warm active milliseconds per collected

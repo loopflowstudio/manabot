@@ -14,6 +14,8 @@ This reverses the headless realign `8b9e7e81f` that retired runtime work. The ea
 
 The December 4 placement steer moves Pass 7a and later GPU benches to RunPod `bench-rp-pro6000`, with `bench-rp-l40s` as fallback. The short compile probe can use one solo slot. Multi-hour training on either GPU requires 4–8 concurrent runs. Size the cap from the full Etude quote, including startup, within the USD 18 study limit.
 
+The December 4 compile follow-up keeps CPU float32 parity at `1e-6` and CUDA BF16 forward parity at `0.002`. Use `rtol=2e-2, atol=1e-2` for compiled-vs-eager CUDA BF16 gradients so one-ULP rounding does not end the timing trial.
+
 ## Headless choices (for `ship-review`)
 
 - **Control is current eager Scene, not v11.** Each candidate is timed against eager on the same host in six cells (w64l2/w160l8 × 16 rows original windows / 64 rows logical 256 / 128 rows logical 256). Compare implementations within a column; the 16-row and wide columns change the Adam schedule.
@@ -44,29 +46,27 @@ Done:
 
 - **10** `54409a2f9`/`4c2a1c1f5` attributed the first L4 difference to cuDNN TF32 in the warmed printing GRU. IEEE precision passed w64l2 before and after Adam. w160l8 still missed the bound with fixed printings. The report retains both probes and the incomplete candidate was removed.
 
-### Pass 11 (next) Isolate the remaining w160l8 BF16 value drift
+- **11** `0c3031952aed` located the first fixed-printing difference at the program pool's CUDA `index_add` (1.19e-7 on identical inputs). Deterministic CUDA removed all captured drift. Both settings agreed at the readout, so this run did not isolate the cause of the full value gap. The ordinary gate still exceeded 0.002 at both widths before Adam.
 
-Use the same 16 rows and seed-609 weights in the frozen `4c2a1c1f5` probe.
-Run IEEE printing recurrence and inject a single detached encoding, then
-replay the same prepared learner forward twice in each grad mode. Capture
-the exact input to the first differing sublayer in `SceneBlock.forward`
-(`manabot/backends/torch/scene_policy.py`). In the previous probe, w160l8
-first differed in the block-0 MLP with collection's printing vectors held
-fixed. Block-0 QKV and attention projection were identical.
+### Pass 12 (next) Rerun the Blackwell compile grid
 
-Use deterministic CUDA accumulation as a diagnostic control under the same
-L4 precision. If it removes the drift, isolate and replace only the
-responsible reduction, starting with block message accumulation and the
-program pool that precedes it. Keep the ordering and gradients of the
-existing reduction. If the drift persists with identical MLP inputs,
-compare the BF16 projection implementations on those inputs. Record repeated
-forward errors before attributing a difference to grad mode.
+Recover the frozen `timing-compile` candidate from `24c2f7f4e281` and apply
+the CUDA BF16 gradient criterion above. Keep the frozen CPU and CUDA
+forward criteria, the independent on-policy gate, and the warmup and
+paired block order. Run the focused CPU parity and checkpoint replay,
+then measure warm active ms/row, graph counts, recompiles, and break-even
+at both widths and all three execution-row settings on `bench-rp-pro6000`.
+Use the launcher quote and remaining study cap before admitting the
+attempt. Record any gate that still prevents measuring the grid.
 
-Run the ordinary fused-Adam gate at both widths and retain values and legal
-log-probabilities for both phases. Finish the same-host timing recheck only
-after a repair passes. A read-only RunPod quote on December 4 listed
-`bench-rp-l4` in stock at USD 0.69/hour. The numerical probe can share a slot
-and the timing run requires an idle GPU.
+### L4 parity follow-up
+
+Isolate program pooling with a reduction that keeps token order and
+gradients, paired with the frozen IEEE printing-GRU candidate. Compare
+the ordinary collection and learner forwards before and after fused Adam
+at both widths and repeat each forward so one coincidentally matching
+value does not certify the reduction. Run the same-host timing recheck
+on an idle L4 only after the 0.002 forward gate passes.
 
 ## Review targets
 

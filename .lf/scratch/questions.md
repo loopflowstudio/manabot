@@ -119,3 +119,10 @@ does not affect the timing comparison. Select Opt and its offered
 payment through the native decision frame to keep the fixture independent
 of text rendering. Use the merged engine tree for the fixture. The
 pre-sync failure remains available at its frozen revision.
+
+## MTG-697 deterministic block control
+
+Set the cuBLAS workspace in the diagnostic subprocess and keep the ordinary
+fused-Adam gate in its own process with the recipe environment. Reuse the
+shared L4 slot for numerical attribution. The compile follow-up changes
+only the compiled CUDA BF16 gradient tolerance.

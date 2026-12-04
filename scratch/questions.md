@@ -246,3 +246,16 @@ the stated numeric contract and needs an explicit decision.
   `64b4119fbdb7174cdaceddb6c2316f35e0db14e128055f96fff72a8c8b61b969`
   and completed both Command replays across 610 decisions. The diagnostic
   L4 probes produced no checkpoints or throughput estimates.
+
+## Pass 11 deterministic block control
+
+- Started at `09aa2b92b28e73b86aa2ee725a961d292deac1a0`. The CPU
+  replay and both CPU fused-Adam parity cases passed in 25.38 s. Three
+  focused self-play, checkpoint and resume tests passed in 113.39 s.
+  Package boundaries passed 51 checks with one skip in 185.65 s.
+  The public API snapshot, Ruff and Etude declaration checks passed.
+- A two-stream CPU run reopened raw u1
+  (`570fa7bd5c29955c419ad1f1fc697ac5b6dd1ffc5ac99f6c52375babfa678b11`)
+  and replayed both complete games (172 and 438 Commands) in 31.74 s.
+- The scoped verifier stopped during the native dev extension rebuild
+  at 100.33 s. The receipt is deferred to CI.
