@@ -98,7 +98,10 @@ Direct inspection and local TLA rollout profiling (`streams=4, 599 rows`, 16-row
 
 - **Prepared input contract:** `PreparedScene` / `SceneBatch` / `ProgramTable` in `manabot/scene/input.py` and native flat tables in `managym/src/scene/packed.rs`.
 - **Model & checkpoint contract:** `ScenePolicy` (`manabot/backends/torch/scene_policy.py`) and `scene_architecture()` (`manabot/scene/checkpoint.py`) — parameter names, shapes, and architecture receipt remain invariant.
-- **Throughput & strength evidence:** Etude run records (`training_seconds`, profiler phase medians per retained row, `sdpa_receipt.json`) and Command-replayed Etude evaluation tables on `held_out_deal(0..63)`.
+- **Throughput & strength evidence:** Etude run records (`training_seconds`, profiler phase medians per retained row, `sdpa_receipt.json`) and Command-replayed Etude evaluation tables on the 64 frozen deck-disjoint deals (`held_out_deal(i)` for `i in 0..73` excluding `{5, 6, 8, 15, 26, 27, 30, 35, 38, 49}`).
+- **Pre-implementation docs:**
+  - `experiments/reports/tla_scene_throughput.md` — pre-registered opening paragraph (question, ≤ 1.15× same-host throughput prediction, refuting result, exploratory equal-time playing-strength framing, confounds, USD 18 cap), Timing/Training/Scoring protocol (matched seeds `60903`/`60904`, smoke `60901`), and `etude check`/`etude report` commands.
+  - `manabot/backends/README.md` — documents shared 64-step chunked `packed_gru` recurrence and `SemanticCardEncoder.lookup` repeated-index gathers across v11 and Scene.
 
 ## Affected surfaces and consumers
 
@@ -211,3 +214,4 @@ The review asked the experiment owner three questions; this run took the recomme
 1. Adopt the 64 verified deck-disjoint pairs for every strength panel (replaces 10 of the original first-64 pairs before any outcome is scored).
 2. Keep the 16-stream recipe as the only strength comparison; wider settings are throughput probes.
 3. Anchor equal time on v11 `u200`/`u400` with the one-sided 5% window and dense raw milestones, even if Scene becomes faster.
+4. Frame the equal-time/equal-update playing-strength comparison as exploratory while keeping the ≤ 1.15× same-host per-row throughput ratio and numerical parity as the falsifiable prediction (no representation or learning-rule changes are made), using fresh matched seeds `60903`/`60904` (smoke `60901`).

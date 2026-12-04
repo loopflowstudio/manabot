@@ -476,10 +476,11 @@ packs live facts into one `[1,R]` route and adds unlinked rows so `R` is a
 power of two of at least 64. Captured 64-board calls had at most 1.3% of
 their fact rows live. CPU and CUDA use `[B,F]` fact routes.
 
-Every packed GRU in the torch backend (catalog programs, fact programs, record
-reducers and GRU decision memory) goes through `packed_gru`
-(`torch/packed_gru.py`); `tests/model/test_packed_gru.py` enforces that no
-other module under `manabot/backends/torch/` constructs `PackedSequence`:
+Every packed GRU in the torch backend (v11 catalog programs, fact programs,
+record reducers, GRU decision memory, and Scene printed/runtime programs) goes
+through `packed_gru` (`torch/packed_gru.py`); `tests/model/test_packed_gru.py`
+enforces that no other module under `manabot/backends/torch/` constructs
+`PackedSequence`:
 
 ```python
 from manabot.backends.torch.packed_gru import packed_gru
@@ -493,11 +494,15 @@ On CPU, MPS and CUDA, `packed_gru` disables autocast, casts `data` and any
 detaching gradients. Under `bf16` autocast, recurrences stay float32 alongside
 their float32 weights instead of letting CUDA's fused GRU return `float16` or
 `bfloat16` into float32 join tables (or run unscaled `float16` recurrences
-without a gradient scaler). CPU and CUDA call `nn.GRU`; MPS projects all
-packed rows once and runs a hand-written backward that carries only the state
-gradient through the reverse step loop, as MLX's `gru_recurrence` does,
-avoiding MPS `nn.GRU`'s roughly twenty dispatched ops per step over a
-`PackedSequence`.
+without a gradient scaler). CPU and CUDA call `nn.GRU`; long program sequences
+(both v11 catalog programs and Scene programs) share 64-step chunked recurrence
+with full backpropagation through time across chunk boundaries, avoiding
+cuDNN's per-step packed-backward slice copy while keeping each encoder's output
+form (completed suffixes for v11, per-token states for Scene). MPS keeps its
+single-call `hand_packed_gru` path, which projects all packed rows once and
+runs a hand-written backward that carries only the state gradient through the
+reverse step loop, as MLX's `gru_recurrence` does, avoiding MPS `nn.GRU`'s
+roughly twenty dispatched ops per step over a `PackedSequence`.
 
 `Learner` and `forward_precision` accept `"float32"`, `"tf32"` and `"bf16"`,
 refusing unknown precision names and `"bf16"` on CPU with `ValueError` rather
@@ -508,12 +513,14 @@ and returns an `ActorCritic` and a `Learner`, whose parameters and gradients
 keep torch's names (`torch_name` in `manabot.policy.checkpoint` maps canonical
 names back).
 
-Read card-program rows through `SemanticCardEncoder.lookup`
-(`manabot/backends/torch/semantic_cards.py`), never `table[rows]`. Card and fact IDs
-repeat heavily in a batch; under CUDA autograd `lookup` uses embedding
-backward, which groups repeated rows, where advanced indexing accumulates each
-row separately and made PPO updates 2.17× slower on an L4
-(`experiments/reports/ppo_cuda.md`). CPU results are identical either way.
+Read repeated-index rows of differentiable tables (v11 card-program rows and
+Scene program, node, and edge gathers) through `SemanticCardEncoder.lookup`
+(`manabot/backends/torch/semantic_cards.py`), never `table[rows]`. Card, fact,
+and Scene token/node IDs repeat heavily in a batch; under CUDA autograd `lookup`
+uses embedding backward, which groups repeated rows while keeping gradients on
+row 0, where advanced indexing accumulates each row separately and made PPO
+updates 2.17× slower on an L4 (`experiments/reports/ppo_cuda.md`). CPU results
+and non-grad inference are identical either way.
 
 The reusable pieces in `rl.py`, `learner.py` and `arrays.py` depend only on
 their own backend, the shared host returns and the profiler at runtime;
