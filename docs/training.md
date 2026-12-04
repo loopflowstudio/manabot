@@ -68,7 +68,7 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
         continuation.json live game roots/prefixes, opponent RNG, minibatch and Python/NumPy RNGs
         learner.safetensors  canonical float32 raw and EMA weights, Adam state and per-parameter steps, and integrity manifest
         sampling.safetensors backend sampling RNG state, keyed by sampling domain
-    policies/             raw policies, EMA policies when enabled, and learner milestones by default, named by update and never rewritten
+    policies/             raw policies, EMA policies when enabled, and v11 learner milestones by default, named by update and never rewritten
     game-attempts/        append-only ledgers when game-error handling is configured
     failures/             private replay evidence, created when a game fails
 ```
@@ -860,7 +860,7 @@ accumulate moments before weights move.
 [Starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk) ·
 [Schedules and clocks](#schedules-and-clocks)
 
-By default, self-play writes `out/policies/NNNNNNNN-learner.safetensors` at
+By default, v11 self-play writes `out/policies/NNNNNNNN-learner.safetensors` at
 each milestone. You can fork from that file after Etude rotates the rolling
 save. A fork requires matching model and observation settings, input readings
 and lookup-buffer digests. Belief trainers start fresh. Evaluation, Academy
@@ -875,6 +875,11 @@ It fills in a missing learner file when resuming on the checkpoint grid and
 writes learner files at later milestones. Older milestones with a learner file
 from an explicit opt-in are already available for forks. The `learner_digest`
 stays the same.
+
+Scene starts with fresh weights and resumes through its rolling save. Scene
+recipes default to `checkpoint_learner=False` and publish raw and EMA policies
+as configured. Admission rejects `checkpoint_learner=True` because Scene has
+no learner milestone fork reader.
 
 For a local fork, pass the milestone path directly to `SelfPlay.pretrained`.
 For a shipped Etude run, declare the same input on each arm's training job

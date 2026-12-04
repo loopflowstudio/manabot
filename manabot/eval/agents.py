@@ -24,6 +24,7 @@ from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import (
     EvalTarget,
     Logits,
+    checkpoint_uses_scene,
     clear_backend_cache,
     load_with_precision,
     select_device,
@@ -303,6 +304,21 @@ def resident_policies(device: EvalTarget | None = None) -> PolicyCache:
     return _worker_policies(device if device is not None else select_device())
 
 
+def match_uses_scene(
+    match: EtudeMatch, uses_scene: Callable[[Path], bool] = checkpoint_uses_scene
+) -> bool:
+    """Check the families of the assigned policy checkpoints before device selection."""
+    return any(
+        uses_scene(player.checkpoint.path)
+        for player in match.players
+        if isinstance(player, CheckpointPlayer)
+    )
+
+
+def policies_for_match(match: EtudeMatch) -> PolicyCache:
+    return resident_policies(select_device(scene=match_uses_scene(match)))
+
+
 def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
     """Admit and prepare the batch after its callers apply seat-level ablations."""
     rows = native_rows(batch, spec, bucketed=False)
@@ -465,7 +481,7 @@ def scalar_players(
     if not refs:
         return [code_seat(player) for player in match.players]
     if policies is None:
-        policies = resident_policies()
+        policies = policies_for_match(match)
     inputs = {ref.key: policies.read(ref) for ref in refs}
     active = {(value.sha256, precision) for value in inputs.values()}
     seated: list[GamePlayer] = []

@@ -228,8 +228,8 @@ class SelfPlay(BaseModel):
     # Checkpoint at absolute updates 0, n, 2n, …; a continued run keeps the grid.
     checkpoint_every: int | None = Field(default=None, ge=1)
     checkpoint_weights: Literal["ema", "raw"] = "ema"
-    # Keep Adam state for forks after the rolling save advances.
-    checkpoint_learner: bool = True
+    # Keep Adam state for families that can fork after the rolling save advances.
+    checkpoint_learner: bool = Field(default_factory=lambda data: data["scene"] is None)
     # Optional decoupled opponent-deck hypothesizer co-trained from recorded closed games.
     deck_belief: DeckBeliefTraining | None = None
     hand_belief: HandBeliefTraining | None = None
@@ -358,6 +358,11 @@ class SelfPlay(BaseModel):
         if self.hand_belief is not None:
             self.hand_belief.encoder_config(self.model)
         if self.scene is not None:
+            if self.checkpoint_learner:
+                raise ValueError(
+                    "checkpoint_learner=True requires a learner milestone fork reader. "
+                    "Scene has no fork reader. Set checkpoint_learner=False for Scene."
+                )
             if self.model.recent_events or self.model.decision_memory != "none":
                 raise ValueError("Scene training requires history to be disabled")
             if self.pretrained is not None or self.teacher is not None:

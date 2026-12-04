@@ -434,12 +434,16 @@ loads and caches its own checkpoints through `manabot.eval.agents`.
 Torch workers can seat a private Scene checkpoint and a v11 checkpoint in the
 same paired deal. Each checkpoint reads the native decision of its own seat.
 The two policies must agree on action capacity, overflow and own-decision
-capture. On Apple Silicon, set `MANABOT_EVAL_DEVICE=cpu` or `mps` for Scene.
+capture. Automatic selection for a Scene seat uses CUDA where available, then
+MPS or CPU. Etude's Metal lane uses MPS or CPU for these deals. V11-only
+deals still prefer MLX on Apple Silicon. An explicit MLX request with Scene
+fails at admission. Standing TLA results record the backend and device used.
 
 TLA trophy evaluation sets `play_batch=play_batch` on its `EvalJob` and
 declares precision on each deal's config (`Deal.precision`). `play_deals`
-resolves each deal's `PairingSpec` (emitting per-match spec errors) and plays
-the wave with the worker's `resident_policies()` cache:
+resolves each deal's `PairingSpec` and emits per-match spec errors. The
+standing worker groups assignments by the selected device and plays each
+group with that device's resident policy cache:
 
 ```python
 from collections.abc import Sequence

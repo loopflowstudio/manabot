@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing
 from copy import deepcopy
 from dataclasses import replace
+from functools import partial
 import json
 from pathlib import Path
 from threading import Event, Thread
@@ -21,7 +22,7 @@ from etude.eval.records import (
     Seating,
     checkpoint_player,
 )
-from etude.eval.result import Result
+from etude.eval.result import Result, Tables
 from etude.eval.tournament import evaluating
 from etude.records import ArtifactRef
 import numpy as np
@@ -33,7 +34,13 @@ from manabot.backends.torch.checkpoint import BACKEND, save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
-from manabot.eval import agents as agent_module, vector as vector_runner
+from manabot.eval import (
+    agent_loader,
+    agents as agent_module,
+    batch_play,
+    tla_trophy_deals,
+    vector as vector_runner,
+)
 from manabot.eval.admission import register_anchor, register_checkpoint
 from manabot.eval.agent_loader import Logits, load_with_precision
 from manabot.eval.agents import ForwardError, PolicyCache, code_seat
@@ -261,6 +268,12 @@ def test_scene_only_vector_opens_without_v11_layout() -> None:
 def test_scene_and_v11_share_paired_tla_games(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
 ) -> None:
+    monkeypatch.delenv("MANABOT_EVAL_DEVICE")
+    monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
+    available = {"cpu": True, "mps": False, "mlx": True, "cuda": False}
+    monkeypatch.setattr(agent_loader, "device_available", available.__getitem__)
+    agent_module._worker_policies.cache_clear()
+
     matchup = _allies_lessons_matchup()
     config = ObservationConfig(max_actions=64, action_overflow="first-legal")
     v11 = _fixture_checkpoint(tmp_path, 609, ObservationSpace(config))
@@ -319,7 +332,7 @@ def test_scene_and_v11_share_paired_tla_games(
             Seating(
                 name="deal",
                 players=(checkpoint_player(scene), checkpoint_player(v11)),
-                config={},
+                config=tla_trophy_deals.held_out_deal(0).model_dump(),
                 games=1,
             ),
         ),
@@ -331,8 +344,8 @@ def test_scene_and_v11_share_paired_tla_games(
         (match,) = active.matches
         scalar_dir = tmp_path / "scalar"
         monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(scalar_dir))
-        policies = agent_module.policy_cache("cpu")
-        scalar = play_pairing(match, spec, policies=policies)
+        scalar = play_pairing(match, spec)
+        policies = agent_module.resident_policies("cpu")
         vector_dir = tmp_path / "vector"
         seen: dict[str, int] = {}
 
@@ -355,14 +368,22 @@ def test_scene_and_v11_share_paired_tla_games(
             else:
                 seen["v11"] = max(seen.get("v11", 0), prepared.batch)
 
-        ((_, vector),) = play_pairings(
-            [(match, spec)],
-            policies=policies,
-            slots=4,
-            output_dir=vector_dir,
-            observe_forward=compare,
+        monkeypatch.setattr(tla_trophy_deals, "held_out_pairing", lambda *_: spec)
+        monkeypatch.setattr(
+            batch_play, "play_pairings", partial(play_pairings, observe_forward=compare)
         )
+        monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(vector_dir))
+        outcomes: list[Tables | Result | Exception] = []
+
+        def emit(assigned: Match, result: Tables | Result | Exception) -> None:
+            assert assigned.key == match.key
+            outcomes.append(result)
+
+        tla_trophy_deals.play_batch([match], emit)
+        (vector,) = outcomes
         assert isinstance(vector, Result), vector
+        assert vector.execution["backend"] == "torch"
+        assert vector.execution["device"] == "cpu"
         assert scalar.tables["plays"] == vector.tables["plays"]
         assert all(row["valid"] for row in vector.tables["plays"])
         assert min(seen.values()) > 1 and set(seen) == {"scene", "v11"}
@@ -382,6 +403,15 @@ def test_scene_and_v11_share_paired_tla_games(
             _canonical_game_summary(game) for game in b
         ]
         assert all(replay_game(game)[0].passed for game in [*a, *b])
+
+        with monkeypatch.context() as explicit:
+            explicit.setenv("MANABOT_EVAL_DEVICE", "mlx")
+            with pytest.raises(ValueError, match="Scene.*MLX"):
+                agent_module.scalar_players(match)
+            outcomes.clear()
+            tla_trophy_deals.play_batch([match], emit)
+            (error,) = outcomes
+            assert isinstance(error, ValueError) and "Scene" in str(error)
 
         # The ordinary registered checkpoint path opens both families in a child.
         admitted = admit_pairing(match, spec, output_dir=tmp_path / "child")

@@ -450,6 +450,8 @@ vocabulary assertion cannot turn an unreadable Scene slot into a process error.
   Keep encoded printing vectors on the fixed inference owner and close the
   collection scope before stepping the optimizer. Fused Adam can update
   weights without advancing PyTorch version counters.
+  Scene collects complete games with both seats learning. Its rolling save
+  owns recovery, and its milestones publish raw and EMA policies.
   For an earlier Scene checkpoint, use its writing revision. The public
   library continues to use v11 configuration and checkpoint admission.
 - Open-ended vocabularies (counter kinds, added subtypes, set names, used

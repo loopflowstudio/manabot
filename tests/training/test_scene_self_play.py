@@ -6,7 +6,9 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from etude.train.state import read_state
 import numpy as np
+from pydantic import ValidationError
 import pytest
 import torch
 
@@ -22,10 +24,12 @@ from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
 from manabot.infra.profiler import Profiler
+from manabot.recipes.builders import gray_ogre_self_play
 from manabot.scene import rows as scene_rows
+from manabot.scene.config import SceneConfig
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
-from manabot.training.learning import Precision
-from manabot.training.loops.self_play import root_match
+from manabot.training.learning import DampedPolicyLearning, Precision
+from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
 from manabot.training.rollout.collection import close_collector, collect, open_collector
 from manabot.training.state.game_errors import (
     GameAttempt,
@@ -41,9 +45,46 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene
 from managym.recording import GameRecord
+from tests.fixtures.training_records import recording
 
 WORD = "(1, 1234567)"
 ERROR = f"unadmitted Scene program word {WORD}"
+
+
+def test_scene_publishes_and_resumes_without_learner_milestones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = gray_ogre_self_play(horizon=4)
+    assert base.checkpoint_learner is True
+    values = base.model_dump(exclude={"checkpoint_learner"}) | {
+        "scene": SceneConfig(16, 2, depth=1),
+        "learning": DampedPolicyLearning(gradient="damped_policy", ema=0.999),
+        "transitions": 4,
+        "checkpoint_every": 1,
+    }
+    with pytest.raises(ValidationError, match="Scene has no fork reader"):
+        SelfPlay.model_validate(values | {"checkpoint_learner": True})
+    settings = SelfPlay.model_validate(values)
+    assert settings.model_dump()["checkpoint_learner"] is False
+
+    out = tmp_path / "out"
+    monkeypatch.setenv("ETUDE_OUT", str(out))
+    record = partial(
+        recording,
+        experiment="test",
+        run="scene",
+        clocks=CLOCKS,
+        directory=tmp_path / "track",
+    )
+    for update in (1, 2):
+        with record(resume=update > 1) as run:
+            policy = self_play(settings, run, updates=update)
+        assert policy.name == f"{update:08d}-ema.safetensors" and policy.is_file()
+        assert policy.with_name(f"{update:08d}-raw.safetensors").is_file()
+        assert not list(policy.parent.glob("*-learner.safetensors"))
+        saved = read_state(out / "state")
+        assert saved is not None and saved.record.at["updates"] == update
+        assert (saved.path / "learner.safetensors").is_file()
 
 
 @pytest.mark.parametrize(

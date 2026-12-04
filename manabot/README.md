@@ -1359,7 +1359,9 @@ from manabot.scene.config import SceneConfig
 scene = SceneConfig(width=64, heads=4, depth=2, encoder="gru")
 ```
 
-Scalar and vector evaluation can seat both families in one game. Scene
+Scalar and vector evaluation can seat both families in one game. Standing
+deals with a Scene seat select a common Torch device. Scene training starts
+with fresh weights and resumes from its rolling save. Scene
 checkpoints store `policy_input: "scene"`, their decision settings, their
 architecture receipt, and their writer's learned word keys and node-column
 layout (with the printed-content digest on training saves); collection and

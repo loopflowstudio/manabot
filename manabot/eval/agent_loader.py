@@ -69,9 +69,12 @@ def cuda_total_memory_bytes() -> int:
 
 
 def select_device(
-    device: EvalTarget | None = None, *, etude_device: str | None = None
+    device: EvalTarget | None = None,
+    *,
+    etude_device: str | None = None,
+    scene: bool = False,
 ) -> EvalTarget:
-    """Use the requested device, the environment override, or the first available."""
+    """Honor device overrides and select a backend that can score the checkpoints."""
     source = "--device" if device is not None else "MANABOT_EVAL_DEVICE"
     requested = device
     if requested is None and etude_device is None:
@@ -80,9 +83,16 @@ def select_device(
         source = "ETUDE_EVAL_DEVICE"
         requested = etude_device or os.environ.get(source)
         if not requested:
-            return next(target for target in EVAL_DEVICES if device_available(target))
+            return next(
+                target
+                for target in EVAL_DEVICES
+                if (target != "mlx" or not scene) and device_available(target)
+            )
         if requested == "metal":
-            requested = "mlx" if mlx_available() else "mps"
+            if scene:
+                requested = "mps" if device_available("mps") else "cpu"
+            else:
+                requested = "mlx" if mlx_available() else "mps"
         elif requested not in ("cuda", "cpu"):
             raise ValueError(
                 f"unknown {source} {requested!r}; expected one of: metal, cuda, cpu"
@@ -91,6 +101,8 @@ def select_device(
         accepted = ", ".join(EVAL_DEVICES)
         raise ValueError(f"unknown {source} {requested!r}; expected one of: {accepted}")
     target = cast(EvalTarget, requested)
+    if scene and target == "mlx":
+        raise ValueError("Scene checkpoints require Torch and cannot use MLX")
     if not device_available(target):
         extra = (
             " (requires Apple Silicon and uv sync --extra mlx)"
@@ -163,10 +175,15 @@ def validate_eval_precision(device: EvalTarget, precision: EvalPrecision) -> Non
             raise ValueError(reason)
 
 
+def checkpoint_uses_scene(path: Path) -> bool:
+    """Identify the input family from the header without loading tensor payloads."""
+    return scene_family(read_metadata(path))
+
+
 def mlx_logits(path: Path, precision: EvalPrecision) -> Logits:
-    if scene_family(read_metadata(path)):
-        raise ValueError("Scene checkpoints require the Torch evaluation backend")
     validate_eval_precision("mlx", precision)
+    if checkpoint_uses_scene(path):
+        raise ValueError("Scene checkpoints require Torch and cannot use MLX")
     backend = resolve("mlx", precision="bfloat16" if precision == "bf16" else "float32")
     model, _ = backend.load_policy(path)
     model.to("gpu")
@@ -242,9 +259,9 @@ def load_with_precision(
     *,
     device: EvalTarget | None = None,
 ) -> Logits:
-    if device is None:
-        device = select_device()
     path = Path(checkpoint.path)
+    if device is None:
+        device = select_device(scene=checkpoint_uses_scene(path))
     logits = (
         mlx_logits(path, precision)
         if device == "mlx"
