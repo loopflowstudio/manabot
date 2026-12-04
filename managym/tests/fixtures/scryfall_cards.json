@@ -22841,6 +22841,7 @@
       "W"
     ],
     "keywords": [],
+    "loyalty": "3",
     "mana_cost": "{1}{W}{B}",
     "name": "Kaya, Geist Hunter",
     "oracle_text": "+1: Creatures you control gain deathtouch until end of turn. Put a +1/+1 counter on up to one target creature token you control.\n−2: Until end of turn, if one or more tokens would be created under your control, twice that many of those tokens are created instead.\n−6: Exile all cards from all graveyards, then create a 1/1 white Spirit creature token with flying for each card exiled this way.",
@@ -22982,6 +22983,7 @@
       "R"
     ],
     "keywords": [],
+    "loyalty": "3",
     "mana_cost": "{1}{R}{R}",
     "name": "Chandra, Dressed to Kill",
     "oracle_text": "+1: Add {R}. Chandra deals 1 damage to up to one target player or planeswalker.\n+1: Exile the top card of your library. If it's red, you may cast it this turn.\n−7: Exile the top five cards of your library. You may cast red spells from among them this turn. You get an emblem with \"Whenever you cast a red spell, this emblem deals X damage to any target, where X is the amount of mana spent to cast that spell.\"",
@@ -23122,9 +23124,7 @@
       "U"
     ],
     "keywords": [
-      "Transform",
-      "Defender",
-      "Scry"
+      "Transform"
     ],
     "mana_cost": "",
     "name": "Biolume Serpent",
@@ -23206,6 +23206,7 @@
       "B"
     ],
     "keywords": [],
+    "loyalty": "4",
     "mana_cost": "{2}{B}{B}",
     "name": "Sorin the Mirthless",
     "oracle_text": "+1: Look at the top card of your library. You may reveal that card and put it into your hand. If you do, you lose life equal to its mana value.\n−2: Create a 2/3 black Vampire creature token with flying and lifelink.\n−7: Sorin deals 13 damage to any target. You gain 13 life.",
