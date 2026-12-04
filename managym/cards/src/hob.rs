@@ -10,7 +10,8 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
         CardTypes, EntryChoiceKind, InsetSpell, Keyword, Keywords, PrintedCharacteristics,
-        ReplacementEffect, StaticAbility, StaticContinuous, StaticScope, TargetCostReduction,
+        ReplacementEffect, SacrificeCost, StaticAbility, StaticContinuous, StaticScope,
+        TargetCostReduction,
     },
     effect::{EffectDuration, Modification},
     mana::{Mana, ManaCost},
@@ -22,6 +23,28 @@ use managym_state::{
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        long_bodied_grey_dog(),
+        celebrate_the_mountain_king(),
+        dwarven_shortsword(),
+        esgaroth_garrison(),
+        iron_hills_blacksmith(),
+        lake_town_lookout(),
+        the_mountain_kings_return(),
+        great_gilded_boat(),
+        long_lake_nuisance(),
+        roll_roll_roll_roll(),
+        sound_the_trumpets(),
+        gnashing_of_teeth(),
+        the_sackville_bagginses(),
+        the_misty_mountains_cold(),
+        pinecone_strike(),
+        ragged_short_spear(),
+        stone_giant_of_high_pass(),
+        bards_company(),
+        mirkwood_nurturer(),
+        patient_instructor(),
+        silvan_reveler(),
+        the_black_arrow(),
         dain_ironfoot(),
         the_eagles_are_coming(),
         gandalf_wandering_wizard(),
@@ -776,13 +799,11 @@ fn my_precious() -> CardDefinition {
         subtypes: vec!["Adventure".into()],
         spell_effects: vec![Effect::draw_cards(2.into())],
         text_box: adventure_text.into(),
-        additional_costs: vec![managym_state::card::AdditionalCost::Pay(
-            managym_state::ability::PaymentCost::Sacrifice(managym_state::card::SacrificeCost {
-                count: 1,
-                predicate: CardPredicate::creature(),
-                another: false,
-            }),
-        )],
+        additional_costs: vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+            count: 1,
+            predicate: CardPredicate::creature(),
+            another: false,
+        }))],
         ..Default::default()
     };
     CardDefinition {
@@ -3083,4 +3104,709 @@ fn head_of_the_hunt() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+/// Recruit: "Draw a card, then discard a card. If you discarded a nonland
+/// card, create a 1/1 white Human Soldier creature token." The discard binds
+/// the cards discarded this way, read as they last existed, so a discard
+/// another effect exiles instead still counts.
+fn recruit() -> Vec<Effect> {
+    vec![
+        Effect::draw_cards(1.into()),
+        Effect::discard(),
+        Effect::If {
+            condition: Condition::CardsThisWayMatch(CardPredicate::nonland()),
+            then: vec![Effect::create_tokens("token.human_soldier", 1)],
+            otherwise: vec![],
+        },
+    ]
+}
+
+/// "Whenever this creature enters or attacks, [effects]."
+fn enters_or_attacks(effects: Vec<Effect>) -> Vec<Ability> {
+    vec![
+        Ability::enters(effects.clone()),
+        Ability::Triggered {
+            condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+            intervening_if: None,
+            effects,
+        },
+    ]
+}
+
+/// "Target creature ... If that creature would die this turn, exile it instead."
+fn exile_if_it_dies(creature: TargetSpec) -> Effect {
+    Effect::until_end_of_turn(
+        ObjectSelector::Target(creature),
+        Modification::ExileIfWouldDie,
+    )
+}
+
+fn hob_equipment(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    (supertypes, equip): (&[&str], &str),
+    (abilities, modifications): (Vec<Ability>, Vec<Modification<EffectValue>>),
+    text_box: &str,
+) -> CardDefinition {
+    hob_artifact(
+        key,
+        scryfall_id,
+        name,
+        cost,
+        (supertypes, &["Equipment"]),
+        PrintedCharacteristics {
+            abilities,
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                modifications,
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse(equip))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn hob_saga(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    chapters: Vec<Vec<Effect>>,
+    text_box: &str,
+) -> CardDefinition {
+    hob_card(
+        key,
+        scryfall_id,
+        name,
+        cost,
+        PrintedCharacteristics {
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: chapters
+                .into_iter()
+                .zip(1..)
+                .map(|(effects, chapter)| Ability::chapter(chapter, effects))
+                .collect(),
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn long_bodied_grey_dog() -> CardDefinition {
+    let text_box = "Flash\nReach\nWhen this creature enters, create a tapped Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")";
+    hob_creature(
+        "hob.long_bodied_grey_dog",
+        "d1a1e520-1fe2-4529-8afb-c187bb80da3c",
+        "Long-Bodied Grey Dog",
+        "{3}",
+        &["Dog"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Reach]),
+            abilities: vec![Ability::enters(vec![Effect::CreateToken {
+                token: "token.treasure".into(),
+                count: 1.into(),
+                tapped_and_attacking: false,
+                tapped: true,
+                base_pt: None,
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn celebrate_the_mountain_king() -> CardDefinition {
+    let text_box = "When this enchantment enters, for each opponent, exile up to one target nonland permanent that player controls until this enchantment leaves the battlefield.\nWhen this enchantment enters, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)";
+    // In a two-player game "for each opponent" names the one opponent.
+    let permanent = TargetSpec::permanent_opponent_controls(CardPredicate::nonland());
+    hob_card(
+        "hob.celebrate_the_mountain_king",
+        "42fbd61d-e1a6-465d-b1a3-f5ee0869d3af",
+        "Celebrate the Mountain-king",
+        "{3}{W}",
+        PrintedCharacteristics {
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![
+                Ability::enters(vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, permanent.clone()),
+                    effects: vec![Effect::exile_linked(
+                        ObjectSelector::Target(permanent),
+                        LinkedExile::UntilSourceLeaves,
+                    )],
+                }]),
+                Ability::enters(recruit()),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn dwarven_shortsword() -> CardDefinition {
+    let text_box = "When this Equipment enters, create a 2/2 red Dwarf creature token, then attach this Equipment to it.\nEquipped creature gets +1/+2.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)";
+    // A doubled creation makes two Dwarves; the Equipment attaches to one.
+    let attach = Effect::select_cards(
+        ObjectSelector::CreatedThisWay,
+        CardPredicate::creature(),
+        1,
+        EffectValue::Fixed(1),
+        vec![Effect::Attach {
+            attachment: ObjectSelector::This,
+            what: ObjectSelector::Selected,
+        }],
+        vec![],
+    );
+    hob_equipment(
+        "hob.dwarven_shortsword",
+        "f2341cf3-4d2c-4a4f-9aea-8834104a8910",
+        "Dwarven Shortsword",
+        "{3}{W}",
+        (&[], "{2}"),
+        (
+            vec![Ability::enters(vec![
+                Effect::create_tokens("token.dwarf_2_2_r", 1),
+                attach,
+            ])],
+            vec![Modification::pump(1, 2)],
+        ),
+        text_box,
+    )
+}
+
+fn esgaroth_garrison() -> CardDefinition {
+    let text_box = "Esgaroth Garrison's power is equal to the number of creatures you control.\nWhen this creature enters, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)";
+    let mut card = hob_creature(
+        "hob.esgaroth_garrison",
+        "573f67b0-6ce8-4857-a703-4a5728640736",
+        "Esgaroth Garrison",
+        "{4}{W}",
+        &["Human", "Soldier"],
+        (0, 5),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(creatures_you_control().count()),
+                toughness: None,
+            }])],
+            abilities: vec![Ability::enters(recruit())],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    );
+    // A characteristic-defining power prints as `*` (CR 208.2a).
+    card.printed.power = None;
+    card
+}
+
+fn iron_hills_blacksmith() -> CardDefinition {
+    let text_box = "Double strike\nWhen this creature enters, create a colorless Equipment artifact token named Axe with \"Equipped creature gets +1/+0\" and equip {2}.";
+    hob_creature(
+        "hob.iron_hills_blacksmith",
+        "370e09c2-36c5-4662-8350-1db798afad3e",
+        "Iron Hills Blacksmith",
+        "{1}{W}",
+        &["Dwarf", "Artificer"],
+        (1, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::DoubleStrike]),
+            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.axe", 1)])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn lake_town_lookout() -> CardDefinition {
+    let text_box = "When this creature dies, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)";
+    hob_creature(
+        "hob.lake_town_lookout",
+        "178c4cf6-6b11-40e4-9673-c560d6818a6b",
+        "Lake-town Lookout",
+        "{W}",
+        &["Human", "Scout"],
+        (1, 1),
+        PrintedCharacteristics {
+            abilities: vec![dies(recruit())],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_mountain_kings_return() -> CardDefinition {
+    let text_box = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)\nII — Return target creature card with mana value 3 or less from your graveyard to the battlefield.\nIII — Put a +1/+1 counter on up to one target creature.";
+    let small_creature = TargetSpec::graveyard_card_you_own(CardPredicate {
+        max_mana_value: Some(3),
+        ..CardPredicate::creature()
+    });
+    hob_saga(
+        "hob.the_mountain_kings_return",
+        "68f4893d-e9a5-4f89-ade3-9ab78a834ad5",
+        "The Mountain-king's Return",
+        "{2}{W}",
+        vec![
+            recruit(),
+            vec![Effect::put_onto_battlefield(
+                ObjectSelector::Target(small_creature),
+                false,
+            )],
+            vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
+                effects: vec![plus_one_counter(ObjectSelector::Target(
+                    TargetSpec::creature(),
+                ))],
+            }],
+        ],
+        text_box,
+    )
+}
+
+fn great_gilded_boat() -> CardDefinition {
+    let text_box = "Whenever you attack, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)";
+    hob_artifact(
+        "hob.great_gilded_boat",
+        "b2fb3995-5b43-4776-88b2-346d353edee0",
+        "Great Gilded Boat",
+        "{2}{U}",
+        (&[], &["Vehicle"]),
+        PrintedCharacteristics {
+            power: Some(4),
+            toughness: Some(4),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(
+                    TriggerSubject::you_control(CardPredicate::creature()),
+                    Per::Batch,
+                ),
+                intervening_if: None,
+                effects: recruit(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::crew(2)],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::BecomeCreature,
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn long_lake_nuisance() -> CardDefinition {
+    let text_box = "Flying\nWhen this creature enters, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)";
+    hob_creature(
+        "hob.long_lake_nuisance",
+        "cd5af94d-6321-4834-8e5f-e5d0261b3ef3",
+        "Long Lake Nuisance",
+        "{3}{U}",
+        &["Bird"],
+        (3, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(recruit())],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn roll_roll_roll_roll() -> CardDefinition {
+    let text_box = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III, IV — Exile up to one target creature or land you control. If you do, return it to the battlefield under its owner's control at the beginning of the next end step.";
+    let creature_or_land = TargetSpec::permanent_you_control(CardPredicate {
+        card_types_any: vec![CardType::Creature, CardType::Land],
+        ..CardPredicate::default()
+    });
+    let chapter = vec![Effect::TargetClause {
+        requirement: TargetRequirement::up_to(1, creature_or_land.clone()),
+        effects: vec![
+            Effect::exile(ObjectSelector::Target(creature_or_land)),
+            Effect::if_you_do(vec![Effect::at_next_end_step(
+                ObjectSelector::Moved,
+                vec![Effect::return_to_owner(
+                    ObjectSelector::Remembered,
+                    false,
+                    None,
+                )],
+            )]),
+        ],
+    }];
+    hob_saga(
+        "hob.roll_roll_roll_roll",
+        "a2e4099e-86bd-461f-87fa-7f7850ae7eec",
+        "Roll-Roll-Roll-Roll",
+        "{2}{U}",
+        vec![chapter; 4],
+        text_box,
+    )
+}
+
+fn sound_the_trumpets() -> CardDefinition {
+    let text_box = "Counter target spell. If that spell's mana value was 2 or less, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)";
+    let spell = || ObjectSelector::Target(TargetSpec::spell());
+    hob_instant(
+        "hob.sound_the_trumpets",
+        "dd32a1dd-3541-4572-a717-1deabc14b827",
+        "Sound the Trumpets",
+        "{1}{U}{U}",
+        text_box,
+        vec![
+            Effect::Counter {
+                what: spell(),
+                exile: false,
+            },
+            Effect::If {
+                condition: Condition::compare(
+                    spell().property(ObjectProperty::ManaValue, Aggregate::Sum),
+                    CompareOp::Le,
+                    2,
+                ),
+                then: recruit(),
+                otherwise: vec![],
+            },
+        ],
+    )
+}
+
+fn gnashing_of_teeth() -> CardDefinition {
+    let text_box = "Choose one —\n• Target creature gets -5/-5 until end of turn. If that creature would die this turn, exile it instead.\n• Creatures target player controls get -1/-1 until end of turn.";
+    let creature = TargetSpec::creature();
+    hob_card(
+        "hob.gnashing_of_teeth",
+        "5d485d70-c7b9-40a4-9089-5e7f1c2b9213",
+        "Gnashing of Teeth",
+        "{1}{B}{B}",
+        PrintedCharacteristics {
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::Modal(Modes {
+                modes: vec![
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(creature.clone()),
+                        effects: vec![
+                            Effect::until_end_of_turn(
+                                ObjectSelector::Target(creature.clone()),
+                                Modification::pump(-5, -5),
+                            ),
+                            exile_if_it_dies(creature),
+                        ],
+                    }],
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::player()),
+                        effects: vec![Effect::until_end_of_turn(
+                            ObjectSelector::each(
+                                Scope::TargetPlayerControls,
+                                CardPredicate::creature(),
+                            ),
+                            Modification::pump(-1, -1),
+                        )],
+                    }],
+                ],
+                ..Default::default()
+            })],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_sackville_bagginses() -> CardDefinition {
+    let text_box = "When The Sackville-Bagginses enter, you may sacrifice another creature or artifact. If you do, draw a card and create a Treasure token.\nWhenever you sacrifice a token, target opponent loses 1 life.";
+    let creature_or_artifact = CardPredicate {
+        card_types_any: vec![CardType::Creature, CardType::Artifact],
+        ..CardPredicate::default()
+    };
+    hob_creature(
+        "hob.the_sackville_bagginses",
+        "ed87b471-79f9-45ec-9188-69e970f6121e",
+        "The Sackville-Bagginses",
+        "{1}{B}",
+        &["Halfling", "Citizen"],
+        (2, 2),
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            abilities: vec![
+                Ability::enters(vec![
+                    Effect::may_sacrifice(creature_or_artifact, true),
+                    Effect::if_you_do(vec![
+                        Effect::draw_cards(1.into()),
+                        Effect::create_tokens("token.treasure", 1),
+                    ]),
+                ]),
+                Ability::Triggered {
+                    condition: TriggerCondition::Sacrificed {
+                        subject: TriggerSubject::you_control(CardPredicate::token()),
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::LoseLife {
+                        player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+                        amount: 1.into(),
+                    }],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_misty_mountains_cold() -> CardDefinition {
+    let text_box = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III, IV — Create a Treasure token. Then if you control four or more Treasures, sacrifice this Saga. If you do, create a 6/6 red Dragon creature token with flying. (A Treasure token is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")";
+    let treasures = ObjectSelector::each_you_control(CardPredicate::subtype("Treasure")).count();
+    let chapter = vec![
+        Effect::create_tokens("token.treasure", 1),
+        Effect::If {
+            condition: Condition::at_least(treasures, 4),
+            then: vec![
+                Effect::sacrifice_this(),
+                Effect::if_you_do(vec![Effect::create_tokens("token.dragon_6_6_r_flying", 1)]),
+            ],
+            otherwise: vec![],
+        },
+    ];
+    hob_saga(
+        "hob.the_misty_mountains_cold",
+        "3d5f35ff-4146-4844-9da5-031461cc8c05",
+        "The Misty Mountains Cold",
+        "{2}{R}",
+        vec![chapter; 4],
+        text_box,
+    )
+}
+
+fn pinecone_strike() -> CardDefinition {
+    let text_box = "Choose one or both —\n• Pinecone Strike deals 3 damage to target creature. If that creature would die this turn, exile it instead.\n• Destroy target artifact token.";
+    let creature = TargetSpec::creature();
+    let artifact_token = TargetSpec::permanent(CardPredicate {
+        token: true,
+        ..CardPredicate::card_type(CardType::Artifact)
+    });
+    hob_instant(
+        "hob.pinecone_strike",
+        "ea174cea-40e5-424e-9734-e39aae6c6b17",
+        "Pinecone Strike",
+        "{1}{R}",
+        text_box,
+        vec![Effect::Modal(Modes {
+            min: 1,
+            up_to: Some(2.into()),
+            unchosen: false,
+            modes: vec![
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(creature.clone()),
+                    effects: vec![
+                        Effect::deal_damage(3, ObjectSelector::Target(creature.clone())),
+                        exile_if_it_dies(creature),
+                    ],
+                }],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(artifact_token.clone()),
+                    effects: vec![Effect::destroy(ObjectSelector::Target(artifact_token))],
+                }],
+            ],
+        })],
+    )
+}
+
+fn ragged_short_spear() -> CardDefinition {
+    let text_box = "When this Equipment enters, you may discard a card. If you do, draw two cards.\nEquipped creature gets +2/+0.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)";
+    hob_equipment(
+        "hob.ragged_short_spear",
+        "7bf81a8b-52ad-49f5-a3d4-22613cad3a3d",
+        "Ragged Short Spear",
+        "{1}{R}",
+        (&[], "{3}"),
+        (
+            vec![Ability::enters(vec![Effect::may_discard(
+                1,
+                vec![Effect::draw_cards(2.into())],
+            )])],
+            vec![Modification::pump(2, 0)],
+        ),
+        text_box,
+    )
+}
+
+fn stone_giant_of_high_pass() -> CardDefinition {
+    let text_box = "Whenever this creature enters or attacks, create a 3/1 colorless Wall artifact creature token with defender named Stone Boulder.\n{2}{R}, Sacrifice an artifact: This creature deals 4 damage to any target.";
+    hob_creature(
+        "hob.stone_giant_of_high_pass",
+        "5f4f4683-ffd2-447a-932b-276f7fa17cca",
+        "Stone-Giant of High Pass",
+        "{5}{R}{R}",
+        &["Giant"],
+        (7, 7),
+        PrintedCharacteristics {
+            abilities: enters_or_attacks(vec![Effect::create_tokens("token.stone_boulder", 1)]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{R}"),
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::card_type(CardType::Artifact),
+                    another: false,
+                })],
+                effects: vec![Effect::deal_damage(
+                    4,
+                    ObjectSelector::Target(TargetSpec::any_target()),
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn bards_company() -> CardDefinition {
+    let text_box = "You may cast this spell as though it had flash if you control a Human.\nOther creatures you control get +1/+1.\nWhenever this creature enters or attacks, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)";
+    hob_creature(
+        "hob.bards_company",
+        "d14aa2ff-7bbd-47a6-8e36-481e56302a62",
+        "Bard's Company",
+        "{2}{W}{U}",
+        &["Human", "Citizen"],
+        (2, 3),
+        PrintedCharacteristics {
+            statics: vec![
+                StaticAbility::FlashIf(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Human")).count(),
+                    1,
+                )),
+                StaticAbility::continuous(
+                    StaticScope::OtherYouControl(CardPredicate::creature()),
+                    None,
+                    vec![Modification::pump(1, 1)],
+                ),
+            ],
+            abilities: enters_or_attacks(recruit()),
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn mirkwood_nurturer() -> CardDefinition {
+    let text_box = "When this creature enters, return up to one other target permanent you control to its owner's hand. If you do, put a +1/+1 counter on this creature.";
+    let permanent = TargetSpec::permanent_you_control(CardPredicate::permanent());
+    hob_creature(
+        "hob.mirkwood_nurturer",
+        "704b45e4-566e-40f6-a33a-9151018b44e5",
+        "Mirkwood Nurturer",
+        "{2}{G/U}",
+        &["Elf", "Ranger"],
+        (3, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    another: true,
+                    ..TargetRequirement::up_to(1, permanent.clone())
+                },
+                effects: vec![
+                    Effect::return_to_hand(ObjectSelector::Target(permanent)),
+                    Effect::if_you_do(vec![plus_one_counter(ObjectSelector::This)]),
+                ],
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn patient_instructor() -> CardDefinition {
+    let text_box = "Vigilance\nWhen this creature enters, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)";
+    hob_creature(
+        "hob.patient_instructor",
+        "e4800508-8bb9-41bb-8712-b55fba7a80a5",
+        "Patient Instructor",
+        "{2}{W/U}",
+        &["Human", "Citizen"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![Ability::enters(recruit())],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn silvan_reveler() -> CardDefinition {
+    let text_box = "When this creature enters, draw a card, then discard a card. If you discard a land card this way, put it from your graveyard onto the battlefield tapped.\nLandfall — Whenever a land you control enters, you may pay {1}{G}{U}. If you do, return this card from your graveyard to your hand.";
+    let land = CardPredicate::card_type(CardType::Land);
+    // "From your graveyard": a discarded land another effect put elsewhere stays there.
+    let discarded_land = || ObjectSelector::CardsThisWay.matching(land.clone());
+    hob_creature(
+        "hob.silvan_reveler",
+        "c71b74fb-fb0c-4953-b536-7a3f283c6918",
+        "Silvan Reveler",
+        "{2}{G}{U}",
+        &["Elf", "Citizen"],
+        (3, 2),
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::enters(vec![
+                    Effect::draw_cards(1.into()),
+                    Effect::discard(),
+                    Effect::If {
+                        condition: Condition::at_least(
+                            EffectValue::Objects {
+                                of: Box::new(discarded_land()),
+                                in_zone: Some(ZoneType::Graveyard),
+                            },
+                            1,
+                        ),
+                        then: vec![Effect::put_onto_battlefield(discarded_land(), true)],
+                        otherwise: vec![],
+                    },
+                ]),
+                Ability::Triggered {
+                    condition: TriggerCondition::InGraveyard {
+                        condition: Box::new(TriggerCondition::EntersTheBattlefield {
+                            subject: TriggerSubject::you_control(land.clone()),
+                        }),
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(ManaCost::parse("{1}{G}{U}")),
+                        if_paid: vec![Effect::return_to_hand(ObjectSelector::This)],
+                        if_declined: vec![],
+                    }],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_black_arrow() -> CardDefinition {
+    let text_box = "Flash\nWhen The Black Arrow enters, it deals 1 damage to any target. If a Dragon is dealt damage this way, destroy it.\nEquipped creature gets +1/+1 and has reach.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)";
+    let mut card = hob_equipment(
+        "hob.the_black_arrow",
+        "ab181190-d53d-4972-8cd5-8e54b45f2276",
+        "The Black Arrow",
+        "{3}",
+        (&["Legendary"], "{1}"),
+        (
+            vec![Ability::enters(vec![
+                Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::any_target())),
+                Effect::destroy(
+                    ObjectSelector::DamagedThisWay.matching(CardPredicate::subtype("Dragon")),
+                ),
+            ])],
+            vec![
+                Modification::pump(1, 1),
+                Modification::AddKeywords(Keywords::of(&[Keyword::Reach])),
+            ],
+        ),
+        text_box,
+    );
+    card.printed.keywords = Keywords::of(&[Keyword::Flash]);
+    card
 }

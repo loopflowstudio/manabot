@@ -64,6 +64,9 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         knight_3_3_w(),
         dragon_4_4_r_flying(),
         dragon_5_5_r_flying(),
+        dragon_6_6_r_flying(),
+        dwarf_2_2_r(),
+        stone_boulder(),
         soldier_1_1_w(),
         elf_warrior_1_1_g(),
         insect_1_1_bg_flying(),
@@ -1453,5 +1456,53 @@ fn wolf() -> TokenDefinition {
         "token.wolf",
         "a53f8031-aaa8-424c-929a-5478538a8cc6",
         creature(base, 2, 2, [Color::Green]),
+    )
+}
+
+fn dragon_6_6_r_flying() -> TokenDefinition {
+    token(
+        "token.dragon_6_6_r_flying",
+        "84310f84-3e5f-4db8-bff1-16bef64de1a0",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                face([CardType::Creature], &["Dragon"], "Flying"),
+                6,
+                6,
+                [Color::Red],
+            )
+        },
+    )
+}
+
+/// Dwarven Shortsword's token.
+fn dwarf_2_2_r() -> TokenDefinition {
+    token(
+        "token.dwarf_2_2_r",
+        "9fcb3a3f-c0d4-43d4-8549-826a38bfa27d",
+        creature(
+            face([CardType::Creature], &["Dwarf"], ""),
+            2,
+            2,
+            [Color::Red],
+        ),
+    )
+}
+
+/// Stone-Giant of High Pass's colorless Wall artifact creature token.
+fn stone_boulder() -> TokenDefinition {
+    let base = named_face(
+        "Stone Boulder",
+        [CardType::Artifact, CardType::Creature],
+        &["Wall"],
+        "Defender",
+    );
+    token(
+        "token.stone_boulder",
+        "3440e247-a733-4609-9d80-d4a5fc58ae46",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Defender]),
+            ..creature(base, 3, 1, [])
+        },
     )
 }

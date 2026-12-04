@@ -3811,3 +3811,535 @@ fn gandalf_spark_starter_divided_damage_and_illegal_target() {
     settle(&mut s);
     assert_eq!(s.life(1), 19, "the player still takes exactly 1");
 }
+
+/// Discard the named card from player 0's hand at the next discard decision.
+fn discard_named(s: &mut crate::support::game::Scenario, name: &str) {
+    use crate::support::{inspect::hand, play::select_card};
+    pass_until(s, ActionSpaceKind::Discard);
+    let card = hand(s, 0)
+        .into_iter()
+        .find(|&id| s.game().state[id].name == name)
+        .unwrap_or_else(|| panic!("{name} in hand"));
+    select_card(s, card);
+}
+
+/// Move player 0's library copy of `name` onto the battlefield and put its
+/// entry triggers on the stack without resolving them.
+fn enter_with_triggers(s: &mut crate::support::game::Scenario, name: &str) {
+    use crate::support::{game::move_card, inspect::library_card};
+    use managym::state::zone::ZoneType;
+    let card = library_card(s, 0, name);
+    move_card(s, card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
+}
+
+/// Recruit draws, discards, and makes a Human Soldier only for a nonland
+/// discard. Under Bard the draw is two cards and the token is doubled; a
+/// nonland card a replacement exiles instead of discarding to the graveyard
+/// was still discarded (CR 701.9a), so it still makes the token.
+#[test]
+fn recruit_under_bard_counts_the_discarded_card_wherever_it_went() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{hand, zone_of},
+    };
+    use managym::state::zone::ZoneType;
+    for (discard, exiled, soldiers) in [
+        ("Gray Ogre", false, 2),
+        ("Plains", false, 0),
+        ("Gray Ogre", true, 2),
+    ] {
+        let mut s = five_color_setup(&[
+            "Bard, King of Dale",
+            "Patient Instructor",
+            "Gray Ogre",
+            "Necrodominance",
+        ]);
+        enter_and_settle(&mut s, "Bard, King of Dale");
+        if exiled {
+            enter_and_settle(&mut s, "Necrodominance");
+        }
+        let top = pin_top(&mut s, &["Gray Ogre", "Plains"]);
+        enter_with_triggers(&mut s, "Patient Instructor");
+        discard_named(&mut s, discard);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 1, "Bard draws two, one is discarded");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Human Soldier Token")
+                .len(),
+            soldiers,
+            "discarding {discard}"
+        );
+        let discarded = if discard == "Gray Ogre" {
+            top[0]
+        } else {
+            top[1]
+        };
+        let expected = if exiled {
+            ZoneType::Exile
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, discarded), Some(expected));
+    }
+}
+
+/// Dwarven Shortsword attaches to the Dwarf it created. Under Bard two
+/// Dwarves are created and the controller chooses which one it equips.
+#[test]
+fn dwarven_shortsword_equips_the_chosen_dwarf_it_created() {
+    use crate::support::{
+        inspect::{offered_cards_with_aliases, permanent},
+        play::select_card,
+    };
+    const DWARF: &str = "Dwarf Token";
+    let mut s = five_color_setup(&["Dwarven Shortsword"]);
+    enter_and_settle(&mut s, "Dwarven Shortsword");
+    let sword = permanent_named(&s, "Dwarven Shortsword");
+    let dwarf = s.battlefield_permanents_named(0, DWARF)[0];
+    assert_eq!(
+        permanent(&s, sword).attached_object(),
+        Some(permanent(&s, dwarf).object)
+    );
+    assert_eq!(s.game().characteristics(dwarf).pt(), (3, 4));
+
+    let mut s = five_color_setup(&["Bard, King of Dale", "Dwarven Shortsword"]);
+    enter_and_settle(&mut s, "Bard, King of Dale");
+    enter_until_decision(&mut s, "Dwarven Shortsword");
+    let offered = offered_cards_with_aliases(&s);
+    assert_eq!(offered.len(), 2, "both created Dwarves are offered");
+    select_card(&mut s, offered[1]);
+    settle(&mut s);
+    let sword = permanent_named(&s, "Dwarven Shortsword");
+    let dwarves = s.battlefield_permanents_named(0, DWARF);
+    assert_eq!(dwarves.len(), 2);
+    let equipped: Vec<_> = dwarves
+        .iter()
+        .map(|&dwarf| permanent(&s, sword).attached_object() == Some(permanent(&s, dwarf).object))
+        .collect();
+    assert_eq!(equipped.iter().filter(|&&e| e).count(), 1);
+    for (&dwarf, equipped) in dwarves.iter().zip(equipped) {
+        let pt = if equipped { (3, 4) } else { (2, 2) };
+        assert_eq!(s.game().characteristics(dwarf).pt(), pt);
+    }
+}
+
+/// Silvan Reveler puts a discarded land onto the battlefield tapped only
+/// from the graveyard: a land exiled instead stays in exile. From the
+/// graveyard, a land entering under its owner's control offers to pay
+/// {1}{G}{U} to return it to hand.
+#[test]
+fn silvan_reveler_lands_a_discarded_land_from_the_graveyard_and_returns_on_landfall() {
+    use crate::support::{
+        game::{pin_top, plant_in_graveyard},
+        inspect::{tapped, zone_of},
+        play::choose,
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    for exiled in [false, true] {
+        let mut s = five_color_setup(&["Silvan Reveler", "Necrodominance"]);
+        if exiled {
+            enter_and_settle(&mut s, "Necrodominance");
+        }
+        let forest = pin_top(&mut s, &["Forest"])[0];
+        enter_with_triggers(&mut s, "Silvan Reveler");
+        settle(&mut s);
+        let zone = zone_of(&s, forest);
+        if exiled {
+            assert_eq!(zone, Some(ZoneType::Exile));
+        } else {
+            assert_eq!(zone, Some(ZoneType::Battlefield));
+            let land = crate::support::inspect::permanent_of(&s, forest).unwrap();
+            assert!(tapped(&s, land));
+        }
+    }
+
+    let mut s = five_color_setup(&["Silvan Reveler"]);
+    let reveler = plant_in_graveyard(&mut s, 0, "Silvan Reveler");
+    let land = crate::support::inspect::library_card(&s, 0, "Forest");
+    crate::support::game::move_card(&mut s, land, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, reveler), Some(ZoneType::Hand));
+}
+
+/// The Black Arrow deals 1 damage to any target and destroys a Dragon it
+/// damaged; a non-Dragon creature survives.
+#[test]
+fn the_black_arrow_destroys_only_a_damaged_dragon() {
+    use crate::support::play::enter_until_target;
+    for dragon in [true, false] {
+        let mut s = five_color_setup(&["The Black Arrow", "Gray Ogre"]);
+        let target = if dragon {
+            s.game_mut()
+                .create_token("token.dragon_6_6_r_flying", PlayerId(1));
+            s.battlefield_permanents_named(1, "Dragon Token")[0]
+        } else {
+            s.force_permanent_on_battlefield(1, "Gray Ogre")
+        };
+        s.game_mut().scenario_refresh_priority().unwrap();
+        enter_until_target(&mut s, "The Black Arrow");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        let survivors = if dragon {
+            s.battlefield_permanents_named(1, "Dragon Token")
+        } else {
+            s.battlefield_permanents_named(1, "Gray Ogre")
+        };
+        assert_eq!(survivors.len(), usize::from(!dragon));
+    }
+}
+
+/// Pinecone Strike with both modes exiles the creature its damage kills and
+/// destroys an artifact token; Gnashing of Teeth's -5/-5 mode exiles too.
+#[test]
+fn pinecone_strike_and_gnashing_of_teeth_exile_the_creature_they_kill() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast, choose_mode},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Pinecone Strike", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    s.game_mut().create_token("token.treasure", PlayerId(1));
+    let treasure = s.battlefield_permanents_named(1, "Treasure Token")[0];
+    cast(&mut s, "Pinecone Strike");
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(treasure)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    assert!(s
+        .battlefield_permanents_named(1, "Treasure Token")
+        .is_empty());
+
+    let mut s = five_color_setup(&["Gnashing of Teeth", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    cast(&mut s, "Gnashing of Teeth");
+    choose_mode(&mut s, 0);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+}
+
+/// Sound the Trumpets recruits after countering a spell of mana value 2 or
+/// less, read from the spell as it last existed on the stack.
+#[test]
+fn sound_the_trumpets_recruits_only_for_a_cheap_spell() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{hand, top_spell},
+        play::{cast, cast_card, spend_colorless},
+    };
+    for (spell, recruits) in [("Lake-town Lookout", true), ("Gray Ogre", false)] {
+        let mut s = five_color_setup(&["Sound the Trumpets", "Lake-town Lookout", "Gray Ogre"]);
+        cast(&mut s, spell);
+        spend_colorless(&mut s);
+        let target = top_spell(&s).object;
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        pin_top(&mut s, &["Gray Ogre"]);
+        let trumpets =
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Sound the Trumpets");
+        cast_card(&mut s, trumpets);
+        assert!(s.choose_target(Target::StackSpell(target)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.game()
+                .state
+                .zones
+                .size(managym::state::zone::ZoneType::Graveyard, PlayerId(0)),
+            if recruits { 3 } else { 2 },
+            "the countered spell and Sound the Trumpets, plus a discard"
+        );
+        assert!(hand(&s, 0).is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Human Soldier Token")
+                .len(),
+            usize::from(recruits)
+        );
+    }
+}
+
+/// The Misty Mountains Cold's fourth Treasure sacrifices the Saga for a 6/6
+/// red Dragon with flying.
+#[test]
+fn the_misty_mountains_cold_trades_itself_for_a_dragon_at_four_treasures() {
+    let mut s = five_color_setup(&["The Misty Mountains Cold"]);
+    for _ in 0..3 {
+        s.game_mut().create_token("token.treasure", PlayerId(0));
+    }
+    enter_and_settle(&mut s, "The Misty Mountains Cold");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 4);
+    assert!(s
+        .battlefield_permanents_named(0, "The Misty Mountains Cold")
+        .is_empty());
+    let dragon = s.battlefield_permanents_named(0, "Dragon Token");
+    assert_eq!(dragon.len(), 1);
+    let view = s.game().characteristics(dragon[0]);
+    assert_eq!(view.pt(), (6, 6));
+    assert!(view.keywords.has(Keyword::Flying));
+}
+
+/// The Sackville-Bagginses may sacrifice another creature or artifact to
+/// draw and make a Treasure. Sacrificing a token also triggers its drain;
+/// declining does nothing.
+#[test]
+fn the_sackville_bagginses_sacrifice_draws_and_drains_for_a_token() {
+    use crate::support::{
+        inspect::{card_of, hand},
+        play::{choose, select_card},
+    };
+    use managym::agent::action::Action;
+    for sacrificed in [Some("Gray Ogre"), Some("Treasure Token"), None] {
+        let mut s = five_color_setup(&["The Sackville-Bagginses", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().create_token("token.treasure", PlayerId(0));
+        let treasure = s.battlefield_permanents_named(0, "Treasure Token")[0];
+        let life = s.life(1);
+        let choices = [card_of(&s, ogre), card_of(&s, treasure)];
+        enter_until_decision(&mut s, "The Sackville-Bagginses");
+        match sacrificed {
+            Some("Gray Ogre") => select_card(&mut s, choices[0]),
+            Some(_) => select_card(&mut s, choices[1]),
+            None => choose(&mut s, |a| matches!(a, Action::Decline { .. })),
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), usize::from(sacrificed.is_some()));
+        let treasures = s.battlefield_permanents_named(0, "Treasure Token").len();
+        let made = usize::from(sacrificed.is_some());
+        let spent = usize::from(sacrificed == Some("Treasure Token"));
+        assert_eq!(treasures, 1 + made - spent, "{sacrificed:?}");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            usize::from(sacrificed != Some("Gray Ogre"))
+        );
+        let drained = i32::from(sacrificed == Some("Treasure Token"));
+        assert_eq!(s.life(1), life - drained);
+    }
+}
+
+/// Esgaroth Garrison's power counts the creatures you control, itself
+/// included; Mirkwood Nurturer grows only when it returns a permanent.
+#[test]
+fn esgaroth_garrison_counts_creatures_and_mirkwood_nurturer_grows_on_a_return() {
+    use crate::support::play::enter_until_target;
+    let mut s = five_color_setup(&["Esgaroth Garrison", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::pin_top(&mut s, &["Plains"]);
+    enter_with_triggers(&mut s, "Esgaroth Garrison");
+    discard_named(&mut s, "Plains");
+    settle(&mut s);
+    let garrison = permanent_named(&s, "Esgaroth Garrison");
+    assert_eq!(s.game().characteristics(garrison).pt(), (2, 5));
+
+    for returned in [true, false] {
+        let mut s = five_color_setup(&["Mirkwood Nurturer", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_until_target(&mut s, "Mirkwood Nurturer");
+        if returned {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        } else {
+            crate::support::play::choose(&mut s, |a| {
+                matches!(a, managym::agent::action::Action::Decline { .. })
+            });
+        }
+        settle(&mut s);
+        let nurturer = permanent_named(&s, "Mirkwood Nurturer");
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, nurturer, CounterKind::PlusOnePlusOne),
+            i32::from(returned)
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").is_empty(),
+            returned
+        );
+    }
+}
+
+/// Roll-Roll-Roll-Roll exiles a creature you control and returns it at the
+/// next end step as a new object.
+#[test]
+fn roll_roll_roll_roll_returns_the_exiled_creature_at_the_next_end_step() {
+    use crate::support::{inspect::zone_of, play::enter_until_target};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Roll-Roll-Roll-Roll", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = crate::support::inspect::card_of(&s, ogre);
+    enter_until_target(&mut s, "Roll-Roll-Roll-Roll");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}
+
+/// Stone-Giant of High Pass makes a Stone Boulder as it enters and can
+/// sacrifice an artifact to deal 4 damage.
+#[test]
+fn stone_giant_makes_a_boulder_and_sacrifices_an_artifact_for_damage() {
+    use crate::support::play::{activate, target_opponent};
+    let mut s = five_color_setup(&["Stone-Giant of High Pass"]);
+    enter_and_settle(&mut s, "Stone-Giant of High Pass");
+    let boulder = s.battlefield_permanents_named(0, "Stone Boulder");
+    assert_eq!(boulder.len(), 1);
+    let view = s.game().characteristics(boulder[0]);
+    assert_eq!(view.pt(), (3, 1));
+    assert!(view.keywords.has(Keyword::Defender));
+    let giant = permanent_named(&s, "Stone-Giant of High Pass");
+    let life = s.life(1);
+    activate(&mut s, giant, 0);
+    settle_with(&mut s, target_opponent);
+    assert_eq!(s.life(1), life - 4);
+    assert!(s
+        .battlefield_permanents_named(0, "Stone Boulder")
+        .is_empty());
+}
+
+/// Drive decisions to a settled priority, answering each target choice with `choose`.
+fn settle_with(
+    s: &mut crate::support::game::Scenario,
+    choose: impl Fn(&mut crate::support::game::Scenario),
+) {
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            choose(s);
+        } else {
+            settle(s);
+            if s.action_space().kind != ActionSpaceKind::ChooseTarget {
+                return;
+            }
+        }
+    }
+}
+
+/// Bard's Company has flash while you control a Human, pumps your other
+/// creatures, and recruits as it enters.
+#[test]
+fn bards_company_has_flash_with_a_human_and_recruits() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast, castable},
+    };
+    for human in [false, true] {
+        let mut s = five_color_setup(&[
+            "Bard's Company",
+            "Patient Instructor",
+            "Gray Ogre",
+            "Giant Growth",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if human {
+            s.force_permanent_on_battlefield(0, "Patient Instructor");
+        }
+        let company = force_new_card_in_hand(&mut s, 0, "Bard's Company");
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert_eq!(castable(&mut s, company), human, "{human}");
+    }
+
+    let mut s = five_color_setup(&["Bard's Company", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::pin_top(&mut s, &["Gray Ogre"]);
+    enter_with_triggers(&mut s, "Bard's Company");
+    discard_named(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    let soldier = s.battlefield_permanents_named(0, "Human Soldier Token");
+    assert_eq!(soldier.len(), 1);
+    assert_eq!(s.game().characteristics(soldier[0]).pt(), (2, 2));
+}
+
+/// Celebrate the Mountain-king exiles an opponent's nonland permanent until
+/// it leaves, then recruits.
+#[test]
+fn celebrate_the_mountain_king_exiles_until_it_leaves_and_recruits() {
+    use crate::support::{
+        game::{move_card, pin_top},
+        inspect::{library_card, zone_of},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Celebrate the Mountain-king", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = crate::support::inspect::card_of(&s, ogre);
+    pin_top(&mut s, &["Gray Ogre"]);
+    let celebrate = library_card(&s, 0, "Celebrate the Mountain-king");
+    move_card(&mut s, celebrate, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..10 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                assert!(s.choose_target(Target::Permanent(ogre)));
+            }
+            ActionSpaceKind::Discard => discard_named(&mut s, "Gray Ogre"),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ if s.game().state.stack_objects.is_empty()
+                && s.game().state.pending_triggers.is_empty() =>
+            {
+                break
+            }
+            _ => s.pass_priority(),
+        }
+    }
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Soldier Token")
+            .len(),
+        1
+    );
+    let celebrate = crate::support::inspect::now(&s, celebrate);
+    move_card(&mut s, celebrate, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}
+
+/// Long-Bodied Grey Dog's Treasure enters tapped; Lake-town Lookout recruits
+/// as it dies; Ragged Short Spear may discard a card to draw two.
+#[test]
+fn grey_dog_treasure_lookout_death_recruit_and_spear_rummage() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, pin_top},
+        inspect::{hand, tapped},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Long-Bodied Grey Dog"]);
+    enter_and_settle(&mut s, "Long-Bodied Grey Dog");
+    let treasure = s.battlefield_permanents_named(0, "Treasure Token");
+    assert_eq!(treasure.len(), 1);
+    assert!(tapped(&s, treasure[0]));
+
+    let mut s = five_color_setup(&["Lake-town Lookout", "Gray Ogre"]);
+    let lookout = s.force_permanent_on_battlefield(0, "Lake-town Lookout");
+    pin_top(&mut s, &["Gray Ogre"]);
+    let card = crate::support::inspect::card_of(&s, lookout);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    discard_named(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Soldier Token")
+            .len(),
+        1
+    );
+
+    let mut s = five_color_setup(&["Ragged Short Spear", "Gray Ogre"]);
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    enter_with_triggers(&mut s, "Ragged Short Spear");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let ogre = hand(&s, 0)[0];
+    crate::support::play::select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 2);
+}
