@@ -360,35 +360,12 @@ Expected result:
 - Pass 1e `3e8c63053`: four u300 jobs, pinned archive and fixture-scored replay grid, exact smoke selectors, Scene-owned settings, w384l4 critic diagnostic and retained mana-planning stall filed as MTG-701. No paid run.
 
 
-### Review 3 (`scratch/concept-review.html` at `94fbdf47a`)
+### Review 3 (`94fbdf47a`): frozen trial failed on Scene reads
 
-Targets 1, 2, 4, 5, 6 met (scoring command in a fresh process, early-u0
-ineligibility before endpoints, smoke seating from one enumeration, one
-archive pin, descriptive diagnostics). Target 3 not met: the Scene recipe
-still constructs a v11 `ModelConfig()` at `manabot/recipes/tla_trophy.py:90`
-and `SelfPlay.valid_settings` validates through it; the round-trip test reads
-`reconstructed.model.world`.
-
-**What happened.** All four u300 runs on frozen `06dc2acf6d65` used their sole
-attempt and stopped before u50 with `unreadable_game_rate_exceeded (2/100 >
-0.01)`: 40901 GRU/T at u48/u49, 40902 GRU/T at u11/u19. Launcher readings:
-40902 window ended 09:08 UTC (≈USD 0.28), 40901 09:17 UTC (≈USD 0.41);
-experiment ≈USD 1.31 committed of USD 13, bench included. Rentals deleted.
-No strength result exists.
-
-**Why (replayed).** `replay_attempt` reproduced all 26 unreadable prefixes
-(decision binding and error) from the four SHA-verified ledgers:
-- 21 on flashback offers: `scene/choices.rs:2062-2085` keeps a resolved
-  `PlayRoute` only when it binds an exile grant and rejects any other named
-  route; printed flashback (e.g. Fire Nation Attacks `{8}{R}` beside Iroh's
-  granted `{4}{R}`) has none. Stack/announcement (`choices.rs:175`,
-  `scene/mod.rs:683`) also drop the public flashback consequence that
-  `proposed_event.rs:2368` applies on any exit.
-- 5 on Force of Negation's `CostComponent::ExileFromHand` payment word
-  (`flow/payment.rs:1439` → `choices.rs:502`), which is neither a catalog nor
-  a declared Scene word, so `Scene::admit` rejects it before either encoder.
-The frozen projection was not fit for full TLA training; the planned
-assumption failed. The 1% threshold, u0 rule and switch bar are not relaxed.
+All four frozen u300 runs (`06dc2acf6d65`) stopped before u50 with
+`unreadable_game_rate_exceeded`; replay attributed 21 prefixes to flashback
+offers and 5 to Force of Negation's exile payment. ≈USD 1.31 committed. Pass
+2d repaired both reads; Review 4 confirmed all five repair targets.
 
 ### Decision taken headless 2026-12-04 (for review)
 
@@ -413,22 +390,69 @@ this allocation open (its question 2); `ship-review` surfaces it.
 
 - Pass 2d `0bd3912a7` repaired flashback and exile-from-hand Scene reads, removed the v11 model companion, verified all 26 prefixes and both CPU policies, and closed the frozen trial in the report.
 
-### Pass 2e: packed comparison stopped at CUDA parity
+- Pass 2e `04b6fe460`..`511e390fa`: four writers packed on one Blackwell; GRU 40902 failed CUDA critic parity pre-Adam, three peers cancelled, zero checkpoints, rental deleted.
 
-- `04b6fe460` moved the four writers to one GPU. Submission `6890f1ef6208`
-  reached Blackwell on that revision. Packed GRU 40902 exceeded the 0.002
-  critic tolerance before its first optimizer step. The other three jobs
-  were cancelled at startup. Etude confirmed rental deletion. R2 retained no
-  checkpoints, and RunPod reported no L40S availability.
-- Review the divergent GRU forwards on the fixed fixture before spending on
-  a fresh comparison. One GRU replica passed on the same pod, so this trial
-  does not establish a hardware-wide failure. The SDPA dispatch and stage
-  deltas are in `experiments/reports/tla_scene_scale.md` under “Blackwell
-  CUDA BF16 gate.” Pass 3 and endpoint scoring require a passing cohort.
+### Review 4 (`scratch/concept-review.html` at `b39b08117`)
+
+Targets 1–5 (replay, flashback, Force of Negation, v11-free Scene recipe,
+dated freeze) met. Blackwell submission `6890f1ef6208` (Torch 2.15.0+cu132,
+fixture init 609; the seed labels do not vary fixture init) produced zero
+checkpoints: GRU 40902 reached 0.0021746 vs the frozen 0.002 critic
+tolerance before Adam (no-grad same prep 0.00217456; cold collection
+0.00217444; warm collection 0.00158083 passed); GRU 40901 peaked 0.0017392;
+both Transformers passed. Max legal log-prob delta 4.08e-5. Etude deleted the
+rental at 13:20 UTC, ≈USD 0.38. Follow-up probe: program grad-mode delta
+1.19e-7, zero trunk delta at fixed programs, cache-grouping 2.03e-5 in
+programs and up to 0.02295 at block 7; float32 node projection moved the
+warm/cold final delta 0.00144 → 0.00147. So no speculative critic-head patch:
+the failing operation is not yet identified, and the existing diagnostic
+recomputes rather than tracing the original pair of forwards.
+
+### Pass 2f: localize the CUDA critic gap and make failed launches legible
+
+One pass, no paid training until its parity gate holds:
+1. **Trace the original forwards** (`tests/training/test_scene_self_play.py:175`,
+   diagnostic at :230–279): hook the existing stage probes onto the original
+   uncached no-grad and learner forwards on the same prepared rows; record the
+   worst row, weight/input digests and first differing stage; repeat each mode
+   on identical tensors for within-mode variation; feed identical program
+   vectors through both modes as control. Keep cold/warm collection as
+   separate end-to-end checks. Run on a short rented Blackwell probe (not a
+   cohort) under the deployed precision and 4-process packing. Fix only at
+   the first operation shown to matter, inside the shared policy op; keep the
+   0.002 tolerance, both seeds and the hardware. Then show repeated pre/post
+   fused-Adam passes for both encoders.
+2. **Explain terminal launches** (`manabot/eval/tla_control.py:190`,
+   `experiments/tla_scene_scale.py:444`): for diagnostics, read the four
+   expected job/seed attempts and terminal statuses from Etude so a finished
+   allocation with a setup failure reads ineligible with its cause, not
+   `pending · awaiting gru@40902`. Keep digest/writer/clock admission for
+   scoring. Fixtures: one failed setup + three cancelled peers + zero saves;
+   a genuinely queued job.
+3. **Read one study** (`experiments/tla_scene_scale.py:1193`, `:1025`): one
+   experiment-scoped `RunListing.read(storage, experiments={"tla_scene_scale"})`
+   reused by `observe` and `training_readings`; metric reads restricted to
+   admitted lines; original artifact source kept for ledgers and replays.
+4. **One placement rule** (`experiments/reports/tla_scene_scale.md:889`):
+   point the operational scoring instructions to the dated four-writer rule
+   (line ~756); leave frozen prediction, L4 measurements and failed attempts
+   in their dated sections.
+5. **After sync with `origin/main`** (≥`9b7f9d32d`: granted spell terms route
+   through the printed face, cleaved spell profile): carry flashback offer
+   and stack markers through that implementation; rerun the three directed
+   Scene tests and the 26-prefix replay digest. A changed catalog means a new
+   freeze for any later training.
+
+If the corrected forward cannot meet 0.002 on both encoders pre/post Adam
+within ≈USD 2 of probe rentals, close the study with the L4 throughput bench
+and Blackwell feasibility result (review question 2) and leave the strength
+question for a future trial; a person may instead approve a different
+contract. Spent so far ≈USD 1.31 (bench + frozen trial) + ≈USD 0.38
+(Blackwell) of the USD 24 ceiling.
 
 ### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless the bar switches)
 
-- Gate: Pass 2e guards and grid complete. Price `w160l4`@256 and
+- Gate: a passing Pass 2f cohort completes its guards and grid. Price `w160l4`@256 and
   `w384l8`@256 under the intended shared load; USD 9 minus overrun; an
   unaffordable pair stays unrun. Score vs `scene-w160l8`, `w384l8-qk`,
   `screen-ep2`, `native-v4`, anchor. Wide Transformer needs MTG-701.
@@ -444,20 +468,22 @@ this allocation open (its question 2); `ship-review` surfaces it.
 
 The next concept review passes when:
 
-1. Every one of the 26 retained unreadable prefixes replays on CPU at the
-   repaired revision to a readable Scene input with identical native frames
-   and correct next states (a test or script reruns them).
-2. Fire Nation Attacks with Iroh yields two offers with distinct Scene inputs
-   and distinct native payments; a lone printed or granted flashback offer is
-   readable; a flashback spell leaving the stack (resolve or bounce) is exiled
-   and that consequence is visible in the Scene stack projection.
-3. Force of Negation's exile-from-hand payment admits under strict admission,
-   each offer binds the right card, and the branch executes through countering.
-4. The Scene recipe builds, records and reopens a run with no v11
-   `ModelConfig` constructed anywhere on its path; v11 world admission and
-   defaults are unchanged.
-5. The report records the frozen trial's terminal outcome with launcher
-   readings and dates the fresh-pair amendment before any new launch.
+1. A test or script reproduces the >0.002 GRU critic gap (or shows it gone)
+   by tracing the original no-grad and learner forwards on the same prepared
+   rows, naming the worst row, weight/input digests, within-mode variation and
+   the first differing stage, with an identical-program-vector control.
+2. Any numerical correction sits in the shared policy operation the trace
+   implicated, and both encoders pass 0.002 critic parity before and after
+   fused Adam on repeated CUDA BF16 runs under four-writer packing — or the
+   report closes the study as a feasibility result with that evidence.
+3. The timing/eligibility readout for a finished allocation with one setup
+   failure and three cancelled peers says ineligible with the failure cause;
+   a genuinely queued job still reads pending (fixtures for both).
+4. The documented report command reads only `tla_scene_scale` records through
+   one listing and finishes on the live R2 store.
+5. The report has one current placement rule for scoring.
+6. After sync, the Scene flashback/payment tests and the 26-prefix replay
+   digest pass on top of main's printed-face spell routing.
 
 ## Docs written
 

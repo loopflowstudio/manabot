@@ -211,3 +211,12 @@ scoped receipt is deferred to CI. The standalone rendezvous test passed in
 9.68 seconds. The public API matched, package boundaries passed
 (51 passed, one skipped in 254.50 seconds), and Etude's offline check
 validated all four capped jobs.
+
+## Realign after Review 4 (2026-12-04)
+
+- Assumed headless: another full cohort waits for a localized, corrected
+  CUDA critic forward that passes 0.002 on both encoders pre/post Adam under
+  four-writer packing; probe rentals capped near USD 2. If that fails, close
+  the study as an L4 throughput + Blackwell feasibility result (review
+  question 2). Alternative passed over: relaxing the tolerance or scoring
+  only the passing seed, which changes the declared comparison.
