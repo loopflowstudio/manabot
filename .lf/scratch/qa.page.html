@@ -1,86 +1,54 @@
-<h1>MTG-597 QA: the coverage audit CLI</h1>
-<p>Used as a card author and the coverage operator would: the demo report with bulk data, the offline <code>--missing</code> and <code>--members</code> views, a <code>refresh</code> and cube update in a scratch copy of the records, hand edits to <code>review.jsonl</code>, and wrong input. Everything in the plan's acceptance check works. Three rough edges fixed.</p>
+<h1>MTG-726 QA: play-from-another-zone permissions</h1>
+<p>Built a debug extension of <code>ca55b1fdfe</code> (<code>debug_assert!</code> live) and played with it the way players and Python users do: permission-heavy seeded games through the <code>managym</code> API, a full Academy game in a browser with imported decks, a constructed Quilled Greatwurm game, and the Academy fixture replay. <strong>Nothing broke. No fixes were needed.</strong></p>
 
-<h2>1. The demo: bulk report for five sets</h2>
-<pre>$ uv run --no-sync python scripts/cards/coverage.py report --bulk .cache/scryfall/default-cards.jsonl.gz --set fdn --set fra --set fin --set hob --set vow
-3.32 s real, 120 MiB peak RSS, exit 0</pre>
-<pre>## vow — Innistrad: Crimson Vow
+<h2>1. Permission-heavy games through Python (debug build)</h2>
+<p>200 seeded games: one copy of each of the 26 permission cards from the parity driver plus seven of each basic, against Gray Ogre/Mountain. A basic of each color was put onto the battlefield at first main, and a permission offer was chosen 70% of the time.</p>
+<pre>23,958 decisions, 30 s, 0 exceptions, 0 debug_assert panics
+offers by play_route: 1:109 2:157 3:141 4:137 5:176 6:923 7:132 8:512 10:57 11:61 12:404</pre>
+<p>Sample labels a player sees:</p>
+<pre>2  Cast Quilled Greatwurm from hand without paying its mana cost      (Omniscience)
+3  Cast Hama, the Bloodbender from library                           (Vizier)
+4  Cast Think Twice with printed flashback
+5  Cast Firebending Lesson with granted flashback                    (Iroh)
+6  Cast Dwarven Reinforcements using foretell for {1}{R}
+6  Cast Gandalf, Goblins' Bane from exile on an adventure for {2}{R}
+7  Cast Azula, Cunning Usurper using Muldrotha, the Gravetide (object 37, Creature for this turn)
+8  Cast Gray Ogre from exile with a stash counter                    (Tinybones)
+10 Cast Brinebound Gift with disturb for {W}{U}
+11 Cast Muldrotha, the Gravetide from library                        (Cemetery Illuminator)
+12 Play Island from among the cards exiled with Hauken's Insight</pre>
 
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---|---|---|---|---|---|---|
-| Paper | vow | 267 | 253 | 14 | 267 | 267 | 259 | 0 |
-| Limited (main) | vow-boosters | 267 | 253 | 14 | 267 | 267 | 259 | 0 |
+<h2>2. Route 9: Quilled Greatwurm from the graveyard</h2>
+<p>Random games never reached it, so I built the board: eight Greatwurms in hand, a Gray Ogre with six +1/+1 counters and seven Forests. Cleanup discarded one Greatwurm to hand size, and on the next turn:</p>
+<pre>OFFER turn 3 ['Cast Quilled Greatwurm from graveyard by removing 6 counters']
+after: ['Gray Ogre', 'Quilled Greatwurm'] [('Gray Ogre', {})]</pre>
+<p>The discard to maximum hand size and the counter-removal cost both work.</p>
 
-## fdn — Foundations
+<h2>3. Academy in the browser</h2>
+<p>Ran <code>./scripts/play</code> with the debug module loaded (<code>ACADEMY_PLAY_READY</code> named the checkout's <code>.so</code>). Imported a Think Twice / Recoup / Dwarven Reinforcements / Gandalf / Brine Comber deck against Gray Ogres, then picked Passive and auto mana payment. A Playwright script clicked offer rows, preferring permission offers, for 6 minutes (turn 11). It saw no page errors and no console errors.</p>
+<p>Offers picked, in order: Foretell Dwarven Reinforcements → Gandalf from exile on an adventure for {2}{R} → Dwarven Reinforcements using foretell for {1}{R} → Think Twice → Think Twice with printed flashback → Recoup → Recoup with printed flashback.</p>
+<p>The same Think Twice in the graveyard shows two separate casts: printed flashback, and Gandalf's grant for {1}{U}. Both appear in the tray.</p>
+<img src="qa/offer-4.png" alt="Decision panel offering Think Twice with printed flashback and using Gandalf" width="900">
+<p>After the cast, the stack shows Think Twice with its <em>flashback</em> badge, and the graveyard count drops from 2 to 1:</p>
+<img src="qa/after-4.png" alt="Think Twice on the stack with a flashback badge" width="900">
+<p>Earlier offers (adventure, foretell):</p>
+<img src="qa/offer-1.png" alt="Adventure offer" width="440"> <img src="qa/offer-2.png" alt="Foretell offer" width="440">
 
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---|---|---|---|---|---|---|
-| Standard | fdn | 512 | 139 | 373 | 512 | 512 | 484 | 0 |
-| Limited (main) | fdn-boosters | 271 | 135 | 136 | 271 | 271 | 258 | 0 |
-| Limited (Special Guests) | fdn-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |
+<h2>4. Academy fixture replay</h2>
+<p><code>uv run --extra dev python scripts/refresh_academy_fixtures.py</code> replayed every recorded Command to its expected decision. All digests held. The only diff was fresh random <code>match_id</code>/<code>frame_hash</code> values in <code>choice-navigation-opening-v1.json</code>, which the script writes on every run. I restored the file.</p>
 
-## fra — Reality Fracture
-
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---|---|---|---|---|---|---|
-| Standard | fra | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
-| Limited (main) | fra | 280 (booster_flags_unpopulated) | — | — | 280 | — | 274 | 0 |
-| Limited (Special Guests) | fra-spg | 10 | 0 | 10 | 10 | 0 | 10 | 0 |
-
-## hob — The Hobbit
-
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---|---|---|---|---|---|---|
-| Standard | hob | 188 | 185 | 3 | 67 | 67 | 66 | 121 |
-| Limited (main) | hob | 188 (booster_flags_unpopulated) | — | — | 67 | — | 66 | 121 |
-
-## fin — Final Fantasy
-
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---|---|---|---|---|---|---|
-| Standard | fin | 305 | 300 | 5 | 8 | 8 | 5 | 297 |
-| Limited (main) | fin-boosters | 294 | 289 | 5 | 8 | 8 | 5 | 286 |
-| Limited (bonus sheet) | fin-fca | 64 | 0 | 64 | 7 | 7 | 6 | 57 |</pre>
-<p>FRA SPG 10/10 admitted and verified with 0 indexed; FIN FCA 64 identities beside FIN's Standard and Limited (main) rows; FRA and HOB show <code>booster_flags_unpopulated</code>. Ownership puts VOW first, then Standard, cubes and Arena; <code>fin-boosters</code> and <code>tdm-boosters</code> each add one identity (Vivi Ornitier, Cori-Steel Cutter). Problems name Kaito, Cunning Infiltrator (<code>fdn.rs</code>, also named in <code>fra.rs</code>) and Large Bear (<code>hob.rs</code>), as the plan expected. The unfiltered run prints 119 problem lines (85 admitted_untested, 32 missing_booster_index, 2 missing_set_index), matching the plan's evidence.</p>
-
-<h2>2. Offline, as a card author starts a batch</h2>
-<pre>
-## Missing: hob
-
-| Card | Owner | Cohort | Tier | Dependencies | Obligation | Uncertainty | Defects | Oracle ID |
-|---|---|---|---|---|---|---|---|---|
-| Along the Crooked Way | hob | scoped-results | — | event-history | Entry returns a creature to hand; each creature-card departure from controller graveyard amasses; paid activation grants menace to Goblins/Orcs. | — | — | f4437cb3-85f7-49b5-bb41-6a948549d987 |
-| An Unexpected Party // At the Door | hob | faces-permissions | composition | selection-visibility, layers-attachments, adventure | An Unexpected Party chooses a creature type on entry and grants +2/+2 to matches; At the Door announces X and creates X red Dwarves before Adventure exile. Keep the entry type choice on the enchantment and make the Adventure yield exactly X Dwarves. | — | — | 38503d34-f4f9-4eeb-9b1e-4fec1df921b3 |
-| Azog, Moria&#x27;s Ruin | hob | scoped-results | — | replacement-events | Optional other-creature target is destroyed; retained target controller amasses using its power/LKI even if destruction fails; draw if controller was you; no target means no amass player. | — | — | a8b018a7-0350-4ee0-9582-8d391018bdee |</pre>
-<p><code>report --set hob --missing</code>: 121 unbuilt HOB cards with cohort, dependencies and obligation, no download. <code>--set tdm --missing</code> lists Cori-Steel Cutter under owner <code>tdm-boosters</code>; <code>--set fin --missing</code> lists Vivi Ornitier under <code>fin-boosters</code>. <code>--set crucible --missing</code> works for a cube. Without <code>--bulk</code>, Scryfall-only cells read <code>requires --bulk</code>.</p>
-
-<h2>3. Refresh and cube update in a scratch root</h2>
-<p><code>refresh --bulk</code> in a copied root: 3.07 s, 59 MiB, all records byte-identical to the committed ones. A cube export with an unknown name fails <code>no unique Oracle identity for 'Fake Card Name'</code> and writes nothing; with Lightning Bolt removed and Ponder added, only those two lines of <code>crucible.tsv</code> change.</p>
-
-<h2>4. Hand edits to review.jsonl</h2>
-<ul>
-<li>A leftover planning row plus <code>defects: [MTG-999]</code> on Demonic Pact: <code>admitted_review</code> and <code>open_defect</code> problems; FDN verified drops 484 → 483.</li>
-<li>With <code>--tasks-json</code> from a real <code>lf task list --json</code> (136 open Tasks), the same defect becomes <code>stale_defect</code>.</li>
-<li>Duplicate row, bad UUID, orphan <code>targets/foo.tsv</code>, missing <code>fra-spg.tsv</code>, a new <code>targets.tsv</code> row with no list: each fails with the file and a clear reason ("run refresh" where that fixes it).</li>
-<li>A broken JSON line failed with only <code>Unterminated string starting at: line 1 column 15</code>: no file, and the wrong line. <b>Fixed</b>.</li>
-</ul>
-
-<h2>Fixed</h2>
-<ol>
-<li><b>Malformed <code>review.jsonl</code> lines</b> now report <code>…/review.jsonl:3001: Unterminated string starting at</code>. Test <code>test_malformed_review_line_names_its_location</code> fails without the fix.</li>
-<li><b><code>--set FDN</code></b> was rejected as an unknown set; set codes are now case-insensitive (output identical to <code>--set fdn</code>).</li>
-<li><b>Piping to <code>head</code></b> printed <code>error: [Errno 32] Broken pipe</code> plus a traceback; the CLI now stops quietly.</li>
-</ol>
-<p>Audit and CI-selection tests: 109 passed in 0.70 s. Ruff clean. The five-set bulk report is byte-identical before and after the fixes.</p>
+<h2>What works now</h2>
+<p>Every play route code (1–12) offers and resolves without debug assertions. Labels read as before. Academy's tray, stack badge and history follow the casts.</p>
 
 <h2>Not reached</h2>
 <ul>
-<li>A fresh Scryfall download: the run used the 2026-12-04 cached snapshot, as the plan's evidence does.</li>
-<li>A real card PR removing its row: simulated in the scratch root instead.</li>
+<li>Disturb, Omniscience, Muldrotha and Hauken's Insight in the Academy browser itself. They were covered through Python on the same engine path.</li>
+<li>Release benches and the 500-seed native parity run. Earlier passes did those (see <code>.lf/scratch/mtg-726-parity/README.md</code>), and the host load average was above 110.</li>
 </ul>
 
-<h2>Still wrong, worst first</h2>
+<h2>Still wrong, worst first (all pre-existing; the parity runs match the base's labels)</h2>
 <ol>
-<li><code>open_defect</code> and <code>stale_defect</code> lines name the card but not its definition key, unlike the other problem lines. Cosmetic.</li>
-<li>A trailing blank line in <code>review.jsonl</code> is an error (now located as <code>review.jsonl:N: Expecting value</code>). Strict but clear.</li>
+<li><strong>"Cast Gray Ogre using permission 1 for {3}"</strong>: a grant with no <code>origin</code> (the linked-exile grants from Hama and Azula) falls back to <code>permission {key+1}</code> in <code>managym/src/flow/action.rs</code>. A player can't tell where it came from. This Task keeps labels unchanged, so I didn't fix it here.</li>
+<li>Labels expose object ids: "using Muldrotha, the Gravetide (object 37, Creature for this turn)" and "Cast Peer Review from Prudent Fateseer (object 48)".</li>
+<li><code>refresh_academy_fixtures.py</code> churns <code>choice-navigation-opening-v1.json</code> with random match ids on every run.</li>
 </ol>

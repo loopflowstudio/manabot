@@ -660,3 +660,8 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   decision". `managym academy play --deck a.txt --opponent-deck b.txt
   --opponent heuristic --order play --seed 7` with Lightning Bolt and Abrade
   reaches player and creature target lists within about 20 decisions.
+- Offer rows' `innerText` starts with the keyboard shortcut (`1 Keep hand`);
+  strip `^\d+ ` before matching labels. `scripts/refresh_academy_fixtures.py`
+  rewrites fresh random `match_id`s (and so `frame_hash`es) into
+  `choice-navigation-opening-v1.json` on every run; when only those lines
+  change, the digests held, so restore the file.
