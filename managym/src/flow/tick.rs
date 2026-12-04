@@ -196,15 +196,12 @@ impl Game {
         if self.visible_step() == StepKind::FirstStrikeCombatDamage {
             return StepKind::CombatDamage;
         }
-        let (phase, step) = turn.next_step_position();
-        match PHASE_STEPS[phase][step] {
-            StepKind::BeginningOfCombat if self.skips_combat_phases(self.active_player()) => {
-                StepKind::PostcombatMain
-            }
-            // "Skip your draw step" passes from upkeep to the main phase.
-            StepKind::Draw if self.skips_step(self.active_player(), StepKind::Draw) => {
-                StepKind::Main
-            }
+        let active = self.active_player();
+        let mut position = turn.next_step_position();
+        while let Some(step) = self.skipped_step(active, position) {
+            position = super::turn::position_after(position.0, step);
+        }
+        match PHASE_STEPS[position.0][position.1] {
             StepKind::CombatDamage if self.first_strikers().next().is_some() => {
                 StepKind::FirstStrikeCombatDamage
             }
@@ -282,17 +279,27 @@ impl Game {
     /// the postcombat one, past any additional combat (CR 500.11).
     fn skip_steps_if_required(&mut self) {
         loop {
-            let active = self.active_player();
-            if self.state.turn.current_phase_kind() == PhaseKind::Combat
-                && self.state.turn.current_step == 0
-                && self.skips_combat_phases(active)
-            {
-                self.state.turn.current_step = PHASE_STEPS[PhaseKind::Combat as usize].len() - 1;
-            } else if !self.skips_step(active, self.state.turn.current_step_kind()) {
+            let turn = &self.state.turn;
+            let position = (turn.current_phase, turn.current_step);
+            let Some(step) = self.skipped_step(self.active_player(), position) else {
                 return;
-            }
+            };
+            self.state.turn.current_step = step;
             self.remember_player_information(false);
             self.state.advance_step();
+        }
+    }
+
+    /// The one skip rule (CR 614.10): `None` when `active` plays the step at
+    /// `(phase, step)`, otherwise the step of that phase to advance from.
+    /// Skipping the combat phase passes over all of its steps (CR 500.11).
+    fn skipped_step(&self, active: PlayerId, (phase, step): (usize, usize)) -> Option<usize> {
+        if phase == PhaseKind::Combat as usize && step == 0 && self.skips_combat_phases(active) {
+            Some(PHASE_STEPS[phase].len() - 1)
+        } else if self.skips_step(active, PHASE_STEPS[phase][step]) {
+            Some(step)
+        } else {
+            None
         }
     }
 

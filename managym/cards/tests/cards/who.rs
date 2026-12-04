@@ -11,7 +11,8 @@ use managym::{
     state::{
         ability::{Ability, Actor, Effect, ObjectSelector, TriggerCondition, TurnStep},
         card::StaticAbility,
-        game_object::{ObjectId, PermanentId, Target},
+        effect::{Affected, EffectDuration, Modification},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         permanent::CounterKind,
         zone::ZoneType,
     },
@@ -123,6 +124,31 @@ fn flesh_duplicate_of_a_flesh_duplicate_keeps_a_single_vanishing() {
     next_upkeep(&mut s);
     assert_eq!(time_counters(&s, first), 2);
     assert_eq!(time_counters(&s, second), 2);
+}
+
+/// Vanishing granted by a continuous effect (layer 6) brings both of its
+/// triggers (CR 702.63a), each its own ability of the grant.
+#[test]
+fn granted_vanishing_triggers_are_distinct_abilities_of_the_grant() {
+    let mut s = five_color_setup(&["Flesh Duplicate", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Object(object)],
+        Modification::GrantStatic(Box::new(StaticAbility::Vanishing(0))),
+        EffectDuration::EndOfTurn,
+    );
+    let characteristics = s.game().characteristics(ogre);
+    let granted: Vec<_> = characteristics
+        .triggered_abilities
+        .iter()
+        .filter(|trigger| trigger.acquired.is_some())
+        .collect();
+    assert_eq!(granted.len(), 2, "upkeep and last-counter triggers");
+    let indices: Vec<_> = granted.iter().map(|t| t.ability_index).collect();
+    assert_eq!(indices, vec![0, 1]);
 }
 
 /// Declining the copy leaves a 0/0 Flesh Duplicate without vanishing, which

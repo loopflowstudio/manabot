@@ -704,7 +704,9 @@ impl ValueEnv for GameValueEnv<'_> {
         Some(match value {
             EffectValue::X => frame.x,
             EffectValue::ChosenNumber => match frame.chosen_value.as_deref() {
-                Some(crate::state::permanent::EntryChoice::Number(number)) => i32::from(*number),
+                Some(crate::state::permanent::EntryChoice::Number(number)) => {
+                    i32::try_from(*number).unwrap_or(i32::MAX)
+                }
                 _ => 0,
             },
             EffectValue::TargetShare => self

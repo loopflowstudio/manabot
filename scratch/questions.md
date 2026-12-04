@@ -9,9 +9,7 @@
   Scene operands and continuation codes. `LifeToPay` sizes its scope from
   `Game::payable_life` (0 while life is 0 or less or can't change, so
   skip_trivial removes the prompt) and pays the chosen life as it binds.
-  Cost: `EntryChoice::Number` is a `u8`, so a payment stops at 255 life, the
-  same bound `ChoosePaymentX` puts on X. Widen `EntryChoice::Number` if a
-  card needs more.
+  `EntryChoice::Number` is a `u32`, so every payable amount is offered.
 - **`GraveyardMover::OwnedBy(Actor)` (Slice 1).** The plan's
   `OwnedMatching { owner, include_tokens, predicate }` had two fields no card
   uses; Necrodominance's "a card or token ... your graveyard" is ownership
@@ -67,8 +65,8 @@
 - **Stress states (Slice 4)** live in `examples/bench_states/spg.rs` beside
   `vow.rs`; `advance_to`, `settle` and `end_step_trigger` moved from the VOW
   module into the harness for both. Shapes differ from the plan's sketch:
-  `necro-pay-life` sets life to 16N (64/128/256, the last above the 255
-  payment cap); `consign-replicate` builds its stack from Sol Ring and N
+  `necro-pay-life` sets life to 16N (64/128/256, the last offering
+  amounts past 255); `consign-replicate` builds its stack from Sol Ring and N
   Swiftspear prowess triggers; `flesh-duplicate-vanishing` copies N opposing
   Gray Ogres; `mind-twist-necro` discards N of 2N + 1 cards;
   `splinter-twin-board` untaps the Ogre between N activations.

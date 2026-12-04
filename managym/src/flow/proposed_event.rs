@@ -790,10 +790,7 @@ impl EntryQuestion {
             EntryChoiceKind::Opponent => 1,
             EntryChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
             EntryChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
-            // `EntryChoice::Number` holds the amount, so payments stop at 255.
-            EntryChoiceKind::LifeToPay => {
-                game.payable_life(player).min(u32::from(u8::MAX)) as usize + 1
-            }
+            EntryChoiceKind::LifeToPay => game.payable_life(player) as usize + 1,
         };
         Decision::ChooseEntryValue {
             player,

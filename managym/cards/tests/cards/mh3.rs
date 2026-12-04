@@ -74,7 +74,7 @@ fn necrodominance_skips_its_controllers_draw_step_while_on_the_battlefield() {
 }
 
 /// "Your maximum hand size is five" sets the maximum in timestamp order
-/// (CR 402.2, 613.7): an earlier "no maximum hand size" or reduction is
+/// (CR 402.2, 613.11): an earlier "no maximum hand size" or reduction is
 /// overwritten, a later one applies on top. Cleanup discards down to five,
 /// and the discarded cards are exiled.
 #[test]
@@ -246,9 +246,36 @@ fn necrodominance_pays_any_amount_of_life_to_draw_that_many() {
     assert!(all.game().is_game_over(), "paying all 20 life loses");
 }
 
+/// Choose "Pay `amount` life" from the offered amounts, descending into the
+/// group of at most 64 that holds it when the amounts are grouped.
+fn pay_life(s: &mut Scenario, amount: u32) {
+    let leaf = format!("Pay {amount} life");
+    let labels = offer_labels(s);
+    assert!(labels.len() <= 64, "{labels:?}");
+    if let Some(index) = labels.iter().position(|label| *label == leaf) {
+        s.step_action(index);
+        return;
+    }
+    let group = labels
+        .iter()
+        .position(|label| {
+            label
+                .strip_prefix("Pay ")
+                .and_then(|l| l.strip_suffix(" life"))
+                .and_then(|l| l.split_once(" through "))
+                .is_some_and(|(lo, hi)| {
+                    (lo.parse::<u32>().unwrap()..=hi.parse::<u32>().unwrap()).contains(&amount)
+                })
+        })
+        .unwrap_or_else(|| panic!("{amount} not offered: {labels:?}"));
+    s.step_action(group);
+    pay_life(s, amount);
+}
+
 /// A life total that can't change pays only zero (CR 119.8), so no choice
 /// is offered and nothing is drawn. Above 63 life the amounts are offered
-/// in groups of at most 64.
+/// in groups of at most 64, and every amount up to the life total is
+/// payable (CR 119.4), past 255 included.
 #[test]
 fn necrodominance_life_payment_respects_locked_and_large_life_totals() {
     let mut locked = necrodominance_setup(&[]);
@@ -265,29 +292,21 @@ fn necrodominance_life_payment_respects_locked_and_large_life_totals() {
     let mut rich = necrodominance_setup(&[]);
     rich.game_mut().scenario_set_life(PlayerId(0), 100);
     to_life_payment(&mut rich);
-    let labels = offer_labels(&rich);
-    assert!(labels.len() <= 64, "{labels:?}");
-    let group = labels
-        .iter()
-        .position(|label| {
-            label
-                .strip_prefix("Pay ")
-                .and_then(|l| l.strip_suffix(" life"))
-                .and_then(|l| l.split_once(" through "))
-                .is_some_and(|(lo, hi)| {
-                    (lo.parse::<u32>().unwrap()..=hi.parse::<u32>().unwrap()).contains(&75)
-                })
-        })
-        .unwrap_or_else(|| panic!("{labels:?}"));
-    rich.step_action(group);
-    let leaf = offer_labels(&rich)
-        .iter()
-        .position(|label| label == "Pay 75 life")
-        .unwrap();
     let cards = hand(&rich, 0).len();
-    rich.step_action(leaf);
+    pay_life(&mut rich, 75);
     settle(&mut rich);
     assert_eq!((rich.life(0), hand(&rich, 0).len()), (25, cards + 75));
+
+    for amount in [256, 300] {
+        let mut richer = necrodominance_setup(&[]);
+        richer.game_mut().scenario_set_life(PlayerId(0), 300);
+        to_life_payment(&mut richer);
+        let top = offer_labels(&richer).last().cloned().unwrap();
+        assert!(top.ends_with(" 300 life"), "{top}");
+        pay_life(&mut richer, amount);
+        settle(&mut richer);
+        assert_eq!(richer.life(0), 300 - amount as i32);
+    }
 }
 
 fn consign_setup() -> Scenario {

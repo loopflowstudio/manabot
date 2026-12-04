@@ -261,7 +261,7 @@ impl Game {
     }
 
     /// `player`'s maximum hand size (CR 402.2): seven, changed by every
-    /// effect that changes it in timestamp order (CR 613.7), never below
+    /// effect that changes it in timestamp order (CR 613.11), never below
     /// zero, or `None` while the latest setting says they have none. A
     /// later "is N" replaces an earlier "no maximum", and a change applies
     /// only while there is a maximum to change.

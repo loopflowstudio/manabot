@@ -261,7 +261,7 @@ pub enum EntryChoice {
     CreatureType(String),
     CardName(String),
     Opponent(PlayerId),
-    Number(u8),
+    Number(u32),
 }
 
 /// Damage that still matters after marked damage is removed.

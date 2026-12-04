@@ -3350,11 +3350,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     if let StaticAbility::Ward(cost) = ability.as_ref() {
                         details.ward = Some(cost.clone());
                     }
-                    for trigger in ability.keyword_triggers() {
+                    for (ability_index, trigger) in
+                        ability.keyword_triggers().into_iter().enumerate()
+                    {
                         details.triggered_abilities.push(EffectiveTrigger {
                             origin,
                             acquired,
-                            ability_index: 0,
+                            ability_index,
                             ability: trigger,
                             program: true,
                         });
