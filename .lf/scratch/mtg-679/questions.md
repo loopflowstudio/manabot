@@ -8,3 +8,7 @@
 - Keep the raw policy as the verified weight-only input for the checked-in
   fork declaration. The warm-Adam run needs a separate recorded learner
   artifact at the intended parent update.
+- Open for ship-review: declared advantage scales (Phase 0d per the
+  2026-12-03 direction vs the recorded 16,384-row replay, 7–13% higher),
+  renaming `fork-round-*` to `fork-own-turn-*`, and closing #708 once #722
+  lands. All reversible until the first Wave 2 launch.

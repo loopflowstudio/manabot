@@ -29,10 +29,10 @@ seconds. The public API check and the offline Etude check passed, and Etude
 accepted all nine arms. The full verifier selection includes all card test
 roots, conformance and rules. Run those through CI.
 
-The published API snapshot includes the optional `RolloutBatch.clock_readings`
-field. PR #708 is still open. If it publishes `own_turn_rounds` before #722
-lands, retain that field as a deprecated compatibility surface and refresh the
-snapshot against main. The learner controls remain private.
+#708's head is an ancestor of this branch and #722 targets main, so landing
+#722 delivers all of #708; `own_turn_rounds` never ships and needs no alias or
+snapshot refresh. The published `RolloutBatch.clock_readings` field is the only
+public addition. The learner controls remain private.
 
 The historical u400 raw and EMA policies are retained. The parent output
 inventory and its rolling-save prefix had no u400 learner artifact. The
@@ -41,3 +41,58 @@ warm-Adam comparison requires a digest-pinned learner input.
 
 Proceed through Compress, QA, and review and publication. Scope the CI
 conclusion to the synced head ahead of landing.
+
+## Concept review at `c54b8ca6b` (`.lf/scratch/mtg-679/concept-review.page.html`)
+
+Concepts line up: one clock table, one trace name, one cast-timing rule, one
+filter. Front-door findings:
+
+1. Declared `ADVANTAGE_SCALES` (Phase 0d, unrecorded) sit 7–13% under the
+   recorded 16,384-row replay (`d7c4fbbb…`), gap growing with lambda. The
+   2026-12-03 fork direction specifies the Phase 0d values, so this pass keeps
+   them and the report states both replays side by side. **For ship-review:**
+   swap to the recorded values (recommended by review), keep Phase 0d with its
+   output, or rerun larger. Freezes at first Wave 2 launch, not at merge.
+2. The report and code comment cite `scratch/credit-assignment-probe.md`,
+   which is cleared before landing. Fix here.
+3. Four arms say `round` for the own-turn clock (`fork-round-*`). The Task
+   named `fork-round-raw`/`fork-round-fixed`, so names stay. **For
+   ship-review:** rename to `fork-own-turn-{raw,000,010,050}` before any launch.
+4. #722 contains #708: land #722, a person closes #708.
+- `docs/training-loop.md` states `clock_readings` as `[T, E, 3]`; say the last
+  axis follows `ENGINE_CLOCKS` and may grow. Fix here.
+- Note C: `resume_learning` (`manabot/training/loops/self_play.py` ~717)
+  carries a `# compatibility: remove in 0.4.0` marker with nothing under it.
+  Drop it. Fix here.
+
+## Next pass: evidence into the report
+
+- Move the filter-replay table, paired-branch tables, their commands, digests
+  and the unrecovered 500-root note from `scratch/credit-assignment-probe.md`
+  into `experiments/reports/credit_assignment_forks.md`, with a declared-vs-
+  recorded scale table; delete the scratch file.
+- Make the comment above `ADVANTAGE_SCALES` (`experiments/credit_assignment_forks.py:68`)
+  say truthfully where the values come from and point at the report section.
+- Docs sentence on the `clock_readings` last axis; drop the stale marker.
+- Checks: `tests/eval/test_experiment_files.py` credit-fork cases,
+  `tests/infra/test_context_docs.py`, `scripts/public_api.py check`, plus a
+  grep that nothing tracked links into `scratch/credit-assignment-probe.md`.
+
+## Review targets
+
+- No tracked file links to `scratch/`; the fork report alone carries the probe
+  commands, digests and tables the design rests on.
+- The `ADVANTAGE_SCALES` comment names its source accurately and the report
+  shows declared and recorded scales side by side.
+- `docs/training-loop.md` says the `clock_readings` last axis follows
+  `ENGINE_CLOCKS`; `resume_learning` has no orphan compatibility marker.
+- Scales, arm names and #708 closure are listed as open person decisions for
+  ship-review.
+
+## Deferred findings
+
+- Note B: per-root incremental output for long branch probes. File Task only if
+  the 500-root run is attempted again.
+- Note E: `turns_completed`/`phase_segments_completed` are `serde(skip)`; a game
+  rebuilt from serialized state restarts them. Drop: no served path rebuilds
+  training games from serialized state.
