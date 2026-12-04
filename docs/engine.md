@@ -2499,7 +2499,7 @@ resolving ability on the stack and can target it; when the ability finishes,
 the engine removes that exact ability from beneath the cast spell, so a spell
 targeting it later finds its target gone. An ability whose targets are all
 illegal (CR 608.2b), whose intervening "if" is false (CR 603.4), that is
-countered (CR 701.6b), or that is exiled by ending the turn (CR 725.1b) leaves
+countered (CR 701.6b), or that is removed by ending the turn (CR 725.1b) leaves
 the stack before any remaining instructions run.
 
 **Event boundaries.** `Game::settle_event_boundary` reconciles day and night

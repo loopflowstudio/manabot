@@ -748,8 +748,8 @@ resolving—`return: "finish spell"` with a `spell` reference for spells, and
 triggered abilities. Scene links the choice to that stack entry, which carries
 its own source link. Both representations keep the resolving row distinct even
 when a spell cast during resolution (CR 608.2g) sits above it or two abilities
-from the same permanent are on the stack. Outside suspended ability resolution,
-observations and exact replay digests are unchanged.
+from the same permanent are on the stack. The retained entry and its reference
+also contribute to the exact state digest while the choice is pending.
 
 A continuation target on the stack joins that stack entry's row, including
 when several abilities came from the same permanent. Each ability's own
