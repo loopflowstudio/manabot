@@ -127,14 +127,11 @@ None. All four review findings are `Fix here` and scheduled below.
 
 **Pass 1 complete in `bb4887707`** — native card frames, shared sideboard traversal, viewer isolation, and multiplicity verified. TLA node and offer counts stayed identical in the CPU probe. [Checks and timings](questions.md#pass-1-projection-evidence)
 
-### Pass 2: Evaluator-local v1 reader and local parity (target 3)
-
-- Build the v1 reader inside the TLA scoring path only; verify against `50dd3c8fa9` outputs on identical states (scalar and vector): rows, counts, joins, offer slots, logits, values; a membership-change fixture fails the match. Include remembered library ranks in the join comparison because the current projection binds those occurrences by object.
-- Verify v2 checkpoint save/reopen/word-rebind, scalar/mixed-vector parity, Academy serving of v2, CPU fused-Adam collection vs. learner parity, `scripts/public_api.py check`, `tests/test_package_boundaries.py`; the ordinary loader still refuses v1.
+**Pass 2 complete in `0b9b9f16a`** — the TLA scorer matches the writing revision exactly in scalar and vector play, isolates incompatible deals, and preserves stacking beside remembered ranks. [Checks and timings](questions.md#pass-2-writer-parity)
 
 ### Pass 3: Paired TLA L4 training and deck-disjoint evaluation (target 4)
 
-- Add `experiments/tla_scene_object_stats.py` with the frozen panel and its assertion; commit the report's opening paragraph before scoring (question, numeric prediction, refuting result, USD 15 cap, equal-time checkpoint rule).
+- Add the frozen panel and its assertion to `experiments/tla_scene_object_stats.py` and schedule its `play_batch` callback. Bind the scorer in the Etude environment source identity. Commit the report's opening paragraph before scoring (question, numeric prediction, refuting result, USD 15 cap, equal-time checkpoint rule).
 - 10-update L4 CUDA BF16 smoke (train-mode fused-Adam parity `atol=0.002`, u10 Command replay).
 - 2 seeds × 400 updates for `scene-v2-medium` (`HEAD`, seeds `60903, 60904`) and `scene-v1-medium` (`50dd3c8fa9`, same seeds); pinned retained `v11-medium@40903,40904` u400 and `native-v4`.
 - Score on the frozen 64-deal panel (256 crossed games per seed pair) with Command replay: v2 vs. v1 (primary), each vs. v11 u400, each vs. `native-v4`, equal-time checkpoints if active times differ, v2 u400 vs. own u50 (16 deals).

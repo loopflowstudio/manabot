@@ -54,3 +54,39 @@ CPU collection and learner smoke completed in 3.53 s.
 The verifier preflight found Maturin missing. The dev wheel was built using
 the cached Maturin executable. The generated full Rust and card checks are
 deferred to CI, so there is no `verify_plan.py` receipt for this pass.
+
+## Pass 2 writer parity
+
+Started at `0aece2479217d7b34a036d769dc4f51c26df21d9`. The scoring reader
+admits the exact Scene layout written by `50dd3c8fa9`. A remembered library
+rank still joins its live card for the current reader. Excluding those
+positions from interchangeability prevents a remembered rank from
+disabling unrelated stacks. The v1 reader rejects a deal with a join through
+a remembered-only occurrence or any outside-game node. Other deals using
+the same weights keep playing. Ordinary checkpoint admission keeps the
+writer-revision diagnostic.
+
+The cross-revision CPU probe used a dev wheel built from the writing
+revision and its own seed-609 `ScenePolicy(16, 2, depth=1)` checkpoint with
+nonzero edge-message weights. It inspected and kept a card with Opt and
+played four complete closed-list games from held-out deal 0 with the native
+heuristic, starting the vector at seed 40900 and resetting scalar engines
+to its exact per-slot seeds. Scalar and vector state digests agreed after
+each command. Across 2,200 forwards and 2,721 decision reads, including
+1,119 ranked library occurrences, the writer and scorer produced the same
+node rows, counts, joins, runtime programs, and offer slots. Legal logits
+and values were bitwise equal. The canonical probe output SHA-256 was
+`2fb386511c730bb57f5b00afeccd278c2570e01f3fa458b5f20ee284a697ceee`
+under both revisions.
+
+The scorer rejection and replay fixture, current checkpoint reopen and
+word rebinding, mixed scalar/vector replay, Academy scoring, train-mode
+CPU fused-Adam parity, package boundaries, multiplicity, and board-fact
+tests passed (67 passed, 2 skipped in 51.42 s). The remembered-rank
+stacking regression passed in 0.70 s. The five directed native Scene tests
+passed, with a 38.50 s build and 0.08 s execution. The API contract and
+formatting checks passed. CUDA BF16 and MLX were unavailable. The verifier
+preview selected the complete card and conformance suites, which are
+deferred to CI under the implementation step's local test scope. This pass
+has no full verifier receipt. The L4 timing and playing-strength result
+remain open.

@@ -1,4 +1,4 @@
-at: bb48877074fe8449ea9c74ab94cbc7020b320624
+at: 0b9b9f16a9dab76936942d6ed44fb5eaed5f9e51
 first:
   - path: docs/engine.md
     why: Scene card frames and disclosure in play
@@ -9,11 +9,17 @@ first:
   - path: managym/src/flow/decision.rs
     why: Shared remaining sideboard traversal
   - path: managym/src/scene/mod.rs
-    why: Battlefield, stack, and last-known characteristics
+    why: Battlefield cards, references, and remembered rank joins
+  - path: experiments/tla_scene_object_stats.py
+    why: TLA checkpoint admission and writer-layout scoring
+  - path: manabot/eval/vector.py
+    why: Keep scoring other deals after a rejected decision
   - path: tests/model/test_scene_board_facts.py
     why: Characteristic-defining power through scry and casting
   - path: tests/model/test_scene_learn.py
     why: Retrieval, public reveals, and controlled-player privacy
+  - path: tests/eval/test_tla_scene_object_stats.py
+    why: Scalar and vector checkpoint admission and deal isolation
   - path: scratch/questions.md
-    why: CPU measurements and directed checks
+    why: CPU timings and parity with the writing revision
 hide: []
