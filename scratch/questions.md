@@ -117,3 +117,33 @@
   the catalog).
 - **Slice 3 ABI pin.** `named_layout_matches_every_encoder_width` pinned
   `agent_permanents` at 64; Slice 3's appended columns make 66. Updated.
+- **Exile-counter terms (Slice 6).** `StaticAbility::PlayExiledWithCounter(CounterExilePlay { counter, owner: Actor, own_turn_only, spending: Option<ManaSpending> })`
+  uses Slice 3's `spending` enum rather than the plan's `any_mana` flag.
+  `PlayRoute::ExileCounter` carries the terms, so the cast reads its
+  spending from the route. Tinybones is `owner: Opponent, own_turn_only,
+  spending: AnyType`; Grolnok `owner: You`.
+- **Counter predicate is battlefield/LKI only (Slice 6).** `with_counter:
+  Option<CounterKind>` matches permanents and their last known information;
+  card-only (printing) matching still refuses it. Nothing needs exile
+  counters through a predicate: Grolnok's permission reads
+  `object_counters` directly. `EffectValue::CreaturesWithCounters` (Dai Li
+  Agents) became `BattlefieldMatching` over the predicate and is retired.
+- **Grant spell predicate is `spells` (Slice 6).** The plan's
+  `GrantPlay::predicate` is `spells: Option<CardPredicate>` on both the
+  effect and `PlayGrant`, checked per cast face with `matches_spell`; a land
+  never passes it. Chandra's second +1 ("if it's red") filters the exiled
+  card with `ObjectSelector::Matching` instead.
+- **Attachment condition is `Condition::AttachedToYours { attachment, host }` (Slice 6).**
+  The plan's `host: Scope` became "a host you control": the only reading
+  any card needs.
+- **Co-attacker is a trigger member (Slice 6).** An `AttackSize::Exact` per-object
+  attack trigger emits `TriggerMember::AttackerWith(attacker, others)`; the
+  others become the pending trigger's `remembered` when the effects read it,
+  so Creepy Puppeteer selects from `Remembered`. Not tested: a creature put
+  onto the battlefield attacking before resolution (it was never declared,
+  so it is not in `others`).
+- **`Paid(How::Exiled)` names the exiled card (Slice 6).** `select` follows
+  an exile-cost payer to its exile successor (CR 400.7j), so
+  `CreateTokenCopy { of: Paid(Exiled) }` copies the card Dollhouse's cost
+  exiled. `BecomeCopy`'s own `Paid` reader is unchanged.
+

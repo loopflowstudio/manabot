@@ -132,25 +132,8 @@ Cohort: 51 Innistrad: Crimson Vow cards (49 first-printed in `managym/cards/src/
 ### Slice 5 — Scoped Extra Turns, Damage Can't Be Prevented, Max Hand Size Delta, Number Choice, & Repeat Loop (M6) — DONE `5f48bcbfe`
 - 4 cards. `TakeExtraTurn { during }` runs its program as that turn begins (no rider flags); `DamageCantBePrevented` and `ModifyMaxHandSize` are player records; number choice is `EntryChoiceKind::Number` on `ChooseValue` + `EffectValue::ChosenNumber`; `EachPlayerChooses` bounds are `EffectValue`; `RepeatWhile` passes are scopes and a selection reports movement only to a pass (see `scratch/questions.md`). Not covered: Eruth replacing a draw inside Cultivator's loop.
 
-### Slice 6 — Counter Predicate Unification, Exile-Counter Unification, Paid-Exile Copy, & Remaining Primitives (M7) — 9 cards
-- **Engine/state changes:**
-  - `managym/state/src/{permanent.rs, predicate.rs, card.rs, ability.rs}`: `CounterKind::{Slime, Croak, Omen, Suspect}`, unify `CardPredicate::with_counter: Option<CounterKind>` (update 11 callers in `dtk.rs`, `fdn.rs`, `fra.rs`, `tla.rs`, `vow.rs`, `znr.rs`), replace `StaticAbility::PlayUnownedExiledWithCounter` with `StaticAbility::PlayExiledWithCounter { counter, owner, own_turn_only, any_mana }` (update `fdn.rs` Tinybones), `Effect::GrantPlay::predicate: Option<CardPredicate>`, `Condition::AttachedPermanent`, `EffectValue::Max`, admit untargeted `Effect::PutCounters { on: This }` in `is_mana_suffix_effect`.
-  - `managym/src/flow/{layers.rs, statics.rs, play.rs, cast_permission.rs, resolution.rs, triggers.rs}`: counter-kind matching on battlefield/LKI/exile, generalized exile-counter play route, `ObjectSelector::Paid(How::Exiled)` / `CreateTokenCopy` successor lookup, `AttackSize::Exact(2)` co-attacker binding for `Creepy Puppeteer`.
-  - `managym/src/cards/token_renames.rs`: retire `StaticAbility::PlayUnownedExiledWithCounter` -> `StaticAbility::PlayExiledWithCounter`.
-  - `managym/cards/src/{tokens.rs, emblems.rs}`: `token.slug_1_1_b`, `emblem.chandra_dressed_to_kill`.
-  - `managym/src/agent/{ability_description.rs, record_vocabulary.rs}`, `managym/cards/tests/cards/observability.rs`.
-- **Cards (9 — `managym/cards/src/vow.rs`):** `Toxrill, the Corrosive`, `Grolnok, the Omnivore`, `Dollhouse of Horrors`, `Bride's Gown`, `Groom's Finery`, `Chandra, Dressed to Kill`, `Foreboding Statue // Forsaken Thresher`, `Investigator's Journal`, `Creepy Puppeteer`.
-- **Obsolete symbols deleted:**
-  - `StaticAbility::PlayUnownedExiledWithCounter` (`managym/state/src/card.rs`, `statics.rs`, `functioning_abilities.rs`, `observability.rs`; retired in `token_renames.rs`).
-- **Interactions checked:**
-  - `Toxrill` slime counters shrink creatures -> SBA kills them -> creates Slugs via LKI -> sacrifice Slug draws; `Bride's Gown` + `Groom's Finery` attached to same or different creatures you control grant bonus +0/+2 and first strike / deathtouch (lost if either unattached or controlled by opponent).
-  - `Grolnok` mills permanents on Frog attack -> exiles with croak counters -> plays lands / casts spells (including Cleave!) on appropriate turns without any-mana; persists across a second Grolnok; Tinybones (`fdn`) still works identically.
-  - `Dollhouse of Horrors` exiles a creature card as cost -> creates 0/0 Artifact Construct copy with scaling static + haste until EOT; `Foreboding Statue` taps as a mana ability (no stack) while placing omen counters and transforms at end step with 3+.
-  - `Chandra, Dressed to Kill` `+1` mana + up-to-one target damage, `+1` exile red-only cast, `-7` emblem triggers on red spells using `SpellManaSpent` (works with cleaved `Alchemist's Gambit` / `Lantern Flare`!).
-  - `Creepy Puppeteer` sets exact co-attacker's base P/T to 4/3 even if another creature enters attacking before resolution.
-- **Test roots & filters:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test vow --test fdn --test fra --test tla --test d_g --test s_z --test observability`
-  - `uv run --extra dev pytest tests/model/test_pinned_pilot.py tests/model/test_effect_vocabulary.py -q`
+### Slice 6 — Counter Predicate Unification, Exile-Counter Unification, Paid-Exile Copy, & Remaining Primitives (M7) — DONE `d3f074b92`
+- 9 cards with printing rows and fixtures, `token.slug_1_1_b`, `emblem.chandra_dressed_to_kill`. `with_counter: Option<CounterKind>` (battlefield/LKI), `PlayExiledWithCounter(CounterExilePlay { counter, owner, own_turn_only, spending })` (Tinybones + Grolnok; old variant and `EffectValue::CreaturesWithCounters` retired in `token_renames.rs`), `GrantPlay`/`PlayGrant` `spells`, `Condition::AttachedToYours`, `EffectValue::Max`, `PutCounters { on: This }` mana suffix, `Paid(Exiled)` → exile successor, `TriggerMember::AttackerWith` co-attacker (see `scratch/questions.md`). Python checks (pinned pilot, effect vocabulary) need the release extension and run with Slice 7's handoff.
 
 ### Slice 7 — Composing Cards, First-Printing Reprints, Printing Tables, Stress Recipes, & Handoff Checks — 18 cards
 - **Catalog/data additions (zero `src/flow/` changes):**
