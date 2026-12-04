@@ -7,3 +7,5 @@ I used a two-update Gray Ogre recipe with a width-64 WDL critic, EMA and one-row
 I extended the same Gray Ogre recipe and seed to 24 iterations, with full game recording and a copy of each ordinary Etude save before rolling retention removed it. Both arms used the same locked environment and an isolated Etude home because the shared launcher database requires a newer Etude.
 
 I kept the padded layout for caller-supplied logits functions. Those functions receive prepared rows and carry no execution profile.
+
+I rebuilt the PR branch on MTG-677’s published head. It carries the measured search implementation and the checkpoint-admission prerequisite from MTG-681. The original comparison commits and catalog remain available in the local `archive/mtg-693-comparison` branch for reproducing the recorded results.

@@ -61,6 +61,14 @@ Frozen evaluators bind the admitted layout once and reuse the device catalog for
 
 Seventeen distinct focused tests passed across arena capture and replay, resident cache eviction, pooled search, Torch collection, MLX bf16 inference and checkpoint compatibility. The public API snapshot and Ruff checks on the changed Python files passed.
 
+### Publication review
+
+The PR is stacked on the published MTG-677 head. Its diff includes shared inference, the measured search path and the MTG-681 checkpoint-admission prerequisite. The original comparison branch keeps the catalog and engine used for the recorded measurements.
+
+The parent's evaluation job failed because its experiment list omitted `search_sweep`. The candidate's discovery test passed, alongside the search-sweep and package boundary checks (58 passed, one skipped).
+
+On a fresh native build of the stacked head, 21 focused tests passed across vector evaluation, Academy search, Torch and MLX collection, training run records and checkpoint compatibility. The production arena loader opened both frozen checkpoints at their saved widths. These checks ran locally with the arena profile. The matched L4 runs remain deferred after the rental capacity failure.
+
 ## Delete — do not maintain
 
 - The arena-only padded projection in `manabot/eval/agents.py` and per-caller reconstruction of an already admitted policy's execution settings.
