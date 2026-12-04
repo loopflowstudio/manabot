@@ -41,3 +41,11 @@ batch through the random selection path used by Curse-Marring Demon and
 Getaway Barrel. The Academy openings retain main's Commands, which match
 the FRA branch's Commands. The active receipts use the combined catalog.
 The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
+
+## MTG-706 assumptions (reversible)
+
+- **Tarmogoyf already on `main` (`d6d668c2f`).** `fut.tarmogoyf` is defined in `managym/cards/src/fut.rs:138`, mapped to `fra` in `managym/cards/src/reprints.tsv:240`, marked `"implemented"` in `fra.jsonl:116`, and tested in `managym/cards/tests/cards/fut.rs:114`. Taken: verify its existing tests in Slice 5 (`--test d_g fut::`) rather than duplicating or rewriting it.
+- **Recruit composed as a catalog helper (no dedicated `Effect::Recruit`).** Zero HOB cards trigger on or replace "recruit" as a keyword action, and `Decision::Discard` already populates `frame.this_way` through `discard_batch(EventBinding::ThisWay, ...)`. Taken: compose `recruit()` in `managym/cards/src/hob.rs`; promote to an engine variant only if a future card references recruit events.
+- **Unifying `Effect::AttachSourceTo` -> `Effect::Attach` (M5).** Taken: unify into `Effect::Attach { attachment, what }` (defaulting `attachment` to `ObjectSelector::This` with `skip_serializing_if`) and map `Effect::AttachSourceTo` -> `Effect::Attach` in `managym/src/cards/token_renames.rs`. Reversible fallback: keep the variant name `AttachSourceTo` and add optional `attachment` if any frozen pilot asserts the literal name without `token_renames.rs` resolution.
+- **`Dwarven Shortsword` + token doubling.** Taken: follow `CreateTokens("token.dwarf_2_2_r", 1)` with `SelectCards` from `CreatedThisWay` (`min: 1, max: 1`) -> `Attach(This, Selected)`, which skips trivially for 1 Dwarf under `skip_trivial` and offers a complete choice when Bard creates 2 Dwarves.
+- **`token.bird_soldier_4_4_w_flying` color.** Scryfall's THOB token JSON (`9ed2d2f3-e1b0-41e0-a29d-31624e5e9004`) currently has `colors: []`, while `The Eagles Are Coming!` Oracle text explicitly specifies "4/4 white Bird Soldier creature token with flying". Taken: set `Colors::from_iter([Color::White])` per Oracle text.
