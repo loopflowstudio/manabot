@@ -1,396 +1,213 @@
-# MTG-597: Repeatable per-set card coverage and release audit
+# MTG-733: Make Torch the sole training backend and keep MLX inference-only for fast Mac evals
 
-Brief: "repeatable set audit; report Special Guests and bonus sheets separately
-for Limited (FRA SPG and FCA were missed by Standard-only counts)."
+Direction: "as of right now, mlx training is not really actually super important (mps is fine), but i do value fast evals on macs."
 
 ## User-visible outcome
 
-Card authors and the coverage operator run one CLI,
-`scripts/cards/coverage.py` (`report`, `refresh`), over three versioned records
-in `.lf/wave/coverage/`: `targets.tsv`, `targets/<list>.tsv` and `review.jsonl`.
-`report` joins released Scryfall printings, Oracle identities, faces, reprints,
-Play Booster Special Guests and bonus sheets to eligible
-`managym` definition keys, to the card's set test file and to defects linked in
-`review.jsonl`. Nobody writes whether a card is built or tested: `report`
-derives both. `review.jsonl` holds only judgment about unbuilt cards (cohort,
-dependencies, obligation, uncertainty, defects). The November set ledgers and
-the December snapshot become frozen history.
-
-Each set report separates **Standard** from **Limited**, and within Limited
-shows **main boosters**, **Special Guests (`spg`)** and **bonus sheets**
-(`fra-spg`, `fin-fca`, `tla-tle`, `eoe-eos`, `spm-mar`, `msh-mar`, `sos-soa`,
-`tmt-pza`, `trk-sds`, …) on separate rows with `new`, `reprinted`,
-`admitted`, `indexed`, `verified` and `missing` counts. A problems section
-follows: admitted but untested, missing reprint or booster index, open or stale
-defect, admitted cards whose review row is still open.
+- **Training authors and recipe operators** work in one statically typed PyTorch training stack (`torch.Tensor`, `torch.device`, `Learner`, `AdmittedRollout`) with no `UpdateBackend` / `SelfPlayBackend` protocol indirection, no `Learner.loss(closure)` wrapper, no `backend` parameter threaded through updates/loops/recipes, and no parallel MLX training or cross-backend parity harness to keep in sync. Every future training, model, or Scene change lands once in Torch.
+- **Mac evaluation users** keep fast Apple Silicon Metal evaluation (`float32` and `bf16` from `hidden_dim >= 160`, two-worker default, cached catalog programs) through `manabot/eval/agent_loader.py` (`mlx_logits` / `PolicyCache` / `eval/workers.py` / `eval/vector.py` / `experiments/eval_throughput.py`) backed by a lean, forward-only `manabot/backends/mlx/` package over `.safetensors` checkpoints.
+- **External library consumers** see zero change to the published `manabot` and `managym` APIs (`scripts/public_api.py check` passes with zero recorded breaks).
+- **Local scalar CPU evaluation (`manabot/eval/local.py`)** runs strictly on Torch CPU (one thread) without `--backend mlx`.
 
 **Done when:**
-- `coverage.py report --bulk <default-cards>` against current main prints, per
-  set, Standard and Limited tables with Special Guests and bonus sheets on their
-  own rows (FRA SPG 10/10 admitted; FIN FCA's 64 identities beside FIN's
-  Standard and Limited-main rows), verified beside admitted, a Standard
-  outside-targets check (Standard-legal identities first printed on or after
-  the earliest Standard target and in no Standard list; revised from the
-  per-product "adjacent-product" table by concept review 3), ordered-target ownership starting with VOW ahead of
-  Standard, cubes and paper Arena, per-cube net additions, Arena bucket gaps and
-  the problems section.
-- The first-owner function, called with December's target order and the frozen
-  ledgers' fields, reproduces the frozen December cube metrics in a test;
-  `.lf/wave/coverage/research/coverage-2026-12/` is untouched.
-- `targets.tsv` (19 hand-written rows: VOW, the 14 Standard sets, the three
-  cubes, Arena; sheets follow their host from `SHEETS`), `targets/<list>.tsv`
-  (VOW, the 14 Standard sets, the main-booster list of each flagged set,
-  every Standard-era SPG and bonus-sheet list, Elemental/Crucible/Gaelaria) and
-  `review.jsonl` (retained judgment for unbuilt VOW, Standard-set and cube
-  identities) are committed and checked offline in CI. Arena has a row in
-  `targets.tsv` and no membership file. Review for the 329 VOW and TRK
-  identities with no retained judgment is deferred.
-- `card-implement.md` and `card-batch.md` read judgment from `report --missing`
-  and use the Oracle ID to edit or remove a row in `review.jsonl`. The
-  November ledgers are frozen.
-- A one-time comparison of `report` against the FDN (closed) and HOB (open)
-  November ledgers shows the conversion lost no judgment, and `report --set fdn`
-  shows Demonic Pact (`ori.demonic_pact`) and Maze's End (`dgm.mazes_end`)
-  admitted and verified. The problems it surfaces are genuine (expected:
-  Kaito, Cunning Infiltrator untested in `fdn.rs`; Large Bear untested in
-  `hob.rs`).
+- The codebase is ~10,000+ net lines smaller (projected ~12,700–13,300 net lines) across `manabot/`, `managym/src/policy_input/`, `scripts/`, `docs/`, and `tests/`.
+- Fast Mac evaluation through `manabot/eval/agent_loader.py` (`mlx_logits` / `PolicyCache`) passes forward `float32` and `bfloat16` parity against Torch across supported v11 architectures (including GRU and transformer decision memory, QK-RMSNorm, exclusive attention, FiLM, stream norms, value token, attention readout, WDL critic, recent events, hashed records, and belief inputs), and all managed-eval suites (`tests/eval/test_etude_agents.py`, `tests/eval/test_eval_throughput.py`, `tests/eval/test_vector_eval.py`, `tests/eval/test_eval_workers.py`) pass on Apple Silicon with `--extra mlx`.
+- Torch CPU and MPS self-play training (`manabot/recipes/local.py`), warm-fork continuation, portable Torch cross-device continuation (`torch:cpu` / `torch:mps` / `torch:cuda`), `scripts/public_api.py check`, Rust `policy_input` tests, and all preserved package-boundary tests pass.
 
-## Demo and acceptance check
+## Demo & acceptance check
 
+**Demo (fast Mac Metal eval + Torch-only local training):**
 ```bash
-uv run python scripts/cards/coverage.py report \
-  --bulk .cache/scryfall/default-cards.jsonl.gz \
-  --set fdn --set fra --set fin --set hob --set vow
-uv run python scripts/cards/coverage.py report --set hob --missing   # offline
-uv run --no-sync pytest tests/infra/test_card_coverage_audit.py tests/infra/test_ci_selection.py -q
+# 1. MLX Metal fast eval parity (float32 + bf16, with & without GRU memory) and managed eval suites
+uv run --extra dev --extra evaluation --extra mlx python -m pytest \
+  tests/model/test_mlx_backend.py \
+  tests/eval/test_etude_agents.py \
+  tests/eval/test_eval_throughput.py \
+  tests/eval/test_vector_eval.py \
+  tests/eval/test_eval_workers.py -q
+
+# 2. Torch self-play training smoke (CPU) + continuation, warm-fork, readback, and recipe tests
+ETUDE_TRACK_DIR="$(mktemp -d)" uv run etude train manabot/recipes/local.py --experiment mtg733-smoke
+uv run --extra dev --extra artifacts --extra evaluation python -m pytest \
+  tests/training/test_torch_continuation.py \
+  tests/training/test_warm_fork.py \
+  tests/training/test_learner_readback.py \
+  tests/training/test_portable_adam.py \
+  tests/training/test_recipe_etude.py \
+  tests/training/test_self_play_loop.py \
+  tests/training/test_tla_trophy_recipe.py -q
+
+# 3. Contracts, boundaries, native policy_input, and size check
+uv run python scripts/public_api.py check
+uv run --extra dev --extra mlx python -m pytest \
+  tests/test_package_boundaries.py \
+  tests/test_public_api_contract.py \
+  tests/model/test_prepare_rows.py \
+  tests/eval/test_evaluation_policy_inputs.py \
+  tests/eval/test_local_evaluation.py -q
+cargo test --manifest-path managym/Cargo.toml --lib policy_input
+cargo check --manifest-path managym/Cargo.toml -p managym --features python
+uv run --extra dev ruff check manabot tests scripts
+git diff --stat origin/main
 ```
 
-Expected: separate rows for `Standard`, `Limited (main)` (or
-`booster_flags_unpopulated` for `fra`, `hob`), `Limited (Special Guests)`
-(`fdn-spg`, `fra-spg`) and `Limited (bonus sheet)` (`fin-fca`), then
-ownership and problems (no Adjacent products table). The offline `--missing` call lists unbuilt HOB
-cards with cohort and obligation and needs no download. Pytest passes in < 2 s
-with no network and no Rust build.
+Expected result:
+- Every pytest, cargo, and ruff command exits 0 with zero MLX-skipped regressions on Apple Silicon (`mlx 0.32.4`, Metal available, verified locally).
+- `scripts/public_api.py check` prints `public API matches tests/public_api.json`.
+- `git diff --stat origin/main` shows >10,000 net lines deleted.
 
 ## Source of truth
 
-1. **Playable catalog and indexes:** live `managym.content_pool("world")`
-   (eligible), `managym.set_cards([code])`, `managym/cards/src/boosters.tsv`, or
-   a `--catalog-json` snapshot. Never derive support from ledgers or tests.
-2. **Scryfall:** `default-cards.jsonl.gz` (as `refresh_printings.py` uses),
-   streamed; optional `oracle-cards.jsonl.gz`.
-3. **Special Guests and bonus sheets:** new `scripts/cards/limited_sheets.py`,
-   read by `refresh_printings.py` and `coverage.py`. Probe facts:
-   - No `spg`, `mar`, `fca`, `eos`, `soa`, `pza`, `sds` or `tle` printing has
-     `booster: true`.
-   - `spg` groups by host `released_at`: `fdn` 2024-11-15 cn 74–83; `dft`
-     2025-02-14 cn 84–103; `tdm` 2025-04-11 cn 104–118; `eoe` 2025-08-01 cn
-     119–128; `ecl` 2026-01-23 cn 129–148; `sos` 2026-04-24 cn 149–158a; `fra`
-     2026-10-02 cn 159–168. Dedupe by `oracle_id`.
-   - `mar` groups by `released_at`: `spm` 2025-09-26 cn 1–40 (40), `msh`
-     2026-06-26 cn 41–100 (58).
-   - Whole-set sheets (`parent_set_code` = host): `fin`→`fca` (64), `eoe`→`eos`
-     (45), `tmt`→`pza` (20), `sos`→`soa`, `trk`→`sds` (30); historical
-     `bro`→`brr`, `mom`→`mul`, `stx`→`sta`, `woe`→`wot`.
-   - Printing-subset sheets pinned by fixture: `tla`→`tle`
-     (`managym/cards/tests/fixtures/tle-bonus-sheet.jsonl`, 61) and `fdn`→`spg`
-     (`fdn-spg-bonus-sheet.jsonl`, 10).
-   - Main-set booster flags populated on `vow`, `fdn`, `tla`, `spm`, `ecl`,
-     `eoe`, `dft`, `fin`, `tdm`; unpopulated on `fra`, `hob`, `msh`, `sos`,
-     `tmt`, `trk`.
-4. **Records under `.lf/wave/coverage/`:**
-   - `targets.tsv`: columns `list`, `kind`, `label` in work order, written
-     only by people: `vow`; the 14 Standard sets in roadmap order (`fdn`,
-     `tla`, `fra`, `hob`, `msh`, `sos`, `spm`, `tmt`, `ecl`, `trk`, `eoe`,
-     `dft`, `fin`, `tdm`); `elemental`, `crucible`, `gaelaria`; `arena`.
-     Each host's main-booster file supplies its first Limited target. Its
-     sheets follow in `SHEETS` order in every mode.
-   - `targets/<list>.tsv`: `oracle_id`, `copies`, `name`, sorted by
-     `(name.casefold(), oracle_id)`, written only by `refresh`; `report` always
-     counts membership from these files (with or without `--bulk`). None for
-     `arena`. A `SHEETS` entry without its file fails with "run refresh".
-     `<set>-boosters.tsv` exists only for hosts with populated booster flags;
-     its absence means `booster_flags_unpopulated`.
-   - `review.jsonl`: one line per `oracle_id`, sorted by it. `oracle_id`,
-     `cohort` (unprefixed), `tier`, `dependencies` (primary family first),
-     optional `obligation`, `uncertainty`, `defects` (`MTG-<n>`). Rows exist for
-     unbuilt cards with judgment; the PR that builds a card and witnesses its
-     obligation removes its row. A leftover row for an admitted card is a
-     problem line, not a CI failure.
-5. **Tests and defects:**
-   - "Tested" means the card's name is a string literal in
-     `managym/cards/tests/cards/<definition_set>.rs` (comments stripped), where
-     `definition_set = key.partition(".")[0]`. This finds helper-built tests
-     (Spinner of Souls in `fdn.rs`, Part in Friendship in `hob.rs`) and ignores
-     quotes in doc comments (`fdn.rs:261`). A filler mention counts; the column
-     help says so. Other-set mentions are a hint, never verified.
-   - `verified = admitted and tested and no open defect`.
-   - Defects live only in `review.jsonl`. `--tasks-json <path>` flags a linked
-     Task that is no longer open as `stale_defect`.
+- **Portable policy checkpoints**: `manabot/policy/checkpoint.py` (framework-free `.safetensors` reader/writer, canonical parameter names, `world_binding`, `input_readings`). Both Torch and MLX inference load this container.
+- **Host input preparation**: `manabot/policy/prepare.py` + `managym/src/policy_input/` (producing `Prepared[np.ndarray]` with `AttentionLayout` in `{"padded", "used_columns", "bucketed_columns", "live_tokens"}` and `FactLayout` in `{"padded", "used_columns", "bucketed_live_rows"}`).
+- **Torch training**: `manabot/backends/torch/` (`policy.py`, `learner.py`, `rl.py`, `arrays.py`, `rollout.py`, `collection.py`, `state.py`, `runtime.py`, `checkpoint.py`, `belief*.py`, `deck_hypothesis*.py`, `hand_prediction*.py`, `scene_policy.py`) called directly by `manabot/training/` and `manabot/recipes/`.
+- **MLX Metal inference**: `manabot/backends/mlx/` (7 trimmed forward-only files) selected exclusively through `manabot/eval/agent_loader.py` (`resolve("mlx", precision=...)` → `load_policy(path)` → `to("gpu")` → `prepare_inference()` → `evaluate_logits(batch)`).
 
-## Choices taken headless (for ship-review)
+## Affected surfaces and consumers
 
-- **Standard judgment moves into `review.jsonl`; ledgers freeze; no
-  `reconcile` verb** (concept review finding 1, question 1a). Widens conversion
-  from 875 rows to about 3,700 and edits `card-implement.md` and
-  `card-batch.md`. *Alternative:* convert cubes and VOW only and ship
-  `reconcile` — passed over because it keeps two records for one idea on the
-  stage being worked, plus a verb that audits hand edits the tool makes
-  unnecessary. The roadmap sketched `review.jsonl` without saying whether
-  Standard joins it; this reads it widely.
-- **No `convert-december` verb or `--standard-only-stages` flag.** The
-  conversion runs once in this Task (a throwaway script, not committed); the
-  parity test calls the owner function directly.
-- **One defect home: `review.jsonl`** (question 2a). *Alternative:* also join
-  `#[ignore = "MTG-n"]` — passed over: no card test carries one, and it would
-  mark every card an ignored test names.
-- **Name `scripts/cards/coverage.py` with `report` and `refresh`** (question
-  3a), replacing the deleted `managym/cards/tests/cards/coverage.py`.
-  *Alternative:* `audit_coverage.py` with `report`/`sync` — `sync` collides
-  with `lf sync`, and `refresh` matches `refresh_printings.py`.
-- **No committed Arena membership.** `report --bulk` computes Arena total and
-  buckets. *Revisit* when Stage 3 is worked and needs offline ownership.
-- **`boosters.tsv` unchanged.** `limited_sheets.py` carries
-  `indexed_in_boosters` per pairing so `refresh_printings.py` output stays
-  byte-identical; the report's `indexed` column shows the gap.
-- **`fdn.jsonl` is not edited.** The report row confirms MTG-428's two cards.
-- **Committed membership always; sheets derived from `SHEETS`** (concept
-  review 2, questions 1a and 2a). `report --bulk` adds only Scryfall-only
-  columns; `refresh` is the one way lists change, so a membership change
-  arrives as a reviewable diff. `targets.tsv` drops its 15 sheet rows and
-  `host` column; `ADJACENT` drops the sheet codes. This revises the earlier
-  done-when that put sheet rows in `targets.tsv`; sheet membership files stay.
-  *Alternatives:* keep the bulk override (1b) or add a stale-list problem (1c);
-  keep 34 rows (2b) — passed over because each leaves one fact with two
-  writers. Reversible: no batch has edited the records yet.
-- **Older bulk snapshots may lack dates for committed members.** Keep the
-  identity counts and show `dates unavailable` in New and Reprinted when
-  classification is incomplete. Only `refresh` resolves pinned sheet
-  printing IDs.
-- **Companion-product Standard cards: table count, problem only for new
-  cards** (question 3a). `standard_outside_targets` fires only when the
-  identity's `first_paper` is not earlier than the host's release.
-  *Alternative:* keep all 84 lines (3c) — passed over: they are pre-rotation
-  reprints nobody can act on.
-- **Standard coverage asked of cards, not products** (concept review 3,
-  question 1a). Delete `ADJACENT` and the Adjacent products table; one bulk
-  check flags Standard-legal identities first printed in paper on or after the
-  earliest Standard target's release that no Standard list holds, grouped by
-  set code. Revises the done-when's "adjacent-product Standard-legality
-  checks": the check widens (catches unlisted products and a new set with no
-  `targets.tsv` row), the table goes. *Alternatives:* add the direct check and
-  keep the table (1b), or as built (1c) — passed over: a hand edit per release
-  and 36 rows per run with no action. Reversible.
-- **A set closes for Limited as well as Standard; main-booster lists are
-  committed** (concept review 4, questions 1a and 2a). Banned cards still in
-  a set's boosters (today Vivi Ornitier `fin`, Cori-Steel Cutter `tdm`, both
-  unbuilt; Gran-Gran and Badgermole Cub `tla`, built) move from Stage 2
-  (Gaelaria) to their set's Stage 1 work. The Standard list keeps its
-  legal-today meaning. *Alternatives:* drop `& self.legal` so the set list is
-  the whole paper set (contradicts the roadmap's legal-list Standard); name
-  extras only under `--bulk` (offline card Tasks still miss them); as built
-  (1c/2b, closure reports quote the bulk row). The roadmap does not say
-  whether banned booster cards are Stage 1 work — for ship-review. Reversible.
-- **Records live in `.lf/wave/coverage/`** beside `GOAL.md`, not in
-  `managym/cards/` and not over the December snapshot.
+### 1. `manabot/backends/mlx/` (trimmed to 7 forward-only Metal inference files)
+- `manabot/backends/mlx/__init__.py`: keep the `mlx.core` optional-extra import guard; narrow `_FILES` to `{"arrays", "checkpoint", "decision_memory", "gru", "object_attention", "policy"}`.
+- `manabot/backends/mlx/arrays.py`: keep `mlx_device`, `precision_dtype`, `default_precision`, `to_mlx`, `to_numpy`; drop `FLOAT`, `training_precision`, `from_numpy`, `all_flags`, `read_diagnostics`, `float32`, `all_finite`, `flat_numpy`.
+- `manabot/backends/mlx/gru.py`: keep `_gru_cell`, `_compiled_gru_cell`, `PackedGRU`, `final_rows`, and a simple forward-only `gru_recurrence` loop (~15 lines). Delete `_gru_cell_backward`, `_compiled_gru_cell_backward`, `previous_rows`, `@mx.custom_function`, and `@recurrence.vjp` (~90 lines). Forward arithmetic is bit-for-bit identical because the existing forward already ran `_compiled_gru_cell` per step.
+- `manabot/backends/mlx/object_attention.py`: keep `qk_rms_norm`, `exclusive_projection`, and dense `[B, N, D]` `attend_objects`. Remove `CompactAttention` import and branches.
+- `manabot/backends/mlx/decision_memory.py`: keep both `transformer` and `gru` encoders, **including the `fold` branch** (de-risk finding: `manabot/eval/agents.py:334` passes `memory_fold=model.decision_memory == "gru"` during managed evaluation). Drop `mx.stop_gradient` calls.
+- `manabot/backends/mlx/policy.py`: keep `MLXActorCritic` with all checkpoint-loadable v11 modules (`Projection`, `RecentEventEncoder`, `ObjectAttention`, `AttentionReadout`, `SemanticCards`, `Facts`, `RecordReducer`, `SharedEffects`, `NameCandidates`, `Continuation`, `DecisionMemory`, belief embeddings, `focus_film`, `policy_film`, `stream_norm`, `value_token`, `value_readout`, `value_head`).
+  - **De-risk finding (`value_token`)**: `MLXActorCritic._attend_objects` (`manabot/backends/mlx/policy.py:1260`) concatenates `self.value_token` into object self-attention, which changes `encoded_objects` and therefore policy logits. Keeping `value_token`, `value_readout`, and `value_head` in `__init__` preserves exact logit output AND keeps `assemble`'s strict 1-to-1 checkpoint parameter verification (`set(parameters) ^ set(expected) == set()`).
+  - **De-risk finding (`mlx.rl` removal)**: `manabot/backends/mlx/policy.py:45-48` currently imports `expected_outcome` and `outcome_probabilities` from `mlx.rl` (which is deleted). Inline the 2-line WDL expectation (`probs = mx.softmax(raw, axis=-1); probs[:, 2] - probs[:, 0]`) in `MLXActorCritic.__call__` / `evaluate`.
+  - **De-risk finding (PR #736 compatibility)**: inspected `origin/jack/mtg-693-share-one-policy-inference-system-across:manabot/backends/inference.py`. Its `load_evaluator` calls `resolve("mlx", precision=...)`, `backend.load_policy(checkpoint)`, `model.to("gpu")`, `model.prepare_inference()`, `model.config`, `model.belief_count_buckets`, `model.value_semantic`, `model._admission_spec()`, and evaluates batches that may use `attention_columns`. Keeping those read-only properties, `attention_columns` handling (8 lines), `evaluate_logits(batch)` (skipping dead `_value_from_objects` work), and `evaluate(batch)` makes rebasing PR #736 frictionless.
+  - Remove `ObjectEncoder`, `PolicyInference`, `CollectionMemory`, `frozen_state`, `forward_precision` master-weight-swap / `_cast_state` / `_master_parameters` / `set_precision`, `prepare` / `prepare_admitted` / `_prepare_observation` / `check_observation` / `object_trimming`, `bucketed_shapes`, `live_tokens`, `PackedAttention` / `_attend_groups`, `CompactAttention`, `sample` / `sample_logits` / `sample_rows` / `normalize_logits` / `win_probabilities` / `evaluate_probabilities` / `inference_scope` / `buffers` / `memory_gates` / `resident_bytes` / `admit_belief`.
+  - Cast parameters once in `prepare_inference()` (and in `assemble()` when `precision` is explicit or width-resolved so a loaded policy always carries its target compute dtype without master-weight swapping).
+- `manabot/backends/mlx/checkpoint.py`: keep `gru_name`, `put_parameter`, `mlx_names`, `mlx_parameters`, `assemble` (for `MLXActorCritic` only), and `MLXBackend` with only `name`, `precision`, `gpu_available()`, `clear_allocator_cache()`, `load_policy(path)`, `read_policy`, `metadata`. Delete `canonical_groups`, `canonical_from_mlx`, `policy_arrays`, `policy_buffers`, `save_checkpoint`, and all training/belief/parity/CPU-inference properties and methods on `MLXBackend`.
 
-## Affected surfaces
+### 2. `manabot/eval/`, `manabot/sim/`, and `manabot/backends/__init__.py`
+- `manabot/eval/agent_loader.py`, `agents.py`, `batch_play.py`, `vector.py`, `workers.py`, `experiments/eval_throughput.py`: **unchanged contract** — MLX remains the default Metal accelerator on Apple Silicon (`CUDA -> MLX -> MPS -> CPU`, `bf16` for `hidden_dim >= 160`, 2 workers on MLX, Scene rejected on MLX).
+- **Decision made for review — remove `--backend mlx` from `eval/local.py`**:
+  - Remove `local_cpu_backend` from `manabot/backends/__init__.py` (keep `resolve("torch")` and `resolve("mlx", precision=...)`).
+  - Remove `--backend` CLI flag and `backend_name` threading from `manabot/eval/local.py`, `manabot/eval/evaluation.py`, `manabot/eval/match.py`, `manabot/sim/match.py`, `manabot/sim/native_game.py`, and `manabot/recipes/baseline.py:evaluate`. Scalar CPU local eval configures Torch CPU (one thread) directly via `resolve("torch")`.
+  - *Passed over*: keeping `eval/local.py --backend mlx`, which would force retaining `configure_cpu_inference`, `seeded_inference` (currently depending on deleted `mlx/runtime.py`), `seed`, `PolicyInference`/`CollectionMemory`, scalar sampling (`sample*`, `win_probabilities`, `normalize_logits`), and `backend_name` plumbing across 6 files for slow CPU float32 scalar play.
 
-- **New:** `scripts/cards/limited_sheets.py`, `scripts/cards/coverage.py`
-  (library + CLI, comment-aware literal scan inside), the three records,
-  `tests/infra/test_card_coverage_audit.py` (distinct basename from
-  `tests/model/test_record_coverage.py`).
-- **Modified:** `scripts/cards/refresh_printings.py` (reads
-  `limited_sheets.py`, same output); `.lf/skills/card-implement.md` (line 36:
-  stop updating the set ledger; remove the built card's `review.jsonl` row) and
-  `.lf/skills/card-batch.md` (step 1: read `report --missing`);
-  `.github/ci/select-tests.sh` and
-  `tests/infra/test_ci_selection.py` (route `scripts/cards/*` and the records
-  to `python_unit`); `managym/cards/tests/cards/README.md` Coverage section
-  (lines ~100–101) points at `scripts/cards/coverage.py`; a frozen-history
-  note in `.lf/wave/coverage/research/standard-2026-11/`.
-- **Deleted:** `managym/cards/tests/cards/coverage.py` (only the README
-  references it).
-- **Unchanged:** `research/coverage-2026-12/` and its `verify_roadmap.py`;
-  `scripts/check_tle_coverage.py` and `tests/infra/test_tle_allocation.py`;
-  managym's public API; `managym/cards/tests/cards/scryfall.rs`.
+### 3. `manabot/training/`, `manabot/recipes/`, `manabot/backends/torch/`, `manabot/policy/protocol.py`
+- Delete `manabot/training/updates/backend.py` and `manabot/training/state/backend.py`.
+- `manabot/policy/protocol.py`: delete `Targets`, `Settings`, `BackendLearner`. Keep `BackendName`, `Precision`, `InferenceResult`, `InferenceScope`, `BackendPolicy`, `PolicyLoader`, `CheckpointReader`, `Backend`, `SimulationBackend`, `SeededPolicyLoader`.
+- `manabot/backends/torch/learner.py`: delete `Learner.loss`, `Learner.gradients`, `Learner.parameters` (parity-only; `Learner` is not in `PUBLIC_MODULES`).
+- `manabot/backends/torch/checkpoint.py`: delete `TorchBackend.load`, `TorchBackend.parameter_layout`, `TorchBackend.gradient_layout` (parity-only; `PUBLIC_MODULES` only exports `load_checkpoint` and `save_checkpoint`).
+- `manabot/backends/torch/state.py`: move `IncidentCapture` dataclass here (replacing `training/state/backend.py`), narrow `capture_incident` error parameter to `NumericalError`, and change `load_adam(...) -> None` (previously always returned `0`).
+- `manabot/training/updates/{objective,decision_weights,health,selection,bootstrap,targets,damped_policy,ppo}.py`:
+  - Import `torch` (`Tensor`) and `manabot.backends.torch.{arrays,learner,rl,rollout}` directly; drop `UpdateBackend` / `LossTerms` / `Array = Any` / `backend` arguments; restore concrete `torch.Tensor` / `torch.device` / `Learner` / `AdmittedRollout` types.
+  - Inline minibatch forward + loss directly in `damped_policy.py` and `ppo.py`, removing the `_objective` closure and `learner.loss(_objective)` indirection.
+  - **De-risk finding (generic learning boundary)**: `tests/test_package_boundaries.py:test_generic_learning_pieces_import_without_the_player` imports `manabot.backends.torch.learner`, which imports `manabot.training.updates.health`, with `manabot.training.rollout.*`, `manabot.backends.torch.rollout`, and `manabot.backends.torch.policy` blocked. Keep `AdmittedRollout`, `PackedActions`, and `ActorCritic` under `if TYPE_CHECKING:` in `health.py`, `objective.py`, and `decision_weights.py` so importing `learner.py` remains player-free.
+- `manabot/training/state/{continuation,learner_checkpoint,incidents,policy_sources,training_setup}.py` and `manabot/training/loops/self_play.py`:
+  - Import `manabot.backends.torch.*` directly; drop `default_backend()`, `require_continuation()`, and `backend` arguments throughout `self_play.py` (`self_play`, `fresh_iteration`, `create`, `step`, `publish`, `write_milestone`, `update_step`, `update_batch`, `self_play_games`, `device_settings`, `resume_training`, `deck_trainer`, `hand_trainer`, `teacher_policy`, `load_policy_input`) and `training/state/*`.
+  - Retire `"mlx"` from valid `sampling_domain` values in `continuation.py` (keep `{"torch:cpu", "torch:mps", "torch:cuda"}` for portable Torch cross-device saves and deterministic `run/sampling_reseeded=1`). Remove `adam_steps_aligned` from `RestoredContinuation` and `self_play.py`.
+  - Retain `"execution/backend": "torch"` in `self_play.py` logged rows and run records so historical dashboards and `tests/training/test_mini_backend_measurements.py` remain compatible.
+  - Keep `admit_save_format` refusing both legacy `learner.pt` and pre-portable `training.safetensors` with clear error messages.
+- `manabot/training/rollout/selection_data.py`: replace `SelectionBackend` with direct Torch checkpoint/predictor loading or a minimal local protocol; keep `manabot/training/rollout/numerics.py` (78L) intact so `PUBLIC_MODULES` (`open_collector(..., numerics=...)`) and fake-collector unit tests keep working cleanly.
+- `manabot/training/learning.py`: delete `TrainingBackend`; simplify `recommended_training_precision(device: TrainingDevice, model: ModelConfig) -> Precision` to Torch-only (bf16 on aligned CUDA, float32 on CPU and MPS).
+  - **De-risk finding**: `experiments/tla_aligned_bf16.py:349` (exercised by `tests/training/test_tla_trophy_recipe.py:92`) calls `recommended_training_precision(config.device, resolved_model, backend="torch")`. Update that one call to drop `backend="torch"`, leaving the experiment's settings, arms, and reports unchanged.
+- `manabot/recipes/{builders,local,baseline,elemental,tla_trophy,belief_policy,belief_sampler}.py`:
+  - Remove `SelfPlayRecipe.backend` and `backend_runs_on_device` validator from `builders.py`.
+  - Remove `backend` field from `BeliefConfig` in `belief_sampler.py` and `validate_numerics`/`backend` check in `elemental.py`.
+  - Call `manabot.backends.torch.runtime.admit_execution` and `self_play` directly without `resolve(config.backend)`.
+- `manabot/belief/demo.py`, `manabot/verify/{record_coverage,decision_profile,learning_regression}.py`:
+  - **De-risk finding**: these 4 modules imported `FreshPolicies` or `VerificationBackend` from `manabot/training/state/backend.py`, and `tests/test_package_boundaries.py:_backend_violations` scans module-scope `TYPE_CHECKING` imports of `manabot.backends.*`. Replace those 4 imports with tiny local `Protocol` definitions (3–5 lines each, matching `manabot/verify/decision_memory.py`), keeping all existing `backend=resolve("torch")` call sites working without breaking `_BACKEND_ENTRYPOINTS`.
+- `scripts/inspect_batch.py`, `scripts/measure_history_off.py`: update `compute_batch_targets` and `update_damped_iteration` calls to drop the removed first `backend` argument.
 
-## User docs written before implementation
+### 4. Preparation layouts in Rust (`managym/src/policy_input/`) and Python (`manabot/policy/`)
+- **De-risk finding**: verified via repository-wide grep that `"packed_groups"` / `PackedAttention` and `"live_rows"` were used exclusively by MLX learner compaction, and `CompactAttention` (`compact_attention`) was used exclusively by MLX `live_tokens=True`. Fast Mac eval (`manabot/eval/agents.py:prepare_batch`) uses default `attention="padded"`, `facts="padded"`, `include_programs=False`; Torch MPS uses `facts="bucketed_live_rows"` and `attention="bucketed_columns"`; Torch CUDA `live_tokens` reads `live_index` and `live_offsets` (never `compact_attention`).
+- `managym/src/policy_input/slabs.rs`: delete `CompactAttention` struct and `Prepared.compact_attention`.
+- `managym/src/policy_input/projection/attention.rs`: delete `CompactAttention` construction in `"live_tokens"` (avoiding wasted host work on CUDA `live_tokens` batches), remove `"packed_groups"` match arm, and delete `fn pack_attention`.
+- `managym/src/policy_input/projection/records.rs` and `projection.rs`: remove `"live_rows"` match arm (keep `"padded"`, `"used_columns"`, `"bucketed_live_rows"`).
+- `managym/src/python/policy_input_bindings.rs`: delete `CompactAttentionBuffers` and unused `Slab::Floats(Vec<f32>)`; return the 6-element `PreparedBuffers` tuple. (Private `_policy_input` / `_PreparedBuffer` are not in `managym/__init__.pyi`, so public API is unaffected.)
+- `manabot/policy/prepare.py` and `manabot/policy/batching.py`: delete `CompactAttention`, `PackedAttention`, `V11Prepared.compact_attention`, `V11Prepared.packed_attention`; narrow `AttentionLayout` and `FactLayout`; unpack 6 elements from `plan.native.prepare(...)`.
 
-Edited in place (read before Pass 1 so the CLI and record schema match):
-- `managym/cards/tests/cards/README.md` (`## Coverage`)
-- `.lf/wave/coverage/research/standard-2026-11/README.md` (frozen-history note)
-
-Design questions surfaced while writing the docs:
-1. **Defect-only rows for admitted cards in `review.jsonl`.** Since `review.jsonl`
-   is the sole home for `defects` and `verified = admitted and tested and no
-   open defect`, an admitted card with an open bug Task must remain in
-   `review.jsonl` with `oracle_id` and `defects` (omitting `cohort`, `tier`,
-   `dependencies`). Only an admitted card whose row still carries planning
-   judgment (`cohort`/`obligation`) or has no `defects` should emit the
-   leftover-review problem line. Should record validation allow defect-only rows
-   (`oracle_id` + `defects`)?
-2. **`refresh` CLI for cubes and future releases.** The docs specify
-   `coverage.py refresh --bulk <path>` (preserving existing cube TSVs and
-   `targets.tsv` ordering while syncing sheet rows from `limited_sheets.py`
-   under their host sets) with optional repeatable `--cube <list>=<path>` for
-   plain-text cube exports. Confirm that `targets.tsv` owns the work order (so
-   future releases need only a `targets.tsv` row + `refresh`) and that `--cube`
-   uses `<list>=<path>`.
-3. **`report --set` on sets outside `targets.tsv` (for example `lea`).**
-   Deleting `managym/cards/tests/cards/coverage.py` removes `--set lea
-   --untested`. Should `report --set <code>` reject non-target sets, or fall
-   back to reporting authored-set admission and `admitted_untested` problems
-   from `managym.content_pool("world")`?
+### 5. Boundary tests and CI
+- `tests/test_package_boundaries.py`:
+  - Remove `test_updates_take_the_backend_as_an_argument` and `test_mlx_choice_inspection_without_torch` (+ `exercise_choice_inspection`).
+  - Remove `manabot/backends/parity.py` from `_TORCH_NOT_YET_MOVED`, and exclude `manabot/training/` and `manabot/recipes/` alongside `manabot/backends/torch/` in `test_only_listed_modules_import_torch_outside_its_backend` and `test_only_composition_roots_choose_a_backend` (removing training/recipe entries from `_BACKEND_ENTRYPOINTS` and `_TORCH_LOOPS`).
+  - Remove `_ROLLOUT_IMPORTS` and `training.updates.{ppo,damped_policy}` from `_TORCH_FREE_IMPORTS` in `test_imports_without_torch`, keeping `manabot.sim.search.sampling`, `manabot.sim.search.deck_worlds`, and all `manabot.belief.*` Torch-free modules.
+  - **Preserve**: `test_evaluation_child_modules_import_without_array_framework`, `test_policy_contract_imports_no_array_framework`, `test_only_the_mlx_backend_imports_mlx`, `test_backends_never_import_each_other`, `test_simulation_never_imports_training`, `test_generic_learning_pieces_import_only_themselves`, `test_generic_learning_pieces_import_without_the_player`, `test_importing_the_resolver_loads_no_framework`, `test_backend_resolver_selects_configured_backends_and_names_missing_extras`.
+- `.github/workflows/manabot-integration.yml`:
+  - **De-risk finding**: lines 82 and 93 explicitly reference `tests/training/test_cross_backend_continuation.py`. Replace with `tests/training/test_torch_continuation.py` (which retains the 3 pure-Torch continuation tests from that file).
 
 ## Absent and error states
 
-- Unpopulated booster flags: `Limited (main)` shows `booster_flags_unpopulated`
-  alongside the committed host list's count. SPG and bonus rows still report.
-- No `--bulk`: membership, ownership, cube additions, admission, tested,
-  defects and `--missing` work from committed records; Scryfall-only fields
-  print `requires --bulk`.
-- `import managym` fails without `--catalog-json`: fail fast naming
-  `managym/AGENTS.md#rust-commands-and-bindings`.
-- An eligible card with no Oracle join (by `scryfall_id`, then exact name or
-  unambiguous face) or a duplicate Oracle ID is a hard error naming the key.
-- Duplicate `oracle_id`, unknown list, orphan `targets/*.tsv` or bad UUID fails
-  record validation.
+- **Missing `mlx` extra on macOS/Linux**: `resolve("mlx")` raises `ImportError` naming `'mlx'` extra (`uv sync --extra mlx`); `agent_loader.mlx_available()` catches `ImportError`/`RuntimeError` and returns `False`, so `select_device()` falls back to `mps` or `cpu`.
+- **Scene checkpoint requested on `mlx`**: `select_device("mlx", scene=True)` and `mlx_logits(path, precision)` raise `ValueError("Scene checkpoints require Torch and cannot use MLX")`.
+- **Unsupported eval precision**: `tf32` on `mlx` raises `ValueError("precision tf32 requires CUDA")`; unknown precision raises `ValueError` before loading weights; `bf16` without Metal raises `ValueError("precision bf16 requires MLX with Metal support")`.
+- **Retired `backend="mlx"` in recipe config**: `SelfPlayRecipe` and `BeliefConfig` use `extra="forbid"` (`Strict`/`RunSettings`), so `--config '{"backend": "mlx"}'` is rejected cleanly at config validation before opening any Etude run.
+- **Retired `"mlx"` continuation save**: `restore_continuation` rejects `sampling_domain == "mlx"` with `ValueError("learner.safetensors: invalid sampling_domain 'mlx'")`; pre-portable `training.safetensors` and `learner.pt` saves continue to be refused explicitly by `admit_save_format`.
+- **Retired prepare layouts**: `prepare(..., attention="packed_groups")` and `prepare(..., facts="live_rows")` raise `ValueError("unknown attention layout ...")` / `ValueError("unknown fact layout ...")` in both Python and Rust.
+- **Incompatible checkpoint parameters on MLX load**: `mlx.checkpoint.assemble` checks `set(parameters) ^ set(expected)` and shapes, raising `KeyError`/`ValueError` naming any mismatch before allocating weights.
 
 ## Operational boundary
 
-Offline test < 2 s, no network, no Rust build. Full `report --bulk` streams
-~110k printings: < 15 s, < 512 MiB RSS. Standard library only; 3.12-compatible.
-Scryfall downloads are explicit `curl` into gitignored `.cache/scryfall/`.
+- **Fast Mac eval latency & memory**: `mlx_logits` casts weights once to `bfloat16` (for `hidden_dim >= 160`) or `float32`, caches catalog programs once on Metal via `prepare_inference()`, skips unused critic computation in `evaluate_logits()`, and calls `mx.clear_cache()` on `PolicyCache` eviction. No regression to the 2-worker MLX bf16 throughput path.
+- **CUDA `live_tokens` host overhead**: removing `CompactAttention` eliminates unused `batches`/`slots`/`key_mask` allocations on every CUDA `live_tokens` preparation call.
+- **CI 8-minute job budget**: deleting ~5,000 lines of MLX/parity tests reduces CI execution time; keeping `test_torch_continuation.py` sequential preserves deterministic CPU thread isolation.
+- **Local memory budget**: all local validation runs use small test fixtures (`hidden_dim <= 64`, 2 streams) well under 2 GiB RSS on the 128 GiB M4 Max.
 
-## Security
+## Security and privacy
 
-Reads public Scryfall bulk data, repository files and an optional local Task
-JSON. No credentials or uploads; no security review needed.
+This change deletes dead backend code and simplifies internal training/inference types; it does not touch authentication, credentials, secrets, outbound telemetry, hosted index fetching, or deployment pipelines. `lf security-review` is not needed before delivery.
 
 ## Exclusions
 
-MTG-49 kernel gate; MTG-230 drafting; new card definitions or rules; managym
-API changes; adding unflagged sets or missing SPG pairings to `boosters.tsv`;
-editing frozen snapshots.
+- **Frozen historical experiments**: `experiments/mini_baseline_backends.py`, `experiments/tla_teacher_actor_rows.py`, and historical experiment reports under `experiments/reports/` stay untouched as frozen evidence (the only edit under `experiments/` is dropping the redundant `backend="torch"` kwarg on line 349 of `experiments/tla_aligned_bf16.py` so `tests/training/test_tla_trophy_recipe.py` keeps testing its settings).
+- **Pure RL math relocation**: moving `manabot/policy/returns.py` and `captured_observations.py` out of `manabot/policy/` is unblocked by this change and left for a separate Task.
+- **Open PR merges**: PR #736 (`MTG-693`), PR #738 (`torch.compile`), PR #706/#708/#722 (credit clocks), PR #727 (cast-timing telemetry), PR #742/#743 (Scene), PR #536 (Rotisserie drafters) are not pulled in here; MLX inference keeps the surface PR #736 expects.
+- **External issue cleanup**: closing obsolete `MTG-562` is a tracker action outside this PR.
+
+## What goes (and what survives)
+
+### Files deleted (28 files)
+- **MLX training-only (10)**: `manabot/backends/mlx/{rl,learner,optimizer,collection,rollout,runtime,state,belief_fit,deck_hypothesis_fit,hand_prediction_fit}.py`
+- **MLX belief/search models (3)**: `manabot/backends/mlx/{belief,deck_hypothesis,hand_prediction}.py`
+- **Parity / capture / profiling (3)**: `manabot/backends/parity.py`, `manabot/backends/torch/capture.py`, `scripts/profile_mlx_learner.py`
+- **Training backend protocols (2)**: `manabot/training/updates/backend.py`, `manabot/training/state/backend.py`
+- **Tests (10)**: `tests/model/test_backend_capture.py`, `tests/training/test_cross_backend_continuation.py` (replaced by lean Torch-only `tests/training/test_torch_continuation.py`), `tests/training/test_mlx_collection_readback.py`, `tests/training/test_mlx_compiled_adam.py`, `tests/training/test_mlx_continuation.py`, `tests/training/test_mlx_workflow.py`, `tests/training/test_update_backend_protocols.py` (2 Torch prefetch tests moved to `tests/training/test_learner_readback.py`), `tests/training/test_update_backends.py` (Torch-unique nonfinite-advantage & actor-filtered-penalty tests moved to `tests/training/test_learner.py`), `tests/training/backend_fixtures.py`, `tests/bench/test_mlx_learner_profile.py`
+
+### Symbols & layouts removed
+- `manabot/policy/protocol.py`: `Targets`, `Settings`, `BackendLearner`
+- `manabot/backends/torch/learner.py`: `Learner.loss`, `Learner.gradients`, `Learner.parameters`
+- `manabot/backends/torch/checkpoint.py`: `TorchBackend.load`, `TorchBackend.parameter_layout`, `TorchBackend.gradient_layout`
+- `manabot/backends/__init__.py`: `local_cpu_backend`
+- `manabot/eval/local.py`: `--backend` CLI flag; `backend_name` threading across `eval/{local,evaluation,match}.py` and `sim/{match,native_game}.py`
+- `manabot/training/learning.py`: `TrainingBackend`, `recommended_training_precision(..., backend=...)`
+- `manabot/recipes/builders.py`: `SelfPlayRecipe.backend`, `backend_runs_on_device`
+- `manabot/training/state/continuation.py` & `self_play.py`: `"mlx"` `sampling_domain`, `adam_steps_aligned`
+- `manabot/policy/prepare.py` & `managym/src/policy_input/*`: `CompactAttention`, `PackedAttention`, `attention="packed_groups"`, `facts="live_rows"`, `Slab::Floats`
+
+### Must survive
+- Portable `.safetensors` checkpoint contract (`manabot/policy/checkpoint.py`) and Torch legacy `.pt` loader + `manabot.backends.convert`.
+- Torch cross-device continuation (`learner.safetensors`, `sampling.safetensors` for `torch:cpu`/`torch:mps`/`torch:cuda`, deterministic `run/sampling_reseeded=1`) and warm-fork learner milestones (`NNNNNNNN-learner.safetensors`).
+- Optional `mlx` dependency extra in `pyproject.toml`.
+- Fast Mac Metal eval (`manabot/eval/agent_loader.py`, `agents.py`, `batch_play.py`, `vector.py`, `workers.py`, `experiments/eval_throughput.py`).
+- All 15 `PUBLIC_MODULES` and `managym/__init__.pyi` / `managym/format.pyi` unchanged.
+- Preserved package-boundary tests and the rescued Torch continuation, prefetch, and update-edge tests.
 
 ## Passes
 
-- Pass 1 — CLI, generated records, shared sheet selectors, frozen ownership
-  parity (`5039459c4`).
-- Pass 2 — both card skills and CI moved to the audit, guide updated, old
-  scanner deleted (`9ae9adbce`).
-- Pass 3 — committed lists authoritative in both modes, sheet order derived
-  from `SHEETS`, adjacent problems narrowed, authoring docs (`551ca358b`).
-  Concept review 3 (`86ef2d647`) found all six Pass 3 targets met.
-- Pass 4 — bulk Standard gap check grouped by first paper set (`dd43bd84d`).
-  Concept review 4 (`8bd8fd837`) found all five Pass 4 targets met; zero
-  Standard gaps on the 2026-12-04 snapshot, 3.27 s / 116 MiB full run.
-- Pass 5 — nine committed main-booster lists drive offline and bulk Limited
-  coverage, missing cards and first ownership (`2783012b3`). Concept review 5
-  met all targets; seven stale review rows removed in realign.
+### Pass 1: Trim MLX to forward-only Metal inference and remove parity/capture/local-CPU MLX
+*Proves the core risk first: fast Mac Metal eval (`float32` + `bf16`, with/without GRU decision memory) works cleanly with all MLX training, belief, VJP, and master-weight-swap code gone.*
+- Delete the 10 MLX training files, 3 MLX belief files, `parity.py`, `torch/capture.py`, `scripts/profile_mlx_learner.py`.
+- Trim the 7 surviving MLX files (`__init__.py`, `arrays.py`, `checkpoint.py`, `gru.py`, `object_attention.py`, `decision_memory.py`, `policy.py`) to forward-only inference (keeping `attention_columns`, `value_token`/`value_head`/`value_readout`, `evaluate_logits`, `evaluate`, and PR #736 read-only metadata).
+- Remove `--backend mlx` / `local_cpu_backend` / `backend_name` from `backends/__init__.py`, `eval/{local,evaluation,match}.py`, `sim/{match,native_game}.py`, `recipes/baseline.py:evaluate`.
+- Delete `test_backend_capture.py`, `test_mlx_collection_readback.py`, `test_mlx_compiled_adam.py`, `test_mlx_continuation.py`, `test_mlx_workflow.py`, `test_mlx_learner_profile.py`; replace `tests/model/test_mlx_backend.py` with a focused MLX Metal inference & bfloat16 parity suite; drop MLX parametrization from belief tests (`test_deck_hypothesis.py`, `test_hand_prediction.py`, `test_sampling.py`, `test_sampling_fit.py`) and `test_local_evaluation.py`; remove `test_mlx_choice_inspection_without_torch` and `parity.py` from `tests/test_package_boundaries.py`.
+- **Check**: `uv run --extra dev --extra evaluation --extra mlx python -m pytest tests/model/test_mlx_backend.py tests/eval/test_etude_agents.py tests/eval/test_eval_throughput.py tests/eval/test_vector_eval.py tests/eval/test_eval_workers.py tests/eval/test_local_evaluation.py tests/belief/ -q`.
 
-### Evidence (Pass 5)
+### Pass 2: Make `manabot/training/` and `manabot/recipes/` Torch-native with real `torch.Tensor` types
+- Delete `manabot/training/updates/backend.py` and `manabot/training/state/backend.py`; remove parity-only types in `policy/protocol.py`, `Learner.{loss,gradients,parameters}`, and `TorchBackend.{load,parameter_layout,gradient_layout}`.
+- Convert `manabot/training/updates/*`, `manabot/training/state/*`, `manabot/training/loops/self_play.py`, `manabot/training/rollout/selection_data.py`, `manabot/training/learning.py`, and all recipes under `manabot/recipes/` to direct Torch types and calls (removing `Learner.loss(closure)`, `SelfPlayRecipe.backend`, `TrainingBackend`, `"mlx"` `sampling_domain`, and `adam_steps_aligned`).
+- Update `experiments/tla_aligned_bf16.py:349`, `scripts/{inspect_batch,measure_history_off}.py`, and the 4 `belief/demo` + `verify/*` local protocols.
+- Migrate Torch-only continuation tests from `test_cross_backend_continuation.py` to `tests/training/test_torch_continuation.py` (updating `.github/workflows/manabot-integration.yml`), rescue Torch prefetch tests from `test_update_backend_protocols.py` and Torch-unique update tests from `test_update_backends.py`, delete those 3 files + `backend_fixtures.py`, and update all remaining training/model/package-boundary tests.
+- **Check**: `uv run python scripts/public_api.py check`, `uv run --extra dev --extra artifacts --extra evaluation --extra mlx python -m pytest tests/training/ tests/test_package_boundaries.py tests/test_public_api_contract.py tests/model/test_torch_backend_protocol.py tests/model/test_fdn_capacity.py tests/verify/ -q`, and `etude train manabot/recipes/local.py`.
 
-- The December 4 snapshot reproduced all 42 membership lists byte for byte
-  in a temporary directory (3.32 s, 75 MiB peak RSS). The full bulk report
-  took 3.46 s and 116 MiB peak RSS and found zero Standard gaps. All 45 set
-  and Limited rows agreed with the offline counts.
-- Offline TDM shows 271 main-booster identities and 245 missing. Cori-Steel
-  Cutter and Vivi Ornitier appear in offline `--missing` with Stage 1 owners
-  `tdm-boosters` and `fin-boosters`. TLA's Gran-Gran and Badgermole Cub are
-  admitted and verified. FDN's Demonic Pact and Maze's End are verified,
-  FRA SPG is 10/10 verified, and FIN FCA has 64 identities.
-- Pass verifier from `0c0a150a5` passed 22 Rust catalog tests and 241 Python
-  tests in 139.799 s including the dev build. Frozen December parity,
-  workflow validation, Ruff and Git diff checks passed.
+### Pass 3: Retire MLX-learner-only preparation layouts (`packed_groups`, `live_rows`, `CompactAttention`)
+- Remove `CompactAttention`, `PackedAttention`, `packed_groups`, `live_rows`, and `Slab::Floats` from `managym/src/policy_input/{slabs.rs, projection.rs, projection/attention.rs, projection/records.rs}`, `managym/src/python/policy_input_bindings.rs`, `manabot/policy/prepare.py`, and `manabot/policy/batching.py`.
+- Rebuild `managym` atomically per `managym/AGENTS.md` and format Rust (`cargo fmt --manifest-path managym/Cargo.toml --all`).
+- Update `tests/model/test_prepare_rows.py` and `tests/eval/test_evaluation_policy_inputs.py`.
+- **Check**: `cargo test --manifest-path managym/Cargo.toml --lib policy_input`, `cargo check --manifest-path managym/Cargo.toml -p managym --features python`, and `uv run --extra dev --extra evaluation --extra mlx python -m pytest tests/model/test_prepare_rows.py tests/eval/test_evaluation_policy_inputs.py tests/model/test_mlx_backend.py tests/eval/test_etude_agents.py tests/test_public_api_contract.py -q`.
 
-### Evidence (Passes 1–3, reuse; do not rerun)
-
-- Scryfall Default Cards snapshot 2026-12-04 10:06:28 UTC cached at
-  `.cache/scryfall/default-cards.jsonl.gz`. Full report 3.05–3.30 s, ~111 MiB
-  peak RSS. Old and new printing refreshers produce byte-identical
-  `reprints.tsv`/`boosters.tsv`; `refresh` reproduces every membership file
-  byte for byte and leaves `targets.tsv` unchanged.
-- FRA 280/280 Standard admitted, SPG 10/10 admitted and verified, 0 indexed
-  in boosters, main row `booster_flags_unpopulated`. FIN 305 Standard, 294
-  Limited main, FCA 64 (7 admitted, 6 verified). Offline and bulk agree on all
-  30 set and sheet rows.
-- FDN 512/512 admitted, 484 verified; Demonic Pact and Maze's End admitted and
-  verified. Of FDN's 28 untested lines, 27 are tested in another set's file;
-  only Kaito, Cunning Infiltrator has no mention anywhere. Across all 1,680
-  admitted: 85 `admitted_untested`, 59 of them named in another card test
-  file (corrects review 2's "no test mention"). Closure reports quote the
-  count with the "also named in" hint.
-- Full run problems: 119 lines (85 `admitted_untested`, 32
-  `missing_booster_index`, 2 `missing_set_index`), zero
-  `standard_outside_targets`.
-- Conversion: 4,827 source rows → 3,007 unbuilt reviews; 128 overlaps take the
-  earliest target's cohort and keep all obligations. All 121 unbuilt HOB
-  obligations survive. 329 unbuilt identities lack judgment (294 TRK, 35 VOW).
-- Pass 3 verifier (`61601b381`): 22 Rust catalog tests + 241 Python
-  tests in 21.0 s; the 10 audit tests 0.06 s. Workflow validation, Ruff and
-  diff check passed. Frozen December parity test passes; November ledgers and
-  December snapshot match main byte for byte.
-
-### Compression checks
-
-At `83d03ddc3`, the audit and CI-selection fixtures passed all 108 tests.
-The full offline and bulk reports matched the pre-compression output byte for
-byte. A temporary CLI refresh preserved all 42 membership files and the target
-order. Both versions of the printing refresher produced identical
-`reprints.tsv` and `boosters.tsv` with the live catalog and December 4 bulk
-snapshot. A separate fixture covers an authored set with a linked defect
-outside the selected membership lists.
-
-## Review targets
-
-Concept review 5 (`b00f03575`) found all five Pass 5 targets met and no
-further membership gap; the concept loop stops. Its one Fix-here finding
-(seven planning rows for cards main built after the conversion: Syncopate and
-six VOW commons) was applied in realign: `review.jsonl` 3,007 → 3,000 rows,
-offline `report` prints zero `admitted_review` lines, audit tests pass.
-
-Before landing (after the last sync): run `coverage.py report` and delete the
-`review.jsonl` row of every `admitted_review` line it prints; any card PR
-merged to main meanwhile repeats this seam.
-
-## Deferred findings
-
-- **Notes from concept review 5, no fix asked:** six newest sets (fra, hob,
-  msh, sos, tmt, trk) have no Scryfall booster flags, so their Limited (main)
-  row stands in with the Standard list; if one gets a ban, decide whether to
-  pin its boosters by fixture like `tla-tle`. `refresh` deleting a boosters
-  file when flags depopulate is a drop candidate. `--members` prints a booster
-  card under both set and boosters list (documented).
-- **Notes from concept review 4, no fix asked:** Arena buckets prints ~200
-  rows per full run (revisit when Stage 3 starts); a set with no
-  `targets.tsv` row prints all ~280 names on one gap line (count would do;
-  speculative); rotation empties a Standard list and `refresh` then fails
-  "No released members" (fair prompt; first exercised at next rotation).
-
-- **File Task — tests filed under the batch's set, not the card's** (review 3
-  finding 2). 59 admitted cards' only test mentions live in another set's
-  file (e.g. Chandra, Torch of Defiance in `fra.rs`; Jazal Goldmane, Prayer of
-  Binding in `fdn.rs`). Move each directed test to its definition set's file
-  and write a test where the mention was only a prop. The audit keeps the
-  filing rule (README:70-71); edits Rust tests across 42 set files.
-- **File Task — booster pairings for flagged hosts** (review 3 finding 3).
-  32 `missing_booster_index` lines: all 10 `fra-spg`, plus admitted cards on
-  `msh-mar`, `sos-soa`, `spm-mar`, `trk-sds`, `tmt-pza`; also DFT/TDM/EOE/ECL
-  SPG and EOS unpaired in `refresh_printings.py`. Closing it changes
-  `Limited.of_boosters`; add the pairings and delete `indexed_in_boosters`.
-  Engine pool change, outside this Task.
-- **File Task (TRK/VOW card review) — 329 identities without judgment**
-  (294 TRK, 35 VOW). `--missing` shows blank cohorts and `card-batch.md`
-  tells authors to review first; the TRK batch plans absorb it.
-- **Drop — fold `check_tle_coverage.py --bonus-sheet`** into the `tla-tle`
-  row: `test_tle_allocation.py` still imports it; revisit when TLE allocation
-  fixtures retire.
-- **Drop — ignored tests still count as mentions.** None exist in card tests.
-- **Drop — `off-standard` stage labels itself "VOW".** Fix with the list's
-  code when a second off-Standard list is requested.
-- **Drop — defect fields have no data yet.** The roadmap's verified definition
-  needs the field; reshape on the first real defect.
-- **Drop — `copies` stored, never reported.** Keeps what the cube export said;
-  ownership counts identities.
+### Pass 4: Update documentation and run full acceptance verification
+- Rewrite `manabot/backends/mlx.md` and `manabot/backends/README.md` around the steady state; update `manabot/policy/README.md`, `manabot/README.md`, `manabot/AGENTS.md`, `manabot/recipes/tla_trophy.md`, and `docs/{training,training-loop,evaluation,observation-and-model,development,belief-and-memory,experiments}.md`.
+- Run the full headless Acceptance Check (including `ruff check`, `scripts/public_api.py check`, MLX Metal eval + parity, Torch training smoke + continuation, Rust checks, and net line count check).
