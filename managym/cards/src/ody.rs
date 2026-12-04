@@ -118,9 +118,9 @@ fn zombify() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::put_onto_battlefield(
-                ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
-                    predicate: CardPredicate::creature(),
-                }),
+                ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
+                    CardPredicate::creature(),
+                )),
                 false,
             )],
             text_box: text_box.into(),
@@ -140,9 +140,9 @@ fn recoup() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::GrantPlay {
-                what: ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
-                    predicate: CardPredicate::card_type(CardType::Sorcery),
-                }),
+                what: ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
+                    CardPredicate::card_type(CardType::Sorcery),
+                )),
                 until: PlayWindow::ThisTurn,
                 play_lands: false,
                 flashback: true,

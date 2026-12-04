@@ -85,11 +85,11 @@ fn rolling_thunder() -> CardDefinition {
                     min: 0,
                     max: TargetRequirement::ANY_NUMBER,
                     division: Some(EffectValue::X),
-                    ..TargetRequirement::one(TargetSpec::AnyTarget)
+                    ..TargetRequirement::one(TargetSpec::any_target())
                 },
                 effects: vec![Effect::deal_damage(
                     EffectValue::TargetDivision,
-                    ObjectSelector::Targets(TargetSpec::AnyTarget),
+                    ObjectSelector::Targets(TargetSpec::any_target()),
                 )],
             }],
             text_box:
@@ -109,11 +109,11 @@ fn lobotomy() -> CardDefinition {
 
     let text_box = "Target player reveals their hand, then you choose a card other than a basic land card from it. Search that player's graveyard, hand, and library for all cards with the same name as the chosen card and exile them. Then that player shuffles.";
     let hand = ObjectSelector::TargetPlayersZone {
-        spec: Box::new(TargetSpec::Player),
+        spec: Box::new(TargetSpec::player()),
         zone: ZoneType::Hand,
     };
     let search = Effect::SearchAndExileNamed {
-        player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+        player: PlayerSelector::Target(Box::new(TargetSpec::player())),
         named: ObjectSelector::Selected,
     };
     CardDefinition {

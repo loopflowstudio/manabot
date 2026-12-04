@@ -151,12 +151,11 @@ The remaining superlinear trigger count at both Consign checkpoints follows from
 ### Slice 6 — Built in `a8a785a3a`. X offers and commits share one legality check. Committing a replicate count prices only the chosen count. Measurements are under “Consign search profile.”
 
 ## Review targets
-All four post-Slice-5 targets met per the concept review at `c5b2ed4c7` (`.lf/scratch/concept-review.html`): uncapped life payment (300 life pays 256 and 300), one `Game::skipped_step` rule, distinct granted `ability_index`, Slice 1–4 checks unchanged. No open target; the remaining review finding (F1) is deferred below.
+All four post-Slice-5 targets met per the concept review at `c5b2ed4c7` (`.lf/scratch/concept-review.html`): uncapped life payment (300 life pays 256 and 300), one `Game::skipped_step` rule, distinct granted `ability_index`, Slice 1–4 checks unchanged. Main's composable target clauses resolved F1 during the sync. Consign uses alternatives for a triggered ability and a colorless spell.
 
 The reading order in `scratch/tour.yaml` covers the shared step-skip rule, its directed tests and the X announcement change.
 
 ## Deferred findings
-- **F1 — fold the six stack-target `TargetSpec` variants** (`Spell`, `SpellMatching`, `Ability`, `AbilityOrSpellMatching`, `SpellOrAbility`, `SpellOrAbilityWithSingleTarget`; `managym/state/src/ability.rs:3290-3320`) into one `StackObject { spells, abilities, single_target }` spec. **File Task.** Separate outcome; it changes catalog program tokens for every counterspell and Stifle-style card and likely needs a declared `pinned_pilot.py` record, which a person decides. `AbilityOrSpellMatching` stays in this branch.
 - **`SkipStep(Untap)` would not fire** (a new turn enters untap without `advance_step`). **Drop** — no card uses it.
 - **SBA counter annihilation and 0-loyalty paths emit no `LastCounterRemoved`.** **Drop** — no card triggers on those kinds (also in `scratch/questions.md`).
 - **`EntryChoiceKind` naming** now carries a payment (`LifeToPay`). **Drop** — revisit only if `EntryChoiceKind` is renamed for its own reasons.

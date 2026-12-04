@@ -198,7 +198,7 @@ fn affectionate_indrik() -> CardDefinition {
                     max: 1.into(),
                     effects: vec![Effect::Fight {
                         first: ObjectSelector::Selected,
-                        second: ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                        second: ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
                     }],
                     if_declined: vec![],
                 }],

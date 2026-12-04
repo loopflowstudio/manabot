@@ -73,7 +73,7 @@ fn austere_command() -> CardDefinition {
     let text_box = "Choose two —\n• Destroy all artifacts.\n• Destroy all enchantments.\n• Destroy all creatures with mana value 3 or less.\n• Destroy all creatures with mana value 4 or greater.";
     let destroy_all = |predicate: CardPredicate| {
         vec![Effect::destroy(ObjectSelector::each(
-            Scope::Battlefield,
+            Scope::BATTLEFIELD,
             predicate,
         ))]
     };

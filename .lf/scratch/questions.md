@@ -16,3 +16,14 @@
   cheaper search can pass. Its payable and unpayable controls cover legality.
 - The classifier returns `None` for settled statics. A retained static may
   have an empty read set, so the catalog guard still checks it.
+
+## MTG-685 sync
+
+Main retains the shared scratch paths for MTG-671. The MTG-685 plan and tour
+are archived in `.lf/scratch/mtg-685-review` alongside its earlier reviews.
+
+## MTG-716 sync
+
+Consign uses the composable target clause from main. Its ability branch adds
+an optional kind restriction, so clauses that accept either ability kind keep
+their existing serialized form.

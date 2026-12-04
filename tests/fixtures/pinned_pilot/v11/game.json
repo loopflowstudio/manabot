@@ -791,6 +791,6 @@
     "seed": 353,
     "winner": 1
   },
-  "reason": "Permanents record lifetime damage history (dealt and was dealt damage), which policy input exposes; copies with different damage histories are no longer game-identical, so combat declaration offers fold differently. Weights and the read input columns are unchanged.",
-  "revision": "ace9f44cbb64f9cbd40059e3c256a22f583c61f4"
+  "reason": "MTG-685 gives target clauses a zone set and shares ownership and control restrictions with trigger subjects and battlefield scopes.",
+  "revision": "355fe6a0640070fa2b178cc174ee2462bc857d8f"
 }

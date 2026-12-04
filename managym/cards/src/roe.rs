@@ -126,10 +126,10 @@ fn battle_rattle_shaman() -> CardDefinition {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::Creature),
+                    requirement: TargetRequirement::one(TargetSpec::creature()),
                     effects: vec![Effect::choose_one(vec![
                         vec![Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::Creature),
+                            ObjectSelector::Target(TargetSpec::creature()),
                             Modification::pump(2, 0),
                         )],
                         vec![],
@@ -154,7 +154,7 @@ fn fleeting_distraction() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(-1, 0),
                 ),
                 Effect::draw_cards(1.into()),
@@ -211,7 +211,7 @@ fn wildheart_invoker() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{8}"),
                 effects: Effect::pump_and_grant_until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     5,
                     5,
                     Keyword::Trample,
@@ -256,7 +256,7 @@ fn splinter_twin() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{R}{R}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             statics: vec![StaticAbility::AttachedHas(ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![

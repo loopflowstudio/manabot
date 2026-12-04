@@ -26,7 +26,7 @@ fn flesh_duplicate() -> CardDefinition {
             toughness: Some(0),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                 on: EntryCopyScope::This {
-                    scope: Scope::Battlefield,
+                    scope: Scope::BATTLEFIELD,
                     predicate: CardPredicate::creature(),
                 },
                 exceptions: vec![CopyException::GrantStaticIfAbsent(Box::new(
