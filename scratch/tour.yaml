@@ -1,7 +1,7 @@
-at: 897930347c6ceebc56302593c716490090722987
+at: 8b0c14613789a6c85d475aa897f0cdc5b75295c1
 first:
   - path: experiments/reports/tla_compile.md
-    why: Workload, comparison protocol and evidence
+    why: Same-host timing results, cold-start cost and incomplete control
   - path: experiments/tla_compile.py
     why: One-host Etude job and retained cell measurements
   - path: tests/training/test_tla_trophy_recipe.py
