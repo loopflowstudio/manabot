@@ -1,5 +1,6 @@
 //! Current TLA cards.
 //! Each card is one function returning its engine `CardDefinition`.
+use managym_state::ability::Modes;
 use managym_state::ability::{CastFrom, CastManaValue, CastWindow};
 use managym_state::subtype::SubtypeCategory;
 use managym_state::{
@@ -864,22 +865,20 @@ fn airbender_s_reversal() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                attacking: true,
-                                card_type: Some(CardType::Creature),
-                                ..Default::default()
-                            },
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::Permanent {
+                        predicate: CardPredicate {
+                            attacking: true,
+                            card_type: Some(CardType::Creature),
+                            ..Default::default()
                         },
-                    ))],
-                    vec![Effect::Airbend {
-                        what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
-                    }],
-                ],
-            }],
+                    },
+                ))],
+                vec![Effect::Airbend {
+                    what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                }],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -978,26 +977,28 @@ fn allies_at_last() -> CardDefinition {
 
 fn appa_loyal_sky_bison() -> CardDefinition {
     let text_box = "Flying\nWhenever Appa enters or attacks, choose one —\n• Target creature you control gains flying until end of turn.\n• Airbend another target nonland permanent you control. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)";
-    let modes = || Effect::TriggerModes {
-        min: 0,
-        up_to: None,
-        unchosen: false,
-        modes: vec![
-            vec![Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::CreatureYouControl),
-                Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
-            )],
-            vec![Effect::TargetClause {
-                requirement: TargetRequirement::another(TargetSpec::PermanentYouControl {
-                    predicate: CardPredicate::nonland(),
-                }),
-                effects: vec![Effect::Airbend {
-                    what: ObjectSelector::Target(TargetSpec::PermanentYouControl {
+    let modes = || {
+        Effect::TriggerModes(Modes {
+            min: 0,
+            up_to: None,
+            unchosen: false,
+            modes: vec![
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                )],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::another(TargetSpec::PermanentYouControl {
                         predicate: CardPredicate::nonland(),
                     }),
+                    effects: vec![Effect::Airbend {
+                        what: ObjectSelector::Target(TargetSpec::PermanentYouControl {
+                            predicate: CardPredicate::nonland(),
+                        }),
+                    }],
                 }],
-            }],
-        ],
+            ],
+        })
     };
 
     CardDefinition {
@@ -1149,26 +1150,20 @@ fn avatar_aang() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer),
-                effects: vec![Effect::Modal {
-                    modes: vec![
-                        vec![
-                            Effect::TransformSource,
-                            Effect::gain_life(4),
-                            Effect::draw_cards(EffectValue::Fixed(4)),
-                            Effect::put_counters(
-                                ObjectSelector::This,
-                                CounterKind::PlusOnePlusOne,
-                                4,
-                            ),
-                            Effect::DealDamageToPlayer {
-                                by: None,
-                                player: PlayerSelector::EachOpponent,
-                                amount: EffectValue::Fixed(4),
-                            },
-                        ],
-                        vec![],
+                effects: vec![Effect::choose_one(vec![
+                    vec![
+                        Effect::TransformSource,
+                        Effect::gain_life(4),
+                        Effect::draw_cards(EffectValue::Fixed(4)),
+                        Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 4),
+                        Effect::DealDamageToPlayer {
+                            by: None,
+                            player: PlayerSelector::EachOpponent,
+                            amount: EffectValue::Fixed(4),
+                        },
                     ],
-                }],
+                    vec![],
+                ])],
             }],
             text_box: back_text.into(),
             ..Default::default()
@@ -1341,7 +1336,10 @@ fn azula_always_lies() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
-            spell_effects: vec![Effect::Modal {
+            spell_effects: vec![Effect::Modal(Modes {
+                min: 1,
+                up_to: Some(2.into()),
+                unchosen: false,
                 modes: vec![
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::Creature),
@@ -1358,25 +1356,8 @@ fn azula_always_lies() -> CardDefinition {
                             1,
                         )],
                     }],
-                    vec![
-                        Effect::TargetClause {
-                            requirement: TargetRequirement::one(TargetSpec::Creature),
-                            effects: vec![Effect::until_end_of_turn(
-                                ObjectSelector::Target(TargetSpec::Creature),
-                                Modification::pump(-1, -1),
-                            )],
-                        },
-                        Effect::TargetClause {
-                            requirement: TargetRequirement::one(TargetSpec::Creature),
-                            effects: vec![Effect::put_counters(
-                                ObjectSelector::Target(TargetSpec::Creature),
-                                CounterKind::PlusOnePlusOne,
-                                1,
-                            )],
-                        },
-                    ],
                 ],
-            }],
+            })],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1955,34 +1936,32 @@ fn bumi_bash() -> CardDefinition {
             name: "Bumi Bash".into(),
             mana_cost: Some(ManaCost::parse("{3}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::deal_damage(
-                        EffectValue::BattlefieldMatching {
-                            predicate: CardPredicate {
-                                card_type: Some(CardType::Land),
-                                ..Default::default()
-                            },
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::deal_damage(
+                    EffectValue::BattlefieldMatching {
+                        predicate: CardPredicate {
+                            card_type: Some(CardType::Land),
+                            ..Default::default()
                         },
-                        ObjectSelector::Target(TargetSpec::Creature),
-                    )],
-                    vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                card_type: Some(CardType::Land),
-                                any_of: vec![
-                                    CardPredicate {
-                                        card_type: Some(CardType::Creature),
-                                        ..Default::default()
-                                    },
-                                    CardPredicate::nonbasic(),
-                                ],
-                                ..Default::default()
-                            },
+                    },
+                    ObjectSelector::Target(TargetSpec::Creature),
+                )],
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::Permanent {
+                        predicate: CardPredicate {
+                            card_type: Some(CardType::Land),
+                            any_of: vec![
+                                CardPredicate {
+                                    card_type: Some(CardType::Creature),
+                                    ..Default::default()
+                                },
+                                CardPredicate::nonbasic(),
+                            ],
+                            ..Default::default()
                         },
-                    ))],
-                ],
-            }],
+                    },
+                ))],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -2009,7 +1988,7 @@ fn bumi_king_of_three_trials() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: Some(EffectValue::GraveyardMatching {
                         base: 0,
@@ -2037,7 +2016,7 @@ fn bumi_king_of_three_trials() -> CardDefinition {
                             }],
                         }],
                     ],
-                }],
+                })],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -2681,26 +2660,24 @@ fn dai_li_indoctrination() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             subtypes: vec!["Lesson".into()],
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::RevealHandDiscardChosen {
-                        target: TargetSpec::Opponent,
-                        predicate: CardPredicate {
-                            none_of: vec![
-                                CardPredicate::card_type(CardType::Land),
-                                CardPredicate::card_type(CardType::Instant),
-                                CardPredicate::card_type(CardType::Sorcery),
-                            ],
-                            ..Default::default()
-                        },
-                        optional: false,
-                    }],
-                    vec![Effect::Earthbend {
-                        count: EffectValue::Fixed(2),
-                        what: ObjectSelector::Target(TargetSpec::LandYouControl),
-                    }],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::RevealHandDiscardChosen {
+                    target: TargetSpec::Opponent,
+                    predicate: CardPredicate {
+                        none_of: vec![
+                            CardPredicate::card_type(CardType::Land),
+                            CardPredicate::card_type(CardType::Instant),
+                            CardPredicate::card_type(CardType::Sorcery),
+                        ],
+                        ..Default::default()
+                    },
+                    optional: false,
+                }],
+                vec![Effect::Earthbend {
+                    count: EffectValue::Fixed(2),
+                    what: ObjectSelector::Target(TargetSpec::LandYouControl),
+                }],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -3450,12 +3427,10 @@ fn ember_island_production() -> CardDefinition {
             name: "Ember Island Production".into(),
             mana_cost: Some(ManaCost::parse("{3}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    production(TargetSpec::CreatureYouControl, 4, "Hero"),
-                    production(TargetSpec::CreatureOpponentControls, 2, "Coward"),
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                production(TargetSpec::CreatureYouControl, 4, "Hero"),
+                production(TargetSpec::CreatureOpponentControls, 2, "Coward"),
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4899,36 +4874,34 @@ fn heartless_act() -> CardDefinition {
             name: "Heartless Act".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::TargetClause {
-                        requirement: TargetRequirement::one(TargetSpec::Permanent {
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::Permanent {
+                        predicate: CardPredicate {
+                            no_counters: true,
+                            card_type: Some(CardType::Creature),
+                            ..Default::default()
+                        },
+                    }),
+                    effects: vec![Effect::destroy(ObjectSelector::Target(
+                        TargetSpec::Permanent {
                             predicate: CardPredicate {
                                 no_counters: true,
                                 card_type: Some(CardType::Creature),
                                 ..Default::default()
                             },
-                        }),
-                        effects: vec![Effect::destroy(ObjectSelector::Target(
-                            TargetSpec::Permanent {
-                                predicate: CardPredicate {
-                                    no_counters: true,
-                                    card_type: Some(CardType::Creature),
-                                    ..Default::default()
-                                },
-                            },
-                        ))],
+                        },
+                    ))],
+                }],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::Creature),
+                    effects: vec![Effect::RemoveCounters {
+                        from: ObjectSelector::Target(TargetSpec::Creature),
+                        up_to: 3,
+                        chosen: None,
                     }],
-                    vec![Effect::TargetClause {
-                        requirement: TargetRequirement::one(TargetSpec::Creature),
-                        effects: vec![Effect::RemoveCounters {
-                            from: ObjectSelector::Target(TargetSpec::Creature),
-                            up_to: 3,
-                            chosen: None,
-                        }],
-                    }],
-                ],
-            }],
+                }],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -5347,18 +5320,16 @@ fn iroh_s_demonstration() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
             subtypes: vec!["Lesson".into()],
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::deal_damage(
-                        1,
-                        ObjectSelector::each(Scope::OpponentsControl, CardPredicate::creature()),
-                    )],
-                    vec![Effect::deal_damage(
-                        4,
-                        ObjectSelector::Target(TargetSpec::Creature),
-                    )],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::each(Scope::OpponentsControl, CardPredicate::creature()),
+                )],
+                vec![Effect::deal_damage(
+                    4,
+                    ObjectSelector::Target(TargetSpec::Creature),
+                )],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -6665,7 +6636,7 @@ fn momo_playful_pet() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: false,
@@ -6678,7 +6649,7 @@ fn momo_playful_pet() -> CardDefinition {
                         )],
                         vec![Effect::Scry { count: 2 }],
                     ],
-                }],
+                })],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -7007,29 +6978,27 @@ fn origin_of_metalbending() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                card_types_any: vec![CardType::Artifact, CardType::Enchantment],
-                                ..Default::default()
-                            },
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::Permanent {
+                        predicate: CardPredicate {
+                            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                            ..Default::default()
                         },
-                    ))],
-                    vec![
-                        Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::CreatureYouControl),
-                            CounterKind::PlusOnePlusOne,
-                            1,
-                        ),
-                        Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::CreatureYouControl),
-                            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
-                        ),
-                    ],
+                    },
+                ))],
+                vec![
+                    Effect::put_counters(
+                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    ),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                    ),
                 ],
-            }],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8172,23 +8141,21 @@ fn sandbenders_storm() -> CardDefinition {
             name: "Sandbenders' Storm".into(),
             mana_cost: Some(ManaCost::parse("{3}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                min_power: Some(4),
-                                card_type: Some(CardType::Creature),
-                                ..Default::default()
-                            },
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::Permanent {
+                        predicate: CardPredicate {
+                            min_power: Some(4),
+                            card_type: Some(CardType::Creature),
+                            ..Default::default()
                         },
-                    ))],
-                    vec![Effect::Earthbend {
-                        count: EffectValue::Fixed(3),
-                        what: ObjectSelector::Target(TargetSpec::LandYouControl),
-                    }],
-                ],
-            }],
+                    },
+                ))],
+                vec![Effect::Earthbend {
+                    count: EffectValue::Fixed(3),
+                    what: ObjectSelector::Target(TargetSpec::LandYouControl),
+                }],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -9552,20 +9519,16 @@ fn the_legend_of_yangchen() -> CardDefinition {
                     2,
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::Opponent),
-                        effects: vec![Effect::Modal {
-                            modes: vec![
-                                vec![
-                                    Effect::ForPlayer {
-                                        player: PlayerSelector::Target(Box::new(
-                                            TargetSpec::Opponent,
-                                        )),
-                                        effects: vec![draw_three()],
-                                    },
-                                    draw_three(),
-                                ],
-                                vec![],
+                        effects: vec![Effect::choose_one(vec![
+                            vec![
+                                Effect::ForPlayer {
+                                    player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
+                                    effects: vec![draw_three()],
+                                },
+                                draw_three(),
                             ],
-                        }],
+                            vec![],
+                        ])],
                     }],
                 ),
                 Ability::chapter(3, Effect::exile_and_return_transformed(None, None)),
@@ -10580,35 +10543,33 @@ fn unlucky_cabbage_merchant() -> CardDefinition {
                             ..Default::default()
                         }),
                     },
-                    effects: vec![Effect::Modal {
-                        modes: vec![
-                            vec![Effect::SelectCards {
-                                may: false,
-                                distinct_names: false,
-                                from: ObjectSelector::Zone(ZoneType::Library),
-                                predicate: CardPredicate::basic_land(),
-                                max_mana_value: None,
-                                min: 0,
-                                max: EffectValue::Fixed(1),
-                                effects: vec![
-                                    Effect::put_onto_battlefield(ObjectSelector::Selected, true),
-                                    Effect::put_in_library(
-                                        ObjectSelector::This,
-                                        managym_state::ability::LibraryEnd::Bottom,
-                                    ),
-                                    Effect::ShuffleLibrary,
-                                ],
-                                if_declined: vec![
-                                    Effect::put_in_library(
-                                        ObjectSelector::This,
-                                        managym_state::ability::LibraryEnd::Bottom,
-                                    ),
-                                    Effect::ShuffleLibrary,
-                                ],
-                            }],
-                            vec![],
-                        ],
-                    }],
+                    effects: vec![Effect::choose_one(vec![
+                        vec![Effect::SelectCards {
+                            may: false,
+                            distinct_names: false,
+                            from: ObjectSelector::Zone(ZoneType::Library),
+                            predicate: CardPredicate::basic_land(),
+                            max_mana_value: None,
+                            min: 0,
+                            max: EffectValue::Fixed(1),
+                            effects: vec![
+                                Effect::put_onto_battlefield(ObjectSelector::Selected, true),
+                                Effect::put_in_library(
+                                    ObjectSelector::This,
+                                    managym_state::ability::LibraryEnd::Bottom,
+                                ),
+                                Effect::ShuffleLibrary,
+                            ],
+                            if_declined: vec![
+                                Effect::put_in_library(
+                                    ObjectSelector::This,
+                                    managym_state::ability::LibraryEnd::Bottom,
+                                ),
+                                Effect::ShuffleLibrary,
+                            ],
+                        }],
+                        vec![],
+                    ])],
                 },
             ],
             text_box: text_box.into(),
@@ -11459,7 +11420,7 @@ fn zuko_conflicted() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::FirstMain, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: true,
@@ -11490,7 +11451,7 @@ fn zuko_conflicted() -> CardDefinition {
                             },
                         ]),
                     ],
-                }],
+                })],
             }],
             text_box: text_box.into(),
             ..Default::default()

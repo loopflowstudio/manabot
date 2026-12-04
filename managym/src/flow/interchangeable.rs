@@ -670,7 +670,7 @@ impl<'a> ReferenceCensus<'a> {
             target_divisions: _,
             kicked: _,
             x: _,
-            mode: _,
+            chosen_modes: _,
             spent,
         } = spell;
         self.mark_object(*object);
@@ -1034,7 +1034,7 @@ impl<'a> ReferenceCensus<'a> {
             player: _,
             object,
             cast,
-            mode: _,
+            chosen_modes: _,
             requirement_index: _,
             chosen,
             chosen_req_indices: _,
@@ -1072,6 +1072,7 @@ impl<'a> ReferenceCensus<'a> {
                 cast,
             }
             | PendingChoice::SpellMode {
+                chosen_modes: _,
                 player: _,
                 object,
                 cast,
@@ -1113,7 +1114,7 @@ impl<'a> ReferenceCensus<'a> {
         let AnnouncedSpell {
             object,
             cast,
-            mode: _,
+            chosen_modes: _,
             targets,
             target_req_indices: _,
             target_shares: _,
@@ -1413,7 +1414,8 @@ impl<'a> ReferenceCensus<'a> {
                         ProposedDamageTarget::Object(object) => self.mark_object(*object),
                     }
                 }
-                ProposedEvent::LifeChange { .. } | ProposedEvent::PlayerCounterChange { .. } => {}
+                ProposedEvent::LifeChange { lifelink, .. } => self.mark_opt_object(*lifelink),
+                ProposedEvent::PlayerCounterChange { .. } => {}
                 ProposedEvent::Destroy { target }
                 | ProposedEvent::Sacrifice { target }
                 | ProposedEvent::CounterChange { target, .. } => self.mark_object(*target),
@@ -2969,6 +2971,31 @@ impl Game {
             keep
         });
         targets
+    }
+
+    /// Earlier equivalent representatives for visible object occurrences.
+    /// Library positions and the stack have individual rules identities.
+    #[cfg(any(feature = "python", test))]
+    pub(crate) fn interchangeable_object_reps(
+        &self,
+        objects: &[ObjectId],
+    ) -> Option<Vec<Option<usize>>> {
+        let buckets: Vec<_> = objects
+            .iter()
+            .map(|&object| {
+                if self.state.zones.zone_of(object) == Some(ZoneType::Battlefield) {
+                    let (bucket, _) = self.permanent_bucket(self.state.permanent_of(object)?)?;
+                    Some((SubjectBucket::Permanent(bucket), true, object))
+                } else {
+                    Some((
+                        SubjectBucket::Card(self.zone_card_bucket(object, None)?),
+                        false,
+                        object,
+                    ))
+                }
+            })
+            .collect();
+        self.find_interchangeable_reps(buckets.len(), |i| buckets[i])
     }
 
     /// Shared three-stage equivalence pass: cheap key + record grouping,

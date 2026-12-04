@@ -27,7 +27,7 @@ use crate::{
         ability::{
             effect_target_requirements, CastFrom, CastManaValue, CastWindow, CompareOp, Condition,
             CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-            Except, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector,
+            Except, LibraryEnd, LinkedChooser, LinkedExile, Modes, ObjectProperty, ObjectSelector,
             PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec, TriggerCondition,
             TriggerRule,
         },
@@ -218,10 +218,7 @@ pub(crate) fn catalog_join_misses(
 /// The single chosen mode of a modal trigger, which a viewer joins to the
 /// catalog program; `None` for any other trigger.
 pub(crate) fn stacked_trigger_mode(trigger: &TriggeredAbilityOnStack) -> Option<usize> {
-    match trigger.chosen_modes.as_slice() {
-        [mode] => Some(*mode),
-        _ => None,
-    }
+    crate::state::ability::single_mode(&trigger.chosen_modes)
 }
 
 impl Game {
@@ -716,7 +713,7 @@ impl Game {
         targets: Vec<ResolutionTarget>,
     ) {
         let object = spell.object;
-        let effects = self.state[object].spell_effects_for_mode(spell.mode);
+        let effects = self.state[object].spell_effects_for_modes(&spell.chosen_modes);
         let frame = EffectFrame {
             source_identity: Some(source),
             kicked: spell.kicked,
@@ -1021,7 +1018,7 @@ impl Game {
         match stacked {
             StackObject::Spell(spell) => copy_face
                 .unwrap_or_else(|| &self.state[spell.object])
-                .target_requirements_for_mode(spell.mode),
+                .target_requirements_for_modes(&spell.chosen_modes),
             StackObject::ActivatedAbility(ability) => effect_target_requirements(&ability.effects),
             StackObject::TriggeredAbility(trigger) => {
                 stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
@@ -1937,10 +1934,12 @@ impl Game {
                     EventBinding::None,
                     [
                         ProposedEvent::LifeChange {
+                            lifelink: None,
                             player: PlayerId(1 - frame.controller.0),
                             delta: -amount,
                         },
                         ProposedEvent::LifeChange {
+                            lifelink: None,
                             player: frame.controller,
                             delta: amount,
                         },
@@ -2706,6 +2705,7 @@ impl Game {
                     .selected_players(player, frame)
                     .into_iter()
                     .map(|player| ProposedEvent::LifeChange {
+                        lifelink: None,
                         player,
                         delta: -amount,
                     });
@@ -2838,10 +2838,11 @@ impl Game {
                     // The target as it was chosen, even once the resolution
                     // has moved it ("exile ..., create a copy of it").
                     ObjectSelector::Target(_) => vec![match frame.primary_target()? {
-                        Target::Permanent(id) => {
-                            self.present_primary_target(frame)?;
-                            self.state.permanents[id].as_ref()?.object
-                        }
+                        // Legality was checked at resolution start. An earlier
+                        // clause can have moved it, so read its exact last form.
+                        Target::Permanent(id) => self
+                            .permanent_object(id)
+                            .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object))?,
                         // Copied once this resolution has exiled it: the
                         // exiled object the targeted card became (CR 400.7j).
                         Target::GraveyardCard(object) => {
@@ -3319,6 +3320,7 @@ impl Game {
                 frame.batch = Some(self.event_batch(
                     EventBinding::None,
                     [ProposedEvent::LifeChange {
+                        lifelink: None,
                         player: frame.controller,
                         delta: amount.max(0),
                     }],
@@ -3511,10 +3513,10 @@ impl Game {
             }),
             // A trigger's mode is chosen as it is put on the stack, which
             // replaces this effect with the chosen mode's effects.
-            Effect::TriggerModes { .. } => {
+            Effect::TriggerModes(_) => {
                 unreachable!("trigger modes are chosen at placement")
             }
-            Effect::Modal { modes } => {
+            Effect::Modal(Modes { modes, .. }) => {
                 if modes.is_empty() {
                     return None;
                 }

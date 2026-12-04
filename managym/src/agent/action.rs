@@ -191,6 +191,14 @@ impl Action {
         }
     }
 
+    pub(crate) fn declared(&self) -> Option<bool> {
+        match self {
+            Self::DeclareAttacker { attack, .. } => Some(attack.is_some()),
+            Self::DeclareBlocker { attacker, .. } => Some(attacker.is_some()),
+            _ => None,
+        }
+    }
+
     pub fn action_type(&self) -> ActionType {
         match self {
             Action::ChooseTrigger { .. } => ActionType::ChooseTrigger,

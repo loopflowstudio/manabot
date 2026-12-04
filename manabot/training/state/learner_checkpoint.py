@@ -18,13 +18,24 @@ from pydantic import TypeAdapter
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.files import atomic_output
 from manabot.infra.identity import canonical_json
-from manabot.model.world import checkpoint_source
-from manabot.policy.checkpoint import LEARNER_KIND, read_safetensors, safetensor_parts
+from manabot.policy.checkpoint import (
+    LEARNER_KIND,
+    PolicyCheckpoint,
+    admit_checkpoint,
+    checkpoint_buffer_arrays,
+    policy_from_arrays,
+    read_safetensor_metadata,
+    read_safetensors,
+    safetensor_parts,
+    take_checkpoint_buffers,
+)
 from manabot.training.state.backend import require_continuation
 from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
 from manabot.training.state.training_setup import (
     AdmittedSetup,
-    resume_buffers,
+    buffer_digests,
+    differing_keys,
+    named_readings,
     setup_payload,
 )
 
@@ -63,9 +74,12 @@ def write_learner(
     ema: BackendPolicy | None,
     step: int,
     header: dict[str, str],
+    buffers: Mapping[str, np.ndarray] | None = None,
 ) -> None:
     adam = state.adam_state(learner, step=step)
     arrays = {"adam/step": np.array(adam.step, dtype=np.int64)}
+    if buffers is not None:
+        arrays.update(checkpoint_buffer_arrays(buffers))
     for prefix, values in (
         ("raw", state.policy_arrays(learner.agent)),
         ("ema", state.policy_arrays(ema) if ema is not None else {}),
@@ -81,6 +95,7 @@ def write_learner(
 def export_learner_milestone(
     path: Path,
     *,
+    raw_policy: Path,
     state: Continuation,
     learner: SelfPlayLearner,
     ema: BackendPolicy | None,
@@ -91,11 +106,13 @@ def export_learner_milestone(
     """Publish a standalone fork point without the rolling save's game state."""
     if path.exists():
         return
+    policy_record = read_safetensor_metadata(raw_policy)
     header = learner_header(settings, setup, has_ema=ema is not None) | {
         "kind": LEARNER_KIND,
         "model": canonical_json(settings.model.checkpoint_payload()).decode(),
         "learning": canonical_json(settings.learning.model_dump(mode="json")).decode(),
-        "source": canonical_json(checkpoint_source()).decode(),
+        "policy": canonical_json(policy_record).decode(),
+        "source": policy_record["source"],
         "update": str(counts.updates),
     }
     write_learner(
@@ -105,6 +122,7 @@ def export_learner_milestone(
         ema=ema,
         step=counts.optimizer_updates,
         header=header,
+        buffers=state.policy_buffers(learner.agent),
     )
 
 
@@ -150,52 +168,45 @@ def admit_learner_arrays(
     return LearnerArrays(raw, averaged, adam)
 
 
-def load_learner_arrays(
-    state: Continuation,
-    learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
-    arrays: LearnerArrays,
-) -> int:
-    """Install admitted weights and optimizer history in place."""
-    state.load_policy_arrays(learner.agent, arrays.raw)
-    if ema is not None:
-        state.load_policy_arrays(ema, arrays.ema or arrays.raw)
-    return state.load_adam(learner, arrays.adam)
-
-
 class LearningFork(TypedDict):
     parent_learning: dict[str, object]
     changed: list[str]
 
 
-def restore_pretrained_learner(
+@dataclass(frozen=True)
+class AdmittedLearner:
+    source: AdmittedPolicy
+    checkpoint: PolicyCheckpoint
+    ema: dict[str, np.ndarray]
+    adam: AdamState
+    learning: LearningFork
+
+
+def read_pretrained_learner(
     pretrained: AdmittedPolicy | None,
     *,
-    backend: SelfPlayBackend,
-    learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
     settings: SelfPlay,
-    setup: AdmittedSetup,
-    counts: Counts,
-) -> LearningFork | None:
-    """Restore weights and Adam in place, carrying only the optimizer clock."""
+) -> AdmittedLearner | None:
+    """Admit the parent before constructing the arm's policy and optimizer."""
     if pretrained is None or not pretrained.is_learner:
         return None
-    path = pretrained.path
-    state = require_continuation(backend)
     mapping = TypeAdapter(dict[str, object])
     try:
-        arrays, header = read_safetensors(path)
+        arrays, header = read_safetensors(pretrained.path)
         if header.get("kind") != LEARNER_KIND or header.get("schema") != "canonical-v1":
             raise ValueError("unsupported learner milestone format")
+        if "policy" not in header:
+            update = TypeAdapter(int).validate_json(header["update"])
+            sibling = f"{update:08d}-raw.safetensors"
+            raise ValueError(
+                "this milestone predates policy records and cannot be bound to the "
+                f"current catalog, so start from the sibling {sibling} "
+                "with warmup_updates."
+            )
         model = ModelConfig.from_checkpoint(mapping.validate_json(header["model"]))
         if model != settings.model:
-            parent_model = model.model_dump(mode="json")
-            arm_model = settings.model.model_dump(mode="json")
-            differing = sorted(
-                key
-                for key in parent_model.keys() | arm_model.keys()
-                if parent_model.get(key) != arm_model.get(key)
+            differing = differing_keys(
+                model.model_dump(mode="json"), settings.model.model_dump(mode="json")
             )
             raise ValueError(
                 f"model settings differ from the requested fork ({', '.join(differing)})"
@@ -205,34 +216,83 @@ def restore_pretrained_learner(
         )
         if observation != settings.observation:
             raise ValueError("observation config differs from the requested fork")
-        parent = TypeAdapter(AdmittedSetup).validate_json(header["inputs"])
-        if parent["policy_input"]["readings"] != setup["policy_input"]["readings"]:
-            raise ValueError("input readings differ from the requested fork")
-        resume_buffers(
-            parent["policy_input"]["buffers"], setup["policy_input"]["buffers"]
-        )
+        inputs = TypeAdapter(AdmittedSetup).validate_json(header["inputs"])[
+            "policy_input"
+        ]
         parent_learning = mapping.validate_json(header["learning"])
         has_ema = TypeAdapter(bool).validate_json(header["has_ema"], strict=True)
-        shapes = state.parameter_shapes(learner.agent)
+        buffers = take_checkpoint_buffers(arrays)
+        if differing := differing_keys(inputs["buffers"], buffer_digests(buffers)):
+            raise ValueError(
+                "milestone lookup buffers differ from the recorded digests "
+                f"({', '.join(differing)})"
+            )
+        shapes = {
+            key.removeprefix("raw/"): value.shape
+            for key, value in arrays.items()
+            if key.startswith("raw/")
+        }
         tensors = admit_learner_arrays(
             arrays, header, shapes, ema_shapes=shapes if has_ema else {}
         )
-    except (OSError, KeyError, ValueError) as error:
-        reference = pretrained.reference
-        raise ValueError(
-            f"SelfPlay.pretrained learner from run {reference['run']} "
-            f"update {reference['update']}: {error}"
-        ) from error
-    load_learner_arrays(state, learner, ema, tensors)
-    counts.optimizer_updates = tensors.adam.step
-    current = settings.learning.model_dump(mode="json")
-    return LearningFork(
+        policy_record = TypeAdapter(dict[str, str]).validate_json(header["policy"])
+        written = policy_from_arrays(tensors.raw, buffers, policy_record)
+        if written.model != model or written.space.config != observation:
+            raise ValueError("policy record differs from the learner settings")
+        if named_readings(written.readings) != inputs["readings"]:
+            raise ValueError("input readings differ from the learner record")
+        checkpoint = admit_checkpoint(written)
+        # Only this fork owns the decoded EMA and moments. Move them through
+        # the raw policy's catalog joins before handing them to the backend.
+        adam = tensors.adam
+        for name, rows in checkpoint.row_bindings.items():
+            if name in tensors.ema:
+                tensors.ema[name] = rows.weights(tensors.ema[name])
+            if name in adam.exp_avg:
+                adam.exp_avg[name] = rows.moments(adam.exp_avg[name])
+                adam.exp_avg_sq[name] = rows.moments(adam.exp_avg_sq[name])
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        raise learner_fork_error(pretrained, error) from error
+    learning = LearningFork(
         parent_learning=parent_learning,
-        changed=sorted(
-            key
-            for key in parent_learning.keys() | current.keys()
-            if key not in parent_learning
-            or key not in current
-            or parent_learning[key] != current[key]
+        changed=differing_keys(
+            parent_learning, settings.learning.model_dump(mode="json")
         ),
+    )
+    return AdmittedLearner(pretrained, checkpoint, tensors.ema, adam, learning)
+
+
+def restore_pretrained_learner(
+    fork: AdmittedLearner | None,
+    *,
+    backend: SelfPlayBackend,
+    learner: SelfPlayLearner,
+    ema: BackendPolicy | None,
+    counts: Counts,
+) -> LearningFork | None:
+    """Install the admitted parent state, carrying only the optimizer clock."""
+    if fork is None:
+        return None
+    state = require_continuation(backend)
+    # create() already installed the bound raw policy and copied it into EMA.
+    # A parent without EMA therefore needs only its optimizer restored.
+    try:
+        shapes = state.parameter_shapes(learner.agent)
+        if fork.ema:
+            admit_policy_arrays(fork.ema, shapes)
+        admit_adam(fork.adam, shapes, step=fork.adam.step)
+        if ema is not None and fork.ema:
+            state.load_policy_arrays(ema, fork.ema)
+        state.load_adam(learner, fork.adam)
+    except (KeyError, ValueError) as error:
+        raise learner_fork_error(fork.source, error) from error
+    counts.optimizer_updates = fork.adam.step
+    return fork.learning
+
+
+def learner_fork_error(pretrained: AdmittedPolicy, error: Exception) -> ValueError:
+    reference = pretrained.reference
+    return ValueError(
+        f"SelfPlay.pretrained learner from run {reference['run']} "
+        f"update {reference['update']}: {error}"
     )

@@ -927,7 +927,7 @@ variant, and <code>random_order: bool</code> now restates
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    
+
 <p>Two authoring forms; the engine converts the bool into the enum:</p>
 <div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:346-354</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-hunk"><td colspan="4">@@ -343,6 +343,15 @@ pub struct TargetIteration {</td></tr>
@@ -962,7 +962,7 @@ variant, and <code>random_order: bool</code> now restates
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    
+
 <p>Proposed (separate Task): one composition. Selection decides <em>which</em>
 cards; <code>Move</code> decides where they go and whether together:</p>
 <pre>Effect::SelectCards {

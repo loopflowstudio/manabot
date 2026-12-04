@@ -284,9 +284,9 @@ it.
   not add a forward that reads an observation dictionary or a second
   preparation for one framework.
 
-A policy reads observations only as native `ObservationBatch` rows (or an
-`ObservationSelection` over them); there is no dense observation dictionary
-transport or dict admission. V11 `ObservationBatch` offsets certify live rows
+A v11 policy reads native `ObservationBatch` rows or an `ObservationSelection`
+over them. The private Torch Scene family reads native `SceneRows` and prepares
+them through the shared `Prepared` handle. V11 `ObservationBatch` offsets certify live rows
 and native joins; keep model layout and vocabulary admission on that path,
 read packed fields from `layout.csr_fields` and fact units from
 `layout.csr_fact_divisors`, and use full int32 words for lookups with saved
@@ -424,7 +424,7 @@ change already touches it; do not rewrite a module only for style. Rust in
   when absent) and never rewrites stored data. Matchup ids keep `w17` as the plain string
   `manabot.sim.matchup.SUITE_PREFIX`, and frozen experiment files write the
   literal, so retained tournaments find their records. Add no new label.
-- From 0.3.0 onward, v11 is the only supported policy input
+- From 0.3.0 onward, v11 is the published policy input
   (`ObservationConfig.policy_input_version`, always serialized): one row per
   game thing. Card rows hold cards outside the battlefield and stack;
   permanents own one effective `CharacteristicsData` projection plus object
@@ -437,6 +437,23 @@ change already touches it; do not rewrite a module only for style. Rust in
   version in saved input means v1. Raise `UnsupportedPolicyInput` naming
   `v0.2.6` as the last release supporting v9-v10 and `ac601834d` as the
   last revision supporting v1-v8.
+- Private Scene self-play writes Torch checkpoint containers with
+  `policy_input: "scene"`, its model and decision settings, and the writer's
+  learned word keys. Catalog definition coordinates select printed programs
+  during host preparation. Scene names cards in naming decisions with public
+  text tokens. Reopen the checkpoints through the Torch backend.
+  Scene owns its native projection in `managym/src/scene/`. Its edge labels,
+  prompt terms and constructed text declare their words in `scene/words.rs`.
+Scene admits its vocabulary after projection, while each decision still owns
+its text. Its token writers use the unchecked serializers so the debug v11
+vocabulary assertion cannot turn an unreadable Scene slot into a process error.
+  Keep encoded printing vectors on the fixed inference owner and close the
+  collection scope before stepping the optimizer. Fused Adam can update
+  weights without advancing PyTorch version counters.
+  Scene collects complete games with both seats learning. Its rolling save
+  owns recovery, and its milestones publish raw and EMA policies.
+  For an earlier Scene checkpoint, use its writing revision. The public
+  library continues to use v11 configuration and checkpoint admission.
 - Open-ended vocabularies (counter kinds, added subtypes, set names, used
   abilities, continuous-effect records, copy effects and their exceptions) are
   fact rows, never columns. Active effects are shared records: `effects`
@@ -445,7 +462,9 @@ change already touches it; do not rewrite a module only for style. Rust in
   rows carry learning-token kinds and exact signed i32 values in two 16-bit
   halves; raw storage identities never enter these tokens. A stacked activation
   owns its chosen effects; catalog joins are observation provenance, never
-  resolution lookup authority.
+  resolution lookup authority. Project an effective activated ability with
+  `cards::tokens::public_activation` before encoding its text. Its pricing
+  context belongs to payment, and a grantor paying a cost is an object join.
 - Fact, relation and capacity overflow raise typed capacity errors. Only
   `action_overflow=first-legal` may truncate policy input. The TLA pilot
   uses it with 64 policy slots and aggregate replay-linked diagnostics
@@ -1070,6 +1089,11 @@ needed to keep migration/help available without the training SDK.
 
 ### Etude training records
 
+If a direct launch on the shared Etude server cannot see the provider key,
+check availability with the provider's Doppler environment and submit with
+`etude queue` on the same server. Its running scheduler admits and cleans up
+rentals with its own credentials. Confirm placement in `etude status`.
+
 A launched training job's experiment label must match the label supplied to
 Etude tracking by its recipe/stage, including training in a subprocess. Etude
 rejects a mismatch with `experiment_differs_from_launch` before the first update;
@@ -1157,9 +1181,11 @@ In fixtures for this filter, set `ETUDE_JOB_NAME` on the training declarations
 to populate the same `job_name` field as the launcher.
 
 Each worker owns checkpoint loading and residency through
-`manabot.eval.agents.PolicyCache` (`resident_policies()` for
-batched deals via `manabot.eval.batch_play.play_deals`, `scalar_players(match)`
-for scalar deals). `eval.agent_loader.select_device()` chooses the framework
+`manabot.eval.agents.PolicyCache`. Automatic `manabot.eval.batch_play.play_deals`
+groups matches by device after checking their seated checkpoint families.
+Scalar callbacks that both register and play a match use `policies_for_match`
+once and pass the same cache to both operations.
+`eval.agent_loader.select_device()` chooses the framework
 and device (`--device`, `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE`, then first
 available); `load_with_precision` returns a synchronous `Logits` forward
 (`Prepared[np.ndarray] -> np.ndarray`). Keep the NumPy arrays inside `Prepared`

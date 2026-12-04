@@ -32,7 +32,7 @@ from pydantic import BaseModel
 from manabot.eval.agents import (
     PolicyCache,
     etude_registration,
-    resident_policies,
+    policies_for_match,
     scalar_players,
 )
 from manabot.eval.behaviour import checkpoint_counts
@@ -139,7 +139,7 @@ def benchmark(manifest: MonitorResult) -> Benchmark:
 
 
 def play(match: Match) -> Tables:
-    return play_match(match, resident_policies())
+    return play_match(match, policies_for_match(match))
 
 
 def play_match(match: Match, policies: PolicyCache) -> Tables:

@@ -10,7 +10,11 @@ use crate::{
 };
 
 fn ready_game(skip_trivial: bool, decklists: DecklistMode) -> Game {
-    let deck: std::collections::BTreeMap<String, usize> = [
+    ready_game_with(skip_trivial, decklists, &[])
+}
+
+fn ready_game_with(skip_trivial: bool, decklists: DecklistMode, extra: &[(&str, usize)]) -> Game {
+    let mut deck: std::collections::BTreeMap<String, usize> = [
         ("Mountain".into(), 12),
         ("Island".into(), 4),
         ("Forest".into(), 4),
@@ -23,6 +27,7 @@ fn ready_game(skip_trivial: bool, decklists: DecklistMode) -> Game {
         ("Uncharted Haven".into(), 1),
     ]
     .into();
+    deck.extend(extra.iter().map(|&(name, count)| (name.into(), count)));
     let mut setup: GameSetup = vec![
         PlayerConfig::new("first", deck.clone()),
         PlayerConfig::new("second", deck),
@@ -646,6 +651,61 @@ fn public_facts_cast_board_has_spell_and_target_before_resolution() {
     };
     assert!(permanents[0].tapped);
     assert_eq!(game.state.players[opponent.0].life, 20);
+}
+
+#[test]
+fn public_facts_modal_cast_commits_after_both_targets() {
+    use crate::{agent::effect_execution::chosen_spell_modes, state::player::ManaPayment};
+
+    let mut game = ready_game_with(
+        false,
+        DecklistMode::Closed,
+        &[("Swamp", 1), ("Azula Always Lies", 1)],
+    );
+    let player = game.active_player();
+    let opponent = game.non_active_player();
+    game.mana_payment[player.0] = ManaPayment::Auto;
+    game.scenario_force_battlefield(player, "Swamp", true)
+        .unwrap();
+    let friendly = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let opposing = game
+        .scenario_force_battlefield(opponent, "Hill Giant", true)
+        .unwrap();
+    game.scenario_force_card_in_hand(player, "Azula Always Lies")
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    game.enable_public_facts();
+    choose(&mut game, |action| {
+        matches!(action, Action::CastSpell { .. })
+    });
+    for index in [0, 1] {
+        choose(
+            &mut game,
+            |action| matches!(action, Action::ChooseMode { mode, .. } if *mode == index),
+        );
+    }
+    let frames = game.continuation_frames(player);
+    assert_eq!(chosen_spell_modes(&frames[0]).collect::<Vec<_>>(), [0, 1]);
+    assert_eq!(fact_log(&game).cursor(), 0);
+
+    for chosen in [opposing, friendly] {
+        choose(
+            &mut game,
+            |action| matches!(action, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == chosen),
+        );
+    }
+    let log = fact_log(&game);
+    let [fact] = log.facts.as_slice() else {
+        panic!("expected one committed cast");
+    };
+    let spell = &log.boards[fact.board].observation.stack_objects[0];
+    assert_eq!(spell.targets.len(), 2);
+    assert!(spell.description.is_none());
+    let viewer = Observation::for_player(&game, opponent);
+    let text = viewer.stack_objects[0].description.as_deref().unwrap();
+    assert!(text.contains("-1/-1") && text.contains("+1/+1"), "{text}");
 }
 
 #[test]

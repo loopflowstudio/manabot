@@ -177,9 +177,9 @@ pub struct TriggerRule<'a> {
 }
 
 impl<'a> TriggerRule<'a> {
-    pub fn modes(self) -> Option<&'a Effect> {
+    pub fn modes(self) -> Option<&'a Modes> {
         match self.effects {
-            [rule @ Effect::TriggerModes { .. }] => Some(rule),
+            [Effect::TriggerModes(rule)] => Some(rule),
             _ => None,
         }
     }
@@ -190,11 +190,9 @@ impl<'a> TriggerRule<'a> {
         chosen_modes: Option<&[usize]>,
     ) -> std::borrow::Cow<'a, [Effect]> {
         match (self.effects, chosen_modes) {
-            ([Effect::TriggerModes { modes, .. }], Some(chosen_modes)) => modes
-                .iter()
-                .enumerate()
-                .filter(|(index, _)| chosen_modes.contains(index))
-                .flat_map(|(_, effects)| effects.iter().cloned())
+            ([Effect::TriggerModes(rule)], Some(chosen_modes)) => rule
+                .selected(chosen_modes)
+                .cloned()
                 .collect::<Vec<_>>()
                 .into(),
             _ => self.effects.into(),
@@ -879,6 +877,8 @@ impl CompareOp {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ContextRead {
     SourcePower,
+    /// Exact objects chosen by the enclosing selection.
+    Selected,
     /// The permanent or spell whose event triggered the ability, which may
     /// have left its zone by the time the ability resolves.
     TriggeringObject,
@@ -2187,6 +2187,32 @@ pub enum PlayerControlDuration {
     NextTurn,
 }
 
+/// Printed bullets and the number that may be chosen (CR 700.2).
+/// With no explicit limit, exactly one bullet is chosen.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Modes {
+    pub modes: Vec<Vec<Effect>>,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub min: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub up_to: Option<EffectValue>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unchosen: bool,
+}
+
+impl Modes {
+    pub fn selected<'a>(&'a self, chosen: &'a [usize]) -> impl Iterator<Item = &'a Effect> {
+        chosen.iter().flat_map(|&index| &self.modes[index])
+    }
+}
+
+pub fn single_mode(chosen: &[usize]) -> Option<usize> {
+    match chosen {
+        [mode] => Some(*mode),
+        _ => None,
+    }
+}
+
 /// A permission to cast spells while an instruction resolves (CR 608.2g).
 /// Its mana value bounds are read once as the instruction begins (CR
 /// 608.2h) and every later offer and continuation reads that frozen record.
@@ -2930,31 +2956,10 @@ pub enum Effect {
     /// Learn, without a sideboard (1v1 constructed): "You may discard a
     /// card. If you do, draw a card."
     Learn,
-    /// "Choose one —" of a triggered ability (CR 700.2b): the controller
-    /// chooses a mode with a legal choice of targets as the ability is put
-    /// on the stack, then that mode's targets. It must be the ability's only
-    /// effect.
-    TriggerModes {
-        modes: Vec<Vec<Effect>>,
-        /// Minimum distinct modes required when `up_to` is set ("choose two"
-        /// uses `min: 2, up_to: Some(2)`).
-        #[serde(skip_serializing_if = "crate::is_zero")]
-        min: usize,
-        /// "Choose up to [value] —": that many distinct modes or fewer,
-        /// read as the ability is put on the stack; their effects run in
-        /// printed order (CR 700.2d).
-        #[serde(skip_serializing_if = "Option::is_none")]
-        up_to: Option<EffectValue>,
-        /// "Choose one that hasn't been chosen": a mode the source object has
-        /// chosen before is not offered (recorded as `ModeChosen`).
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        unchosen: bool,
-    },
-    /// Spell-level modes are selected during casting. Within a resolving
-    /// ability this remains a resolution-time choice.
-    Modal {
-        modes: Vec<Vec<Effect>>,
-    },
+    /// Modes announced when a triggered ability is placed on the stack.
+    TriggerModes(Modes),
+    /// At spell level, announce before targets. A nested choice resolves in place.
+    Modal(Modes),
     /// "Counter [the spell or ability] unless its controller pays [cost]."
     /// Acts on the frame's chosen `TargetSpec::Spell` target (It'll Quench
     /// Ya!) or, when no targets were declared, the trigger-context spell or
@@ -3291,6 +3296,7 @@ impl ObjectSelector {
         match self {
             Self::Triggering => read == ContextRead::TriggeringObject,
             Self::Remembered => read == ContextRead::Remembered,
+            Self::Selected => read == ContextRead::Selected,
             Self::Paid(_) => read == ContextRead::PaidCost,
             Self::Matching { of, .. } => of.reads(read),
             Self::LibraryTop(count) => count.reads(read),
@@ -3490,9 +3496,12 @@ impl Effect {
                 max_mana_value,
                 ..
             } if max.reads(read) || max_mana_value.as_ref().is_some_and(|v| v.reads(read)) => true,
-            Self::TriggerModes {
+            Self::TriggerModes(Modes {
                 up_to: Some(limit), ..
-            } if limit.reads(read) => true,
+            })
+            | Self::Modal(Modes {
+                up_to: Some(limit), ..
+            }) if limit.reads(read) => true,
             _ => self.any_child_effect(|effect| effect.reads(read)),
         }
     }
@@ -3541,8 +3550,7 @@ impl Effect {
 
     /// Modal trigger rules must be bound before executing this program.
     pub fn contains_trigger_modes(&self) -> bool {
-        matches!(self, Self::TriggerModes { .. })
-            || self.any_child_effect(Self::contains_trigger_modes)
+        matches!(self, Self::TriggerModes(_)) || self.any_child_effect(Self::contains_trigger_modes)
     }
 
     /// Whether this program can make a permanent a creature.
@@ -3591,7 +3599,7 @@ impl Effect {
             | Self::OpponentChoosesRevealed { effects, .. }
             | Self::ChooseValue { effects, .. }
             | Self::MayOnceEachTurn { effects } => effects.iter().any(test),
-            Self::Modal { modes } | Self::TriggerModes { modes, .. } => {
+            Self::Modal(Modes { modes, .. }) | Self::TriggerModes(Modes { modes, .. }) => {
                 modes.iter().flatten().any(test)
             }
             _ => false,
@@ -3667,14 +3675,21 @@ impl Effect {
         Some((predicate, except, optional))
     }
 
+    pub fn choose_one(modes: Vec<Vec<Effect>>) -> Self {
+        Self::Modal(Modes {
+            modes,
+            ..Default::default()
+        })
+    }
+
     /// One immediate mana output per mode, preserving the authored color order.
     pub fn mana_choice(outputs: impl IntoIterator<Item = Mana>) -> Self {
-        Self::Modal {
-            modes: outputs
+        Self::choose_one(
+            outputs
                 .into_iter()
                 .map(|mana| vec![Self::add_mana(mana)])
                 .collect(),
-        }
+        )
     }
 
     pub fn any_color_mana() -> Self {
@@ -3845,7 +3860,7 @@ impl Effect {
             | Effect::MayCast(_)
             | Effect::CumulativeUpkeep { .. }
             | Effect::WhenYouDo { .. }
-            | Effect::TriggerModes { .. }
+            | Effect::TriggerModes(_)
             | Effect::ShuffleGraveyardIntoLibrary
             | Effect::CreateEmblem { .. }
             | Effect::CreateToken { .. }
@@ -3881,7 +3896,7 @@ impl Effect {
             | Effect::RevealLibraryTop
             | Effect::PutTopCardsInHand { .. }
             | Effect::Learn
-            | Effect::Modal { .. }
+            | Effect::Modal(_)
             | Effect::CounterUnlessPays { .. }
             | Effect::AddMana { .. }
             | Effect::AddOneColorManaValue { .. }

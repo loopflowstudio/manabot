@@ -238,12 +238,10 @@ fn crushing_canopy() -> CardDefinition {
             name: "Crushing Canopy".into(),
             mana_cost: Some(ManaCost::parse("{2}{G}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::destroy(ObjectSelector::Target(flying_creature))],
-                    vec![Effect::destroy(ObjectSelector::Target(enchantment))],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::destroy(ObjectSelector::Target(flying_creature))],
+                vec![Effect::destroy(ObjectSelector::Target(enchantment))],
+            ])],
             text_box: "Choose one —\n• Destroy target creature with flying.\n• Destroy target enchantment.".into(),
             ..Default::default()
         },

@@ -18,7 +18,8 @@ extends: implement
 - **Do not launch paid rentals with unresolved `ml-review` parity findings.**
   Run a narrow CPU smoke first to verify end-to-end collection, learning,
   checkpoint save/reopen, and replay before spending GPU budget.
-- **Record complete experiment evidence and clean up rentals.** Commit the
-  opening question/prediction/cap before scoring, record profiler timings,
-  replayed game counts, checkpoint digests, and launcher spend once, and confirm
-  rental deletion when runs finish or stop.
+- Commit the opening question, prediction and cap before scoring. Record
+  profiler timings, replayed game counts and checkpoint digests. Confirm rental
+  deletion. While billing settles, proceed if settled spend, the maximum
+  outstanding charges and the next launch cap together fit the approved
+  budgets. Record the launcher's final cost once it settles.
