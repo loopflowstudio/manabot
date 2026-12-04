@@ -187,13 +187,13 @@ trained after its co-tenant exited, so its timings describe a solo L4.
 
 ### Stage A GRU throughput and memory
 
-The GRU finished eight updates with 399,447 retained rows, 2,065 completed
+The GRU finished eight updates with 399,447 rollout rows, 2,065 completed
 games, and 393 optimizer steps. That is 49,931 rows, 258 games, and 49.1 steps
 per update on average. The table uses all eight updates and divides each
-phase's total by the total retained rows. Observation preparation and policy
+phase's total by the total rollout rows. Observation preparation and policy
 inference are part of collection. Forward and loss are part of learning.
 
-| Phase | Mean seconds per update | Milliseconds per retained row |
+| Phase | Mean seconds per update | Milliseconds per rollout row |
 | --- | ---: | ---: |
 | Active training | 107.93 | 2.161 |
 | Collection | 77.47 | 1.552 |
@@ -202,7 +202,7 @@ inference are part of collection. Forward and loss are part of learning.
 | Learning | 30.46 | 0.610 |
 | Forward and loss | 17.21 | 0.345 |
 
-Active updates ranged from 80.63 to 126.64 seconds. Retained rows fell from
+Active updates ranged from 80.63 to 126.64 seconds. Rollout rows fell from
 59,744 at update 1 to 39,562 at update 8. Peak allocator-reserved VRAM was
 0.814 GiB and peak sampled RSS was 2.764 GiB. Etude recorded zero rejected
 steps and nonfinite values. The maximum over updates of the selected-action
@@ -269,8 +269,8 @@ stayed within `3.53e-4` of the learner's values.
 #### Throughput while both jobs were active
 
 The first five updates of each arm fell within the shared training window.
-GRU retained 259,137 rows and Transformer retained 274,422. Phase times
-divide total seconds by five updates or by each arm's retained rows.
+GRU collected 259,137 rollout rows and Transformer collected 274,422. Phase
+times divide total seconds by five updates or by each arm's rollout rows.
 
 | Phase | GRU s/update | Transformer s/update | GRU ms/row | Transformer ms/row |
 | --- | ---: | ---: | ---: | ---: |
@@ -300,8 +300,8 @@ steps and zero nonfinite values.
 | Metric | GRU | Transformer |
 | --- | ---: | ---: |
 | Active seconds per update | 101.57 | 145.06 |
-| Active milliseconds per retained row | 2.117 | 2.729 |
-| Retained rows | 383,785 | 425,303 |
+| Active milliseconds per rollout row | 2.117 | 2.729 |
+| Rollout rows | 383,785 | 425,303 |
 | Completed games | 2,073 | 2,059 |
 | Optimizer steps | 378 | 420 |
 | Peak reserved VRAM (GiB) | 0.680 | 1.291 |
@@ -375,6 +375,80 @@ The raw update-8 checkpoint digests are
 and produced finite legal scores and values on a native decision. Etude
 confirmed rental deletion and recorded an estimated machine cost of
 **USD 0.21** at 06:46 UTC.
+
+### Paired encoder benchmark at 256 physical rows on 2026-12-04 UTC
+
+The wide GRU results supported testing both `w160l8` encoders at 256
+physical rows. Revision `9664b272d592` declares the pair in
+`bench-encoder-rows` and keeps the Stage A rollout and learning settings.
+The scoped verifier passed 233 tests and skipped seven CUDA cases in
+32.69 seconds. The public API matched its snapshot, the package-boundary
+suite passed 51 tests with one skip, and Etude checked the new declaration.
+
+Colab launch `8f725224143d` acquired no machine and started neither job.
+Etude quoted both jobs on one RunPod L4 at USD 0.69/hour for a shared
+window of USD 0.72. Launch `797676b2d07c` placed both seed-40901 jobs on
+`rp-l4-s2-3bdaa5f26fef`.
+
+Both CUDA BF16 fixtures passed before and after fused Adam. The GRU
+dispatched flash SDPA and reached a maximum legal log-probability error of
+`6.12e-5` and critic value error of `0.0008283`. The Transformer dispatched
+flash and memory-efficient SDPA with maximum errors of `6.12e-5` and
+`0.0014203`.
+
+The table uses updates 1–5 for both jobs while they shared the L4. GRU
+collected 257,947 rollout rows, finished 1,292 games, and stepped 253 times.
+Transformer collected 267,797 rows, finished 1,287 games, and stepped 265
+times.
+
+| Phase | GRU s/update | Transformer s/update | GRU ms/row | Transformer ms/row |
+| --- | ---: | ---: | ---: | ---: |
+| Active training | 68.25 | 97.01 | 1.323 | 1.811 |
+| Collection | 53.47 | 79.48 | 1.036 | 1.484 |
+| Observation preparation | 25.00 | 27.84 | 0.485 | 0.520 |
+| Policy inference and sampling | 20.68 | 37.00 | 0.401 | 0.691 |
+| Learning | 14.78 | 17.53 | 0.286 | 0.327 |
+| Forward and loss | 10.03 | 11.28 | 0.194 | 0.211 |
+
+Transformer update 5 took 144.22 seconds, with 127.04 seconds in collection.
+Learning took 17.18 seconds, within the range of the first four updates.
+Its mean over the first four updates was 85.20 seconds per update.
+
+GRU finished during Transformer update 6. The Transformer's last two
+updates ran solo. Both jobs reached update 8.
+
+| Complete run | GRU | Transformer |
+| --- | ---: | ---: |
+| Active s/update | 65.39 | 83.96 |
+| Rollout rows | 391,372 | 397,443 |
+| Completed games | 2,074 | 2,070 |
+| Optimizer steps | 385 | 393 |
+| Peak reserved VRAM (GiB) | 1.926 | 2.551 |
+| Peak sampled RSS (GiB) | 2.762 | 2.828 |
+| Rejected steps and nonfinite values | 0 | 0 |
+| Max selected-action absolute log-ratio | 0.002966 | 0.003046 |
+| Max all-action absolute log-ratio | 0.006434 | 0.003374 |
+| Largest per-update all-action p99 | 0.002948 | 0.003062 |
+| Largest per-update all-action mean | 0.000279 | 0.000298 |
+
+The raw update-8 checkpoint digests are
+`8e53884fc79f694ace99a94ac9f32e989e8ec215507d7c35271f9efaa6dcaefc`
+(GRU) and
+`c0b37acc0781eee0f9957d57da59aeb0985e381522680d76e725cd8d93228b7e`
+(Transformer). Both verified against their Etude receipts, reopened on
+CPU, and produced finite legal scores and values on a native decision.
+Etude confirmed rental deletion and recorded an estimated machine cost
+of **USD 0.17** at 07:04 UTC.
+
+At 256 rows, the two seed-pair rentals for Pass 2 project to **USD 15.22**
+at 97.01 seconds per update for the slower job, USD 0.69/hour, and 15
+minutes of startup per machine. This is down from USD 22.15 at 64 rows
+and still exceeds the USD 12.00 cap. The first four shared Transformer
+updates alone project to USD 13.41. At the full shared-window pace the
+400-update target would require a rate of at most USD 0.54/hour, or the
+current price could cover about 313 updates per seed. These projections
+use early updates and include startup. Colab capacity for the
+archive-compatible placement is unverified.
 
 ## Scoring & guards
 
