@@ -22,23 +22,24 @@ use crate::{
         },
         statics::{Asker, Characteristics},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
+        value::{bind_departed_source, evaluate_value, TriggeringContext, ValueEnv},
     },
     state::{
         ability::{
-            effect_target_requirements, CastFrom, CastManaValue, CastWindow, Condition,
+            effect_target_requirements, Aggregate, CastFrom, CastManaValue, CastWindow, Condition,
             CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-            Except, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector,
+            Except, LibraryEnd, LinkedChooser, LinkedExile, Modes, ObjectProperty, ObjectSelector,
             PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec, TriggerCondition,
-            TriggerRule,
+            TriggerRule, ValueNeeds,
         },
         card::{
-            CardDefId, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
-            SourceQuality, StaticAbility,
+            CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
+            StaticAbility,
         },
         effect::{Affected, CopyException, EffectDuration, Modification},
         game_object::{
-            AbilitySource, AttachmentTarget, CopiableValues, Object, ObjectId, ObjectLki,
-            PermanentId, PlayerId, PublicId, Target,
+            AbilitySource, AttachmentTarget, CopiableValues, Object, ObjectId, ObjectKind,
+            ObjectLki, PermanentId, PlayerId, PublicId, Target,
         },
         mana::{Color, ManaCost},
         payment::{How, Toward},
@@ -218,9 +219,517 @@ pub(crate) fn catalog_join_misses(
 /// The single chosen mode of a modal trigger, which a viewer joins to the
 /// catalog program; `None` for any other trigger.
 pub(crate) fn stacked_trigger_mode(trigger: &TriggeredAbilityOnStack) -> Option<usize> {
-    match trigger.chosen_modes.as_slice() {
-        [mode] => Some(*mode),
-        _ => None,
+    crate::state::ability::single_mode(&trigger.chosen_modes)
+}
+
+/// The live board supplies both static and resolving reads. The optional
+/// frame adds the bindings and instruction results that exist during resolution.
+struct GameValueEnv<'a> {
+    game: &'a Game,
+    controller: PlayerId,
+    source: Option<ObjectId>,
+    triggering: Option<TriggeringContext>,
+    frame: Option<&'a EffectFrame>,
+    slot: Option<ResolutionTarget>,
+    asker: Asker<'a>,
+    affected_printing: Option<&'a PrintedCharacteristics>,
+}
+
+impl<'a> GameValueEnv<'a> {
+    fn resolving(game: &'a Game, frame: &'a EffectFrame) -> Self {
+        Self {
+            game,
+            controller: frame.controller,
+            source: frame.source_ref(),
+            triggering: Some(TriggeringContext(frame.context)),
+            frame: Some(frame),
+            slot: None,
+            asker: Asker::Frame(frame),
+            affected_printing: None,
+        }
+    }
+
+    fn affected_printing(&self) -> Option<(&PrintedCharacteristics, u8)> {
+        let printing = self.affected_printing?;
+        let mana_value = printing
+            .mana_cost
+            .as_ref()
+            .map_or(0, |cost| cost.mana_value);
+        Some((printing, mana_value))
+    }
+
+    fn matches_affected(
+        &self,
+        of: &ObjectSelector,
+        printing: &PrintedCharacteristics,
+        mana_value: u8,
+    ) -> bool {
+        super::value::matches_selection(of, &|predicate| {
+            predicate.matches_printing_with_source(
+                printing,
+                ObjectKind::Card,
+                mana_value,
+                printing.power.unwrap_or(0),
+                Default::default(),
+                None,
+            )
+        })
+    }
+
+    fn source_permanent(&self) -> Option<PermanentId> {
+        self.source
+            .and_then(|object| self.game.lookup_current_permanent(object).ok())
+    }
+
+    fn matches(&self, object: ObjectId, predicate: &CardPredicate) -> bool {
+        self.game
+            .object_matches_predicate(object, predicate, self.asker)
+    }
+
+    /// Departures use their battlefield LKI. An arrival of the same card
+    /// (or either part of a meld) does not supply a second object.
+    fn for_each_moved(
+        &self,
+        of: &ObjectSelector,
+        mut visit: impl FnMut(ObjectId, Option<&ObjectLki>),
+    ) -> Option<()> {
+        let frame = self.frame?;
+        let mut departed_slots = std::collections::BTreeSet::new();
+        for lki in frame
+            .moved_from
+            .iter()
+            .filter_map(|id| self.game.object_lki(*id))
+        {
+            departed_slots.insert(lki.object.slot());
+            if let Some(partner) = lki.meld_partner {
+                departed_slots.insert(partner.slot());
+            }
+            if super::value::matches_selection(of, &|predicate| {
+                self.game.lki_matches_predicate(lki, predicate, self.asker)
+            }) {
+                visit(lki.object, Some(lki));
+            }
+        }
+        for object in frame
+            .moved
+            .iter()
+            .filter_map(|id| self.game.state.live(*id))
+        {
+            if !departed_slots.contains(&object.slot())
+                && super::value::matches_selection(of, &|predicate| self.matches(object, predicate))
+            {
+                visit(object, None);
+            }
+        }
+        Some(())
+    }
+
+    fn for_each_object(
+        &self,
+        of: &ObjectSelector,
+        mut visit: impl FnMut(ObjectId, Option<(PermanentId, &super::statics::Characteristics)>),
+    ) -> Option<()> {
+        let game = self.game;
+        let base = super::value::selector_base(of);
+        let mut visit = |object, view: Option<(PermanentId, &super::statics::Characteristics)>| {
+            if super::value::matches_selection(of, &|predicate| self.matches(object, predicate)) {
+                visit(object, view);
+            }
+        };
+        let frame = self.frame;
+        match base {
+            ObjectSelector::Affected => return None,
+            ObjectSelector::Attached => {
+                let attached = if let Some(frame) = frame {
+                    game.frame_attached(frame)
+                } else {
+                    self.source_permanent()
+                        .and_then(|source| game.attached_permanent(source))
+                };
+                attached
+                    .and_then(|id| game.permanent_object(id))
+                    .into_iter()
+                    .for_each(|object| visit(object, None));
+            }
+            ObjectSelector::This if frame.is_none() => {
+                self.source
+                    .and_then(|object| game.state.live(object))
+                    .into_iter()
+                    .for_each(|object| visit(object, None));
+            }
+            ObjectSelector::ExactSource if frame.is_none() => {
+                self.source
+                    .and_then(|object| game.state.live(object))
+                    .filter(|object| {
+                        game.state
+                            .permanent_of(*object)
+                            .is_none_or(|id| !game.is_phased_out(id))
+                    })
+                    .into_iter()
+                    .for_each(|object| visit(object, None));
+            }
+            ObjectSelector::Triggering if frame.is_none() => {
+                game.select_triggering(self.triggering.and_then(|context| context.0))
+                    .into_iter()
+                    .for_each(|object| visit(object, None));
+            }
+            ObjectSelector::Each {
+                of,
+                predicate,
+                except,
+                max_mana_value,
+                exact_mana_value,
+            } => {
+                let controller = self.controller;
+                let seats = [controller, PlayerId(1 - controller.0)];
+                let scoped;
+                let players: &[PlayerId] = match of {
+                    Scope::YouControl | Scope::YouControlOpponentsOwn => &seats[..1],
+                    Scope::OpponentsControl | Scope::YouOwnOpponentsControl => &seats[1..],
+                    Scope::Battlefield => &[PlayerId(0), PlayerId(1)],
+                    Scope::ChosenPlayerControls => {
+                        scoped = game.scope_players(of, controller, self.source, None);
+                        &scoped
+                    }
+                    Scope::TargetPlayerControls | Scope::DamagedBySourceInCombat => {
+                        let frame = frame?;
+                        scoped = game.scope_players(
+                            of,
+                            controller,
+                            frame.source(),
+                            game.present_primary_target(frame),
+                        );
+                        &scoped
+                    }
+                };
+                let except = except.as_ref();
+                if frame.is_none()
+                    && !matches!(
+                        except,
+                        None | Some(Except::This | Except::Triggering | Except::Matching { .. })
+                    )
+                {
+                    return None;
+                }
+                let excluded = frame.map(|frame| game.excluded_objects(except, frame));
+                let excluded_triggering = match except {
+                    Some(Except::Triggering) if frame.is_none() => self
+                        .triggering
+                        .and_then(|context| context.0)
+                        .and_then(|target| game.target_object(target)),
+                    _ => None,
+                };
+                let exact = exact_mana_value
+                    .as_ref()
+                    .map(|value| evaluate_value(self, value));
+                let max = max_mana_value
+                    .as_ref()
+                    .map(|value| evaluate_value(self, value));
+                let mut permanents = players
+                    .iter()
+                    .copied()
+                    .flat_map(|player| game.iter_battlefield_permanents(player))
+                    .peekable();
+                if permanents.peek().is_none() {
+                    return Some(());
+                }
+                for (id, view) in game.layer_views(permanents) {
+                    let permanent = game.live_permanent(id);
+                    let object = permanent.object;
+                    if !of.includes_owner(|| game.state[object].owner == controller)
+                        || excluded_triggering == Some(object)
+                        || (matches!(except, Some(Except::This)) && self.source == Some(object))
+                        || excluded
+                            .as_ref()
+                            .is_some_and(|ids| ids.clone().any(|id| id == object))
+                        || matches!(except, Some(Except::Matching { controlled_by, predicate })
+                                if controlled_by.includes(controller, permanent.controller) && self.matches(object, predicate))
+                    {
+                        continue;
+                    }
+                    let matches = if predicate.reads_source() {
+                        self.matches(object, predicate)
+                    } else {
+                        super::layers::matches_view(game, id, predicate, &view, None)
+                    };
+                    if matches
+                        && exact.is_none_or(|value| game.permanent_mana_value(id) == value)
+                        && max.is_none_or(|value| game.permanent_mana_value(id) <= value)
+                    {
+                        visit(object, Some((id, &view)));
+                    }
+                }
+            }
+            ObjectSelector::Zone(zone) => {
+                game.state
+                    .zones
+                    .zone_objects(*zone, self.controller)
+                    .iter()
+                    .copied()
+                    .filter(|object| game.state.card_of(*object).is_some())
+                    .for_each(|object| visit(object, None));
+            }
+            ObjectSelector::ZoneMatching {
+                zone,
+                owner,
+                predicate,
+                except,
+            } => {
+                debug_assert!(matches!(zone, ZoneType::Graveyard | ZoneType::Exile));
+                let except = except.as_ref();
+                if frame.is_none() && !matches!(except, None | Some(Except::This)) {
+                    return None;
+                }
+                let excluded = frame.map(|frame| game.excluded_objects(except, frame));
+                for player in [PlayerId(0), PlayerId(1)] {
+                    if !owner.includes(self.controller, player) {
+                        continue;
+                    }
+                    for card in game.state.zone_cards(*zone, player) {
+                        let object = game.state.object_of(card);
+                        if !(matches!(except, Some(Except::This)) && self.source == Some(object))
+                            && !excluded
+                                .as_ref()
+                                .is_some_and(|ids| ids.clone().any(|id| id == object))
+                            && self.matches(object, predicate)
+                        {
+                            visit(object, None);
+                        }
+                    }
+                }
+            }
+            _ => game
+                .select(base, frame?)
+                .into_iter()
+                .for_each(|object| visit(object, None)),
+        }
+        Some(())
+    }
+}
+
+impl ValueEnv for GameValueEnv<'_> {
+    fn bindings(&self) -> ValueNeeds {
+        if self.frame.is_some() {
+            return ValueNeeds::RESOLUTION;
+        }
+        ValueNeeds {
+            source: self.source.is_some(),
+            triggering: self.triggering.is_some(),
+            affected: self.affected_printing.is_some(),
+            frame: false,
+        }
+    }
+
+    fn property(
+        &self,
+        of: &ObjectSelector,
+        property: ObjectProperty,
+        aggregate: Aggregate,
+    ) -> Option<i32> {
+        let game = self.game;
+        let live_or_lki = |object| game.object_property_or_lki(object, property);
+        let target = |target| game.target_property(target, property);
+        if matches!(super::value::selector_base(of), ObjectSelector::Affected) {
+            let (printing, mana_value) = self.affected_printing()?;
+            return Some(
+                aggregate.properties(
+                    self.matches_affected(of, printing, mana_value)
+                        .then(|| {
+                            Game::printing_property(
+                                printing,
+                                property,
+                                || mana_value,
+                                || (printing.power.unwrap_or(0), printing.toughness.unwrap_or(0)),
+                            )
+                        })
+                        .into_iter(),
+                ),
+            );
+        }
+        let property_of = |object| {
+            if let Some(id) = game.state.permanent_of(object) {
+                Some(game.permanent_property(id, property, || game.layer_view(id)))
+            } else {
+                game.spell_on_stack(object)
+                    .and_then(|_| target(Target::StackSpell(object)))
+                    .or_else(|| game.card_property(object, property))
+            }
+        };
+        if *super::value::selector_base(of) == ObjectSelector::Moved {
+            return aggregate.read(|add| {
+                self.for_each_moved(of, |object, lki| {
+                    let value = lki.map_or_else(
+                        || property_of(object),
+                        |lki| Some(Game::departed_property(lki, property)),
+                    );
+                    if let Some(value) = value {
+                        add(value);
+                    }
+                })
+            });
+        }
+        match of {
+            ObjectSelector::This => {
+                let value = match self.asker {
+                    Asker::PendingSpell(face) if property == ObjectProperty::Power => Some(
+                        PropertyValue::Number(game.printed_power(face, self.controller)),
+                    ),
+                    _ => self
+                        .source
+                        .and_then(|source| live_or_lki(source).or_else(|| property_of(source)))
+                        .or_else(|| match self.asker {
+                            Asker::Source(object) if property == ObjectProperty::Power => {
+                                Some(PropertyValue::Number(game.object_pt(object).0))
+                            }
+                            _ => None,
+                        }),
+                };
+                Some(aggregate.properties(value.into_iter()))
+            }
+            ObjectSelector::Triggering => Some(
+                aggregate.properties(
+                    self.triggering
+                        .and_then(|context| context.0)
+                        .and_then(target)
+                        .into_iter(),
+                ),
+            ),
+            ObjectSelector::Target(_) => {
+                let frame = self.frame?;
+                let target = self
+                    .slot
+                    .map(|slot| slot.target)
+                    .or_else(|| frame.primary_target())
+                    .and_then(target);
+                Some(aggregate.properties(target.into_iter()))
+            }
+            ObjectSelector::Paid(how) => {
+                Some(aggregate.properties(self.frame?.spent.paid_as(*how).filter_map(live_or_lki)))
+            }
+            _ => aggregate.read(|add| {
+                self.for_each_object(of, |object, view| {
+                    let value = if let Some((id, view)) = view {
+                        Some(game.permanent_property(id, property, || view))
+                    } else {
+                        property_of(object)
+                    };
+                    if let Some(value) = value {
+                        add(value);
+                    }
+                })
+            }),
+        }
+    }
+
+    fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32> {
+        if self.affected_printing.is_some() && zone.is_none() {
+            if let Some(predicate) = of.as_each_you_control() {
+                return Some(self.game.count_battlefield_matching(
+                    self.controller,
+                    predicate,
+                    self.asker,
+                ) as i32);
+            }
+            if let ObjectSelector::ZoneMatching {
+                zone: ZoneType::Graveyard,
+                owner,
+                predicate,
+                except: None,
+            } = of
+            {
+                return Some(
+                    [PlayerId(0), PlayerId(1)]
+                        .into_iter()
+                        .filter(|&player| owner.includes(self.controller, player))
+                        .map(|player| {
+                            self.game
+                                .count_graveyard_matching(player, predicate, self.asker)
+                        })
+                        .sum::<usize>() as i32,
+                );
+            }
+        }
+        if matches!(of, ObjectSelector::Moved) && zone.is_none() {
+            return Some(self.frame?.moved.len() as i32);
+        }
+        if zone.is_none() && *super::value::selector_base(of) == ObjectSelector::Moved {
+            let mut count = 0;
+            self.for_each_moved(of, |_, _| count += 1)?;
+            return Some(count);
+        }
+        if matches!(super::value::selector_base(of), ObjectSelector::Affected) {
+            let (printing, mana_value) = self.affected_printing()?;
+            return Some(i32::from(
+                zone.is_none() && self.matches_affected(of, printing, mana_value),
+            ));
+        }
+        let mut count = 0;
+        self.for_each_object(of, |object, _| {
+            if zone.is_none_or(|zone| self.game.state.zones.zone_of(object) == Some(zone)) {
+                count += 1;
+            }
+        })?;
+        Some(count)
+    }
+
+    fn game(&self) -> &Game {
+        self.game
+    }
+
+    fn players(&self, who: &PlayerSelector) -> Option<impl Iterator<Item = PlayerId>> {
+        self.game
+            .players_for_selector(who, self.controller, self.frame)
+    }
+
+    fn atom(&self, value: &EffectValue) -> Option<i32> {
+        let frame = self.frame?;
+        Some(match value {
+            EffectValue::X => frame.x,
+            EffectValue::TargetShare => self
+                .slot
+                .or_else(|| frame.active_targets().next())
+                .map_or(0, |slot| i32::from(slot.share)),
+            EffectValue::TriggeringAmount => frame.triggering_amount,
+            EffectValue::ExcessDamage => frame.excess_damage,
+            EffectValue::LifeLostThisWay => frame.life_lost,
+            EffectValue::CardsDrawnThisWay => frame.cards_drawn,
+            EffectValue::StationAmount => frame
+                .spent
+                .contributed(How::Tapped, Toward::Station)
+                .next()
+                .map_or(0, |object| self.game.station_amount(object)),
+            EffectValue::ManaSpentToCast { color: None } => i32::from(frame.spent.total()),
+            EffectValue::ManaSpentToCast { color: Some(color) } => frame
+                .spent
+                .mana()
+                .iter()
+                .filter(|unit| unit.color == *color as u8)
+                .count() as i32,
+            EffectValue::ColorsSpentToCast => i32::from(frame.spent.colors()),
+            EffectValue::TargetDivision => frame
+                .active_targets()
+                .next()
+                .map_or(0, |slot| slot.division),
+            EffectValue::SpellsCastBeforeTriggering(predicate) => {
+                let Some(Target::StackSpell(spell)) = frame.context else {
+                    return Some(0);
+                };
+                self.game
+                    .state
+                    .turn
+                    .casts_before(frame.controller, spell)
+                    .map_or(0, |casts| {
+                        casts
+                            .iter()
+                            .filter(|cast| {
+                                self.game
+                                    .recorded_cast_matches_predicate(**cast, predicate, self.asker)
+                            })
+                            .count() as i32
+                    })
+            }
+            _ => return None,
+        })
     }
 }
 
@@ -290,13 +799,6 @@ impl Game {
             })
     }
 
-    /// [`Game::target_property`] as a count, zero without a target.
-    fn target_count(&self, target: Option<Target>, property: ObjectProperty) -> i32 {
-        target
-            .and_then(|target| self.target_property(target, property))
-            .map_or(0, PropertyValue::count)
-    }
-
     /// A target permanent's or spell's property as it is, or as it last
     /// existed (CR 608.2h). A spell's power and toughness are not read.
     fn target_property(&self, target: Target, property: ObjectProperty) -> Option<PropertyValue> {
@@ -312,7 +814,17 @@ impl Game {
                     ObjectProperty::ManaValue => {
                         Some(PropertyValue::Number(i32::from(spell.mana_value)))
                     }
+                    ObjectProperty::ManaSpent => {
+                        Some(PropertyValue::Number(i32::from(spell.spent)))
+                    }
                     ObjectProperty::Colors => Some(PropertyValue::colors(&spell.colors)),
+                    ObjectProperty::CardTypes => Some(PropertyValue::card_types(
+                        &self.recorded_spell_printing(object, spell.profile).types,
+                    )),
+                    ObjectProperty::Keywords(listed) => Some(PropertyValue::keywords(
+                        self.recorded_spell_printing(object, spell.profile).keywords,
+                        listed,
+                    )),
                     _ => None,
                 }
             }
@@ -333,6 +845,12 @@ impl Game {
             ObjectProperty::Power => PropertyValue::Number(view().power),
             ObjectProperty::Toughness => PropertyValue::Number(view().toughness),
             ObjectProperty::ManaValue => PropertyValue::Number(self.permanent_mana_value(id)),
+            ObjectProperty::ManaSpent => PropertyValue::Number(0),
+            ObjectProperty::CardTypes => PropertyValue::card_types(&view().types),
+            ObjectProperty::Keywords(listed) => {
+                let view = view();
+                PropertyValue::keywords(view.keyword_abilities(&view.static_abilities), listed)
+            }
             ObjectProperty::Colors => PropertyValue::colors(&view().colors),
             ObjectProperty::BasicLandTypes => PropertyValue::basic_land_types(&view().subtypes),
             ObjectProperty::Subtypes(category) => {
@@ -344,7 +862,6 @@ impl Game {
                     .as_ref()
                     .map_or(0, |permanent| permanent.counter_count(kind)),
             ),
-            ObjectProperty::CardTypes => PropertyValue::card_types(&view().types),
         }
     }
 
@@ -355,6 +872,9 @@ impl Game {
             ObjectProperty::ManaValue => {
                 PropertyValue::Number(i32::from(lki.battlefield.mana_value))
             }
+            ObjectProperty::ManaSpent => PropertyValue::Number(0),
+            ObjectProperty::CardTypes => PropertyValue::card_types(&lki.battlefield.types),
+            ObjectProperty::Keywords(listed) => PropertyValue::keywords(lki.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&lki.battlefield.colors),
             ObjectProperty::BasicLandTypes => {
                 PropertyValue::basic_land_types(&lki.battlefield.subtypes)
@@ -365,7 +885,6 @@ impl Game {
                 lki.creature_types.is_all(),
             ),
             ObjectProperty::Counters(kind) => PropertyValue::Number(lki.counters.get(kind)),
-            ObjectProperty::CardTypes => PropertyValue::card_types(&lki.battlefield.types),
         }
     }
 
@@ -374,22 +893,44 @@ impl Game {
         object: ObjectId,
         property: ObjectProperty,
     ) -> Option<PropertyValue> {
+        self.card_property_with_pt(object, property, || self.object_pt(object))
+    }
+
+    pub(super) fn card_property_with_pt(
+        &self,
+        object: ObjectId,
+        property: ObjectProperty,
+        pt: impl FnOnce() -> (i32, i32),
+    ) -> Option<PropertyValue> {
         self.state.card_of(object)?;
-        let card = &self.state[object];
-        Some(match property {
-            ObjectProperty::ManaValue => {
-                PropertyValue::Number(i32::from(self.object_mana_value(object)))
-            }
+        Some(Self::printing_property(
+            &self.state[object],
+            property,
+            || self.object_mana_value(object),
+            pt,
+        ))
+    }
+
+    fn printing_property(
+        card: &PrintedCharacteristics,
+        property: ObjectProperty,
+        mana_value: impl FnOnce() -> u8,
+        pt: impl FnOnce() -> (i32, i32),
+    ) -> PropertyValue {
+        match property {
+            ObjectProperty::ManaValue => PropertyValue::Number(i32::from(mana_value())),
+            ObjectProperty::ManaSpent => PropertyValue::Number(0),
+            ObjectProperty::CardTypes => PropertyValue::card_types(&card.types),
+            ObjectProperty::Keywords(listed) => PropertyValue::keywords(card.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&card.colors()),
             ObjectProperty::BasicLandTypes => PropertyValue::basic_land_types(&card.subtypes),
             ObjectProperty::Subtypes(category) => {
                 PropertyValue::subtypes(category, &card.subtypes, card.has_all_creature_types())
             }
-            ObjectProperty::Power => PropertyValue::Number(self.object_pt(object).0),
-            ObjectProperty::Toughness => PropertyValue::Number(self.object_pt(object).1),
+            ObjectProperty::Power => PropertyValue::Number(pt().0),
+            ObjectProperty::Toughness => PropertyValue::Number(pt().1),
             ObjectProperty::Counters(_) => PropertyValue::Number(0),
-            ObjectProperty::CardTypes => PropertyValue::card_types(&card.types),
-        })
+        }
     }
 
     /// Resolve a quantity against the frame's targets, payments and instruction results.
@@ -406,253 +947,12 @@ impl Game {
         slot: Option<ResolutionTarget>,
         asker: Asker<'_>,
     ) -> i32 {
-        let primary = || slot.map(|s| s.target).or_else(|| frame.primary_target());
-        let controller = frame.controller;
-        match value {
-            EffectValue::Property {
-                of,
-                property,
-                aggregate,
-            } => {
-                let (property, aggregate) = (*property, *aggregate);
-                let live_or_lki = |object| self.object_property_or_lki(object, property);
-                let read = |id| self.permanent_property(id, property, || self.layer_view(id));
-                let target = |target| self.target_property(target, property);
-                match of.as_ref() {
-                    ObjectSelector::This => {
-                        aggregate.properties(frame.source_ref().and_then(live_or_lki).into_iter())
-                    }
-                    ObjectSelector::Triggering => {
-                        aggregate.properties(frame.context.and_then(target).into_iter())
-                    }
-                    ObjectSelector::Target(_) => {
-                        aggregate.properties(primary().and_then(target).into_iter())
-                    }
-                    ObjectSelector::Paid(how) => {
-                        aggregate.properties(frame.spent.paid_as(*how).filter_map(live_or_lki))
-                    }
-                    ObjectSelector::Moved => aggregate.properties(
-                        frame
-                            .moved_from
-                            .iter()
-                            .filter_map(|id| {
-                                self.object_lki(*id)
-                                    .map(|lki| Self::departed_property(lki, property))
-                            })
-                            .chain(self.selected_permanents(of, frame).into_iter().map(read)),
-                    ),
-                    _ => aggregate.properties(self.select(of, frame).into_iter().filter_map(
-                        |object| {
-                            self.state
-                                .permanent_of(object)
-                                .map(read)
-                                .or_else(|| self.card_property(object, property))
-                        },
-                    )),
-                }
-            }
-            EffectValue::Objects {
-                of,
-                predicate: None,
-                in_zone: None,
-            } if **of == ObjectSelector::Moved => frame.moved.len() as i32,
-            EffectValue::Objects {
-                of,
-                predicate,
-                in_zone,
-            } => self
-                .select(of, frame)
-                .into_iter()
-                .filter(|object| {
-                    in_zone.is_none_or(|zone| self.state.zones.zone_of(*object) == Some(zone))
-                        && predicate.as_ref().is_none_or(|predicate| {
-                            self.object_matches_predicate(*object, predicate, asker)
-                        })
-                })
-                .count() as i32,
-            EffectValue::DistinctKeywords { of, listed } => {
-                let mut found = Keywords::default();
-                for id in self.selected_permanents(of, frame) {
-                    self.with_layer_view(id, |view| {
-                        found = found.union(view.keyword_abilities(&view.static_abilities));
-                    });
-                }
-                found.count_listed(*listed)
-            }
-            EffectValue::LifeTotal(who) | EffectValue::LifeAboveStarting(who) => self
-                .selected_players(who, frame)
-                .into_iter()
-                .map(|player| {
-                    let player = &self.state.players[player.0];
-                    match value {
-                        EffectValue::LifeTotal(_) => player.life,
-                        _ => player.life.saturating_sub(player.starting_life),
-                    }
-                })
-                .sum(),
-            EffectValue::SpellManaSpent(of) | EffectValue::SpellManaValue(of) => {
-                // A chosen or triggering spell keeps its exact identity after a counter.
-                let stack_spell = |target| match target {
-                    Target::StackSpell(object) => Some(object),
-                    _ => None,
-                };
-                let object = match of.as_ref() {
-                    ObjectSelector::Target(_) => slot
-                        .or_else(|| frame.active_targets().next())
-                        .and_then(|t| stack_spell(t.target)),
-                    ObjectSelector::Triggering => frame.context.and_then(stack_spell),
-                    _ => self.select(of, frame).first().copied(),
-                };
-                object
-                    .and_then(|object| self.spell_info(object))
-                    .map_or(0, |spell| match value {
-                        EffectValue::SpellManaSpent(_) => i32::from(spell.spent),
-                        _ => i32::from(spell.mana_value),
-                    })
-            }
-            EffectValue::X => frame.x,
-            EffectValue::DeathCountersMinus { kind, subtract } => frame
-                .source_ref()
-                .and_then(|object| self.object_lki(object))
-                .map_or(0, |lki| {
-                    lki.counters.get(*kind).saturating_sub(*subtract).max(0)
-                }),
-            EffectValue::NegativeX => -frame.x,
-            EffectValue::TargetShare => slot
-                .or_else(|| frame.active_targets().next())
-                .map_or(0, |slot| i32::from(slot.share)),
-            EffectValue::TargetPower => self.target_count(primary(), ObjectProperty::Power),
-            EffectValue::TriggeringPower => self.target_count(frame.context, ObjectProperty::Power),
-            EffectValue::TriggeringManaValue => {
-                self.target_count(frame.context, ObjectProperty::ManaValue)
-            }
-            EffectValue::TargetToughness => self.target_count(primary(), ObjectProperty::Toughness),
-            EffectValue::TriggerDamage | EffectValue::TriggeringAmount => frame.triggering_amount,
-            EffectValue::ExcessDamage => frame.excess_damage,
-            EffectValue::LifeLostThisWay => frame.life_lost,
-            EffectValue::CardsDrawnThisWay => frame.cards_drawn,
-            EffectValue::StationAmount => frame
-                .spent
-                .contributed(How::Tapped, Toward::Station)
-                .next()
-                .map_or(0, |object| self.station_amount(object)),
-            EffectValue::ManaSpentToCast { color: None } => i32::from(frame.spent.total()),
-            EffectValue::ManaSpentToCast { color: Some(color) } => frame
-                .spent
-                .mana()
-                .iter()
-                .filter(|unit| unit.color == *color as u8)
-                .count() as i32,
-            EffectValue::ColorsSpentToCast => i32::from(frame.spent.colors()),
-            EffectValue::TargetDivision => frame
-                .active_targets()
-                .next()
-                .map_or(0, |slot| slot.division),
-            EffectValue::SourcePower => frame
-                .source_ref()
-                .and_then(|source| self.permanent_power_or_lki(source))
-                .unwrap_or(0),
-            EffectValue::AttachedCreaturePower => self
-                .source_permanent_id(frame)
-                .map_or(0, |source| self.attached_creature_power(source)),
-            EffectValue::AttackingMatching { predicate } => self.with_layer_board(|board| {
-                board
-                    .matching_permanents(self, controller, predicate, asker)
-                    .filter(|(id, _)| self.live_permanent(*id).attacking)
-                    .count() as i32
-            }),
-            EffectValue::Scaled {
-                factor,
-                divisor,
-                value,
-            } => EffectValue::scale(
-                self.effect_value_in(value, frame, slot, asker),
-                *factor,
-                *divisor,
-            ),
-            EffectValue::Fixed(value) => *value,
-            EffectValue::Sum(values) => values
-                .iter()
-                .map(|value| self.effect_value_in(value, frame, slot, asker))
-                .sum(),
-            EffectValue::Min(values) => values
-                .iter()
-                .map(|value| self.effect_value_in(value, frame, slot, asker))
-                .min()
-                .unwrap_or(0),
-            EffectValue::CreaturesWithCounters => self
-                .layer_views(self.iter_battlefield_permanents(controller))
-                .filter(|(id, view)| {
-                    view.is_creature()
-                        && self.state.permanents[*id]
-                            .as_ref()
-                            .is_some_and(|p| p.counter_count(CounterKind::PlusOnePlusOne) > 0)
-                })
-                .count() as i32,
-            EffectValue::BattlefieldMatching { predicate } => {
-                self.count_battlefield_matching(controller, predicate, asker) as i32
-            }
-            EffectValue::GraveyardMatching { base, predicate } => base
-                .saturating_add(self.count_graveyard_matching(controller, predicate, asker) as i32),
-            EffectValue::CardsDrawnMinus { subtract } => self.state.turn.history[controller.0]
-                .cards_drawn
-                .saturating_sub(*subtract)
-                as i32,
-            EffectValue::GreatestSharedCreatureType => {
-                self.greatest_shared_creature_type(controller) as i32
-            }
-            EffectValue::GreatestPowerYouControl { predicate } => self.with_layer_board(|board| {
-                board
-                    .matching_permanents(self, controller, predicate, asker)
-                    .filter(|(_, view)| view.is_creature())
-                    .map(|(_, view)| view.power)
-                    .max()
-                    .unwrap_or(0)
-                    .max(0)
-            }),
-            EffectValue::CreaturesAttackedThisTurn => {
-                if self.active_player() == controller {
-                    self.state.turn.attacks_this_turn.len() as i32
-                } else {
-                    0
-                }
-            }
-            EffectValue::CardsInHand => self.hand_size(controller),
-            EffectValue::SpellsCastBeforeTriggering(predicate) => {
-                let Some(Target::StackSpell(spell)) = frame.context else {
-                    return 0;
-                };
-                self.state
-                    .turn
-                    .casts_before(controller, spell)
-                    .map_or(0, |casts| {
-                        casts
-                            .iter()
-                            .filter(|cast| {
-                                self.recorded_cast_matches_predicate(**cast, predicate, asker)
-                            })
-                            .count() as i32
-                    })
-            }
-            EffectValue::TurnHistory {
-                who,
-                count,
-                turn,
-                aggregate,
-            } => aggregate.evaluate(
-                self.selected_players(who, frame)
-                    .into_iter()
-                    .map(|player| self.state.turn.count(player, *turn, *count) as i32),
-            ),
-            EffectValue::OwnedPermanentsOpponentsControl => self
-                .iter_battlefield_permanents(PlayerId(1 - controller.0))
-                .filter(|id| {
-                    self.state.permanents[*id]
-                        .as_ref()
-                        .is_some_and(|permanent| self.state[permanent.object].owner == controller)
-                })
-                .count() as i32,
-        }
+        let env = GameValueEnv {
+            slot,
+            asker,
+            ..GameValueEnv::resolving(self, frame)
+        };
+        evaluate_value(&env, value)
     }
 
     /// Evaluate an amount a pending ability reads from what paid its cost.
@@ -669,9 +969,53 @@ impl Game {
         self.effect_value(value, &frame)
     }
 
+    pub(super) fn bound_value(
+        &self,
+        value: &EffectValue,
+        controller: PlayerId,
+        source: Option<ObjectId>,
+        triggering: Option<TriggeringContext>,
+    ) -> i32 {
+        evaluate_value(
+            &GameValueEnv {
+                game: self,
+                controller,
+                source,
+                triggering,
+                frame: None,
+                slot: None,
+                asker: Asker::if_present(source),
+                affected_printing: None,
+            },
+            value,
+        )
+    }
+
+    /// A characteristic-defining ability reads the retained printing in every zone (CR 604.3).
+    pub(super) fn off_battlefield_layer_value(
+        &self,
+        value: &EffectValue,
+        printing: &PrintedCharacteristics,
+        controller: PlayerId,
+    ) -> i32 {
+        evaluate_value(
+            &GameValueEnv {
+                game: self,
+                controller,
+                source: None,
+                triggering: None,
+                frame: None,
+                slot: None,
+                asker: Asker::SourceNotKept,
+                affected_printing: Some(printing),
+            },
+            value,
+        )
+    }
+
     /// Evaluate a mana output or price with only its controller bound.
     pub(crate) fn controller_value(&self, value: &EffectValue, controller: PlayerId) -> i32 {
-        self.effect_value(value, &EffectFrame::new(controller, Vec::new()))
+        self.bound_value(value, controller, None, None)
     }
 
     pub(crate) fn resolve_top_of_stack(&mut self) {
@@ -716,7 +1060,7 @@ impl Game {
         targets: Vec<ResolutionTarget>,
     ) {
         let object = spell.object;
-        let effects = self.state[object].spell_effects_for_mode(spell.mode);
+        let effects = self.state[object].spell_effects_for_modes(&spell.chosen_modes);
         let frame = EffectFrame {
             source_identity: Some(source),
             kicked: spell.kicked,
@@ -1021,7 +1365,7 @@ impl Game {
         match stacked {
             StackObject::Spell(spell) => copy_face
                 .unwrap_or_else(|| &self.state[spell.object])
-                .target_requirements_for_mode(spell.mode),
+                .target_requirements_for_modes(&spell.chosen_modes),
             StackObject::ActivatedAbility(ability) => effect_target_requirements(&ability.effects),
             StackObject::TriggeredAbility(trigger) => {
                 stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
@@ -1264,43 +1608,58 @@ impl Game {
 
     /// The players a selector names as the effect resolves; a target player
     /// that is no longer a legal target is skipped.
-    fn selected_players(&self, selector: &PlayerSelector, frame: &EffectFrame) -> Vec<PlayerId> {
-        match selector {
-            PlayerSelector::You => vec![frame.controller],
-            PlayerSelector::EachOpponent => vec![PlayerId(1 - frame.controller.0)],
-            PlayerSelector::EachPlayer => vec![self.active_player(), self.non_active_player()],
-            PlayerSelector::TriggeringPlayer => frame.triggering_player.into_iter().collect(),
-            PlayerSelector::TriggeringPlayersOpponents => frame
+    fn selected_players(
+        &self,
+        who: &PlayerSelector,
+        frame: &EffectFrame,
+    ) -> impl DoubleEndedIterator<Item = PlayerId> + Clone {
+        self.players_for_selector(who, frame.controller, Some(frame))
+            .expect("a resolution frame supplies every player selector")
+    }
+
+    fn selected_player(&self, who: &PlayerSelector, frame: &EffectFrame) -> Option<PlayerId> {
+        let mut players = self.selected_players(who, frame);
+        let first = players.next()?;
+        players.next().is_none().then_some(first)
+    }
+
+    /// Both seats fit on the stack. A missing frame leaves frame-dependent selectors
+    /// unavailable, while an absent target in a bound frame selects nobody.
+    pub(super) fn players_for_selector(
+        &self,
+        who: &PlayerSelector,
+        controller: PlayerId,
+        frame: Option<&EffectFrame>,
+    ) -> Option<impl DoubleEndedIterator<Item = PlayerId> + Clone> {
+        let both = || [self.active_player(), self.non_active_player()];
+        let player = match who {
+            PlayerSelector::EachPlayer => return Some(both().map(Some).into_iter().flatten()),
+            PlayerSelector::Accepting => {
+                let accepting = &frame?.accepting;
+                let seats = both().map(|seat| accepting[seat.0].then_some(seat));
+                return Some(seats.into_iter().flatten());
+            }
+            PlayerSelector::You => Some(controller),
+            PlayerSelector::EachOpponent => Some(PlayerId(1 - controller.0)),
+            PlayerSelector::TriggeringPlayer => frame?.triggering_player,
+            PlayerSelector::TriggeringPlayersOpponents => frame?
                 .triggering_player
-                .map(|player| PlayerId(1 - player.0))
-                .into_iter()
-                .collect(),
-            PlayerSelector::Target(_) => match self.present_primary_target(frame) {
-                Some(Target::Player(player)) => vec![player],
-                _ => Vec::new(),
+                .map(|player| PlayerId(1 - player.0)),
+            PlayerSelector::Target(_) => match self.present_primary_target(frame?) {
+                Some(Target::Player(player)) => Some(player),
+                _ => None,
             },
-            PlayerSelector::TargetClause(index) => frame
-                .targets
-                .iter()
-                .find_map(|slot| match slot.target {
+            PlayerSelector::TargetClause(index) => {
+                frame?.targets.iter().find_map(|slot| match slot.target {
                     Target::Player(player) if slot.requirement == *index && slot.legal => {
                         Some(player)
                     }
                     _ => None,
                 })
-                .into_iter()
-                .collect(),
-            PlayerSelector::Accepting => [self.active_player(), self.non_active_player()]
-                .into_iter()
-                .filter(|seat| frame.accepting[seat.0])
-                .collect(),
-            PlayerSelector::Owner => Vec::new(),
-            PlayerSelector::EnchantedPlayer => {
-                self.frame_enchanted_player(frame).into_iter().collect()
             }
-            PlayerSelector::TargetOwner => frame
-                .primary_target()
-                .and_then(|target| match target {
+            PlayerSelector::EnchantedPlayer => self.frame_enchanted_player(frame?),
+            PlayerSelector::TargetOwner => {
+                frame?.primary_target().and_then(|target| match target {
                     Target::Permanent(id) => self.with_permanent_or_lki(
                         id,
                         |permanent| self.state[permanent.object].owner,
@@ -1312,19 +1671,21 @@ impl Game {
                         .map(|object| self.state[object].owner),
                     _ => None,
                 })
-                .into_iter()
-                .collect(),
-            PlayerSelector::TargetController => match frame.primary_target() {
-                Some(Target::Permanent(id)) => self.last_known_controller(id).into_iter().collect(),
-                // A countered, uncounterable, copied or stolen spell alike.
-                Some(Target::StackSpell(object)) => self
-                    .spell_info(object)
-                    .map(|spell| spell.controller)
-                    .into_iter()
-                    .collect(),
-                _ => Vec::new(),
+            }
+            PlayerSelector::TargetController => match frame?.primary_target() {
+                Some(Target::Permanent(id)) => self.last_known_controller(id),
+                Some(Target::StackSpell(object)) => {
+                    self.spell_info(object).map(|spell| spell.controller)
+                }
+                _ => None,
             },
-        }
+            // Owner names a moved card's owner at its Move site, never a set of players.
+            PlayerSelector::Owner => {
+                frame?;
+                None
+            }
+        };
+        Some([player, None].into_iter().flatten())
     }
 
     /// A selection's predicate as it is read when the selection is made, so
@@ -1624,11 +1985,12 @@ impl Game {
                     .into_iter()
                     .filter_map(|id| {
                         let permanent = self.state.permanents[id].as_ref()?;
-                        players.contains(&permanent.controller).then_some(
-                            ProposedEvent::Sacrifice {
+                        players
+                            .clone()
+                            .any(|player| player == permanent.controller)
+                            .then_some(ProposedEvent::Sacrifice {
                                 target: permanent.object,
-                            },
-                        )
+                            })
                     })
                     .collect::<Vec<_>>();
                 // The exploit ability's source exploits only while it is
@@ -1703,19 +2065,15 @@ impl Game {
                 let controller = match under {
                     None => Some(frame.controller),
                     Some(PlayerSelector::Owner) => None,
-                    Some(selector) => match self.selected_players(selector, frame)[..] {
-                        [player] => Some(player),
-                        _ => return None,
-                    },
+                    Some(selector) => Some(self.selected_player(selector, frame)?),
                 };
                 // "Attached to target opponent": nothing to attach to once
                 // that player is no longer a legal target.
                 let attached_to = match attach_to {
                     None => None,
-                    Some(selector) => match self.selected_players(selector, frame)[..] {
-                        [player] => Some(AttachmentTarget::of_player(player)),
-                        _ => return None,
-                    },
+                    Some(selector) => Some(AttachmentTarget::of_player(
+                        self.selected_player(selector, frame)?,
+                    )),
                 };
                 let mut counters = Counters::default();
                 if let Some(entry) = with_counter {
@@ -1905,7 +2263,6 @@ impl Game {
                     self.event_batch(
                         EventBinding::Damage { result: None },
                         self.selected_players(player, frame)
-                            .into_iter()
                             .map(|player| ProposedEvent::Damage {
                                 source,
                                 target: ProposedDamageTarget::Player(player),
@@ -1922,10 +2279,12 @@ impl Game {
                     EventBinding::None,
                     [
                         ProposedEvent::LifeChange {
+                            lifelink: None,
                             player: PlayerId(1 - frame.controller.0),
                             delta: -amount,
                         },
                         ProposedEvent::LifeChange {
+                            lifelink: None,
                             player: frame.controller,
                             delta: amount,
                         },
@@ -1939,7 +2298,7 @@ impl Game {
                 player,
             } => {
                 let players = match (player, target) {
-                    (Some(player), _) => self.selected_players(player, frame),
+                    (Some(player), _) => self.selected_players(player, frame).collect(),
                     (None, Some(_)) => match self.present_primary_target(frame) {
                         Some(Target::Player(player)) => vec![player],
                         _ => Vec::new(),
@@ -2133,7 +2492,7 @@ impl Game {
             }
             Effect::DiscardHand { who } => {
                 let players = self.selected_players(who, frame);
-                let hands = players.into_iter().flat_map(|player| {
+                let hands = players.flat_map(|player| {
                     self.state
                         .zone_cards(ZoneType::Hand, player)
                         .map(|card| self.state.object_of(card))
@@ -2358,9 +2717,7 @@ impl Game {
                 what,
                 duration,
             } => {
-                let [player] = self.selected_players(player, frame)[..] else {
-                    return None;
-                };
+                let player = self.selected_player(player, frame)?;
                 let affected: Vec<_> = self
                     .selected_permanents(what, frame)
                     .into_iter()
@@ -2566,7 +2923,6 @@ impl Game {
                                 condition: Condition::Compare {
                                     left: Box::new(EffectValue::Objects {
                                         of: Box::new(ObjectSelector::Moved),
-                                        predicate: None,
                                         in_zone: Some(ZoneType::Library),
                                     }),
                                     op: crate::state::ability::CompareOp::Gt,
@@ -2719,13 +3075,13 @@ impl Game {
             }
             Effect::LoseLife { player, amount } => {
                 let amount = self.effect_value(amount, frame).max(0);
-                let events = self
-                    .selected_players(player, frame)
-                    .into_iter()
-                    .map(|player| ProposedEvent::LifeChange {
-                        player,
-                        delta: -amount,
-                    });
+                let events =
+                    self.selected_players(player, frame)
+                        .map(|player| ProposedEvent::LifeChange {
+                            lifelink: None,
+                            player,
+                            delta: -amount,
+                        });
                 frame.batch = Some(self.event_batch(EventBinding::LifeLost, events));
                 None
             }
@@ -2855,10 +3211,11 @@ impl Game {
                     // The target as it was chosen, even once the resolution
                     // has moved it ("exile ..., create a copy of it").
                     ObjectSelector::Target(_) => vec![match frame.primary_target()? {
-                        Target::Permanent(id) => {
-                            self.present_primary_target(frame)?;
-                            self.state.permanents[id].as_ref()?.object
-                        }
+                        // Legality was checked at resolution start. An earlier
+                        // clause can have moved it, so read its exact last form.
+                        Target::Permanent(id) => self
+                            .permanent_object(id)
+                            .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object))?,
                         // Copied once this resolution has exiled it: the
                         // exiled object the targeted card became (CR 400.7j).
                         Target::GraveyardCard(object) => {
@@ -3059,7 +3416,7 @@ impl Game {
             Effect::ForPlayer { player, effects } => {
                 // Build the queue backwards. Each player's effects restore the
                 // next controller, including when a choice suspends the frame.
-                for player in self.selected_players(player, frame).into_iter().rev() {
+                for player in self.selected_players(player, frame).rev() {
                     frame
                         .queue
                         .push_front(Effect::RestoreController(frame.controller));
@@ -3301,19 +3658,19 @@ impl Game {
                         vec![DelayedTriggerEvent::Whenever(condition.clone())]
                     }
                 };
-                // A death count is already fixed by the departed appearance.
-                // Store its literal in the scheduled return so every viewer and
-                // fork sees the number even before the end-step trigger fires.
                 let mut effects = effects.clone();
-                for instruction in &mut effects {
-                    if let Effect::Move {
-                        with_counter: Some(entry),
-                        ..
-                    } = instruction
-                    {
-                        if matches!(entry.count, EffectValue::DeathCountersMinus { .. }) {
-                            entry.count =
-                                EffectValue::Fixed(self.effect_value(&entry.count, frame));
+                if frame
+                    .source_ref()
+                    .is_some_and(|source| self.object_lki(source).is_some())
+                {
+                    let env = GameValueEnv::resolving(self, frame);
+                    for instruction in &mut effects {
+                        if let Effect::Move {
+                            with_counter: Some(entry),
+                            ..
+                        } = instruction
+                        {
+                            bind_departed_source(&mut entry.count, &env);
                         }
                     }
                 }
@@ -3336,6 +3693,7 @@ impl Game {
                 frame.batch = Some(self.event_batch(
                     EventBinding::None,
                     [ProposedEvent::LifeChange {
+                        lifelink: None,
                         player: frame.controller,
                         delta: amount.max(0),
                     }],
@@ -3528,10 +3886,10 @@ impl Game {
             }),
             // A trigger's mode is chosen as it is put on the stack, which
             // replaces this effect with the chosen mode's effects.
-            Effect::TriggerModes { .. } => {
+            Effect::TriggerModes(_) => {
                 unreachable!("trigger modes are chosen at placement")
             }
-            Effect::Modal { modes } => {
+            Effect::Modal(Modes { modes, .. }) => {
                 if modes.is_empty() {
                     return None;
                 }
@@ -3945,21 +4303,7 @@ impl Game {
                     .filter_map(|id| self.permanent_object(id))
                     .collect()
             }
-            ObjectSelector::Triggering => match frame.context {
-                Some(Target::Permanent(id)) => self.permanent_object(id).map_or_else(
-                    || {
-                        self.departed_permanent_lki(id)
-                            .map_or_else(Vec::new, |lki| {
-                                self.departure_arrivals(lki.object).collect()
-                            })
-                    },
-                    |object| vec![object],
-                ),
-                Some(Target::GraveyardCard(object)) => {
-                    self.state.live(object).into_iter().collect()
-                }
-                _ => Vec::new(),
-            },
+            ObjectSelector::Triggering => self.select_triggering(frame.context),
             ObjectSelector::OutsideGame => self.outside_game_candidates(
                 frame.controller,
                 &CardPredicate::default(),
@@ -4051,68 +4395,29 @@ impl Game {
                     .into_iter()
                     .collect()
             }
-            ObjectSelector::Each {
-                of,
-                predicate,
-                except,
-                max_mana_value,
-                exact_mana_value,
-            } => {
-                let players = self.scope_players(
-                    of,
-                    frame.controller,
-                    frame.source(),
-                    self.present_primary_target(frame),
-                );
-                let excepted = self.excluded_objects(except.as_ref(), frame);
-                let exact = exact_mana_value
-                    .as_ref()
-                    .map(|value| self.effect_value(value, frame));
-                let max_mana_value = max_mana_value
-                    .as_ref()
-                    .map(|value| self.effect_value(value, frame));
-                players
-                    .into_iter()
-                    .flat_map(|player| self.iter_battlefield_permanents(player))
-                    .filter(|id| !self.permanent_matches_except(*id, except.as_ref(), frame))
-                    .filter(|id| {
-                        self.permanent_matches_predicate(*id, predicate, Asker::Frame(frame))
-                    })
-                    .filter(|id| {
-                        exact.is_none_or(|value| self.permanent_mana_value(*id) == value)
-                            && max_mana_value
-                                .is_none_or(|max| self.permanent_mana_value(*id) <= max)
-                    })
-                    .filter_map(|id| self.permanent_object(id))
-                    .filter(|object| !excepted.clone().any(|id| id == *object))
-                    .filter(|object| {
-                        max_mana_value
-                            .is_none_or(|max| i32::from(self.object_mana_value(*object)) <= max)
-                    })
-                    .collect()
+            ObjectSelector::Each { .. } | ObjectSelector::ZoneMatching { .. } => {
+                let mut objects = Vec::new();
+                let answered = GameValueEnv::resolving(self, frame)
+                    .for_each_object(what, |object, _| objects.push(object));
+                debug_assert!(answered.is_some());
+                objects
             }
-            ObjectSelector::ZoneMatching {
-                except,
-                zone,
-                owner,
-                predicate,
-            } => {
-                debug_assert!(
-                    matches!(zone, ZoneType::Graveyard | ZoneType::Exile),
-                    "ZoneMatching reads a public card zone"
-                );
-                let excluded = self.excluded_objects(except.as_ref(), frame);
-                [PlayerId(0), PlayerId(1)]
-                    .into_iter()
-                    .filter(|player| owner.includes(frame.controller, *player))
-                    .flat_map(|player| self.state.zone_cards(*zone, player))
-                    .map(|card| self.state.object_of(card))
-                    .filter(|object| !excluded.clone().any(|id| id == *object))
-                    .filter(|object| {
-                        self.object_matches_predicate(*object, predicate, Asker::Frame(frame))
-                    })
-                    .collect()
-            }
+        }
+    }
+
+    fn select_triggering(&self, triggering: Option<Target>) -> Vec<ObjectId> {
+        match triggering {
+            Some(Target::Permanent(id)) => self.permanent_object(id).map_or_else(
+                || {
+                    self.departed_permanent_lki(id)
+                        .map_or_else(Vec::new, |lki| {
+                            self.departure_arrivals(lki.object).collect()
+                        })
+                },
+                |object| vec![object],
+            ),
+            Some(Target::GraveyardCard(object)) => self.state.live(object).into_iter().collect(),
+            _ => Vec::new(),
         }
     }
 
@@ -4124,8 +4429,10 @@ impl Game {
         target: Option<Target>,
     ) -> Vec<PlayerId> {
         match scope {
-            Scope::YouControl => vec![controller],
-            Scope::OpponentsControl => vec![PlayerId(1 - controller.0)],
+            Scope::YouControl | Scope::YouControlOpponentsOwn => vec![controller],
+            Scope::OpponentsControl | Scope::YouOwnOpponentsControl => {
+                vec![PlayerId(1 - controller.0)]
+            }
             Scope::DamagedBySourceInCombat => source
                 .into_iter()
                 .flat_map(|source| self.state.turn.damage_pairs.combat_players(source))
@@ -4172,26 +4479,6 @@ impl Game {
         one.into_iter()
             .chain(list.iter().copied())
             .chain(remembered.iter().map(|b| b.object))
-    }
-
-    /// Whether `id` is excluded by an `Except::Matching` filter in `frame`.
-    fn permanent_matches_except(
-        &self,
-        id: PermanentId,
-        except: Option<&Except>,
-        frame: &EffectFrame,
-    ) -> bool {
-        let Some(Except::Matching {
-            controlled_by,
-            predicate,
-        }) = except
-        else {
-            return false;
-        };
-        self.state.permanents[id]
-            .as_ref()
-            .is_some_and(|permanent| controlled_by.includes(frame.controller, permanent.controller))
-            && self.permanent_matches_predicate(id, predicate, Asker::Frame(frame))
     }
 
     /// A battlefield permanent's mana value (CR 202.3): that of its card;
@@ -4513,24 +4800,11 @@ impl Game {
                     Target::Player(_) | Target::StackAbility(_) => return false,
                 };
                 let limit = mana_value_limit.get_or_insert_with(|| {
-                    if matches!(max.as_ref(), EffectValue::SourcePower) {
-                        return match asker {
-                            Asker::PendingSpell(face) => {
-                                self.printed_power(face, targeting.controller)
-                            }
-                            _ => source.map_or(0, |source| {
-                                source
-                                    .reference()
-                                    .and_then(|object| self.permanent_power_or_lki(object))
-                                    .unwrap_or_else(|| self.object_pt(source.object()).0)
-                            }),
-                        };
-                    }
                     let frame = EffectFrame {
                         source_identity: source,
                         ..EffectFrame::new(targeting.controller, Vec::new())
                     };
-                    self.effect_value(max, &frame)
+                    self.effect_value_in(max, &frame, None, asker)
                 });
                 return i64::from(mana_value) <= i64::from(*limit);
             }

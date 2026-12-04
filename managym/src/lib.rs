@@ -25,6 +25,8 @@ pub mod known_decklist;
 pub mod match_fixtures;
 mod permanent_details;
 pub mod possible_worlds;
+#[cfg(any(feature = "python", test))]
+mod scene;
 pub mod search_state;
 pub mod state;
 pub mod study;
@@ -32,5 +34,11 @@ pub mod world;
 
 pub use agent::env::Env;
 pub use flow::game::Game;
+#[cfg(feature = "python")]
+#[doc(hidden)]
+pub use scene::packed::PackedScenes;
+#[cfg(feature = "python")]
+#[doc(hidden)]
+pub use scene::{Scene, SceneReadError};
 pub use state::hash::MATCH_STATE_HASH_VERSION;
 pub use state::player::PlayerConfig;

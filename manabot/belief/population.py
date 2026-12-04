@@ -383,7 +383,7 @@ def capture_materialized_world_supervision(
 
 @dataclass(frozen=True, slots=True)
 class PackedBeliefBatch:
-    """Ragged exact-world candidate sets packed into common tensors."""
+    """Ragged exact-world candidate sets with model-ready float32 counts."""
 
     world_counts: torch.Tensor
     log_p0: torch.Tensor
@@ -422,7 +422,7 @@ def _pack_inputs(
         cached = space_cache.get(space.identity)
         if cached is None:
             support = len(space.worlds)
-            counts = np.zeros((support, len(names)), dtype=np.int64)
+            counts = np.zeros((support, len(names)), dtype=np.float32)
             log_total = math.log(space.total_weight)
             log_weights = np.empty(support, dtype=np.float64)
             for row_index, world in enumerate(space.worlds):
@@ -572,7 +572,7 @@ class ExactWorldBeliefModel(nn.Module):
 
     def correction_logits(self, batch: PackedBeliefBatch) -> torch.Tensor:
         device = next(self.parameters()).device
-        counts = batch.world_counts.to(device=device, dtype=torch.float32)
+        counts = batch.world_counts.to(device=device)
         world_batch = batch.world_batch.to(device=device)
         candidates = self.candidate_encoder(counts)
         decision_count = int(batch.offsets.numel() - 1)

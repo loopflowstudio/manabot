@@ -32,19 +32,22 @@ if TYPE_CHECKING:
     from manabot.training.rollout.numerics import CollectionSession
 
 
-def parameter_shapes(agent: ActorCritic) -> dict[str, tuple[int, ...]]:
+def parameter_shapes(agent: torch.nn.Module) -> dict[str, tuple[int, ...]]:
     return {
         canonical_name(name): tuple(p.shape) for name, p in agent.named_parameters()
     }
 
 
-def load_policy_arrays(agent: ActorCritic, arrays: Mapping[str, np.ndarray]) -> None:
+def load_policy_arrays(
+    agent: torch.nn.Module, arrays: Mapping[str, np.ndarray]
+) -> None:
     """Copy into the live parameters so the optimizer keeps its references."""
     admit_policy_arrays(arrays, parameter_shapes(agent))
     with torch.no_grad():
         for name, parameter in agent.named_parameters():
             parameter.copy_(torch.from_numpy(arrays[canonical_name(name)]))
-    agent.clear_cache()
+    if isinstance(agent, ActorCritic):
+        agent.clear_cache()
 
 
 def adam_state(learner: Learner, *, step: int) -> AdamState:

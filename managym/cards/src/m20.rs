@@ -1,8 +1,8 @@
 //! Core Set 2020.
 use managym_state::ability::{
     Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
-    PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, TargetRelation, TargetRequirement,
-    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+    PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
+    TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -87,7 +87,14 @@ fn agent_of_treachery() -> CardDefinition {
                     }],
                 },
                 Ability::Triggered {
-                    intervening_if: Some(Condition::ControlsUnownedAtLeast { count: 3 }),
+                    intervening_if: Some(Condition::at_least(
+                        ObjectSelector::each(
+                            Scope::YouControlOpponentsOwn,
+                            CardPredicate::default(),
+                        )
+                        .count(),
+                        3,
+                    )),
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(3))],
                 },
@@ -211,14 +218,11 @@ fn cryptic_caves() -> CardDefinition {
                     PaymentCost::source(How::Sacrificed),
                 ],
                 restrictions: ActivationRestrictions {
-                    condition: Some(Condition::ControlsAtLeast {
-                        count: 5,
-                        predicate: CardPredicate {
-                            card_type: Some(CardType::Land),
-                            ..Default::default()
-                        },
-                        distinct_names: false,
-                    }),
+                    condition: Some(Condition::at_least(
+                        ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                            .count(),
+                        5,
+                    )),
                     ..Default::default()
                 },
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
@@ -361,7 +365,10 @@ fn twinblade_paladin() -> CardDefinition {
             ))],
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::LifeAtLeast { amount: 25 }),
+                Some(Condition::at_least(
+                    EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
+                    25,
+                )),
                 vec![Modification::AddKeywords(Keywords::of(&[
                     Keyword::DoubleStrike,
                 ]))],
@@ -436,7 +443,10 @@ fn angel_of_vitality() -> CardDefinition {
             }],
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::LifeAtLeast { amount: 25 }),
+                Some(Condition::at_least(
+                    EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
+                    25,
+                )),
                 vec![Modification::pump(2, 2)],
             )],
             text_box: text_box.into(),

@@ -4,8 +4,9 @@
 //! conditioned on its charge counters.
 use managym_state::{
     ability::{
-        Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
-        Per, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, TargetSpec, TriggerCondition,
+        TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -33,10 +34,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 fn lumen_class_frigate() -> CardDefinition {
     let text_box = "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 12+.)\n2+ | Other creatures you control get +1/+1.\n12+ | Flying, lifelink";
     let charged = |count| {
-        Some(Condition::SourceCountersAtLeast {
-            kind: CounterKind::Charge,
+        Some(Condition::at_least(
+            ObjectSelector::This.property(
+                ObjectProperty::Counters(CounterKind::Charge),
+                Aggregate::Sum,
+            ),
             count,
-        })
+        ))
     };
     CardDefinition {
         key: "eoe.lumen_class_frigate",
@@ -176,9 +180,9 @@ fn unravel() -> CardDefinition {
                 },
                 Effect::If {
                     condition: Condition::compare(
-                        EffectValue::SpellManaSpent(that_spell()),
+                        that_spell().property(ObjectProperty::ManaSpent, Aggregate::Sum),
                         CompareOp::Lt,
-                        EffectValue::SpellManaValue(that_spell()),
+                        that_spell().property(ObjectProperty::ManaValue, Aggregate::Sum),
                     ),
                     then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     otherwise: vec![],

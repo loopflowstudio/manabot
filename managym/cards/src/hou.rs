@@ -22,20 +22,18 @@ fn abrade() -> CardDefinition {
             name: "Abrade".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::deal_damage(
-                        3,
-                        ObjectSelector::Target(TargetSpec::creature()),
-                    )],
-                    vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::permanent(CardPredicate {
-                            card_types_any: vec![CardType::Artifact],
-                            ..Default::default()
-                        }),
-                    ))],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::deal_damage(
+                    3,
+                    ObjectSelector::Target(TargetSpec::creature()),
+                )],
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::permanent(CardPredicate {
+                        card_types_any: vec![CardType::Artifact],
+                        ..Default::default()
+                    }),
+                ))],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },

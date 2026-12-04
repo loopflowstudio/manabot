@@ -221,3 +221,16 @@ one position, including a creature that matches two branches.
 - 2,000 seeded random games on release wheels of this branch and its base `2e6e2358f` (500 authored Elemental/Lessons pairings, 1,500 decks of 12 sampled cards from the 578 changed definitions; 36,212 target decisions): identical step counts and statuses, no errors. 1,989 matched `toJSON()` at every decision; 11 differ only in the rule text of the three power-capped cards (pass 7).
 - Debug wheel: 200 of those games matched the release trail with `debug_assert!` live; `manabot.verify.record_coverage --games 40 --seed 501` covered 8,013 decisions with every id in the catalog.
 - Academy Play (heuristic opponent): Lightning Bolt offered both players then every creature; Abrade offered creatures only; casts resolved and the history reads "Cast Abrade, targeting Llanowar Elves". No console errors.
+
+## Sync with composed values and Scene (2026-12-04)
+
+Main at `8e31d35e7` already expresses source power as the source object's
+`Power` property. The sync keeps that expression and binds pending printed
+power in its evaluator, including when the read sits inside arithmetic.
+Pass 7 still needs the single-sentence description for the three reanimation
+clauses. The pinned pilot passed with its existing recording.
+
+The five Academy fixtures replayed main's Command tapes with the same labels.
+The combined catalog's `target-clauses-composed-values` receipts record 14
+semantic cases and 2,810 Commands, plus 174 authored Commands and 1,050 viewer
+checks across live, headless and replay. Main's historical receipts are kept.

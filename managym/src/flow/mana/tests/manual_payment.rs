@@ -462,11 +462,7 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
         cost_reduction_per: Some(powerful.clone()),
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
-            condition: Condition::ControlsAtLeast {
-                count: 1,
-                distinct_names: false,
-                predicate: powerful,
-            },
+            condition: Condition::at_least(ObjectSelector::each_you_control(powerful).count(), 1),
             then: vec![Effect::add_mana(Mana::parse("GG"))],
             otherwise: vec![Effect::add_mana(Mana::parse("G"))],
         }],
@@ -825,6 +821,15 @@ fn fixed_mana_tap_can_open_a_bonus_choice() {
         }) if *chooser == player && *source == heartbeat_object
             && choices == &colors
     ));
+    let Operation::Spell(spell) = &game.pending_payment(player).unwrap().operation else {
+        panic!("an announced spell");
+    };
+    crate::scene::tests::check_bonus_mana_choice(
+        &game,
+        heartbeat_object,
+        mountain_object,
+        game.state[spell.object].definition_id,
+    );
     for (mode, color) in colors.into_iter().enumerate() {
         let mut fork = game.clone();
         step_action(&mut fork, Action::ChooseMode { player, mode }).unwrap();
@@ -905,6 +910,12 @@ fn fixed_mana_bonus_choice_resumes_upfront_payment() {
             ..
         }) if matches!(resume.as_ref(), Decision::ManaUpfront { permanent, .. } if *permanent == ogre)
     ));
+    crate::scene::tests::check_bonus_mana_choice(
+        &game,
+        heartbeat_object,
+        mountain_object,
+        game.state[ogre_object].definition_id,
+    );
     step_action(&mut game, Action::ChooseMode { player, mode: 1 }).unwrap();
     while game.state.suspended_decision.is_some() {
         assert_eq!(game.action_space().unwrap().actions.len(), 1);
@@ -1049,14 +1060,14 @@ fn mana_counter_cost_can_require_replacement_order() {
     let player = PlayerId(0);
     let fixed = Effect::add_mana(Mana::parse("G"));
     let dynamic = Effect::If {
-        condition: Condition::ControlsAtLeast {
-            count: 1,
-            distinct_names: false,
-            predicate: CardPredicate {
+        condition: Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate {
                 min_power: Some(6),
                 ..CardPredicate::creature()
-            },
-        },
+            })
+            .count(),
+            1,
+        ),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
         otherwise: vec![fixed.clone()],
     };
@@ -1147,9 +1158,7 @@ fn mana_sacrifice_cost_commits_before_counting_output() {
         let source = game.state.permanents[permanent].as_mut().unwrap();
         source.chosen = chosen_color.then(|| Arc::new(EntryChoice::Color(Color::Red)));
         let object = source.object;
-        let amount = EffectValue::BattlefieldMatching {
-            predicate: CardPredicate::creature(),
-        };
+        let amount = ObjectSelector::each_you_control(CardPredicate::creature()).count();
         let output = if chosen_color {
             Effect::AddOneColorManaValue {
                 amount,
@@ -1470,11 +1479,11 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         restrictions: ActivationRestrictions {
-            condition: Some(Condition::ControlsAtLeast {
-                count: 1,
-                distinct_names: false,
-                predicate: CardPredicate::card_type(CardType::Artifact),
-            }),
+            condition: Some(Condition::at_least(
+                ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
+                    .count(),
+                1,
+            )),
             ..Default::default()
         },
         costs: vec![PaymentCost::source(How::Tapped)],

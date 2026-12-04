@@ -1,4 +1,5 @@
 //! Champions of Kamigawa.
+use managym_state::ability::{Aggregate, ObjectProperty};
 use managym_state::{
     ability::{Actor, Condition, Effect, ObjectSelector, PaymentCost, PlayerSelector, TargetSpec},
     card::{
@@ -87,10 +88,13 @@ fn myojin_of_nights_reach() -> CardDefinition {
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::This,
                 keywords: Keywords::of(&[Keyword::Indestructible]),
-                condition: Some(Condition::SourceCountersAtLeast {
-                    kind: CounterKind::Divinity,
-                    count: 1,
-                }),
+                condition: Some(Condition::at_least(
+                    ObjectSelector::This.property(
+                        ObjectProperty::Counters(CounterKind::Divinity),
+                        Aggregate::Sum,
+                    ),
+                    1,
+                )),
             })],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::remove_counters(CounterKind::Divinity, 1)],

@@ -1,7 +1,7 @@
 //! Dissension.
 use managym_state::ability::{
-    Ability, Actor, Effect, EffectValue, LibraryEnd, ObjectSelector, PaymentCost, Per,
-    PlayerSelector, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
+    Ability, Actor, Aggregate, Effect, LibraryEnd, ObjectProperty, ObjectSelector, PaymentCost,
+    Per, PlayerSelector, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
     TriggerSubject,
 };
 use managym_state::card::{
@@ -34,10 +34,16 @@ fn condemn() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             targeting: vec![TargetRequirement::one(attacker.clone())],
             spell_effects: vec![
-                Effect::put_in_library(ObjectSelector::Target(attacker), LibraryEnd::Bottom),
+                Effect::put_in_library(
+                    ObjectSelector::Target(attacker.clone()),
+                    LibraryEnd::Bottom,
+                ),
                 Effect::ForPlayer {
                     player: PlayerSelector::TargetController,
-                    effects: vec![Effect::gain_life(EffectValue::TargetToughness)],
+                    effects: vec![Effect::gain_life(
+                        ObjectSelector::Target(attacker)
+                            .property(ObjectProperty::Toughness, Aggregate::Sum),
+                    )],
                 },
             ],
             text_box: text_box.into(),

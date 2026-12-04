@@ -1,4 +1,5 @@
 //! Innistrad: Midnight Hunt.
+use managym_state::ability::PlayerQuantity;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
@@ -282,11 +283,11 @@ fn slow_land(
             name: name.into(),
             types: CardTypes::new([CardType::Land]),
             replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
-                EntryUnless::Condition(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 2,
-                    predicate: CardPredicate::card_type(CardType::Land),
-                }),
+                EntryUnless::Condition(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                        .count(),
+                    2,
+                )),
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -313,7 +314,10 @@ fn search_party_captain() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             statics: vec![StaticAbility::CostsLess {
-                amount: EffectValue::CreaturesAttackedThisTurn,
+                amount: EffectValue::player(
+                    PlayerSelector::You,
+                    PlayerQuantity::CreaturesAttackedThisTurn,
+                ),
                 condition: None,
             }],
             abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],

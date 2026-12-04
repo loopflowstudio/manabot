@@ -2,7 +2,7 @@
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
-        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -108,7 +108,10 @@ fn fists_of_flame() -> CardDefinition {
                 Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
                     Modification::ModifyPt {
-                        power: EffectValue::CardsDrawnMinus { subtract: 0 },
+                        power: EffectValue::this_turn_count(
+                            PlayerSelector::You,
+                            TurnCount::CardsDrawn,
+                        ),
                         toughness: EffectValue::Fixed(0),
                     },
                 ),

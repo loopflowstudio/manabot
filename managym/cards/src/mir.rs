@@ -1,6 +1,6 @@
 //! Mirage.
 
-use managym_state::ability::EffectValue;
+use managym_state::ability::{EffectValue, PlayerQuantity, PlayerSelector};
 use managym_state::{
     ability::{Effect, TargetSpec},
     card::{
@@ -93,8 +93,14 @@ fn maro() -> CardDefinition {
             power: Some(0),
             toughness: Some(0),
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
-                power: Some(EffectValue::CardsInHand),
-                toughness: Some(EffectValue::CardsInHand),
+                power: Some(EffectValue::player(
+                    PlayerSelector::You,
+                    PlayerQuantity::CardsInHand,
+                )),
+                toughness: Some(EffectValue::player(
+                    PlayerSelector::You,
+                    PlayerQuantity::CardsInHand,
+                )),
             }])],
             text_box:
                 "Maro's power and toughness are each equal to the number of cards in your hand."

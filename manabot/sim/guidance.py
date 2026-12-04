@@ -16,6 +16,7 @@ from manabot.env.observation import (
     encode_policy_batch,
 )
 from manabot.infra.identity import file_sha256
+from manabot.policy.game_input import PolicySpace, require_search_space
 from manabot.policy.protocol import BackendPolicy, PolicyLoader
 from manabot.sim.players import CODE_PLAYER_KINDS, build_code_player
 from manabot.sim.registration import PlayerRegistration
@@ -104,7 +105,7 @@ def build_registered_player(
     seed: int,
     checkpoint_path: str | None = None,
     backend: PolicyLoader | None = None,
-) -> tuple[MatchupPlayer, ObservationSpace | None]:
+) -> tuple[MatchupPlayer, PolicySpace | None]:
     """Resolve the additive prior-only candidate or delegate unchanged kinds."""
 
     spec = dict(registration.player_spec)
@@ -121,6 +122,7 @@ def build_registered_player(
     if backend is None:
         raise ValueError("a checkpoint player requires an injected backend")
     agent, observation_space = backend.load_policy(checkpoint_path)
+    require_search_space(observation_space)
     evaluator = PolicyPriorRandomLeafEvaluator(agent, observation_space)
     player = DeterminizedPuctPlayer(
         int(spec["sims"]),
@@ -152,7 +154,7 @@ def _build_policy_player(
     seed: int,
     checkpoint_path: str | None = None,
     backend: PolicyLoader | None = None,
-) -> tuple[MatchupPlayer, ObservationSpace | None]:
+) -> tuple[MatchupPlayer, PolicySpace | None]:
     spec = dict(registration.player_spec)
     if registration.runner_kind == "checkpoint":
         if checkpoint_path is None:

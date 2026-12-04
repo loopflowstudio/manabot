@@ -313,28 +313,26 @@ fn campus_guide() -> CardDefinition {
                 },
                 // "then shuffle and put that card on top": the shuffle
                 // precedes the placement, so the revealed card ends on top.
-                effects: vec![Effect::Modal {
-                    modes: vec![
-                        vec![Effect::SelectCards {
-                            may: false,
-                            distinct_names: false,
-                            from: ObjectSelector::Zone(ZoneType::Library),
-                            predicate: CardPredicate::basic_land(),
-                            max_mana_value: None,
-                            min: 0,
-                            max: EffectValue::Fixed(1),
-                            effects: vec![
-                                Effect::Reveal {
-                                    what: ObjectSelector::Selected,
-                                },
-                                Effect::ShuffleLibrary,
-                                Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top),
-                            ],
-                            if_declined: vec![Effect::ShuffleLibrary],
-                        }],
-                        vec![],
-                    ],
-                }],
+                effects: vec![Effect::choose_one(vec![
+                    vec![Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
+                        from: ObjectSelector::Zone(ZoneType::Library),
+                        predicate: CardPredicate::basic_land(),
+                        max_mana_value: None,
+                        min: 0,
+                        max: EffectValue::Fixed(1),
+                        effects: vec![
+                            Effect::Reveal {
+                                what: ObjectSelector::Selected,
+                            },
+                            Effect::ShuffleLibrary,
+                            Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top),
+                        ],
+                        if_declined: vec![Effect::ShuffleLibrary],
+                    }],
+                    vec![],
+                ])],
             }],
             text_box: text_box.into(),
             ..Default::default()

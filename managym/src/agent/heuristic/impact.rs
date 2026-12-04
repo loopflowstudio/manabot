@@ -802,7 +802,18 @@ impl EffectContext<'_, '_> {
     ) -> f32 {
         let board = self.board;
         let active = frame.and_then(|f| f.active_clause).unwrap_or(0);
-        let (effects, spec) = if effects.clauses.is_empty() {
+        // For a multi-mode spell, the announced target clauses are the
+        // concatenation of the chosen bullets' clauses in printed order.
+        let selected = frame
+            .filter(|f| !effects.modes.is_empty() && !f.effect_execution.is_empty())
+            .into_iter()
+            .flat_map(crate::agent::effect_execution::chosen_spell_modes)
+            .filter_map(|index| effects.modes.get(index))
+            .flat_map(|mode| &mode.clauses)
+            .nth(active);
+        let (effects, spec) = if let Some(clause) = selected {
+            (clause, clause.target(0))
+        } else if effects.clauses.is_empty() {
             (effects, effects.target(active))
         } else if let Some(clause) = effects.clauses.get(active) {
             (clause, clause.target(0))

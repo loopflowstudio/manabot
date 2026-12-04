@@ -1,4 +1,5 @@
 //! Final Fantasy.
+use managym_state::ability::{CompareOp, PlayerQuantity};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
@@ -54,10 +55,15 @@ fn cecil() -> CardDefinition {
                 effects: vec![
                     Effect::LoseLife {
                         player: PlayerSelector::You,
-                        amount: EffectValue::TriggerDamage,
+                        amount: EffectValue::TriggeringAmount,
                     },
                     Effect::If {
-                        condition: Condition::AtMostHalfStartingLife,
+                        condition: Condition::compare(
+                            EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
+                            CompareOp::Le,
+                            EffectValue::player(PlayerSelector::You, PlayerQuantity::StartingLife)
+                                .div_down(2),
+                        ),
                         then: vec![
                             Effect::Untap {
                                 what: ObjectSelector::This,

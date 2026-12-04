@@ -1,4 +1,5 @@
 //! Magic Origins.
+use managym_state::ability::Modes;
 use managym_state::ability::PaymentCost;
 use managym_state::ability::{
     Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, TargetSpec,
@@ -159,7 +160,7 @@ fn demonic_pact() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: true,
@@ -169,7 +170,7 @@ fn demonic_pact() -> CardDefinition {
                         vec![Effect::draw_cards(EffectValue::Fixed(2))],
                         vec![Effect::LoseGame],
                     ],
-                }],
+                })],
             }],
             ..Default::default()
         },
@@ -323,9 +324,13 @@ fn dwynen_gilt_leaf_daen() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![Effect::gain_life(EffectValue::AttackingMatching {
-                    predicate: elf,
-                })],
+                effects: vec![Effect::gain_life(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        attacking: true,
+                        ..elf
+                    })
+                    .count(),
+                )],
             }],
             text_box: text_box.into(),
             ..Default::default()

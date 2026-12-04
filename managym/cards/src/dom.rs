@@ -1,5 +1,5 @@
 //! Dominaria.
-use managym_state::ability::EffectValue;
+use managym_state::ability::{Actor, EffectValue, Scope};
 use managym_state::{
     ability::{
         Ability, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec, TriggerSubject,
@@ -163,10 +163,11 @@ fn ghitu_lavarunner() -> CardDefinition {
             toughness: Some(2),
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::GraveyardAtLeast {
-                    count: 2,
-                    predicate: CardPredicate::instant_or_sorcery(),
-                }),
+                Some(Condition::at_least(
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::instant_or_sorcery())
+                        .count(),
+                    2,
+                )),
                 vec![
                     Modification::pump(1, 0),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
@@ -239,13 +240,17 @@ fn knight_of_grace() -> CardDefinition {
                 StaticAbility::HexproofFrom(SourceQuality::Color(Color::Black)),
                 StaticAbility::continuous(
                     StaticScope::This,
-                    Some(Condition::BattlefieldAtLeast {
-                        count: 1,
-                        predicate: CardPredicate {
-                            colors_any: vec![Color::Black],
-                            ..Default::default()
-                        },
-                    }),
+                    Some(Condition::at_least(
+                        ObjectSelector::each(
+                            Scope::Battlefield,
+                            CardPredicate {
+                                colors_any: vec![Color::Black],
+                                ..Default::default()
+                            },
+                        )
+                        .count(),
+                        1,
+                    )),
                     vec![Modification::pump(1, 0)],
                 ),
             ],
@@ -273,13 +278,17 @@ fn knight_of_malice() -> CardDefinition {
                 StaticAbility::HexproofFrom(SourceQuality::Color(Color::White)),
                 StaticAbility::continuous(
                     StaticScope::This,
-                    Some(Condition::BattlefieldAtLeast {
-                        count: 1,
-                        predicate: CardPredicate {
-                            colors_any: vec![Color::White],
-                            ..Default::default()
-                        },
-                    }),
+                    Some(Condition::at_least(
+                        ObjectSelector::each(
+                            Scope::Battlefield,
+                            CardPredicate {
+                                colors_any: vec![Color::White],
+                                ..Default::default()
+                            },
+                        )
+                        .count(),
+                        1,
+                    )),
                     vec![Modification::pump(1, 0)],
                 ),
             ],

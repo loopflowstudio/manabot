@@ -37,7 +37,9 @@ fn gate_colossus() -> CardDefinition {
             power: Some(8),
             toughness: Some(8),
             statics: vec![
-                StaticAbility::CostsLessPerPermanent(CardPredicate::subtype("Gate")),
+                StaticAbility::costs_less(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Gate")).count(),
+                ),
                 StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(CardPredicate {
                     max_power: Some(2),
                     ..CardPredicate::creature()
@@ -136,13 +138,11 @@ fn archway_angel() -> CardDefinition {
                 },
                 intervening_if: None,
                 // One gain of twice the Gates (CR 119.9), not one per Gate.
-                effects: vec![Effect::gain_life(EffectValue::Scaled {
-                    factor: 2,
-                    divisor: None,
-                    value: Box::new(
-                        ObjectSelector::each_you_control(CardPredicate::subtype("Gate")).count(),
-                    ),
-                })],
+                effects: vec![Effect::gain_life(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Gate"))
+                        .count()
+                        .times(2),
+                )],
             }],
             text_box: text_box.into(),
             ..Default::default()

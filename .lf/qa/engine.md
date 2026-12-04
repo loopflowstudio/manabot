@@ -141,6 +141,24 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `read_record` before retrying. Its phase should be `ready`, with both
   pre-call prefixes intact. Correcting the batch should spend the same fresh
   seed as a first successful load.
+- For card-program refactors, replay identical seeds and actions against the
+  branch base (MTG-543 for MTG-622). Compare both seats' `toJSON()` at each decision. Fingerprint
+  the non-string values and collect unique strings once per game. Inspect a
+  difference at its JSON path. Copy exceptions expose learning tokens in
+  `program`, and generated descriptions reach offers, stack labels and LLM text.
+  To inspect every comparison, deserialize each catalog `Compare` as a
+  `Condition` and render it with `condition_text`. The card’s `text_box`
+  carries its printed wording.
+  MTG-622's per-step string lists reached 7 GB. A 300-second child-process
+  timeout contained a native step hang on seed 5048 on both engines (MTG-671).
+  The base is the merge base with the parent branch (`git merge-base HEAD
+  <parent>`), not the parent's tip. Give a base worktree its own fresh
+  `CARGO_TARGET_DIR`: reusing another worktree's target dir compiled the base's
+  card crates against a cached newer `managym-state` (`no variant named …`).
+  416 paired games took about 21 minutes per engine at host load 30–90. To
+  read 500+ changed strings, pair each removed string with its closest added
+  one (`difflib.get_close_matches`) and count the differing word spans after
+  replacing digits; regressions then show as a few phrase pairs.
 - Trigger-resolution fixes (what an ability does to its own source or a
   target): play seeded random games with decks built around the card, take
   `DeclineChoice` about half the time at target choices, and count zone

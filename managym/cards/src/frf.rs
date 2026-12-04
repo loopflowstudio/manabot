@@ -44,14 +44,14 @@ fn flamewake_phoenix() -> CardDefinition {
                         Actor::You,
                     )),
                 },
-                intervening_if: Some(Condition::ControlsAtLeast {
-                    count: 1,
-                    distinct_names: false,
-                    predicate: CardPredicate {
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
                         min_power: Some(4),
                         ..CardPredicate::creature()
-                    },
-                }),
+                    })
+                    .count(),
+                    1,
+                )),
                 effects: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{R}")),
                     if_paid: vec![Effect::put_onto_battlefield(ObjectSelector::This, false)],
@@ -112,20 +112,18 @@ fn valorous_stance() -> CardDefinition {
             name: "Valorous Stance".into(),
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::creature()),
-                        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
-                    )],
-                    vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::permanent(CardPredicate {
-                            min_toughness: Some(4),
-                            ..CardPredicate::creature()
-                        }),
-                    ))],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::creature()),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                )],
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::permanent(CardPredicate {
+                        min_toughness: Some(4),
+                        ..CardPredicate::creature()
+                    }),
+                ))],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },

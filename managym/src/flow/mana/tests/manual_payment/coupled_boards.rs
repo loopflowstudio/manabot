@@ -1,7 +1,6 @@
 //! Constructed boards where one payment step changes the next step's rules.
 
 use super::{counter_replacement_mana_setup, only_card_in_main, payment_game, step_action};
-use crate::state::{ability::PaymentCost, payment::How};
 use crate::{
     agent::action::Action,
     flow::{
@@ -10,7 +9,10 @@ use crate::{
         payment::{CostComponent, CostPermissionContext, Help, PaymentProgress, TapPayment},
     },
     state::{
-        ability::{Actor, Condition, Effect, EffectValue, PlayerSelector, TurnCount},
+        ability::{
+            Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+            PaymentCost, PlayerSelector, TurnCount,
+        },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardType,
             DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, ManaAbility,
@@ -19,7 +21,7 @@ use crate::{
         effect::{EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::{Color, Mana, ManaCost},
-        payment::Toward,
+        payment::{How, Toward},
         permanent::CounterKind,
         player::ManaFloats,
         predicate::CardPredicate,
@@ -116,14 +118,14 @@ fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
 #[test]
 fn coupled_payer_replacement_requires_the_completing_order() {
     let output = Effect::If {
-        condition: Condition::ControlsAtLeast {
-            count: 1,
-            distinct_names: false,
-            predicate: CardPredicate {
+        condition: Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate {
                 min_power: Some(6),
                 ..CardPredicate::creature()
-            },
-        },
+            })
+            .count(),
+            1,
+        ),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
         otherwise: vec![Effect::add_mana(Mana::parse("G"))],
     };
@@ -235,9 +237,8 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
     .collect();
     let reader_object = game.permanent_object(reader).unwrap();
     let green_for_damage = |amount| Effect::If {
-        condition: Condition::this_turn_at_least(
-            PlayerSelector::EachOpponent,
-            TurnCount::LifeLost,
+        condition: Condition::at_least(
+            EffectValue::this_turn_count(PlayerSelector::EachOpponent, TurnCount::LifeLost),
             amount,
         ),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
@@ -355,7 +356,10 @@ fn coupled_mana_uses_haste_before_removing_its_counter() {
         .statics
         .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
             scope: StaticScope::This,
-            condition: Some(Condition::SourceCountersAtLeast { kind, count: 1 }),
+            condition: Some(Condition::at_least(
+                ObjectSelector::This.property(ObjectProperty::Counters(kind), Aggregate::Sum),
+                1,
+            )),
             keywords: Keywords::of(&[Keyword::Haste]),
         }));
     game.state[object].activated_abilities = vec![
@@ -607,14 +611,14 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
             restrictions: ActivationRestrictions {
-                condition: needs_hexproof.then_some(Condition::ControlsAtLeast {
-                    count: 1,
-                    distinct_names: false,
-                    predicate: CardPredicate {
+                condition: needs_hexproof.then_some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
                         keyword: Some(Keyword::Hexproof),
                         ..Default::default()
-                    },
-                }),
+                    })
+                    .count(),
+                    1,
+                )),
                 ..Default::default()
             },
             effects: vec![Effect::add_mana(Mana::parse("CC"))],
@@ -721,11 +725,11 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
     game.state[choice_object].mana_abilities.clear();
     game.state[choice_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![Effect::Modal {
-            modes: ["G", "R"]
+        effects: vec![Effect::choose_one(
+            ["G", "R"]
                 .map(|mana| vec![Effect::add_mana(Mana::parse(mana))])
                 .into(),
-        }],
+        )],
         ..Default::default()
     }];
     // A source with no native writes needs no coupled payment or reservations.
@@ -818,10 +822,10 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::If {
-                condition: Condition::GraveyardAtLeast {
-                    count: 1,
-                    predicate: CardPredicate::default(),
-                },
+                condition: Condition::at_least(
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
+                    1,
+                ),
                 then: vec![Effect::add_mana(Mana::parse("GG"))],
                 otherwise: vec![Effect::add_mana(Mana::parse("G"))],
             }],
@@ -974,15 +978,15 @@ fn coupled_help_tap_enables_the_mana_for_a_colored_pip() {
         game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::If {
-                condition: Condition::ControlsAtLeast {
-                    count: 1,
-                    distinct_names: false,
-                    predicate: CardPredicate {
+                condition: Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
                         named: Some(helper_name.into()),
                         tapped: true,
                         ..Default::default()
-                    },
-                },
+                    })
+                    .count(),
+                    1,
+                ),
                 then: vec![Effect::add_mana(Mana::parse("G"))],
                 otherwise: vec![Effect::add_mana(Mana::parse("C"))],
             }],
@@ -1074,10 +1078,10 @@ fn coupled_improvise_must_tap_before_delve_removes_the_artifact_type() {
     game.state[object].mana_abilities.clear();
     game.state[object].statics = vec![StaticAbility::continuous(
         StaticScope::This,
-        Some(Condition::GraveyardAtLeast {
-            count: 1,
-            predicate: CardPredicate::default(),
-        }),
+        Some(Condition::at_least(
+            ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
+            1,
+        )),
         vec![Modification::AddTypes(vec![CardType::Artifact])],
     )];
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
@@ -1183,9 +1187,8 @@ fn coupled_sacrifice_history_counts_a_treasure_token() {
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
-            condition: Condition::this_turn_at_least(
-                PlayerSelector::You,
-                TurnCount::PermanentsSacrificed,
+            condition: Condition::at_least(
+                EffectValue::this_turn_count(PlayerSelector::You, TurnCount::PermanentsSacrificed),
                 1,
             ),
             then: vec![Effect::add_mana(Mana::parse("GG"))],

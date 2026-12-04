@@ -186,10 +186,14 @@ fn normalize_whitespace(text: &str) -> String {
 /// Render the fixed offset of an additive CDA as part of its printed P/T.
 fn engine_pt(printed: Option<i32>, cda: Option<&EffectValue>) -> Option<String> {
     match cda {
-        Some(EffectValue::Sum(terms)) => {
-            let offset: i32 = terms
-                .iter()
-                .filter_map(|term| match term {
+        Some(EffectValue::Arithmetic {
+            op: managym::state::ability::ArithmeticOp::Add,
+            left,
+            right,
+        }) => {
+            let offset: i32 = [left, right]
+                .into_iter()
+                .filter_map(|term| match term.as_ref() {
                     EffectValue::Fixed(value) => Some(*value),
                     _ => None,
                 })

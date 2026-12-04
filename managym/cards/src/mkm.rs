@@ -44,7 +44,9 @@ fn proft_s_eidetic_memory() -> CardDefinition {
                     effects: vec![Effect::put_counters(
                         ObjectSelector::Target(TargetSpec::creature_you_control()),
                         CounterKind::PlusOnePlusOne,
-                        EffectValue::CardsDrawnMinus { subtract: 1 },
+                        EffectValue::this_turn_count(PlayerSelector::You, TurnCount::CardsDrawn)
+                            .minus(1)
+                            .non_negative(),
                     )],
                 },
             ],
