@@ -1,6 +1,6 @@
 # Epochs and learning rate on 50/50 TLA+FDN w384l8
 
-**Exploratory.** The six-arm screen passed offline Etude validation. The launch was held before rental because the remaining weekly RunPod allowance was unknown and the launcher had no six-slot L40S target. The screen spent USD 0.00 and produced zero checkpoints or evaluation games.
+**Exploratory.** Etude admitted all six arms on one RunPod L40S. Held-out strength and numerical health are pending.
 
 ## Question
 
@@ -32,29 +32,11 @@ At the baseline learning rate (`0.0001` cap, `0.5` decaying numerator), the scre
 
 ## Results
 
-All six arms stopped before rental.
+The six runs share rental `rp-l40s-s6-6e4cb9c80e7d`. No evaluation scores are available at admission.
 
-| Arm | Run state | Updates completed | Active pace (`s/update`) | Spend | Held-out TLA at u400 | Held-out FDN at u400 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 epoch, 1× rate (control) | Held before rental | `0 / 400` | — | `$0.00` | — (`0 / 64` deals) | — (`0 / 64` deals) |
-| 2 epochs, 1× rate | Held before rental | `0 / 400` | — | `$0.00` | — (`0 / 64` deals) | — (`0 / 64` deals) |
-| 4 epochs, 1× rate | Held before rental | `0 / 400` | — | `$0.00` | — (`0 / 64` deals) | — (`0 / 64` deals) |
-| 1 epoch, 4× rate | Held before rental | `0 / 400` | — | `$0.00` | — (`0 / 64` deals) | — (`0 / 64` deals) |
-| 2 epochs, 3× rate | Held before rental | `0 / 400` | — | `$0.00` | — (`0 / 64` deals) | — (`0 / 64` deals) |
-| 4 epochs, 3× rate | Held before rental | `0 / 400` | — | `$0.00` | — (`0 / 64` deals) | — (`0 / 64` deals) |
+## Interpretation
 
-## What they support
-
-Offline validation checks six run declarations, their 20-hour slot limits, and the USD 24.00 total of their declared caps. A simulated checkpoint listing verifies that equal-update evaluations are scheduled as soon as both checkpoints exist, matched-time evaluations use the nearest settled control checkpoint, and the two schedules share Etude match identities when they select the same pair. Strength, training speed, and numerical stability remain unmeasured.
-
-## Recommendation
-
-Keep the standing `tla-v3` defaults (`epochs=1`, `learning_rate_max=0.0001`, `learning_rate_scale=0.5`) unchanged.
-
-Before launching this screen:
-
-1. Confirm the weekly spending cap and the remaining RunPod allowance.
-2. Configure a six-slot L40S target on `mini-heart.local` and quote the full rental window, including startup, within the USD 24.00 experiment cap. Use Etude SDK 0.5.3 for launcher commands.
+The single-seed screen needs completed crossed-deal games before it can distinguish the arms. The standing `tla-v3` recipe uses one epoch at the baseline rate.
 
 ## Caveats
 
@@ -65,25 +47,16 @@ Before launching this screen:
 
 ### Run ledger
 
-| Job (`tla_fdn_epoch_bracket`) | Seed | Validated commit | Run ID | Status | Spend |
-| --- | ---: | --- | --- | --- | ---: |
-| `ep1-lr1` | 40902 | `5786ee7f229b5a410d45f5686722ca151ed76071` | None (not launched) | Held before rental | USD 0.00 |
-| `ep2-lr1` | 40902 | `5786ee7f229b5a410d45f5686722ca151ed76071` | None (not launched) | Held before rental | USD 0.00 |
-| `ep4-lr1` | 40902 | `5786ee7f229b5a410d45f5686722ca151ed76071` | None (not launched) | Held before rental | USD 0.00 |
-| `ep1-lr4` | 40902 | `5786ee7f229b5a410d45f5686722ca151ed76071` | None (not launched) | Held before rental | USD 0.00 |
-| `ep2-lr3` | 40902 | `5786ee7f229b5a410d45f5686722ca151ed76071` | None (not launched) | Held before rental | USD 0.00 |
-| `ep4-lr3` | 40902 | `5786ee7f229b5a410d45f5686722ca151ed76071` | None (not launched) | Held before rental | USD 0.00 |
+Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25` (UTC 2026-12-04). Final costs are pending.
 
-### Admission checks and launcher state
-
-Verified with `etude-sdk==0.5.3` against `mini-heart.local`:
-
-- `etude check experiments/tla_fdn_epoch_bracket.py`: passed offline (`6 runs, up to 120 machine-hours, $24.00`; each arm `max_hours=20`, `max_usd=4.00`, `max_attempts=1`).
-- `etude runs --experiment tla_fdn_epoch_bracket`: 0 runs.
-- `etude checkpoints --experiment tla_fdn_epoch_bracket`: 0 checkpoints.
-- `etude limits`: no spending-limit entry for `tla_fdn_epoch_bracket`.
-- `etude ondemands`: existing RunPod L40S definitions (`exp73-layout-gpu-l40s`, `mtg265-resume-l40s`, `bench-rp-l40s`) each allow 1 run per machine; no 6-slot L40S definition is configured.
-- The local Etude database reported a pending `ondemand_startup_allowance` migration. The launcher on `mini-heart.local` was compatible with SDK 0.5.3.
+| Etude run ID | Status |
+| --- | --- |
+| `tla_fdn_epoch_bracket/ep1-lr1@40902` | Admitted |
+| `tla_fdn_epoch_bracket/ep2-lr1@40902` | Admitted |
+| `tla_fdn_epoch_bracket/ep4-lr1@40902` | Admitted |
+| `tla_fdn_epoch_bracket/ep1-lr4@40902` | Admitted |
+| `tla_fdn_epoch_bracket/ep2-lr3@40902` | Admitted |
+| `tla_fdn_epoch_bracket/ep4-lr3@40902` | Admitted |
 
 ### Pinned commits and inputs
 
@@ -100,3 +73,5 @@ Verified with `etude-sdk==0.5.3` against `mini-heart.local`:
 **2026-12-04 UTC — evaluation scheduling verified offline.** Equal-update and matched-time evaluations now enter the schedule independently as their checkpoint pairs become available. Both comparisons reuse the same crossed-deal results when their checkpoints coincide.
 
 **2026-12-04 UTC — rental window shortened.** The six-slot target was registered and the USD 15 experiment ceiling set. Etude quoted the L40S at USD 1.09/hour and refused 14 hours under the per-arm caps. The next quote uses 13 hours with the same update target and comparisons.
+
+**2026-12-04 UTC — all six arms admitted.** Etude quoted USD 14.44 for one shared rental. The first submission expired during Git source preparation, before any run was recorded. The second submission reused local Git objects and admitted the same commit on all six slots. [Etude source-preparation defect](loopflow://etude/task/4b04c7)
