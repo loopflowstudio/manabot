@@ -71,3 +71,56 @@ projection threshold allows at most 50.2 warm seconds per update before setup,
 smoke and any partial-packing overhead. If the projection exceeds USD 15,
 shorten all arms together to 300 updates before changing batch sizes.
 [GPU packing benchmark](gpu_packing_bench.md)
+
+## Local admission and replay
+
+The two encoders have 154,560 (GRU) and 413,440 (Transformer and final
+LayerNorm) program encoder parameters. The complete policies have 5,062,562
+and 5,321,442 parameters with frames off. Frames add 4,320 parameters to each.
+
+The frames-on Transformer smoke used two CPU streams and float32, then
+published the raw update 1 checkpoint
+`fa6090bae3c432cc6056b6510087c137a732b5cef6b3f7e116b4bc78042539c3`.
+It took 74.48 seconds of active training for 407 learner transitions
+and 134.11 seconds including setup and publication. Reopening it on a
+training deal produced four valid crossed legs and 175 decisions. Command
+replay passed all four legs with zero mismatches. The timing fixture had a
+240-second cap per leg. No held-out scores inform the predictions.
+
+## Blackwell smoke
+
+Both attempts ran on `rp-pro6000-s8-5c12f36fe9e7` from source
+`63a8799333d1` with Torch 2.15.0+cu132. Etude reported six sharing
+runs in the completed placements. Both study slots are released.
+At the last check, Etude estimated USD 0.53 in total. Final attribution
+is pending while the shared rental serves other runs.
+
+The forced FlashAttention gate ran four BF16 cases with five 32-wide heads.
+Both Transformer layouts had zero observed log-probability and value
+differences before and after fused Adam. GRU with frames on passed with
+maximum differences of 0.00003076 for log probabilities and 0.001953125 for
+values. GRU with frames off had an initial maximum log-probability difference
+of 0.00002038 and a value difference of 0.0026245117, above the 0.002 bound.
+That case stopped before Adam. The failed gate ended `tf-frames-smoke@73701`
+during setup, before it produced Transformer timing or memory measurements.
+
+`gru-frames-smoke@73701` completed ten updates and 65,576 learner transitions.
+Its raw update 10 checkpoint was
+`7d2acca2ab887d5563115a4689e7ca4f6c830caca1ea9c67f57d3a08d2adb285`.
+Total active training was 182.15 seconds. Warm medians over updates 3–10
+were 17.29 seconds per update and 2.72 milliseconds per learner row.
+Median collection and learning times were 14.76 and 2.57 seconds. Within
+collection, environment stepping and encoding took 0.60 seconds, observation
+preparation 2.60 seconds, and policy inference and action selection
+10.69 seconds. Maximum sampled RSS was 2.83 GiB and peak Torch-reserved
+VRAM was 0.78 GiB. The run recorded zero rejected optimizer steps and
+zero nonfinite values. Maximum selected behavior log-ratio was 0.0014603.
+The unreadable rate still needs verification from the stored game ledger.
+
+Applying the benchmark's eight-to-six slot timing ratio of 62.4/48.5 to this
+GRU smoke yields 22.25 seconds per update using billed sharing as the occupancy
+estimate. Eight GRU-speed runs on one
+fully packed Blackwell would cost about USD 6.65 for 400 updates, or USD 7.85
+with a 15-minute allowance for setup and partial packing and the current
+smoke estimate. The Transformer timing and memory measurements are required
+for a study-wide projection. The eight-run grid awaits a passing parity gate.

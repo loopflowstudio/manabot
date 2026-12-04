@@ -1,5 +1,11 @@
-at: 9b0b37d17f279de6e4d8b6057cc85c84b2b30244
+at: dfe93abc1f4a28bb347f079c1e36959028ebf588
 first:
+  - path: experiments/reports/tla_scene_encoder_2x2.md
+    why: Frozen predictions, decision rule, and smoke evidence
+  - path: experiments/tla_scene_encoder_2x2.py
+    why: Matched training arms and paired scoring schedules
+  - path: tests/eval/test_tla_scene_encoder_2x2.py
+    why: Resolved recipe, deck separation, and shared time budget
   - path: manabot/README.md
     why: Scene encoder choices and checkpoint behavior
   - path: manabot/scene/input.py

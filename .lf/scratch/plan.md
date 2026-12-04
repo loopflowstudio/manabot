@@ -208,7 +208,7 @@ The next review passes when:
 3. CPU collection-vs-learner parity (before/after fused Adam, `2e-6`) passes for all four `{gru, transformer} × {frames off, on}` cases through real printed-card and runtime programs, collection cache, learner and checkpoint reopen.
 4. Program tests show: scalar-vs-batch objective and stack-vs-expanded equivalence for the transformer (logits, value, encoder gradients); context crossing into a target span; isolation between adjacent programs; short-program sum and subspan→full-program mapping preserved; RoPE order sensitivity.
 5. The CUDA gate covers 5×32 heads with mixed long-program lengths and proves FlashAttention ran forward and backward (forced backend or kernel trace), with nonzero finite encoder gradients.
-6. `experiments/tla_scene_encoder_2x2.py` derives all 9 jobs from one resolved setting with the pinned 2,000/10,000 schedule; a test asserts they differ only in encoder, frames and seed; disjointness is certified against the trophy train population.
+6. `experiments/tla_scene_encoder_2x2.py` derives all ten runs from one resolved setting with the pinned 2,000/10,000 schedule; a test asserts they differ only in encoder, frames and seed; disjointness is certified against the trophy train population.
 7. The pre-scoring report contains the frozen decision rule, numeric predictions and packed-rate cost projection, and is committed before any scored match.
 
 ## Deferred findings
@@ -228,10 +228,11 @@ The next review passes when:
 
 - **Pass 1 complete** in `3e5f67e298` and `9b0b37d17f`. Scene uses packed rotary program attention with a versioned checkpoint receipt and verified CPU training and replay.
 
-### Pass 2: Experiment declaration, frozen pre-scoring report, Blackwell CUDA gate + packed-cost smoke
-- Write `experiments/tla_scene_encoder_2x2.py` (target 6) and `tests/eval/test_tla_scene_encoder_2x2.py`; `etude check`, local CPU 1-update smoke, 1-deal replay.
-- Set the USD 20 limit, then run the paid smoke for both encoder families with the target-5 gate in setup; record occupancy, RSS, VRAM, placement, `s/upd`, `ms/row`; project the 8-run bill at the packed rate; shorten all arms equally if needed.
-- Commit the pre-scoring report (target 7) before Pass 3.
+### Pass 2: Experiment declaration and Blackwell gate
+- Implemented the experiment and froze the pre-scoring report in `7bc2ef9776`, `63a8799333` and `dfe93abc1f`. Etude expands eight full runs and two frames-on timing smokes. The paired TLA and FDN schedules and the common per-seed time budget have directed coverage. The CPU smoke published raw update 1 and replayed 175 decisions in four valid legs.
+- The pass started at `b398325b49be75763d4ff918b35d594ab76ab1c3`. The scoped diff verifier rebuilt the dev extension and passed all 227 selected tests in 121.845 seconds. The public API and package boundaries checks passed, with MLX skipped. Etude validated the declarations and built a report from the CPU smoke.
+- **Counterexample on Blackwell.** The forced FlashAttention gate passed both Transformer layouts exactly before and after Adam and passed GRU with frames on. GRU with frames off exceeded the BF16 value tolerance before Adam (0.0026245117 vs 0.002). The Transformer smoke ended in setup. The GRU/frames-on timing smoke finished ten updates. Both slots are released and the launcher estimates USD 0.53 while the shared rental settles. The report contains the measured timing, memory, guards and the GRU-only packed estimate.
+- **Review before dependent work.** Reproduce the failing case against the pre-change GRU at fixed width and seeds. Trace cached versus full-bank printed-program encodings and value intermediates. CUDA packed GRU already disables autocast and can still use cuDNN TF32 under the BF16 preset. Test whether either batch composition or TF32 accounts for the value drift before selecting a fix. Keep the planned tolerance and checkpoint contract. The Transformer timing, study-wide cost projection and all eight training runs require a passing gate.
 
 ### Pass 3: Controlled 2×2 training on shared `rp-pro6000-s8`
 - Queue the 8 runs; `etude wait`; verify this study's slots released and settled spend; extract `training_seconds`, warm phase medians, peak VRAM/RSS, unreadable counts, guards, decisions and optimizer exposures per update, checkpoint SHA-256 pins (`u50`, `u200`, per-seed common budget, endpoint).
