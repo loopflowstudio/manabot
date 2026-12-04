@@ -78,6 +78,41 @@ pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
             seats[1].add("Gratuitous Violence", 2);
             seats[1].add("Gray Ogre", size);
         }
+        "window-attack" => {
+            seat.add("Gray Ogre", size);
+            seats[1].add("Boarded Window", size);
+        }
+        "syncopate-payment" => {
+            seat.add("Island", size);
+            seat.add("Honored Heirloom", size);
+            seat.hand.push("Gray Ogre".into());
+            seat.hand.push("Syncopate".into());
+        }
+        "survey-selection" => {
+            seat.add("Crawling Infestation", 1);
+            seat.hand.push("Cartographer's Survey".into());
+            let lands = ["Deathcap Glade", "Stormcarved Coast", "Forest"];
+            seat.library_top = (0..7)
+                .map(|i| {
+                    if i < size {
+                        lands[i % lands.len()]
+                    } else {
+                        "Gray Ogre"
+                    }
+                    .into()
+                })
+                .collect();
+        }
+        "swarm-attack" => {
+            seat.add("Screaming Swarm", 1);
+            seat.add("Crawling Infestation", 1);
+            seat.add("Dawnhart Disciple", 1);
+            seat.add("Gray Ogre", size);
+        }
+        "cathars-targets" => {
+            seat.add("Gray Ogre", size);
+            seat.hand.push("Arm the Cathars".into());
+        }
         _ => unreachable!(),
     }
     // Keep priority visible while spells, triggers and combat damage settle.
@@ -115,6 +150,16 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             game.state.players[0]
                 .mana_pool
                 .add(&Mana::parse("5WWUUBBRRGG"), None);
+        }
+        "syncopate-payment" | "survey-selection" | "cathars-targets" => {
+            let pool = match recipe.state.as_str() {
+                "syncopate-payment" => format!("2R{}U", recipe.size),
+                "survey-selection" => "3G".into(),
+                _ => "1WW".into(),
+            };
+            env.fixture_game_mut().state.players[0]
+                .mana_pool
+                .add(&Mana::parse(&pool), None);
         }
         "necroduality-copies" => {
             env.fixture_game_mut().state.players[0]
@@ -282,6 +327,81 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             }
             unreachable!()
         }
+        "window-attack" => {
+            let attackers = declare_all_but_one(root, recipe.size);
+            let declared = follow(&attackers, &[("attack", 0)]);
+            let mut after = declared.fork().unwrap();
+            let game = after.fixture_game_mut();
+            let ogres: Vec<_> = game
+                .state
+                .permanents
+                .iter()
+                .flatten()
+                .filter(|p| game.state[p.object].name == "Gray Ogre")
+                .map(|p| game.state.permanent_of(p.object).unwrap())
+                .collect();
+            for ogre in ogres {
+                assert_eq!(game.characteristics(ogre).pt().0, 2 - recipe.size as i32);
+            }
+            vec![
+                ("last-attacker".into(), attackers),
+                ("attacked".into(), declared),
+            ]
+        }
+        "syncopate-payment" => {
+            let ogre = follow(root, &[("cast", 0)]);
+            let syncopate = advance_to(follow(&ogre, &[("cast", 0)]), ChooseTarget);
+            let resolving = before_resolution(follow(&syncopate, &[("choice", 0)]), false);
+            let payment = advance_to(follow(&resolving, &[("resolve", 0)]), PayOrNot);
+            vec![
+                ("syncopate-target".into(), syncopate),
+                ("pay-x".into(), payment),
+            ]
+        }
+        "survey-selection" => {
+            let first = advance_to(follow(root, &[("cast", 0)]), LookAndSelect);
+            assert_eq!(first.action_count().unwrap(), recipe.size.min(7) + 1);
+            let second = follow(&first, &[("choice", 0)]);
+            let mut points = vec![("first-land".into(), first)];
+            if second.action_space_kind() == Some(LookAndSelect) {
+                points.push(("second-land".into(), second));
+            }
+            points
+        }
+        "swarm-attack" => {
+            let attackers = declare_all_but_one(root, recipe.size + 2);
+            let target = advance_to(follow(&attackers, &[("attack", 0)]), ChooseTarget);
+            let mill = before_resolution(follow(&target, &[("choice", 0)]), false);
+            vec![
+                ("last-attacker".into(), attackers),
+                ("swarm-target".into(), target),
+                ("mill".into(), mill),
+            ]
+        }
+        "cathars-targets" => {
+            let mut clause = advance_to(follow(root, &[("cast", 0)]), ChooseTarget);
+            let mut points = Vec::new();
+            for n in 1..=3.min(recipe.size) {
+                assert_eq!(clause.action_space_kind(), Some(ChooseTarget));
+                points.push((format!("target-{n}"), clause.fork().unwrap()));
+                clause = follow(&clause, &[("choice", 0)]);
+            }
+            points
+        }
         _ => unreachable!(),
     }
+}
+
+/// Declare `attackers - 1` of the board's attackers, stopping at the last
+/// attacker's declaration.
+fn declare_all_but_one(root: &Env, attackers: usize) -> Env {
+    let mut env = combat(root, false).unwrap();
+    for _ in 1..attackers {
+        env = follow(&env, &[("attack", 0)]);
+    }
+    assert_eq!(
+        env.action_space_kind(),
+        Some(ActionSpaceKind::DeclareAttacker)
+    );
+    env
 }

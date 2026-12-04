@@ -44,6 +44,11 @@ const STATES: &[(&str, &str)] = &[
     ("crawler-exile", "Patchwork Crawler has the activated abilities of N linked creature cards, distinct through N=16"),
     ("necroduality-copies", "Two Necrodualities copy each of N Wretched Throngs beside Archghoul and Headless Rider"),
     ("pummeler-blockers", "N Gray Ogres under two Gratuitous Violences block a six-counter Magma Pummeler"),
+    ("window-attack", "N Gray Ogres attack into N Boarded Windows, each giving every attacker -1/-0"),
+    ("syncopate-payment", "Syncopate with X = N counters its caster's own Gray Ogre; pay {X} from N Islands and N Honored Heirlooms"),
+    ("survey-selection", "Cartographer's Survey sees min(N, 7) slow and basic lands among its seven cards beside Crawling Infestation"),
+    ("swarm-attack", "Screaming Swarm, Dawnhart Disciple and N Gray Ogres attack beside Crawling Infestation; the Swarm mills that many"),
+    ("cathars-targets", "Arm the Cathars chooses three distinct targets among N Gray Ogres"),
     ("blood-payment", "Restless Bloodseeker, N Blood, N cards in hand and one graveyard Falkenrath Forebear; reserve two Blood"),
     ("forebear-graveyard", "Same Blood payment with N graveyard Falkenrath Forebears"),
     ("blood-listeners", "Sacrifice a Blood among N Gluttonous Guests beside Blood Hypnotist, Sanguine Statuette, Welcoming Vampire and Voldaren Bloodcaster"),
@@ -308,7 +313,12 @@ fn recipe(name: &str, size: usize) -> Recipe {
         | "initiate-payment"
         | "crawler-exile"
         | "necroduality-copies"
-        | "pummeler-blockers" => vow::seats(name, size, &mut seats),
+        | "pummeler-blockers"
+        | "window-attack"
+        | "syncopate-payment"
+        | "survey-selection"
+        | "swarm-attack"
+        | "cathars-targets" => vow::seats(name, size, &mut seats),
         "blood-payment" | "forebear-graveyard" => {
             seats[0].add("Restless Bloodseeker", 1);
             seats[0].add("Swamp", 1);
@@ -1919,7 +1929,12 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         | "initiate-payment"
         | "crawler-exile"
         | "necroduality-copies"
-        | "pummeler-blockers" => {
+        | "pummeler-blockers"
+        | "window-attack"
+        | "syncopate-payment"
+        | "survey-selection"
+        | "swarm-attack"
+        | "cathars-targets" => {
             result.extend(vow::checkpoints(recipe, root));
             return result;
         }

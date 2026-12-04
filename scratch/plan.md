@@ -151,7 +151,7 @@ None.
 
 ## Stress shapes
 
-All five boards are added to `managym/examples/bench_states/vow.rs` for `card-perf` (each scales by `size` to measure scaling behavior and verify cache ownership):
+All five boards are in `managym/examples/bench_states/vow.rs` as `window-attack`, `syncopate-payment`, `survey-selection`, `swarm-attack` and `cathars-targets` (built in Slice 6, simplified: no planeswalker defender in `window-attack`; Syncopate counters its caster's own Gray Ogre so one seat acts throughout). Each scales by `size` for `card-perf`:
 
 - `vow6-boarded-window-combat`: `Boarded Window` (N copies, seat 0) + opponent `Gray Ogre` (N attackers, seat 1, split between defending player and a planeswalker) reaching Declare Attackers -> Combat Damage; grows attacker and Boarded Window copy count (tests `LayerBoard` rebuilds and `StaticScope::AttackingYou` defender lookup; `LayerBoard` cache owned by `Game::derived`, invalidated on combat `DerefMut`).
 - `vow6-syncopate-x-payment`: `Syncopate` (`X = N`) targeting an opponent's spell with N `Island`s and N `Honored Heirloom`s reaching `ActionSpaceKind::PayOrNot` / mana payment; grows mana-source count and `X` (tests `CounterUnlessPays` `{X}` resolution and mana-planner payment feasibility; mana-source view cached on `LayerBoard`).
