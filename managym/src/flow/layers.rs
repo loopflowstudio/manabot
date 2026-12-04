@@ -2370,20 +2370,27 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         // A disjoint read/write pair cannot change the other's instructions.
         // Summaries are conservative; true dependencies still use CR 613.8's
         // before/after semantic comparison. Granted statics force rediscovery.
+        let read_fields = |node: &EvalNode| {
+            // An unbound instruction also reads whether its ability still exists.
+            node.reads(seeds).fields | if node.is_bound() { 0 } else { ABILITIES }
+        };
         writes.clear();
+        let mut batch_reads = 0;
+        let mut batch_writes = 0;
         let mut grants_static = false;
         for (slot, &index) in pending.iter().enumerate() {
+            batch_reads |= read_fields(&nodes[index]);
             if ranges[slot].is_empty() {
                 writes.push(0);
             } else {
                 let (w, g) = nodes[index].layer_writes_and_grant_static(seeds, layer);
                 writes.push(w);
+                batch_writes |= w;
                 grants_static |= g;
             }
         }
         let plausible = |a: usize, b: usize| {
             let node = &nodes[pending[a]];
-            let reads = node.reads(seeds).fields | if node.is_bound() { 0 } else { ABILITIES };
             // An unconditional attachment reads only its own controller
             // in layer 2. Independent Auras can apply in one timestamp pass.
             if layer == Layer::Control
@@ -2394,9 +2401,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             {
                 return false;
             }
-            a != b && node.cda(seeds) == nodes[pending[b]].cda(seeds) && reads & writes[b] != 0
+            a != b
+                && node.cda(seeds) == nodes[pending[b]].cda(seeds)
+                && read_fields(node) & writes[b] != 0
         };
-        let independent = !grants_static && !(0..n).any(|a| (0..n).any(|b| plausible(a, b)));
+        let independent = !grants_static
+            && (batch_reads & batch_writes == 0
+                || !(0..n).any(|a| (0..n).any(|b| plausible(a, b))));
         if independent && !cfg!(debug_assertions) {
             selected.extend(0..n);
             selected.sort_by_key(timestamp_order);
