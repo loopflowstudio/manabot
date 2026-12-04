@@ -10,7 +10,7 @@ use crate::{
         ability::{
             effect_target_requirements, Ability, Actor, ArithmeticOp, CastFrom, Condition, Effect,
             EffectValue, KeywordAction, ObjectSelector, PlayerSelector, Scope, TargetRequirement,
-            TargetSpec, TriggerCondition, TriggerSubject, Whose,
+            TargetSpec, TriggerCondition, TriggerSubject,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keyword, Keywords,
@@ -86,27 +86,14 @@ impl Damage {
                 self.add(right, repeat);
             }
             EffectValue::Objects { of, in_zone: None } => match of.as_ref() {
-                ObjectSelector::Each {
-                    of:
-                        Scope::Permanents(Whose {
-                            controlled_by: Actor::You,
-                            owned_by: Actor::AnyPlayer,
-                        }),
-                    predicate,
-                    ..
-                } if predicate.card_type == Some(CardType::Creature) => {
-                    self.creatures += repeat;
-                }
-                ObjectSelector::Each {
-                    of:
-                        Scope::Permanents(Whose {
-                            controlled_by: Actor::You,
-                            owned_by: Actor::AnyPlayer,
-                        }),
-                    predicate,
-                    ..
-                } if predicate.card_type == Some(CardType::Land) => {
-                    self.lands += repeat;
+                ObjectSelector::Each { of, predicate, .. }
+                    if *of == Scope::controlled_by(Actor::You) =>
+                {
+                    match predicate.card_type {
+                        Some(CardType::Creature) => self.creatures += repeat,
+                        Some(CardType::Land) => self.lands += repeat,
+                        _ => {}
+                    }
                 }
                 ObjectSelector::ZoneMatching {
                     zone: ZoneType::Graveyard,

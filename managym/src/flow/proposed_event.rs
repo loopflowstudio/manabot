@@ -2012,16 +2012,10 @@ impl Game {
                     ..
                 } => {
                     let player = self.entry_controller(*object_id, entry);
-                    let whose = scope.whose();
                     let models: Vec<_> = self
-                        .scope_players(scope, player, Some(*object_id), None)
-                        .iter()
-                        .copied()
-                        .flat_map(|seat| self.iter_battlefield_permanents(seat))
+                        .permanents_in_scope(*scope, player, Some(*object_id), None)
                         .filter(|&id| {
-                            whose.matches_owner(player, || {
-                                Some(self.state[self.live_permanent(id).object].owner)
-                            }) && self.permanent_matches_predicate(
+                            self.permanent_matches_predicate(
                                 id,
                                 predicate,
                                 Asker::Source(*object_id),

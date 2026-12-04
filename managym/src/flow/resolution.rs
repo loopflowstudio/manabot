@@ -26,11 +26,11 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Actor, Aggregate, CastFrom, CastManaValue, CastWindow,
-            Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-            EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile, Modes, ObjectProperty,
-            ObjectSelector, PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec,
-            TriggerCondition, TriggerRule, ValueNeeds,
+            effect_target_requirements, Aggregate, CastFrom, CastManaValue, CastWindow, Condition,
+            CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
+            Except, LibraryEnd, LinkedChooser, LinkedExile, Modes, ObjectProperty, ObjectSelector,
+            PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec, TriggerCondition,
+            TriggerRule, ValueNeeds,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
@@ -402,21 +402,13 @@ impl<'a> GameValueEnv<'a> {
                 exact_mana_value,
             } => {
                 let controller = self.controller;
-                let players = match of {
-                    Scope::Permanents(_) | Scope::ChosenPlayerControls => {
-                        game.scope_players(of, controller, self.source, None)
-                    }
+                let (source, target) = match of {
+                    Scope::Permanents(_) | Scope::ChosenPlayerControls => (self.source, None),
                     Scope::TargetPlayerControls | Scope::DamagedBySourceInCombat => {
                         let frame = frame?;
-                        game.scope_players(
-                            of,
-                            controller,
-                            frame.source(),
-                            game.present_primary_target(frame),
-                        )
+                        (frame.source(), game.present_primary_target(frame))
                     }
                 };
-                let whose = of.whose();
                 let except = except.as_ref();
                 if frame.is_none()
                     && !matches!(
@@ -440,10 +432,8 @@ impl<'a> GameValueEnv<'a> {
                 let max = max_mana_value
                     .as_ref()
                     .map(|value| evaluate_value(self, value));
-                let mut permanents = players
-                    .iter()
-                    .copied()
-                    .flat_map(|player| game.iter_battlefield_permanents(player))
+                let mut permanents = game
+                    .permanents_in_scope(*of, controller, source, target)
                     .peekable();
                 if permanents.peek().is_none() {
                     return Some(());
@@ -451,8 +441,7 @@ impl<'a> GameValueEnv<'a> {
                 for (id, view) in game.layer_views(permanents) {
                     let permanent = game.live_permanent(id);
                     let object = permanent.object;
-                    if !whose.matches_owner(controller, || Some(game.state[object].owner))
-                        || excluded_triggering == Some(object)
+                    if excluded_triggering == Some(object)
                         || (matches!(except, Some(Except::This)) && self.source == Some(object))
                         || excluded
                             .as_ref()
@@ -4523,39 +4512,54 @@ impl Game {
         }
     }
 
-    pub(crate) fn scope_players(
+    /// Walk eligible controllers in seat order, then check ownership on each
+    /// permanent. A control change can put an owner's card on either battlefield.
+    pub(super) fn permanents_in_scope(
         &self,
-        scope: &Scope,
+        scope: Scope,
         controller: PlayerId,
         source: Option<ObjectId>,
         target: Option<Target>,
-    ) -> Cow<'static, [PlayerId]> {
-        static SEATS: [PlayerId; 2] = [PlayerId(0), PlayerId(1)];
-        let seat = |player: PlayerId| Cow::Borrowed(std::slice::from_ref(&SEATS[player.0]));
-        match scope {
-            Scope::Permanents(whose) => match whose.controlled_by {
-                Actor::You => seat(controller),
-                Actor::Opponent => seat(PlayerId(1 - controller.0)),
-                Actor::AnyPlayer => Cow::Borrowed(&SEATS),
-            },
-            Scope::DamagedBySourceInCombat => Cow::Owned(
-                source
-                    .into_iter()
-                    .flat_map(|source| self.state.turn.damage_pairs.combat_players(source))
-                    .collect(),
-            ),
-            Scope::ChosenPlayerControls => source
-                .and_then(|source| self.state.permanent_of(source))
-                .and_then(|id| match self.live_permanent(id).chosen.as_deref() {
-                    Some(crate::state::permanent::EntryChoice::Opponent(player)) => Some(*player),
-                    _ => None,
-                })
-                .map_or(Cow::Borrowed(&[]), seat),
+    ) -> impl Iterator<Item = PermanentId> + '_ {
+        let seats = match scope {
+            Scope::Permanents(whose) => [PlayerId(0), PlayerId(1)].map(|seat| {
+                whose
+                    .controlled_by
+                    .includes(controller, seat)
+                    .then_some(seat)
+            }),
             Scope::TargetPlayerControls => match target {
-                Some(Target::Player(player)) => seat(player),
-                _ => Cow::Borrowed(&[]),
+                Some(Target::Player(player)) => [Some(player), None],
+                _ => [None, None],
             },
-        }
+            Scope::ChosenPlayerControls => {
+                let chosen = source
+                    .and_then(|source| self.state.permanent_of(source))
+                    .and_then(|id| match self.live_permanent(id).chosen.as_deref() {
+                        Some(crate::state::permanent::EntryChoice::Opponent(player)) => {
+                            Some(*player)
+                        }
+                        _ => None,
+                    });
+                [chosen, None]
+            }
+            Scope::DamagedBySourceInCombat => {
+                let mut hit = source
+                    .into_iter()
+                    .flat_map(|source| self.state.turn.damage_pairs.combat_players(source));
+                [hit.next(), hit.next()]
+            }
+        };
+        seats
+            .into_iter()
+            .flatten()
+            .flat_map(|player| self.iter_battlefield_permanents(player))
+            .filter(move |&id| match scope {
+                Scope::Permanents(whose) => whose.matches_owner(controller, || {
+                    Some(self.state[self.live_permanent(id).object].owner)
+                }),
+                _ => true,
+            })
     }
 
     /// Exact objects excluded by a selector, before the next instruction changes its results.

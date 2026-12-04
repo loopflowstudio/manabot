@@ -987,10 +987,6 @@ pub enum Actor {
 }
 
 impl Actor {
-    pub fn any() -> Self {
-        Self::AnyPlayer
-    }
-
     pub fn is_any(&self) -> bool {
         *self == Self::AnyPlayer
     }
@@ -2077,13 +2073,6 @@ impl Scope {
     pub const fn controlled_by(actor: Actor) -> Self {
         Self::Permanents(Whose::controlled_by(actor))
     }
-
-    pub fn whose(self) -> Whose {
-        match self {
-            Self::Permanents(whose) => whose,
-            _ => Whose::ANY,
-        }
-    }
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -2159,16 +2148,12 @@ impl ObjectSelector {
     pub fn as_each_you_control(&self) -> Option<&CardPredicate> {
         match self {
             Self::Each {
-                of:
-                    Scope::Permanents(Whose {
-                        controlled_by: Actor::You,
-                        owned_by: Actor::AnyPlayer,
-                    }),
+                of,
                 predicate,
                 except: None,
                 max_mana_value: None,
                 exact_mana_value: None,
-            } => Some(predicate),
+            } if *of == Scope::controlled_by(Actor::You) => Some(predicate),
             _ => None,
         }
     }

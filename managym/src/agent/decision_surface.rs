@@ -137,6 +137,18 @@ pub struct Candidate {
     pub preview: Option<String>,
 }
 
+impl Candidate {
+    fn subject(id: CandidateId, subject: SubjectRef, label: String) -> Self {
+        Self {
+            id,
+            value: CandidateValue::Subject { subject },
+            label,
+            help: None,
+            preview: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct CandidateSource {
     pub id: CandidateSourceId,
@@ -1165,17 +1177,21 @@ impl Game {
         let object = self
             .permanent_object(permanent)
             .ok_or(DecisionSurfaceError::InvalidCurrentTarget)?;
-        Ok(Candidate {
+        self.permanent_candidate(object, id)
+    }
+
+    fn permanent_candidate(
+        &self,
+        object: ObjectId,
+        id: CandidateId,
+    ) -> Result<Candidate, DecisionSurfaceError> {
+        Ok(Candidate::subject(
             id,
-            value: CandidateValue::Subject {
-                subject: SubjectRef::Object {
-                    id: self.object_render_ref(object)?,
-                },
+            SubjectRef::Object {
+                id: self.object_render_ref(object)?,
             },
-            label: self.observed_object_name(object),
-            help: None,
-            preview: None,
-        })
+            self.observed_object_name(object),
+        ))
     }
 
     /// Lower a complete submission on an exact fork, never mutate the root.
@@ -1334,15 +1350,8 @@ impl Game {
         let mut target_by_candidate = BTreeMap::new();
         for target in legal_targets {
             let candidate_id = next_candidate_id(candidates.len())?;
-            let bound_target = self.bind_target(target)?;
-            let (subject, label) = self.subject_and_label(bound_target)?;
-            candidates.push(Candidate {
-                id: candidate_id,
-                value: CandidateValue::Subject { subject },
-                label,
-                help: None,
-                preview: None,
-            });
+            let (candidate, bound_target) = self.cast_target_candidate(target, candidate_id)?;
+            candidates.push(candidate);
             target_by_candidate.insert(candidate_id, bound_target);
         }
 
@@ -1614,17 +1623,13 @@ impl Game {
                 let candidate = match defender {
                     AttackTarget::Player(seat) => {
                         let id = next_candidate_id(candidates.len())?;
-                        Candidate {
+                        Candidate::subject(
                             id,
-                            value: CandidateValue::Subject {
-                                subject: SubjectRef::Player {
-                                    id: wire_player_id(seat)?,
-                                },
+                            SubjectRef::Player {
+                                id: wire_player_id(seat)?,
                             },
-                            label: format!("Seat {}", seat.0 + 1),
-                            help: None,
-                            preview: None,
-                        }
+                            format!("Seat {}", seat.0 + 1),
+                        )
                     }
                     AttackTarget::Permanent(object) => {
                         let perm = self
@@ -2331,17 +2336,74 @@ impl Game {
         Ok((subject, declaration_order))
     }
 
-    fn bind_target(&self, target: Target) -> Result<BoundTarget, DecisionSurfaceError> {
-        match target {
-            Target::Player(player) => Ok(BoundTarget::Player(player)),
-            Target::Permanent(permanent) => self
-                .permanent_object(permanent)
-                .map(BoundTarget::Permanent)
-                .ok_or(DecisionSurfaceError::InvalidCurrentTarget),
-            Target::StackSpell(object_id) => Ok(BoundTarget::StackSpell(object_id)),
-            Target::StackAbility(id) => Ok(BoundTarget::StackAbility(id)),
-            Target::GraveyardCard(object) => Ok(BoundTarget::GraveyardCard(object)),
-        }
+    fn cast_target_candidate(
+        &self,
+        target: Target,
+        id: CandidateId,
+    ) -> Result<(Candidate, BoundTarget), DecisionSurfaceError> {
+        Ok(match target {
+            Target::Player(player) => (
+                Candidate::subject(
+                    id,
+                    SubjectRef::Player {
+                        id: wire_player_id(player)?,
+                    },
+                    self.state.players[player.0].name.clone(),
+                ),
+                BoundTarget::Player(player),
+            ),
+            Target::Permanent(permanent) => {
+                let object = self
+                    .permanent_object(permanent)
+                    .ok_or(DecisionSurfaceError::InvalidCurrentTarget)?;
+                (
+                    self.permanent_candidate(object, id)?,
+                    BoundTarget::Permanent(object),
+                )
+            }
+            Target::GraveyardCard(object) => {
+                self.state
+                    .live(object)
+                    .ok_or(DecisionSurfaceError::InvalidCurrentTarget)?;
+                let card = &self.state[object];
+                (
+                    Candidate::subject(
+                        id,
+                        SubjectRef::Object {
+                            id: object_render_id(card.id, object.generation()),
+                        },
+                        card.name.clone(),
+                    ),
+                    BoundTarget::GraveyardCard(object),
+                )
+            }
+            Target::StackSpell(object) => (
+                self.stack_candidate(target, id)?,
+                BoundTarget::StackSpell(object),
+            ),
+            Target::StackAbility(ability) => (
+                self.stack_candidate(target, id)?,
+                BoundTarget::StackAbility(ability),
+            ),
+        })
+    }
+
+    fn stack_candidate(
+        &self,
+        target: Target,
+        id: CandidateId,
+    ) -> Result<Candidate, DecisionSurfaceError> {
+        let index = self
+            .stack_index_of(target)
+            .ok_or(DecisionSurfaceError::InvalidCurrentTarget)?;
+        let stacked = &self.state.stack_objects[index];
+        Ok(Candidate::subject(
+            id,
+            SubjectRef::Stack {
+                id: StackRenderId(stacked.id().0.into()),
+            },
+            self.stack_decision_label(stacked),
+        ))
     }
 
     fn resolve_bound_target(&self, target: BoundTarget) -> Result<Target, DecisionSurfaceError> {
@@ -2372,61 +2434,6 @@ impl Game {
                 }
             }
         }
-    }
-
-    fn subject_and_label(
-        &self,
-        target: BoundTarget,
-    ) -> Result<(SubjectRef, String), DecisionSurfaceError> {
-        match target {
-            BoundTarget::Player(player) => Ok((
-                SubjectRef::Player {
-                    id: wire_player_id(player)?,
-                },
-                self.state.players[player.0].name.clone(),
-            )),
-            BoundTarget::Permanent(object_ref) => {
-                self.lookup_current_permanent(object_ref)
-                    .map_err(|_| DecisionSurfaceError::InvalidCurrentTarget)?;
-                Ok((
-                    SubjectRef::Object {
-                        id: self.object_render_ref(object_ref)?,
-                    },
-                    self.observed_object_name(object_ref),
-                ))
-            }
-            BoundTarget::GraveyardCard(object) => {
-                if self.state.live(object).is_none() {
-                    return Err(DecisionSurfaceError::InvalidCurrentTarget);
-                }
-                Ok((
-                    SubjectRef::Object {
-                        id: object_render_id(self.state[object].id, object.generation()),
-                    },
-                    self.state[object].name.clone(),
-                ))
-            }
-            BoundTarget::StackSpell(object) => {
-                self.stack_subject_and_label(Target::StackSpell(object))
-            }
-            BoundTarget::StackAbility(id) => self.stack_subject_and_label(Target::StackAbility(id)),
-        }
-    }
-
-    fn stack_subject_and_label(
-        &self,
-        target: Target,
-    ) -> Result<(SubjectRef, String), DecisionSurfaceError> {
-        let index = self
-            .stack_index_of(target)
-            .ok_or(DecisionSurfaceError::InvalidCurrentTarget)?;
-        let stacked = &self.state.stack_objects[index];
-        Ok((
-            SubjectRef::Stack {
-                id: StackRenderId(stacked.id().0.into()),
-            },
-            self.stack_decision_label(stacked),
-        ))
     }
 }
 
