@@ -142,6 +142,25 @@ For reproduction, Etude's match-table run key is `ataraxos-search-sweep-7f32b718
 
 The compression pass compared all 24 serialized seatings before and after simplifying the declaration. Both had SHA-256 `ccbc3ee77345a164ba1e81a05cd87dfc195597ec049b5e4665030c50d181984c` over the sorted-key JSON list. Seven sweep and arena tests and ten Academy component tests passed. Two consecutive CPU recordings excluded the root forward from their rollout counts, and demo counts included the root and both stages. At opening 42 and one world, compact/full and main/current comparisons reported zero maximum base, value and target error.
 
+### Performance review of the champion comparison
+
+The earlier interruption left no completed review. All 12 sweep artifacts match their manifest SHA-256. The completed champion comparison supplies the evidence missing after the 1,000-row padded OOM and the five-pair timeout. Both arms in each comparison used the same process, build, checkpoint, eight-thread rollout and full legal support. Etude's writer records identify host `c70362e4c503` at `541a5bb89` for width 64 and `a108c129fd27` at `fae9b28fa` for width 384. The standalone padded width-64 Flame came from host `1359d64bad82` at `127b6bbf6`. Only the interleaved pairs establish software speedups.
+
+| L4 checkpoint | Timed pairs | Search forwards per decision | Paired speedup by turn (3 / 6 / 9) | Across all pairs | Untimed Command traces |
+| --- | ---: | --- | --- | --- | --- |
+| Width 64, float32 | 15 | 40 × 1,000–1,002 rows | 6.12× / 5.99× / 5.08× | 4.99–6.67× | All three SHA-256 digests matched |
+| Width 384, bf16 | 9 | 160, averaging 250–250.5 rows | 10.84× / 10.32× / 10.81× | 10.25–10.93× | All three differed, 476 of 120,080 indices |
+
+In the matched receipts, width-64 median step times across positions ranged from 1.03–1.97 s padded and 0.68–0.77 s compact. Encoding ranged from 0.18–0.24 s padded and 0.17–0.23 s compact. At width 384, stepping ranged from 0.66–1.07 s padded and 0.58–0.71 s compact, with encoding at 0.18–0.24 s and 0.18–0.23 s respectively. The champion's forward wall time fell from 88.99–89.67 s to 6.08–6.27 s at the shared cap. CUDA-event timings and transfer bytes in the report describe work inside these clocks.
+
+At width 384 the largest first-ply value difference was 0.00391, the largest leaf difference was 1.058 and the largest root-target difference was 0.000892. All three sampled root offers agreed. These traces leave trajectory and strength equivalence unproved. The full-frontier compact champion's three position medians were 6.99–8.48 s. The 256-row cap applies to the matched ratios. Timing ratios across model widths would also mix different viewer hashes and precision.
+
+On the M4 Max, the median evaluation shares of rollout time were 81.4%, 79.2% and 79.9% at 16, 128 and 512 worlds in `.runs/search-profile/performance.json`. The previous grouped-softmax candidate missed the 3% threshold at 128 worlds. The CUDA probe's TF32 ablation gave the same 18.5 ms full-forward median as compact float32 with higher logit error. The fixed-checkpoint search runs have no learner or training-update clocks.
+
+The Etude game rows reproduce 34/48 and 30/48 wins against the raw width-64 checkpoint, each arm crossing seats and decks on deals 40900–40911. The paired difference was +8.3 percentage points (95% interval −6.25 to +25.0). Earlier strength limits still apply. Ten focused sweep, rollout and CPU Quick parity tests passed on the reviewed checkout.
+
+Advance to compression and publication with the host correction and parity limits in `experiments/reports/search_sweep.md`. Shared arena inference belongs to MTG-693. Width-160 CUDA, wider-checkpoint laptop latency and champion playing strength remain unmeasured.
+
 ## Deferred findings
 
 - **File Task — built-in "Search 16/64/256" opponents** are random-playout bots that share a name with neural Search; separate outcome (picker, captions, docs, fixtures), filed as MTG-682 (`d6e1ed`), not started.
