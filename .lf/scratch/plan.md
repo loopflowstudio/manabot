@@ -35,11 +35,8 @@ zero `missing_booster_index` problems.
 # 1. Rust catalog validation (debug)
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 -p managym-cards --test catalog)
 
-# 2. Rebuild dev/release extension and run Python format + coverage tests
-uv run --no-sync python -m pytest \
-  tests/training/test_format_legality.py \
-  tests/infra/test_card_coverage_audit.py \
-  tests/infra/test_ci_selection.py -q
+# 2. Build and install the dev extension and run the focused checks
+uv run --no-sync python scripts/verify_plan.py run --base 20665a054fb81cb0367d46d6f2e31c6f833dd146
 
 # 3. Direct acceptance check against all 5,731 FRA 17Lands PremierDraft trophy pools
 uv run --no-sync python -c '
@@ -48,19 +45,24 @@ from pathlib import Path
 import managym
 
 fmt = managym.format.Limited.of_boosters(["fra"])
-ids = {name: i for i, name in enumerate(managym.card_names())}
-legal = {name for name, i in ids.items() if fmt.cards[i]}
+mask = fmt.cards
+legal = {
+    row["registry_name"]
+    for row in managym.content_pool("world")["definitions"]
+    if row["eligibility"] == "eligible" and mask[row["card_def_id"]]
+}
 assert len(legal) == 295, len(legal)
 assert "Ajani Resolute" in legal and "Necrodominance" in legal
 
 data = json.loads(Path("/Users/jack/src/manabot.fra-and-vow-training/experiments/data/fra/pools-v1/corpus.json").read_text())
-assert len(data["pools"]) == 5731
+pools = data["pools"]
+assert len(pools) == 5731
 issues = sum(
-    1 for row in data["pools"]
+    1 for row in pools
     if fmt.issues(row["human_build"], pool=managym.CardPool(row["cards"]))
 )
 assert issues == 0, f"{issues} FRA pools had issues"
-print(f"OK: {len(legal)} cards, 0/{len(data[\"pools\"])} FRA trophy pool issues")
+print(f"OK: {len(legal)} cards, {issues}/{len(pools)} FRA trophy pool issues")
 '
 
 # 4. Coverage audit reports fra-boosters and fra-spg indexed
@@ -255,33 +257,26 @@ The next concept review passes when:
 
 ## Passes
 
-### Pass 1 (single end-to-end pass)
+- Pass 1 complete in `2e9ef68d84`. The generator, coverage records, and native
+  Limited format now use the FRA Play Booster pool.
 
-1. Update `scripts/cards/limited_sheets.py` (`WHOLE_SET_BOOSTERS = {"fra"}`
-   in `main_booster`, no promo clause, `indexed_in_boosters=True` on `fra-spg`)
-   and the `refresh_printings.py` docstring.
-2. Download Scryfall `default-cards.jsonl.gz` into gitignored
-   `.cache/scryfall/default-cards.jsonl.gz` via `curl` (after verifying the
-   extension is built or using the synced dev venv), run
-   `uv run --no-sync python scripts/cards/refresh_printings.py .cache/scryfall/default-cards.jsonl.gz`
-   and `uv run --no-sync python scripts/cards/coverage.py refresh --bulk .cache/scryfall/default-cards.jsonl.gz`,
-   and audit `git diff managym/cards/src/boosters.tsv managym/cards/src/reprints.tsv .lf/wave/coverage/targets/`
-   to confirm exact 295 `fra` additions in `boosters.tsv` and 280 rows in
-   `fra-boosters.tsv` with no unintended drift.
-3. Update tests (`managym/cards/tests/cards/scryfall.rs`,
-   `tests/training/test_format_legality.py`,
-   `tests/infra/test_card_coverage_audit.py`) and verify the pre-written docs
-   (`docs/deck-building.md`, `managym/README.md`, `README.md`, `docs/engine.md`,
-   `managym/cards/tests/cards/README.md`, `managym/cards/AGENTS.md`) match the
-   implemented outputs (including exact `Verified` count in `cards/README.md` if
-   changed).
-4. Run validation:
-   - Rust formatting (`cargo fmt --manifest-path managym/Cargo.toml --all -- --check`)
-     and debug catalog tests (`managym-cards --test catalog`).
-   - Rebuild and atomically install `_managym` for CPython 3.13.
-   - Run `tests/training/test_format_legality.py`,
-     `tests/infra/test_card_coverage_audit.py`, `tests/infra/test_ci_selection.py`,
-     `scripts/public_api.py check`, `scripts/cards/coverage.py report --set fra`,
-     and `scripts/verify_plan.py run`.
-   - Run the 5,731 FRA 17Lands PremierDraft trophy pool verification script
-     asserting 295 legal cards and 0/5,731 issues.
+### Verification
+
+- `scripts/verify_plan.py run --base 20665a054fb81cb0367d46d6f2e31c6f833dd146`
+  passed in 167.016 s. It ran all 23 Rust catalog tests, rebuilt the CPython
+  3.13 dev extension, and ran 291 Python tests, including format legality,
+  coverage audit, and CI selection.
+- `cargo check -p managym-cards` passed in 2.82 s. Rust formatting, Ruff, and
+  `git diff --check` passed. The public API snapshot matched in 1.48 s.
+- `Limited.of_boosters(["fra"])` matched all 295 card names observed in the
+  corpus and accepted all 5,731 trophy builds with their pools in 0.60 s.
+  The coverage report indexed all 280 main-set targets and all 10 guests,
+  with zero `missing_booster_index` problems. With bulk data, the report
+  matched the sample in the card test README, including 274 and 10 verified.
+- Scryfall Default Cards snapshot `20261204100628` (SHA-256
+  `543a13658e081ad0aa17814ec001b70cc8bdb917775ec3ce68e02ede56cc0387`)
+  reproduced the committed 295 FRA booster memberships in 3.31 s and the
+  byte-identical 280-row coverage list in 3.34 s. A full printing refresh
+  also yields 28 unrelated booster memberships and reprint metadata
+  changes. The pass-start generator yields that same drift on this
+  snapshot. The committed tables carry only the 295 FRA additions.

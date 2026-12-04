@@ -1,35 +1,21 @@
-at: 714ea51ad464f5524923c0a62bdfe590a97541e3
+at: 2e9ef68d845d9477fc1a5ab33b33bb5d91dd2c56
 first:
-  - path: managym/cards/tests/cards/README.md
-    why: Audit commands, sample reports and release upkeep
-  - path: .lf/wave/coverage/targets.tsv
-    why: Delivery order for sets, cubes and Arena
-  - path: scripts/cards/limited_sheets.py
-    why: Shared printing selectors for each Limited sheet
-  - path: scripts/cards/coverage_records.py
-    why: Read membership and judgment, refresh lists from printings
-  - path: scripts/cards/coverage.py
-    why: Join admission, test evidence, defects and delivery ownership
-  - path: scripts/cards/refresh_printings.py
-    why: Apply sheet selectors to the engine's booster index
-  - path: tests/infra/test_card_coverage_audit.py
-    why: Release scopes, filtered defects and frozen cube parity
-  - path: .lf/skills/card-batch.md
-    why: Plan cohorts from missing cards
-  - path: .lf/skills/card-implement.md
-    why: Retire review obligations once tested
-  - path: .github/ci/select-tests.sh
-    why: Route coverage scripts and records to offline tests
-  - path: tests/infra/test_ci_selection.py
-    why: Verify CI job selection for coverage paths
   - path: docs/deck-building.md
-    why: Link booster-sheet pairings to shared selectors
-  - path: .lf/wave/coverage/research/standard-2026-11/README.md
-    why: Mark November set ledgers as frozen history
-  - path: .lf/qa/card-coverage.md
-    why: QA runbook for live reports and scratch refreshes
-  - path: .lf/wave/coverage/review.jsonl
-    why: Card judgments retained by Oracle identity
+    why: Build a Reality Fracture Limited deck
+  - path: scripts/cards/limited_sheets.py
+    why: Shared rules for main boosters and dated guests
+  - path: scripts/cards/refresh_printings.py
+    why: Generate the catalog's booster memberships
+  - path: managym/cards/tests/cards/scryfall.rs
+    why: Exact catalog membership for FRA
+  - path: tests/training/test_format_legality.py
+    why: Admit FRA builds through the Python format
+  - path: tests/infra/test_card_coverage_audit.py
+    why: Verify target generation and release-date selection
+  - path: managym/cards/src/boosters.tsv
+    why: Generated FRA memberships alongside existing pools
+  - path: .lf/wave/coverage/targets/fra-boosters.tsv
+    why: Generated coverage for 280 non-basic cards
 hide:
-  - path: .lf/wave/coverage/targets/
-    why: Generated memberships checked against the December snapshot
+  - path: .lf/scratch/concept-review.page.html
+    why: Rendered history of the planning review
