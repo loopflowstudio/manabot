@@ -191,13 +191,21 @@ Each domain is walked at most once across `any_of` branches, so there are no dup
 
 ## Review targets
 
-For the review after pass 6 (earlier targets 1–4 met at `53f5c4451`):
+All five post-pass-6 targets met per the concept review of `bb4929ef5`
+(`scratch/concept-review.page.html`, committed `542eff86b`): no `TargetSpec`
+field probes outside `ability.rs` except the wording walk; compound casts bind
+Snakeskin Veil, Counterspell, Bolt Bend and Zombify; `Whose` everywhere with no
+unshipped rename entry; `Scope::owned_by()` gone; receipts match the rebuilt
+extension (pinned pilot rerun at review). No new target for the next step:
+the outer loop advances to ship-review. Engine Budget timing remains for PR CI.
 
-1. No reader outside `ability.rs` probes `TargetSpec` fields to decide admission or grouping: `compound_targets_for_action` reads only the requirement's count/X/chooser and the spell's cast option and modes; `is_battlefield_only` is gone. The formatter's wording walk stays the one field reader.
-2. A directed test binds "target creature you control" and a counterspell each in one compound offer and lowers each to cast + target; any kind that cannot lower is excluded by one named `TargetSpec` query with a test.
-3. Owner and controller read as "whose" everywhere: no `ObjectOwnership` or `ownership` field remains in Rust, docs or tokens; `docs/engine.md` shows `whose:`; the pinned pilot records the final vocabulary with all 83 choices and probabilities unchanged; `token_renames.rs` has no entry for the pre-merge `ownership` spelling (it never shipped).
-4. `Scope::owned_by()` is gone; battlefield-scope readers call one `Whose` check while still walking only the controller's seats.
-5. Receipts and fixtures this Task owns match the rebuilt extension (pinned pilot, `target-clauses-composed-values` semantic and authored receipts, Academy fixtures with identical offer labels).
+Review notes kept for ship-review (no fix proposed): three stack-only flags on
+`TargetSpec` (`abilities`, `single_target`, `not_cast_from_owners_hand`) —
+group them when a fourth arrives; the stack row observes only
+`cast_from_graveyard`, a cleave (MTG-581) observation gap, not this reshape;
+`whose: Actor` on `BeginningOf`/`PutIntoGraveyard` names a player while
+`whose: Whose` names an object's restriction — unifying would move tokens for
+no behavior.
 
 ## Deferred findings
 
