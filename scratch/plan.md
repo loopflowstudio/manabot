@@ -430,15 +430,23 @@ Expected result:
 
 ### Pass 2: `w160l8` encoder pair to u300 (2 seeds), scoring
 
-- Launched both pairs from `06dc2acf6d65` in Etude launches `3e2e39e04e1a`
-  and `e80cf52d1a1a` at USD 5.90 quoted per pair. The report records their
-  placements and the Etude 0.5.3 scoring commands.
-- Confirm all four setup fixtures, endpoints and rental deletion. Score on
-  Torch float32 locally using the commands in the report. Milestones u100
-  and u200 use 32 deals. Publish replay coverage and guards beside each
-  score. Apply Design choice 6 to pick the Pass 3 encoder.
+- Launch receipt `8c625cf6a`: both pairs use `06dc2acf6d65` in Etude launches
+  `3e2e39e04e1a` and `e80cf52d1a1a` at USD 5.90 quoted per pair. The report
+  records placement, four passing CUDA BF16 setup gates, and the Etude 0.5.3
+  scoring commands.
+- The first seed pair breaks the frozen equal-time admission rule. Its
+  Transformer u0 is 13.339 s earlier than the GRU writer's start on the
+  same pod. This startup ordering is immutable. Preserve the u300 grid and
+  bring the equal-time rule to review before interpreting any scores or
+  choosing a Pass 3 encoder.
+- At review handoff all four attempts are still training under Etude's
+  rental deadlines. No paid endpoint or final numerical history is available.
+  Confirm the four endpoints and rental deletion. Score on Torch float32
+  locally using the commands in the report. Milestones u100 and u200 use 32
+  deals. Publish replay coverage and guards beside each score. The current
+  design withholds the Pass 3 encoder choice when equal time is ineligible.
 - Launch verification against `06dc2acf6d65`: `verify_plan` passed 218 tests
-  in 20.818 s. The focused CPU parity, recipe smokes and boundary tests
+  in 9.860 s. The focused CPU parity, recipe smokes and boundary tests
   passed 55 tests with one skip in 29.45 s. The public API matched its
   snapshot. The scoring grid passed both fixture tests with Etude 0.5.3 in
   6.21 s. The JSON reader opened the live store and reported all four

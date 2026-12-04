@@ -609,8 +609,28 @@ allows USD 13.00 and the four training jobs retain their USD 3.00 caps.
 
 Each launch includes `scene-w160l8-gru` and `scene-w160l8-transformer`
 at its listed seed. The second rental template matches the first in
-GPU, CPU and memory minimums, disk, image, storage and slot count. Each
-attempt must pass its train-mode CUDA BF16 setup fixture before training.
+GPU, CPU and memory minimums, disk, image, storage and slot count. All four
+attempts passed the train-mode CUDA BF16 fixture before training and reached
+at least u1. The maxima span cold and warm printings and fixed prepared
+inputs, before and after a fused Adam step. The absolute tolerance is `0.002`.
+
+| Seed | Encoder | Max legal log-prob error | Max critic error | SDPA |
+| --- | --- | ---: | ---: | --- |
+| 40901 | GRU | `0.000071168` | `0.0015834` | Flash |
+| 40901 | Transformer | `0.000081182` | `0.0009415` | Flash, memory-efficient |
+| 40902 | GRU | `0.000051022` | `0.0019941` | Flash |
+| 40902 | Transformer | `0.000101328` | `0.0013831` | Flash, memory-efficient |
+
+### Equal-time eligibility at startup
+
+The 40901 Transformer wrote its initial raw checkpoint at 08:43:56.696 UTC.
+The GRU writer on the same pod started at 08:44:10.035 UTC, 13.339 seconds
+later, and saved u0 at 08:44:14.011 UTC. Both 40902 initial saves followed
+the later writer start, by 5.635 seconds for GRU and 4.727 seconds for
+Transformer. The 40901 Transformer u0 falls outside the verified shared
+window, making the pooled within-Scene equal-time result unavailable under
+the frozen admission rule. The u300 comparisons can use both policies when
+the endpoint saves arrive.
 
 ### Wide critic diagnostic
 
