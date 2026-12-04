@@ -108,22 +108,12 @@ line up on this branch; the mismatch is `main` after MTG-694.
 
 ## Review targets
 
-1. Branch is synced with `origin/main` (includes `f522d5796`);
-   `checkpoint_learner=True` stays the default and default milestones are
-   written by `export_learner_milestone` with the policy record.
-2. `docs/training.md` tells one story: drop "A fork requires matching model and
-   observation settings, input readings and lookup-buffer digests", "The learner
-   file omits lookup buffers and is smaller…", and "Older milestones with a
-   learner file from an explicit opt-in are already available for forks"; the
-   disk figure includes lookup buffers (~11.6 MB per milestone).
-3. MTG-694's tests that fork from a default milestone fork from one this
-   branch's exporter wrote; a resumed-parent test shows the backfill milestone
-   carries a policy record and forks warm.
-4. Refusing a record-less milestone says the situation in one sentence: written
-   before milestones recorded their policy, so it cannot be bound to the current
-   catalog; start from the sibling `NNNNNNNN-raw.safetensors` with
-   `warmup_updates` (`manabot/training/state/learner_checkpoint.py:228`), same test.
-5. Acceptance command above passes, plus MTG-694's added tests.
+All five targets from the `4c5dfaf13` review are met by pass 5 (`0f0918287`):
+synced with `origin/main` (0 commits behind at 2026-12-03), default milestones
+carry the policy record, `docs/training.md` tells one story with lookup buffers
+in the ~260 MB budget, the record-less refusal names the raw sibling and
+`warmup_updates` (`manabot/training/state/learner_checkpoint.py:228`), and
+acceptance plus MTG-694's tests passed (139 tests). Next: ship review.
 
 Decision for review (headless, Q4/review Q1 → 1a): keep refusing record-less
 milestones; land before the next parent launch from `main`. Passed over: the
