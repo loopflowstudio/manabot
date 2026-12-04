@@ -62,6 +62,7 @@ from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.policy.inference import PolicyEvaluator
 from manabot.policy.prepare import Prepared
+from manabot.policy.spans import ObservationSelection
 from manabot.scene.checkpoint import training_input
 from manabot.scene.input import program_vocabulary
 from manabot.scene.rows import SceneRows, SceneSpace
@@ -675,24 +676,21 @@ def test_scene_and_v11_share_paired_tla_games(
         scalar_dir = tmp_path / "scalar"
         monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(scalar_dir))
         scalar = play_pairing(match, spec)
-        policies = agent_module.resident_policies("cpu")
         vector_dir = tmp_path / "vector"
         seen: dict[str, int] = {}
 
         def compare(
             prepared: Prepared[np.ndarray],
-            rows: vector_runner.ObservationSelection | SceneRows,
-            model: vector_runner.Spec | agent_module.SceneSpec,
+            rows: ObservationSelection | SceneRows,
+            policy: agent_module.ResidentPolicy,
             logits: np.ndarray,
         ) -> None:
             if isinstance(rows, SceneRows):
-                assert isinstance(model, agent_module.SceneSpec)
-                forward = policies.forward(scene, "float32")
                 for i in range(len(rows)):
-                    single = model.prepare(rows.select(slice(i, i + 1)))
+                    single = policy.prepare(rows.select(slice(i, i + 1)))
                     legal = prepared.legal[i]
                     np.testing.assert_allclose(
-                        forward(single)[0, legal], logits[i, legal], atol=2e-6
+                        policy(single)[0, legal], logits[i, legal], atol=2e-6
                     )
                 seen["scene"] = max(seen.get("scene", 0), len(rows))
             else:

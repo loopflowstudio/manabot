@@ -237,8 +237,9 @@ The first committed attempt fixes the model, observation settings, learning
 objective, decks, warm-start and teacher policies, policy input contract, and
 rollout behavior even before the first save. `inputs.collection` binds the
 learning seats, batch closure, games per stream and matchup curriculum.
-`collection_inference` records the attempt's effective profile, precision,
-backend, device and input layouts alongside the recipe settings.
+For v11 policies, `collection_inference` records the attempt's effective
+profile, precision, backend, device and input layouts alongside the recipe
+settings.
 `inputs.decks` binds their deck source. The policy input contract records the
 named readings and lookup-buffer digests. The attempt and portable save carry
 the same setup. The transition quota, target and compatible execution settings

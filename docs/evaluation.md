@@ -598,7 +598,7 @@ divides its elapsed time among the active slots. A game's budget and recorded
 execution time use its share. The Etude run deadline covers admission, replay
 and result delivery too.
 
-| Caller | How it chooses a layout |
+| v11 caller | How it chooses a layout |
 | --- | --- |
 | Scalar and vector evaluation, including pooled search | `padded` on every device. The [matched L4 trial](../experiments/reports/eval_throughput.md#trained-tla-checkpoints-on-runpod-l4-mtg-693) tested both layouts. |
 | Academy checkpoint play and search | `compact` on CUDA. On CPU and MLX, `device_default` trims unused columns. |
@@ -615,7 +615,7 @@ CUDA event durations and transfer counts sit beside the host timers. Use
 unprofiled runs for the games/hour comparison and separate profiled runs for
 phase and transfer diagnostics. Paired Etude results record the resolved
 profile, precision, backend and input layout for each checkpoint seat in
-`Result.execution`.
+`Result.execution` for v11 seats. Scene checkpoints use their Torch evaluator.
 
 The [M4 Max synchronous worker smoke](../experiments/reports/eval_throughput.md#etude-synchronous-worker-smoke-mtg-527-november-29-2026)
 records the managed and standalone measurements and their host load.
@@ -750,7 +750,7 @@ Academy Replay shows the checkpoint's recorded decisions and the heuristic's
 reconstructed choices, each from the seat that made it.
 
 `manabot.eval.agent_loader.load_with_precision(checkpoint, precision, device=...)`
-returns a `PolicyEvaluator` loaded at the declared precision. Calling it on a
+returns a `PolicyEvaluator` for a v11 checkpoint at the declared precision. Calling it on a
 host `Prepared` batch returns masked float32 logits. Its `forward(batch)`
 returns both masked logits and critic values. Academy uses the same
 `manabot.backends.inference.load_evaluator` loader.

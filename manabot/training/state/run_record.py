@@ -337,21 +337,10 @@ def write_run_record(
     elif learning.iteration_schedule is not None:
         horizon = learning.iteration_schedule.steps
     source = checkpoint_source()
-    profile = InferenceProfile.from_shapes(
-        bucketed=settings.bucketed_shapes, live_tokens=settings.live_tokens
-    )
-    execution = inference_execution(
-        profile,
-        backend,
-        settings.device,
-        settings.precision,
-        attention_on=settings.model.attention_on,
-    )
     attempt: dict[str, object] = {
         "settings": resolved_settings(settings),
         "reward": collector.reward.config.model_dump(mode="json"),
         "backend": backend,
-        "collection_inference": asdict(execution),
         "seed": run.seed,
         "kind": kind,
         "recipe": recipe,
@@ -364,6 +353,19 @@ def write_run_record(
         "source_commit": source["commit"],
         "source_dirty": source["dirty"],
     }
+    if settings.scene is None:
+        profile = InferenceProfile.from_shapes(
+            bucketed=settings.bucketed_shapes, live_tokens=settings.live_tokens
+        )
+        attempt["collection_inference"] = asdict(
+            inference_execution(
+                profile,
+                backend,
+                settings.device,
+                settings.precision,
+                attention_on=settings.model.attention_on,
+            )
+        )
     if learning_fork is not None:
         attempt["learning_fork"] = learning_fork
     if continuation is not None:
