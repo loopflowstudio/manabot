@@ -95,7 +95,8 @@ Much of the November 2026 audit already landed before `d6d668c2f`: `Effect::ForE
   - **XMage:** `Mage/src/main/java/mage/abilities/effects/common/replacement/DrawExceptFirstDrawTwoReplacementEffect.java` forwards `event` into `controller.drawCards(2, source, game, event)` for CR 614.5 dedup alongside `CardsDrawnDuringDrawStepWatcher.java` and `Mage.Sets/src/mage/cards/t/TeferisAgelessInsight.java`.
 - **Why this fits managym:** Unifying draw replacements into `proposed_event.rs` eliminates `zones.rs::draw_replacement`'s non-resumable single-choice shortcut, gives complete CR 616.1 choice offers between Bard and Eruth (skipping trivially when only one applies), keeps `Game` inline overhead to 4 bytes + 1 flag bit, and keeps fast-path draws on boards without draw replacements allocation-free for self-play and search forks.
 - **Affected workload:** Draw steps and card-draw loops (`bench_steps`, self-play) and multi-replacement draw chains; see `bard-draw-chain` under `## Stress shapes`.
-- **Directed Rust test:** `hob::bard_king_of_dale_draw_replacements_and_eruth_order` — Scenario: Bard on battlefield during controller's draw step (first draw draws 1, second draw in same draw step draws 2); Bard + Eruth during main phase casting a draw spell (player chooses order: Bard-then-Eruth exiles 4 cards; Eruth-then-Bard exiles 2 cards); two Bards draw 4 cards per non-first draw without infinite recursion; Bard + `Recruit` draws 2 then discards 1.
+- **As built (`c0b67a694`):** see Slice 1 below; the tests are `hob::bard_draws_two_except_the_first_card_of_each_draw_step`, `hob::bard_doubles_the_cards_drawn_this_way`, `hob::bard_and_eruth_draw_replacements_are_ordered_per_draw`.
+- **Directed Rust test (planned):** `hob::bard_king_of_dale_draw_replacements_and_eruth_order` — Scenario: Bard on battlefield during controller's draw step (first draw draws 1, second draw in same draw step draws 2); Bard + Eruth during main phase casting a draw spell (player chooses order: Bard-then-Eruth exiles 4 cards; Eruth-then-Bard exiles 2 cards); two Bards draw 4 cards per non-first draw without infinite recursion; Bard + `Recruit` draws 2 then discards 1.
 
 ---
 
@@ -257,21 +258,22 @@ For `card-perf` (`managym/examples/bench_states/hob.rs`, registered in Slice 6):
 
 Ordered riskiest primitive first, each sized for ~30–50 minutes of implementation.
 
-### Slice 1 — Resumable draw replacements (`M1`) + `Bard, King of Dale`
+### Slice 1 — done in `c0b67a694` (`M1` + `Bard, King of Dale`)
 
-- **Cards unlocked (1):** `Bard, King of Dale` (HOB 144).
-- **Files:**
-  - `managym/state/src/{ability,game_state}.rs` (`DrawInstead.except_first_in_draw_step`, `TurnState.cards_drawn_this_draw_step`).
-  - `managym/src/flow/{proposed_event,zones,tick,resolution,statics}.rs` (`ProposedEvent::Draw`, `StaticKinds.has_draw_replacement`, `EffectFrame.draw_applied`, delete `zones.rs::draw_replacement`).
-  - `managym/src/agent/{ability_description,record_vocabulary}.rs`, `managym/cards/tests/cards/observability.rs`.
-  - `managym/cards/src/hob.rs`, `managym/cards/tests/cards/hob.rs`.
-- **Card test roots & focused Cargo filters (run from `managym/`):**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test vow --test observability hob::bard vow::eruth observability::every_effect_variant_reaches_the_learning_tokens`
-  - `CARGO_BUILD_JOBS=2 cargo test --test rules_tests draw`
-- **Interactions:** Bard first-draw-step exemption vs second draw in same draw step; Bard + `Eruth, Tormented Prophet` CR 616.1 ordering; two Bards CR 614.5 non-recursion; Bard token doubling (`MultiplyTokens`); Bard + draw-then-discard frame continuity.
-- **Surfaces changed:** Native rules (`ReplacementEffect::DrawInstead` optional field), LLM text (`ability_description.rs`), append-only learning tokens (`observability.rs`). No Python/Scene/v11 layout break; preserves viewer privacy and replay/fork identity.
-- **Cache & scaling:** `StaticKinds.has_draw_replacement` cached with existing static-kind scan so draw-replacement-free boards pay O(1) branch and zero allocation; `EffectFrame.draw_applied` allocates only during an active draw replacement.
-- **Obsolete symbols deleted:** `Game::draw_replacement` (`managym/src/flow/zones.rs`).
+Built differently from the M1 sketch; later slices build on what landed:
+draws are `ProposedEvent::Draw { player, draw_step }`, one per `EventBatch`
+bound `EventBinding::Draw { owed, start }`; a `DrawInstead` sets
+`PendingEvent.instead` (the replacement's frame, `draw_applied` = the event's
+applied ids) and the bind runs it before the owed draws. `Game::draw` and
+`draw_replacement` are deleted; the draw step and `Game::draw_cards` use
+`run_draws`. "First draw in the draw step" reads
+`TurnState.active_drew_this_step` (cleared by `reset_step`), not a counter;
+no `StaticKinds` flag. Scene gained `EventWord::Draw`. Two-Bard recursion is
+untestable (legend rule); one Bard drawing exactly two covers CR 614.5.
+Checks (debug): `-p managym-engine --lib` 707 ok (7 s); `rules_tests` 301 ok
+(42 s with build); all 16 card roots incl. `observability`, `catalog` ok
+(74 s). Deferred to CI: Engine Budget (every draw now goes through the batch
+path — unmeasured), Python suites, extension rebuild.
 
 ### Slice 2 — Amass (`M2`) + unified graveyard-departure trigger (`M7`) + 12 Amass cards
 
