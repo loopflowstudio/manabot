@@ -108,6 +108,7 @@ impl Projection<'_> {
                 self.edge(node, opponent, answer(AnswerLabel::Opponent));
                 return Ok(());
             }
+            EntryChoice::Number(_) => return Ok(()),
         };
         let mut terms = program(&kind)?;
         terms.extend(value);
@@ -463,12 +464,10 @@ impl Projection<'_> {
 
     pub(super) fn entry_value(
         &mut self,
-        frame: &EffectFrame,
         kind: EntryChoiceKind,
         scope: NameScope,
         actions: &[Action],
     ) -> Result<(), SceneReadError> {
-        self.event_prompt(frame)?;
         self.ask_term = Some(AskTerm::Chosen);
         self.ask_text.extend(program(&kind)?);
         self.offers(actions, |view, action| {
@@ -490,6 +489,9 @@ impl Projection<'_> {
                 (EntryChoiceKind::Opponent, Some(NameOption::Name(_))) => {
                     let opponent = view.target(Target::Player(view.game.next_player(*player)));
                     return Ok((Program::new(), Some(opponent)));
+                }
+                (EntryChoiceKind::Number { min, .. }, Some(NameOption::Name(row))) => {
+                    number(i32::from(min) + row as i32)
                 }
                 _ => return Err(unsupported(action)),
             };
