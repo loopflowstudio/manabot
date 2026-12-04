@@ -9,7 +9,7 @@ import pytest
 import torch
 from torch import nn
 
-from manabot.backends.torch import compile as torch_compile
+from manabot.backends.torch import compile as torch_compile, runtime as torch_runtime
 from manabot.backends.torch.checkpoint import load_checkpoint, save_checkpoint
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
@@ -334,3 +334,23 @@ def test_decision_memory_gru_compiles_with_exact_quota_rollout() -> None:
         p.grad is not None and torch.isfinite(p.grad).all()
         for p in agent.decision_memory.gru.parameters()
     )
+
+
+def test_prepare_teacher_enables_compile_only_on_cuda() -> None:
+    agent, _, _ = _make_agent()
+    agent.train()
+    cpu_teacher = torch_runtime.prepare_teacher(agent, "cpu")
+    assert cpu_teacher is agent
+    assert not cpu_teacher.training
+    assert cpu_teacher._compile_forward is False
+
+    # Simulate CUDA placement without requiring GPU hardware on the test host.
+    with patch.object(ActorCritic, "to", return_value=agent):
+        cuda_teacher = torch_runtime.prepare_teacher(agent, "cuda")
+        assert not cuda_teacher.training
+        assert cuda_teacher._compile_forward is True
+
+        eager_teacher = torch_runtime.prepare_teacher(
+            agent, "cuda", compile_forward=False
+        )
+        assert eager_teacher._compile_forward is False
