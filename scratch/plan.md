@@ -153,5 +153,26 @@ Built in `managym/examples/bench_states/spg.rs` (see `--list` for the exact boar
 
 ### Slice 4 — Composing guests, printings, fixtures, stress states: built in `632c852f0` (cards, reprints/boosters rows, Scryfall rows) and `6e5be7603` (`examples/bench_states/spg.rs`: `necro-pay-life`, `consign-replicate`, `flesh-duplicate-vanishing`, `mind-twist-necro`, `splinter-twin-board`). Directed tests: `tmp` 1, `lrw` 2 (printed-order bullets with Necrodominance; Banishing Light returns mid-resolution per CR 610.3c), `wwk` 2 (cost reduction incl. changeling and Consign countering, tutor), `roe` 5 (copy + end-step exile, LKI, opponent activation, Consign counters delayed trigger, Flesh Duplicate copy keeps vanishing 3). `spg_stress_shapes_reach_their_choices_at_every_size` covers 4/8/16. Deferred: Academy fixture refresh and tour (see handoff record).
 
+### Slice 5 — Concept-review fixes (next pass, one commit + recorded checks)
+From the concept review of `c60153bde` (verdict: concepts line up; F2–F4 `Fix here`):
+- **F2 — life payment past 255.** Widen `EntryChoice::Number` (`managym/state/src/permanent.rs`) from `u8` to `u32`; drop the `.min(u8::MAX)` cap and its comment in `EntryQuestion::decision` (`managym/src/flow/proposed_event.rs:793-795`); convert the `row as u8` builders (`managym/src/flow/decision.rs:3078,3089`), the reader in `resolution.rs:707`, and `bindings.rs:1944`. `EntryChoiceKind::Number { min, max }` stays `u8` (printed bounds). Serde of a wider integer reads old saves unchanged. Witness: extend the Necrodominance test in `cards/tests/cards/mh3.rs` to pay 300 at 300+ life; the `necro-pay-life` 256-life stress shape then offers the full range. Remove the 255-cap note in `scratch/questions.md`.
+- **F3 — one owner of step skipping.** `step_after_passes` (`managym/src/flow/tick.rs:191`) uses the same `skips_step` loop/helper as `skip_steps_if_required` instead of hand-coding `StepKind::Draw`.
+- **F4 — granted keyword trigger identity.** `Modification::GrantStatic` in `managym/src/flow/layers.rs:~3353` enumerates `keyword_triggers()` so each granted trigger gets its own `ability_index`; fix the CR citation on `Game::maximum_hand_size` (`managym/src/flow/effects.rs:264`) from 613.7 to 613.11.
+- Checks: card roots m + observability, engine lib `layers|tick|entry|state_edit`, `rules_tests`, `bench_states spg_stress`; pytest only where `EntryChoice::Number` is surfaced (`bindings.rs` text). Record results under the handoff record.
+
+## Review targets
+1. A Necrodominance controller at 300 life is offered and can pay every amount 0–300 at the end step, and draws that many (directed test in `mh3.rs`); no `u8::MAX` cap remains on `LifeToPay`.
+2. `step_after_passes` and `skip_steps_if_required` read one skip rule: no `StepKind::Draw` special case remains in `step_after_passes`.
+3. A static granted through layer `GrantStatic` with two keyword triggers (Vanishing) produces triggers with distinct `ability_index` values; `maximum_hand_size` cites CR 613.11.
+4. Slice 1–4 behavior unchanged: the handoff check set above still passes for the touched roots.
+
+## Deferred findings
+- **F1 — fold the six stack-target `TargetSpec` variants** (`Spell`, `SpellMatching`, `Ability`, `AbilityOrSpellMatching`, `SpellOrAbility`, `SpellOrAbilityWithSingleTarget`; `managym/state/src/ability.rs:3290-3320`) into one `StackObject { spells, abilities, single_target }` spec. **File Task.** Separate outcome; it changes catalog program tokens for every counterspell and Stifle-style card and likely needs a declared `pinned_pilot.py` record, which a person decides. `AbilityOrSpellMatching` stays in this branch.
+- **`SkipStep(Untap)` would not fire** (a new turn enters untap without `advance_step`). **Drop** — no card uses it.
+- **SBA counter annihilation and 0-loyalty paths emit no `LastCounterRemoved`.** **Drop** — no card triggers on those kinds (also in `scratch/questions.md`).
+- **`EntryChoiceKind` naming** now carries a payment (`LifeToPay`). **Drop** — revisit only if `EntryChoiceKind` is renamed for its own reasons.
+
+Note: `.lf/scratch/concept-review.page.html` belongs to MTG-581, not this Task.
+
 ## Handoff check record
 - Final build slice, tested at `6e5be7603` (+ fixture refresh): card roots h_l 105, m 130, n_r 128, s_z 159, catalog 22 (incl. `scryfall::`), observability 99 (6 s); `conformance_tests` 3 (91 s); engine lib `state_edit` 23; `card_tests.py`; `verify_plan.py run --base 130ed8deb` passed in 60 s (rules_tests 296, vector_env 40); bench_states `spg_stress`, `vow_stress`, `recipes_reach_large_boards`; release extension rebuilt (124 s); pytest `test_text_observation -k "label or every_observed_field"` 14, `test_input_scales` 14, `test_effect_vocabulary`+`test_admission`+`test_pinned_pilot` 21, `test_game_state_edits` 30, `tests/academy/test_choice_navigation.py` 8. Academy fixtures refreshed; `scratch/tour.yaml` rewritten.
