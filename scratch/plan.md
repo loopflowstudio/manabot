@@ -415,9 +415,16 @@ this allocation open (its question 2); `ship-review` surfaces it.
 
 ### Pass 2e: fresh synchronized pair to u300, scoring
 
-- CPU replay, parity and checkpoint gates passed in Pass 2d. Give the fresh
-  comparison new Etude run IDs on one corrected commit. Run the CUDA BF16 gate
-  on each seed's shared L4. Verify both writers started before either u0.
+- `aab088c24` gave the corrected comparison fresh job names and a writer
+  rendezvous after the CUDA gates. Local verification passed. The report
+  records three admission refusals and no new runs or spend.
+- Requires rentable two-slot L4 capacity. Requote and submit
+  `experiments/tla_scene_scale.py` at `aab088c24295` separately for seeds
+  40901 and 40902. Allow USD 13.50 on the Etude study ledger to cover the
+  USD 1.30 already committed and the four USD 3 job caps. If using the
+  second RunPod template, enable one rental on `mtg699-rp-l4-s2`.
+  Run the CUDA BF16 gate on each seed's shared L4 and verify both writers
+  started before either u0.
   A startup order failure leaves only the equal-update comparison eligible.
   USD 12 cap. Score the u300 grid on
   `held_out_deal(0..63)` with the existing command; apply the frozen switch

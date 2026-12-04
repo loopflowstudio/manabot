@@ -1,7 +1,9 @@
-at: 0bd3912a76f285b2cd33a8037ea1813dbb332793
+at: aab088c2429539beb9dafa6ded21b11af5c72f9a
 first:
   - path: experiments/reports/tla_scene_scale.md
     why: Frozen trial, CPU evidence and fresh launch conditions
+  - path: experiments/tla_scene_scale.py
+    why: Paired writer startup, placement and replay scoring
   - path: manabot/training/loops/self_play.py
     why: Admission of the selected policy architecture
   - path: manabot/recipes/tla_trophy.py
@@ -17,9 +19,9 @@ first:
   - path: managym/src/scene/tests.rs
     why: Route, exit, copy and payment behavior
   - path: tests/training/test_scene_self_play.py
-    why: Training and checkpoint admission without a companion model
-  - path: experiments/tla_scene_scale.py
-    why: Encoder job declarations, placement and scoring
+    why: Paired startup, CPU smokes and checkpoint admission
+  - path: tests/eval/test_tla_scene_scale.py
+    why: Timing eligibility and replay-complete scoring
 hide:
   - path: scratch/concept-review.page.html
     why: Compiled copy of the concept review source

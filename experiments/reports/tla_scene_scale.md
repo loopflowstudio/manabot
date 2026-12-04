@@ -721,6 +721,24 @@ Use the same 64 held-out deals, archived controls and USD 12 fresh-pair
 allocation within the USD 24 study ceiling. The new freeze will bind
 the corrected commit and the new Etude run IDs.
 
+#### Fresh pair admission on 2026-12-04 UTC
+
+Etude priced each seed pair on corrected revision `aab088c24295` at
+USD 5.90 for one shared RunPod L4, including startup. Both RunPod
+submissions and the Colab fallback stopped before a writer opened.
+
+| Seed | Etude submission | Rental | Admission result |
+| --- | --- | --- | --- |
+| 40901 | `4ac70775b09e` | `rp-l4-s2` | RunPod refused the allocation across its data centers |
+| 40902 | `7152949e64f5` | `mtg699-rp-l4-s2` | RunPod reported no available machine |
+| 40901 | `d5215610a668` | `colab-l4-4x-s2` | Colab returned HTTP 503 for L4 capacity |
+
+The six-vCPU RunPod L4 template also reported no availability. Etude
+rejected the L40S quote because the job caps did not cover the rental
+window. The three submissions added USD 0.00 to the launcher ledger and
+left no rentals or queued runs. CUDA parity, writer start order and
+playing strength for the fresh pair await an L4 placement.
+
 ### Wide critic diagnostic
 
 With a fixed forward mode at w384l4, both printings paths use the same
