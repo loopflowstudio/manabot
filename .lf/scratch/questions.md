@@ -108,6 +108,10 @@ headless". Open for ship-review:
   Standard list" over the bulk file and deleting `ADJACENT` and its table
   (1a). Taken for Pass 4; alternatives 1b (keep both) and 1c (as built) in
   the plan's "Choices taken headless".
+- The Standard gap groups each identity under its first paper set. Same-day
+  printings use the first set code alphabetically. The cutoff uses Standard
+  targets present in the supplied snapshot. With no target dates, the check
+  has no cutoff and emits no gap lines.
 
 ## MTG-725 sync
 

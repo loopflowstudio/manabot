@@ -129,8 +129,8 @@ test witness status and verification. For an authored set outside the target
 lists, such as `lea`, `report --set lea` gives admission and test gaps.
 
 For a full release audit — separating Standard from Limited main boosters,
-Special Guests (`spg`) and bonus sheets, and checking adjacent products and
-Arena buckets — download [Scryfall Default Cards](https://scryfall.com/docs/api/bulk-data)
+Special Guests (`spg`) and bonus sheets, checking for gaps in the Standard
+lists, and reporting Arena buckets — download [Scryfall Default Cards](https://scryfall.com/docs/api/bulk-data)
 into gitignored `.cache/scryfall/default-cards.jsonl.gz` with `curl` and pass
 `--bulk`:
 
@@ -165,8 +165,6 @@ uv run python scripts/cards/coverage.py report \
 | Limited (main) | fin | 294 | 289 | 5 | 7 | 7 | 4 | 287 |
 | Limited (bonus sheet) | fin-fca | 64 | 0 | 64 | 7 | 7 | 6 | 57 |
 
-## Adjacent products
-…
 ## Ownership
 …
 ## Arena buckets
@@ -189,13 +187,14 @@ uv run python scripts/cards/coverage.py report \
   hint and never count as tested.
 - **Verified** means `admitted`, `tested`, and no open defect in `review.jsonl`.
 - Both report modes count the committed set, sheet and cube lists. Bulk data
-  supplies printing dates, Limited main membership, adjacent products, paper
-  Arena membership and the total of all admitted Oracle identities in
-  Ownership. These fields show `requires --bulk` offline. New and Reprinted
+  supplies printing dates, Limited main membership, paper Arena membership
+  and the total of all admitted Oracle identities in Ownership. These fields
+  show `requires --bulk` offline. New and Reprinted
   show `dates unavailable` when bulk data lacks the host or a member date.
-  The Adjacent products table counts all Standard-legal identities outside
-  the Standard targets. The problems list flags those first printed in paper
-  on or after the host release.
+- Every bulk report flags Standard-legal cards outside all Standard lists
+  whose first paper printing was on or after the earliest Standard target's
+  release. Each `standard_outside_targets` line groups cards by their first
+  paper printing's set, even when `--set` filters the report.
 - Pass `--tasks-json <path>` (from `lf task list --json > .cache/open-tasks.json`)
   to flag any defect in `review.jsonl` whose linked Task is no longer open as
   `stale_defect`.
@@ -225,10 +224,9 @@ tests.
   `Problems`.
 
 For a new release, add its row to `targets.tsv` in delivery order. Add its
-Special Guests and bonus sheets to `SHEETS` in `scripts/cards/limited_sheets.py`
-and any other companion products to `ADJACENT` in
-`scripts/cards/coverage.py`. Run `refresh` to generate the membership files,
-and commit them with the edits. Run the same refresh after a printing update.
+Special Guests and bonus sheets to `SHEETS` in `scripts/cards/limited_sheets.py`.
+Run `refresh` to generate the membership files and commit them with the edits.
+Run the same refresh after a printing update.
 Pass `--cube <list>=<path>` to replace a cube's membership from a plain-text
 export.
 

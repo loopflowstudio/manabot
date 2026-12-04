@@ -30,6 +30,10 @@ def printing(index, oracle, name, code, released, **changes):
     } | changes
 
 
+def standard_problems(report):
+    return [line for line in report.splitlines() if "standard_outside_targets:" in line]
+
+
 def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
     wave = tmp_path / "wave"
     wave.mkdir()
@@ -71,6 +75,10 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
             printing(18, 6, "Companion", "fic", final, **legal),
             printing(23, 10, "Old Companion", "old", earlier, **legal),
             printing(24, 10, "Old Companion", "fic", final, **legal),
+            printing(25, 11, "Second Card", "new", fracture, **legal),
+            printing(26, 12, "First Card", "new", fracture, **legal),
+            printing(27, 12, "First Card", "new", fracture, **legal),
+            printing(28, 6, "Companion", "new", fracture, **legal),
             printing(19, 7, "Unreleased", "fra", "2027-02-01", **legal),
             printing(22, 9, "Cube Card", "old", earlier),
             printing(
@@ -124,10 +132,12 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
         "| Limited (Special Guests) | fra-spg | 1 | 0 | 1 | 1 | 0 | 1 | 0 |" in result
     )
     assert "| Limited (bonus sheet) | fin-fca | 1 | 0 | 1 | 0 | 0 | 0 | 1 |" in result
-    assert "| fin | fic | 2 | 2 | 2 | 2 |" in result
-    assert [
-        line for line in result.splitlines() if "standard_outside_targets:" in line
-    ] == ["- standard_outside_targets: fic — Companion"]
+    expected_standard_problems = [
+        "- standard_outside_targets: fic — 1 card (Companion)",
+        "- standard_outside_targets: new — 2 cards (First Card, Second Card)",
+    ]
+    assert "## Adjacent products" not in result
+    assert standard_problems(result) == expected_standard_problems
     assert "| Stage 2 | example | 3 | 1 |" in result
     assert "| old | 1 | 1 | 0 | 0 | 0 |" in result
     assert "open_defect: Hero — MTG-42" in result
@@ -137,6 +147,10 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
     result = capsys.readouterr().out
     assert "| Standard | fin | 1 | 1 | 0 | 1 | 1 | 1 | 0 |" in result
     assert "stale_defect: Hero — MTG-42" in result
+    assert standard_problems(result) == expected_standard_problems
+
+    coverage.report(records, catalog, inventory, ["fra"], True, None, cards_dir)
+    assert standard_problems(capsys.readouterr().out) == expected_standard_problems
 
     coverage.report(records, catalog, None, ["fra"], True, None, cards_dir)
     assert (
@@ -159,10 +173,9 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
         cards_dir,
         list_members=True,
     )
-    assert (
-        f"| Guest | {identity(4)} | main | old.guest | yes | yes |"
-        in capsys.readouterr().out
-    )
+    result = capsys.readouterr().out
+    assert f"| Guest | {identity(4)} | main | old.guest | yes | yes |" in result
+    assert standard_problems(result) == expected_standard_problems
 
     sheet = wave / "targets/fra-spg.tsv"
     sheet.unlink()
@@ -192,6 +205,8 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
         admitted = "requires --bulk" if bulk_data is None else "2"
         assert f"| Admitted | main | {admitted} | — |" in result
         assert "| Stage 1 | fra | 2 | 2 |\n| Stage 1 | fra-spg | 1 | 1 |" in result
+        expected_gaps = [] if bulk_data is None else expected_standard_problems[1:]
+        assert standard_problems(result) == expected_gaps
 
 
 def test_bulk_report_loads_dates_without_rebuilding_pinned_sheets(tmp_path):
@@ -201,7 +216,7 @@ def test_bulk_report_loads_dates_without_rebuilding_pinned_sheets(tmp_path):
         target.write(json.dumps(printing(11, 1, "Example", "fdn", released)) + "\n")
 
     inventory = coverage.ReleaseInventory.load(bulk, released, set())
-    assert inventory.first_paper == {identity(1): released}
+    assert inventory.first_paper == {identity(1): (released, "fdn")}
     with pytest.raises(ValueError, match="fdn-spg missing printing IDs"):
         coverage.ReleaseInventory.load(bulk, released, set(), sheets=coverage.SHEETS)
 
@@ -266,8 +281,6 @@ def test_committed_coverage_records_validate():
             *(sheet.slug for sheet in coverage.SHEETS if sheet.host == host),
         )
     ]
-    for sheet in coverage.SHEETS:
-        assert sheet.code not in coverage.ADJACENT.get(sheet.host, ())
     assert "arena" not in records.members
     assert len(records.members["fra-spg"]) == 10
     assert len(records.members["fin-fca"]) == 64

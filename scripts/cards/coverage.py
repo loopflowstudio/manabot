@@ -35,25 +35,6 @@ NONDECK = {
     "token",
     "vanguard",
 }
-# Released paper companions from Scryfall's parent-set relationships.
-# A product can contain a Standard-legal identity independently of its host.
-ADJACENT = {
-    "vow": ("pvow", "voc"),
-    "fdn": ("fdc", "j25", "pfdn"),
-    "tla": ("ptla",),
-    "fra": ("frc", "pfra"),
-    "hob": ("hoc",),
-    "msh": ("msc",),
-    "sos": ("psos", "soc"),
-    "spm": ("pspm", "spe"),
-    "tmt": ("tmc",),
-    "ecl": ("ecc", "pecl"),
-    "trk": ("trc",),
-    "eoe": ("eoc", "peoe"),
-    "dft": ("drc", "pdft"),
-    "fin": ("fic", "pfin", "pss5", "rfin"),
-    "tdm": ("ptdm", "tdc"),
-}
 REVIEW_FIELDS = {
     "oracle_id",
     "cohort",
@@ -245,7 +226,7 @@ class ReleaseInventory:
     booster: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
     sheets: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
     legal: set[str] = field(default_factory=set)
-    first_paper: dict[str, str] = field(default_factory=dict)
+    first_paper: dict[str, tuple[str, str]] = field(default_factory=dict)
     set_release: dict[str, tuple[str, str]] = field(default_factory=dict)
     arena: dict[str, tuple[str, str]] = field(default_factory=dict)
     basic: set[str] = field(default_factory=set)
@@ -297,7 +278,8 @@ class ReleaseInventory:
             if is_basic:
                 continue
             data.paper[code].add(oid)
-            data.first_paper[oid] = min(data.first_paper.get(oid, released), released)
+            entry = (released, code)
+            data.first_paper[oid] = min(data.first_paper.get(oid, entry), entry)
             if card["legalities"].get("standard") == "legal":
                 data.legal.add(oid)
             for sheet in sheets_by_code.get(code, ()):
@@ -557,6 +539,44 @@ def title(text: str) -> None:
     print(f"\n## {text}\n")
 
 
+def print_problems(problems: set[str]) -> None:
+    title("Problems")
+    for problem in sorted(problems):
+        print(f"- {problem}")
+    if not problems:
+        print("None")
+
+
+def standard_target_problems(records: Records, inventory: ReleaseInventory) -> set[str]:
+    standard = [target.slug for target in records.targets if target.kind == "standard"]
+    cutoff = min(
+        (
+            inventory.set_release[code][0]
+            for code in standard
+            if code in inventory.set_release
+        ),
+        default=None,
+    )
+    if cutoff is None:
+        return set()
+
+    covered = set().union(*(records.members[code] for code in standard))
+    by_set: dict[str, list[str]] = defaultdict(list)
+    for oid in inventory.legal - covered:
+        released, code = inventory.first_paper[oid]
+        if released >= cutoff:
+            by_set[code].append(inventory.names[oid])
+
+    problems = set()
+    for code, names in by_set.items():
+        cards = "card" if len(names) == 1 else "cards"
+        listed = ", ".join(sorted(names, key=lambda name: (name.casefold(), name)))
+        problems.add(
+            f"standard_outside_targets: {code} — {len(names)} {cards} ({listed})"
+        )
+    return problems
+
+
 def booster_index(path: Path) -> dict[str, set[str]]:
     index: dict[str, set[str]] = defaultdict(set)
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -586,7 +606,7 @@ def coverage_row(
     if inventory is not None and not unpopulated:
         release = inventory.set_release.get(host)
         if release is not None and ids <= inventory.first_paper.keys():
-            reprinted = sum(inventory.first_paper[oid] < release[0] for oid in ids)
+            reprinted = sum(inventory.first_paper[oid][0] < release[0] for oid in ids)
             new = len(ids) - reprinted
         else:
             new = reprinted = "dates unavailable"
@@ -647,6 +667,9 @@ def report(
         for target in targets
         if not selected or target.slug in selected or target.host in selected
     ]
+    standard_problems = (
+        standard_target_problems(records, inventory) if inventory is not None else set()
+    )
 
     if missing:
         if external:
@@ -689,11 +712,13 @@ def report(
                 ),
                 rows,
             )
+        if standard_problems:
+            print_problems(standard_problems)
         return
 
     tests = tested_names(cards_dir / "tests/cards")
     boosters = booster_index(cards_dir / "src/boosters.tsv")
-    problems: set[str] = set()
+    problems = standard_problems.copy()
     witnessed: set[str] = set()
     verified: set[str] = set()
     defects = {oid: review.get("defects", ()) for oid, review in records.review.items()}
@@ -704,8 +729,6 @@ def report(
         for target in visible:
             if target.kind in SET_KINDS:
                 selected_ids.update(inventory.booster.get(target.slug, ()))
-                for code in ADJACENT.get(target.slug, ()):
-                    selected_ids.update(inventory.paper.get(code, ()))
     for row in catalog.definitions:
         key, name = row["key"], row["registry_name"]
         oid = actual.get(key)
@@ -783,6 +806,8 @@ def report(
                     )
                 ),
             )
+        if standard_problems:
+            print_problems(standard_problems)
         return
 
     def row(
@@ -876,60 +901,6 @@ def report(
         )
         table(("Admitted", "Tested"), [(len(definitions), witnessed)])
 
-    title("Adjacent products")
-    if inventory is None:
-        print("requires --bulk")
-    else:
-        premier = set().union(
-            *(members[target.slug] for target in targets if target.kind == "standard")
-        )
-        adjacent_rows = []
-        for host in by_host:
-            release = inventory.set_release.get(host)
-            products = dict.fromkeys(
-                (
-                    *ADJACENT.get(host, ()),
-                    *(
-                        sheet.code
-                        for sheet in SHEETS
-                        if sheet.host == host and sheet.code != "spg"
-                    ),
-                )
-            )
-            for code in products:
-                paper = inventory.paper.get(code, set())
-                if not paper:
-                    continue
-                legal = paper & inventory.legal
-                outside = legal - premier
-                adjacent_rows.append(
-                    (
-                        host,
-                        code,
-                        len(paper),
-                        len(legal),
-                        len(outside),
-                        len(outside - admitted.keys()),
-                    )
-                )
-                if release is not None:
-                    for oid in outside:
-                        if inventory.first_paper[oid] >= release[0]:
-                            problems.add(
-                                f"standard_outside_targets: {code} — {inventory.names[oid]}"
-                            )
-        table(
-            (
-                "Host",
-                "Product",
-                "Paper",
-                "Standard legal",
-                "Outside Standard targets",
-                "Outside and missing",
-            ),
-            adjacent_rows,
-        )
-
     title("Ownership")
     counts = Counter(owners.values())
     stages = {"main": "Admitted"}
@@ -977,11 +948,7 @@ def report(
     else:
         print("Arena target is absent from targets.tsv")
 
-    title("Problems")
-    for problem in sorted(problems):
-        print(f"- {problem}")
-    if not problems:
-        print("None")
+    print_problems(problems)
 
 
 def main() -> None:
@@ -1024,7 +991,7 @@ def main() -> None:
         action="append",
         default=[],
         metavar="CODE",
-        help="Filter set and problem sections",
+        help="Filter set sections and card-specific problems",
     )
     details = show.add_mutually_exclusive_group()
     details.add_argument(
