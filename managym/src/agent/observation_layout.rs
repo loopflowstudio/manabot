@@ -263,6 +263,7 @@ columns! { player {
     75: HEXPROOF => ("hexproof", ValueLayout::FLAG),
     76: IS_DAY => ("is_day", ValueLayout::FLAG),
     77: IS_NIGHT => ("is_night", ValueLayout::FLAG),
+    78: ENDURING_STORY => ("enduring_story", ValueLayout::FLAG),
 } }
 
 // One turn-state row per seat, viewer first.

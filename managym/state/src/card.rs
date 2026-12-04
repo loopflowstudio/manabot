@@ -240,6 +240,10 @@ macro_rules! for_each_keyword {
             /// CR 702.145e — Transforms as it becomes day, and transforms no
             /// other way.
             Nightbound => nightbound,
+            /// CR 702.195a — If its controller controls three or more
+            /// artifacts, legendaries and/or Sagas, they have an enduring
+            /// story for the rest of the game.
+            Storied => storied,
         }
     };
 }
@@ -1675,6 +1679,39 @@ pub enum EntersUnder {
     EnchantedPlayer,
 }
 
+/// Which triggered abilities a "triggers an additional time" static covers
+/// (CR 603.2d), and while when it is conditional ("as long as you have an
+/// enduring story").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AdditionalTriggers {
+    pub predicate: CardPredicate,
+    pub condition: Option<crate::ability::Condition>,
+}
+
+impl AdditionalTriggers {
+    pub fn of(predicate: CardPredicate) -> Self {
+        Self {
+            predicate,
+            condition: None,
+        }
+    }
+}
+
+/// An unconditional static serializes as its bare predicate, the program
+/// learned before the condition existed.
+impl serde::Serialize for AdditionalTriggers {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let Some(condition) = &self.condition else {
+            return self.predicate.serialize(serializer);
+        };
+        let mut state = serializer.serialize_struct("AdditionalTriggers", 2)?;
+        state.serialize_field("predicate", &self.predicate)?;
+        state.serialize_field("condition", condition)?;
+        state.end()
+    }
+}
+
 /// A static ability (CR 604), interpreted by the rules engine.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StaticAbility {
@@ -1869,7 +1906,7 @@ pub enum StaticAbility {
     /// "If a triggered ability of a [predicate] you control triggers, that
     /// ability triggers an additional time" (CR 603.2d). Each such permanent
     /// adds one occurrence.
-    TriggersAdditionalTime(CardPredicate),
+    TriggersAdditionalTime(AdditionalTriggers),
     /// A triggered ability this card grants while on the battlefield
     /// ("Other Allies you control have prowess").
     TriggeredGrant(StaticTriggeredGrant),

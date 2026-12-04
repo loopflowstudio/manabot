@@ -1106,11 +1106,12 @@ impl Game {
         self.check_state_triggers();
     }
 
-    /// Reconcile day and night and capture state triggers before the next
+    /// Reconcile enduring stories and day and night, and capture state triggers before the next
     /// instruction or choice can change the board (CR 603.2, 603.8). Stack
     /// placement and state-based actions stay at priority. Payment rollback
     /// restores captures made during a payment frame.
     pub(crate) fn settle_event_boundary(&mut self) {
+        self.sync_enduring_story();
         if self.sync_day_night() {
             self.process_game_events();
         }
@@ -1966,7 +1967,19 @@ impl Game {
     fn additional_trigger_times(&self, source: &TriggerSourceSnapshot) -> usize {
         let mut extra = 0usize;
         self.for_each_functioning_static(Some(source.controller), |grantor, ability| {
-            if let crate::state::card::StaticAbility::TriggersAdditionalTime(predicate) = ability {
+            if let crate::state::card::StaticAbility::TriggersAdditionalTime(additional) = ability {
+                let predicate = &additional.predicate;
+                if additional.condition.as_ref().is_some_and(|condition| {
+                    !self.condition_holds(
+                        condition,
+                        source.controller,
+                        None,
+                        Some(grantor.object),
+                        None,
+                    )
+                }) {
+                    return;
+                }
                 let matches = source.lki.as_ref().map_or_else(
                     || {
                         self.object_matches_predicate(

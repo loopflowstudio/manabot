@@ -1757,6 +1757,9 @@
             "$ref": "#/$defs/ContinuousEffectView"
           }
         },
+        "enduring_story": {
+          "type": "boolean"
+        },
         "exile": {
           "type": "array",
           "items": {

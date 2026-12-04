@@ -554,6 +554,9 @@ pub(super) struct LayerBoard {
     /// slot order: the only ones day and night reconcile, so a board
     /// without any skips that scan.
     pub(super) day_night_bound: Vec<PermanentId>,
+    /// Which controllers have a phased-in storied permanent (CR 702.195a):
+    /// the only players the enduring story check counts permanents for.
+    pub(super) storied: [bool; 2],
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -852,6 +855,7 @@ impl Game {
                 };
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
+            let mut storied = [false; 2];
             for slot in 0..evaluated.len() {
                 let Some(entry) = evaluated.take_slot(slot) else {
                     objects.push(None);
@@ -903,6 +907,9 @@ impl Game {
                     && !self.is_phased_out(id)
                 {
                     day_night_bound.push(id);
+                }
+                if super::enduring_story::is_storied(&entry.view) && !self.is_phased_out(id) {
+                    storied[entry.controller.0] = true;
                 }
                 objects.push(Some(entry.view));
             }
@@ -968,6 +975,7 @@ impl Game {
                 objects,
                 play_rules,
                 day_night_bound,
+                storied,
             }
         })
     }
@@ -2272,6 +2280,7 @@ impl Game {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
             Condition::YourTurn => self.active_player() == controller,
+            Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
             Condition::DayNight(when) => self.state.turn.day_night == Some(*when),
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]
                 .into_iter()

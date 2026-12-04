@@ -8,9 +8,10 @@ use managym_state::{
         TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes,
-        EntryChoiceKind, InsetSpell, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
-        StaticContinuous, StaticScope, TargetCostReduction,
+        ActivatedAbilityDefinition, AdditionalTriggers, BlockRestriction, CardDefinition, CardType,
+        CardTypes, EntryChoiceKind, InsetSpell, Keyword, Keywords, PrintedCharacteristics,
+        Restriction, StaticAbility, StaticContinuous, StaticRestriction, StaticScope,
+        TargetCostReduction,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -22,6 +23,13 @@ use managym_state::{
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        ori_keeper_of_songs(),
+        bombur_gentle_dreamer(),
+        oin_the_brave(),
+        fili_the_pathfinder(),
+        thorin_oakenshield(),
+        balin_loremaster(),
+        bifur_melodic_rider(),
         most_decrepit_old_bird(),
         my_precious(),
         thranduil_sindarin_liege(),
@@ -2415,6 +2423,255 @@ fn well_worn_spatula() -> CardDefinition {
             )],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{1}"))],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+const STORIED: &str = "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)";
+
+/// A legendary storied Dwarf (CR 702.195) with the rest of its printed text.
+#[allow(clippy::too_many_arguments)]
+fn storied_dwarf(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    subtypes: &[&str],
+    power_toughness: (i32, i32),
+    text: &str,
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    let mut keywords = printed.keywords;
+    keywords.insert(Keyword::Storied);
+    hob_creature(
+        key,
+        scryfall_id,
+        name,
+        cost,
+        subtypes,
+        power_toughness,
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            keywords,
+            text_box: text.into(),
+            ..printed
+        },
+    )
+}
+
+/// "As long as you have an enduring story, [this] gets/has [modifications]."
+fn with_enduring_story(
+    scope: StaticScope,
+    modifications: Vec<Modification<EffectValue>>,
+) -> StaticAbility {
+    StaticAbility::continuous(scope, Some(Condition::HasEnduringStory), modifications)
+}
+
+fn dwarf() -> CardPredicate {
+    CardPredicate::subtype("Dwarf")
+}
+
+fn ori_keeper_of_songs() -> CardDefinition {
+    let text = format!(
+        "{STORIED}\nAs long as you have an enduring story, Ori gets +1/+0 and has vigilance."
+    );
+    storied_dwarf(
+        "hob.ori_keeper_of_songs",
+        "c5727af5-a487-4b16-8278-81c3c928c417",
+        "Ori, Keeper of Songs",
+        "{2}{W}",
+        &["Dwarf", "Bard"],
+        (3, 3),
+        &text,
+        PrintedCharacteristics {
+            statics: vec![with_enduring_story(
+                StaticScope::This,
+                vec![
+                    Modification::pump(1, 0),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+                ],
+            )],
+            ..Default::default()
+        },
+    )
+}
+
+fn bombur_gentle_dreamer() -> CardDefinition {
+    let text = format!(
+        "{STORIED}\nBombur doesn't untap during your untap step unless you have an enduring story."
+    );
+    storied_dwarf(
+        "hob.bombur_gentle_dreamer",
+        "63c317e7-432c-4817-8db4-3670a1d84be3",
+        "Bombur, Gentle Dreamer",
+        "{2}{R}",
+        &["Dwarf", "Bard"],
+        (5, 3),
+        &text,
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::DoesntUntap,
+                unless: Some(Condition::HasEnduringStory),
+            })],
+            ..Default::default()
+        },
+    )
+}
+
+fn oin_the_brave() -> CardDefinition {
+    let text = format!("{STORIED}\nAs long as you have an enduring story, Óin gets +1/+0 and has haste.\n{{1}}, {{T}}, Discard a card: Draw a card.");
+    storied_dwarf(
+        "hob.oin_the_brave",
+        "9984b9ef-e81c-48f4-aa33-0504171a2d3c",
+        "Óin the Brave",
+        "{1}{R}",
+        &["Dwarf", "Warrior"],
+        (1, 3),
+        &text,
+        PrintedCharacteristics {
+            statics: vec![with_enduring_story(
+                StaticScope::This,
+                vec![
+                    Modification::pump(1, 0),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                ],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Discard],
+                effects: vec![Effect::draw_cards(1.into())],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn fili_the_pathfinder() -> CardDefinition {
+    let text = format!("{STORIED}\nAs long as you have an enduring story, creatures you control get +1/+1.\nWhenever Fíli or another nontoken Dwarf you control enters, create a 2/2 red Dwarf creature token.");
+    storied_dwarf(
+        "hob.fili_the_pathfinder",
+        "b02142f3-5e55-40dc-a02c-9113fb7d763c",
+        "Fíli the Pathfinder",
+        "{3}{W}",
+        &["Dwarf", "Scout"],
+        (2, 2),
+        &text,
+        PrintedCharacteristics {
+            statics: vec![with_enduring_story(
+                StaticScope::YouControl(CardPredicate::creature()),
+                vec![Modification::pump(1, 1)],
+            )],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate {
+                    subtype: Some("Dwarf".into()),
+                    ..CardPredicate::nontoken()
+                }),
+                vec![Effect::create_tokens("token.dwarf_2_2_r", 1)],
+            )],
+            ..Default::default()
+        },
+    )
+}
+
+fn thorin_oakenshield() -> CardDefinition {
+    let text = format!("Trample\n{STORIED}\nAs long as you have an enduring story, artifacts and creatures you control have ward {{1}}.");
+    storied_dwarf(
+        "hob.thorin_oakenshield",
+        "c7e18609-d1ed-4829-be11-f2ce2cfcbc49",
+        "Thorin Oakenshield",
+        "{R}{W}",
+        &["Dwarf", "Noble"],
+        (3, 2),
+        &text,
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            statics: vec![with_enduring_story(
+                StaticScope::YouControl(CardPredicate {
+                    card_types_any: vec![CardType::Artifact, CardType::Creature],
+                    ..Default::default()
+                }),
+                vec![Modification::GrantStatic(Box::new(StaticAbility::Ward(
+                    PaymentCost::Mana(ManaCost::parse("{1}")),
+                )))],
+            )],
+            ..Default::default()
+        },
+    )
+}
+
+fn balin_loremaster() -> CardDefinition {
+    let text = format!("{STORIED}\nWhenever Balin or another Dwarf you control enters, you may discard your hand. Draw X cards, where X is the number of cards discarded this way. If you have an enduring story, Balin deals X damage to each opponent.");
+    let discarded = || EffectValue::Objects {
+        of: Box::new(ObjectSelector::CardsThisWay),
+        in_zone: None,
+    };
+    storied_dwarf(
+        "hob.balin_loremaster",
+        "42d7ca7b-c983-40fd-ad57-59f6972bb375",
+        "Balin, Loremaster",
+        "{3}{R}{R}",
+        &["Dwarf", "Bard"],
+        (4, 4),
+        &text,
+        PrintedCharacteristics {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(dwarf()),
+                vec![Effect::choose_one(vec![
+                    vec![
+                        Effect::DiscardHand {
+                            who: PlayerSelector::You,
+                        },
+                        Effect::draw_cards(discarded()),
+                        Effect::If {
+                            condition: Condition::HasEnduringStory,
+                            then: vec![Effect::DealDamageToPlayer {
+                                by: None,
+                                player: PlayerSelector::EachOpponent,
+                                amount: discarded(),
+                            }],
+                            otherwise: Vec::new(),
+                        },
+                    ],
+                    vec![],
+                ])],
+            )],
+            ..Default::default()
+        },
+    )
+}
+
+fn bifur_melodic_rider() -> CardDefinition {
+    let text = format!("{STORIED}\nWhenever Bifur enters or attacks, put a +1/+1 counter on target creature.\nAs long as you have an enduring story, if a triggered ability of a Dwarf you control triggers, that ability triggers an additional time.");
+    storied_dwarf(
+        "hob.bifur_melodic_rider",
+        "ee88cc80-8fbf-451c-b2b8-09158426c26a",
+        "Bifur, Melodic Rider",
+        "{4}{R/W}{R/W}",
+        &["Dwarf", "Bard"],
+        (4, 5),
+        &text,
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::AnyOf(vec![
+                    TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::This,
+                    },
+                    TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                ]),
+                intervening_if: None,
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::Target(TargetSpec::creature()),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            }],
+            statics: vec![StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+                predicate: dwarf(),
+                condition: Some(Condition::HasEnduringStory),
+            })],
             ..Default::default()
         },
     )

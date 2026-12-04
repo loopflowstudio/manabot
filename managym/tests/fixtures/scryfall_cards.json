@@ -24651,5 +24651,106 @@
     "power": null,
     "toughness": null,
     "type_line": "Land"
+  },
+  "Balin, Loremaster": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Storied"
+    ],
+    "mana_cost": "{3}{R}{R}",
+    "name": "Balin, Loremaster",
+    "oracle_text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nWhenever Balin or another Dwarf you control enters, you may discard your hand. Draw X cards, where X is the number of cards discarded this way. If you have an enduring story, Balin deals X damage to each opponent.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Dwarf Bard"
+  },
+  "Bombur, Gentle Dreamer": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Storied"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Bombur, Gentle Dreamer",
+    "oracle_text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nBombur doesn't untap during your untap step unless you have an enduring story.",
+    "power": "5",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Dwarf Bard"
+  },
+  "Óin the Brave": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Storied"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Óin the Brave",
+    "oracle_text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, Óin gets +1/+0 and has haste.\n{1}, {T}, Discard a card: Draw a card.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Dwarf Warrior"
+  },
+  "Fíli the Pathfinder": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Storied"
+    ],
+    "mana_cost": "{3}{W}",
+    "name": "Fíli the Pathfinder",
+    "oracle_text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, creatures you control get +1/+1.\nWhenever Fíli or another nontoken Dwarf you control enters, create a 2/2 red Dwarf creature token.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Dwarf Scout"
+  },
+  "Ori, Keeper of Songs": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Storied"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Ori, Keeper of Songs",
+    "oracle_text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, Ori gets +1/+0 and has vigilance.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Dwarf Bard"
+  },
+  "Thorin Oakenshield": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [
+      "Trample",
+      "Storied"
+    ],
+    "mana_cost": "{R}{W}",
+    "name": "Thorin Oakenshield",
+    "oracle_text": "Trample\nStoried (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, artifacts and creatures you control have ward {1}.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Dwarf Noble"
+  },
+  "Bifur, Melodic Rider": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [
+      "Storied"
+    ],
+    "mana_cost": "{4}{R/W}{R/W}",
+    "name": "Bifur, Melodic Rider",
+    "oracle_text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nWhenever Bifur enters or attacks, put a +1/+1 counter on target creature.\nAs long as you have an enduring story, if a triggered ability of a Dwarf you control triggers, that ability triggers an additional time.",
+    "power": "4",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Dwarf Bard"
   }
 }

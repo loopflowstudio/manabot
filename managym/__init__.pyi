@@ -1080,6 +1080,7 @@ class Keywords:
     split_second: bool
     daybound: bool
     nightbound: bool
+    storied: bool
 
 class Player:
     player_index: int
@@ -1102,6 +1103,7 @@ class Player:
     counters: dict[str, int]
     hexproof: bool
     no_maximum_hand_size: bool
+    enduring_story: bool
     # What this player has done this turn.
     turn_history: PlayerTurnHistory
     noncombat_damage_taken_last_turn: int

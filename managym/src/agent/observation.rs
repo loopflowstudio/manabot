@@ -92,6 +92,10 @@ pub struct PlayerData {
     /// No maximum hand size for the rest of the game (Spirit Water Revival).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_maximum_hand_size: bool,
+    /// The enduring story designation (CR 702.195a), held for the rest of
+    /// the game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub enduring_story: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hexproof: bool,
     pub known_hand: BTreeMap<u32, u32>,
@@ -1696,6 +1700,7 @@ impl Observation {
             // A later "maximum hand size is N" overrides an earlier record.
             no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player)
                 && game.maximum_hand_size(player).is_none(),
+            enduring_story: game.state.players[player.0].enduring_story,
             known_library: viewer
                 .into_iter()
                 .flat_map(|viewer| game.library_facts(player, viewer))

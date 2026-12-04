@@ -651,6 +651,9 @@ pub struct LegacyPlayerView {
     pub hand_only_until: Option<u32>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_maximum_hand_size: bool,
+    /// The enduring story designation (CR 702.195a).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub enduring_story: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hexproof: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

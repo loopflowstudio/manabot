@@ -170,6 +170,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         cat_beast_2_2_w(),
         saproling(),
         dwarf_berserker(),
+        dwarf_2_2_r(),
         boo(),
         token(
             "token.tarmogoyf",
@@ -202,6 +203,19 @@ fn saproling() -> TokenDefinition {
             1,
             1,
             [Color::Green],
+        ),
+    )
+}
+
+fn dwarf_2_2_r() -> TokenDefinition {
+    token(
+        "token.dwarf_2_2_r",
+        "9fcb3a3f-c0d4-43d4-8549-826a38bfa27d",
+        creature(
+            face([CardType::Creature], &["Dwarf"], ""),
+            2,
+            2,
+            [Color::Red],
         ),
     )
 }

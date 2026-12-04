@@ -640,6 +640,9 @@ pub enum Condition {
     UnspentManaAtLeast {
         count: u32,
     },
+    /// "As long as you have an enduring story" (CR 702.195a): the
+    /// controller has the designation, which lasts for the rest of the game.
+    HasEnduringStory,
     /// "if you attacked this turn" (raid): you declared one or more
     /// attackers this turn.
     AttackedThisTurn,
@@ -994,6 +997,7 @@ impl Condition {
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
             | Self::CastThisTurn(predicate) => Needs::predicate(predicate),
             Self::YourTurn
+            | Self::HasEnduringStory
             | Self::Always
             | Self::DayNight(_)
             | Self::DuringCombat

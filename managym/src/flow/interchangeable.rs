@@ -342,6 +342,7 @@ impl<'a> ReferenceCensus<'a> {
                 starting_life: _,
                 counters: _,
                 drew_when_empty: _,
+                enduring_story: _,
                 mana_pool,
             } = player;
             mana_pool.visit_referenced_objects(|obj| self.mark_object(obj));

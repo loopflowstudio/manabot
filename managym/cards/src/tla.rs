@@ -5658,7 +5658,7 @@ fn katara_the_fearless() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             statics: vec![StaticAbility::TriggersAdditionalTime(
-                CardPredicate::subtype("Ally"),
+                managym_state::card::AdditionalTriggers::of(CardPredicate::subtype("Ally")),
             )],
             text_box: text_box.into(),
             ..Default::default()

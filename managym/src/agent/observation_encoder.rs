@@ -730,6 +730,7 @@ fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]
     out[player::HAND_ONLY] = flag(player.hand_only_until.is_some());
     out[player::HEXPROOF] = flag(player.hexproof);
     out[player::NO_MAXIMUM_HAND_SIZE] = flag(player.no_maximum_hand_size);
+    out[player::ENDURING_STORY] = flag(player.enduring_story);
     out[player::STEP_FIRST_STRIKE_COMBAT_DAMAGE] =
         flag(turn.step == StepKind::FirstStrikeCombatDamage);
     out[player::TURN] = Scalar(turn.turn_number as f32 / 20.0);
@@ -1786,6 +1787,7 @@ mod tests {
                 counters: Default::default(),
                 hexproof: false,
                 no_maximum_hand_size: false,
+                enduring_story: false,
                 effects: Vec::new(),
             },
             agent_sideboard: Vec::new(),
@@ -1829,6 +1831,7 @@ mod tests {
                 counters: Default::default(),
                 hexproof: false,
                 no_maximum_hand_size: false,
+                enduring_story: false,
                 effects: Vec::new(),
             },
             opponent_cards: vec![make_card(221, ZoneType::Hand, false, 1, 1, 1)],

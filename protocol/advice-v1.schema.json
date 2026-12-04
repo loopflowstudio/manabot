@@ -3345,6 +3345,9 @@
           "title": "Effects",
           "type": "array"
         },
+        "enduring_story": {
+          "type": "boolean"
+        },
         "exile": {
           "items": {
             "$ref": "#/$defs/LegacyCardView"

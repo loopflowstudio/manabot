@@ -83,9 +83,9 @@ use managym::{
             TurnCount, TurnStep, Whose,
         },
         card::{
-            ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-            CardType, CounterExilePlay, EntersUnder, InsetSpell, Keyword, Keywords,
-            ObjectDefinition, PrintedCharacteristics, Restriction, SacrificeCost,
+            ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, AdditionalTriggers,
+            BlockRestriction, CardType, CounterExilePlay, EntersUnder, InsetSpell, Keyword,
+            Keywords, ObjectDefinition, PrintedCharacteristics, Restriction, SacrificeCost,
             SetCharacteristics, SpellCostReduction, StaticAbility, StaticKeywordGrant,
             StaticLandType, StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
             TargetCostReduction, TriggeredManaAbility, TriggeredManaOutput,
@@ -126,13 +126,15 @@ enum Seen {
     Identity,
 }
 
-/// Evergreen keywords have fixed columns. Changeling, daybound and nightbound
-/// use keyword facts.
+/// Evergreen keywords have fixed columns. Changeling, split second,
+/// daybound, nightbound and storied use keyword facts.
 fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
     Some(match keyword {
-        Keyword::Changeling | Keyword::SplitSecond | Keyword::Daybound | Keyword::Nightbound => {
-            return None
-        }
+        Keyword::Changeling
+        | Keyword::SplitSecond
+        | Keyword::Daybound
+        | Keyword::Nightbound
+        | Keyword::Storied => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
         Keyword::Haste => (card::HASTE, permanent::HASTE),
@@ -233,7 +235,7 @@ fn permanent_fields(permanent: &Permanent) -> [(&'static str, Seen); 23] {
     ]
 }
 
-fn player_fields(player: &Player) -> [(&'static str, Seen); 12] {
+fn player_fields(player: &Player) -> [(&'static str, Seen); 13] {
     let Player {
         id: _,
         index: _,
@@ -245,6 +247,7 @@ fn player_fields(player: &Player) -> [(&'static str, Seen); 12] {
         life: _,
         starting_life: _,
         drew_when_empty: _,
+        enduring_story: _,
         counters: _,
         mana_pool: _,
     } = player;
@@ -270,6 +273,10 @@ fn player_fields(player: &Player) -> [(&'static str, Seen); 12] {
         (
             "drew_when_empty",
             Seen::Transient("the player loses at the next state-based check"),
+        ),
+        (
+            "enduring_story",
+            Seen::Player(player::ENDURING_STORY, player::ENDURING_STORY + 1),
         ),
         ("counters", Seen::Fact(FactKind::Counter)),
         (
@@ -1770,6 +1777,7 @@ fn ability_token(ability: &Ability) -> &'static str {
 fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
+        Condition::HasEnduringStory => "Condition::HasEnduringStory",
         Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
         Condition::Always => "Condition::Always",
@@ -1816,6 +1824,7 @@ fn condition_token(condition: &Condition) -> &'static str {
 fn condition_witnesses() -> Vec<Condition> {
     vec![
         Condition::YourTurn,
+        Condition::HasEnduringStory,
         Condition::DayNight(DayNight::Day),
         Condition::DuringCombat,
         Condition::Always,
@@ -2549,7 +2558,13 @@ fn static_witnesses() -> Vec<StaticAbility> {
             condition: Some(Condition::YourTurn),
         },
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
-        StaticAbility::TriggersAdditionalTime(CardPredicate::subtype("Ally")),
+        StaticAbility::TriggersAdditionalTime(AdditionalTriggers::of(CardPredicate::subtype(
+            "Ally",
+        ))),
+        StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+            predicate: CardPredicate::subtype("Dwarf"),
+            condition: Some(Condition::HasEnduringStory),
+        }),
         StaticAbility::EntersTapped {
             under: EntersUnder::AnyPlayer,
             predicate: CardPredicate::creature(),
@@ -3366,6 +3381,7 @@ fn player_life_and_mana_move_their_named_columns() {
         match field {
             "life" => player.life = 7,
             "mana_pool" => player.mana_pool = Mana::parse("R").into(),
+            "enduring_story" => player.enduring_story = true,
             other => panic!("no directed mutation for {other}"),
         }
         let (_, after) = observe(&game, 0);
@@ -4068,6 +4084,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         keeps_red_mana => [column(Player, player::KEEPS_RED_MANA)],
         hexproof => [column(Player, player::HEXPROOF)],
         no_maximum_hand_size => [column(Player, player::NO_MAXIMUM_HAND_SIZE)],
+        enduring_story => [column(Player, player::ENDURING_STORY)],
         effects => [Rows("shared-effect rows, ContinuousEffectData below")],
         turn_history => [Rows("turn history below")],
         noncombat_damage_taken_last_turn => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN)],
