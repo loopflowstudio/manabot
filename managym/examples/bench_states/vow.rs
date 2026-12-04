@@ -242,8 +242,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 .add(&Mana::parse("5WWUUBBRRGG"), None);
         }
         "toxrill-slime" => {
-            // Distinct slime counts below each creature's toughness, so the
-            // end step's counter kills only some of them.
+            // Half die together when the end-step counter lands.
             let state = &mut *env.fixture_game_mut().state;
             let mut index = 0;
             for permanent in state.permanents.iter_mut().flatten() {
@@ -252,7 +251,12 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                     continue;
                 };
                 if permanent.controller == PlayerId(1) && toughness > 1 {
-                    permanent.change_counters(CounterKind::Slime, index % toughness);
+                    let slime = if index < recipe.size / 2 {
+                        toughness - 1
+                    } else {
+                        index as i32 % (toughness - 1)
+                    };
+                    permanent.change_counters(CounterKind::Slime, slime);
                     index += 1;
                 }
             }
@@ -447,7 +451,16 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
         }
         "toxrill-slime" => {
             let trigger = before_resolution(end_step_trigger(root), false);
-            let resolved = follow(&trigger, &[("resolve", 0)]);
+            let mut resolved = follow(&trigger, &[("resolve", 0)]);
+            assert_eq!(
+                resolved
+                    .fixture_game_mut()
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, PlayerId(1))
+                    .len(),
+                recipe.size / 2
+            );
             vec![
                 ("resolution".into(), trigger),
                 ("after-slime".into(), resolved),
