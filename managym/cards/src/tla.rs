@@ -1,14 +1,18 @@
 //! Current TLA cards.
 //! Each card is one function returning its engine `CardDefinition`.
+use std::sync::Arc;
+
 use managym_state::ability::Modes;
 use managym_state::ability::{CastFrom, CastManaValue, CastWindow, TurnCount};
+use managym_state::mana::ManaSpending;
+use managym_state::permission::{PlayCost, PlayDuration, PlayScope, PlayTerms, StaticPlay};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, Condition, DelayedEvent, DelayedExpiry,
         DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser,
-        LinkedExile, LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow,
-        PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep, Whose,
+        LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
+        PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -19,7 +23,7 @@ use managym_state::{
         StaticScope, StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction,
         TriggeredManaAbility, TriggeredManaOutput,
     },
-    effect::{CopyException, EffectDuration, Modification},
+    effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
     payment::How,
     permanent::CounterKind,
@@ -1388,7 +1392,13 @@ fn azula_cunning_usurper() -> CardDefinition {
                                 ..Default::default()
                             },
                             up_to: false,
-                            grant: LinkedGrant::FlashAnyMana,
+                            until: PlayDuration::WhileControllingSource,
+                            terms: Box::new(PlayTerms {
+                                own_turn_only: true,
+                                flash: true,
+                                spending: Some(ManaSpending::AnyType),
+                                ..PlayTerms::default()
+                            }),
                             target: TargetSpec::opponent(),
                         },
                         Effect::ExileLinked {
@@ -1396,7 +1406,13 @@ fn azula_cunning_usurper() -> CardDefinition {
                             zone: ZoneType::Graveyard,
                             predicate: CardPredicate::nonland(),
                             up_to: false,
-                            grant: LinkedGrant::FlashAnyMana,
+                            until: PlayDuration::WhileControllingSource,
+                            terms: Box::new(PlayTerms {
+                                own_turn_only: true,
+                                flash: true,
+                                spending: Some(ManaSpending::AnyType),
+                                ..PlayTerms::default()
+                            }),
                             target: TargetSpec::opponent(),
                         },
                     ],
@@ -4640,13 +4656,16 @@ fn hakoda_selfless_commander() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             statics: vec![
                 StaticAbility::LookAtLibraryTop,
-                StaticAbility::CastFromLibraryTop {
-                    predicate: CardPredicate {
-                        subtype: Some("Ally".into()),
-                        ..Default::default()
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::LibraryTop { owner: Actor::You },
+                    PlayTerms {
+                        predicate: CardPredicate {
+                            subtype: Some("Ally".into()),
+                            ..Default::default()
+                        },
+                        ..PlayTerms::default()
                     },
-                    once_each_turn: false,
-                },
+                ))),
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
@@ -4711,7 +4730,12 @@ fn hama_the_bloodbender() -> CardDefinition {
                             ..Default::default()
                         },
                         up_to: true,
-                        grant: LinkedGrant::WaterbendManaValue,
+                        until: PlayDuration::WhileControllingSource,
+                        terms: Box::new(PlayTerms {
+                            own_turn_only: true,
+                            cost: PlayCost::WaterbendManaValue,
+                            ..PlayTerms::default()
+                        }),
                         target: TargetSpec::opponent(),
                     },
                 ],
@@ -5177,7 +5201,33 @@ fn iroh_grand_lotus() -> CardDefinition {
             subtypes: vec!["Human".into(), "Noble".into(), "Ally".into()],
             power: Some(5),
             toughness: Some(5),
-            statics: vec![StaticAbility::GraveyardSpellsHaveFlashback],
+            statics: vec![
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::Zone {
+                        zone: ZoneType::Graveyard,
+                        owner: Actor::You,
+                    },
+                    PlayTerms {
+                        predicate: CardPredicate::subtype("Lesson"),
+                        own_turn_only: true,
+                        ..PlayTerms::flashback(PlayCost::Mana(ManaCost::parse("{1}")))
+                    },
+                ))),
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::Zone {
+                        zone: ZoneType::Graveyard,
+                        owner: Actor::You,
+                    },
+                    PlayTerms {
+                        predicate: CardPredicate {
+                            none_of: vec![CardPredicate::subtype("Lesson")],
+                            ..CardPredicate::instant_or_sorcery()
+                        },
+                        own_turn_only: true,
+                        ..PlayTerms::flashback(PlayCost::OwnManaCost)
+                    },
+                ))),
+            ],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
@@ -8564,7 +8614,10 @@ fn spirit_water_revival() -> CardDefinition {
                     then: vec![
                         Effect::ShuffleGraveyardIntoLibrary,
                         Effect::draw_cards(EffectValue::Fixed(7)),
-                        Effect::indefinitely(ObjectSelector::You, Modification::NoMaximumHandSize),
+                        Effect::indefinitely(
+                            ObjectSelector::You,
+                            Modification::MaxHandSize(MaxHandSize::Unlimited),
+                        ),
                     ],
                     otherwise: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 },
@@ -9226,7 +9279,7 @@ fn the_legend_of_roku() -> CardDefinition {
             abilities: vec![
                 Ability::chapter(
                     1,
-                    Effect::exile_top_to_play(3, PlayWindow::ThroughYourNextTurn),
+                    Effect::exile_top_to_play(3, PlayDuration::ThroughYourNextTurn),
                 ),
                 Ability::chapter(2, vec![one_mana_of_any_color(None)]),
                 Ability::chapter(3, Effect::exile_and_return_transformed(None, None)),
@@ -11241,7 +11294,7 @@ fn zuko_exiled_prince() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
-                effects: Effect::exile_top_to_play(1, PlayWindow::ThisTurn),
+                effects: Effect::exile_top_to_play(1, PlayDuration::ThisTurn),
                 ..Default::default()
             }],
             text_box: text_box.into(),

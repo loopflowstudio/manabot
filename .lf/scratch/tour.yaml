@@ -1,35 +1,59 @@
-at: 714ea51ad464f5524923c0a62bdfe590a97541e3
+at: 1fce560f96e9cd5de8012d3447cabd69ec3d2f17
 first:
-  - path: managym/cards/tests/cards/README.md
-    why: Audit commands, sample reports and release upkeep
-  - path: .lf/wave/coverage/targets.tsv
-    why: Delivery order for sets, cubes and Arena
-  - path: scripts/cards/limited_sheets.py
-    why: Shared printing selectors for each Limited sheet
-  - path: scripts/cards/coverage_records.py
-    why: Read membership and judgment, refresh lists from printings
-  - path: scripts/cards/coverage.py
-    why: Join admission, test evidence, defects and delivery ownership
-  - path: scripts/cards/refresh_printings.py
-    why: Apply sheet selectors to the engine's booster index
-  - path: tests/infra/test_card_coverage_audit.py
-    why: Release scopes, filtered defects and frozen cube parity
-  - path: .lf/skills/card-batch.md
-    why: Plan cohorts from missing cards
-  - path: .lf/skills/card-implement.md
-    why: Retire review obligations once tested
-  - path: .github/ci/select-tests.sh
-    why: Route coverage scripts and records to offline tests
-  - path: tests/infra/test_ci_selection.py
-    why: Verify CI job selection for coverage paths
-  - path: docs/deck-building.md
-    why: Link booster-sheet pairings to shared selectors
-  - path: .lf/wave/coverage/research/standard-2026-11/README.md
-    why: Mark November set ledgers as frozen history
-  - path: .lf/qa/card-coverage.md
-    why: QA runbook for live reports and scratch refreshes
-  - path: .lf/wave/coverage/review.jsonl
-    why: Card judgments retained by Oracle identity
+  - path: docs/engine.md
+    why: How card authors express permissions and hand-size changes
+  - path: managym/state/src/permission.rs
+    why: Shared terms, static scopes and grant durations
+  - path: managym/state/src/card.rs
+    why: Printed flashback and disturb expand into static permissions
+  - path: managym/src/flow/functioning_abilities.rs
+    why: Where each ability functions
+  - path: managym/src/flow/cast_permission.rs
+    why: Exact grants, source lifetimes and permission lookup
+  - path: managym/src/flow/play.rs
+    why: Priority routes, overlapping permissions and resolution-time casts
+  - path: managym/src/flow/mana/preview.rs
+    why: Preview uses the cast selected for payment
+  - path: managym/src/flow/payment.rs
+    why: Announced obligations survive loss of the permission source
+  - path: managym/state/src/effect.rs
+    why: Shared maximum hand size modifier
+  - path: managym/src/flow/effects.rs
+    why: Hand-size changes apply in timestamp order
+  - path: docs/observation-and-model.md
+    why: Published play route codes
+  - path: managym/src/agent/observation.rs
+    why: Route, cost and quota for each observed action
+  - path: managym/src/agent/play_grant.rs
+    why: Exact grants projected for policy inputs
+  - path: managym/src/cards/token_renames.rs
+    why: Vocabulary migration for saved policies
+  - path: managym/src/state/hash.rs
+    why: Canonical state hash version
+  - path: managym/cards/tests/cards/fra.rs
+    why: Overlapping permissions and sacrificing a permission source
+  - path: managym/cards/tests/cards/tla.rs
+    why: Printed and granted flashback at different costs
+  - path: managym/cards/tests/cards/vow.rs
+    why: Cleave with an exile replacement
+  - path: managym/cards/tests/cards/fdn.rs
+    why: Alternative costs and per-type quotas
+  - path: managym/cards/tests/cards/mh3.rs
+    why: Cleanup after earlier and later hand-size changes
+  - path: tests/model/test_scene_linked_exile.py
+    why: Link duration, costs and spending permissions in Scene
+  - path: .lf/scratch/plan.md
+    why: Acceptance results, paired games and performance measurements
+  - path: managym/examples/bench_states.rs
+    why: Benchmark position with overlapping routes across zones
+  - path: .lf/scratch/mtg-726-parity/README.md
+    why: Reproduce the paired game traces
+  - path: conformance/README.md
+    why: Active replay receipts
 hide:
-  - path: .lf/wave/coverage/targets/
-    why: Generated memberships checked against the December snapshot
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-play-permissions.json
+    why: Generated authority for the existing Command tape
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-play-permissions.json
+    why: Generated comparison of three replay surfaces
+  - path: conformance/semantic-kernel-w17-v6/evidence-play-permissions.json
+    why: Generated state digests for existing cases

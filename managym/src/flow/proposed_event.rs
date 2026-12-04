@@ -940,7 +940,8 @@ pub(crate) enum EventBinding {
         grantee: PlayerId,
         #[serde(serialize_with = "crate::state::game_object::exact")]
         source: Option<ObjectId>,
-        grant: crate::state::ability::LinkedGrant,
+        until: crate::state::permission::PlayDuration,
+        terms: Box<crate::state::permission::PlayTerms>,
     },
     /// Milled cards can be followed only into a public zone (CR 701.17c).
     Milled,
@@ -2416,7 +2417,11 @@ impl Game {
                     ReplacementEffect::AdventureExile,
                 ));
             }
-            if spell.is_some_and(|s| s.flashback || graveyard && s.exile_instead_of_graveyard) {
+            use crate::state::permission::LeaveStack;
+            if spell.is_some_and(|s| {
+                s.leave_stack == LeaveStack::Exile
+                    || graveyard && s.leave_stack == LeaveStack::ExileInsteadOfGraveyard
+            }) {
                 out.push(ReplacementCandidate::printed(
                     object,
                     first_rule + 1,

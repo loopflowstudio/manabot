@@ -53,13 +53,13 @@ checks names, sets and token printings online, never in CI, and skips tokens
 without an id.
 
 Set lookups combine each authored printing with the Scryfall reprints in
-`managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`,
-generated from Scryfall's booster flags for standalone sets, whole bonus
-sheets and fixtures for printing-specific bonus sheets such as TLE Source
-Material and Foundations Special Guests.
-A set with unpopulated flags has no booster index. Keep printing metadata
-outside card definitions and their digests. After adding cards, rebuild the
-extension and run
+`managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`.
+In `scripts/cards/limited_sheets.py`, use Scryfall's booster flags for the
+main set. Use `WHOLE_SET_BOOSTERS` for an unflagged set only after verifying
+that every card appears in its boosters. Select bonus sheets by set code,
+release date (FRA Special Guests), or printing-ID fixture (TLE Source Material
+and Foundations Special Guests). Keep printing metadata outside card definitions
+and their digests. After adding cards, rebuild the extension and run
 `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>` with
 a [Scryfall Default Cards download](https://scryfall.com/docs/api/bulk-data).
 
@@ -202,6 +202,19 @@ Activated abilities that function from hand or graveyard set
 `ActivatedAbilityDefinition.zone` (landcycling included); they are offered as
 `Action::ActivateCardAbility`. An ability's index is its position in
 `activated_abilities`.
+
+Play-from-another-zone permissions share `PlayTerms` (`managym/state/src/permission.rs`):
+non-keyword statics use `StaticAbility::PlayPermission(Arc<StaticPlay>)` with a
+required `PlayScope`, while exact-object grants use `Effect::GrantPlay` or
+`Effect::ExileLinked` with a required `PlayDuration`. Keep printed
+`StaticAbility::Flashback`, `StaticAbility::Disturb` and `StaticAbility::Foretell`
+authored by keyword name (`StaticAbility::play_permission()` expands `Flashback`
+and `Disturb` for evaluation). Use `PlayTerms::flashback(PlayCost::OwnManaCost)`
+for a grant of flashback at the spell's mana cost. Keep resolution-time casts on
+`Effect::MayCast(CastWindow)` sharing `LeaveStack`. Maximum hand size changes
+use `Modification::MaxHandSize(MaxHandSize::{Set, Adjust, Unlimited})`, authored
+on permanents via `StaticAbility::ControllerHas` and on effects via continuous
+player records rather than separate static or modification variants.
 
 Fixed mana abilities on a card are additive: multiple fixed productions
 produce all listed colors together. A land that produces one chosen color uses

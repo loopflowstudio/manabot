@@ -14,7 +14,7 @@ from manabot.backends import resolve
 from manabot.data import ROOT, fetch_data, load_manifest
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ACTION_TYPE_DIM
-from manabot.eval.agent_loader import torch_forward_context, validate_eval_precision
+from manabot.eval.agent_loader import validate_eval_precision
 from manabot.eval.credit_assignment_probe import (
     BranchSummary,
     CreditRows,
@@ -285,6 +285,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             validate_eval_precision("mlx", args.precision)
     else:
         import torch
+
+        from manabot.backends.torch.placement import torch_forward_context
 
         backend = resolve("torch")
         backend.configure_cpu_inference()

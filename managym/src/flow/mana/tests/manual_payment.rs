@@ -10,7 +10,7 @@ use crate::{
         },
         game::{ActivationSource, Game, PendingChoice},
         mana::{preview::PaymentPreviewState, Obligation},
-        payment::{creature_counters_cost, CostComponent, Operation, Payment, PaymentProgress},
+        payment::{CostComponent, Operation, Payment, PaymentProgress},
         turn::StepKind,
     },
     state::{
@@ -977,7 +977,16 @@ fn distributed_counter_cost_accepts_more_than_u32_counters() {
         payer.change_counters(kind, i32::MAX);
     }
     let source = payer.object;
-    assert!(game.nonmana_parts_payable(player, source, [creature_counters_cost(6)], None));
+    assert!(game.nonmana_parts_payable(
+        player,
+        source,
+        CostComponent::resolving(&PaymentCost::RemoveCounters {
+            from: ObjectSelector::each_you_control(CardPredicate::creature()),
+            kind: None,
+            count: 6
+        }),
+        None
+    ));
 }
 
 #[test]

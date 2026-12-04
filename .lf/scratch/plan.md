@@ -1,396 +1,643 @@
-# MTG-597: Repeatable per-set card coverage and release audit
-
-Brief: "repeatable set audit; report Special Guests and bonus sheets separately
-for Limited (FRA SPG and FCA were missed by Standard-only counts)."
+# MTG-726: Unify play-from-another-zone permissions into one permission value
 
 ## User-visible outcome
 
-Card authors and the coverage operator run one CLI,
-`scripts/cards/coverage.py` (`report`, `refresh`), over three versioned records
-in `.lf/wave/coverage/`: `targets.tsv`, `targets/<list>.tsv` and `review.jsonl`.
-`report` joins released Scryfall printings, Oracle identities, faces, reprints,
-Play Booster Special Guests and bonus sheets to eligible
-`managym` definition keys, to the card's set test file and to defects linked in
-`review.jsonl`. Nobody writes whether a card is built or tested: `report`
-derives both. `review.jsonl` holds only judgment about unbuilt cards (cohort,
-dependencies, obligation, uncertainty, defects). The November set ledgers and
-the December snapshot become frozen history.
+Card definitions, rules evaluation, and effect grants express every
+play-from-another-zone permission through one `PlayPermission` value instead of
+nine one-off `StaticAbility` variants, `LinkedGrant`, `PlayWindow`,
+`CounterExilePlay`, seven `PlayerPlayRules` lists, twelve `PlayRoute` variants,
+and twenty ad-hoc `PlayGrant` fields. HOB 4 (Adventures, resolution-time and
+persistent free casting, life-as-mana-value alternative costs) and FIN 6
+(top-of-library land+spell and conditional plays, graveyard artifact plays with
+additional life costs, free/any-mana grants) plug directly into `PlayPermission`
+without adding new static or grant variants.
 
-Each set report separates **Standard** from **Limited**, and within Limited
-shows **main boosters**, **Special Guests (`spg`)** and **bonus sheets**
-(`fra-spg`, `fin-fca`, `tla-tle`, `eoe-eos`, `spm-mar`, `msh-mar`, `sos-soa`,
-`tmt-pza`, `trk-sds`, …) on separate rows with `new`, `reprinted`,
-`admitted`, `indexed`, `verified` and `missing` counts. A problems section
-follows: admitted but untested, missing reprint or booster index, open or stale
-defect, admitted cards whose review row is still open.
+External behavior stays identical: legal offers, offer ordering, human-readable
+offer labels, Academy UI and fixtures, Python bindings (`tests/public_api.json`),
+wire schemas (`protocol/*.schema.json`), `actions.play_route` codes (`1..12`),
+v11 `PlayGrantTerms` / Scene runtime facts, and curated benchmark digests do not
+change. Catalog/runtime learning-token renames and retirements are classified in
+`managym/src/cards/token_renames.rs` and folded into one declared pinned-pilot
+break.
 
-**Done when:**
-- `coverage.py report --bulk <default-cards>` against current main prints, per
-  set, Standard and Limited tables with Special Guests and bonus sheets on their
-  own rows (FRA SPG 10/10 admitted; FIN FCA's 64 identities beside FIN's
-  Standard and Limited-main rows), verified beside admitted, a Standard
-  outside-targets check (Standard-legal identities first printed on or after
-  the earliest Standard target and in no Standard list; revised from the
-  per-product "adjacent-product" table by concept review 3), ordered-target ownership starting with VOW ahead of
-  Standard, cubes and paper Arena, per-cube net additions, Arena bucket gaps and
-  the problems section.
-- The first-owner function, called with December's target order and the frozen
-  ledgers' fields, reproduces the frozen December cube metrics in a test;
-  `.lf/wave/coverage/research/coverage-2026-12/` is untouched.
-- `targets.tsv` (19 hand-written rows: VOW, the 14 Standard sets, the three
-  cubes, Arena; sheets follow their host from `SHEETS`), `targets/<list>.tsv`
-  (VOW, the 14 Standard sets, the main-booster list of each flagged set,
-  every Standard-era SPG and bonus-sheet list, Elemental/Crucible/Gaelaria) and
-  `review.jsonl` (retained judgment for unbuilt VOW, Standard-set and cube
-  identities) are committed and checked offline in CI. Arena has a row in
-  `targets.tsv` and no membership file. Review for the 329 VOW and TRK
-  identities with no retained judgment is deferred.
-- `card-implement.md` and `card-batch.md` read judgment from `report --missing`
-  and use the Oracle ID to edit or remove a row in `review.jsonl`. The
-  November ledgers are frozen.
-- A one-time comparison of `report` against the FDN (closed) and HOB (open)
-  November ledgers shows the conversion lost no judgment, and `report --set fdn`
-  shows Demonic Pact (`ori.demonic_pact`) and Maze's End (`dgm.mazes_end`)
-  admitted and verified. The problems it surfaces are genuine (expected:
-  Kaito, Cunning Infiltrator untested in `fdn.rs`; Large Bear untested in
-  `hob.rs`).
+Included small unifications in the same Task:
 
-## Demo and acceptance check
+- **Max hand size:** unify `StaticAbility::SetMaxHandSize(u8)` and
+  `Modification::ModifyMaxHandSize(i32)` into one `Modification::MaxHandSize`
+  value evaluated in timestamp order across statics (`ControllerHas`) and player
+  effects.
+- **Exiled-with-source card types:** read both
+  `SourceRelation::SharesCardTypeWithExiledWithSource` and
+  `EffectValue::SharedCardTypesWithExiledWithSource` from one shared linked-exile
+  card-type query in `managym/src/flow/statics.rs`.
+
+## Done when
+
+- Every existing play-from-another-zone static ability, effect grant, linked-exile
+  grant, and card-self graveyard cast is evaluated through one `PlayTerms`
+  evaluator: non-keyword statics as `StaticAbility::PlayPermission(StaticPlay)`,
+  grants as `PlayTerms` + `PlayDuration`, and the `Flashback` / `Disturb`
+  keywords through their `play_permission()` expansion. Every replaced variant
+  and helper is deleted.
+- `StaticAbility::SetMaxHandSize`, `StaticAbility::NoMaximumHandSize`,
+  `Modification::ModifyMaxHandSize` and `Modification::NoMaximumHandSize` are
+  replaced by `Modification::MaxHandSize(Set | Adjust | Unlimited)`, with
+  timestamp-ordered evaluation preserving Necrodominance + Inspired Idea +
+  Proft's Eidetic Memory interactions.
+- `SharesCardTypeWithExiledWithSource` and `SharedCardTypesWithExiledWithSource`
+  share one query helper over linked-exiled cards.
+- Curated release benchmarks (`bench_steps`, `bench_search`) keep exact baseline
+  digests and stay within the 10% CI performance budget.
+- Paired release games (curated matchup + permission-heavy decks covering every
+  migrated route) match the synced base `cae2b0cf2` on every action count, offer
+  label, choice, and winner, and the original base `b394e5e27` on everything but
+  the `SelectCard` → `Select <card name>` labels that `cae2b0cf2` brought from
+  `main` (concept review 3, evidence call 1). Met in Passes 4 and 5.
+- `uv run python scripts/public_api.py check` passes with zero public API breaks;
+  Academy fixtures refresh with matching offer labels; `token_renames.rs` passes
+  all vocabulary checks; and the pinned pilot is updated once with a declared
+  reason.
+
+## Acceptance check (the demo)
+
+Run from the repository root after building the release extension:
 
 ```bash
-uv run python scripts/cards/coverage.py report \
-  --bulk .cache/scryfall/default-cards.jsonl.gz \
-  --set fdn --set fra --set fin --set hob --set vow
-uv run python scripts/cards/coverage.py report --set hob --missing   # offline
-uv run --no-sync pytest tests/infra/test_card_coverage_audit.py tests/infra/test_ci_selection.py -q
+# 1. Debug Rust rules, card, observability, definition-audit and vocabulary suites
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci \
+  --ignore-default-filter --test-threads 2 \
+  -p managym -p managym-engine -p managym-cards \
+  -E 'test(/play_route|cast_permission|flashback|disturb|foretell|adventure|prepared|exile_linked|maximum_hand_size|shared_card_types|token_renames/)'
+
+# 2. Curated release bench digests match managym/perf/baseline.json (0% shift)
+cargo run --release --example bench_steps --manifest-path managym/Cargo.toml
+cargo run --release --example bench_search --manifest-path managym/Cargo.toml
+
+# 3. Public API, Academy offer-label replay, pinned pilot and semantic/Scene tests
+uv run python scripts/public_api.py check
+uv run --extra dev python scripts/refresh_academy_fixtures.py
+uv run python -m pytest \
+  tests/test_public_api_contract.py \
+  tests/model/test_pinned_pilot.py \
+  tests/semantic/test_casting_profiles.py \
+  tests/semantic/test_text_observation.py \
+  tests/env/test_game_snapshot.py \
+  tests/model/test_scene_prepared.py \
+  tests/model/test_scene_board.py \
+  tests/model/test_scene_resolution_casts.py -q
 ```
 
-Expected: separate rows for `Standard`, `Limited (main)` (or
-`booster_flags_unpopulated` for `fra`, `hob`), `Limited (Special Guests)`
-(`fdn-spg`, `fra-spg`) and `Limited (bonus sheet)` (`fin-fca`), then
-ownership and problems (no Adjacent products table). The offline `--missing` call lists unbuilt HOB
-cards with cohort and obligation and needs no download. Pytest passes in < 2 s
-with no network and no Rust build.
+Expected result: all debug Rust tests pass (zero `debug_assert!` failures), both
+curated release benchmarks reproduce `managym/perf/baseline.json` digests bit
+for bit, `public_api.py check` reports no breaking change, Academy fixture
+replay matches every recorded offer label, and all Python tests pass. The
+paired seeded-game parity script compares `cae2b0cf2` with HEAD across 500
+curated seeds and 100 permission-heavy games and reports 0 diffs.
 
 ## Source of truth
 
-1. **Playable catalog and indexes:** live `managym.content_pool("world")`
-   (eligible), `managym.set_cards([code])`, `managym/cards/src/boosters.tsv`, or
-   a `--catalog-json` snapshot. Never derive support from ledgers or tests.
-2. **Scryfall:** `default-cards.jsonl.gz` (as `refresh_printings.py` uses),
-   streamed; optional `oracle-cards.jsonl.gz`.
-3. **Special Guests and bonus sheets:** new `scripts/cards/limited_sheets.py`,
-   read by `refresh_printings.py` and `coverage.py`. Probe facts:
-   - No `spg`, `mar`, `fca`, `eos`, `soa`, `pza`, `sds` or `tle` printing has
-     `booster: true`.
-   - `spg` groups by host `released_at`: `fdn` 2024-11-15 cn 74–83; `dft`
-     2025-02-14 cn 84–103; `tdm` 2025-04-11 cn 104–118; `eoe` 2025-08-01 cn
-     119–128; `ecl` 2026-01-23 cn 129–148; `sos` 2026-04-24 cn 149–158a; `fra`
-     2026-10-02 cn 159–168. Dedupe by `oracle_id`.
-   - `mar` groups by `released_at`: `spm` 2025-09-26 cn 1–40 (40), `msh`
-     2026-06-26 cn 41–100 (58).
-   - Whole-set sheets (`parent_set_code` = host): `fin`→`fca` (64), `eoe`→`eos`
-     (45), `tmt`→`pza` (20), `sos`→`soa`, `trk`→`sds` (30); historical
-     `bro`→`brr`, `mom`→`mul`, `stx`→`sta`, `woe`→`wot`.
-   - Printing-subset sheets pinned by fixture: `tla`→`tle`
-     (`managym/cards/tests/fixtures/tle-bonus-sheet.jsonl`, 61) and `fdn`→`spg`
-     (`fdn-spg-bonus-sheet.jsonl`, 10).
-   - Main-set booster flags populated on `vow`, `fdn`, `tla`, `spm`, `ecl`,
-     `eoe`, `dft`, `fin`, `tdm`; unpopulated on `fra`, `hob`, `msh`, `sos`,
-     `tmt`, `trk`.
-4. **Records under `.lf/wave/coverage/`:**
-   - `targets.tsv`: columns `list`, `kind`, `label` in work order, written
-     only by people: `vow`; the 14 Standard sets in roadmap order (`fdn`,
-     `tla`, `fra`, `hob`, `msh`, `sos`, `spm`, `tmt`, `ecl`, `trk`, `eoe`,
-     `dft`, `fin`, `tdm`); `elemental`, `crucible`, `gaelaria`; `arena`.
-     Each host's main-booster file supplies its first Limited target. Its
-     sheets follow in `SHEETS` order in every mode.
-   - `targets/<list>.tsv`: `oracle_id`, `copies`, `name`, sorted by
-     `(name.casefold(), oracle_id)`, written only by `refresh`; `report` always
-     counts membership from these files (with or without `--bulk`). None for
-     `arena`. A `SHEETS` entry without its file fails with "run refresh".
-     `<set>-boosters.tsv` exists only for hosts with populated booster flags;
-     its absence means `booster_flags_unpopulated`.
-   - `review.jsonl`: one line per `oracle_id`, sorted by it. `oracle_id`,
-     `cohort` (unprefixed), `tier`, `dependencies` (primary family first),
-     optional `obligation`, `uncertainty`, `defects` (`MTG-<n>`). Rows exist for
-     unbuilt cards with judgment; the PR that builds a card and witnesses its
-     obligation removes its row. A leftover row for an admitted card is a
-     problem line, not a CI failure.
-5. **Tests and defects:**
-   - "Tested" means the card's name is a string literal in
-     `managym/cards/tests/cards/<definition_set>.rs` (comments stripped), where
-     `definition_set = key.partition(".")[0]`. This finds helper-built tests
-     (Spinner of Souls in `fdn.rs`, Part in Friendship in `hob.rs`) and ignores
-     quotes in doc comments (`fdn.rs:261`). A filler mention counts; the column
-     help says so. Other-set mentions are a hint, never verified.
-   - `verified = admitted and tested and no open defect`.
-   - Defects live only in `review.jsonl`. `--tasks-json <path>` flags a linked
-     Task that is no longer open as `stale_defect`.
+### 1. One description of terms, two bindings (`managym/state/src/permission.rs`)
 
-## Choices taken headless (for ship-review)
+Revised after concept review (2026-12-04, `.lf/scratch/concept-review.html`):
+the shared part is the terms; a static and an effect grant each own their own
+binding, so neither carries a "not applicable" sentinel.
 
-- **Standard judgment moves into `review.jsonl`; ledgers freeze; no
-  `reconcile` verb** (concept review finding 1, question 1a). Widens conversion
-  from 875 rows to about 3,700 and edits `card-implement.md` and
-  `card-batch.md`. *Alternative:* convert cubes and VOW only and ship
-  `reconcile` — passed over because it keeps two records for one idea on the
-  stage being worked, plus a verb that audits hand edits the tool makes
-  unnecessary. The roadmap sketched `review.jsonl` without saying whether
-  Standard joins it; this reads it widely.
-- **No `convert-december` verb or `--standard-only-stages` flag.** The
-  conversion runs once in this Task (a throwaway script, not committed); the
-  parity test calls the owner function directly.
-- **One defect home: `review.jsonl`** (question 2a). *Alternative:* also join
-  `#[ignore = "MTG-n"]` — passed over: no card test carries one, and it would
-  mark every card an ignored test names.
-- **Name `scripts/cards/coverage.py` with `report` and `refresh`** (question
-  3a), replacing the deleted `managym/cards/tests/cards/coverage.py`.
-  *Alternative:* `audit_coverage.py` with `report`/`sync` — `sync` collides
-  with `lf sync`, and `refresh` matches `refresh_printings.py`.
-- **No committed Arena membership.** `report --bulk` computes Arena total and
-  buckets. *Revisit* when Stage 3 is worked and needs offline ownership.
-- **`boosters.tsv` unchanged.** `limited_sheets.py` carries
-  `indexed_in_boosters` per pairing so `refresh_printings.py` output stays
-  byte-identical; the report's `indexed` column shows the gap.
-- **`fdn.jsonl` is not edited.** The report row confirms MTG-428's two cards.
-- **Committed membership always; sheets derived from `SHEETS`** (concept
-  review 2, questions 1a and 2a). `report --bulk` adds only Scryfall-only
-  columns; `refresh` is the one way lists change, so a membership change
-  arrives as a reviewable diff. `targets.tsv` drops its 15 sheet rows and
-  `host` column; `ADJACENT` drops the sheet codes. This revises the earlier
-  done-when that put sheet rows in `targets.tsv`; sheet membership files stay.
-  *Alternatives:* keep the bulk override (1b) or add a stale-list problem (1c);
-  keep 34 rows (2b) — passed over because each leaves one fact with two
-  writers. Reversible: no batch has edited the records yet.
-- **Older bulk snapshots may lack dates for committed members.** Keep the
-  identity counts and show `dates unavailable` in New and Reprinted when
-  classification is incomplete. Only `refresh` resolves pinned sheet
-  printing IDs.
-- **Companion-product Standard cards: table count, problem only for new
-  cards** (question 3a). `standard_outside_targets` fires only when the
-  identity's `first_paper` is not earlier than the host's release.
-  *Alternative:* keep all 84 lines (3c) — passed over: they are pre-rotation
-  reprints nobody can act on.
-- **Standard coverage asked of cards, not products** (concept review 3,
-  question 1a). Delete `ADJACENT` and the Adjacent products table; one bulk
-  check flags Standard-legal identities first printed in paper on or after the
-  earliest Standard target's release that no Standard list holds, grouped by
-  set code. Revises the done-when's "adjacent-product Standard-legality
-  checks": the check widens (catches unlisted products and a new set with no
-  `targets.tsv` row), the table goes. *Alternatives:* add the direct check and
-  keep the table (1b), or as built (1c) — passed over: a hand edit per release
-  and 36 rows per run with no action. Reversible.
-- **A set closes for Limited as well as Standard; main-booster lists are
-  committed** (concept review 4, questions 1a and 2a). Banned cards still in
-  a set's boosters (today Vivi Ornitier `fin`, Cori-Steel Cutter `tdm`, both
-  unbuilt; Gran-Gran and Badgermole Cub `tla`, built) move from Stage 2
-  (Gaelaria) to their set's Stage 1 work. The Standard list keeps its
-  legal-today meaning. *Alternatives:* drop `& self.legal` so the set list is
-  the whole paper set (contradicts the roadmap's legal-list Standard); name
-  extras only under `--bulk` (offline card Tasks still miss them); as built
-  (1c/2b, closure reports quote the bulk row). The roadmap does not say
-  whether banned booster cards are Stage 1 work — for ship-review. Reversible.
-- **Records live in `.lf/wave/coverage/`** beside `GOAL.md`, not in
-  `managym/cards/` and not over the December snapshot.
+```rust
+/// What may be played and how (CR 601.2a, 305.1). Read by the one evaluator.
+pub struct PlayTerms {
+    pub predicate: CardPredicate,             // default: any spell
+    pub max_mana_value: Option<EffectValue>,  // Omnipresence
+    pub play_lands: bool,                     // "play" vs "cast"
+    pub face: PlayFace,                       // Any | FrontOnly | TransformedBack
+    pub own_turn_only: bool,
+    pub flash: bool,
+    pub condition: Option<Condition>,
+    pub cost: PlayCost,                       // Normal | OwnManaCost | WithoutPayingManaCost | Mana(_) | WaterbendManaValue | Foretell
+    pub additional_costs: Vec<PaymentCost>,
+    pub spending: Option<ManaSpending>,
+    pub leave_stack: LeaveStack,              // Normal | Exile | ExileInsteadOfGraveyard | AdventureExile
+}
 
-## Affected surfaces
+/// A static ability's permission: where the cards are, who benefits, how often.
+pub struct StaticPlay {
+    pub from: PlayScope,  // required; no `Exact`
+    pub who: Actor,       // default You
+    pub limit: PlayLimit, // Unlimited | OnceEachTurn | OncePerPermanentTypeEachTurn
+    pub terms: PlayTerms,
+}
 
-- **New:** `scripts/cards/limited_sheets.py`, `scripts/cards/coverage.py`
-  (library + CLI, comment-aware literal scan inside), the three records,
-  `tests/infra/test_card_coverage_audit.py` (distinct basename from
-  `tests/model/test_record_coverage.py`).
-- **Modified:** `scripts/cards/refresh_printings.py` (reads
-  `limited_sheets.py`, same output); `.lf/skills/card-implement.md` (line 36:
-  stop updating the set ledger; remove the built card's `review.jsonl` row) and
-  `.lf/skills/card-batch.md` (step 1: read `report --missing`);
-  `.github/ci/select-tests.sh` and
-  `tests/infra/test_ci_selection.py` (route `scripts/cards/*` and the records
-  to `python_unit`); `managym/cards/tests/cards/README.md` Coverage section
-  (lines ~100–101) points at `scripts/cards/coverage.py`; a frozen-history
-  note in `.lf/wave/coverage/research/standard-2026-11/`.
-- **Deleted:** `managym/cards/tests/cards/coverage.py` (only the README
-  references it).
-- **Unchanged:** `research/coverage-2026-12/` and its `verify_roadmap.py`;
-  `scripts/check_tle_coverage.py` and `tests/infra/test_tle_allocation.py`;
-  managym's public API; `managym/cards/tests/cards/scryfall.rs`.
+pub enum PlayScope {           // no Default
+    ThisCard(ZoneType),        // Quilled Greatwurm; keyword expansions
+    Zone { zone: ZoneType, owner: Actor },
+    LibraryTop { owner: Actor },
+    ExiledWithSource,          // CR 607.2a: Hauken's Insight
+    ExiledWithCounter { counter: CounterKind, owner: Actor },
+}
 
-## User docs written before implementation
+pub enum PlayDuration {        // grants only; no `WhileActive`
+    ThisTurn, ThroughYourNextTurn, WhileInZone,
+    WhileControllingSource, WhileSourceOnBattlefield, WhileSourceFunctions,
+}
 
-Edited in place (read before Pass 1 so the CLI and record schema match):
-- `managym/cards/tests/cards/README.md` (`## Coverage`)
-- `.lf/wave/coverage/research/standard-2026-11/README.md` (frozen-history note)
+/// The named keyword behind a keyword static or an engine-made grant. Keyword
+/// statics feed codes 4/9/10 and the printed labels; engine-made grants feed
+/// `CastPermissionData.{foretold, on_adventure, prepared}`.
+pub enum PlayKeyword { Flashback, Disturb, Foretold, Adventure, Prepared }
+```
 
-Design questions surfaced while writing the docs:
-1. **Defect-only rows for admitted cards in `review.jsonl`.** Since `review.jsonl`
-   is the sole home for `defects` and `verified = admitted and tested and no
-   open defect`, an admitted card with an open bug Task must remain in
-   `review.jsonl` with `oracle_id` and `defects` (omitting `cohort`, `tier`,
-   `dependencies`). Only an admitted card whose row still carries planning
-   judgment (`cohort`/`obligation`) or has no `defects` should emit the
-   leftover-review problem line. Should record validation allow defect-only rows
-   (`oracle_id` + `defects`)?
-2. **`refresh` CLI for cubes and future releases.** The docs specify
-   `coverage.py refresh --bulk <path>` (preserving existing cube TSVs and
-   `targets.tsv` ordering while syncing sheet rows from `limited_sheets.py`
-   under their host sets) with optional repeatable `--cube <list>=<path>` for
-   plain-text cube exports. Confirm that `targets.tsv` owns the work order (so
-   future releases need only a `targets.tsv` row + `refresh`) and that `--cube`
-   uses `<list>=<path>`.
-3. **`report --set` on sets outside `targets.tsv` (for example `lea`).**
-   Deleting `managym/cards/tests/cards/coverage.py` removes `--set lea
-   --untested`. Should `report --set <code>` reject non-target sets, or fall
-   back to reporting authored-set admission and `admitted_untested` problems
-   from `managym.content_pool("world")`?
+**"Flashback" outside a keyword static means its consequence** (concept review 2,
+finding 2): `CastPermissionData.flashback`, v11 `PlayGrantTerms.flashback` and
+`StackObjectData.flashback` all read `terms.leave_stack == LeaveStack::Exile`.
+`PlayTerms::flashback(cost: PlayCost)` returns `FrontOnly` + `LeaveStack::Exile`
++ the cost; the keyword expansion, Recoup, Sphinx of Forgotten Lore, Stingcaster
+Mage and Iroh's two statics all use it, so nobody spells the two fields by hand.
+Authored grants carry no keyword.
+
+`PlayFace`, `PlayLimit`, `PlayCost` and `LeaveStack` keep the variants and
+doc comments of the kickoff plan (commit `0ea7f24d8`). Serde skips default
+fields as before.
+
+Card-level containers:
+
+- `StaticAbility::PlayPermission(Arc<StaticPlay>)` — Omniscience, Omnipresence,
+  Vizier, Cemetery Illuminator, Hauken's Insight, Tinybones/Grolnok, Muldrotha,
+  Iroh (two), Quilled Greatwurm (`ThisCard(Graveyard)`).
+- **Keywords stay authored by name** (finding 2, question 1 → 1a):
+  `StaticAbility::Flashback { mana, extra }`, `StaticAbility::Disturb(cost)` and
+  `StaticAbility::Foretell(cost)` stay in definitions. One accessor,
+  `StaticAbility::play_permission() -> Option<(Cow<StaticPlay>, Option<PlayKeyword>)>`,
+  returns the expansion (flashback = `ThisCard(Graveyard)`, `FrontOnly`,
+  `Mana(mana)`, `extra`, `LeaveStack::Exile`; disturb = `ThisCard(Graveyard)`,
+  `TransformedBack`, `Mana(cost)`), and it is the only thing the evaluator
+  reads. `card.flashback()`, `card.disturb()`, `card.graveyard_counter_cast()`
+  and their `play.rs` call sites still go.
+- `Effect::GrantPlay { what, until: PlayDuration, terms: Box<PlayTerms> }`
+- `Effect::ExileLinked { chooser, zone, predicate, up_to, until: PlayDuration, terms: Box<PlayTerms>, target }`
+- `CastWindow.leave_stack: LeaveStack` (replacing `exile_instead_of_graveyard: bool`);
+  `CastWindow.free: bool` stays (question 2 → 2b).
+- `PaymentCost::RemoveCounters.kind: Option<CounterKind>` (`None` = any kind,
+  skipped when `None`; zero token churn on existing `Some(kind)` cards).
+
+### 2. One runtime representation (`managym/src/flow/cast_permission.rs`, `statics.rs`, `play.rs`)
+
+- **`PlayGrant`** (exact-object runtime entry in `CastPermissions.grants`):
+  `key`, `origin: Option<CardDefId>`, `object`, `player`, `until: PlayDuration`,
+  `terms: PlayTerms`, `source: Option<ObjectId>`, `granted_turn: Option<u32>`,
+  `fixed_cost: Option<ManaCost>` (Hama, CR 608.2h), `keyword: Option<PlayKeyword>`
+  (`Foretold | Adventure | Prepared`; replaces `GrantKind`).
+- **`PlayerPlayRules.play_permissions`** replaces the seven ad-hoc lists on
+  `LayerBoard`. Each entry names its source object, the ability's slot on that
+  source, and the shared `Arc<StaticPlay>`. It is a plain list in board order
+  with no dedupe at collection.
+- **One offer per distinct cast** (concept review 2, finding 1). For one face,
+  `permitted_priority_casts` computes each admitted route's resolved
+  `RouteCast` using the mana and additional costs, spending rules, stack
+  departure, waterbend, timing, available alternatives and flash surcharge.
+  A route with `PlayLimit::Unlimited` (or a `SelfCard` route) is dropped when
+  an earlier admitted unlimited/SelfCard route has the same `RouteCast`.
+  Limited routes and grants keep their offers. The surviving route names the first admitting
+  source. This replaces the base's free-from-hand union, library-top union and
+  the granted-vs-printed flashback skip (`play.rs:372`) with one rule; no fifth
+  route variant. Iroh's second static is authored "non-Lesson instant or
+  sorcery", as printed ("other").
+- **A cast's terms are fixed at announcement** (CR 601.2f; note 4). The pending
+  cast must still find its terms when the payment removes the route's own source
+  (Omniscience sacrificed as an additional cost of the spell it makes free).
+  Copy on the pending cast or last-known read: the build's call.
+- **`PlayRoute`** has 4 variants:
+  - `Hand`
+  - `Grant(usize)`
+  - `Static { source: ObjectId, permanent_id: PublicId, slot: u8, kind: Option<CardType> }`
+    — exact source object plus the ability's position on it, both stable while
+    the source stays (finding 3). `permanent_id` (serde-skipped) keeps the
+    existing join for a source removed while paying. Never an index into the
+    derived `play_permissions` list. `interchangeable.rs` canonicalises source
+    objects as it already does for `GraveyardType`.
+  - `SelfCard(u8)` — slot of the card's own static (keyword or `ThisCard`).
+- **One evaluator over `&PlayTerms`**: `Game::resolve_play_permission` resolves
+  any non-`Hand` route to `&PlayTerms` plus scope, keyword, source, fixed cost
+  and per-type kind. Face admission, base cost, additional costs, spending,
+  flash timing, waterbend help, stack departure, `play_route_code` and offer
+  labels read it. `play_routes` reads only `StaticAbility::play_scope()` for
+  candidate discovery, then `permitted_priority_casts` resolves each route once.
+- **`play_route_code` is a stated total function** (finding 5), tested over the
+  whole catalog so a new card cannot land on a code by accident:
+
+  | Route | Scope / keyword | Code |
+  |---|---|---|
+  | `Hand` | — | 1 |
+  | `Static` | `Zone{Hand}` | 2 |
+  | `Static` | `LibraryTop`, `Unlimited` / `OnceEachTurn` | 3 / 11 |
+  | `SelfCard` | `Flashback` / `Disturb` / other (`ThisCard`) | 4 / 10 / 9 |
+  | `Static` | `Zone{Graveyard}`, `leave_stack == Exile` (Iroh) | 5 |
+  | `Static` | `Zone{Graveyard}`, any other (Muldrotha; FIN 6 fallback) | 7 |
+  | `Grant` | any | 6 |
+  | `Static` | `ExiledWithCounter` / `ExiledWithSource` | 8 / 12 |
+  | `Static` | `Zone{Exile}` (fallback, no current card) | 12 |
+
+  *Choice for review:* fallbacks put a new graveyard static at 7 and a new
+  exile static at 12. Alternative: append codes 13+ per new shape; passed over
+  because the column is observed and new codes would need a policy-input change.
+- **`StackSpell` and `CastChoices`**: `leave_stack: LeaveStack` replaces
+  `flashback` + `exile_instead_of_graveyard`. Adventure resolution keeps its
+  own replacement slot (`first_rule`) in `proposed_event.rs`; `Exile` and
+  `ExileInsteadOfGraveyard` use `first_rule + 1`, so an Adventure cast through a
+  `CastWindow` with `ExileInsteadOfGraveyard` keeps both replacements (CR 616.1).
+- **Offer ordering parity**: `play_routes` emits routes in the existing order
+  (Hand → Static hand; Exile grants → ExiledWithSource → ExiledWithCounter;
+  Graveyard grants → SelfCard → Static flashback [dropped by the one-offer
+  rule when its cast equals the SelfCard's] → Static per-type; LibraryTop unlimited → LibraryTop once). `exile_playable_objects`
+  keeps grants → counter-marked → linked.
+
+### 3. Max hand size (`managym/state/src/effect.rs`, `managym/src/flow/effects.rs`)
+
+```rust
+pub enum MaxHandSize { Set(u8), Adjust(i32), Unlimited }
+```
+
+One spelling (finding 4): `Modification::MaxHandSize(MaxHandSize)`, authored on
+permanents through `StaticAbility::ControllerHas`. Deleted:
+`StaticAbility::SetMaxHandSize`, `StaticAbility::NoMaximumHandSize`,
+`Modification::ModifyMaxHandSize`, `Modification::NoMaximumHandSize`.
+
+- Cards: `mh3.necrodominance` → `ControllerHas(MaxHandSize(Set(5)))`;
+  `vow.inspired_idea` → `MaxHandSize(Adjust(-3))`; the four no-maximum cards
+  (`mkm`, `fdn`, `war`, `tla`) → `MaxHandSize(Unlimited)`.
+- `Game::maximum_hand_size` collects timestamped `MaxHandSize` entries from
+  functioning statics and player effects, stable-sorts by timestamp, and folds
+  from `Some(7)` (`Set(n) => Some(n)`, `Adjust(d) => m.map(|m| m + d)`,
+  `Unlimited => None`). Clamp the final finite limit to preserve additive
+  adjustments across zero.
+- The pinned `player::NO_MAXIMUM_HAND_SIZE` column reads
+  `player.no_maximum_hand_size` (`observation_encoder.rs:731`), a game query, so
+  it stays; `observability.rs` witnesses move from the deleted variants to
+  `MaxHandSize(Unlimited)`.
+- `ContinuousEffectData::of_modification` records `"MaxHandSize"`, `data.amount`
+  (size or delta) and `data.program` so policies tell `Set(5)` from `Adjust(5)`.
+
+### 4. Shared linked-exile card-type query (`managym/src/flow/statics.rs`, `predicate.rs`)
+
+- Done in `8d193b85d`. The predicate and cost evaluator both read
+  `Game::linked_exiled_card_types`; they check for a matching type and count
+  distinct matching types, respectively.
+- Static `PlayPermission` evaluation passes `Asker::Linked(self.linked_to_printed(source))`
+  (verified in `statics.rs:1584` to behave identically to `Asker::Source` when
+  `!predicate.reads_source()` and to supply linked exile when needed, such as
+  Cemetery Illuminator).
+
+### Choices made for review
+
+- **Keywords stay authored by name and expand to a permission** (concept-review
+  finding 2, question 1 → 1a, taken headless). `Flashback`, `Disturb` and
+  `Foretell` stay in definitions; `play_permission()` is the only thing the
+  evaluator reads, and `PlayKeyword` feeds codes, labels and wire booleans
+  instead of re-deriving names from field shapes. Twenty definitions and their
+  tokens stay unchanged. *Passed over:* deleting the keyword variants so authors
+  write the permission (the kickoff plan); and a keyword field on the terms,
+  which would let an author write a flashback that does not exile. Reads the
+  Task's "runs through PlayPermission" as about evaluation.
+- **`StaticPlay` / `PlayTerms` split** (finding 1). *Passed over:* one struct
+  with a debug guard rejecting `Exact` on statics and `WhileActive` on grants —
+  a precondition where a type removes it.
+- **`PlayRoute::Static` names source object + slot** (finding 3), not an index
+  into the derived list. *Passed over:* keeping `index` and stripping it when
+  comparing spent records, which leaves the pending-cast case open.
+- **`MaxHandSize::Unlimited` absorbs both no-maximum variants** (finding 4); the
+  kickoff plan's reason for keeping them (the pinned column) reads a game query.
+- **`CastWindow.free: bool` stays** (question 2 → 2b): no existing or in-scope
+  resolution-time cast needs a cost other than free or normal; HOB 4 cards are
+  excluded here. Fold to `cost: PlayCost` when the first such card lands.
+- **`Foretell` stays a hand special action** (`Action::Foretell`); hidden-slot
+  determinization asks `card.foretell()` (`selection_sampling.rs:237`,
+  `possible_worlds.rs:447`, `known_decklist.rs:347`). The foretold exile grant is
+  `PlayCost::Foretell` with `PlayKeyword::Foretold`.
+- **`Effect::MayCast(CastWindow)` stays the resolution-time cast verb**, sharing
+  `LeaveStack`; it carries resolution-only mechanics (cascade, budgets,
+  `if_none_cast`).
+- **`Effect::ExileLinked` keeps its exile-choice verb** (`Decision::ExileLinked`,
+  `obligation::EXILE_LINKED`), swapping `LinkedGrant` for `until` + `PlayTerms`.
+- **Iroh is two static permissions** (Lesson `{1}`; other instants/sorceries at
+  normal cost; both `own_turn_only`, `FrontOnly`, `LeaveStack::Exile`), matching
+  the base's `granted_flashback_cost`.
+- **Wire and public surfaces unchanged** (`CastPermissionData`,
+  `protocol/*.schema.json`, `managym.CastPermission`, Academy UI,
+  `play_route` codes `1..12`), projected from terms + route + keyword.
+- **Bench digests** fold action counts, choices and results, not serialized
+  state, so exact `bench_steps`/`bench_search` digests are reachable; snapshot
+  and conformance state digests move and get fresh receipts.
+
+## Affected surfaces and consumers
+
+- **`managym-state` (`managym/state/src/`):** new `permission.rs`; updated
+  `lib.rs`, `card.rs`, `ability.rs`, `effect.rs`, `stack_object.rs`, `predicate.rs`.
+- **`managym-engine` (`managym/src/`):**
+  - Core flow: `flow/cast_permission.rs`, `flow/play.rs`, `flow/statics.rs`,
+    `flow/action.rs`, `flow/payment.rs`, `flow/zones.rs`, `flow/proposed_event.rs`,
+    `flow/resolution.rs`, `flow/decision.rs`, `flow/game.rs`, `flow/retarget.rs`,
+    `flow/effects.rs`, `flow/functioning_abilities.rs`, `flow/interchangeable.rs`,
+    `flow/mana/profile.rs`, `flow/state_edit.rs`, `flow/triggers.rs`.
+  - Agent / projection / tokens: `agent/play_grant.rs`, `agent/observation.rs`,
+    `agent/observation_encoder.rs`, `agent/ability_description.rs`,
+    `agent/effect_execution.rs`, `agent/record_vocabulary.rs`,
+    `agent/continuation.rs`, `cards/token_renames.rs`, `scene/mod.rs`,
+    `scene/choices.rs`.
+  - Unchanged wire/public surfaces verified to keep identical output:
+    `agent/observation_json.rs`, `agent/observation_layout.rs`,
+    `python/bindings.rs`, `experience.rs`, `protocol/*.schema.json`,
+    `academy/ui/`, `manabot/`.
+- **`managym-cards` (`managym/cards/src/`):** every card using old permission
+  variants (`akh.rs`, `dgm.rs`, `dom.rs`, `fdn.rs`, `fin.rs`, `fra.rs`, `hob.rs`,
+  `lci.rs`, `m12.rs`, `m13.rs`, `mh3.rs`, `mid.rs`, `ody.rs`, `tla.rs`, `tsp.rs`,
+  `vow.rs`) plus `managym/cards/tests/cards/observability.rs`, `definitions.rs`,
+  and card tests matching `PlayRoute` variants directly (`fdn.rs`, `tla.rs`,
+  `vow.rs`, `mh3.rs`, `cr_712_modal_faces.rs`).
+- **Fixtures & receipts:** Academy fixtures (`scripts/refresh_academy_fixtures.py`),
+  new conformance receipts under `conformance/`, and one declared pinned-pilot
+  break (`tests/fixtures/pinned_pilot/v11/game.json` via
+  `scripts/pinned_pilot.py record --reason`).
 
 ## Absent and error states
 
-- Unpopulated booster flags: `Limited (main)` shows `booster_flags_unpopulated`
-  alongside the committed host list's count. SPG and bonus rows still report.
-- No `--bulk`: membership, ownership, cube additions, admission, tested,
-  defects and `--missing` work from committed records; Scryfall-only fields
-  print `requires --bulk`.
-- `import managym` fails without `--catalog-json`: fail fast naming
-  `managym/AGENTS.md#rust-commands-and-bindings`.
-- An eligible card with no Oracle join (by `scryfall_id`, then exact name or
-  unambiguous face) or a duplicate Oracle ID is a hard error naming the key.
-- Duplicate `oracle_id`, unknown list, orphan `targets/*.tsv` or bad UUID fails
-  record validation.
+- **No active permissions (`play_permissions.is_empty()` and `grants.is_empty()`):**
+  zero extra scans on Hand/Exile/LibraryTop; ordinary hand play still emits
+  `PlayRoute::Hand` (omitted from single-route `Action`s).
+- **Expired or invalid source (`WhileControllingSource`, `WhileSourceOnBattlefield`, `WhileSourceFunctions`):**
+  returns `None` from `grant_player`, hiding the grant from both legality and
+  viewer projections (`play_grants_on`).
+- **Disallowed faces or conflicting alternative costs:** `PlayFace::FrontOnly`
+  rejects Adventure/Omen/BackFace/Cleaved; `PlayFace::TransformedBack` accepts
+  only transforming `BackFace`; any alternative `PlayCost` (`!= Normal`) rejects
+  `SpellProfile::Cleaved` per CR 118.9a; a card with no mana cost under
+  `PlayCost::Normal` returns `None` from `casting_mana_cost` and is uncastable.
+- **Hand-only restriction (`casts_only_from_hand`):** overrides every non-Hand
+  spell permission (including Graveyard, Exile, LibraryTop, and `CastWindow`
+  outside Hand), while never blocking land plays (CR 305.1).
+- **Stale/forged route on `Action`:** `selected_priority_cast` rejects any route
+  not currently offered in `permitted_priority_casts` with `AgentError` and zero
+  state mutation.
+- **No linked-exiled cards:** `linked_exiled_card_types` returns an empty
+  `CardTypes`; `SharesCardTypeWithExiledWithSource` is false and
+  `SharedCardTypesWithExiledWithSource` is `0`.
+- **Max hand size clamped at zero:** negative net adjustments clamp to `Some(0)`;
+  an adjustment after `Unlimited` leaves `None`.
 
 ## Operational boundary
 
-Offline test < 2 s, no network, no Rust build. Full `report --bulk` streams
-~110k printings: < 15 s, < 512 MiB RSS. Standard library only; 3.12-compatible.
-Scryfall downloads are explicit `curl` into gitignored `.cache/scryfall/`.
+- **Compile-time `size_of` ceilings (`managym/src/flow/game.rs:1361`):**
+  `Object <= 40`, `Permanent <= 168`, `GameState <= 4096`, `TrackedState <= 4136`,
+  `Game <= 5248`, `DerivedCache <= 112`. Boxing `PlayPermission` on
+  `StaticAbility` and `Effect`, keeping `CastPermissions` boxed, and keeping
+  `PlayRoute` `Copy` and compact preserves every ceiling.
+- **Release engine budget (`managym/perf/baseline.json`):** `bench_steps` and
+  `bench_search` must stay within CI's 10% threshold (target: neutral or faster,
+  since empty `play_permissions` short-circuits in one branch) with 4/4 exact
+  digests. Local release benchmark peak RSS stays under 1 GiB (well below the
+  host safety margin on this 128 GiB machine).
 
-## Security
+## Security and privacy
 
-Reads public Scryfall bulk data, repository files and an optional local Task
-JSON. No credentials or uploads; no security review needed.
+- Face-down exile privacy stays strictly on `FaceDownExile` (`hides_face_down_exile`);
+  `PlayPermission` never controls visibility.
+- Hidden foretold-slot determinization (`possible_worlds.rs`,
+  `selection_sampling.rs`, `known_decklist.rs`) continues to read
+  `PlayKeyword::Foretold` and `card.foretell()` without exposing hidden identities.
+- No auth, credentials, telemetry, or deployment paths change; `lf security-review`
+  is not required.
 
 ## Exclusions
 
-MTG-49 kernel gate; MTG-230 drafting; new card definitions or rules; managym
-API changes; adding unflagged sets or missing SPG pairings to `boosters.tsv`;
-editing frozen snapshots.
+- Adding new HOB 4 or FIN 6 cards or mechanics (e.g. `PlayCost::LifeEqualManaValue`,
+  Noctis finality-on-cast riders, Bilbo's Gambit) — those land in HOB 4 / FIN 6
+  directly on top of this refactor.
+- Merging `Effect::MayCast(CastWindow)` or `StaticAbility::Foretell` into
+  `PlayPermission`.
+- Changing `CastWindow.free` to a `PlayCost`.
+- Wire/schema changes to `CastPermissionData`, `protocol/*.schema.json`,
+  `managym` public Python API, or Academy UI.
 
-## Passes
+## What goes
 
-- Pass 1 — CLI, generated records, shared sheet selectors, frozen ownership
-  parity (`5039459c4`).
-- Pass 2 — both card skills and CI moved to the audit, guide updated, old
-  scanner deleted (`9ae9adbce`).
-- Pass 3 — committed lists authoritative in both modes, sheet order derived
-  from `SHEETS`, adjacent problems narrowed, authoring docs (`551ca358b`).
-  Concept review 3 (`86ef2d647`) found all six Pass 3 targets met.
-- Pass 4 — bulk Standard gap check grouped by first paper set (`dd43bd84d`).
-  Concept review 4 (`8bd8fd837`) found all five Pass 4 targets met; zero
-  Standard gaps on the 2026-12-04 snapshot, 3.27 s / 116 MiB full run.
-- Pass 5 — nine committed main-booster lists drive offline and bulk Limited
-  coverage, missing cards and first ownership (`2783012b3`). Concept review 5
-  met all targets; seven stale review rows removed in realign.
+Deleted types, variants, fields, and helpers (every caller migrated before
+deletion):
 
-### Evidence (Pass 5)
+- `StaticAbility::CastFromLibraryTop`
+- `StaticAbility::PlayExiledWithSource`
+- `StaticAbility::PlayExiledWithCounter` and `struct CounterExilePlay`
+- `StaticAbility::PlayGraveyardByPermanentType`
+- `StaticAbility::GraveyardSpellsHaveFlashback` and `Game::granted_flashback_cost`
+- `StaticAbility::CastFromHandWithoutManaCost`
+- `StaticAbility::CastFromGraveyardRemovingCounters`, `PrintedCharacteristics::graveyard_counter_cast`, and `payment::creature_counters_cost`
+- `PrintedCharacteristics::flashback` / `disturb` accessors and their `play.rs` call sites (the keyword variants stay)
+- `StaticAbility::SetMaxHandSize`, `StaticAbility::NoMaximumHandSize`, `Modification::ModifyMaxHandSize`, `Modification::NoMaximumHandSize`
+- `enum PlayWindow` (replaced by `PlayDuration`), `enum GrantKind` (replaced by `PlayKeyword`)
+- `enum LinkedGrant` (replaced by `until` + `PlayTerms` on `Effect::ExileLinked`)
+- `PlayRoute::{FreeFromHand, LibraryTop, PrintedFlashback, GrantedFlashback, GraveyardType, ExileCounter, PrintedGraveyard, Disturb, LibraryTopOnce, ExiledWithSource}`
+- `PlayerPlayRules::{free_from_hand, graveyard_flashback, library_spells, library_once, exiled_plays, graveyard_type_sources, exile_counter_plays}`
+- Ad-hoc `PlayGrant` rule fields (`play_lands`, `cost`, `this_turn`, `through_next_turn`, `own_turn_only`, `waterbend`, `flash`, `spending`, `spells`, `after_turn`, `foretold`, `on_adventure`, `follows_source_controller`, `flashback`, `prepared`, `condition`)
+- `StackSpell` / `CastChoices` / `CastOffer` / `CastWindow` `flashback` and `exile_instead_of_graveyard` booleans (replaced by `leave_stack: LeaveStack`)
+- Duplicate exiled-type scan between `Game::any_linked_exile` and `Game::card_types_shared_with_exiled`
 
-- The December 4 snapshot reproduced all 42 membership lists byte for byte
-  in a temporary directory (3.32 s, 75 MiB peak RSS). The full bulk report
-  took 3.46 s and 116 MiB peak RSS and found zero Standard gaps. All 45 set
-  and Limited rows agreed with the offline counts.
-- Offline TDM shows 271 main-booster identities and 245 missing. Cori-Steel
-  Cutter and Vivi Ornitier appear in offline `--missing` with Stage 1 owners
-  `tdm-boosters` and `fin-boosters`. TLA's Gran-Gran and Badgermole Cub are
-  admitted and verified. FDN's Demonic Pact and Maze's End are verified,
-  FRA SPG is 10/10 verified, and FIN FCA has 64 identities.
-- Pass verifier from `0c0a150a5` passed 22 Rust catalog tests and 241 Python
-  tests in 139.799 s including the dev build. Frozen December parity,
-  workflow validation, Ruff and Git diff checks passed.
+Must survive intact:
 
-### Evidence (Passes 1–3, reuse; do not rerun)
-
-- Scryfall Default Cards snapshot 2026-12-04 10:06:28 UTC cached at
-  `.cache/scryfall/default-cards.jsonl.gz`. Full report 3.05–3.30 s, ~111 MiB
-  peak RSS. Old and new printing refreshers produce byte-identical
-  `reprints.tsv`/`boosters.tsv`; `refresh` reproduces every membership file
-  byte for byte and leaves `targets.tsv` unchanged.
-- FRA 280/280 Standard admitted, SPG 10/10 admitted and verified, 0 indexed
-  in boosters, main row `booster_flags_unpopulated`. FIN 305 Standard, 294
-  Limited main, FCA 64 (7 admitted, 6 verified). Offline and bulk agree on all
-  30 set and sheet rows.
-- FDN 512/512 admitted, 484 verified; Demonic Pact and Maze's End admitted and
-  verified. Of FDN's 28 untested lines, 27 are tested in another set's file;
-  only Kaito, Cunning Infiltrator has no mention anywhere. Across all 1,680
-  admitted: 85 `admitted_untested`, 59 of them named in another card test
-  file (corrects review 2's "no test mention"). Closure reports quote the
-  count with the "also named in" hint.
-- Full run problems: 119 lines (85 `admitted_untested`, 32
-  `missing_booster_index`, 2 `missing_set_index`), zero
-  `standard_outside_targets`.
-- Conversion: 4,827 source rows → 3,007 unbuilt reviews; 128 overlaps take the
-  earliest target's cohort and keep all obligations. All 121 unbuilt HOB
-  obligations survive. 329 unbuilt identities lack judgment (294 TRK, 35 VOW).
-- Pass 3 verifier (`61601b381`): 22 Rust catalog tests + 241 Python
-  tests in 21.0 s; the 10 audit tests 0.06 s. Workflow validation, Ruff and
-  diff check passed. Frozen December parity test passes; November ledgers and
-  December snapshot match main byte for byte.
-
-### Compression checks
-
-At `83d03ddc3`, the audit and CI-selection fixtures passed all 108 tests.
-The full offline and bulk reports matched the pre-compression output byte for
-byte. A temporary CLI refresh preserved all 42 membership files and the target
-order. Both versions of the printing refresher produced identical
-`reprints.tsv` and `boosters.tsv` with the live catalog and December 4 bulk
-snapshot. A separate fixture covers an authored set with a linked defect
-outside the selected membership lists.
+- `CastPermissionData`, `PlayGrantTerms`, `actions.play_route` codes `1..12`,
+  `FaceDownExile`, `StaticAbility::{Foretell, Flashback, Disturb}`, `Effect::MayCast(CastWindow)`,
+  `Decision::ExileLinked`, `StackSpell.from_prepared`, and every existing
+  conformance receipt (frozen evidence).
 
 ## Review targets
 
-Concept review 5 (`b00f03575`) found all five Pass 5 targets met and no
-further membership gap; the concept loop stops. Its one Fix-here finding
-(seven planning rows for cards main built after the conversion: Syncopate and
-six VOW commons) was applied in realign: `review.jsonl` 3,007 → 3,000 rows,
-offline `report` prints zero `admitted_review` lines, audit tests pass.
-
-Before landing (after the last sync): run `coverage.py report` and delete the
-`review.jsonl` row of every `admitted_review` line it prints; any card PR
-merged to main meanwhile repeats this seam.
+All three Pass 5 targets (alternative cost as a cost fact, one resolution per
+offer, `RouteCast` extension comment) were met on the built code (concept
+review 4, `.lf/scratch/concept-review.page.html`, at `62d59acebf`), with
+nothing left for this Task to build. Remaining gate outside this checkout: the
+same-runner Engine Budget in CI once the PR exists (local: +3.38% steps,
++3.62% search instructions vs `7b6a7834c`, inside the 10% gate).
 
 ## Deferred findings
 
-- **Notes from concept review 5, no fix asked:** six newest sets (fra, hob,
-  msh, sos, tmt, trk) have no Scryfall booster flags, so their Limited (main)
-  row stands in with the Standard list; if one gets a ban, decide whether to
-  pin its boosters by fixture like `tla-tle`. `refresh` deleting a boosters
-  file when flags depopulate is a drop candidate. `--members` prints a booster
-  card under both set and boosters list (documented).
-- **Notes from concept review 4, no fix asked:** Arena buckets prints ~200
-  rows per full run (revisit when Stage 3 starts); a set with no
-  `targets.tsv` row prints all ~280 names on one gap line (count would do;
-  speculative); rotation empties a Standard list and `refresh` then fails
-  "No released members" (fair prompt; first exercised at next rotation).
+- **`keyword: Option<PlayKeyword>` on `Effect::GrantPlay` (Option B)** — Drop
+  for now: adds a field an author can contradict for one label. File a Task
+  when a card asks "does this card have flashback" or jump-start lands.
+- **Codes and labels classify shapes twice** (`PlayPermission::code`,
+  `action.rs:155-205`) — Drop: both outputs frozen and total; share an enum
+  when a third reader appears (review 3 note 2).
+- **Longer authoring for plain cases** (Hakoda 6→9 lines, Iroh 1→26) — Drop:
+  no constructor helpers until HOB 4 / FIN 6 show which shapes repeat
+  (review 3 note 4).
+- **Stale `CastPermissions` names** (`spent_types` records every limited
+  route; `grants` serialized as `exile_grants`) — Drop: renaming moves state
+  digests and forces a third receipt recording (review 4 note 2).
+- **Chosen cast re-resolves its route** (review 4 finding 1). Pricing,
+  additional costs, mana spending and timing can still resolve a selected
+  route again. Preview and target selection now reuse the selected
+  `CastChoices`. Threading a borrowed permission through payment, preview,
+  Scene and observation would change how those consumers hold the cast.
+  Revisit with the first non-mana `PlayCost` (HOB 4 life equal to mana value).
+- **Curated +0.37%/+0.60% instructions Pass 4→5** — Drop: unattributed, few
+  permissions in curated decks, inside the gate; CI Engine Budget decides.
 
-- **File Task — tests filed under the batch's set, not the card's** (review 3
-  finding 2). 59 admitted cards' only test mentions live in another set's
-  file (e.g. Chandra, Torch of Defiance in `fra.rs`; Jazal Goldmane, Prayer of
-  Binding in `fdn.rs`). Move each directed test to its definition set's file
-  and write a test where the mention was only a prop. The audit keeps the
-  filing rule (README:70-71); edits Rust tests across 42 set files.
-- **File Task — booster pairings for flagged hosts** (review 3 finding 3).
-  32 `missing_booster_index` lines: all 10 `fra-spg`, plus admitted cards on
-  `msh-mar`, `sos-soa`, `spm-mar`, `trk-sds`, `tmt-pza`; also DFT/TDM/EOE/ECL
-  SPG and EOS unpaired in `refresh_printings.py`. Closing it changes
-  `Limited.of_boosters`; add the pairings and delete `indexed_in_boosters`.
-  Engine pool change, outside this Task.
-- **File Task (TRK/VOW card review) — 329 identities without judgment**
-  (294 TRK, 35 VOW). `--missing` shows blank cohorts and `card-batch.md`
-  tells authors to review first; the TRK batch plans absorb it.
-- **Drop — fold `check_tle_coverage.py --bonus-sheet`** into the `tla-tle`
-  row: `test_tle_allocation.py` still imports it; revisit when TLE allocation
-  fixtures retire.
-- **Drop — ignored tests still count as mentions.** None exist in card tests.
-- **Drop — `off-standard` stage labels itself "VOW".** Fix with the list's
-  code when a second off-Standard list is requested.
-- **Drop — defect fields have no data yet.** The roadmap's verified definition
-  needs the field; reshape on the first real defect.
-- **Drop — `copies` stored, never reported.** Keeps what the cube export said;
-  ownership counts identities.
+## Docs written
+
+- `docs/engine.md` (`### Play permissions` under `## Cards as programs`)
+- `docs/observation-and-model.md` (`play_route` / `play_route_code` `1..12` table)
+- `managym/cards/AGENTS.md` (play-permission and max-hand-size authoring contract)
+
+Docs fix (realign 2): `docs/engine.md` "Static scopes and limits" now
+states the one-offer-per-distinct-cast rule instead of equal-static collapse.
+
+## Passes
+
+### Done
+
+- Shared linked-exile card-type query — `8d193b85d`.
+- Combined free-cast offer pinned (`omnipresence_and_omniscience_share_one_free_cast_offer`) — `864c17b7c`.
+- Concept review 2 answered the combined-offer and granted-flashback questions — `bb63d74b9`; folded into §1/§2 and targets 2, 3, 6.
+
+- Pass 1 unified terms, grants, routes and card definitions in `38e7f5b3a`, including distinct-cast offers, retained payment terms and catalog route-code witnesses.
+
+Pass 1 started at `64ca72ff1`. The card compilation check passed in 3.43 s,
+and the focused CI-profile run passed 57 tests (53.95 s build, 0.597 s test
+execution). Four additional checks covered Recoup, the free Omen grant, stack
+identity and interchangeability (39.47 s and 38.47 s builds, 0.049 s and 0.024 s
+test execution). Formatting and diff whitespace checks passed. The diff
+verifier stopped because the checkout's `.venv` lacks Maturin and pytest. Pass 3 owns token classification, Python and Academy
+checks. Pass 4 owns release benchmarks and the seeded-game comparison.
+
+- Pass 2 unified maximum hand size across six cards, rules and projections in `278623aee`.
+
+Pass 2 started at `6d39ce2d1`. Card compilation passed in 3.74 s, the 14 focused
+card and observation tests in 76.96 s, and three rules and interchangeability
+tests in 42.37 s. After installing the locked test dependencies, the scoped diff
+verifier passed in 110.433 s with 2,730 Rust tests, the dev CPython 3.13 build and
+287 Python tests. Format and whitespace checks passed. The Python static-token
+witnesses cover the new statics for Necrodominance, Proft and Iroh. The native
+observability test checks the resolved adjustment program.
+
+- Pass 3 classified removed vocabulary and versioned canonical state in `12707d355`, then refreshed Academy, three conformance receipts and the pinned pilot in `e94485b21`.
+
+Pass 3 started at `3bd51c778`. The vocabulary comparison against `cae2b0cf2`
+accounted for all 30 removed program tokens and two record names. All five
+native rename tests passed (0.22 s). The release CPython 3.13 wheel built in
+98.67 s, the public API check passed, and the 241 focused Python tests passed
+in 43.01 s. The pilot replayed before and after the declared vocabulary
+update. Its recording changed only the reason and revision.
+
+Academy kept 402 recorded Command labels and every ordered offer label at the
+five retained navigation positions (10.98 s to refresh). The authored match
+kept 174 Commands, selected offers, offer counts and the winner. Live, headless
+and replay parity passed 1,050 viewer checks (17.64 s), and all 31 Academy and
+pilot tests passed (42.02 s). Hash version 42 moved the state digests. The 14
+semantic cases kept their outcomes and 2,810 Commands. The scoped verifier
+passed 2,724 Rust tests, including 20 semantic conformance tests, and 307
+Python tests in 337.798 s including builds. Format and whitespace checks
+passed. Pass 4 owns release benchmarks and paired-game parity against
+`b394e5e27`.
+
+### Pass 4 — Seeded-game parity and release engine budget evidence
+
+The pass started and measured the candidate at `9f412cd1d`. The
+[paired driver and reproduction commands](mtg-726-parity/README.md) compare
+500 curated games and 100 games with a permission-heavy deck. All 600 pairs
+finished without reaching the step cap. Across 128,479 decisions, the original
+base `b394e5e27` matched every chooser, action count, selected index and
+winner. Offer labels differed in 393 curated games and 31 permission games.
+Every differing label replaced `SelectCard` with `Select <card name>`
+(5,121 curated labels and 225 permission labels). Seed 0, decision 73,
+illustrates the change with `Select It'll Quench Ya!`.
+
+The two traces against the synced base `cae2b0cf2` are byte-identical.
+That commit migrated the private library-prefix choice from `LookAndSelect`
+to `SelectCards`, which names the cards in its offers. The plan's exact
+original-base label criterion therefore fails on an incoming change. The
+synced control isolates the permission change without masking labels. The
+permission games offered all 12 observed route codes on all three builds.
+The exact-grant code aggregates individual grant sources. The directed card
+and observability tests from Pass 3 supply source-specific witnesses.
+
+The uninstrumented release builds matched all four committed digests and
+each full BLAKE3 search score digest. They completed 117,146 steps across
+512 games with zero caps. The candidate and budget reference `7b6a7834c`
+built in 92.59 s and 76.38 s. The original and synced parity controls built in
+121.12 s and 104.05 s. The two-order local budget sample took 207.51 s
+on the Apple M4 Max. The dedicated Engine Budget runner owns the gate.
+
+| Local wall-clock check | Reference | Candidate | Change |
+|---|---:|---:|---:|
+| Step throughput | 50,845.4/s | 43,340.7/s | −14.8% |
+| Worst search reply | 1.032 s | 1.241 s | +20.3% |
+| Total search time | 47.224 s | 50.341 s | +6.6% |
+
+The wall-clock comparison exceeded the 10% tolerance on throughput and
+worst reply. One-minute host load ranged from 115 to 182, and the step sample
+at 38,812/s had 985 involuntary context switches versus 79 at 49,066/s.
+One subsequent uninstrumented invocation per workload and build under
+`/usr/bin/time -l` reproduced the full digests, action counts, simulations
+and zero caps. Peak RSS was under 36 MiB.
+
+| Retired instructions | Budget reference | Synced base | Candidate | Candidate vs. synced |
+|---|---:|---:|---:|---:|
+| Steps | 35,983,653,272 | 36,864,871,369 | 37,062,752,638 | +0.54% |
+| Search | 647,525,801,141 | 652,951,880,266 | 666,973,469,401 | +2.15% |
+
+Both workloads retired 3.00% more instructions against the budget reference.
+The parity traces and benchmark outputs are in `.cache/mtg-726/`. Review
+owns the original-base label criterion and the Engine Budget result from CI.
+
+The Pass 3 verifier covers the measured engine and Python code with 2,724
+Rust and 307 Python tests. The Pass 4 verifier selected no local checks
+in 0.20 s for the scratch-only diff. Driver formatting and diff whitespace
+checks passed.
+
+### Pass 5 — Alternative cost as a cost, one resolution per offer
+
+`45bf611d40` and `18e11c05b3` implement the concept review choices and
+replay the active catalog receipts. The pass started at `ca586aa4d`.
+`OwnManaCost` supplies the alternative cost for all four flashback sources.
+The new tests cast cleaved Inspired Idea and pay {B} for Blasphemous Edict
+under ordinary-cost permissions that exile each spell on departure. Iroh
+still refuses cleave and offers one route at equal cost and two at unequal
+cost. The offer scan resolves each route once and the board shares static
+allocations with the definitions.
+
+The [paired driver](mtg-726-parity/README.md) matched `cae2b0cf2` byte for
+byte on 128,479 decisions across 600 games, with all 12 route codes offered
+and zero caps. `b394e5e27` reproduced exactly the Pass 4 label differences
+from adopting `SelectCards`. All three full search score digests and the
+512-game steps digest match. The curated workloads retired 37,200,222,976
+and 670,960,828,848 instructions, respectively, up 3.38% and 3.62% against
+the same budget reference, and 0.37% and 0.60% from Pass 4. Aggregate
+instructions for these workloads rose after the permission lookup change.
+CI's same-runner Engine Budget remains the performance gate.
+
+The `play-permissions` board retained 10, 15 and 24 priority actions at
+graveyard sizes 4, 8 and 16 against `38e7f5b3a` with the same recipe.
+The process retired 209,610,293 instructions versus 222,815,773 (−5.93%).
+One action scan on the 16-card board made 75 allocations (12,392 bytes)
+versus 322 (31,320 bytes). The process instruction count includes setup.
+Raw board, parity and curated benchmark outputs are in `.cache/mtg-726/pass5/`.
+
+Card compilation passed in 1.82 s. Ten directed card tests passed after
+the 82 s build, and eight vocabulary and permission unit tests passed in
+0.68 s. The scoped verifier passed 2,653 Rust tests, the dev CPython 3.13
+extension build and 236 Python tests in 362.481 s. The public API check
+passed in 0.84 s. Academy replay preserved the 402 labels and all ordered
+navigation offers. The authored comparison preserved 174 Commands and
+passed 1,050 viewer checks in 19.97 s. The 14 semantic cases kept their
+2,810 Commands, outcomes and Phase rows, and passed checked replay in
+1.67 s. The 48 targeted Academy and pinned-pilot tests passed in 149.43 s.
+The release CPython 3.13 extension rebuilt and installed atomically in
+110.61 s, and the pinned pilot passed on that build in 4.49 s.
+
+### Compression
+
+At `1fce560f96`, payment preview and compound target selection reuse the
+selected priority cast. Resolution-time consumers read their `CastOffer`
+directly. Exact grants and static permissions evaluate the turn restriction
+and controller condition in the same face-admission step.
+
+The CI-profile nextest run passed all 77 selected tests. The filter combined
+the acceptance slice with payment preview, functioning abilities, resolution
+casts, Flameshape, transferred preparation, Azula, Hama, graveyard route
+observations and compound target selection. The build took 87 seconds and
+the tests took 1.20 seconds. The 600-game replay and release measurements
+above apply to the Pass 5 candidate.

@@ -1,6 +1,8 @@
 //! Bounded CR 608.2b witnesses. Synthetic programs isolate resolution semantics;
 //! they do not assert these combinations are reachable in an admitted deck.
 
+use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
+
 use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256};
@@ -5871,7 +5873,7 @@ fn end_turn_resumes_its_state_based_check_before_cleanup() {
     spell(&mut game, "Time Stop");
     let grant_frame = crate::flow::decision::EffectFrame::new(
         player,
-        Effect::exile_top_to_play(1, crate::state::ability::PlayWindow::ThisTurn),
+        Effect::exile_top_to_play(1, crate::state::permission::PlayDuration::ThisTurn),
     );
     game.run_frame(grant_frame);
     let playable = game
@@ -6574,9 +6576,18 @@ fn record_foretold(game: &mut Game, exiled: ObjectId, player: PlayerId, after_tu
         ..FaceDownExile::new(exiled)
     });
     game.state.cast_permissions.grants.push(PlayGrant {
-        after_turn,
-        foretold: true,
-        ..PlayGrant::new(exiled, player)
+        granted_turn: after_turn,
+        keyword: Some(PlayKeyword::Foretold),
+        ..PlayGrant::new(
+            exiled,
+            player,
+            PlayDuration::WhileInZone,
+            PlayTerms {
+                cost: PlayCost::Foretell,
+                face: PlayFace::FrontOnly,
+                ..PlayTerms::default()
+            },
+        )
     });
 }
 
@@ -6746,14 +6757,14 @@ fn sampled_foretold_cards_permute_between_distinct_grants() {
         .zones
         .exchange_face_down_exile(owner, &[(slots[0], slots[1]), (slots[1], slots[0])]);
     for grant in &mut swapped.state.cast_permissions.grants {
-        grant.object = slots[1 - grant.after_turn.unwrap() as usize];
+        grant.object = slots[1 - grant.after_turn().unwrap() as usize];
     }
     let assignment = |game: &Game| {
         game.state
             .cast_permissions
             .grants
             .iter()
-            .map(|grant| (grant.after_turn, grant.object))
+            .map(|grant| (grant.after_turn(), grant.object))
             .collect::<Vec<_>>()
     };
     let mut first_stayed = 0;
@@ -6879,10 +6890,12 @@ fn sampled_foretold_and_unrestricted_slots_share_the_same_deal() {
         },
     );
     root.let_look_at_face_down(exiled, owner, None);
-    root.state
-        .cast_permissions
-        .grants
-        .push(PlayGrant::new(exiled, owner));
+    root.state.cast_permissions.grants.push(PlayGrant::new(
+        exiled,
+        owner,
+        PlayDuration::WhileInZone,
+        PlayTerms::default(),
+    ));
     let mut bolt_fills = [0; 4];
     for seed in 0..HIDDEN_DEAL_DRAWS {
         let mut branch = root.clone();
@@ -7221,10 +7234,12 @@ fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
         },
     );
     game.let_look_at_face_down(exiled, owner, None);
-    game.state
-        .cast_permissions
-        .grants
-        .push(PlayGrant::new(exiled, owner));
+    game.state.cast_permissions.grants.push(PlayGrant::new(
+        exiled,
+        owner,
+        PlayDuration::WhileInZone,
+        PlayTerms::default(),
+    ));
     assert!(game.hides_face_down_exile(exiled, viewer));
     assert!(!game.sees_printing(exiled, viewer));
     for face in [EntryFace::Front, EntryFace::Manifested] {
@@ -7528,7 +7543,7 @@ fn departed_copy_matches_predicates_as_the_copied_face() {
 
 #[test]
 fn transferred_seed_suture_keeps_owner_and_follows_source_controller() {
-    use crate::state::{ability::LinkedGrant, mana::Mana};
+    use crate::state::mana::Mana;
 
     let (mut game, sources, copies) = prepared_seed_sutures();
     let owner = game.active_player();
@@ -7544,8 +7559,21 @@ fn transferred_seed_suture_keeps_owner_and_follows_source_controller() {
         .unwrap()
         .0;
     let fixed_spell = game.move_object(fixed_spell, ZoneType::Exile);
-    game.grant_exile_linked(fixed_spell, owner, sources[0], LinkedGrant::FlashAnyMana);
-    assert!(game.live_grants(owner, fixed_spell).next().is_some());
+    game.grant_exile_linked(
+        fixed_spell,
+        owner,
+        sources[0],
+        PlayDuration::WhileControllingSource,
+        PlayTerms {
+            own_turn_only: true,
+            flash: true,
+            spending: Some(crate::state::mana::ManaSpending::AnyType),
+            ..PlayTerms::default()
+        },
+    );
+    assert!(game
+        .play_grants_on(fixed_spell)
+        .any(|(_, caster)| caster == owner));
     for viewer in [owner, caster] {
         let obs = crate::agent::observation::Observation::for_player(&game, viewer);
         for (object, follows) in [(copies[0], true), (fixed_spell, false)] {
@@ -7575,7 +7603,7 @@ fn transferred_seed_suture_keeps_owner_and_follows_source_controller() {
     game.finish_action_step().unwrap();
     assert!(cast_offer(&game, copies[0]).is_none());
     assert!(cast_offer(&game, copies[1]).is_some());
-    assert!(game.live_grants(owner, fixed_spell).next().is_none());
+    assert!(game.play_grants_on(fixed_spell).next().is_none());
 
     game.state.turn.active_player = caster;
     game.state.priority.holder = caster;
@@ -7585,7 +7613,7 @@ fn transferred_seed_suture_keeps_owner_and_follows_source_controller() {
         .unwrap();
     game.finish_action_step().unwrap();
     assert!(game.state.stack_objects.is_empty());
-    assert!(game.live_grants(caster, fixed_spell).next().is_none());
+    assert!(game.play_grants_on(fixed_spell).next().is_none());
     assert!(cast_offer(&game, copies[1]).is_none());
     assert_eq!(game.state[copies[0]].owner, owner);
     for viewer in [owner, caster] {

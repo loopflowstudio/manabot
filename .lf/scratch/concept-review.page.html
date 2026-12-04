@@ -1,226 +1,187 @@
-<h1>MTG-597 concept review 5: the coverage audit after committed main-booster lists</h1>
+<h1>MTG-726 concept review 4: play permissions after Pass 5</h1>
 
-<p><strong>Area taken.</strong> How the coverage Wave knows where a card list stands, with the whole branch in
-it against <code>main</code>: the ordered targets, the committed membership lists (set, main-booster, sheet,
-cube), the per-card judgment in <code>review.jsonl</code>, the <code>report</code> and <code>refresh</code>
-verbs, and the two card skills that read them. The use is two card Tasks of about fifty cards at once, each in
-its own worktree with a built extension and usually no Scryfall download, plus one operator who has the bulk
-file, reports set closures and adds each new release.</p>
+<p><strong>Area taken.</strong> Everything that lets a card be played other than as an ordinary hand play, as it
+stands at <code>62d59acebf</code> against <code>main</code>: what a card author writes (<code>PlayTerms</code>,
+<code>StaticPlay</code>, the keyword statics), what the engine keeps (<code>PlayGrant</code>, the board's
+<code>play_permissions</code>), the route an action names, the offer a player or policy sees, and the two small
+unifications (maximum hand size, linked-exile card types). The use is the card-coverage swarm authoring HOB 4 and
+FIN 6 on it, and self-play and Academy reading the offers. Pass 5 added a rules variant
+(<code>PlayCost::OwnManaCost</code>) and reshaped the evaluator's calls, so this is a fresh pass over the whole
+change, not only that pass.</p>
 
-<p><strong>Verdict.</strong> The five targets hold, and this review found no further membership gap. Every
-list a person can name now has one committed file, one writer (<code>refresh</code>) and one reader path in
-both report modes. What is left is one small record cleanup that belongs to this branch (finding 1: seven
-cards that <code>main</code> built while this branch was open still carry planning rows) and the deferred
-findings already in the plan. The concept loop can stop here.</p>
+<p><strong>Verdict.</strong> The concepts line up, and all three review targets hold on the code. Nothing is left
+that this Task should build. One residue of Pass 5 is on the page as a choice (finding 1, recommended: leave it),
+and the engine budget still waits on CI because the branch has no pull request yet.</p>
 
-<h2>Review targets</h2>
+<h2>Review targets from the plan</h2>
 
 <table>
-<thead><tr><th>#</th><th>Target</th><th>Met</th><th>What was seen</th></tr></thead>
+<thead><tr><th>#</th><th>Target</th><th>Status</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1</td><td><code>refresh</code> writes <code>&lt;set&gt;-boosters.tsv</code> for the nine flagged hosts,
-none for the six unflagged; a temporary-directory refresh reproduces every file</td><td>yes</td>
-<td>Refreshed into an empty directory from the 2026-12-04 snapshot: the same 42 files, none differing by a
-byte (5.7 s, 75 MiB peak). Booster files: vow, fdn, tla, spm, ecl, eoe, dft, fin, tdm. The snapshot has zero
-flagged printings for fra, hob, msh, sos, tmt and trk.</td></tr>
-<tr><td>2</td><td>Offline <code>Limited (main)</code> has numbers; unflagged hosts keep the marker; offline and
-bulk agree; the bulk-only branch is gone</td><td>yes</td>
-<td>Offline <code>report --set tdm</code>: <code>Limited (main) | tdm-boosters | 271 | … | 26 | 26 | 26 | 245</code>.
-<code>fra</code> prints <code>280 (booster_flags_unpopulated)</code>. All 45 set and Limited rows agree between
-the offline and bulk runs on Total, Admitted, Indexed, Verified and Missing. <code>report</code> has no
-<code>inventory.booster</code> read left; only <code>refresh</code> touches it.</td></tr>
-<tr><td>3</td><td>Cori-Steel Cutter and Vivi Ornitier are in offline <code>--missing</code>, owned by their
-sets; Gran-Gran and Badgermole Cub read admitted</td><td>yes</td>
-<td><code>report --set tdm --set fin --missing</code> prints a one-row <code>Missing: tdm-boosters</code> and
-<code>Missing: fin-boosters</code> section naming each card with its Gaelaria judgment and owner
-<code>tdm-boosters</code> / <code>fin-boosters</code>. Ownership shows one net addition on each.
-<code>report --set tla-boosters --members</code> shows both TLA cards with a definition, tested and
-verified.</td></tr>
-<tr><td>4</td><td>A fixture covers a banned booster card; the committed-records test pins the file set</td>
-<td>yes</td>
-<td>The fixture's Banned Hero is on <code>fin-boosters</code>, off <code>fin</code>, and in the offline
-<code>--missing</code> output. <code>test_committed_coverage_records_validate</code> compares the
-<code>-boosters</code> lists with the nine flagged hosts, so a deleted file fails.</td></tr>
-<tr><td>5</td><td>The guide describes the boosters list beside sheets; earlier behavior holds</td><td>yes</td>
-<td>The guide's Coverage section covers the list in the <code>--missing</code> paragraph, the sample tables and
-the records list. Frozen December parity passes (10 audit tests, 0.05 s). FDN is 512/512 admitted, FRA SPG
-10/10 verified, FIN FCA 64 identities, zero <code>standard_outside_targets</code> lines.</td></tr>
+<tr><td>1</td><td>Alternative cost is a cost fact</td><td>met</td>
+<td><code>PlayCost::OwnManaCost</code> and <code>is_alternative()</code> exist
+(<code>permission.rs:117-131</code>). Recoup, Sphinx of Forgotten Lore, Stingcaster Mage and Iroh's second static
+author <code>PlayTerms::flashback(PlayCost::OwnManaCost)</code>. The only two alternative-cost reads in
+<code>play.rs</code> (470, 1407) ask <code>terms.cost.is_alternative()</code>; the remaining
+<code>leave_stack</code> reads there copy or compare the departure and decide no legality.
+<code>blasphemous_edict_can_pay_its_alternative_when_exiled_on_departure</code> and
+<code>cleave_is_available_with_normal_cost_and_exile_on_departure</code> cast through an ordinary-cost grant that
+exiles; the second also shows Iroh alone still offers only the front face.
+<code>own_mana_cost_is_a_new_play_permission_token</code> pins the token as new, with no predecessor.</td></tr>
+<tr><td>2</td><td>One resolution per route per offer</td><td>met</td>
+<td><code>permitted_priority_casts</code> resolves once and hands the borrowed permission to
+<code>priority_cast_choices</code>, <code>permits_spell</code>, the mana cost, timing and alternative checks.
+<code>StaticPlaySource.ability</code> and <code>StaticAbility::PlayPermission</code> hold
+<code>Arc&lt;StaticPlay&gt;</code>, so the board shares the definition's allocation.
+<code>StaticAbility::play_scope()</code> answers <code>play_routes</code> without building terms. The
+<code>play-permissions</code> board is in <code>bench_states</code>; the plan records 209.6M instructions against
+222.8M for <code>38e7f5b3a</code>'s shape (−5.9%) and 75 allocations per scan against 322, with parity against
+<code>cae2b0cf2</code> byte-identical. See finding 1 for what the pass left beside it.</td></tr>
+<tr><td>3</td><td><code>RouteCast</code> says how to extend it</td><td>met</td>
+<td><code>play.rs:61</code>: "Include any non-mana part of a new <code>PlayCost</code> variant in this
+signature."</td></tr>
 </tbody>
 </table>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a player or author knows</th><th>Code concept</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>The order of the work: VOW, Standard sets, cubes, Arena</td>
-<td><code>targets.tsv</code>, 19 rows, written only by people</td><td>yes</td><td></td></tr>
-<tr><td>Which sheets ride in a set's Play Boosters</td>
-<td><code>SHEETS</code> in <code>limited_sheets.py</code>, read by the audit and by
-<code>refresh_printings.py</code></td><td>yes</td><td></td></tr>
-<tr><td>A set's Standard cards; a sheet's cards; a cube's cards</td>
-<td><code>targets/&lt;list&gt;.tsv</code>, written only by <code>refresh</code>, read in both report modes</td>
+<tr><td>"You may play/cast X from there, like this"</td>
+<td><code>PlayTerms</code></td><td>yes</td><td></td></tr>
+<tr><td>A permanent's standing permission: where, who, how often</td>
+<td><code>StaticAbility::PlayPermission(Arc&lt;StaticPlay&gt;)</code></td><td>yes</td><td></td></tr>
+<tr><td>"You may play that card this turn / while you control this"</td>
+<td><code>Effect::GrantPlay</code>, <code>Effect::ExileLinked</code> → <code>PlayGrant</code> on the exact
+object</td><td>yes</td><td></td></tr>
+<tr><td>Flashback, disturb, foretell printed on a card</td>
+<td>Keyword statics, expanded by <code>play_permission()</code>; scope alone by <code>play_scope()</code></td>
 <td>yes</td><td></td></tr>
-<tr><td>The cards in a set's main boosters</td>
-<td><code>targets/&lt;set&gt;-boosters.tsv</code>, same writer and reader; derived as a target after its host
-when the file exists</td><td>yes</td>
-<td>This was the last review's mismatch. It is a real list, not a copy: FDN's boosters hold 271 of the set's
-512 Standard cards and FIN's 294 of 305.</td></tr>
-<tr><td>The main boosters of the six newest sets (fra, hob, msh, sos, tmt, trk)</td>
-<td>No file; the row repeats the Standard list with <code>booster_flags_unpopulated</code></td><td>partly</td>
-<td>Scryfall has no booster flags for any set released since March 2026, so there is nothing to commit. The
-row says so. Today each of those sets' paper cards equals its Standard list, so no card hides (note 1).</td></tr>
-<tr><td>What we judged about an unbuilt card</td>
-<td><code>review.jsonl</code>, keyed by Oracle ID; <code>--missing</code> prints all of it</td>
-<td>yes, with seven stale rows</td>
-<td>Seven cards built on <code>main</code> since the conversion still have planning rows (finding 1).</td></tr>
-<tr><td>Is this card built? Tested? Verified?</td>
-<td>Derived from the catalog, the definition set's test file and <code>defects</code></td><td>mostly</td>
-<td>A test filed with another set's file does not count; 59 of the 85 untested lines are that case (deferred
-finding 2, unchanged).</td></tr>
-<tr><td>"Did the per-set lists miss a Standard card?"</td>
-<td><code>standard_target_problems</code>: one pass over the bulk file</td><td>yes</td><td></td></tr>
-<tr><td>A new set released</td>
-<td>A <code>targets.tsv</code> row, <code>SHEETS</code> if it has sheets, then <code>refresh</code>; a boosters
-file appears on the first refresh after Scryfall flags the set</td><td>yes</td><td></td></tr>
-<tr><td>The engine's booster index</td>
-<td><code>managym/cards/src/boosters.tsv</code>, written by <code>refresh_printings.py</code> with the same
-<code>main_booster</code> rule</td><td>yes</td>
-<td>Two files are now called "boosters". They answer different questions (what the engine can open; what the
-set's boosters contain) and the Indexed column compares them. No change asked.</td></tr>
+<tr><td>"This is an alternative cost, so I can't also cleave it or pitch for it" (CR 118.9a)</td>
+<td><code>PlayCost::is_alternative()</code></td><td>yes</td>
+<td>Was the one "no" of review 3. The cost now says it; the departure only says where the card goes.</td></tr>
+<tr><td>"Flashback cost equal to its mana cost"</td>
+<td><code>PlayCost::OwnManaCost</code> inside <code>PlayTerms::flashback</code></td><td>yes</td>
+<td>Same shape as the reference engines; see below.</td></tr>
+<tr><td>"Which way am I casting this?"</td>
+<td><code>PlayRoute</code> (4 variants), one offer per distinct <code>RouteCast</code></td><td>yes</td><td></td></tr>
+<tr><td>The cast I chose, being priced and paid</td>
+<td><code>CastChoices</code> (copyable facts + route), with terms looked up again by route</td><td>partly</td>
+<td>Four questions now have two names each, one taking the permission and one finding it. Finding 1.</td></tr>
+<tr><td>"Once each turn" from this permanent</td>
+<td><code>PlayLimit</code> + <code>CastPermissions.spent_types</code></td><td>yes</td>
+<td>Field name is from when only Muldrotha's record lived there. Note 2.</td></tr>
+<tr><td>The kind of way, as a policy sees it (<code>play_route</code> 1..12) and as a person reads it</td>
+<td><code>PlayPermission::code</code> and the label match in <code>action.rs:145-204</code></td><td>partly</td>
+<td>Two classifications of the same shapes; outputs frozen, both total. Deferred in the plan; unchanged.</td></tr>
+<tr><td>Casting during resolution</td>
+<td><code>Effect::MayCast(CastWindow)</code>, sharing <code>LeaveStack</code></td><td>partly, by decision</td>
+<td><code>CastWindow.free: bool</code> stays until a resolution cast needs another cost.</td></tr>
+<tr><td>Maximum hand size</td><td><code>Modification::MaxHandSize</code></td><td>yes</td><td></td></tr>
+<tr><td>Card types among the cards exiled with this</td><td><code>Game::linked_exiled_card_types</code></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: the record already disagrees with <code>main</code> on seven cards</h2>
+<h2>The new variant against the reference engines</h2>
 
-<p>This is small, and it is data, not design. <code>review.jsonl</code> was converted before the Crimson Vow
-commons batch landed on <code>main</code>. That batch could not remove its rows because the file exists only on
-this branch. After the merge at <code>0c0a150a5</code> the full report prints seven
-<code>admitted_review</code> lines, so the audit would land already reporting problems of its own making:</p>
+<p><code>OwnManaCost</code> is the one rules type Pass 5 added. All three engines hold the same fact in the same
+place, on the cost of a flashback cast rather than on what happens afterwards:</p>
+<ul>
+<li><strong>Phase</strong> grants <code>Keyword::Flashback(FlashbackCost::Mana(ManaCost::SelfManaCost))</code>
+(<code>crates/engine/src/game/casting.rs</code>) and casts it as <code>CastingVariant::Flashback</code>, an
+alternative that closes the other keyword alternatives.</li>
+<li><strong>Forge</strong> scripts Snapcaster Mage as <code>KW$ Flashback</code> with no cost, which
+<code>CardFactoryUtil</code> reads as the card's mana cost paid as the flashback alternative.</li>
+<li><strong>XMage</strong> uses <code>GainFlashbackTargetEffect</code>, which adds a
+<code>FlashbackAbility</code> at the card's mana cost in <code>SpellAbilityCastMode.FLASHBACK</code>.</li>
+</ul>
+<p>None of them has a separate "exiled on departure, ordinary cost" permission to compare with the two new tests;
+that case comes from CR 702.133a (jump-start) and is exercised here through a hand-built grant, which is the
+right size until a card needs it.</p>
 
-<pre>- admitted_review: ody.syncopate (Syncopate) — planning judgment still present
-- admitted_review: vow.ancestral_anger (Ancestral Anger) — planning judgment still present
-- admitted_review: vow.deathcap_glade (Deathcap Glade) — planning judgment still present
-- admitted_review: vow.dreamroot_cascade (Dreamroot Cascade) — planning judgment still present
-- admitted_review: vow.shattered_sanctum (Shattered Sanctum) — planning judgment still present
-- admitted_review: vow.stormcarved_coast (Stormcarved Coast) — planning judgment still present
-- admitted_review: vow.sundown_pass (Sundown Pass) — planning judgment still present</pre>
+<h2>The biggest remaining mismatch: a chosen cast finds its terms again</h2>
 
-<p><code>report --set vow --members</code> shows all seven with a definition, tested and verified. The rule in
-the guide ("remove the row in the PR that admits the card and tests its obligation") is the one this branch
-wrote; here this branch is the only PR that can apply it.</p>
+<p>Pass 5 made the offer scan resolve once by splitting each question in two: a private form that takes the
+resolved permission, and the old form that looks it up by route and calls the private one.</p>
+
+<lf-diff path="managym/src/flow/play.rs" lines="684-715"></lf-diff>
+
+<p>The pairs are <code>cast_choices</code> / <code>priority_cast_choices</code>,
+<code>casting_mana_cost</code> / <code>…_with_permission</code>,
+<code>alternative_cost_available</code> / <code>…_with_permission</code> and
+<code>has_instant_timing</code> / <code>…_with_flash</code>. Once an offer is chosen, or priced for
+affordability, the route is looked up again at six sites (<code>play.rs</code> 691, 738, 888, 1396, 1512;
+<code>statics.rs</code> 2142). The lookups are cheap now for a static (a scan and a count bump) and a grant (a
+borrow); a keyword route still builds its terms each time.</p>
 
 <lf-component name="before-after">
-<slot name="before">
-<p><strong>Built</strong> (<code>report --bulk</code>, problems by kind)</p>
-<pre> 85 admitted_untested
- 32 missing_booster_index
-  7 admitted_review
-  2 missing_set_index
-126 lines
-
-review.jsonl: 3,007 rows</pre>
-</slot>
-<slot name="after">
-<p><strong>Recommended</strong> (proposed, not built)</p>
-<pre> 85 admitted_untested
- 32 missing_booster_index
-  2 missing_set_index
-119 lines
-
-review.jsonl: 3,000 rows
-(lines 592, 860, 1089, 2330, 2602, 2642, 2900 removed)</pre>
-</slot>
+<div slot="before">
+<p><strong>As built.</strong> The cast is a copyable record; each question re-reads the route.</p>
+<pre><code>fn casting_mana_cost(&amp;self, object, cast)
+    -> Option&lt;ManaCost&gt; {
+    let permission = cast.route.and_then(|route|
+        self.resolve_play_permission(object, route));
+    self.casting_mana_cost_with_permission(
+        object, cast, permission.as_ref())
+}
+// + the same wrapper for alternatives,
+//   timing and cast_choices</code></pre>
+</div>
+<div slot="after">
+<p><strong>Possible, not recommended now.</strong> One resolved view carried through pricing.</p>
+<pre><code>struct OfferedCast&lt;'a&gt; {
+    choices: CastChoices,
+    permission: Option&lt;PlayPermission&lt;'a&gt;&gt;,
+}
+// casting_mana_cost, alternative_cost_available,
+// has_instant_timing, spell_cost_branches and
+// can_pay_cast take &amp;OfferedCast; the four
+// wrappers and six lookups go.</code></pre>
+</div>
 </lf-component>
 
-<p><strong>Normal path.</strong> A card Task that starts after this lands removes its own rows, and the
-problem line is how it notices a forgotten one. That part works as designed.</p>
-<p><strong>Likely failure.</strong> Any card PR that merges to <code>main</code> between now and this branch
-landing repeats the seam. The fix is the same: after the last sync before landing, run the report and delete
-the rows it names. No tool change is needed and none is asked; a leftover row is a problem line, never a CI
-failure, so a late miss costs one line in the next report.</p>
-<p><strong>What must survive.</strong> The other 3,000 rows, byte for byte. Each of the seven obligations is
-witnessed in the card's own test file, so no judgment is lost.</p>
-
-<h2>What Pass 5 built, read fresh</h2>
-
-<p>The derived target is the whole mechanism. A set row gets a <code>-boosters</code> target when the file
-exists (or, inside <code>refresh</code>, when the snapshot flags the host), then its sheets:</p>
-
-<lf-file path="scripts/cards/coverage.py" lines="104-126"></lf-file>
-
-<p>The report has one branch for the set row and one for every Limited list. The only special case left is the
-stand-in row for a host with no boosters list:</p>
-
-<lf-file path="scripts/cards/coverage.py" lines="895-920"></lf-file>
-
-<p><strong>Counterexample tried.</strong> A card that is Standard-banned and in a set whose flags are
-unpopulated would sit on no list of its set. I compared paper cards with the Standard list for all fifteen
-hosts: the only differences are the four known cards (Gran-Gran and Badgermole Cub in tla, Vivi Ornitier in
-fin, Cori-Steel Cutter in tdm), all in flagged sets and all on a boosters list. No card is in that position
-today, so it stays a note.</p>
+<p><strong>Normal path.</strong> A flashback sorcery under Iroh: one resolution admits both routes and compares
+them; paying the chosen one resolves again per question and gets the same terms, because nothing between offer and
+pricing changes the board. <strong>Likely failure.</strong> The route's source leaves while paying (Omniscience
+sacrificed): price is fixed before payment and the four copied facts cover the rest; the existing test holds.
+<strong>Why it stays.</strong> The view would thread a lifetime through <code>can_pay_cast</code>, the payment
+search, mana preview, Scene and the observation encoder, all of which hold a <code>Copy</code>
+<code>CastChoices</code> today. The measured board already dropped; the change would be justified by a profile,
+not by this page.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Remove the seven planning rows for cards main already built" recommendation="Fix here">
-<p><strong>This work.</strong> Delete the <code>review.jsonl</code> rows for Syncopate, Ancestral Anger,
-Deathcap Glade, Dreamroot Cascade, Shattered Sanctum, Stormcarved Coast and Sundown Pass, and rerun the report
-after the last sync before landing. It is a record edit under the branch's own rule, not a membership or
-ownership change, so it does not reopen the loop the plan asked to stop.</p>
-<p><strong>Passed over: leave them for the next VOW Task.</strong> They would be seven standing problem lines
-on the day the audit lands, in the set the Wave is reporting closed.</p>
+<lf-component name="decision" id="f1" title="1. Four questions carry two names so the offer scan resolves once" recommendation="Drop">
+<p>Not this work. The diff added the wrappers, so the plan's rule would normally make it a fix here; the reason to
+leave it is that the fix is a signature change across payment, preview, Scene and observation for a cost the
+<code>play-permissions</code> board no longer shows. Revisit when a non-mana <code>PlayCost</code> lands (HOB 4's
+life equal to mana value): pricing will then read more of the terms than mana, and the resolved view will have a
+second reason to exist. <em>Passed over:</em> collapsing now (question 1b).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. 59 cards are tested in another set's file" recommendation="File Task">
-<p><strong>Separate outcome, unchanged from the plan.</strong> Move each directed test to its definition set's
-file and write one where the mention was only a prop. It edits Rust card tests across about 42 set files and
-adds no audit concept. Until then a closure report quotes the count with the "also named in" hint.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. The engine's boosters do not open the sheets the audit counts" recommendation="File Task">
-<p><strong>Separate outcome, unchanged.</strong> 32 <code>missing_booster_index</code> lines, all on sheets
-(none on a <code>-boosters</code> list). Pairing those sheets in <code>refresh_printings.py</code> changes what
-<code>Limited.of_boosters</code> opens, an engine pool change outside this Task.</p>
-</lf-component>
-
-<h2>Notes (no fix asked)</h2>
-<ul>
-<li><strong>1. Six sets have no main-booster list and may not get one soon.</strong> Secrets of Strixhaven
-(April 2026) is eight months old and still unflagged, so the stand-in row is the usual case for the sets being
-worked now, not a short wait. It is honest and costs nothing today. If one of those sets gets a ban, its
-banned card leaves the set's lists; decide then whether to pin that set's boosters by fixture the way
-<code>tla-tle</code> is pinned.</li>
-<li><strong>2. <code>refresh</code> deletes a boosters file when the snapshot no longer flags its host.</strong>
-About six lines and one assertion for flags that depopulate, which has not happened. Without it the same run
-would stop with "unknown membership lists", which is also a fair answer. Harmless; a candidate to drop if the
-function is touched again.</li>
-<li><strong>3. Ownership grew to 42 rows, and seven of the nine boosters rows read 0 net additions.</strong>
-That is correct (the set list comes first) and matches how sheets read. Nobody acts on the zero rows.</li>
-<li><strong>4. <code>--members</code> for a set prints a booster card twice</strong>, once under the set and
-once under its boosters list, where <code>--missing</code> prints it once. Both are documented and the audit
-view is meant to be complete per list.</li>
-<li><strong>5. Carried from review 4:</strong> Arena buckets is about 200 rows of every full run; a set with no
-<code>targets.tsv</code> row prints every name on one gap line; no row carries a defect yet; 329 unbuilt
-identities have no judgment (294 TRK, 35 VOW); rotation empties a Standard list on the next
-<code>refresh</code>.</li>
-</ul>
+<h3>Notes (not fixes)</h3>
+<ol>
+<li><strong>Curated instructions rose 0.37% (steps) and 0.60% (search) from Pass 4 to Pass 5</strong> while the
+permission board fell 5.9%. I did not attribute it; the curated decks have few permissions, so it is not the
+lookups finding 1 describes. Total is +3.38% / +3.62% against the budget reference, inside the 10% gate. The
+branch has no pull request, so the same-runner Engine Budget has not run; it decides.</li>
+<li><strong>Stale names in <code>CastPermissions</code></strong> (<code>spent_types</code>,
+<code>grants</code> serialized as <code>exile_grants</code>). Pass 5 had the file open and left them. Renaming
+<code>spent_types</code> moves state digests and means a third recording of the receipts this Task has already
+recorded twice; leave them.</li>
+<li><strong><code>PlayPermission</code> names two things:</strong> the <code>StaticAbility</code> variant an
+author writes and the engine's private resolved view (<code>cast_permission.rs:136</code>, scope + keyword +
+limit + terms). The view is <code>pub(super)</code> and the variant is a token, so nobody outside
+<code>flow</code> meets both. Rename the view if finding 1 is ever taken up.</li>
+<li><strong><code>origin/main</code> is one commit ahead</strong> (torch compile defaults); it touches nothing
+under <code>managym/src</code> or <code>managym/state</code>, so no parallel API moved.</li>
+</ol>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Stale planning rows">
-<p>1. Remove the seven planning rows for cards <code>main</code> already built before this lands (finding
-1)?</p>
-<button data-value="1a">1a. Remove them here and rerun the report after the last sync</button>
-<button data-value="1b">1b. Leave them as problem lines for the next VOW Task</button>
-</div>
-
-<div data-choice="q2" data-label="2. Banned booster cards and Stage 1">
-<p>2. Still open from review 4 and taken headless as 2a: does closing a Standard set include the banned cards
-still in its boosters? Vivi Ornitier and Cori-Steel Cutter are now Stage 1 work for fin and tdm.</p>
-<button data-value="2a">2a. Yes, a set closes for Limited as well as Standard (as built)</button>
-<button data-value="2b">2b. No, they wait for the cube or Arena stage that holds them</button>
-</div>
-
-<div data-question="q3" data-label="3. Anything this review read wrongly">
-<textarea></textarea>
+<div data-choice="q1" data-label="1. Paired pricing queries">
+<p>1. Finding 1: carry one resolved view through pricing, removing the four wrapper pairs?</p>
+<button data-value="1a">1a. Leave it; revisit with the first non-mana <code>PlayCost</code> (recommended)</button>
+<button data-value="1b">1b. Collapse in this Task before publishing</button>
 </div>

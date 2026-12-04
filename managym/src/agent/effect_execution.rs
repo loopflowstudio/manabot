@@ -891,9 +891,9 @@ impl<'a> Projection<'a> {
                         ..*cast
                     },
                 );
-                if let Some(crate::flow::cast_permission::PlayRoute::GraveyardType {
+                if let Some(crate::flow::cast_permission::PlayRoute::Static {
                     source,
-                    kind,
+                    kind: Some(kind),
                     ..
                 }) = cast.route
                 {
@@ -1444,13 +1444,15 @@ impl<'a> Projection<'a> {
                 actor,
                 grantee,
                 source,
-                grant,
+                until,
+                terms,
             } => {
                 let rules = EventBinding::ExileLinked {
                     actor: *actor,
                     grantee: *grantee,
                     source: None,
-                    grant: grant.clone(),
+                    until: *until,
+                    terms: terms.clone(),
                 };
                 self.field("bind result", &rules);
                 if let Some(source) = source {
@@ -2309,14 +2311,15 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             zone,
             predicate,
             up_to,
-            grant,
+            until,
+            terms,
             grantee,
             source,
             ..
         } => {
             out.field(
                 "linked exile",
-                &(owner, zone, predicate, up_to, grant, grantee),
+                &(owner, zone, predicate, up_to, until, terms, grantee),
             );
             if let Some(source) = source {
                 out.object("linked source", *source);
@@ -2346,7 +2349,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
                     out.field("cast predicate", &offer.predicate);
                 }
             }
-            if offer.exile_instead_of_graveyard {
+            if offer.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard {
                 out.field("exile instants and sorceries", &true);
             }
             for limit in [offer.below, offer.budget].into_iter().flatten() {

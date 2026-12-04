@@ -378,15 +378,15 @@ pub enum ActivationSource {
 /// when unset so ordinary casts keep their shape.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct CastChoices {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_instead_of_graveyard: bool,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub leave_stack: crate::state::permission::LeaveStack,
     #[serde(rename = "adventure", skip_serializing_if = "SpellProfile::is_front")]
     pub profile: SpellProfile,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub route: Option<crate::flow::cast_permission::PlayRoute>,
-    /// Casting via flashback replaces any departure from the stack with exile.
+    /// The announced permission spends a turn allowance when the play commits.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub flashback: bool,
+    pub limited_route: bool,
     /// Cast from a prepared copy: a prepared spell (Codie). Read from the
     /// preparation grant while the copy is still in exile.
     #[serde(skip_serializing_if = "std::ops::Not::not")]

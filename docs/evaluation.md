@@ -664,17 +664,56 @@ per slot and keeps warm entries when a later batch uses fewer slots. Its weight
 limit is `capacity` forwards keyed by digest and precision. Admission prefers
 resident policies, reserves them until their deal settles, and evicts the least
 recently used idle policy when space is needed. An invalid receipt or a deal
-requiring more policies than capacity emits a match-local error. Small batches
-open only the slots their legs need. Checkpoint opponents and heuristic
-opponents share one vector.
+requiring more policies than capacity emits a match-local error. Small batches open only the slots their legs need. Checkpoint opponents and
+heuristic opponents share one vector. When active paired-deal legs include a
+`local_update` search seat, `play_pairings` gathers the root priors in the
+ordinary checkpoint batch and pools the waiting worlds by policy, precision
+and depth. One `managym.search.rollout_values` call advances each group.
+Each ply has one policy and critic forward, split at the rollout row limit.
+Paired legs and their Command replays use the same recording and verification
+as ordinary checkpoint seats.
+
+Give an Etude checkpoint player a `local_update` config to seat it with
+search in this arena.
+
+```python
+from etude.eval.records import checkpoint_player
+
+searcher = checkpoint_player(ref).model_copy(
+    update={
+        "config": {
+            "local_update": {
+                "worlds": 16,
+                "depth": 12,
+                "decision_seconds": 5,
+                "prior_floor": 0.01,
+                "sampling": "physical_deal",
+            },
+        }
+    }
+)
+```
+
+Pooled search requires `sampling="physical_deal"` and compact rollout evidence
+(the default). It draws worlds from open decklists with the same sampler as
+Academy. The checkpoint must have a signed-outcome critic and take
+observation-only inputs. The optional prior floor defaults to zero. If it leaves
+one offer, search commits that offer without drawing worlds. You can specify
+`worlds` rollouts per searched offer or a `rollouts` target per decision. Search
+divides the target by the number of offers that survive pruning and rounds the
+world count up. The arena records the search
+settings in the player registration and keeps the committed action and its
+state digest in the game record.
 
 `resident_policies()` keeps one process-local `PolicyCache` keyed by the
 resolved `EvalTarget`, so switching `MANABOT_EVAL_DEVICE` in a test gets a
 fresh cache. `policy_cache(device, capacity)` constructs a cache wired to
 `load_with_precision` and the backend allocator's eviction hook. To supply your
 own loader, construct `PolicyCache(load, capacity, on_evict)` where
-`load(ref, precision)` returns a synchronous `Logits` forward
-(`Prepared[np.ndarray] -> np.ndarray`).
+`load(ref, precision)` returns a callable `PolicyEvaluator` for search or a
+synchronous `Logits` forward (`Prepared[np.ndarray] -> np.ndarray`) for
+checkpoint choices. A resident `PolicyEvaluator` serves both seat types with
+one copy of the weights.
 
 Vector games record compact decision annotations carrying only runner-owned
 facts: actor, revision, `player_id`, `player_seed`, `player_decision_ordinal`,
@@ -692,9 +731,10 @@ Academy Replay shows the checkpoint's recorded decisions and the heuristic's
 reconstructed choices, each from the seat that made it.
 
 `manabot.eval.agent_loader.load_with_precision(checkpoint, precision, device=...)`
-reads `checkpoint.path` in `"float32"`, `"bf16"`, or `"tf32"` and returns a
-deterministic synchronous `Logits` forward (`Prepared[np.ndarray] -> np.ndarray`
-of float32 masked logits on the host, masking illegal actions once).
+returns a `PolicyEvaluator` loaded at the declared precision. Calling it on a
+host `Prepared` batch returns masked float32 logits. Its `forward(batch)`
+returns both masked logits and critic values. Academy uses the same
+`manabot.backends.inference.load_evaluator` loader.
 `select_device()` resolves the target in order: explicit argument,
 `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE` (`metal` → `mlx` when the MLX extra
 and Metal are usable, else `mps`; `cuda` and `cpu` as named; unknown values

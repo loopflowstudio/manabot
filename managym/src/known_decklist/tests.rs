@@ -1,4 +1,6 @@
 use super::*;
+use crate::state::permission::{PlayDuration, PlayTerms};
+
 use crate::state::ability::{PlayerQuantity, PlayerSelector};
 use crate::state::zone::ZoneType;
 use crate::{
@@ -859,10 +861,12 @@ fn hidden_slot_classes_reports_foretold_and_ignores_other_face_down_exile() {
         },
     );
     game.let_look_at_face_down(exiled, OWNER, None);
-    game.state
-        .cast_permissions
-        .grants
-        .push(PlayGrant::new(exiled, OWNER));
+    game.state.cast_permissions.grants.push(PlayGrant::new(
+        exiled,
+        OWNER,
+        PlayDuration::WhileInZone,
+        PlayTerms::default(),
+    ));
     assert!(game.hides_face_down_exile(exiled, VIEWER));
     assert!(!game.is_foretold(exiled));
     assert!(game.hidden_slot_classes(VIEWER).unwrap().is_empty());
