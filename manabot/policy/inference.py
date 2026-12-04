@@ -45,15 +45,20 @@ class InferenceLayout:
         to bucketed extents, as self-play has collected since before this
         table, while one-row interactive play prepares faster unbucketed.
         """
-        bucketed = device == "cuda" or rows > 1
-        attention, facts = device_layout(
-            "mlx" if device == "mlx" else "torch",
-            device,
-            attention_on=attention_on,
-            bucketed=bucketed,
-            live_tokens=device == "cuda",
-        )
-        return cls(bucketed, attention, facts)
+        if device == "cuda":
+            return cls(True, "live_tokens" if attention_on else "padded", "padded")
+        bucketed = rows > 1
+        if device == "mps":
+            attention: AttentionLayout = (
+                "bucketed_columns" if attention_on else "padded"
+            )
+            return cls(bucketed, attention, "bucketed_live_rows")
+        facts: FactLayout = "padded" if bucketed else "used_columns"
+        if device == "mlx":
+            # MLX live-token attention measured within noise of trimmed
+            # columns on captured self-play rows (MTG-693).
+            return cls(bucketed, "used_columns", facts)
+        return cls(bucketed, "used_columns" if attention_on else "padded", facts)
 
 
 InferenceLayout.PADDED = InferenceLayout(False, "padded", "padded")
@@ -65,36 +70,6 @@ class InferenceExecution:
     device: EvalTarget
     precision: EvalPrecision
     layout: InferenceLayout | None
-
-
-def device_layout(
-    backend: BackendName,
-    device: str,
-    *,
-    attention_on: bool,
-    bucketed: bool,
-    live_tokens: bool,
-) -> tuple[AttentionLayout, FactLayout]:
-    """Resolve the attention and fact layouts used to prepare inference rows."""
-    if backend == "mlx":
-        attention: AttentionLayout = (
-            "live_tokens" if live_tokens and attention_on else "used_columns"
-        )
-        return attention, "padded" if bucketed else "used_columns"
-
-    attention = "padded"
-    if attention_on:
-        if live_tokens:
-            attention = "live_tokens"
-        elif device == "cpu":
-            attention = "used_columns"
-        elif device == "mps":
-            attention = "bucketed_columns"
-    if device == "mps":
-        return attention, "bucketed_live_rows"
-    if device == "cpu" and not bucketed:
-        return attention, "used_columns"
-    return attention, "padded"
 
 
 def checkpoint_projection(
