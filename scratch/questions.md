@@ -164,3 +164,6 @@
   permanents. Factored as `you_may` in vow.rs.
 - **Red Human token.** `token.human_1_1_r` uses the first red 1/1 Human
   token printing (tavr), per the token id rule.
+
+## Slice 7 handoff: printing refresh drift outside VOW (2026-12-03)
+- `scripts/cards/refresh_printings.py /tmp/default-cards.jsonl.gz` changes no VOW, `dka.thalia_guardian_of_thraben` or `emn.splendid_reclamation` row. It does add ~57 `fra.*` rows and widen some `dom`/`mid`/`one`/`rav` rows that came in from main. Those rows belong to other sets' Tasks, so this branch leaves them out to avoid colliding with them. Assumption: the next printing refresh on main picks them up.
