@@ -377,6 +377,9 @@ def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPla
     executed runs'; the world is the installed one. Exports fall on the
     protocol's cadence, which every milestone is a multiple of.
     """
+    if config.card_frames and config.policy_input != "scene":
+        raise ValueError('card_frames=True requires policy_input="scene"')
+
     protocol = PROTOCOL
     if any(update % protocol.export_every for update in protocol.milestones):
         raise ValueError("milestones must fall on the export cadence")
