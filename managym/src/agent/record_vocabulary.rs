@@ -12,8 +12,6 @@ use std::{
     sync::LazyLock,
 };
 
-#[cfg(test)]
-use crate::state::card::SpellProfile;
 use crate::{
     agent::{
         ability_description::{condition_text, predicate_description},
@@ -222,69 +220,592 @@ pub fn missing_program_tokens(tokens: &[(u16, i32)]) -> BTreeSet<(u16, i32)> {
         .collect()
 }
 
-/// Runtime-only programs have no printed card span from which to discover
-/// their vocabulary. Register their serde names and projection labels explicitly.
+// Listed witnesses both document the reachable payloads and feed the serializer.
+// The two matches check coverage of the type and fidelity of each example.
+macro_rules! witnesses {
+    ($out:ident, $ty:ident {
+        $($pattern:pat => $value:expr,)*
+        $(; omit $($omitted:pat),+ $(,)?)?
+    }) => {{
+        use $ty::*;
+        let _exhaustive = |value: &$ty| match value {
+            $($pattern => (),)*
+            $($($omitted => (),)+)?
+        };
+        $(
+            let value: $ty = $value;
+            assert!(matches!(&value, $pattern), "invalid {} witness for {}",
+                stringify!($ty), stringify!($pattern));
+            register_rules($out, &value);
+        )*
+    }};
+}
+
+macro_rules! unit_witnesses {
+    ($out:ident, $ty:ident { $($variant:ident),+ $(,)? }) => {
+        witnesses!($out, $ty { $($variant => $variant,)+ })
+    };
+}
+
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
+    use crate::{
+        agent::{effect_execution::ManaSpent, play_grant::PlayGrantExtension},
+        flow::{
+            cast_permission::PlayRoute,
+            event::GameEvent,
+            game::{CastChoices, HybridAnnouncement},
+            payment::{CostComponent, Help},
+            proposed_event::{CounterProvenance, EventBinding, EventCause},
+            turn::Bending,
+        },
+        state::{
+            ability::{
+                Ability, AbilityOrigin, Actor, Condition, DamageKind, DamageRecipientFilter,
+                DayNight, EffectValue, EffectiveTrigger, KeywordAction, LibraryEnd, LinkedGrant,
+                ObjectSelector, PaymentCost, Scope, TriggerCondition, TriggerSubject,
+            },
+            binding::ZoneSelection,
+            card::{
+                ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
+                DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless,
+                GraveyardMover, Keywords, LoyaltyCost, Redirect, ReplacementEffect, Restriction,
+                SacrificeCost, SpellProfile, StateBasedAction, StaticAbility, TapCost,
+            },
+            effect::{CopyEffect, CopyException, Modification},
+            game_object::PlayerId,
+            mana::{
+                Mana, ManaClass, ManaCost, ManaExpiry, ManaRestriction, SpendEffect, SpendPredicate,
+            },
+            payment::{How, Toward},
+            permanent::EntryChoice,
+            predicate::CardPredicate,
+            subtype::CreatureTypes,
+            zone::ZoneType,
+        },
+    };
+
+    out.extend(
+        EXECUTION_TEXT
+            .iter()
+            .map(|name| runtime_token(TokenKind::Text, name)),
+    );
+
+    let player = PlayerId(0);
+    let creature = CardPredicate::creature;
+    let predicate = || Box::new(creature());
+    let this = ObjectSelector::This;
+    let counter = CounterKind::PlusOnePlusOne;
+    let toward = Toward::Printed;
+    let tap = || TapCost {
+        predicate: creature(),
+        count: 1,
+    };
+    let sacrifice = || SacrificeCost {
+        count: 2,
+        predicate: creature(),
+        another: true,
+    };
+    let activated = || Box::new(ActivatedAbilityDefinition::default());
+    let triggered = || Box::new(Ability::enters(Vec::new()));
+    let static_ability = || Box::new(StaticAbility::PlayersCantGainLife);
+    let help = Help {
+        waterbend: 1,
+        convoke: true,
+        improvise: true,
+        delve: None,
+    };
+    let hybrid = HybridAnnouncement {
+        count: 1,
+        mana: [1, 0, 0, 0, 0, 0, 0],
+    };
+    let mana_class = ManaClass {
+        expiry: ManaExpiry::EndOfTurn,
+        restriction: Some(ManaRestriction::ExceptNonartifactSpells),
+        effect: Some(SpendEffect::CopySpell {
+            spell: creature().into(),
+        }),
+    };
+
+    witnesses!(out, EntryChoice {
+        Color(_) => Color(crate::state::mana::Color::Blue),
+        CreatureType(_) => CreatureType("Wizard".into()),
+        CardName(_) => CardName("Mountain".into()),
+        Opponent(_) => Opponent(player),
+        Number(_) => Number(1),
+    });
+    witnesses!(out, EntryChoiceKind {
+        Color => Color,
+        CreatureType => CreatureType,
+        CardName => CardName,
+        Opponent => Opponent,
+        Number { .. } => Number { min: 0, max: 13 },
+        LifeToPay => LifeToPay,
+    });
+    unit_witnesses!(
+        out,
+        CardType {
+            Creature,
+            Instant,
+            Sorcery,
+            Planeswalker,
+            Land,
+            Enchantment,
+            Artifact,
+            Kindred,
+            Battle,
+        }
+    );
+    unit_witnesses!(
+        out,
+        StateBasedAction {
+            ZeroLoyalty,
+            LegendRule
+        }
+    );
+    unit_witnesses!(
+        out,
+        SpellProfile {
+            Front,
+            Adventure,
+            Omen,
+            BackFace,
+            Cleaved
+        }
+    );
+    unit_witnesses!(
+        out,
+        ZoneType {
+            Library,
+            Hand,
+            Battlefield,
+            Graveyard,
+            Stack,
+            Exile,
+            Command
+        }
+    );
+    unit_witnesses!(
+        out,
+        How {
+            Tapped,
+            Sacrificed,
+            Exiled,
+            Discarded,
+            Returned,
+            Beheld
+        }
+    );
+    unit_witnesses!(
+        out,
+        Toward {
+            Printed,
+            Waterbend,
+            Crew,
+            Alternative,
+            Convoke,
+            Improvise,
+            Delve,
+            Bargain,
+            Forage,
+            Saddle,
+            Station,
+            GraveyardExile,
+        }
+    );
+    unit_witnesses!(
+        out,
+        Bending {
+            Water,
+            Earth,
+            Fire,
+            Air
+        }
+    );
+    unit_witnesses!(
+        out,
+        EventCause {
+            Effect,
+            Cost,
+            TurnAction
+        }
+    );
+    unit_witnesses!(
+        out,
+        ManaExpiry {
+            Step,
+            EndOfCombat,
+            EndOfTurn
+        }
+    );
+    unit_witnesses!(out, DayNight { Day, Night });
+    unit_witnesses!(
+        out,
+        DamageKind {
+            Any,
+            Combat,
+            Noncombat
+        }
+    );
+    unit_witnesses!(
+        out,
+        KeywordAction {
+            Search,
+            Scry,
+            Surveil,
+            Waterbend,
+            Earthbend,
+            Firebend,
+            Airbend,
+            Discard,
+            Proliferate,
+        }
+    );
+    unit_witnesses!(
+        out,
+        Restriction {
+            CantActivateNonmanaAbilities,
+            CantAttackOrBlock,
+            DoesntUntap,
+            CantBeBlocked,
+            CantBeBlockedByMoreThanOne,
+            CantBeAttackedByMoreThanOne,
+            AttacksEachCombat,
+            CantBlock,
+            BlocksEachCombat,
+            CantAttackAlone,
+        }
+    );
+
+    witnesses!(out, LibraryEnd {
+        Top => Top,
+        Bottom => Bottom,
+        FromTop(_) => FromTop(2),
+        BottomRandom => BottomRandom,
+    });
+    witnesses!(out, SpendPredicate {
+        CastSubtype(_) => CastSubtype("Lesson".into()),
+        ActivateSubtype(_) => ActivateSubtype("Wizard".into()),
+        CastCreatureSubtype(_) => CastCreatureSubtype("Wizard".into()),
+        CastSpell(_) => CastSpell(creature()),
+        ActivateCreatureSubtype(_) => ActivateCreatureSubtype("Wizard".into()),
+    });
+    witnesses!(out, ManaRestriction {
+        Only(_) => ManaRestriction::only(["Lesson"], []),
+        ExceptNonartifactSpells => ExceptNonartifactSpells,
+        ExceptSpellsFromHand => ExceptSpellsFromHand,
+    });
+    witnesses!(out, SpendEffect {
+        CreatureEntersWithPlusOneCounter { .. } => CreatureEntersWithPlusOneCounter {
+            without_subtype: "Human".into(),
+        },
+        SpellGainsKeyword { .. } => SpellGainsKeyword {
+            spell: creature().into(), keyword: Keyword::Haste,
+        },
+        CopySpell { .. } => CopySpell { spell: creature().into() },
+    });
+    witnesses!(out, DamageRecipientFilter {
+        Player(_) => Player(Actor::You),
+        This => This,
+        Any => Any,
+        Permanent(_) => Permanent(Box::new(TriggerSubject::This)),
+        EnchantedPlayer => EnchantedPlayer,
+    });
+    witnesses!(out, DamageTransform {
+        Double => Double,
+        Add(_) => Add(Box::new(EffectValue::Fixed(1))),
+        Prevent(_) => Prevent(1),
+        PreventAll => PreventAll,
+        PreventAndRemoveCounters { .. } => PreventAndRemoveCounters { kind: counter, then: vec![] },
+    });
+    witnesses!(out, LinkedGrant {
+        WaterbendManaValue => WaterbendManaValue,
+        FlashAnyMana => FlashAnyMana,
+        AnyMana { .. } => AnyMana { condition: Box::new(Condition::YourTurn) },
+    });
+    witnesses!(out, CreatureTypes {
+        Listed(_) => Listed(vec!["Wizard".into()]),
+        All => All,
+    });
+    witnesses!(out, LoyaltyCost {
+        Fixed(_) => Fixed(1),
+        MinusX => MinusX,
+    });
+
+    witnesses!(out, GameEvent {
+        Scried { .. } => Scried { player },
+        Proliferated { .. } => Proliferated { player },
+        Surveilled { .. } => Surveilled { player },
+        LibrarySearched { .. } => LibrarySearched { player },
+        // The serialized frame completion only carries these four operations.
+        ; omit PermanentSacrificed { .. }, CardRevealed { .. }, CardMoved { .. }, DamageDealt { .. },
+            LifeChanged { .. }, SpellCast { .. }, SpellResolved { .. }, SpellCountered { .. },
+            AbilityCountered { .. }, AbilityTriggered { .. }, LoyaltyAbilityActivated { .. },
+            CardDrawn { .. }, PermanentTapped { .. }, PermanentUntapped { .. }, DayNightChanged { .. },
+            PermanentTargeted { .. }, AttackersDeclared { .. }, CombatAttackersDeclared { .. },
+            BlocksAssigned { .. }, BlockersDeclared { .. }, CombatDamageDealt { .. },
+            CountersPut { .. }, LastCounterRemoved { .. }, Bent { .. }, CombatDamageToPlayers { .. },
+            CardsLeftGraveyard { .. }, SourceDealtDamage { .. }, PermanentDealtDamage { .. },
+            ExiledCardPlayed { .. }, LandPlayed { .. }, CombatDamageTotals { .. },
+            PermanentsDied { .. }, Crews { .. }, PermanentTransformed { .. }, TurnStarted { .. },
+            StepStarted { .. }, CardsDiscarded { .. }, CardCycled { .. },
+    });
+    witnesses!(out, EventBinding {
+        None => None,
+        ThisWay => ThisWay,
+        Surveil => Surveil,
+        Countered { .. } => Countered { by: Option::None },
+        Destroyed => Destroyed,
+        OwnSacrifices => OwnSacrifices,
+        LifeLost => LifeLost,
+        Damage { .. } => Damage { result: Some(1) },
+        Deaths => Deaths,
+        Combat => Combat,
+        Shuffle { .. } => Shuffle { player },
+        Bending { .. } => Bending { player, kind: crate::flow::turn::Bending::Earth },
+        Created { .. } => Created { attacking: true },
+        ExileLinked { .. } => ExileLinked {
+            actor: player,
+            grantee: PlayerId(1),
+            source: Option::None,
+            grant: LinkedGrant::FlashAnyMana,
+        },
+        Milled => Milled,
+        // Projection writes these bindings as labels and visible joins.
+        ; omit Moved { .. }, Exploit { .. },
+    });
+    witnesses!(out, CostComponent {
+        TapPower { .. } => TapPower { power: 4, toward, selected: vec![] },
+        Tap(..) => Tap(tap(), toward),
+        Discard => Discard,
+        AnyOf(_) => AnyOf(vec![vec![Life(1)]]),
+        Exile { .. } => Exile { what: this.clone() },
+        Behold(_) => Behold(creature()),
+        Reveal(_) => Reveal(predicate()),
+        DiscardMatching(_) => DiscardMatching(predicate()),
+        Sacrifice(..) => Sacrifice(sacrifice(), toward),
+        Forage { .. } => Forage { exiled: 1 },
+        ExileFromGraveyard { .. } => ExileFromGraveyard { predicate: creature(), remaining: 1 },
+        Mana { .. } => Mana { cost: ManaCost::parse("{1}"), help },
+        RemoveCounters { .. } => RemoveCounters {
+            from: this.clone(),
+            kind: Some(counter),
+            remaining: 1,
+            choosing_from: None,
+        },
+        Life(_) => Life(1),
+        AddCounters(..) => AddCounters(counter, 1),
+        Source(_) => Source(How::Tapped),
+        // Announced payment renders its own projection and joins.
+        ; omit ExileFromHand, TapPays { .. }, RemoveSourceCounters(..), Loyalty(_),
+            ExileGrantor(_), TapGrantor(_),
+    });
+    witnesses!(out, PaymentCost {
+        Mana(_) => Mana(ManaCost::parse("{1}")),
+        Waterbend { .. } => Waterbend { generic: 1, x: 1 },
+        Life(_) => Life(1),
+        Discard => Discard,
+        DiscardMatching(_) => DiscardMatching(predicate()),
+        Reveal(_) => Reveal(creature()),
+        Forage => Forage,
+        All(_) => All(vec![Life(1)]),
+        AnyOf(_) => AnyOf(vec![Life(1)]),
+        Sacrifice(_) => Sacrifice(sacrifice()),
+        RemoveCounters { .. } => RemoveCounters { from: this.clone(), kind: counter, count: 1 },
+        Exile { .. } => Exile { what: this.clone() },
+        Behold(_) => Behold(creature()),
+        Object { .. } => Object { what: this, how: How::Tapped },
+        Tap(..) => Tap(tap(), toward),
+        TapPower { .. } => TapPower { power: 4, toward },
+        AddCounters { .. } => AddCounters { kind: counter, count: 1 },
+        Loyalty(_) => Loyalty(LoyaltyCost::MinusX),
+        ExileFromGraveyard { .. } => ExileFromGraveyard { predicate: creature(), count: 1 },
+    });
+    witnesses!(out, CopyException {
+        AddSubtypes(_) => AddSubtypes(vec!["Wizard".into()]),
+        SetCreatureTypes(_) => SetCreatureTypes(vec!["Wizard".into()]),
+        AddTypes(_) => AddTypes(vec![CardType::Creature]),
+        SetColors(_) => SetColors(Default::default()),
+        BecomeCreature => BecomeCreature,
+        GrantActivated(_) => GrantActivated(activated()),
+        GrantTriggered(_) => GrantTriggered(triggered()),
+        GrantStatic(_) => GrantStatic(static_ability()),
+        GrantStaticIfAbsent(_) => GrantStaticIfAbsent(static_ability()),
+        Nonlegendary => Nonlegendary,
+        AddKeywords(_) => AddKeywords(Keywords::of(&[Keyword::Haste])),
+        SetBasePt { .. } => SetBasePt { power: Some(1), toughness: Some(1) },
+    });
+    witnesses!(out, Modification {
+        SetName(_) => SetName("Mountain".into()),
+        AddTypes(_) => AddTypes(vec![CardType::Creature]),
+        SetTypes { .. } => SetTypes { types: vec![CardType::Creature], subtypes: vec!["Wizard".into()] },
+        SetColors(_) => SetColors(Default::default()),
+        AddColors(_) => AddColors(Default::default()),
+        GrantActivated(_) => GrantActivated(activated()),
+        GrantTriggered(_) => GrantTriggered(triggered()),
+        GrantStatic(_) => GrantStatic(static_ability()),
+        LoyaltyAtInstantSpeed(_) => LoyaltyAtInstantSpeed(predicate()),
+        // Other modifications are projected as fact rows or their own fields.
+        ; omit Copy(_), StateBasedActionDoesntApply(_), SetCreatureTypes(_), SwitchPt, AddSubtypes(_),
+            BecomeCreature, Nonlegendary, AddKeywords(_), LoseAllAbilities, LoseNonManaAbilities,
+            Firebending(_), SetBasePt { .. }, ModifyPt { .. }, CantBeBlocked, CantBlock, DoesntUntap,
+            Saddled, CantActivateAbilities, MustBeBlockedByAllAble, MustBeBlocked, LoseKeywords(_),
+            ExileIfWouldDie, PreventCombatDamage, ExileIfWouldLeave, KeepUnspentMana(_),
+            NoMaximumHandSize, ModifyMaxHandSize(_), DamageCantBePrevented, AdditionalLandPlay,
+            NextCreatureCastFlash, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
+            ProtectionFromEverything, Hexproof, PhasedOut, Control, ModeChosen { .. },
+            HasAbilitiesOfSource, AllCreatureTypes, MultiplyTokens(_),
+    });
+    witnesses!(out, ReplacementEffect {
+        AsEntersChoose { .. } => AsEntersChoose {
+            kind: EntryChoiceKind::Color, look_at_opponent_hand: true,
+        },
+        AdventureExile => AdventureExile,
+        ExileIfWouldDie { .. } => ExileIfWouldDie { controlled_by: Actor::You, predicate: creature() },
+        GraveyardInstead { .. } => GraveyardInstead { what: GraveyardMover::This, to: Redirect::Exile },
+        DiscardedInstead { .. } => DiscardedInstead { by: Actor::You, to: ZoneType::Exile },
+        EntersPrepared => EntersPrepared,
+        DrawInstead { .. } => DrawInstead { who: Actor::You, effects: vec![] },
+        PreventCombatDamage => PreventCombatDamage,
+        ModifyLifeGain { .. } => ModifyLifeGain { who: Actor::You, additional: 1 },
+        ModifyDamage { .. } => ModifyDamage {
+            source: DamageSource::any(Actor::You),
+            recipient: DamageRecipient::any(Actor::You),
+            combat: Some(true),
+            transform: DamageTransform::Prevent(1),
+        },
+        EntersTapped => EntersTapped,
+        EntersTappedUnless(_) => EntersTappedUnless(EntryUnless::Condition(Condition::YourTurn)),
+        EntersWithCounters { .. } => EntersWithCounters {
+            on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),
+        },
+        UnspentManaBecomesRed => UnspentManaBecomesRed,
+        ModifyCounters { .. } => ModifyCounters {
+            effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1,
+        },
+        MultiplyTokens { .. } => MultiplyTokens { multiplier: 2 },
+        ReplaceTokenCreation { .. } => ReplaceTokenCreation { predicate: creature(), token: "token.spirit".into() },
+        EntersAsCopy { .. } => EntersAsCopy {
+            on: EntryCopyScope::This { scope: Scope::TargetPlayerControls, predicate: creature() },
+            exceptions: vec![CopyException::Nonlegendary],
+            additional_counters: Some((counter, EffectValue::Fixed(1))),
+        },
+    });
+
+    register_rules(
+        out,
+        &CastChoices {
+            exile_instead_of_graveyard: true,
+            profile: SpellProfile::Omen,
+            // Projection clears the route; this retains the original route keys.
+            route: Some(PlayRoute::Hand),
+            flashback: true,
+            from_prepared: true,
+            flash_surcharge: true,
+            kicked: true,
+            x: 1,
+            additional_cost: Some(0),
+            hybrid: Some(hybrid),
+            free: true,
+            resolving: true,
+        },
+    );
+    register_rules(
+        out,
+        &CounterProvenance {
+            cause: EventCause::Effect,
+            replaced: true,
+            training: true,
+        },
+    );
+    register_rules(
+        out,
+        &ZoneSelection {
+            owner: player,
+            zone: ZoneType::Library,
+            predicate: creature(),
+        },
+    );
+    register_rules(
+        out,
+        &ManaSpent {
+            amounts: [1, 0, 0, 0, 0, 0],
+            entry_counters: 1,
+            gains: vec![Keyword::Haste],
+            copies: 1,
+        },
+    );
+    register_rules(
+        out,
+        &PlayGrantExtension {
+            prepared: true,
+            face_down: true,
+            condition: Some(&condition_text("permanent", &Condition::YourTurn)),
+            play_lands: true,
+        },
+    );
+    register_rules(
+        out,
+        &EffectiveTrigger {
+            origin: AbilityOrigin::Own,
+            acquired: None,
+            ability_index: 0,
+            ability: *triggered(),
+            program: true,
+        },
+    );
+    register_rules(
+        out,
+        &Mana {
+            mana: [0, 1, 0, 0, 0, 0],
+            classes: Some(Box::new(vec![(mana_class, [1, 0, 0, 0, 0, 0])])),
+        },
+    );
+    register_rules(
+        out,
+        &CopyEffect {
+            of: CardDefId::ANONYMOUS,
+            exceptions: vec![CopyException::Nonlegendary],
+        },
+    );
+    register_rules(out, &ObjectSelector::NextSpellYouCast);
+    register_rules(out, &TriggerCondition::YouCycleThis);
+    register_rules(
+        out,
+        &TriggerCondition::TappedForMana {
+            subject: TriggerSubject::This,
+        },
+    );
+    register_rules(
+        out,
+        &TriggerCondition::BecomesBlocked {
+            subject: TriggerSubject::This,
+            by: Some(creature()),
+        },
+    );
+    register_rules(
+        out,
+        &TriggerCondition::LastCounterRemoved {
+            subject: TriggerSubject::This,
+            kind: counter,
+        },
+    );
+    register_retained_tokens(out);
+}
+
+/// Preserve published keys that no longer follow from the live serializer.
+fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
     let mut add = |kind, name: &str| out.push(runtime_token(kind, name));
-    for name in EXECUTION_TEXT {
-        add(TokenKind::Text, name);
+    add(TokenKind::Variant, "EventBinding::SacrificedBy");
+    for name in ["index", "mode"] {
+        add(TokenKind::Field, name);
     }
-    add(TokenKind::Variant, "CostComponent::Discard");
-    add(TokenKind::Field, "additional_cost");
-    add(TokenKind::Field, "route");
-    add(TokenKind::Variant, "PlayRoute::Hand");
-    // Variable loyalty costs are supported before a printed ability uses one.
-    add(TokenKind::Variant, "LoyaltyCost::MinusX");
-    // These modifications are record names. Their bodies also emit closing tokens.
-    add(TokenKind::Structure, "/Modification::AddTypes");
-    add(TokenKind::Structure, "/Modification::AddColors");
     add(TokenKind::Structure, "/Modification::ModeChosen");
-    add(TokenKind::Variant, "DamageKind::Combat");
-    add(TokenKind::Variant, "TriggerCondition::YouCycleThis");
-    add(TokenKind::Variant, "Restriction::BlocksEachCombat");
-    // "If it's day" and "it becomes day" before a printed card says so.
-    add(TokenKind::Variant, "DayNight::Day");
-    // A changeling's last known characteristics (CR 702.73a) derive every
-    // creature type, which no printed definition serializes.
-    add(TokenKind::Text, "all");
-    add(TokenKind::Variant, "DamageRecipientFilter::Any");
-    add(TokenKind::Variant, "KeywordAction::Proliferate");
-    for name in [
-        "PlayGrantExtension",
-        "PlayerId",
-        "CardDefId",
-        "ZoneSelection",
-        "CounterProvenance",
-        "CastChoices",
-        "HybridAnnouncement",
-        "CopyEffect",
-        "EffectiveTrigger",
-        "ManaSpent",
-        "Help",
-    ] {
-        add(TokenKind::Structure, name);
-        add(TokenKind::Structure, &format!("/{name}"));
-    }
+    // Older catalogs included closing keys even for unit variants.
     for (owner, variants) in [
-        (
-            "GameEvent",
-            &["Scried", "Surveilled", "LibrarySearched", "Proliferated"][..],
-        ),
         ("SpellProfile", &["Omen", "BackFace", "Cleaved"][..]),
-        (
-            "LibraryEnd",
-            &["Top", "Bottom", "FromTop", "BottomRandom"][..],
-        ),
-        // Retained zone moves can name zones absent from printed programs.
+        ("LibraryEnd", &["Top", "Bottom", "BottomRandom"][..]),
         ("ZoneType", &["Stack", "Command"][..]),
-        ("DamageTransform", &["Prevent", "PreventAll"][..]),
-        // Vanishing's last-counter trigger is expanded from the static, which
-        // Flesh Duplicate grants only through a copy exception.
-        (
-            "TriggerCondition",
-            &["TappedForMana", "BecomesBlocked", "LastCounterRemoved"][..],
-        ),
-        // Offered only by a resolved shield record, never printed.
+        ("DamageTransform", &["PreventAll"][..]),
         (
             "ReplacementEffect",
             &["PreventCombatDamage", "AdventureExile"][..],
@@ -296,37 +817,16 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "None",
                 "ThisWay",
                 "Surveil",
-                "Countered",
                 "Destroyed",
                 "OwnSacrifices",
                 "LifeLost",
-                "Damage",
                 "Deaths",
                 "Combat",
-                "Shuffle",
-                "Bending",
-                "Created",
                 "SacrificedBy",
-                "ExileLinked",
                 "Milled",
             ][..],
         ),
         ("Bending", &["Water", "Earth", "Fire", "Air"][..]),
-        // What a payment made during resolution still owes.
-        (
-            "CostComponent",
-            &[
-                "Mana",
-                "Life",
-                "AnyOf",
-                "Sacrifice",
-                "RemoveCounters",
-                "Exile",
-                "Behold",
-                "DiscardMatching",
-            ][..],
-        ),
-        // What a payment's contributing objects did and paid for.
         (
             "How",
             &[
@@ -355,78 +855,36 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "GraveyardExile",
             ][..],
         ),
-        (
-            "EntryChoice",
-            &["Color", "CreatureType", "CardName", "Opponent"][..],
-        ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),
-        (
-            "SpendPredicate",
-            &["CastCreatureSubtype", "ActivateCreatureSubtype"][..],
-        ),
-        (
-            "Effect",
-            &[
-                "RestoreController",
-                "SelectTargetRequirement",
-                "HaveAbilitiesOf",
-                "ExileNamed",
-                "GrantPlay",
-            ][..],
-        ),
     ] {
         for variant in variants {
-            let name = format!("{owner}::{variant}");
-            add(TokenKind::Variant, &name);
-            add(TokenKind::Structure, &format!("/{name}"));
+            add(TokenKind::Structure, &format!("/{owner}::{variant}"));
         }
     }
-    for field in [
-        "player",
-        "owner",
-        "zone",
-        "predicate",
-        "cause",
-        "replaced",
-        "result",
-        "remaining",
-        "by",
-        "index",
-        "mode",
-        "kind",
-        "attacking",
-        "kicked",
-        "flash_surcharge",
-        "flashback",
-        "from_prepared",
-        "exile_instead_of_graveyard",
-        "x",
-        "free",
-        "resolving",
-        "ability",
-        "program",
-        "amounts",
-        "entry_counters",
-        "gains",
-        "copies",
-        "expiry",
-        "definition",
-        "name",
-        "cost",
-        "help",
-        "waterbend",
-        "actor",
-        "grantee",
-        "source",
-        "prepared",
-        "face_down",
-        "play_lands",
-        "condition",
-        "choosing_from",
-        "training",
-    ] {
+
+    // The cards crate covers Effect with its exhaustive observability witnesses.
+    for field in ["definition", "name"] {
         add(TokenKind::Field, field);
     }
+    for variant in [
+        "RestoreController",
+        "SelectTargetRequirement",
+        "HaveAbilitiesOf",
+        "ExileNamed",
+        "GrantPlay",
+    ] {
+        add(TokenKind::Variant, &format!("Effect::{variant}"));
+        add(TokenKind::Structure, &format!("/Effect::{variant}"));
+    }
+}
+
+fn register_rules<T: serde::Serialize>(out: &mut Vec<RuntimeToken>, value: &T) {
+    out.extend(
+        crate::cards::tokens::rules_token_names(value, default_content_pack())
+            .unwrap_or_else(|error| panic!("{}: {error}", std::any::type_name::<T>()))
+            .into_iter()
+            .map(|(kind, name)| runtime_token(kind, &name)),
+    );
 }
 
 /// Rules at any depth can set a name, condition a play grant or restrict
@@ -519,129 +977,6 @@ mod tests {
                 &condition_text("permanent", &wizard)
             )]
         );
-    }
-
-    #[test]
-    fn runtime_only_programs_have_catalog_tokens() {
-        use crate::{
-            cards::tokens::rules_tokens,
-            flow::{
-                cast_permission::PlayRoute,
-                event::GameEvent,
-                game::{CastChoices, HybridAnnouncement},
-                payment::CostComponent,
-                proposed_event::{CounterProvenance, EventBinding, EventCause},
-                turn::Bending,
-            },
-            state::{
-                ability::{LibraryEnd, ObjectSelector},
-                game_object::PlayerId,
-                permanent::CounterKind,
-                predicate::CardPredicate,
-            },
-        };
-        fn check(value: &impl serde::Serialize) {
-            let tokens = rules_tokens(value, default_content_pack()).unwrap();
-            let missing = missing_program_tokens(&tokens);
-            assert!(
-                missing.is_empty(),
-                "unregistered runtime tokens: {missing:?}"
-            );
-        }
-
-        // Effect programs are covered by the cards crate's exhaustive witnesses.
-        check(&[
-            GameEvent::Scried {
-                player: PlayerId(0),
-            },
-            GameEvent::Proliferated {
-                player: PlayerId(0),
-            },
-            GameEvent::Surveilled {
-                player: PlayerId(0),
-            },
-            GameEvent::LibrarySearched {
-                player: PlayerId(0),
-            },
-        ]);
-        check(&[
-            EventBinding::None,
-            EventBinding::ThisWay,
-            EventBinding::Surveil,
-            EventBinding::Milled,
-            EventBinding::Destroyed,
-            EventBinding::OwnSacrifices,
-            EventBinding::LifeLost,
-            EventBinding::Deaths,
-            EventBinding::Combat,
-            EventBinding::Damage { result: Some(1) },
-            EventBinding::Shuffle {
-                player: PlayerId(0),
-            },
-            EventBinding::Bending {
-                player: PlayerId(0),
-                kind: Bending::Earth,
-            },
-            EventBinding::Created { attacking: true },
-            EventBinding::ExileLinked {
-                actor: PlayerId(0),
-                grantee: PlayerId(1),
-                source: None,
-                grant: crate::state::ability::LinkedGrant::FlashAnyMana,
-            },
-        ]);
-        check(&CastChoices {
-            profile: SpellProfile::Adventure,
-            exile_instead_of_graveyard: true,
-            route: Some(PlayRoute::Hand),
-            kicked: true,
-            flash_surcharge: true,
-            flashback: true,
-            from_prepared: true,
-            x: 1,
-            additional_cost: Some(0),
-            hybrid: Some(HybridAnnouncement {
-                count: 1,
-                mana: [1, 0, 0, 0, 0, 0, 0],
-            }),
-            free: true,
-            resolving: true,
-        });
-        for profile in [
-            SpellProfile::Omen,
-            SpellProfile::BackFace,
-            SpellProfile::Cleaved,
-        ] {
-            check(&CastChoices {
-                profile,
-                ..Default::default()
-            });
-        }
-        for cause in [EventCause::Effect, EventCause::Cost, EventCause::TurnAction] {
-            check(&CounterProvenance::new(cause));
-        }
-        check(&CounterProvenance {
-            training: true,
-            ..CounterProvenance::new(EventCause::Effect)
-        });
-        check(&[
-            LibraryEnd::Top,
-            LibraryEnd::Bottom,
-            LibraryEnd::FromTop(2),
-            LibraryEnd::BottomRandom,
-        ]);
-        check(&CostComponent::Discard);
-        check(&CostComponent::DiscardMatching(Box::new(CardPredicate {
-            supertype: Some("legendary".into()),
-            ..Default::default()
-        })));
-        check(&CostComponent::RemoveCounters {
-            from: ObjectSelector::chosen(CardPredicate::creature()),
-            kind: Some(CounterKind::PlusOnePlusOne),
-            remaining: 2,
-            choosing_from: None,
-        });
-        check(&crate::state::subtype::CreatureTypes::All);
     }
 
     #[test]

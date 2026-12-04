@@ -276,8 +276,8 @@ CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test
   serialized at runtime as omitted rather than registering dead symbols. When
   projecting a new engine type at runtime, add an exhaustive witness for it in
   `record_vocabulary.rs` so future variants and fields are checked at compile
-  time. Hand-typed entries remain only for names with no live engine type
-  (historical aliases, single-variant supplements and `Effect`).
+  time. The few explicit token names retain previously published keys or
+  cover runtime-only `Effect` variants.
 - **Projection labels**: add any new string label written by `Projection` in
   `managym/src/agent/effect_execution.rs` to `EXECUTION_TEXT`, which
   `register_runtime_tokens` imports directly and debug builds assert on every
@@ -299,5 +299,5 @@ run the Python admission and checkpoint-compatibility checks from the
 repository root:
 
 ```sh
-uv run --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q
+uv run --extra dev python -m pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q
 ```
