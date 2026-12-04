@@ -1,8 +1,8 @@
 //! Core Set 2019.
 use managym_state::ability::PaymentCost;
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
-    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, Condition, Effect, EffectValue, LibraryEnd, ObjectSelector, Per,
+    PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryChoiceKind, Keyword,
@@ -12,6 +12,7 @@ use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::payment::How;
 use managym_state::predicate::{CardPredicate, SourceRelation};
+use managym_state::zone::ZoneType;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -427,19 +428,17 @@ fn vivien_reid() -> CardDefinition {
             activated_abilities: vec![
                 loyalty(
                     1,
-                    vec![Effect::LookAndSelect {
-                        random_order: true,
-                        reveal: true,
-                        to_battlefield: false,
-                        look: 4.into(),
-                        min_select: 0,
-                        max_select: 1,
-                        predicate: CardPredicate {
+                    vec![Effect::look_at_top(
+                        4,
+                        CardPredicate {
                             card_types_any: vec![CardType::Creature, CardType::Land],
                             ..Default::default()
                         },
-                        max_mana_value: None,
-                    }],
+                        0,
+                        1,
+                        Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                        LibraryEnd::BottomRandom,
+                    )],
                 ),
                 loyalty(
                     -3,

@@ -16,12 +16,9 @@ use crate::{
     },
 };
 
-/// These instructions use the target bound before resolution. The runtime
-/// placement verb inherits the target of OwnerPutsIntoLibrary.
+/// These instructions use the target bound before resolution.
 fn uses_target(effects: &[Effect]) -> bool {
-    effects.iter().any(|effect| {
-        effect.target_spec().is_some() || matches!(effect, Effect::PlaceTargetInLibrary { .. })
-    })
+    effects.iter().any(|effect| effect.target_spec().is_some())
 }
 
 impl Projection<'_> {
@@ -60,7 +57,13 @@ impl Projection<'_> {
         choice: &Decision,
     ) -> Result<usize, SceneReadError> {
         let node = self.resolving_node(frame, choice)?;
-        if frame.batch.is_some() {
+        // A move that only reorders a library asks its order beside an
+        // empty batch; only a pending event is the prompt.
+        if frame
+            .batch
+            .as_ref()
+            .is_some_and(|batch| batch.cursor < batch.events.len())
+        {
             self.event_prompt(frame)?;
             self.context.push((answer(AnswerLabel::Resolving), node));
         } else {

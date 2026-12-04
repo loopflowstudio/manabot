@@ -1,4 +1,5 @@
 //! Innistrad: Crimson Vow.
+use managym_cards_shared::slow_land;
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
@@ -243,6 +244,69 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         glorious_sunrise(),
         ancient_lumberknot(),
         wandering_mind(),
+        boarded_window(),
+        cartographers_survey(),
+        screaming_swarm(),
+        arm_the_cathars(),
+        piercing_light(),
+        sanctify(),
+        dreadlight_monstrosity(),
+        scattered_thoughts(),
+        serpentine_ambush(),
+        thirst_for_discovery(),
+        bleed_dry(),
+        courier_bat(),
+        persistent_specimen(),
+        honored_heirloom(),
+        lantern_of_the_lost(),
+        ancestral_anger(),
+        daybreak_combatants(),
+        end_the_festivities(),
+        flame_blessed_bolt(),
+        frenzied_devils(),
+        kessig_flamebreather(),
+        pyre_spawn(),
+        bramble_wurm(),
+        crawling_infestation(),
+        dawnhart_disciple(),
+        massive_might(),
+        reclusive_taxidermist(),
+        retrieve(),
+        spiked_ripsaw(),
+        spore_crawler(),
+        toxic_scorpion(),
+        witchs_web(),
+        vilespawn_spider(),
+        slow_land(
+            "vow.deathcap_glade",
+            "d5523659-98a8-4ae2-9ec7-d77e7352c374",
+            "Deathcap Glade",
+            ["B", "G"],
+        ),
+        slow_land(
+            "vow.dreamroot_cascade",
+            "eb604455-c411-414d-a2ef-e7567ee86a4d",
+            "Dreamroot Cascade",
+            ["G", "U"],
+        ),
+        slow_land(
+            "vow.shattered_sanctum",
+            "ad44c9aa-eb8f-4200-8dfe-2af728d80083",
+            "Shattered Sanctum",
+            ["W", "B"],
+        ),
+        slow_land(
+            "vow.stormcarved_coast",
+            "299f1dee-b3d7-472b-aa0b-2f9b46a96da5",
+            "Stormcarved Coast",
+            ["U", "R"],
+        ),
+        slow_land(
+            "vow.sundown_pass",
+            "8f3fddd7-ede4-41c7-a645-a6af298a3d35",
+            "Sundown Pass",
+            ["R", "W"],
+        ),
     ]
 }
 
@@ -903,16 +967,14 @@ fn howlpack_piper() -> CardDefinition {
                     or_enters: true,
                 },
                 intervening_if: None,
-                effects: vec![Effect::LookAndSelect {
-                    random_order: true,
-                    reveal: true,
-                    to_battlefield: false,
-                    look: EffectValue::Fixed(6),
-                    min_select: 0,
-                    max_select: 1,
-                    predicate: CardPredicate::creature(),
-                    max_mana_value: None,
-                }],
+                effects: vec![Effect::look_at_top(
+                    6,
+                    CardPredicate::creature(),
+                    0,
+                    1,
+                    Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                    LibraryEnd::BottomRandom,
+                )],
             }],
             ..night_face(
                 "Wildsong Howler",
@@ -6398,6 +6460,7 @@ fn geistlight_snare() -> CardDefinition {
             targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             spell_effects: vec![Effect::CounterUnlessPays {
                 cost: PaymentCost::Mana(ManaCost::parse("{3}")),
+                exile: false,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -8276,16 +8339,14 @@ fn witness_the_future() -> CardDefinition {
                         what: ObjectSelector::ClauseTarget(1),
                     }],
                 },
-                Effect::LookAndSelect {
-                    random_order: true,
-                    reveal: false,
-                    to_battlefield: false,
-                    look: EffectValue::Fixed(4),
-                    min_select: 1,
-                    max_select: 1,
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                },
+                Effect::look_at_top(
+                    4,
+                    CardPredicate::default(),
+                    1,
+                    1,
+                    Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                    LibraryEnd::BottomRandom,
+                ),
             ],
             text_box,
         ),
@@ -8630,18 +8691,951 @@ fn wandering_mind() -> CardDefinition {
         "4b9a1096-6313-4245-be18-1588c219b842",
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flying]),
-            abilities: vec![Ability::enters(vec![Effect::LookAndSelect {
-                random_order: true,
-                reveal: true,
-                to_battlefield: false,
-                look: EffectValue::Fixed(6),
-                min_select: 0,
-                max_select: 1,
-                predicate: CardPredicate::noncreature()
-                    .and_not(CardPredicate::card_type(CardType::Land)),
-                max_mana_value: None,
-            }])],
+            abilities: vec![Ability::enters(vec![Effect::look_at_top(
+                6,
+                CardPredicate::noncreature().and_not(CardPredicate::card_type(CardType::Land)),
+                0,
+                1,
+                Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                LibraryEnd::BottomRandom,
+            )])],
             ..creature("Wandering Mind", "{1}{U}{R}", &["Horror"], 2, 1, text_box)
+        },
+    )
+}
+
+fn boarded_window() -> CardDefinition {
+    let text_box = "Creatures attacking you get -1/-0.\nAt the beginning of each end step, if you were dealt 4 or more damage this turn, exile this artifact.";
+    single_faced(
+        "vow.boarded_window",
+        "f02cf94c-94d3-4c4c-a7ae-b4d48ef5b14e",
+        PrintedCharacteristics {
+            name: "Boarded Window".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::AttackingYou(CardPredicate::creature()),
+                None,
+                vec![Modification::pump(-1, 0)],
+            )],
+            abilities: vec![Ability::Triggered {
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::DamageTaken,
+                    4,
+                )),
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
+                effects: vec![Effect::exile(ObjectSelector::This)],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn screaming_swarm() -> CardDefinition {
+    let text_box = "Flying\nWhenever you attack with one or more creatures, target player mills that many cards. (To mill a card, a player puts the top card of their library into their graveyard.)\n{2}{U}: Put this card from your graveyard into your library second from the top.";
+    single_faced(
+        "vow.screaming_swarm",
+        "3c9faf98-11bb-4407-aec9-d0d43dbaba34",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(
+                    TriggerSubject::you_control(CardPredicate::creature()),
+                    Per::Batch,
+                ),
+                intervening_if: None,
+                effects: vec![Effect::MillCards {
+                    count: EffectValue::TriggeringAmount,
+                    target: Some(TargetSpec::player()),
+                    player: None,
+                }],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{U}"),
+                zone: ActivationZone::Graveyard,
+                effects: vec![Effect::put_in_library(
+                    ObjectSelector::This,
+                    LibraryEnd::FromTop(2),
+                )],
+                ..Default::default()
+            }],
+            ..creature(
+                "Screaming Swarm",
+                "{5}{U}",
+                &["Bird", "Horror"],
+                4,
+                4,
+                text_box,
+            )
+        },
+    )
+}
+
+fn cartographers_survey() -> CardDefinition {
+    let text_box = "Look at the top seven cards of your library. Put up to two land cards from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order.";
+    single_faced(
+        "vow.cartographers_survey",
+        "b9a41cfc-f329-4e69-a785-835f69c7d2ba",
+        PrintedCharacteristics {
+            name: "Cartographer's Survey".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::look_at_top(
+                7,
+                CardPredicate::card_type(CardType::Land),
+                0,
+                2,
+                Effect::put_onto_battlefield(ObjectSelector::Selected, true),
+                LibraryEnd::BottomRandom,
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Commons: white, blue, black and artifacts
+// ---------------------------------------------------------------------------
+
+fn arm_the_cathars() -> CardDefinition {
+    let text_box = "Until end of turn, target creature gets +3/+3, up to one other target creature gets +2/+2, and up to one other target creature gets +1/+1. Those creatures gain vigilance until end of turn.";
+    let other = || TargetRequirement {
+        relation: Some(TargetRelation::DistinctFromEarlier),
+        ..TargetRequirement::up_to(1, TargetSpec::creature())
+    };
+    single_faced(
+        "vow.arm_the_cathars",
+        "2004a20c-e434-4691-8ef2-740846ce6a51",
+        PrintedCharacteristics {
+            name: "Arm the Cathars".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            targeting: vec![
+                TargetRequirement::one(TargetSpec::creature()),
+                other(),
+                other(),
+            ],
+            spell_effects: vec![
+                Effect::until_end_of_turn(
+                    ObjectSelector::ClauseTarget(0),
+                    Modification::pump(3, 3),
+                ),
+                Effect::until_end_of_turn(
+                    ObjectSelector::ClauseTarget(1),
+                    Modification::pump(2, 2),
+                ),
+                Effect::until_end_of_turn(
+                    ObjectSelector::ClauseTarget(2),
+                    Modification::pump(1, 1),
+                ),
+                Effect::until_end_of_turn(
+                    ObjectSelector::AllTargets,
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn piercing_light() -> CardDefinition {
+    let text_box = "Piercing Light deals 2 damage to target attacking or blocking creature. Scry 1. (Look at the top card of your library. You may put that card on the bottom.)";
+    single_faced(
+        "vow.piercing_light",
+        "54cc4e2b-1497-4788-afb4-9e42b7683b5a",
+        PrintedCharacteristics {
+            name: "Piercing Light".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::deal_damage(
+                    2,
+                    ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+                        in_combat: true,
+                        ..CardPredicate::creature()
+                    })),
+                ),
+                Effect::Scry { count: 1 },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn sanctify() -> CardDefinition {
+    single_faced(
+        "vow.sanctify",
+        "880e071a-6d6c-41c4-b2eb-c9e6626d0c7f",
+        PrintedCharacteristics {
+            name: "Sanctify".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::destroy(ObjectSelector::Target(TargetSpec::permanent(
+                    CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                        ..Default::default()
+                    },
+                ))),
+                Effect::gain_life(3),
+            ],
+            text_box: "Destroy target artifact or enchantment. You gain 3 life.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn dreadlight_monstrosity() -> CardDefinition {
+    let text_box = "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\n{3}{U}{U}: This creature can't be blocked this turn. Activate only if you own a card in exile.";
+    let own_exiled = ObjectSelector::ZoneMatching {
+        except: None,
+        zone: ZoneType::Exile,
+        owner: Actor::You,
+        predicate: CardPredicate::default(),
+    };
+    single_faced(
+        "vow.dreadlight_monstrosity",
+        "16345278-7565-406b-a958-835081082bc8",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
+                "{2}",
+            )))],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{U}{U}"),
+                restrictions: ActivationRestrictions {
+                    condition: Some(Condition::compare(own_exiled.count(), CompareOp::Ge, 1)),
+                    ..Default::default()
+                },
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::CantBeBlocked,
+                )],
+                ..Default::default()
+            }],
+            ..creature(
+                "Dreadlight Monstrosity",
+                "{4}{U}{U}",
+                &["Crab", "Horror"],
+                5,
+                5,
+                text_box,
+            )
+        },
+    )
+}
+
+fn scattered_thoughts() -> CardDefinition {
+    let text_box = "Look at the top four cards of your library. Put two of those cards into your hand and the rest into your graveyard.";
+    let rest = Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard);
+    single_faced(
+        "vow.scattered_thoughts",
+        "dc5c6675-6e0f-427d-9399-a6e7fc6215f1",
+        PrintedCharacteristics {
+            name: "Scattered Thoughts".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::select_cards(
+                ObjectSelector::LibraryTop(Box::new(4.into())),
+                CardPredicate::default(),
+                2,
+                2.into(),
+                vec![
+                    Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                    rest.clone(),
+                ],
+                vec![rest],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn serpentine_ambush() -> CardDefinition {
+    let text_box = "Until end of turn, target creature becomes a blue Serpent with base power and toughness 5/5.";
+    let target = || ObjectSelector::Target(TargetSpec::creature());
+    single_faced(
+        "vow.serpentine_ambush",
+        "b8214b1c-29f8-4986-89ac-2d7fc929edf3",
+        PrintedCharacteristics {
+            name: "Serpentine Ambush".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            // Layers 4, 5 and 7b. It keeps its card types and other
+            // non-creature subtypes (CR 205.1b).
+            spell_effects: vec![
+                Effect::until_end_of_turn(
+                    target(),
+                    Modification::SetCreatureTypes(vec!["Serpent".into()]),
+                ),
+                Effect::until_end_of_turn(
+                    target(),
+                    Modification::SetColors([Color::Blue].into_iter().collect()),
+                ),
+                Effect::until_end_of_turn(
+                    target(),
+                    Modification::SetBasePt {
+                        power: Some(EffectValue::Fixed(5)),
+                        toughness: Some(EffectValue::Fixed(5)),
+                    },
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn thirst_for_discovery() -> CardDefinition {
+    single_faced(
+        "vow.thirst_for_discovery",
+        "1ea179e9-9c0d-46c1-9ee8-60be68e1f79c",
+        PrintedCharacteristics {
+            name: "Thirst for Discovery".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::draw_cards(3.into()),
+                Effect::OptionalPayment {
+                    cost: PaymentCost::DiscardMatching(Box::new(CardPredicate::basic_land())),
+                    if_paid: vec![],
+                    if_declined: vec![Effect::Discard {
+                        what: ObjectSelector::You,
+                        count: 2,
+                    }],
+                },
+            ],
+            text_box:
+                "Draw three cards. Then discard two cards unless you discard a basic land card."
+                    .into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn bleed_dry() -> CardDefinition {
+    let text_box = "Target creature gets -13/-13 until end of turn. If that creature would die this turn, exile it instead.";
+    let target = || ObjectSelector::Target(TargetSpec::creature());
+    single_faced(
+        "vow.bleed_dry",
+        "3db65755-f104-4de9-bcc9-0a4a7bc66b51",
+        PrintedCharacteristics {
+            name: "Bleed Dry".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::until_end_of_turn(target(), Modification::pump(-13, -13)),
+                Effect::until_end_of_turn(target(), Modification::ExileIfWouldDie),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn courier_bat() -> CardDefinition {
+    let text_box = "Flying\nWhen this creature enters, if you gained life this turn, return up to one target creature card from your graveyard to your hand.";
+    let returned = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    single_faced(
+        "vow.courier_bat",
+        "4d9a8dc7-1ee9-4731-bd72-3d02f4e7c6c4",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::LifeGained,
+                    1,
+                )),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, returned.clone()),
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Target(returned))],
+                }],
+            }],
+            ..creature("Courier Bat", "{2}{B}", &["Bat"], 2, 2, text_box)
+        },
+    )
+}
+
+fn persistent_specimen() -> CardDefinition {
+    single_faced(
+        "vow.persistent_specimen",
+        "f7baf973-3202-4fea-8861-a4a5ec228640",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{2}{B}"),
+                effects: vec![Effect::put_onto_battlefield(ObjectSelector::This, true)],
+                ..Default::default()
+            }],
+            ..creature(
+                "Persistent Specimen",
+                "{B}",
+                &["Skeleton"],
+                1,
+                1,
+                "{2}{B}: Return this card from your graveyard to the battlefield tapped.",
+            )
+        },
+    )
+}
+
+fn honored_heirloom() -> CardDefinition {
+    single_faced(
+        "vow.honored_heirloom",
+        "d3390e4d-9137-40ff-b998-bdb19c90b7d5",
+        PrintedCharacteristics {
+            name: "Honored Heirloom".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::any_color_mana()],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{2}"),
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::exile(ObjectSelector::Target(
+                        TargetSpec::graveyard_card(CardPredicate::default()),
+                    ))],
+                    ..Default::default()
+                },
+            ],
+            text_box:
+                "{T}: Add one mana of any color.\n{2}, {T}: Exile target card from a graveyard."
+                    .into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn lantern_of_the_lost() -> CardDefinition {
+    let text_box = "When this artifact enters, exile target card from a graveyard.\n{1}, {T}, Exile this artifact: Exile all cards from all graveyards, then draw a card.";
+    single_faced(
+        "vow.lantern_of_the_lost",
+        "c2303f11-2c82-44d5-893a-8e71dece7746",
+        PrintedCharacteristics {
+            name: "Lantern of the Lost".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![Ability::enters(vec![Effect::exile(
+                ObjectSelector::Target(TargetSpec::graveyard_card(CardPredicate::default())),
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Exiled),
+                ],
+                effects: vec![
+                    Effect::exile(ObjectSelector::graveyard(
+                        Actor::AnyPlayer,
+                        CardPredicate::default(),
+                    )),
+                    Effect::draw_cards(1.into()),
+                ],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Commons: red, green and multicolor
+// ---------------------------------------------------------------------------
+
+fn ancestral_anger() -> CardDefinition {
+    let text_box = "Target creature gains trample and gets +X/+0 until end of turn, where X is 1 plus the number of cards named Ancestral Anger in your graveyard.\nDraw a card.";
+    let target = || ObjectSelector::Target(TargetSpec::creature());
+    // Counted as it resolves: this spell is on the stack, not in the graveyard.
+    let copies = ObjectSelector::graveyard(
+        Actor::You,
+        CardPredicate {
+            named: Some("Ancestral Anger".into()),
+            ..Default::default()
+        },
+    )
+    .count();
+    single_faced(
+        "vow.ancestral_anger",
+        "5dee47ab-d603-4346-97f4-a25dc3f47765",
+        PrintedCharacteristics {
+            name: "Ancestral Anger".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::until_end_of_turn(
+                    target(),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                ),
+                Effect::until_end_of_turn(
+                    target(),
+                    Modification::ModifyPt {
+                        power: EffectValue::Fixed(1).plus(copies),
+                        toughness: EffectValue::Fixed(0),
+                    },
+                ),
+                Effect::draw_cards(1.into()),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn daybreak_combatants() -> CardDefinition {
+    let text_box = "Haste (This creature can attack and {T} as soon as it comes under your control.)\nWhen this creature enters, target creature gets +2/+0 until end of turn.";
+    single_faced(
+        "vow.daybreak_combatants",
+        "8697a861-0f67-4ed3-bed8-f264fc78565e",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![Ability::enters(vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature()),
+                Modification::pump(2, 0),
+            )])],
+            ..creature(
+                "Daybreak Combatants",
+                "{2}{R}",
+                &["Human", "Warrior"],
+                2,
+                2,
+                text_box,
+            )
+        },
+    )
+}
+
+fn end_the_festivities() -> CardDefinition {
+    let text_box = "End the Festivities deals 1 damage to each opponent and each creature and planeswalker they control.";
+    single_faced(
+        "vow.end_the_festivities",
+        "bec748e6-7245-4a71-aeee-cefed8346948",
+        PrintedCharacteristics {
+            name: "End the Festivities".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            // One damage event to the players and permanents (CR 120.2).
+            spell_effects: vec![Effect::Simultaneously {
+                effects: vec![
+                    Effect::DealDamageToPlayer {
+                        player: PlayerSelector::EachOpponent,
+                        amount: EffectValue::Fixed(1),
+                        by: None,
+                    },
+                    Effect::deal_damage(
+                        1,
+                        ObjectSelector::each(
+                            Scope::controlled_by(Actor::Opponent),
+                            CardPredicate::creature_or_planeswalker(),
+                        ),
+                    ),
+                ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn flame_blessed_bolt() -> CardDefinition {
+    let text_box = "Flame-Blessed Bolt deals 2 damage to target creature or planeswalker. If that creature or planeswalker would die this turn, exile it instead.";
+    let target = || {
+        ObjectSelector::Target(TargetSpec::permanent(
+            CardPredicate::creature_or_planeswalker(),
+        ))
+    };
+    single_faced(
+        "vow.flame_blessed_bolt",
+        "b1771a8f-7bea-4bb0-9949-566ee6613b93",
+        PrintedCharacteristics {
+            name: "Flame-Blessed Bolt".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::deal_damage(2, target()),
+                Effect::until_end_of_turn(target(), Modification::ExileIfWouldDie),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn frenzied_devils() -> CardDefinition {
+    single_faced(
+        "vow.frenzied_devils",
+        "b7912206-6de3-4085-b5f6-a2e90ea55b90",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::pump(2, 2),
+                )],
+            }],
+            ..creature(
+                "Frenzied Devils",
+                "{4}{R}",
+                &["Devil"],
+                3,
+                3,
+                "Haste\nWhenever you cast a noncreature spell, this creature gets +2/+2 until end of turn.",
+            )
+        },
+    )
+}
+
+fn kessig_flamebreather() -> CardDefinition {
+    single_faced(
+        "vow.kessig_flamebreather",
+        "303ad78a-b02a-44dc-afe6-7f95781a5062",
+        PrintedCharacteristics {
+            abilities: vec![noncreature_spell_pings(1)],
+            ..creature(
+                "Kessig Flamebreather",
+                "{1}{R}",
+                &["Human", "Shaman"],
+                1,
+                3,
+                "Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent.",
+            )
+        },
+    )
+}
+
+fn pyre_spawn() -> CardDefinition {
+    single_faced(
+        "vow.pyre_spawn",
+        "80255777-de00-4ffa-a8a0-f522bf4198fb",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                effects: vec![Effect::deal_damage(
+                    3,
+                    ObjectSelector::Target(TargetSpec::any_target()),
+                )],
+            }],
+            ..creature(
+                "Pyre Spawn",
+                "{4}{R}{R}",
+                &["Elemental"],
+                6,
+                4,
+                "When this creature dies, it deals 3 damage to any target.",
+            )
+        },
+    )
+}
+
+fn bramble_wurm() -> CardDefinition {
+    let text_box = "Reach, trample\nWhen this creature enters, you gain 5 life.\n{2}{G}, Exile this card from your graveyard: You gain 5 life.";
+    single_faced(
+        "vow.bramble_wurm",
+        "8f16f137-4ceb-469c-a381-e575d58f456b",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            abilities: vec![Ability::enters(vec![Effect::gain_life(5)])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{2}{G}"),
+                costs: vec![PaymentCost::source(How::Exiled)],
+                effects: vec![Effect::gain_life(5)],
+                ..Default::default()
+            }],
+            ..creature("Bramble Wurm", "{6}{G}", &["Wurm"], 7, 6, text_box)
+        },
+    )
+}
+
+fn crawling_infestation() -> CardDefinition {
+    let text_box = "At the beginning of your upkeep, you may mill two cards. (You may put the top two cards of your library into your graveyard.)\nWhenever one or more creature cards are put into your graveyard from anywhere during your turn, create a 1/1 green Insect creature token. This ability triggers only once each turn.";
+    single_faced(
+        "vow.crawling_infestation",
+        "0ab55dae-5393-4356-9f81-66d6ea5d23c0",
+        PrintedCharacteristics {
+            name: "Crawling Infestation".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                    intervening_if: None,
+                    effects: vec![Effect::choose_one(vec![
+                        vec![Effect::MillCards {
+                            count: EffectValue::Fixed(2),
+                            target: None,
+                            player: None,
+                        }],
+                        vec![],
+                    ])],
+                },
+                // A batch of creature cards is one event per card; triggering
+                // once each turn makes "one or more" a single token.
+                Ability::Triggered {
+                    condition: TriggerCondition::OnceEachTurn {
+                        condition: Box::new(TriggerCondition::ActiveIf {
+                            active_if: Condition::YourTurn,
+                            condition: Box::new(TriggerCondition::PutIntoGraveyard {
+                                whose: Actor::You,
+                                predicate: CardPredicate::creature(),
+                                except_from: None,
+                            }),
+                        }),
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::create_tokens("token.insect_1_1_g", 1)],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn dawnhart_disciple() -> CardDefinition {
+    single_faced(
+        "vow.dawnhart_disciple",
+        "c4bb669c-155e-4002-ba55-7e901760c0e8",
+        PrintedCharacteristics {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::subtype("Human")),
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::pump(1, 1),
+                )],
+            )],
+            ..creature(
+                "Dawnhart Disciple",
+                "{1}{G}",
+                &["Human", "Warlock"],
+                2,
+                2,
+                "Whenever another Human you control enters, this creature gets +1/+1 until end of turn.",
+            )
+        },
+    )
+}
+
+fn massive_might() -> CardDefinition {
+    single_faced(
+        "vow.massive_might",
+        "3a5cd50b-4825-4d85-b0f9-e2a51d2a7df1",
+        PrintedCharacteristics {
+            name: "Massive Might".into(),
+            mana_cost: Some(ManaCost::parse("{G}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: Effect::pump_and_grant_until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature()),
+                2,
+                2,
+                Keyword::Trample,
+            ),
+            text_box: "Target creature gets +2/+2 and gains trample until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn reclusive_taxidermist() -> CardDefinition {
+    let text_box = "This creature gets +3/+2 as long as there are four or more creature cards in your graveyard.\n{T}: Add one mana of any color.";
+    let creature_cards = ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count();
+    single_faced(
+        "vow.reclusive_taxidermist",
+        "10edf37a-ee35-491d-b83a-39035f7df65a",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::at_least(creature_cards, 4)),
+                vec![Modification::pump(3, 2)],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::any_color_mana()],
+                ..Default::default()
+            }],
+            ..creature(
+                "Reclusive Taxidermist",
+                "{1}{G}",
+                &["Human", "Druid"],
+                1,
+                2,
+                text_box,
+            )
+        },
+    )
+}
+
+fn retrieve() -> CardDefinition {
+    let text_box = "Return up to one target creature card and up to one target noncreature permanent card from your graveyard to your hand. Exile Retrieve.";
+    let card =
+        |predicate| TargetRequirement::up_to(1, TargetSpec::graveyard_card_you_own(predicate));
+    single_faced(
+        "vow.retrieve",
+        "9e997f78-22a2-4b66-ac10-1adc9a72ce3b",
+        PrintedCharacteristics {
+            name: "Retrieve".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            targeting: vec![
+                card(CardPredicate::creature()),
+                card(CardPredicate::permanent().and_not(CardPredicate::creature())),
+            ],
+            spell_effects: vec![
+                Effect::return_to_hand(ObjectSelector::AllTargets),
+                Effect::exile(ObjectSelector::This),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn spiked_ripsaw() -> CardDefinition {
+    let text_box = "Equipped creature gets +3/+3.\nWhenever equipped creature attacks, you may sacrifice a Forest. If you do, that creature gains trample until end of turn.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)";
+    single_faced(
+        "vow.spiked_ripsaw",
+        "241e95ec-b630-4492-be1d-f66aa19889e5",
+        PrintedCharacteristics {
+            name: "Spiked Ripsaw".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(3, 3)],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::Attached, Per::Object),
+                intervening_if: None,
+                effects: vec![
+                    Effect::may_sacrifice(CardPredicate::subtype("Forest"), false),
+                    Effect::if_you_do(vec![Effect::until_end_of_turn(
+                        ObjectSelector::Triggering,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                    )]),
+                ],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn spore_crawler() -> CardDefinition {
+    single_faced(
+        "vow.spore_crawler",
+        "628dbc4c-3640-44a9-8439-873103989409",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                effects: vec![Effect::draw_cards(1.into())],
+            }],
+            ..creature(
+                "Spore Crawler",
+                "{2}{G}",
+                &["Fungus"],
+                3,
+                2,
+                "When this creature dies, draw a card.",
+            )
+        },
+    )
+}
+
+fn toxic_scorpion() -> CardDefinition {
+    let text_box = "Deathtouch\nWhen this creature enters, another target creature you control gains deathtouch until end of turn.";
+    single_faced(
+        "vow.toxic_scorpion",
+        "4cfca481-cf2d-435d-b4b6-07b1fe2a8e5d",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::another(TargetSpec::creature_you_control()),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch])),
+                )],
+            }])],
+            ..creature("Toxic Scorpion", "{1}{G}", &["Scorpion"], 1, 1, text_box)
+        },
+    )
+}
+
+fn witchs_web() -> CardDefinition {
+    let target = ObjectSelector::Target(TargetSpec::creature());
+    let mut effects =
+        Effect::pump_and_grant_until_end_of_turn(target.clone(), 3, 3, Keyword::Reach);
+    effects.push(Effect::untap(target));
+    single_faced(
+        "vow.witchs_web",
+        "0d021207-76be-4bc9-bb71-df991a04d8d8",
+        PrintedCharacteristics {
+            name: "Witch's Web".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: effects,
+            text_box: "Target creature gets +3/+3 and gains reach until end of turn. Untap it."
+                .into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn vilespawn_spider() -> CardDefinition {
+    let text_box = "Reach\nAt the beginning of your upkeep, mill a card. (Put the top card of your library into your graveyard.)\n{2}{G}{U}, {T}, Sacrifice this creature: Create a 1/1 green Insect creature token for each creature card in your graveyard. Activate only as a sorcery.";
+    single_faced(
+        "vow.vilespawn_spider",
+        "6ad9ae64-6526-4747-9b0c-77d113f58c33",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                effects: vec![Effect::MillCards {
+                    count: EffectValue::Fixed(1),
+                    target: None,
+                    player: None,
+                }],
+            }],
+            // Counted as it resolves, after the sacrifice put this card into
+            // the graveyard.
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{G}{U}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::create_tokens(
+                    "token.insect_1_1_g",
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count(),
+                )],
+                ..Default::default()
+            }],
+            ..creature("Vilespawn Spider", "{G}{U}", &["Spider"], 2, 3, text_box)
         },
     )
 }

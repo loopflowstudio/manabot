@@ -64,7 +64,7 @@ impl Ability {
                 by: Actor::Opponent,
                 spell: None,
             },
-            effects: vec![Effect::CounterUnlessPays { cost }],
+            effects: vec![Effect::CounterUnlessPays { cost, exile: false }],
         }
     }
 
@@ -1156,6 +1156,10 @@ pub enum TurnCount {
     /// +1/+1 counters the player put on creatures (CR 122.6), including
     /// counters a creature entered with.
     PlusOneCountersPutOnCreatures,
+    /// Damage dealt to the player, combat and noncombat (CR 120.3). Damage
+    /// dealt while their life total can't change counts (CR 119.7);
+    /// prevented damage and life loss without damage do not.
+    DamageTaken,
 }
 
 /// The turn whose completed events a condition reads.
@@ -1790,6 +1794,17 @@ pub enum PaymentCost {
 }
 
 impl PaymentCost {
+    /// This cost with each mana {X} at `x`, the value announced for X
+    /// (CR 107.3a): "unless its controller pays {X}" owes that much generic.
+    pub fn with_x(&self, x: u8) -> Self {
+        match self {
+            Self::Mana(cost) if cost.x > 0 => Self::Mana(cost.with_x(x)),
+            Self::All(parts) => Self::All(parts.iter().map(|part| part.with_x(x)).collect()),
+            Self::AnyOf(parts) => Self::AnyOf(parts.iter().map(|part| part.with_x(x)).collect()),
+            other => other.clone(),
+        }
+    }
+
     /// Pay by doing `how` to the ability's own source.
     pub const fn source(how: How) -> Self {
         Self::Object {
@@ -1944,11 +1959,15 @@ impl serde::Serialize for EntryCounters {
     }
 }
 
-/// Which end of a library receives a moved or ordered card.
+/// Where in a library a moved or ordered card goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum LibraryEnd {
     Top,
     Bottom,
+    /// "Nth from the top": `n - 1` cards stay above it, or it goes on the
+    /// bottom of a library with fewer cards (CR 401.5). Counts from 1, so
+    /// `FromTop(2)` is "second from the top".
+    FromTop(u8),
     /// "On the bottom of your library in a random order": nobody chooses or
     /// learns the order (CR 401.4).
     BottomRandom,
@@ -2855,8 +2874,8 @@ pub enum Effect {
     /// Shuffle your graveyard into your library.
     ShuffleGraveyardIntoLibrary,
     /// The target's owner chooses where in their library it goes: second
-    /// from the top or the bottom (modes of [`Effect::PlaceTargetInLibrary`]),
-    /// or with `top`, the top or the bottom.
+    /// from the top or the bottom, or with `top`, the top or the bottom.
+    /// Each mode is an [`Effect::Move`] to the chosen [`LibraryEnd`].
     OwnerPutsIntoLibrary {
         target: TargetSpec,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -2896,11 +2915,6 @@ pub enum Effect {
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         optional: bool,
-    },
-    /// Put the primary target into its owner's library, second from the top
-    /// or on the bottom.
-    PlaceTargetInLibrary {
-        second_from_top: bool,
     },
     /// "You may [effects]. Do this only once each turn." Offered only while
     /// the exact source has not taken this ability's option this turn; only
@@ -3075,28 +3089,6 @@ pub enum Effect {
     },
     /// Choose any subset of permanents and players with counters (CR 701.34).
     Proliferate,
-    /// "Look at the top `look` cards of your library. Put up to
-    /// `max_select` cards matching [predicate] from among them into your
-    /// hand and the rest on the bottom of your library."
-    /// `min_select` > 0 makes the selection mandatory when possible.
-    LookAndSelect {
-        /// Otherwise the owner chooses the order (CR 401.4).
-        random_order: bool,
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        reveal: bool,
-        /// Selected cards go onto the battlefield instead of into the hand.
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        to_battlefield: bool,
-        look: EffectValue,
-        min_select: usize,
-        max_select: usize,
-        predicate: CardPredicate,
-        /// Read as the instruction resolves: selectable cards have at most
-        /// this mana value ("with mana value less than or equal to the
-        /// number of lands you control").
-        #[serde(skip_serializing_if = "Option::is_none")]
-        max_mana_value: Option<Box<EffectValue>>,
-    },
     /// Reveal the top card and bind it as a card revealed this way.
     RevealLibraryTop,
     /// Put the top `count` cards of the controller's library into their
@@ -3135,8 +3127,13 @@ pub enum Effect {
     /// use it.
     /// Reports no target spec of its own — targeting is declared on the
     /// card (`PrintedCharacteristics::targeting`) when a choice is required.
+    /// An {X} in `cost` is the value announced for X (CR 107.3a).
     CounterUnlessPays {
         cost: PaymentCost,
+        /// "If that spell is countered this way, exile it instead of
+        /// putting it into its owner's graveyard." (Syncopate)
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        exile: bool,
     },
     /// Allies at Last: all chosen targets except the last each deal damage
     /// equal to their power to the last target. Targeting is declared on
@@ -3991,8 +3988,7 @@ impl Effect {
             | Self::DrainLife { amount }
             | Self::AddMana { amount, .. }
             | Self::CreateToken { count: amount, .. }
-            | Self::AddOneColorManaValue { amount, .. }
-            | Self::LookAndSelect { look: amount, .. } => Some(amount),
+            | Self::AddOneColorManaValue { amount, .. } => Some(amount),
             _ => None,
         }
     }
@@ -4334,7 +4330,6 @@ impl Effect {
             | Effect::WhenYouDo { .. }
             | Effect::TriggerModes(_)
             | Effect::ShuffleGraveyardIntoLibrary
-            | Effect::PlaceTargetInLibrary { .. }
             | Effect::CreateEmblem { .. }
             | Effect::CreateToken { .. }
             | Effect::ExileMeldPair { .. }
@@ -4365,7 +4360,6 @@ impl Effect {
             | Effect::SeparatePiles { .. }
             | Effect::Surveil { .. }
             | Effect::Proliferate
-            | Effect::LookAndSelect { .. }
             | Effect::RevealLibraryTop
             | Effect::PutTopCardsInHand { .. }
             | Effect::Learn
@@ -4787,6 +4781,11 @@ impl Effect {
     /// "Put [what] into [zone]" with no further terms.
     pub fn move_to(what: ObjectSelector, to: ZoneType) -> Self {
         Self::zone_move(what, to, false)
+    }
+
+    /// "Put [what] into your hand" from a hidden zone without revealing it.
+    pub fn put_in_hand_unrevealed(what: ObjectSelector) -> Self {
+        Self::zone_move(what, ZoneType::Hand, true)
     }
 
     fn zone_move(what: ObjectSelector, to: ZoneType, unrevealed: bool) -> Self {

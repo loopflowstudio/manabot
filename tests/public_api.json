@@ -3472,6 +3472,9 @@
           "cards_from_library_to_graveyard": {
             "kind": "attribute"
           },
+          "combat_damage_taken": {
+            "kind": "attribute"
+          },
           "creatures_died": {
             "kind": "attribute"
           },
