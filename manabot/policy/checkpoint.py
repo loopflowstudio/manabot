@@ -74,6 +74,7 @@ _ATTENTION_LEAVES = {
 # Checkpoint fields carried, JSON-encoded, in the container metadata.
 _METADATA_KEYS = ("hypers", "world_binding", "architecture", "source")
 _OPTIONAL_METADATA_KEYS = (
+    "policy_input",
     "bc",
     "global_step",
     "writer_catalog",
@@ -584,6 +585,10 @@ def policy_from_arrays(
         for key, value in metadata.items()
         if key != "converted_from"
     }
+    if "policy_input" in meta:
+        raise UnsupportedPolicy(
+            f"this reader requires v11, got {meta['policy_input']!r}"
+        )
     hypers = meta["hypers"]
     space = ObservationSpace(
         ObservationConfig.from_checkpoint(hypers["observation_hypers"])

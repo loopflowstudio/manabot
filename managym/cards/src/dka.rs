@@ -188,31 +188,29 @@ fn afflicted_deserter() -> CardDefinition {
                     intervening_if: None,
                     effects: vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(artifact.clone()),
-                        effects: vec![Effect::Modal {
-                            modes: vec![
-                                vec![
-                                    Effect::destroy(ObjectSelector::Target(artifact)),
-                                    Effect::If {
-                                        condition: Condition::compare(
-                                            EffectValue::Objects {
-                                                of: Box::new(ObjectSelector::Moved),
-                                                predicate: None,
-                                                in_zone: Some(ZoneType::Graveyard),
-                                            },
-                                            CompareOp::Gt,
-                                            0,
-                                        ),
-                                        then: vec![Effect::DealDamageToPlayer {
-                                            by: None,
-                                            player: PlayerSelector::TargetController,
-                                            amount: 3.into(),
-                                        }],
-                                        otherwise: vec![],
-                                    },
-                                ],
-                                vec![],
+                        effects: vec![Effect::choose_one(vec![
+                            vec![
+                                Effect::destroy(ObjectSelector::Target(artifact)),
+                                Effect::If {
+                                    condition: Condition::compare(
+                                        EffectValue::Objects {
+                                            of: Box::new(ObjectSelector::Moved),
+                                            predicate: None,
+                                            in_zone: Some(ZoneType::Graveyard),
+                                        },
+                                        CompareOp::Gt,
+                                        0,
+                                    ),
+                                    then: vec![Effect::DealDamageToPlayer {
+                                        by: None,
+                                        player: PlayerSelector::TargetController,
+                                        amount: 3.into(),
+                                    }],
+                                    otherwise: vec![],
+                                },
                             ],
-                        }],
+                            vec![],
+                        ])],
                     }],
                 },
                 back_upkeep,

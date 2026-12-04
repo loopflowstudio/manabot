@@ -58,6 +58,7 @@ pub struct PyVectorEnv {
     inner: VectorEnv,
     config: ObservationEncoderConfig,
     num_envs: usize,
+    outcomes: Option<StepStateBuffers>,
     packed: Option<PackedVector>,
     last_info: Vec<InfoDict>,
     timings: BufferedCallTimings,
@@ -67,7 +68,6 @@ pub struct PyVectorEnv {
 /// its writes together; replaced slots drop their previous batch reference.
 struct PackedVector {
     layout: Py<ObservationLayout>,
-    state: StepStateBuffers,
     slots: Vec<Option<(Py<ObservationBatch>, usize)>>,
 }
 
@@ -211,7 +211,7 @@ impl FrozenWrites {
 }
 
 struct PendingSlotLoad {
-    rows: PackedWrites,
+    rows: Option<PackedWrites>,
     openings: Vec<(usize, bool)>,
 }
 
@@ -221,12 +221,12 @@ struct StagedSlotLoad {
 }
 
 impl StagedSlotLoad {
-    fn publish(self, py: Python<'_>, slots: &mut [Option<(Py<ObservationBatch>, usize)>]) {
+    fn publish(self, py: Python<'_>, packed: Option<&mut PackedVector>) {
         for outcome in self.outcomes {
             outcome.publish();
         }
-        if let Some(rows) = self.rows {
-            rows.publish(py, slots);
+        if let (Some(rows), Some(packed)) = (self.rows, packed) {
+            rows.publish(py, &mut packed.slots);
         }
     }
 }
@@ -352,6 +352,7 @@ impl PyVectorEnv {
             inner,
             config: ObservationEncoderConfig::default(),
             num_envs,
+            outcomes: None,
             packed: None,
             last_info: Vec::new(),
             timings: BufferedCallTimings::default(),
@@ -455,6 +456,17 @@ impl PyVectorEnv {
         action_overflow: &str,
     ) -> PyResult<()> {
         let config = observation_batch::config(&layout.borrow(py), action_overflow)?;
+        self._set_step_outcomes(state)?;
+        self.packed = Some(PackedVector {
+            layout,
+            slots: (0..self.num_envs).map(|_| None).collect(),
+        });
+        self.config = config;
+        Ok(())
+    }
+
+    /// Register outcome buffers for a caller that reads each decision separately.
+    fn _set_step_outcomes(&mut self, state: Bound<'_, PyDict>) -> PyResult<()> {
         if state.len() != 3 {
             return Err(PyValueError::new_err("expected three step outcome buffers"));
         }
@@ -462,13 +474,41 @@ impl PyVectorEnv {
         if self.inner.slot_ranges().partitions() > 1 {
             validate_disjoint_buffers(&state)?;
         }
-        self.packed = Some(PackedVector {
-            layout,
-            state: outcomes,
-            slots: (0..self.num_envs).map(|_| None).collect(),
-        });
-        self.config = config;
+        self.outcomes = Some(outcomes);
+        self.packed = None;
         Ok(())
+    }
+
+    fn _scene_rows<'py>(
+        &mut self,
+        py: Python<'py>,
+        active: Vec<bool>,
+        capacity: usize,
+        action_overflow: &str,
+    ) -> PyResult<(Bound<'py, PyDict>, Vec<(usize, String, String)>)> {
+        if capacity == 0 {
+            return Err(PyValueError::new_err(
+                "Scene action capacity must be positive",
+            ));
+        }
+        let overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
+        let (batch, errors) = py
+            .allow_threads(|| {
+                let scenes = self.inner.scene_rows(&active, capacity, overflow)?;
+                let mut errors = Vec::new();
+                let batch = crate::PackedScenes::from_scenes(scenes.iter().enumerate().filter_map(
+                    |(slot, result)| match result.as_ref()? {
+                        Ok(scene) => Some(scene),
+                        Err(error) => {
+                            errors.push((slot, error.site(), error.to_string()));
+                            None
+                        }
+                    },
+                ));
+                Ok((batch, errors))
+            })
+            .map_err(map_write_error)?;
+        Ok((batch.tables(py)?, errors))
     }
 
     fn observation_rows(&self, py: Python<'_>) -> PyResult<Vec<(Py<ObservationBatch>, usize)>> {
@@ -911,6 +951,10 @@ fn validate_disjoint_buffers(buffers: &Bound<'_, PyDict>) -> PyResult<()> {
     Ok(())
 }
 
+fn unregistered_outcomes() -> PyErr {
+    PyRuntimeError::new_err("set_observation_layout() must be called first")
+}
+
 fn map_write_error(error: ObservationWriteError) -> PyErr {
     match error {
         ObservationWriteError::Encoding(error) => map_encode_err(error),
@@ -927,18 +971,19 @@ impl PyVectorEnv {
         check_output: impl Fn(usize) -> PyResult<()> + Send,
     ) -> PyResult<Vec<SlotLoadResult>> {
         let requests: Vec<_> = requests.into_iter().map(|request| request.0).collect();
-        let packed = self.packed.as_mut().ok_or_else(|| {
-            PyRuntimeError::new_err("set_observation_layout() must be called first")
-        })?;
+        let state = self.outcomes.as_ref().ok_or_else(unregistered_outcomes)?;
         let started = Instant::now();
         let mut encoding = 0;
         let config = self.config;
         let inner = &mut self.inner;
-        let layout = &packed.layout;
-        let slots = &mut packed.slots;
-        let loaded = with_step_outcomes(py, &packed.state, |outcomes| {
+        let layout = self
+            .packed
+            .as_ref()
+            .map(|packed| packed.layout.clone_ref(py));
+        let layout = layout.as_ref();
+        let loaded = with_step_outcomes(py, state, |outcomes| {
             let pending = PendingSlotLoad {
-                rows: PackedWrites::new(&layout.borrow(py)),
+                rows: layout.map(|layout| PackedWrites::new(&layout.borrow(py))),
                 openings: Vec::with_capacity(requests.len()),
             };
             let (loaded, staged) = py.allow_threads(|| {
@@ -947,9 +992,9 @@ impl PyVectorEnv {
                     isolated,
                     pending,
                     |pending, result, obs| {
-                        if let Some(obs) = obs {
+                        if let (Some(rows), Some(obs)) = (&mut pending.rows, obs) {
                             let started = Instant::now();
-                            let encoded = pending.rows.append(result.slot, obs, &config);
+                            let encoded = rows.append(result.slot, obs, &config);
                             encoding += started.elapsed().as_nanos() as u64;
                             encoded?;
                         }
@@ -967,10 +1012,13 @@ impl PyVectorEnv {
                                     .map_err(map_agent_err)?,
                             );
                         }
-                        let rows = Python::with_gil(|py| {
-                            pending.rows.order_by_slot(&layout.borrow(py));
-                            pending.rows.freeze(py, layout, config.action_overflow)
-                        })?;
+                        let rows = match pending.rows.zip(layout) {
+                            Some((mut rows, layout)) => Python::with_gil(|py| {
+                                rows.order_by_slot(&layout.borrow(py));
+                                rows.freeze(py, layout, config.action_overflow)
+                            })?,
+                            None => None,
+                        };
                         Ok(StagedSlotLoad {
                             rows,
                             outcomes: staged,
@@ -982,7 +1030,7 @@ impl PyVectorEnv {
                     },
                 )
             })?;
-            staged.publish(py, slots);
+            staged.publish(py, self.packed.as_mut());
             Ok(loaded)
         });
         self.timings.record(started, encoding);
@@ -1017,15 +1065,16 @@ impl PyVectorEnv {
         let writers = active.map_or_else(|| ranges.partitions(), |mask| ranges.active_count(mask));
         let config = self.config;
         let inner = &mut self.inner;
-        let packed = self.packed.as_mut().ok_or_else(|| {
-            PyRuntimeError::new_err("set_observation_layout() must be called first")
-        })?;
+        let state = self.outcomes.as_ref().ok_or_else(unregistered_outcomes)?;
         let started = Instant::now();
         let encoding_nanos = AtomicU64::new(0);
-        let writer = PackedWriters::new(&packed.layout.borrow(py), ranges);
-        let result = with_step_outcomes(py, &packed.state, |outcomes| {
+        let writer = self
+            .packed
+            .as_ref()
+            .map(|packed| PackedWriters::new(&packed.layout.borrow(py), ranges));
+        let result = with_step_outcomes(py, state, |outcomes| {
             let buffers = SendWriteBuffers {
-                rows: &writer,
+                rows: writer.as_ref(),
                 encoding_nanos: &encoding_nanos,
                 outcomes,
             };
@@ -1033,11 +1082,13 @@ impl PyVectorEnv {
                 .map_err(map_write_error)
         });
         if result.is_ok() {
-            let writes = py
-                .allow_threads(move || writer.finish())
-                .map_err(map_write_error)?;
-            if let Some(rows) = writes.freeze(py, &packed.layout, config.action_overflow)? {
-                rows.publish(py, &mut packed.slots);
+            if let (Some(packed), Some(writer)) = (self.packed.as_mut(), writer) {
+                let writes = py
+                    .allow_threads(move || writer.finish())
+                    .map_err(map_write_error)?;
+                if let Some(rows) = writes.freeze(py, &packed.layout, config.action_overflow)? {
+                    rows.publish(py, &mut packed.slots);
+                }
             }
         }
         let encoding = encoding_nanos.into_inner() / writers.max(1) as u64;
@@ -1275,7 +1326,7 @@ impl<T> SendSlice<T> {
 }
 
 struct SendWriteBuffers<'a> {
-    rows: &'a PackedWriters,
+    rows: Option<&'a PackedWriters>,
     encoding_nanos: &'a AtomicU64,
     outcomes: StepOutcomeWriter,
 }
@@ -1367,11 +1418,13 @@ impl SendWriteBuffers<'_> {
         truncated: bool,
         config: &ObservationEncoderConfig,
     ) -> Result<(), ObservationWriteError> {
-        let started = Instant::now();
-        let encoded = self.rows.append(env_index, observation, config);
-        self.encoding_nanos
-            .fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
-        encoded?;
+        if let Some(rows) = self.rows {
+            let started = Instant::now();
+            let encoded = rows.append(env_index, observation, config);
+            self.encoding_nanos
+                .fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
+            encoded?;
+        }
         self.write_step_state(env_index, reward, terminated, truncated)
             .map_err(ObservationWriteError::from)
     }

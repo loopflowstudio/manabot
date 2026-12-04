@@ -110,13 +110,14 @@ def test_baseline_session_encodes_the_card_catalog_once_per_loaded_policy(
     path = tmp_path / "untrained-smoke.pt"
     write_search_checkpoint(path)
     spec = PolicySpec("manabot", str(path))
-    session = BaselineSession(spec, seed=0)
+    session = BaselineFactory(spec).load(seat=0, seed=0)
+    assert isinstance(session, BaselineSession)
     assert session.runner_identity == BaselineFactory(spec).describe().runner
     assert session.runner_identity.endswith(":cpu:float32")
     assert session.evaluator is not None
     agent = session.evaluator.policy
     assert isinstance(agent, ActorCritic)
-    env = managym.Env(seed=3)
+    env = managym.Env(seed=3, skip_trivial=True)
     obs, _ = env.reset(
         [
             managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
@@ -199,7 +200,8 @@ def test_baseline_session_projects_signed_outcome_estimates_onto_their_range(
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     path = tmp_path / "untrained-smoke.pt"
     write_search_checkpoint(path)
-    session = BaselineSession(PolicySpec("manabot", str(path)), seed=0)
+    session = BaselineFactory(PolicySpec("manabot", str(path))).load(seat=0, seed=0)
+    assert isinstance(session, BaselineSession)
     assert session.evaluator is not None
     env = managym.Env(seed=3)
     obs, _ = env.reset(

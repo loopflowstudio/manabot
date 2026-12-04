@@ -21,6 +21,7 @@ from manabot.eval.agent_loader import EvalTarget, load_with_precision, select_de
 from manabot.eval.agents import (
     PolicyCache,
     ScalarSampler,
+    V11Evaluation,
     code_seat,
     etude_registration,
     prepare_batch,
@@ -31,6 +32,7 @@ import manabot.eval.game as game
 from manabot.eval.match import play_cell
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
+from manabot.policy.admission import Spec
 from manabot.policy.batching import concatenate
 from manabot.policy.decision_memory import MemoryFold
 from manabot.policy.prepare import Prepared
@@ -50,6 +52,12 @@ from managym.replay import walk
 from managym.statistics import Reduction
 from tests.eval.arena_fixture import arena_fixture
 from tests.fixtures.evaluation_callbacks import PanicException
+
+
+def read_v11_spec(ref: CheckpointRef) -> Spec:
+    inputs = PolicyCache(load_with_precision).read(ref).input
+    assert isinstance(inputs, V11Evaluation)
+    return inputs.spec
 
 
 @pytest.mark.parametrize(
@@ -107,7 +115,7 @@ def test_loader_batches_prepared_rows_without_sampling(
     assert participant.writer_revision == "a" * 40
     assert participant.stored_programs == 0
     forward = load_with_precision(ref, "float32")
-    spec = PolicyCache(load_with_precision).read(ref).spec
+    spec = read_v11_spec(ref)
     env = Env(match, space, Reward(RewardConfig()), seed=71)
     try:
         obs, _ = env.reset()
@@ -225,7 +233,7 @@ def test_loader_keeps_effect_and_program_routes_across_distinct_rows(
         ),
     )
     forward = load_with_precision(ref, "float32")
-    spec = PolicyCache(load_with_precision).read(ref).spec
+    spec = read_v11_spec(ref)
     rows = []
     for env in (shared_effect_root(1), kellan_upgrade_root()):
         batch = encode_policy_batch(
@@ -304,6 +312,27 @@ def test_apple_mlx_selection_does_not_import_torch(
     monkeypatch.setenv("ETUDE_EVAL_DEVICE", "metal")
     monkeypatch.setattr("builtins.__import__", import_module)
     assert select_device() == "mlx"
+
+
+@pytest.mark.parametrize("mps", [True, False])
+def test_scene_selects_a_common_torch_device(
+    monkeypatch: pytest.MonkeyPatch, mps: bool
+) -> None:
+    monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
+    monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
+    available = {"cpu": True, "mps": mps, "mlx": True, "cuda": False}
+    monkeypatch.setattr(inference, "device_available", available.__getitem__)
+    monkeypatch.setattr(inference, "mlx_available", lambda: True)
+    assert select_device() == "mlx"
+    assert select_device(etude_device="metal") == "mlx"
+    assert select_device(scene=True) == ("mps" if mps else "cpu")
+    assert select_device(scene=True, etude_device="metal") == ("mps" if mps else "cpu")
+    assert select_device("cpu", scene=True) == "cpu"
+    with pytest.raises(ValueError, match="Scene.*MLX"):
+        select_device("mlx", scene=True)
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mlx")
+    with pytest.raises(ValueError, match="Scene.*MLX"):
+        select_device(scene=True)
 
 
 def test_missing_mlx_extra_falls_back_to_mps(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -494,7 +523,7 @@ def test_concatenate_joins_decision_memory_rows_and_rejects_folds(
         ),
     )
     forward = load_with_precision(ref, "float32")
-    spec = PolicyCache(load_with_precision).read(ref).spec
+    spec = read_v11_spec(ref)
 
     # Collect one empty-memory turn-0 row and two distinct nonempty histories.
     rows: list[Prepared[np.ndarray]] = []
@@ -592,7 +621,7 @@ def test_loader_apple_gpu_matches_cpu_logits_and_supports_bf16(
     )
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     cpu_forward = load_with_precision(ref, "float32", device="cpu")
-    spec = PolicyCache(load_with_precision).read(ref).spec
+    spec = read_v11_spec(ref)
 
     env = Env(match, space, Reward(RewardConfig()), seed=74)
     rows: list[Prepared[np.ndarray]] = []

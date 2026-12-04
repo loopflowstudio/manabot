@@ -108,7 +108,7 @@ pub fn cast_targets(game: &crate::Game) -> Vec<crate::agent::action::Action> {
         panic!("quality-targets must be choosing targets");
     };
     let spell = targeting.cast.spell(&game.state[targeting.object]);
-    let requirements = spell.target_requirements_for_mode(targeting.mode);
+    let requirements = spell.target_requirements_for_modes(&targeting.chosen_modes);
     let requirement = &requirements[targeting.requirement_index];
     assert_eq!(
         (

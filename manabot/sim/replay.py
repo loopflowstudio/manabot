@@ -12,6 +12,7 @@ from pathlib import Path
 import tempfile
 from typing import Any
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.failures import ScalarCapture
 from manabot.env.match import Match, Reward
@@ -19,6 +20,8 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.model.world import validate_checkpoint_world
+from manabot.policy.game_input import GamePolicyInput, game_input
+from manabot.scene.rows import SceneSpace
 from manabot.sim.evaluation_records import (
     audit_view,
     evaluation_metadata,
@@ -178,7 +181,7 @@ def read_trace(path: Path) -> list[dict[str, Any]]:
 
 def replay_environment(
     game: dict[str, Any],
-    observation_space: ObservationSpace | None = None,
+    observation_space: ObservationSpace | GamePolicyInput | None = None,
     *,
     capture_cards: bool = False,
     capture: ScalarCapture | None = None,
@@ -191,7 +194,11 @@ def replay_environment(
         # A root recorded before the world label was removed carries it.
         if {k: v for k, v in root.items() if k != "world"} != scenario_identity(name):
             raise ValueError("scenario root version/source mismatch")
-        space = observation_space or ObservationSpace(
+        space = (
+            observation_space.v11
+            if isinstance(observation_space, GamePolicyInput)
+            else observation_space
+        ) or ObservationSpace(
             ObservationConfig.from_checkpoint(game["observation_hypers"])
         )
         env, observation = build_scenario_env(
@@ -221,12 +228,18 @@ def replay_environment(
             villain_deck=dict(INTERACTIVE_DECK),
         )
     )
+    if observation_space is None:
+        settings = game.get("observation_hypers", {})
+        observation_space = (
+            game_input(
+                SceneSpace(DecisionSettings.model_validate(settings)), seat_mana=True
+            )
+            if settings.keys() == DecisionSettings.model_fields.keys()
+            else ObservationSpace(ObservationConfig.from_checkpoint(settings))
+        )
     env = Env(
         match,
-        observation_space
-        or ObservationSpace(
-            ObservationConfig.from_checkpoint(game.get("observation_hypers", {}))
-        ),
+        observation_space,
         Reward(RewardConfig()),
         seed=int(game["deal_seed"]),
         capture=capture,

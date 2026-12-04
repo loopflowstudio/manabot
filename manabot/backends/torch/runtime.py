@@ -14,9 +14,12 @@ import torch
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.precision import apply_matmul_precision
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.observation import FACT_KINDS, ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.policy.checkpoint import memory_parameter, pretrained_memory_branch
+from manabot.scene.config import SceneConfig
+from manabot.scene.rows import SceneSpace
 from manabot.training.learning import Precision
 from manabot.training.mps import mps_torch_error
 
@@ -81,6 +84,16 @@ def create_policy(
 
 
 create_learner = Learner
+
+
+def create_scene_policy(space: SceneSpace, config: SceneConfig) -> ScenePolicy:
+    return ScenePolicy(
+        config.width,
+        config.heads,
+        depth=config.depth,
+        encoder=config.encoder,
+        space=space,
+    )
 
 
 @contextmanager

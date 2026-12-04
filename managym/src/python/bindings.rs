@@ -2841,6 +2841,17 @@ impl PyDecisionCapture {
     }
 }
 
+#[pyfunction]
+#[pyo3(signature = (env, offer_limit=None))]
+fn _scene(env: &PyEnv, offer_limit: Option<usize>) -> PyResult<crate::Scene> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    env.scene(offer_limit.unwrap_or(usize::MAX))
+        .map_err(|error| map_agent_err(AgentError(error.to_string())))
+}
+
 #[pyclass(name = "Env")]
 pub struct PyEnv {
     pub(crate) inner: Arc<Mutex<Env>>,
@@ -5180,6 +5191,8 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
     // add_function also appends to __all__, which managym re-exports.
+    m.setattr("_Scene", py.get_type_bound::<crate::Scene>())?;
+    m.setattr("_scene", wrap_pyfunction!(_scene, m)?)?;
     m.setattr("_keyword_names", wrap_pyfunction!(_keyword_names, m)?)?;
     Ok(())
 }
