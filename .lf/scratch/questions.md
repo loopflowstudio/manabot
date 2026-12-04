@@ -306,3 +306,14 @@ all three full score digests, 22,784 simulations and zero caps against the
 reference and the failed CI run. On the M4 Max a single run of the fix retired
 656,998,760,765 instructions against 647,709,560,817 for the budget reference
 (+1.43%). The same-runner CI comparison decides the timing gate.
+
+## MTG-677 sync
+
+CUDA v11 compilation stays scoped to registered checkpoint evaluation. Academy
+and sweep forwards keep the eager execution measured in the search report.
+Main's QA page keeps its path. The search QA source moves to
+`scratch/search-sweep-qa.page.html` beside its screenshots.
+
+Keep both vector readers during the credit-assignment sync. Search reads
+terminal winners through `winner_indices`, and credit assignment reads live
+decision counters through `_acting_player_clocks`.
