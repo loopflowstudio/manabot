@@ -56,7 +56,13 @@ from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 
 if TYPE_CHECKING:
-    from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
+    from etude.jobs import (
+        Checkpoints,
+        EvalJob,
+        ExperimentState,
+        TrainingJob,
+        TrainingRunSummary,
+    )
 
 DEALS = 32
 ENDPOINT_DEALS = 160
@@ -120,6 +126,8 @@ def time_comparisons(
         if seconds > control_end and comparisons:
             previous = comparisons[-1].candidate.at["training_seconds"]
             if abs(previous - control_end) <= seconds - control_end:
+                # Later saves can only be farther from the control end.
+                ended = True
                 break
         pins = tuple(
             # Pins are chronological, so min chooses the earlier pin on a tie.
@@ -154,11 +162,19 @@ def endpoint_tournament(tag: str) -> str:
     return f"{tag}-endpoint"
 
 
+def equal_update_target(preset: Preset, control: ControlRun) -> int | None:
+    """Find the last control pin on the candidate's checkpoint grid."""
+    grid = preset.checkpoint_updates
+    return max(
+        (pin.updates for pin in control.checkpoints if pin.updates in grid),
+        default=None,
+    )
+
+
 @dataclass(frozen=True)
 class CandidateCheckpoints:
     line: Line
-    saved: tuple[CheckpointRecord, ...]
-    final: CheckpointRecord | None
+    saved: Checkpoints
     timed: tuple[TimeComparison, ...]
 
 
@@ -216,11 +232,12 @@ def candidate_roster[C: BaseModel](
     lines: Sequence[Line],
     *,
     training: TrainingJob[C],
-    preset: Preset,
     controls: Sequence[ControlRun],
     endpoint: EndpointFamily | None,
 ) -> CandidateRoster:
     """Select checkpoints from a single compatible launch per declared seed."""
+    from etude.jobs import Checkpoints
+
     competing_lines: dict[int, tuple[str, ...]] = {}
     admitted: set[str] = set()
     for seed, roots in training_roots(state, training).items():
@@ -235,16 +252,13 @@ def candidate_roster[C: BaseModel](
         # Etude names each role of a root separately and joins its continuations.
         if line.name.removesuffix(in_role("", line.role)) not in admitted:
             continue
-        saved = tuple(records[ref.key] for ref in line.checkpoints)
-        final = next(
-            (c for c in reversed(saved) if c.at.get("updates") == preset.updates), None
-        )
+        saved = Checkpoints(records[ref.key] for ref in line.checkpoints)
         timed = (
             ()
             if endpoint == "equal-updates"
             else tuple(time_comparisons(saved, controls, ended=line.ended))
         )
-        candidates.append(CandidateCheckpoints(line, saved, final, timed))
+        candidates.append(CandidateCheckpoints(line, saved, timed))
     return CandidateRoster(candidates, competing_lines)
 
 
@@ -264,7 +278,6 @@ def control_evaluations[C: BaseModel](
         state,
         lines,
         training=training,
-        preset=preset,
         controls=controls,
         endpoint=endpoint,
     )
@@ -302,7 +315,6 @@ def comparison_jobs(
     stride = 2 * preset.checkpoint_every
     controls = selected.controls(preset)
     checkpoints = [checkpoint for c in candidates for checkpoint in c.saved]
-    endpoints = [c.final for c in candidates if c.final is not None]
     timed = [
         pair
         for c in candidates
@@ -358,10 +370,18 @@ def comparison_jobs(
             max_attempts=1,
         )
 
+    def last_saves_at(update: int) -> list[CheckpointRecord]:
+        return [
+            save
+            for candidate in candidates
+            if (save := candidate.saved.at("updates", update).last) is not None
+        ]
+
     base_deals = range(DEALS)
     full_deals = range(ENDPOINT_DEALS)
     extra_deals = range(DEALS, ENDPOINT_DEALS)
     jobs = []
+    endpoints = last_saves_at(preset.updates) if endpoint is None else []
     if endpoint is None:
         heuristic = trophy_heuristic(HEURISTIC_VERSION)
         progress = [
@@ -395,17 +415,21 @@ def comparison_jobs(
                 update = c.at.get("updates")
                 if update is not None and update % stride == 0:
                     by_update[update].append(c)
-        # Only the last save per candidate plays the full final-update grid.
-        by_update[preset.updates] = endpoints
         for control in controls:
+            target = equal_update_target(preset, control)
             for pin in control.checkpoints:
-                if held := by_update.get(pin.updates):
-                    deals = full_deals if pin.updates == preset.updates else base_deals
+                if pin.updates == target:
+                    held = last_saves_at(pin.updates)
+                    deals = full_deals
+                else:
+                    held = by_update.get(pin.updates, [])
+                    deals = base_deals
+                if held:
                     jobs.append(
                         job("equal-updates", control.player(pin.updates), held, deals)
                     )
 
-    if endpoint is None and endpoints:
+    if endpoints:
         anchor_deals = range(ENDPOINT_DEALS, ENDPOINT_DEALS + DEALS)
         jobs.extend(
             job("anchors", anchor, endpoints, anchor_deals)
@@ -508,20 +532,28 @@ def read_endpoint_deals(
 
 
 def seed_endpoint(
-    candidate: CandidateCheckpoints | None, family: EndpointFamily
-) -> CheckpointRecord | TimeComparison | EndpointMissing:
+    candidate: CandidateCheckpoints | None,
+    family: EndpointFamily,
+    preset: Preset,
+    control: ControlRun,
+    index: int,
+) -> tuple[CheckpointRef, CheckpointPlayer] | EndpointMissing:
+    """Report no-final-update until the comparison's last update has a save."""
     if candidate is None:
         return "no-training-line"
     if not candidate.saved:
         return "no-saved-checkpoint"
     if family == "equal-updates":
-        return candidate.final if candidate.final is not None else "no-final-update"
-    if not candidate.line.ended:
-        return "training-in-progress"
+        target = equal_update_target(preset, control)
+        if target is not None:
+            save = candidate.saved.at("updates", target).last
+            if save is not None:
+                return save.ref, control.player(target)
+        return "no-final-update"
     for pair in candidate.timed:
         if pair.endpoint:
-            return pair
-    return "no-comparable-time"
+            return pair.candidate.ref, control.player(pair.pins[index].updates)
+    return "no-comparable-time" if candidate.line.ended else "training-in-progress"
 
 
 def endpoint_results[C: BaseModel](
@@ -548,7 +580,6 @@ def endpoint_results[C: BaseModel](
         state,
         lines,
         training=training,
-        preset=preset,
         controls=controls,
         endpoint=family,
     )
@@ -576,39 +607,29 @@ def endpoint_results[C: BaseModel](
     for deal in read_endpoint_deals(
         matches, experiment=state.experiment, environment=environment, source=source
     ):
-        candidate, control = deal.match.players
-        assert isinstance(candidate, CheckpointPlayer) and isinstance(
-            control, CheckpointPlayer
+        learner, opponent = deal.match.players
+        assert isinstance(learner, CheckpointPlayer) and isinstance(
+            opponent, CheckpointPlayer
         )
-        by_pair[candidate.checkpoint.key, control.key].append(deal)
+        by_pair[learner.checkpoint.key, opponent.key].append(deal)
 
     results = []
     for seed in training.seeds:
         competing_lines = roster.competing_lines.get(seed, ())
-        endpoint = (
-            "ambiguous-training-line"
-            if competing_lines
-            else seed_endpoint(by_seed.get(seed), family)
-        )
-        missing: EndpointMissing | None = None
-        updates: tuple[int | None, ...]
-        if isinstance(endpoint, str):
-            missing = endpoint
-            checkpoint = None
-            updates = (None,) * len(controls)
-        elif isinstance(endpoint, TimeComparison):
-            checkpoint = endpoint.candidate.ref
-            updates = tuple(pin.updates for pin in endpoint.pins)
-        else:
-            checkpoint = endpoint.ref
-            updates = (preset.updates,) * len(controls)
-        for control, update in zip(controls, updates, strict=True):
-            pin = control.player(update) if update is not None else None
-            deals = (
-                tuple(by_pair[checkpoint.key, pin.key])
-                if checkpoint is not None and pin is not None
-                else ()
+        candidate = by_seed.get(seed)
+        for index, control in enumerate(controls):
+            endpoint = (
+                "ambiguous-training-line"
+                if competing_lines
+                else seed_endpoint(candidate, family, preset, control, index)
             )
+            if isinstance(endpoint, str):
+                checkpoint, pin, deals = None, None, ()
+                missing = endpoint
+            else:
+                checkpoint, pin = endpoint
+                deals = tuple(by_pair[checkpoint.key, pin.key])
+                missing = None
             results.append(
                 EndpointResult(
                     seed=seed,
