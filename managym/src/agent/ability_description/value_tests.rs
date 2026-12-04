@@ -126,7 +126,7 @@ fn every_object_property_reaches_tokens_and_description() {
         BasicLandTypes => BasicLandTypes, "number of basic land types";
         CardTypes => CardTypes, "number of card types";
         Subtypes(..) => Subtypes(SubtypeCategory::Creature), "number of creature types";
-        Keywords => Keywords, "number of keywords";
+        Keywords(..) => Keywords(None), "number of keywords";
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "number of +1/+1 counters";
     }) {
         let value = ObjectSelector::This.property(property, Aggregate::Sum);
@@ -157,8 +157,8 @@ fn every_aggregate_reaches_tokens_and_description() {
             .property(property, aggregate);
         assert_witness(&value, token, text);
     }
-    let keywords =
-        ObjectSelector::each_you_control(CardPredicate::creature()).property(Keywords, Distinct);
+    let keywords = ObjectSelector::each_you_control(CardPredicate::creature())
+        .property(Keywords(None), Distinct);
     assert_eq!(
         describe_value(&keywords),
         "the number of different keywords among creatures you control"

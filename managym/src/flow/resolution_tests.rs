@@ -8006,6 +8006,7 @@ fn effect_value_counts_sacrificed_tokens_with_their_departure_characteristics() 
                 who: crate::state::ability::PlayerSelector::You,
                 what: ObjectSelector::each_you_control(CardPredicate::default()),
                 optional: false,
+                exploit: false,
             },
             Effect::gain_life(creatures.clone().count()),
             Effect::gain_life(creatures.property(ObjectProperty::Toughness, Aggregate::Sum)),
