@@ -233,11 +233,24 @@ cargo run --locked --release --features benchmark --example bench_states \
 # 630a79cb5ecb761515890cf47c10894f97bf85e58b1ba385e8a9da26be77f462
 ```
 
-### Slice 7 — Share the visible library within a selection projection
+### Forest Gate measurements
 
-Use one immutable `VisibleObjects` for the viewer while projecting the inspected and selected objects. Lazily compute the sorted visible objects once per referenced library owner. Route those reference lookups through the existing visibility rules. This deletes the per-object reconstruction, filtering and sorting of the same list. The borrow ends with the projection, including on a search fork or a switch of viewer.
+Pass base `115679bde`, same M4 Max and release configuration as the profile. Each row sums all land picks through simultaneous entry. Instructions are the sum of per-pick medians from three samples. Allocation calls were counted separately.
 
-Check Forest Gate at 4/8/16 and its 20-land boundary. Count visible-list **builds** inside the inspected pool projection (target one per owner per projection), and compare complete-sequence instructions and allocations with the recorded baseline. Compare each seat’s ordered references, tokens and offers against the original at intermediate picks. Exercise `known_decklist_keeps_a_viewers_temporary_opponent_library_inspection`, the private Riddles pile test and the Genesis Wave control. General visibility caching across decisions belongs to `engine-performance`.
+| Lands | Instructions before | Instructions after | Allocation calls before | Allocation calls after |
+|---:|---:|---:|---:|---:|
+| 4 | 2,319,515 | 1,134,064 | 1,414 | 977 |
+| 8 | 5,505,386 | 2,477,603 | 3,179 | 2,060 |
+| 16 | 13,298,317 | 5,456,736 | 7,192 | 4,373 |
+| 20 | 17,577,876 | 7,045,078 | 9,450 | 5,593 |
+
+A temporary probe counted one visible-list build for the single referenced owner in each of 276 inspected-pool projections. Across the four sizes, both seats’ serialized continuation frames (including ordered reference slots and tokens) and complete action-space traces matched byte for byte at all 52 checkpoints. Canonical observation JSON including history also matched at every pick. Genesis Wave’s size-16 choice fell from 594,295 to 309,787 instructions with the same state/action digest.
+
+The Forest Gate + Settle choice digest, the 20-land boundary digest and both seven-board digests (steps and all layers) matched the recorded profile. The uninstrumented curated runs took 2.85 s for steps and 42.90 s for search, with matching behavior digests, decision counts and zero caps. Against the recorded pre-slice engine, steps retired 36,496,210,275 instructions (+0.008%) and search retired 651,135,808,772 (+0.094%). The measured improvement is in the selection workload.
+
+The pass verifier (`uv run --no-sync python scripts/verify_plan.py run --base 115679bde`) passed in 284.476 s with 2,619 Rust and 285 Python tests. These included Forest Gate, Riddles, Genesis Wave and the layer invalidation check. Four additional inspection, determinization and payment tests passed in 48.10 s including compilation. All five debug `bench_states` self-tests passed in 42.23 s including compilation. CI retains the full integration and Engine Budget gates.
+
+### Slice 7 — Built in `c701a341e`. One visible library per owner and viewer projection reduced Forest Gate’s 16-pick sequence from 13.30M to 5.46M retired instructions.
 
 ### Slice 8 — Reuse Settle’s retained characteristic tokens while the selection is open
 
