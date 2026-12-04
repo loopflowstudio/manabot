@@ -2,38 +2,50 @@
 
 ## Outcome
 
-- **Matched L4 throughput (met, `01c7b73f35`):** on one L4, serial and alternating, warm median active ms per collected row at the 16-stream TLA recipe: pre-R14 Scene **4.431**, post-R14 eager Scene **3.202**, v11 **3.824** (ratio **0.837×**; 0.809/0.860 by block order). The `≤ 1.15×` target is met by the scorer inherited from main. The old `2.18×`/`1.84×` rental figures are historical, cross-host. Wide probes (64/128/256 execution rows, logical minibatch 256) are throughput-only. Receipts: `timing.json`, three CUDA traces, L4 fused-Adam parity (max value error `0.001953125`), launcher spend ≈ USD 0.20, all in `experiments/reports/tla_scene_throughput.md`.
-- **Playing-strength readout:** the sealed records reproduce scores and whole-deal intervals for all three admitted time anchors, seed 60904 at equal updates, and all 19 `native-v4` points. Seed 60903 lacks a u400 time partner and its equal-update panel lacks one valid leg. The report records the two distinct causes, checkpoints, and replay receipts.
-- **No compatibility or API regressions:** no runtime, representation, checkpoint or update-rule change ships. Public API and package-boundary checks stay green.
+- **Matched L4 throughput (met, `01c7b73f35`):** one L4, serial and alternating, warm median active ms per collected row at the 16-stream TLA recipe: pre-R14 Scene **4.431**, post-R14 eager Scene **3.202**, v11 **3.824** (**0.837×**; 0.809/0.860 by block order). Receipts in `experiments/reports/tla_scene_throughput.md`. This is the starting measurement for optimization.
+- **Playing-strength readout (met, sealed):** three admitted equal-time scores (55.5%, 52.0%, 51.6%), seed 60904 equal-update, all 19 `native-v4` points; seed 60903 lacks a u400 time partner and one equal-update leg (two causes recorded). Frozen; not rerun.
+- **Scene runtime optimization (reopened 2026-12-04, open):** make Scene training as fast as we can on one L4 at **w64l2 and w160l8**, across **16-row and 64/128-row execution chunks**, with numerical parity and checkpoint compatibility, measured as before-vs-after warm ms/row against current eager Scene on the same L4 host. Keep the equal-time report intact.
 
-## Direction recorded for review (headless choices)
+## Direction (2026-12-04, Jack Heart, Task steer)
 
-- **Runtime optimization retired from this Task** (review at `99edbc42a`, recommended "Fix here"). Eager post-R14 Scene already clears the target, so the native preparer, shared chunked GRU, embedding gathers, printing bank, compiled scorer and transfer-layout change are dropped. *Alternative passed over:* building them anyway for the wider-batch regime; that needs its own evidence that preparation or recurrence limits a workload, and MTG-699 owns scaling. This narrows the Task title's "optimize" to "measured, target met"; `ship-review` should surface it.
-- Earlier reversible choices stay (from review `7ab41bf4e`): 64 deck-disjoint deals for every panel; the 16-stream recipe as the only strength arm; equal time anchored on v11 `u200`/`u400` with the one-sided 5% window even if Scene is faster; strength framed as exploratory.
-- **Report opener stays frozen.** It predicted "optimized Scene"; the result is that the unoptimized post-R14 scorer meets the prediction. Record this as a dated line in the report, not a new protocol.
+"Do not stop at matching v11 (0.84x) — push Scene training throughput on L4 as fast as we can make it (both w64l2 and w160l8, across 16-row and 64/128-row execution chunks) while keeping numerical parity and checkpoint compatibility." Named targets: host preparation in `manabot/scene/input.py`, `torch.compile` on Scene/SceneBlock/message passing, cuDNN GRU backward and `multiplicity_keys` SDPA head padding (16→24), other collection/learner hot spots. Budget: USD 2.36 of USD 18 spent.
 
-## Review `6b5af9ed1` (of `51c9c5012`)
+This reverses the headless realign `8b9e7e81f` that retired runtime work. The earlier "Drop" findings for the preparer, recurrence, compile and padding are back in scope.
 
-All pass-5 targets met: `report(source=...)` assembles the stored `TournamentRun` and selects deliveries by run id and match key (`manabot/eval/tla_control.py:472`); live standings keep latest-delivery selection. Reverting the renderer to `newest` fails `tests/eval/test_tla_scene_throughput.py:394`. The four published tables reproduce byte for byte from R2 with no GPU, and the report names deal 39's recovery attempts as diagnostics (`experiments/reports/tla_scene_throughput.md:329`). No new findings meet the bar; the review recommends shipping the 0.837× result with the incomplete strength row retained.
+## Headless choices (for `ship-review`)
 
-## Review targets
+- **Control is current eager Scene, not v11.** Each candidate is timed against eager on the same host in six cells (w64l2/w160l8 × 16 rows original windows / 64 rows logical 256 / 128 rows logical 256). Compare implementations within a column; the 16-row and wide columns change the Adam schedule.
+- **First candidate: chunk-wide numeric projection in Python** (review recommendation). Laptop profile of 30 warmed learner preparations on the reordered Opt/Unsummon fixture: 1,440 `read_numeric` calls = 41 of 94 ms. *Passed over:* moving packing, vocabulary and readings into Rust now — duplicates the model's reading contract; a native packing trial comes only if Python assembly still dominates after this.
+- **Adoption per regime.** Report all six cells; adopt a candidate where it wins repeatably, limited to the measured regime when selection is simple and compatible. A block-order reversal means another paired block or "inconclusive". *Passed over:* adopting on the 16-row cell alone.
+- **Compile adoption needs break-even.** Report cold compile cost and break-even in updates against intended run length before making compile a default.
+- Equal-time study choices (64 deck-disjoint deals, 16-stream strength arm, v11-anchored windows, exploratory framing) stand. Report opener stays frozen; optimization results are a new dated section.
 
-None open. Next step is `ship-review`.
+## Review targets (next pass)
+
+1. `experiments/tla_scene_timing.py` labels each arm with its implementation and groups summaries by (size, execution rows, logical minibatch, implementation). A w160l8 16-row arm no longer pools into the w64l2 summary (today `tla_scene_timing.py:486`); a test fails if it does. Receipts record real rows, exposures, forward counts, Adam steps, peak allocation, GPU UUID; compile startup separate from warm medians; per-block ratios kept. Fresh Etude run address.
+2. Preparation time is instrumented on real learner chunks (`damped_policy.py:350`) and collection separately, over the collected-row denominator, nested phases not summed into totals.
+3. Chunk-wide numeric projection: gather raw values across the selected rows, transform each present kind once with its existing readings, emit the same `PreparedScene` (order and absent-kind matrices preserved, one owner for coordinate rebasing). `read_numeric` runs once per present kind per chunk. `tests/model/test_scene_vector.py` repeated/reordered scry rows give identical prepared arrays, individual scores, gradients and native slots versus the row-local path.
+4. Parity harness for any candidate vs eager on fixed rows and weights: every legal log probability and value ≤1e-6 CPU float32 and ≤2e-3 L4 BF16, before and after fused Adam; zero nonfinite steps; batch/individual gradients; multiplicity equivalence; a frozen raw checkpoint reopens under the candidate and a candidate save under the eager reader with unchanged parameter keys and architecture receipt.
+5. One L4 rental times eager vs chunk-wide projection in all six cells (alternate, then reverse), plus w160l8 dispatch/head widths captured. Spend recorded in the report.
 
 ## Passes
 
-- **1a** `8b57f7bb9` froze the 64 deck-disjoint deals (indices `0..73` minus `{5,6,8,15,26,27,30,35,38,49}`, corpus digest prefix `fcf307a50640`), raw milestone jobs, equal-time admission and Torch CPU scoring; local smoke reopened raw u1 and replayed all four legs of one deal.
-- **1b** `4d58d6616` same-host timing harness (single-L4 job, paired retained-row traces, wide probes).
-- **1c** `01c7b73f3`/`7c1d3b447` L4 timing on `tla_scene_throughput/timing@60901` (launch `a39391a7dee2`); target met; rental gone.
-- **Realign** `8b9e7e81f`: retired runtime passes; corrected `manabot/backends/README.md` and the report's head-width sentence.
-- **2** `25f1c26f5` fixes the Scene ceiling at u500, shares identical matches across fixed-seating curves, and writes every equal-time anchor's admission row. The synced L4 smoke and all four strength runs delivered, and RunPod confirmed rental deletion. The two u200 anchors and seed 60904's u400 anchor admitted partners. Seed 60903's u400 anchor is missing a partner because Scene u500 reached 93.5% of its budget. Training receipts and active clocks are in the report.
-- **3** `e4dad1580` records scoring. Etude sealed 1,536 deals in `tla-scene-throughput-agents-v1-72817fda9529`. The report gives 6,143 valid outcomes and 6,144 Command replays, three admitted time scores, one complete equal-update score, and all 19 `native-v4` scores. Review `63361beb5` found the generated chart averages available legs (60903 equal-update shows 45.9%, 40.4–51.2%) while the Markdown says incomplete, and the written table came from an untracked `.runs/` script.
-- **4** `3233bb233` adds measured SDPA widths and `54e1b46fd` renders complete-deal tables. Targets 2–4 met; review `01a0bd7ec` found selection still follows the arena's newest delivery, not the cited run (one deal read from recovery-01).
-- **5** `8ea8f1844` binds seatings, checkpoints, scores and replay receipts to the cited `TournamentRun`. The fixture covers a superseding delivery and a later eligible checkpoint. All four tables reproduce byte for byte from R2.
+Done:
+- **1a** `8b57f7bb9` froze deals, milestone jobs, equal-time admission, CPU scoring. **1b** `4d58d6616` same-host timing harness. **1c** `01c7b73f3`/`7c1d3b447` L4 timing; target met.
+- **2** `25f1c26f5` strength training (4 runs) and admission rows. **3** `e4dad1580` scoring from the sealed tournament. **4** `3233bb233`/`54e1b46fd` SDPA widths, complete-deal tables. **5** `8ea8f1844` binds scores and replays to the cited `TournamentRun`; tables reproduce byte for byte from R2.
 
-### Incomplete point accepted (headless, for `ship-review`)
+Remaining (each one paired L4 timing block against eager):
+- **6 — workload-paired harness + host preparation.** Targets 1–5 above. Teaches what share of a whole update preparation is at each size and chunk, and whether removing repeated projection moves warm ms/row.
+- **7 — GPU candidates.** (a) `torch.compile` where training actually calls the model: `SceneBlock.forward` (or its message/MLP region if jagged SDPA breaks the graph), reached from `score_batch` (`scene_policy.py:384`); compiling `ScenePolicy.forward` alone leaves both timed paths eager. Check dispatch, graph breaks/recompiles with changing game shapes, cold and warm at both sizes; physical-token bound from `live_tokens.py:66`. (b) 64-step chunked recurrence through the shared `packed_gru` keeping every step output (Scene pools spans, `scene_policy.py:298`), live-prefix hidden state and gradients across boundaries. (c) fused/cheaper additive log-multiplicity bias at `scene_policy.py:68` vs the flash path, fractional counts and expanded gradients. Each must pass target 4's parity; a slower or numerically different trial leaves eager.
+- **8 — promote and report.** Turn winners on by default for their measured regimes, delete the replaced paths, report section with six-cell before/after tables, spend, and native packing trial only if preparation still dominates.
 
-Seed 60903's equal-update point stays incomplete (63/64 deals): deal 39 leg 2 timed out twice and a release-build retry hit 113 opponent permanent rows against v11 capacity 96. Took the review's recommendation to accept it as a limit of the frozen study and keep both recovery receipts. *Passed over:* raising observation capacity — it changes a saved input contract and needs compatible checkpoints or fresh training plus a new evaluation cohort; a separate outcome.
+### Incomplete strength point accepted (headless, for `ship-review`)
+
+Seed 60903 equal-update stays 63/64 deals (deal 39 leg 2: two timeouts, release retry hit 113 opponent permanents vs v11 capacity 96). *Passed over:* raising observation capacity — changes a saved input contract; separate outcome.
+
+## Behaviour a faster implementation must keep
+
+Identical native rows, features, slots, rejections and visibility; identical weights, head widths, trunk depth, parameter keys and vocabulary binding; learning rule unchanged (filtering, logical denominators, clip, Adam steps, 1% unreadable allowance reported). Observed hazard: selecting scry, its preceding priority, then scry again can cross native buffers and repeat a row; rebasing against contiguous source order gives valid-looking logits for the wrong Command. Keep temporary arrays chunk-scoped and detached printing vectors owned by the collection scope.
 
 ## Equal-time comparison design (`experiments/tla_scene_throughput.py`)
 
@@ -49,19 +61,16 @@ Seed 60903's equal-update point stays incomplete (63/64 deals): deal 39 leg 2 ti
 
 ## Budget
 
-Whole Task `≤ USD 18`. The launcher estimate for timing and training is in the report. Evaluation and both retries ran locally on Torch CPU float32.
+Whole Task `≤ USD 18`; USD 2.36 spent (Etude estimate). Optimization rentals count compile startup against the launcher cap; each timing block under `--max-usd`.
 
 ## Done when
 
-1. Matched single-L4 timings for pre-R14 Scene, post-R14 Scene and v11 plus wide probes, with CUDA receipts — **met** (`01c7b73f35`).
-2. Scene `≤ 1.15×` v11 warm median ms/row at 16 streams on the same L4 — **met** (0.837×).
-3. Parity: CUDA BF16 collection-vs-learner `≤ 2e-3` before and after fused Adam, zero nonfinite steps — **met**; no runtime change, so checkpoints are unchanged.
-4. Score the frozen 64-deal comparisons with complete valid Command replays and per-seed whole-deal 95% intervals — **met for 23 points** with scores and receipts selected from the sealed run. Seed 60903 has an explicit missing time anchor and an accepted incomplete equal-update point.
-5. Public API, package boundaries and focused Scene checks pass, and spend is recorded in the report within USD 18 — **met**. The L4 smoke supplies the CUDA parity check.
+1–5 (met): matched L4 timings with receipts; Scene ≤1.15× v11 (0.837×); BF16 parity; sealed strength scores with replays; public API, boundaries and spend.
+6. Before/after warm ms/row vs eager Scene on one L4 in all six cells (w64l2/w160l8 × 16 / 64 / 128 rows), alternating blocks, with each adopted candidate's parity (target 4) and checkpoint round-trip passing.
+7. Every adopted candidate is the default in its measured regime with the replaced path deleted; rejected candidates are reported with their numbers.
+8. Equal-time report unchanged except a dated optimization section; public API and package boundaries green.
 
 ## Deferred findings
 
 - **Drop** — further retries or a replacement for deal 39: cannot answer the frozen question (review `63361beb5`).
-
-- **Drop** — native Scene preparer, transfer layouts naming per-layout extras, shared 64-step chunked recurrence, `lookup` gathers for Scene, contiguous printing bank, compiled scoring (old targets 6–8). Reason: target met without them; would need a measured end-to-end win on a workload they limit (collection prep 0.389 ms/row and 1.295 ms recurrent backward per 16-row trace are costs, not recoverable time). MTG-699 owns scaling, MTG-698 printed features.
-- **Drop** — width-20/24 flash dispatch trace for the larger Scene model, host-side degree weights, collection printing-cache behaviour: unmeasured, not needed for the matched claim.
+- **Drop** — a new playing-strength cohort or larger v11 permanent capacity: changes the frozen question (review `ca8678feb`). MTG-699 owns training scale and can consume w160l8 wins.

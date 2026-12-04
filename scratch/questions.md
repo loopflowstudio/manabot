@@ -94,3 +94,7 @@ Kept the MTG-697 plan, review, and probe notes. The earlier MTG-609 scratch note
 Kept the previous Scene Task's compress commits as the boundary for runtime code and scoped this pass to the MTG-697 experiment diff against its synced main. The training declaration and report share the fixed panel positions, including unseated partner positions. The sealed tournament still supplies every played pairing. The receipt's `rows` field counts collected rows before advantage filtering, so the result table uses that label. The frozen opener matches its original commit.
 
 All 19 study and endpoint tests passed. A two-stream CPU benchmark update returned 401 collected rows and 69 learner forwards. Rendering the cited R2 run reproduced all four published Markdown tables byte for byte.
+
+## Realign after review `ca8678feb` (2026-12-04)
+
+- The Task steer of 2026-12-04 reopened runtime optimization (both sizes, 16/64/128-row chunks, parity and checkpoint compatibility). Took the review's recommendations headless: chunk-wide numeric projection first with current eager Scene as control; report all six cells and adopt per measured regime; report compile cold cost and break-even before defaulting. All reversible until promotion.
