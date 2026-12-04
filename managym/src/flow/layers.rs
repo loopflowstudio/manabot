@@ -32,7 +32,13 @@ use crate::{
         zone::ZoneType,
     },
 };
-use std::{borrow::Cow, cell::Cell, ops::Range, sync::Arc};
+use std::{
+    borrow::Cow,
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    ops::Range,
+    sync::Arc,
+};
 
 impl Game {
     /// Form and layer-1 copy records determine the copiable face. Later
@@ -1242,6 +1248,9 @@ fn type_threshold(condition: &Condition) -> Option<(CardType, usize)> {
     (*predicate == CardPredicate::card_type(kind)).then_some((kind, usize::try_from(count).ok()?))
 }
 
+/// Source-independent "each you control" counts on one immutable layer board.
+type ControlledCounts = [RefCell<BTreeMap<Box<CardPredicate>, i32>>; 2];
+
 /// Reused scratch buffers across all layer passes in one `evaluate_board`.
 #[derive(Default)]
 struct PassScratch {
@@ -1571,17 +1580,18 @@ pub(super) fn evaluate_board<T>(
                     pass.ranges.clear();
                     // Only this pending batch sees the same immutable board. The
                     // independent oracle and prospective entry views enumerate afresh.
-                    let share = pass.pending.len() > 1
-                        && retain_sources
-                        && entry.is_none()
-                        && layer == Layer::Ability;
-                    let mut batch = AbilityBatch::default();
+                    let share = pass.pending.len() > 1 && retain_sources && entry.is_none();
+                    let mut abilities =
+                        (share && layer == Layer::Ability).then(AbilityBatch::default);
+                    let counts =
+                        (share && layer == Layer::ModifyPower).then(ControlledCounts::default);
                     for &i in &pass.pending {
                         let range = eval.instruction_range(
                             &nodes[i],
                             layer,
                             &mut pass.instructions,
-                            share.then_some(&mut batch),
+                            abilities.as_mut(),
+                            counts.as_ref(),
                         );
                         pass.ranges.push(range);
                     }
@@ -1964,9 +1974,47 @@ struct LayerValueEnv<'a, 'live, 'seeds, I> {
     source: Option<NodeSource>,
     affected: Option<ObjectId>,
     controller: PlayerId,
+    counts: Option<&'a ControlledCounts>,
 }
 
 impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
+    fn push_target_instructions(
+        &self,
+        plan: &SourcePlan,
+        layer: Layer,
+        target: PermanentId,
+        out: &mut Vec<Instruction>,
+    ) {
+        let resolve = |n| evaluate_value(self, n);
+        for (part, (part_layer, op)) in plan.parts.iter().enumerate() {
+            if *part_layer != layer {
+                continue;
+            }
+            let value = match op {
+                Operation::Modify(Modification::Control) => ResolvedValue::Control(self.controller),
+                Operation::Control(player) => ResolvedValue::Control(*player),
+                Operation::Modify(Modification::SetBasePt { power, toughness }) => {
+                    ResolvedValue::SetBasePt {
+                        power: power.as_ref().map(resolve),
+                        toughness: toughness.as_ref().map(resolve),
+                    }
+                }
+                Operation::Modify(Modification::ModifyPt { power, toughness }) => {
+                    ResolvedValue::ModifyPt {
+                        power: resolve(power),
+                        toughness: resolve(toughness),
+                    }
+                }
+                _ => ResolvedValue::None,
+            };
+            out.push(Instruction {
+                target,
+                part,
+                value,
+            });
+        }
+    }
+
     fn permanent_of(&self, object: ObjectId) -> Option<PermanentId> {
         let input = self.eval.input;
         input
@@ -2168,14 +2216,24 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
 
     fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32> {
         if let (None, Some(predicate)) = (zone, of.as_each_you_control()) {
-            let eval = self.eval;
-            let source = eval.predicate_source(predicate, self.source);
-            let reads_abilities = predicate.reads_abilities();
-            return Some(
+            let scan = || {
+                let eval = self.eval;
+                let source = eval.predicate_source(predicate, self.source);
+                let reads_abilities = predicate.reads_abilities();
                 eval.controlled(self.controller)
                     .filter(|&id| eval.matches_in_layer(id, predicate, source, reads_abilities))
-                    .count() as i32,
-            );
+                    .count() as i32
+            };
+            if let Some(counts) = self.counts.filter(|_| !predicate.reads_source()) {
+                let mut counts = counts[self.controller.0].borrow_mut();
+                if let Some(&count) = counts.get(predicate) {
+                    return Some(count);
+                }
+                let count = scan();
+                counts.insert(Box::new(predicate.clone()), count);
+                return Some(count);
+            }
+            return Some(scan());
         }
         let mut count = 0;
         self.for_each_object(of, |object, permanent| {
@@ -2385,7 +2443,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         true
                     } else {
                         probe.clear();
-                        after.instruction_range(&nodes[other], layer, probe, None);
+                        after.instruction_range(&nodes[other], layer, probe, None, None);
                         instructions[ranges[a].clone()] != *probe.as_slice()
                     };
                     dependencies[a * n + b] = changed;
@@ -2479,52 +2537,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
     }
 
-    fn push_target_instructions(
-        &self,
-        source: NodeSource,
-        controller: PlayerId,
-        plan: &SourcePlan,
-        layer: Layer,
-        target: PermanentId,
-        out: &mut Vec<Instruction>,
-    ) {
-        let resolve = |n| {
-            self.layer_value(
-                n,
-                controller,
-                Some(source),
-                Some(self.input.permanent(target).object),
-            )
-        };
-        for (part, (part_layer, op)) in plan.parts.iter().enumerate() {
-            if *part_layer != layer {
-                continue;
-            }
-            let value = match op {
-                Operation::Modify(Modification::Control) => ResolvedValue::Control(controller),
-                Operation::Control(player) => ResolvedValue::Control(*player),
-                Operation::Modify(Modification::SetBasePt { power, toughness }) => {
-                    ResolvedValue::SetBasePt {
-                        power: power.as_ref().map(resolve),
-                        toughness: toughness.as_ref().map(resolve),
-                    }
-                }
-                Operation::Modify(Modification::ModifyPt { power, toughness }) => {
-                    ResolvedValue::ModifyPt {
-                        power: resolve(power),
-                        toughness: resolve(toughness),
-                    }
-                }
-                _ => ResolvedValue::None,
-            };
-            out.push(Instruction {
-                target,
-                part,
-                value,
-            });
-        }
-    }
-
     /// Caller guarantees `self.exists(node)` (verified in `pending` filter and
     /// `next_effects` probe before calling).
     fn instruction_range(
@@ -2533,6 +2545,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         layer: Layer,
         out: &mut Vec<Instruction>,
         mut batch: Option<&mut AbilityBatch>,
+        counts: Option<&ControlledCounts>,
     ) -> Range<usize> {
         let start = out.len();
         debug_assert!(self.exists(node));
@@ -2583,13 +2596,23 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
             },
         };
+        let push_target = |controller, id, out: &mut Vec<Instruction>| {
+            let env = LayerValueEnv {
+                eval: self,
+                source: Some(source),
+                controller,
+                affected: Some(self.input.permanent(id).object),
+                counts,
+            };
+            env.push_target_instructions(plan, layer, id, out);
+        };
         if let Some(targets) = bound_targets {
             if targets.is_empty() {
                 return start..out.len();
             }
             let controller = self.controller_of(source);
             for &id in targets {
-                self.push_target_instructions(source, controller, plan, layer, id, out);
+                push_target(controller, id, out);
             }
             return start..out.len();
         }
@@ -2606,7 +2629,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             StaticScope::This => {
                 if let Some(id) = source.permanent.filter(|&id| self.get(id).is_some()) {
                     let controller = self.controller(id);
-                    self.push_target_instructions(source, controller, plan, layer, id, out);
+                    push_target(controller, id, out);
                 }
                 return start..out.len();
             }
@@ -2617,7 +2640,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     .filter(|&id| self.get(id).is_some())
                 {
                     let controller = self.controller_of(source);
-                    self.push_target_instructions(source, controller, plan, layer, id, out);
+                    push_target(controller, id, out);
                 }
                 return start..out.len();
             }
@@ -2631,7 +2654,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let game = self.input.game();
                     for &id in self.targets {
                         if game.attacking_player(id, player) {
-                            self.push_target_instructions(source, controller, plan, layer, id, out);
+                            push_target(controller, id, out);
                         }
                     }
                 }
@@ -2671,7 +2694,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 && controlled.is_none_or(|own| own == (self.controller(id) == controller))
                 && self.matches_in_layer(id, predicate, pred_source, reads_abilities)
             {
-                self.push_target_instructions(source, controller, plan, layer, id, out);
+                push_target(controller, id, out);
             }
         }
         let range = start..out.len();
@@ -2732,6 +2755,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 source,
                 affected,
                 controller,
+                counts: None,
             },
             value,
         )
@@ -3940,6 +3964,7 @@ fn effect_value_respects_layer_bindings() {
         source: Some(NodeSource::command(object)),
         affected: Some(object),
         controller,
+        counts: None,
     };
     assert_read_availability(&env, ValueNeeds::SOURCE.union(ValueNeeds::AFFECTED));
     assert_eq!(read_value(&env, &ObjectSelector::Affected.count()), Some(1));
