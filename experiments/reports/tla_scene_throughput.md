@@ -63,7 +63,8 @@ train on the same commit and L4 class, preceded by a 10-update L4 smoke
 Both families export raw checkpoints densely (starting every 5 updates, sized
 from the smoke). v11 trains through update 400; Scene trains through update 400
 and any additional updates needed within the per-run cap to cover v11's
-update-400 active seconds if Scene runs faster.
+update-400 active seconds if Scene runs faster. Set `--scene-updates` when
+launching the strength arms based on the measured training pace.
 
 ## Scoring
 
@@ -83,6 +84,7 @@ Three panels are scored per seed pair:
    `Counts.training_seconds`. The Scene partner is the latest raw checkpoint
    satisfying `0.95 × budget ≤ partner seconds ≤ budget`; an unreached partner
    is reported missing, with no weight interpolation or score-based selection.
+   An active Scene run must reach the anchor's time before its partner is seated.
 2. **Equal-update head-to-head** comparing Scene `u400` against v11 `u400`.
 3. **`native-v4` progress curves** at `u100`, `u200`, `u300`, `u400`, and the
    admitted equal-time partners, using seed-specific seatings on the same 64
@@ -102,7 +104,8 @@ uv run etude check experiments/tla_scene_throughput.py
 uv run etude report experiments/tla_scene_throughput.py --source r2://manabot/jobs
 ```
 
-`etude check` verifies the job definitions, frozen 64-deal list, staged corpus
-digest, and cost caps locally. Once runs and evaluations complete,
-`etude report` collects the per-row L4 timings, kernel/SDPA receipts,
-equal-time and equal-update scores, `native-v4` curves, and launcher spend.
+`etude check` validates the training declarations and shows their cost ceilings.
+The focused `tests/eval/test_tla_scene_throughput.py` checks the staged corpus,
+deck disjointness, and the equal-time seating rule. Once runs and evaluations
+complete, `etude report` draws the scores and training metrics. The L4 timings,
+kernel/SDPA receipts, and launcher spend are recorded here alongside the results.
