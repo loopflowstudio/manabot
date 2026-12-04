@@ -17,6 +17,7 @@ from etude.spec import Input, Variable
 from etude.train.tracking import track
 from pydantic import Field
 
+from experiments import tla_scene_object_stats
 from experiments.tla_scene_object_stats import (
     FDN_CORPUS,
     FDN_CORPUS_SHA256,
@@ -24,28 +25,28 @@ from experiments.tla_scene_object_stats import (
     PANEL,
     checkpoint_at_time,
     deal_seatings,
+    fdn_pools,
     seating_name,
 )
 from manabot.data import load_manifest
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.tla_trophy_deals import (
+    ARENA as TLA_ARENA,
     Deal,
     filtered_pool_pairing,
     held_out_deal,
-    play_batch,
     scoring_sources,
     trophy_heuristic,
+    trophy_pairings,
 )
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig, ObservationConfig, validate_training_model
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.infra.run_settings import RunSettings
-from manabot.pools import Pool
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_pools import (
     corpus_path,
-    read_playable_pools,
     read_pools,
     unsupported_pool_cards,
 )
@@ -68,8 +69,9 @@ ARMS: tuple[tuple[str, Encoder, bool], ...] = (
 )
 WIDTH, HEADS, DEPTH = 160, 5, 8
 NATIVE = "native-v4"
-TLA_ARENA = "tla-scene-encoder-2x2"
-FDN_ARENA = f"{TLA_ARENA}-fdn"
+STUDY = "tla-scene-encoder-2x2"
+FDN_ARENA = f"{STUDY}-fdn"
+FDN_INPUT_NAME = "fdn-pools.json"
 ARM_NAMES = tuple(name for name, _, _ in ARMS)
 PRIMARY_EDGES = (
     ("tf-base", "gru-base"),
@@ -80,7 +82,7 @@ PRIMARY_EDGES = (
 ALL_PAIRS = tuple(combinations(reversed(ARM_NAMES), 2))
 NATIVE_PAIRS = tuple((arm, NATIVE) for arm in ARM_NAMES)
 COMPARISONS = {
-    "equal-time": ALL_PAIRS,
+    "equal-time": ALL_PAIRS + NATIVE_PAIRS,
     "early": PRIMARY_EDGES + NATIVE_PAIRS,
     "equal-update": ALL_PAIRS + NATIVE_PAIRS,
     "own-u50": tuple((arm, arm) for arm in ARM_NAMES),
@@ -341,7 +343,7 @@ def fdn_input() -> Input:
     if entry.sha256 != FDN_CORPUS_SHA256:
         raise ValueError("FDN manifest no longer identifies the frozen pools")
     return Input(
-        name="fdn-pools.json",
+        name=FDN_INPUT_NAME,
         key=f"sha256/{entry.sha256}",
         sha256=entry.sha256,
         size_bytes=entry.bytes,
@@ -349,31 +351,27 @@ def fdn_input() -> Input:
     )
 
 
-@cache
-def fdn_pools() -> tuple[Pool, ...]:
-    directory = os.environ.get("ETUDE_INPUTS_DIR")
-    path = Path(directory) / fdn_input().name if directory else FDN_CORPUS
-    pools = read_playable_pools(path, FDN_CORPUS_SHA256, "held_out")[:128]
-    if len(pools) != 128:
-        raise ValueError(f"FDN requires 128 playable held-out pools, got {len(pools)}")
-    return pools
-
-
 def fdn_pairing(match: Match[Deal]) -> PairingSpec:
+    directory = os.environ.get("ETUDE_INPUTS_DIR")
+    path = Path(directory) / FDN_INPUT_NAME if directory else FDN_CORPUS
     return filtered_pool_pairing(
         Deal.model_validate(match.config),
-        fdn_pools(),
+        fdn_pools(path),
         FDN_CORPUS_SHA256,
         arena=FDN_ARENA,
     )
 
 
+def play_tla(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
+    play_deals(matches, emit, trophy_pairings(), device="cpu")
+
+
 def play_fdn(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
-    play_deals(matches, emit, fdn_pairing)
+    play_deals(matches, emit, fdn_pairing, device="cpu")
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
-    from experiments.tla_scene_encoder_2x2 import play_fdn
+    from experiments.tla_scene_encoder_2x2 import play_fdn, play_tla
 
     tla_deals = tuple(held_out_deal(index) for index in PANEL)
     schedules = {
@@ -385,7 +383,13 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     if not any(schedules.values()):
         return []
     held_out_panel()
-    files = source_bundle_sha256([*scoring_sources(), Path(__file__).resolve()])
+    files = source_bundle_sha256(
+        [
+            *scoring_sources(),
+            Path(__file__).resolve(),
+            Path(tla_scene_object_stats.__file__).resolve(),
+        ]
+    )
     jobs = []
     for stage, seats in schedules.items():
         if not seats:
@@ -405,11 +409,12 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         )
         jobs.append(
             EvalJob(
-                play_batch=play_fdn if fdn else play_batch,
+                play_batch=play_fdn if fdn else play_tla,
                 tournament=Benchmark(
-                    name=f"{TLA_ARENA}-{stage}", environment=environment, seatings=seats
+                    name=f"{STUDY}-{stage}", environment=environment, seatings=seats
                 ),
                 inputs=(source,),
+                environment=(Variable(name="MANABOT_EVAL_DEVICE", value="cpu"),),
                 setup=machine_setup(" --extra artifacts --extra evaluation"),
                 extras=("artifacts", "evaluation"),
                 max_hours=24,

@@ -158,10 +158,11 @@ def play_deals[C: MatchConfig](
     *,
     policies: PolicyCache | None = None,
     policies_for: Callable[[EvalTarget], PolicyCache] = resident_policies,
+    device: EvalTarget | None = None,
     slots: int = VECTOR_SLOTS,
     replay_workers: int = REPLAY_WORKERS,
 ) -> BatchReport:
-    """Resolve each deal and group automatic play by the seats' shared device."""
+    """Resolve deals and group them by the requested or automatically selected device."""
     batch = resolve_pairings(matches, emit, spec_for)
     if policies is not None:
         return play_resolved(
@@ -173,7 +174,7 @@ def play_deals[C: MatchConfig](
     groups: dict[EvalTarget, Batch[C]] = defaultdict(list)
     for match, spec in batch:
         try:
-            target = target_for(scene=match_uses_scene(match, uses_scene))
+            target = target_for(device, scene=match_uses_scene(match, uses_scene))
         except Exception as error:
             emit(match, error)
         else:

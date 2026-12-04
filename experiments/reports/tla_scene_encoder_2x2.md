@@ -60,6 +60,19 @@ endpoint score against `native-v4` must be within 3 points of the incumbent or
 higher. If several qualify, use the highest pooled score, choosing the cheaper
 per-row arm if their intervals overlap. Otherwise retain the incumbent.
 
+**2026-12-04 scoring correction.** The equal-time panel also pairs each arm
+against `native-v4` using the same checkpoint as its duels. TLA uses the
+`tla-trophy-standing` arena for the Etude environment and player seed
+derivation. FDN has its own arena and uses the historical study's
+digest-verified pool selection. Both scoring callbacks select Torch CPU with
+float32 and a 120-second deadline per leg. To score locally after training,
+run from a study-specific `ETUDE_TRACK_DIR`.
+
+```sh
+MANABOT_EVAL_DEVICE=cpu uv run etude eval experiments/tla_scene_encoder_2x2.py \
+  --source r2://manabot/jobs
+```
+
 ## Packed-cost gate
 
 Time ten updates for both encoders with frames on and verify CUDA BF16 parity
@@ -86,6 +99,12 @@ and 134.11 seconds including setup and publication. Reopening it on a
 training deal produced four valid crossed legs and 175 decisions. Command
 replay passed all four legs with zero mismatches. The timing fixture had a
 240-second cap per leg. No held-out scores inform the predictions.
+
+**2026-12-04 deadline check.** The same checkpoint reopened on training deal
+73701 under `tla-trophy-standing` with the production deadline. The Torch/CPU
+receipt covered four valid legs in 25.47 seconds end to end. Command replay
+verified 174 decisions with zero mismatches. The batch used 64 available game
+slots and two replay workers, with four legs active for the single deal.
 
 ## Blackwell smoke
 
@@ -115,7 +134,10 @@ preparation 2.60 seconds, and policy inference and action selection
 10.69 seconds. Maximum sampled RSS was 2.83 GiB and peak Torch-reserved
 VRAM was 0.78 GiB. The run recorded zero rejected optimizer steps and
 zero nonfinite values. Maximum selected behavior log-ratio was 0.0014603.
-The unreadable rate still needs verification from the stored game ledger.
+The digest-verified game-attempt ledger contains 323 completed attempts and
+zero unreadable attempts. On the next Etude check, both runs were still listed
+as complete and the study had an estimated USD 0.56 committed. The rental
+remained available to other studies, with final attribution pending.
 
 Applying the benchmark's eight-to-six slot timing ratio of 62.4/48.5 to this
 GRU smoke yields 22.25 seconds per update using billed sharing as the occupancy
