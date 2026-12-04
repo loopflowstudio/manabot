@@ -497,3 +497,22 @@ uv run etude check experiments/tla_scene_throughput.py --stage timing-compile
 ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py \
   --config '{"device":"cpu","compare_compile":true}'
 ```
+
+### Chunked Scene GRU backward
+
+Exploratory. Can 64-step packed GRU chunks reduce warm active milliseconds
+per collected row by at least 5% in both block orders for at least one of
+the six Scene workloads on RTX PRO 6000 Blackwell? The candidate carries
+the live hidden state and its gradients between chunks and returns every
+step for Scene's span pooling. Collection uses the same unchunked GRU in
+both arms. Both arms use eager Scene blocks and chunk-wide preparation.
+The GPU setup checks CUDA BF16 scores, gradients and checkpoint reopening
+before timing. A parity miss or the absence of a repeatable 5% reduction
+refutes the prediction. The one-hour run has a USD 3.37 launcher cap,
+including startup, within the USD 18 study limit. RunPod L40S is the fallback.
+
+```sh
+uv run etude check experiments/tla_scene_throughput.py --stage timing-recurrence
+ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py \
+  --config '{"device":"cpu","compare_recurrence":true}'
+```

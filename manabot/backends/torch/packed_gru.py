@@ -35,6 +35,8 @@ from torch import nn
 import torch.nn.functional as F
 from torch.nn.utils.rnn import PackedSequence
 
+GRU_CHUNK_STEPS = 64
+
 
 def packed_gru(
     gru: nn.GRU,
@@ -59,6 +61,35 @@ def packed_gru(
             None if initial is None else initial.to(dtype).unsqueeze(0),
         )
     return output.data.to(dtype), hidden[0].to(dtype)
+
+
+def chunked_packed_gru(
+    gru: nn.GRU,
+    data: torch.Tensor,
+    sizes: Sequence[int],
+    initial: torch.Tensor | None = None,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Bound packed-backward copies while retaining every step and its gradient."""
+    if len(sizes) <= GRU_CHUNK_STEPS or not torch.is_grad_enabled():
+        return packed_gru(gru, data, sizes, initial)
+
+    batches = [
+        sizes[start : start + GRU_CHUNK_STEPS]
+        for start in range(0, len(sizes), GRU_CHUNK_STEPS)
+    ]
+    inputs = data.split([sum(batch) for batch in batches])
+    remaining = [batch[0] for batch in batches[1:]] + [0]
+    outputs: list[torch.Tensor] = []
+    finished: list[torch.Tensor] = []
+    state = initial
+    for rows, batch, live in zip(inputs, batches, remaining, strict=True):
+        output, hidden = packed_gru(gru, rows, batch, state)
+        outputs.append(output)
+        # Finished sequences occupy the suffix. The live prefix carries its
+        # gradient into the preceding chunk through this view.
+        finished.append(hidden[live:])
+        state = hidden[:live]
+    return torch.cat(outputs), torch.cat(finished[::-1])
 
 
 def hand_packed_gru(

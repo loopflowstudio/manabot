@@ -44,6 +44,7 @@ if TYPE_CHECKING:
 SEED = 60901
 PREPARATION_SEED = 60905
 COMPILE_SEED = 60906
+RECURRENCE_SEED = 60907
 HISTORICAL_REVISION = "0ebc997d0337deb899cc7c9e54d5fecdc918f955"
 HISTORICAL_FILES = {
     "manabot/scene/input.py": "7e8f637f1505116e8be40195669ab118cb4fee6d822a499572b6d19d5cd81744",
@@ -57,10 +58,15 @@ COMPILE_CHECK = (
     "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
     "tests/training/test_scene_self_play.py -k compiled_scene_block\n"
 )
+RECURRENCE_CHECK = (
+    "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
+    "tests/model/test_packed_gru.py tests/training/test_scene_self_play.py "
+    "-k 'chunked_scene_recurrence or chunked_packed_gru'\n"
+)
 FORWARD_PHASE = "Learning/Minibatches/Forward and loss"
 
 type Scorer = Literal["scene", "scene-pre-r14", "v11"]
-type Implementation = Literal["eager", "chunk-numeric", "compiled"]
+type Implementation = Literal["eager", "chunk-numeric", "compiled", "chunked-gru"]
 type Workload = tuple[frontier.SizeLabel, int, int | None]
 
 
@@ -68,6 +74,17 @@ class TimingConfig(BaseModel):
     device: Literal["cpu", "cuda"] = "cuda"
     compare_preparation: bool = False
     compare_compile: bool = False
+    compare_recurrence: bool = False
+
+    @property
+    def candidate(self) -> Implementation | None:
+        if self.compare_recurrence:
+            return "chunked-gru"
+        if self.compare_compile:
+            return "compiled"
+        if self.compare_preparation:
+            return "chunk-numeric"
+        return None
 
 
 @dataclass(frozen=True)
@@ -93,7 +110,7 @@ MATCHED: tuple[Scorer, ...] = ("scene-pre-r14", "scene", "v11")
 
 
 def timing_arms(config: TimingConfig) -> Iterator[Arm]:
-    if config.compare_preparation or config.compare_compile:
+    if (candidate := config.candidate) is not None:
         cpu = config.device == "cpu"
         workloads: list[Workload] = (
             [(frontier.SMALL, 16, None)]
@@ -104,7 +121,6 @@ def timing_arms(config: TimingConfig) -> Iterator[Arm]:
                 for rows in (16, 64, 128)
             ]
         )
-        candidate = "compiled" if config.compare_compile else "chunk-numeric"
         eager_first: tuple[Implementation, ...] = ("eager", candidate)
         arms = [
             Arm(
@@ -171,7 +187,11 @@ def reading(config: TimingConfig, arm: Arm, history: Path | None = None) -> Read
         historical=history if arm.scorer != "v11" else None,
         use_historical=arm.scorer == "scene-pre-r14",
         implementation=arm.implementation,
-        chunk_numeric=config.compare_compile or arm.implementation == "chunk-numeric",
+        chunk_numeric=(
+            config.compare_compile
+            or config.compare_recurrence
+            or arm.implementation == "chunk-numeric"
+        ),
     )
 
 
@@ -439,6 +459,16 @@ def compile_scene_blocks(backend: str) -> Iterator[None]:
         yield
 
 
+@contextmanager
+def chunk_scene_recurrence() -> Iterator[None]:
+    """Select the candidate for both Scene program tables in this reading."""
+    from manabot.backends.torch import scene_policy
+    from manabot.backends.torch.packed_gru import chunked_packed_gru
+
+    with patch.object(scene_policy, "packed_gru", chunked_packed_gru):
+        yield
+
+
 def compilation_metrics() -> dict[str, float]:
     from torch._dynamo.utils import compilation_time_metrics, counters, guard_failures
 
@@ -521,6 +551,8 @@ def run_reading(config: Reading) -> None:
             stack.enter_context(dynamo.patch(fail_on_recompile_limit_hit=True))
             backend = "aot_eager" if config.settings.device == "cpu" else "inductor"
             stack.enter_context(compile_scene_blocks(backend))
+        if config.implementation == "chunked-gru":
+            stack.enter_context(chunk_scene_recurrence())
         stack.enter_context(patch.object(execution, "step", record_step))
         with track(clocks=execution.CLOCKS, config=config) as run:
             execution.self_play(config.settings, run, updates=config.updates)
@@ -573,6 +605,7 @@ class WorkloadSummary(TypedDict):
     minibatch_rows: int | None
     implementations: dict[str, TimingSummary]
     chunk_numeric_over_eager_by_block: dict[int, float]
+    chunked_gru_over_eager_by_block: dict[int, float]
     compiled_over_eager_by_block: dict[int, float]
     compile_break_even_updates_by_block: dict[int, float | None]
 
@@ -599,6 +632,7 @@ def summarize_workloads(
     for workload, arms in by_workload.items():
         size, execution_rows, minibatch_rows = workload
         prep_ratios: dict[int, float] = {}
+        gru_ratios: dict[int, float] = {}
         compile_ratios: dict[int, float] = {}
         break_even: dict[int, float | None] = {}
         for block, implementations in blocks.get(workload, {}).items():
@@ -609,6 +643,10 @@ def summarize_workloads(
             if (prep := implementations.get("chunk-numeric")) is not None:
                 prep_ratios[block] = (
                     timing_summary(prep[1:])["active_ms_per_row"] / eager_rate
+                )
+            if (recurrence := implementations.get("chunked-gru")) is not None:
+                gru_ratios[block] = (
+                    timing_summary(recurrence[1:])["active_ms_per_row"] / eager_rate
                 )
             if (compiled := implementations.get("compiled")) is not None:
                 warm = compiled[1:]
@@ -639,6 +677,7 @@ def summarize_workloads(
                     for (scorer, implementation), rows in arms.items()
                 },
                 "chunk_numeric_over_eager_by_block": prep_ratios,
+                "chunked_gru_over_eager_by_block": gru_ratios,
                 "compiled_over_eager_by_block": compile_ratios,
                 "compile_break_even_updates_by_block": break_even,
             }
@@ -649,15 +688,16 @@ def summarize_workloads(
 def train_timing(config: TimingConfig) -> None:
     import torch
 
-    matched_timing = not (config.compare_preparation or config.compare_compile)
+    matched_timing = config.candidate is None
     hardware = probe_hardware()
     mode = "smoke"
     if config.device == "cuda":
         gpu = torch.cuda.get_device_properties(0)
-        if not config.compare_compile and gpu.name != "NVIDIA L4":
+        l4_only = matched_timing or config.compare_preparation
+        if l4_only and gpu.name != "NVIDIA L4":
             raise ValueError(f"this timing job needs an NVIDIA L4, found {gpu.name}")
         hardware["gpu_uuid"] = str(gpu.uuid)
-        mode = "cuda" if config.compare_compile else "l4"
+        mode = "l4" if l4_only else "cuda"
     readings: list[dict[str, object]] = []
     receipt: dict[str, object] = {
         "host": socket.gethostname(),
@@ -715,7 +755,23 @@ def train_timing(config: TimingConfig) -> None:
                 summaries["scene"]["active_ms_per_row"] / control
             )
             out.write_text(json.dumps(receipt, indent=2) + "\n")
-        if config.compare_compile:
+        if config.compare_recurrence:
+            diagnostics = (
+                (
+                    Arm("scene", 2, 64, frontier.LARGE, 256),
+                    Arm(
+                        "scene",
+                        2,
+                        64,
+                        frontier.LARGE,
+                        256,
+                        implementation="chunked-gru",
+                    ),
+                )
+                if config.device == "cuda"
+                else ()
+            )
+        elif config.compare_compile:
             diagnostics = ()
         elif config.compare_preparation:
             diagnostics = (
@@ -736,42 +792,58 @@ def train_timing(config: TimingConfig) -> None:
             updates = 2 if config.device == "cuda" else 1
             diagnostics = (Arm("scene", updates, 16), Arm("v11", updates, 16))
         for arm in diagnostics:
+            profiles = run.out / "profiles"
+            if config.compare_recurrence:
+                profiles /= arm.implementation
             diagnostic = reading(config, arm, history).model_copy(
-                update={"trace_out": run.out / "profiles"}
+                update={"trace_out": profiles}
             )
             measure_run(diagnostic, run_reading, seed=run.seed, timeout=900)
 
 
 def timing_job(
-    revision: str, *, compare_preparation: bool = False, compare_compile: bool = False
+    revision: str,
+    *,
+    compare_preparation: bool = False,
+    compare_compile: bool = False,
+    compare_recurrence: bool = False,
 ) -> TrainingJob[TimingConfig]:
     config = TimingConfig(
-        compare_preparation=compare_preparation, compare_compile=compare_compile
+        compare_preparation=compare_preparation,
+        compare_compile=compare_compile,
+        compare_recurrence=compare_recurrence,
     )
     name, seed = "timing", SEED
-    if compare_compile:
+    check = PARITY_CHECK
+    cap = "1.50"
+    if compare_recurrence:
+        name, seed = "timing-recurrence", RECURRENCE_SEED
+        check = RECURRENCE_CHECK
+        cap = "3.37"
+    elif compare_compile:
         name, seed = "timing-compile", COMPILE_SEED
+        check = COMPILE_CHECK
+        cap = "6.06"
     elif compare_preparation:
         name, seed = "timing-preparation", PREPARATION_SEED
     return TrainingJob(
         name=name,
-        train=train_timing,
+        train=train,
         config=config,
         smoke=config.model_copy(update={"device": "cpu"}),
         seeds=(seed,),
         repo=str(frontier.ROOT),
         revision=revision,
-        setup=machine_setup(" --extra artifacts")
-        + (COMPILE_CHECK if compare_compile else PARITY_CHECK),
+        setup=machine_setup(" --extra artifacts") + check,
         max_hours=2 if compare_compile else 1,
-        max_usd=Decimal("6.06" if compare_compile else "1.50"),
+        max_usd=Decimal(cap),
         max_attempts=1,
     )
 
 
 def train(config: TimingConfig) -> None:
-    # Etude loads standalone recipe files with runpy. Resolve the children from
-    # the importable module so the same job can run from a launcher bundle.
+    # Local Etude attempts load the entry point with runpy. Resolve the child
+    # config and function from their importable module for the timing workers.
     from experiments.tla_scene_timing import train_timing
 
     train_timing(config)

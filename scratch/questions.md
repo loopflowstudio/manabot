@@ -145,3 +145,7 @@ reproduction rule into `manabot/eval/AGENTS.md`.
 - Five focused timing tests passed in 6.60 seconds, including receipt writing on the simulated Blackwell and L40S devices. Ruff passed. The local diff verifier still selects a native extension rebuild, so that receipt remains deferred to CI.
 - The public API snapshot and Etude declaration check passed. The package boundary suite passed 51 checks with one skip in 45.28 s.
 - Both Blackwell gradient checks failed on the first backward pass. That rules out this compile candidate under the planned parity bound. Pass 7b can compare recurrence against the eager block.
+
+## Pass 7b recurrence trial
+
+- Started from `e1ec77bc83533aa0ec79c95106a0e7bd24602c80`. Chunk the learner only because the profile located the cost in packed backward. Retain the full step table for Scene spans. The v11 catalog encoder has a final-state-only consumer, so it keeps its existing path through the same packed kernel and avoids building an unused step table. The two timing arms use the same eager Scene blocks and chunk-wide numeric preparation.

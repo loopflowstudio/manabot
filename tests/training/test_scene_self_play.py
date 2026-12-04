@@ -12,6 +12,7 @@ import numpy as np
 from pydantic import ValidationError
 import pytest
 import torch
+from torch.nn.utils.rnn import PackedSequence
 
 from experiments import tla_frontier, tla_scene_timing
 from manabot.backends.torch import learner as torch_learner, scene_policy
@@ -209,6 +210,9 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
 
 @pytest.mark.parametrize("size", tla_frontier.SIZES)
 @pytest.mark.parametrize(
+    "implementation", ["compiled_scene_block", "chunked_scene_recurrence"]
+)
+@pytest.mark.parametrize(
     ("device", "precision", "compiler", "atol"),
     [
         ("cpu", "float32", "aot_eager", 1e-6),
@@ -223,8 +227,9 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
         ),
     ],
 )
-def test_compiled_scene_block_matches_train_mode_and_checkpoints(
+def test_scene_candidate_matches_train_mode_and_checkpoints(
     size: tla_frontier.SizeLabel,
+    implementation: str,
     device: str,
     precision: Precision,
     compiler: str,
@@ -235,7 +240,9 @@ def test_compiled_scene_block_matches_train_mode_and_checkpoints(
     backend = TorchBackend()
     if device == "cpu":
         monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
-    env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
+    compile_block = implementation == "compiled_scene_block"
+    permanent = "Hill Giant" if compile_block else "Aang, Swift Savior"
+    env = priority_root(("Opt", "Unsummon"), ("Island", "Island", permanent))
     opening = PackedScenes.from_scenes([_scene(env)]).row(0)
     choose(env, "(Opt)")
     pay(env)
@@ -262,27 +269,46 @@ def test_compiled_scene_block_matches_train_mode_and_checkpoints(
             .to(device)
             .train()
         )
-        compiled = deepcopy(eager)
+        candidate = deepcopy(eager)
         original_path = tmp_path / "eager.safetensors"
-        updated_path = tmp_path / "compiled.safetensors"
+        updated_path = tmp_path / "candidate.safetensors"
         backend.save_policy(eager, space, original_path, player_configs=None)
         learner = Learner(
-            compiled, device, minibatch_rows=16, execution_rows=16, precision=precision
+            candidate, device, minibatch_rows=16, execution_rows=16, precision=precision
         )
         assert learner.optimizer.param_groups[0]["fused"]
         session = CollectionSession(device=device, seed=609, precision=precision)
-        prepared = on_device(compiled.prepare_admitted(rows), device)
-        with tla_scene_timing.compile_scene_blocks(compiler):
-            update_nodes = scene_policy.SceneBlock.update_nodes
+        prepared = on_device(candidate.prepare_admitted(rows), device)
         dispatch: set[bool] = set()
+        chunk_steps: set[int] = set()
+        if compile_block:
+            with tla_scene_timing.compile_scene_blocks(compiler):
+                update_nodes = scene_policy.SceneBlock.update_nodes
 
-        def record_call(
-            block: scene_policy.SceneBlock,
-            nodes: torch.Tensor,
-            edges: scene_policy.Edges,
-        ) -> torch.Tensor:
-            dispatch.add(torch.is_grad_enabled())
-            return update_nodes(block, nodes, edges)
+            def record_call(
+                block: scene_policy.SceneBlock,
+                nodes: torch.Tensor,
+                edges: scene_policy.Edges,
+            ) -> torch.Tensor:
+                dispatch.add(torch.is_grad_enabled())
+                return update_nodes(block, nodes, edges)
+
+            candidate_scope = partial(
+                patch.object, scene_policy.SceneBlock, "update_nodes", record_call
+            )
+        else:
+            assert prepared.programs.card_batch is not None
+            assert len(prepared.programs.card_batch.programs.gru_sizes) > 64
+            assert candidate.gru is not None
+
+            def record_chunk(module: torch.nn.Module, args: tuple[object, ...]) -> None:
+                packed = args[0]
+                assert isinstance(packed, PackedSequence)
+                if torch.is_grad_enabled():
+                    chunk_steps.add(len(packed.batch_sizes))
+
+            candidate.gru.register_forward_pre_hook(record_chunk)
+            candidate_scope = tla_scene_timing.chunk_scene_recurrence
 
         def scores(agent: ScenePolicy) -> tuple[torch.Tensor, torch.Tensor]:
             with learner.forward_precision():
@@ -295,12 +321,16 @@ def test_compiled_scene_block_matches_train_mode_and_checkpoints(
             legal = logs.masked_fill(~prepared.legal, 0)
             return values.square().mean() + legal.square().sum() / len(rows)
 
-        prior_graphs = tla_scene_timing.compilation_metrics()["compile/graphs"]
+        prior_graphs = (
+            tla_scene_timing.compilation_metrics()["compile/graphs"]
+            if compile_block
+            else 0
+        )
         for step in range(2):
-            eager.load_state_dict(compiled.state_dict(), strict=True)
+            eager.load_state_dict(candidate.state_dict(), strict=True)
             expected_logs, expected_values = scores(eager)
             with (
-                patch.object(scene_policy.SceneBlock, "update_nodes", record_call),
+                candidate_scope(),
                 patch.object(
                     scene_policy,
                     "prepare_rows",
@@ -314,10 +344,10 @@ def test_compiled_scene_block_matches_train_mode_and_checkpoints(
                     torch.testing.assert_close(
                         load_scores, (expected_logs, expected_values), atol=atol, rtol=0
                     )
-                with session.scope(compiled) as collection:
+                with session.scope(candidate) as collection:
                     collection.sample(warm, Profiler())
                     sampled = collection.sample(rows, Profiler())
-                logs, values = scores(compiled)
+                logs, values = scores(candidate)
                 torch.testing.assert_close(logs, expected_logs, atol=atol, rtol=0)
                 torch.testing.assert_close(values, expected_values, atol=atol, rtol=0)
                 legal = prepared.legal.cpu()
@@ -338,11 +368,11 @@ def test_compiled_scene_block_matches_train_mode_and_checkpoints(
                     tuple(eager.parameters()),
                     allow_unused=True,
                 )
-                compiled_grads = torch.autograd.grad(
-                    loss(logs, values), tuple(compiled.parameters()), allow_unused=True
+                candidate_grads = torch.autograd.grad(
+                    loss(logs, values), tuple(candidate.parameters()), allow_unused=True
                 )
                 torch.testing.assert_close(
-                    compiled_grads, eager_grads, atol=atol, rtol=0
+                    candidate_grads, eager_grads, atol=atol, rtol=0
                 )
                 print(
                     f"{size} {device}, Adam steps {step}: max log-prob error "
@@ -350,14 +380,19 @@ def test_compiled_scene_block_matches_train_mode_and_checkpoints(
                     f"max value error {(values - expected_values).abs().max().item():.8g}"
                 )
                 if step == 0:
-                    logs, values = scores(compiled)
+                    logs, values = scores(candidate)
                     learner.step(loss(logs, values), 1.0)
-                    assert not torch.equal(eager.words.weight, compiled.words.weight)
+                    assert not torch.equal(eager.words.weight, candidate.words.weight)
                     backend.save_policy(
-                        compiled, space, updated_path, player_configs=None
+                        candidate, space, updated_path, player_configs=None
                     )
-        assert dispatch == {True, False}
-        assert tla_scene_timing.compilation_metrics()["compile/graphs"] > prior_graphs
+        if compile_block:
+            assert dispatch == {True, False}
+            assert (
+                tla_scene_timing.compilation_metrics()["compile/graphs"] > prior_graphs
+            )
+        else:
+            assert max(chunk_steps) == 64
         assert (
             read_safetensors(original_path)[0].keys()
             == read_safetensors(updated_path)[0].keys()

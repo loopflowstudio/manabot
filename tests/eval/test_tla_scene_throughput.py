@@ -194,6 +194,39 @@ def test_compile_timing_pairs_all_workloads_and_measures_break_even() -> None:
         assert summary["compile_break_even_updates_by_block"] == {1: 12, 2: None}
 
 
+def test_recurrence_timing_pairs_eager_and_chunked_learning_at_all_workloads() -> None:
+    [request] = read_training_jobs(
+        Path(study.__file__), ("--stage", "timing-recurrence")
+    )
+    assert request.job.name == "timing-recurrence"
+    assert request.job.seeds == (timing.RECURRENCE_SEED,)
+    assert request.job.max_usd == Decimal("3.37")
+    config = timing.TimingConfig(compare_recurrence=True)
+    arms = list(timing.timing_arms(config))
+    forward, reverse = arms[:12], arms[12:]
+    assert forward == [replace(arm, block=1) for arm in reversed(reverse)]
+    assert len({arm.workload for arm in forward}) == 6
+    assert all(timing.reading(config, arm).chunk_numeric for arm in arms)
+    warm = {
+        "rows": 1000,
+        "time/collection": 1,
+        "time/learning": 1,
+        "learner_forwards": 1,
+        "optimizer_exposures": 1,
+        "numerical/optimizer_steps": 1,
+    }
+    readings = [
+        (arm, [warm, warm | {"time/learning": arm.block / 2}])
+        if arm.implementation == "chunked-gru"
+        else (arm, [warm, warm])
+        for arm in arms
+    ]
+    summaries = timing.summarize_workloads(readings)
+    assert len(summaries) == 6
+    for summary in summaries:
+        assert summary["chunked_gru_over_eager_by_block"] == {1: 0.75, 2: 1}
+
+
 @pytest.mark.parametrize("gpu_name", ["NVIDIA RTX PRO 6000 Blackwell", "NVIDIA L40S"])
 def test_compile_timing_records_cuda_hardware(
     gpu_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

@@ -41,3 +41,9 @@ batch through the random selection path used by Curse-Marring Demon and
 Getaway Barrel. The Academy openings retain main's Commands, which match
 the FRA branch's Commands. The active receipts use the combined catalog.
 The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
+
+## MTG-697 recurrence trial
+
+The tracked `scratch/plan.md` holds the Scene plan. Chunk recurrence during
+learning only, where the trace showed the backward cost. Collection can use
+the existing packed GRU in both trial arms.
