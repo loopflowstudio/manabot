@@ -2,7 +2,7 @@
 
 ## User-visible outcome
 
-- **No truncated root instructions.** Every agent session (Antigravity, Claude Code, Codex) reads the entire root `AGENTS.md` (`CLAUDE.md -> AGENTS.md`) without truncation, staying at ~12–15 KB (hard CI ceiling 18,000 B, safely below Antigravity's measured 23,970 B single-file truncation limit).
+- **No truncated root instructions.** Every agent session (Antigravity, Claude Code, Codex) reads the entire root `AGENTS.md` (`CLAUDE.md -> AGENTS.md`) without truncation, staying at ~12–15 KB (hard CI ceiling 18,000 B; scoped guides 23,000 B, both below Antigravity's measured 23,970 B single-file truncation limit).
 - **Subsystem rules moved, not rewritten.** Every line of the 81,698 B root `AGENTS.md` lands, verbatim, in exactly one guide: root or a directory-scoped `AGENTS.md` (`managym/`, `managym/cards/`, `manabot/`, `manabot/training/`, `manabot/eval/`, `academy/`, `managym/academy/` pointer, `experiments/`), each with a sibling `CLAUDE.md -> AGENTS.md` symlink.
 - **The routing table is the mechanism.** Root `AGENTS.md` opens with instructions of the form "Before reading or changing files under `managym/cards/`, read `managym/cards/AGENTS.md`." Tasks start agents at the root, and only Claude Code loads a subdirectory guide on file touch; Codex and Antigravity read root-down to the start directory. Each domain skill names its guide in one line so a Graph step reads it before it plans.
 - **Anti-bloat guardrail.** `.lf/skills/reflect.md` routes new rules to the deepest guide holding the code they constrain, and `tests/infra/test_context_docs.py` enforces the root ceiling, scoped-file hygiene budget, symlinks, and that the routing table names every scoped guide and every named guide exists (CI `python_unit`).
@@ -13,7 +13,7 @@
 
 Derived from `.lf/wave/infra/GOAL.md` and the brief, as amended by the concept review (choices marked for review below):
 
-1. Root `AGENTS.md` ≤ 18,000 B (hard: the only file a harness truncates); each scoped `AGENTS.md` ≤ 18,000 B (hygiene). No ancestor-chain sum. Every `AGENTS.md` has an intact sibling `CLAUDE.md -> AGENTS.md` symlink. A one-off comparison shows every non-blank line of the base root `AGENTS.md` (commit 7b115505f) in exactly one new guide; compression is a separate later commit, only where a file exceeds its budget.
+1. Root `AGENTS.md` ≤ 18,000 B (hard: the only file a harness truncates); each scoped `AGENTS.md` ≤ 23,000 B (the measured harness cut; nearing it means split by directory, never squeeze). No ancestor-chain sum. Every `AGENTS.md` has an intact sibling `CLAUDE.md -> AGENTS.md` symlink. A one-off comparison shows every non-blank line of the base root `AGENTS.md` (commit 7b115505f) in exactly one new guide; and the guides stay verbatim at HEAD.
 2. Root opens with the routing table as instructions; the test asserts it names every scoped guide and each named guide exists. `card-implement`, `engine-implement`, `experiment-*` and `academy-implement` each name their guide in one line.
 3. Editing any `AGENTS.md`, `CLAUDE.md`, or `experiments/ledger.tsv` selects only `python_unit` in CI, routes in `scripts/verify_plan.py` to `tests/infra/test_context_docs.py`, and is excluded from staged release archives in `scripts/release/prepare.py`.
 4. `experiments/ledger.tsv` passes schema and report-path validation, holds the converted `experiments/README.md#index` rows plus levers from reports since 2026-11-14 (including CUDA Graphs `reduce-overhead`, persistent `rayon-core` pool, double-buffered overlap, `exp-10` value gate, `torch.compile`, `exact-quota`, `bf16-8x20`), and `## Index` with its sub-tables is deleted from `experiments/README.md`.
@@ -22,15 +22,13 @@ Derived from `.lf/wave/infra/GOAL.md` and the brief, as amended by the concept r
 
 ## Review targets
 
-What the next concept review must find true (pass 1 delivers 1–4, pass 2 delivers 5–6, pass 3 delivers 7):
+Pass 1–3 targets all held in the 2026-12-03 concept review (`scratch/concept-review.html`). Pass 4 must make true:
 
-1. Every non-blank line of base `AGENTS.md` appears in exactly one guide (comparison script output in the pass-1 commit message or `scratch/`); no paragraph is paraphrased in pass 1.
-2. Root `AGENTS.md` ≤ 18,000 B and starts with a routing table of "before working under X, read X/AGENTS.md" instructions; `test_context_docs.py` fails if a scoped guide is missing from the table or a named guide is missing.
-3. Etude training records, saved configs/run records and decision-memory rows sit in `manabot/training/AGENTS.md`; evaluation workers, card evaluation tables and offline inference reports in `manabot/eval/AGENTS.md`; `experiments/AGENTS.md` holds only what an experiment author meets (goals, ledger, cost caps, exploratory vs finding, how Etude discovers and seats an experiment file).
-4. A guide edit selects only `python_unit`, verify-plan routes it to the context-docs test, and the release staging test proves no `AGENTS.md`/`CLAUDE.md` ships.
-5. `rg "\tdeferred\t" experiments/ledger.tsv` returns only measured wins not yet in the default; no row has verdict `exploratory` or `unrun`; every `rejected`/`inconclusive` row's effect names its regime.
-6. `experiments/README.md` has no `## Index`; nothing links to the removed anchor.
-7. `manabot/RESEARCH.md` contains no recipe settings (widths, precision, z-loss values, throughput numbers) that `manabot/recipes/tla_trophy.md` owns.
+1. `managym/AGENTS.md` holds the base engine text verbatim (only `b7da0ae8b`'s link fixes kept); the comparison script reports 1,134 of 1,134 base nonblank lines present exactly once at HEAD, apart from link-target edits.
+2. `tests/infra/test_context_docs.py` fails a root `AGENTS.md` over 18,000 B and a scoped guide over 23,000 B; `.lf/skills/reflect.md` and `docs/development.md` state those two numbers and say a scoped guide near its limit splits by directory.
+3. No `promoted` ledger row is a measurement or milestone (the ~12 the review named: e.g. decisions-per-game, rules stages, `w2-179-content-pack`, `w2-215-semantic-projection`, `w2-223-typed-ir`, `structured-policy-decoder`, `w2-208-shared-content-pack`, `int-4-visit-teacher-smoke`, `tla-trophy-corpus`, `tla-colab-packed-training`); `docs/experiments.md` states the row test "could someone propose doing the opposite?"; `platform` folds into `engine`/`perf` if ≤3 rows remain.
+4. The `<sha>:path` report form is gone from the test regex and `docs/experiments.md`; `experiment-report` says the PR that lands a report replaces `PR #n` with its path.
+5. Editing `manabot/RESEARCH.md` selects `python_unit` in `select-tests.sh` and routes to `tests/infra/test_context_docs.py` in `verify_plan.py` (with `test_ci_selection.py`/`test_verify_plan.py` cases); `docs/development.md`'s CI table moves it off the no-op row.
 
 ## Design decisions
 
@@ -48,7 +46,7 @@ Line numbers refer to base `AGENTS.md` at 7b115505f.
 | Guide | Owns |
 | --- | --- |
 | `AGENTS.md` (root, ~13.2 KB today unedited + routing table) | Commit rule (L1), routing table, Naming/package boundaries/published API (L3–90), Style & Loopflow (L137–156), `## Commands` (L526–569, Rust rebuild details may move to `managym/` leaving a pointer — `AGENTS.md#commands` is linked from `docs/development.md`, `managym/README.md`, `managym/cards/tests/cards/README.md`), Forced decisions (L630–639), host safety / no-load / test caps (L640–685) |
-| `managym/AGENTS.md` (~20 KB verbatim; compress ~2 KB in a separate commit) | Rust build/PyO3 `setattr` (L144–145, L547–566), nextest/Engine Budget/`size_of` (L719–752), Decision ownership & grouped decisions & snapshots & schema (L570–629), objects/zones/layers (L911–988), native observation/v11/facts/naming/capacity errors (L427–525, L686–702) |
+| `managym/AGENTS.md` (20,118 B verbatim; no compression) | Rust build/PyO3 `setattr` (L144–145, L547–566), nextest/Engine Budget/`size_of` (L719–752), Decision ownership & grouped decisions & snapshots & schema (L570–629), objects/zones/layers (L911–988), native observation/v11/facts/naming/capacity errors (L427–525, L686–702) |
 | `managym/cards/AGENTS.md` (13.9 KB) | Card definitions, tokens, Scryfall, subtypes, keywords, learning tokens/observability, support/admission, `Effect`/`TriggerCondition` DSL, abilities, card fixtures (L764–910, L990–1050) |
 | `manabot/AGENTS.md` | Python structure & docs, backends, `Prepared`/`ObservationBatch`, row limits/prefetch, jagged CUDA attention (L244–317), Functions and objects (L318–381), typing (L382–401), checkpoint contracts/readings (L402–426, L454–475), arena/artifact testing commands (L713–718) |
 | `manabot/training/AGENTS.md` (new per finding 2) | Explicit saved configs & run records (from L157–243), Decision-memory rows & `_VECTOR_READS` (L1051–1070, 1.2 KB), Etude training records (L1071–1106, 2.0 KB) |
@@ -120,6 +118,16 @@ seven graphs in 2.58 s with cached Loopflow 0.16.0 build `03907e431`. Root is
 12,517 B and the largest guide is 17,863 B. The removed experiment index has
 no incoming links. Full CI and live harness discovery remain deferred.
 
+### Pass 4 — Concept-review fixes (next)
+
+Delivers review targets 1–5 above in one commit set; teaches whether verbatim engine text plus the 23,000 B scoped limit leaves room (≈2.9 KB) without another rewrite.
+- Restore `managym/AGENTS.md` from `cfa0a0c43` and reapply only the link fixes from `b7da0ae8b` (`git diff cfa0a0c43 b7da0ae8b -- managym/AGENTS.md`). Rerun the line comparison against `7b115505f:AGENTS.md`.
+- Split the size constant in `test_context_docs.py` (root 18,000; scoped 23,000); update `reflect.md:9` and `docs/development.md:420`.
+- Drop the measurement/milestone rows from `experiments/ledger.tsv`; add the row test to `docs/experiments.md#experiment-ledger`; fold `platform` if it shrinks to ≤3 rows (update area vocabulary in docs and test).
+- Remove `<sha>:` branch from the report regex/check and `docs/experiments.md:228`; add the PR-to-path sentence to `.lf/skills/experiment-report.md`.
+- Move `manabot/RESEARCH.md` from the docs no-op case (`select-tests.sh:28`) to the `python_unit` guide case; route it in `verify_plan.py`; update both tests and `docs/development.md:603`.
+- Check: the four infra test files (`--no-sync`, Maturin fixtures as in Pass 3), `scripts/check_loopflow_workflows.py`, `wc -c` on guides.
+
 ## Acceptance check and demo
 
 ```bash
@@ -132,6 +140,11 @@ rg -n "\t(rejected|deferred)\t" experiments/ledger.tsv | head -n 15
 ```
 
 ## Deferred findings
+
+- Review note A (Drop): `exp-03-distillation` and `teacher0-joint-value` stay `deferred`; their effect cells name the July task (question 3 → 3a).
+- Review note B (Drop): the two goals restated in ten files stays, per the brief's direction to state them directly.
+- Review note C (Drop): three skills writing the ledger follows the Graphs.
+- Review note E (deferred check, not blocking): start Codex and Antigravity at the branch root and ask which guides they received — five minutes before merge; needs a person's harness (question 5).
 
 - Concept-review note 5 (Drop): `managym/academy/AGENTS.md` pointer and one test file holding both guide budgets and ledger schema are fine at this size.
 - Codex started inside `managym/cards/` exceeds its 32 KB combined cap (Drop: not the served use; revisit only if such sessions become common — open question 4).
