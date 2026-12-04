@@ -113,19 +113,21 @@ No authentication, credentials, external telemetry, untrusted network parsing, o
 ## Passes
 
 1–3. Projection, writer parity, paired experiment — `c70c52f7b`..`f3a22edf5`.
-4. Second concept review's five targets — `a1c08464e`, `edd11456f`. The third review (`969e529f9`, `scratch/concept-review.html`) found all five met.
-5. Public stack mana value follows the rules in v11, text and observation JSON — `12a690d72`.
+4. Second concept review's five targets — `a1c08464e`, `edd11456f`. The third review (`969e529f9`) found all five met.
+5. Public stack mana value follows the rules in v11, text and observation JSON — `12a690d72`. The fourth review (`2700358ac`, `scratch/concept-review.html`) found both targets met at `c33d5d7bb`: Disturb reads 2 for both seats through Scene, the getter, v11 (effective 0.2, printed 0.0) and text; Exude Toxin X=1 reads 3; the exceptional capture round-trips; pinned pilot, public API and package boundaries pass.
+6. **Next:** printed cost in text decisions states only what the capture establishes (review targets below). Teaches whether the text surface can separate an absent cost from a zero cost without a new wire field.
 
 ## Review targets
 
-Pass 5 (third concept review, Fix here):
+Pass 6 (fourth concept review, Fix here — this branch's `tests/model/test_scene_faces.py:101,104` assert the wrong printed cost):
 
-1. `Observation::spell_data` (`agent/observation.rs` ~1758) carries the rules-derived spell mana value (`Game::object_mana_value`, i.e. `CastChoices::mana_value`) while the game is live, and `StackObjectData::effective_mana_value` returns it. A disturbed Drogskol Armaments targeting Gray Ogre after its last payment reads 2 for both seats through the getter, the v11 `stack::EFFECTIVE_MANA_VALUE` column (0.2; printed base column stays 0.0), the rendered text decision, and an observation JSON round-trip. Exude Toxin with X=1 is the unchanged control.
-2. Observation JSON (`agent/observation_json.rs` ~365, ~1290) round-trips the value only when it differs from the face-cost-plus-X calculation, as an optional field following the permanent `front_mana_value` precedent; older captures without it read their recorded face cost and X. Patch `protocol/*.schema.json` if the stack spell schema changes. The pinned pilot test (`tests/model/test_pinned_pilot.py`) still passes, or the break is declared with `scripts/pinned_pilot.py record --reason`.
+1. A disturbed Drogskol Armaments on the stack renders without a printed price on its spell line for both seats, at both priority stops: the spell line says `mana value 2` and no `cost {0}`, and the bound definition line still says `no mana cost`. The two `test_scene_faces.py` assertions check this instead of `cost {0}; mana value 2`.
+2. The same rule covers the card and permanent lines (`manabot/semantic/text_observation.py` ~1121, ~1227) and the stack spell line (~1538): where an occurrence links to a definition with the same printed face, its printed price is stated once on the definition line; an occurrence whose cost differs from its definition, or with no matching definition, keeps its actual cost symbols. Never read every zero as absent: a genuine `{0}` cost still renders `{0}` somewhere in the decision. Exude Toxin (X=1) is the explicit-cost control, checked for both seats. No new v11 column or wire field (`agent/observation.rs:2151` projection unchanged).
+3. Text goldens and LLM-text tests that pin the old line shape (`tests/semantic/test_text_observation.py` and any recorded text fixtures) are updated, and the pinned pilot, `scripts/public_api.py check` and package-boundary tests still pass.
 
-Not a target: re-running the frozen TLA experiment — its scores stand on their writing revisions, and the frozen panel has no Disturb cards.
+Not a target: re-running the frozen TLA experiment — its scores stand on their writing revisions, the frozen panel has no Disturb cards, and the text surface is outside both training arms.
 
-Ship review owns: keeping the expanded private layout despite the refuted 55% / 1.05× prediction; the main-deck-or-visible-object inventory gate; the Void Winnower / odd-Disturb legality change and the v11 observation correction (an additive optional serialized field — reversible, chosen over fixing each consumer separately, which would leave the observation ambiguous, or substituting the front face's printed cost, which would give the Aura a cost it does not have); reconciliation of the provisional USD 0.41 launcher figure against the USD 15 cap.
+Ship review owns: keeping the expanded private layout despite the refuted 55% / 1.05× prediction; the main-deck-or-visible-object inventory gate; the Void Winnower / odd-Disturb legality change and the v11 observation correction (an additive optional serialized field — reversible, chosen over fixing each consumer separately, which would leave the observation ambiguous, or substituting the front face's printed cost, which would give the Aura a cost it does not have); reader direction — an earlier standalone reader (`deny_unknown_fields` on `WireStackObjectData`) rejects a newly written exceptional capture, while the updated reader loads old captures with their recorded value; reconciliation of the provisional USD 0.41 launcher figure against the USD 15 cap.
 
 ## Deferred findings
 
