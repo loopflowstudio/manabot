@@ -1,10 +1,11 @@
 # Scaling Scene on TLA and comparing Transformer vs packed GRU program encoders
 
-**Current u300 status, 2026-12-04.** The four w160l8 runs stopped at the
-warm-printing CUDA BF16 gate. The study has zero u300 policies and zero
-scored deals. The next probe checks the independent printing layout on CUDA
-and measures four-writer pace for both encoders under a USD 1.80 cap. The
-u300 window is priced from the slower arm inside the USD 20 comparison cap.
+**Current u300 status, 2026-12-04.** The study has zero u300 policies and
+zero scored deals. The printing-independent layout passed both local CPU
+and MPS BF16 checks. A four-writer Blackwell probe stopped on two fixture
+comparisons before training. CUDA parity after Adam and four-writer pace
+remain unmeasured, so the USD 20 u300 window still needs a measured price.
+See [the probe results](#printing-independent-cuda-gate).
 
 ## Frozen u400 prediction
 
@@ -969,6 +970,42 @@ pace after first-update initialization and stay separate from the u300 grid.
 The Reality Fracture sync adds catalog `224bb26ef7cd`. The replay check
 matched the 26 frozen decision frames and all 132 native and 90 Command
 branches. The catalog's next-state digest is `25db46c5208663e03567b80dd3b04c958b853a94054a048ecaa99f101f31c649`.
+
+The CPU smokes each completed a training update with zero nonfinite
+readings and zero rejected steps. Each raw policy reopened and completed
+four Command-replayed legs against pinned `screen-ep2@40901` with zero
+command or state mismatches. The report rendered from those same receipts.
+
+| Encoder | Collection s | Learning s | Max selected behavior log-ratio | Raw u1 SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| Packed GRU | 10.043 | 4.563 | `1.19e-7` | `18d54d84070b3b875dedb20c5cd20ee9cf459c11782ee9ffc5427aff5594de00` |
+| Transformer | 8.844 | 2.575 | `5.96e-8` | `8e6b8ce2eb0f1ecb2b1e08b6d8c57a11bfc6ddb973c1207be9250c236cfddc83` |
+
+Etude submission `6ccc9a430e57` ran revision `012b023fa8f6` on
+`rp-pro6000-s4-9d02ee85a396` at a quoted USD 1.75 under the USD 1.80
+probe cap. Both GRU replicas stopped in the gradient comparison. Both
+Transformer replicas stopped in the printing-token comparison. Every
+attempt stopped before Adam and before the training writer opened.
+
+| Encoder | Etude attempts, seeds 40901 and 40902 | Pre-Adam CUDA BF16 evidence |
+| --- | --- | --- |
+| Packed GRU | `c521d8b8f566`, `8ab826a34ac6` | Cold, partial and full cache paths matched the learner exactly through the critic. Reversing the printing order in the gradient comparison produced a `6.10e-5` number-projection gradient delta. |
+| Transformer | `c72e64a80643`, `087f6232cea6` | Partial and full cache paths matched the learner exactly. The cold path ran under inference mode and diverged at printing token encoding by `0.005859375`, with a critic delta of `0.001450807`. |
+
+For each encoder the same-preparation trace and fixed-program injection
+agreed exactly across grad modes. The prepared-input and weight digest
+prefixes were `52e608895ffa` and `bfa1f14d33a4` for GRU, and `b0f47e5c6194`
+and `8d565ef090be` for Transformer. The launcher's deletion receipt is
+17:00:09 UTC, with about USD 0.09 estimated spend. The probe yielded zero
+training updates and no Blackwell pace to compare with the original L4
+measurements.
+
+The fixture now runs each cache pattern through the same collection mode,
+checks vector order independently, and compares gradients in the same
+printing order. CPU float32 and MPS BF16 both passed these controls for
+both encoders before and after Adam. The CUDA critic threshold remains
+0.002. The original grouped path's first differing CUDA operation still
+has no direct trace.
 
 ### Wide critic diagnostic
 

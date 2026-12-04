@@ -256,3 +256,15 @@ original trace and retain both seed labels.
   measured four-writer pace inside the USD 20 encoder-comparison cap; record
   the endpoint unaffordable if it doesn't fit (review Q2). Passed over: the
   USD 12 staging quote.
+
+## Pass 2h implementation
+
+- Retained the per-printing forward as the shared execution path. The model
+  caches only immutable inputs per device. Collection scopes cache vectors
+  across fixed-weight calls, and the learner recomputes them with gradients.
+- Used the existing `rp-pro6000-s4` template for a four-writer measurement
+  with fixed occupancy. The single rental was capped at USD 1.80. The
+  frozen grouped path's standalone trace quote could not see the provider
+  key in the SSH request process and acquired no machine. The corrected
+  probe supplied provider and storage credentials from Doppler and traces
+  both encoders through the original numerical threshold.

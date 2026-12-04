@@ -159,7 +159,6 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
             )
             with profile if profile is not None else nullcontext():
                 with (
-                    torch.inference_mode(),
                     session.scope(model) as collection,
                     scene_forward_trace(model) as cold_trace,
                 ):
@@ -284,7 +283,9 @@ def check_printing_gradients(model: ScenePolicy, definitions: tuple[int, ...]) -
         states = model.encode_program_tokens(table)
         return model.pool_programs(table, states)[rows].sum(dim=0)
 
-    result = model.encode_printings(tuple(reversed(definitions))).flip(0)
+    result = model.encode_printings(definitions)
+    reversed_vectors = model.encode_printings(tuple(reversed(definitions))).flip(0)
+    torch.testing.assert_close(result, reversed_vectors, atol=0, rtol=0)
     expected = torch.stack([reference(definition) for definition in definitions])
     torch.testing.assert_close(result, expected, atol=0, rtol=0)
     encoder = model.gru if model.gru is not None else model.transformer
@@ -447,9 +448,6 @@ def print_printing_trace(
     warm = warmup.printings | partial.printings
     assert cold.printings.keys() == warm.keys() == learned.printings.keys()
     assert not full.printings
-    for definition, printing in warm.items():
-        for stage, expected in cold.printings[definition].items():
-            torch.testing.assert_close(printing[stage], expected, atol=0, rtol=0)
     for source, trace, printings in (
         ("partial", partial, warm),
         ("full", full, {}),
@@ -469,6 +467,8 @@ def print_printing_trace(
             ),
         }
     print(f"Scene {model.config.encoder} printing trace " + json.dumps(comparisons))
+    for definition, printing in warm.items():
+        torch.testing.assert_close(printing, cold.printings[definition], atol=0, rtol=0)
 
 
 def print_scene_parity_trace(

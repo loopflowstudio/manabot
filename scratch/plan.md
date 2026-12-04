@@ -547,6 +547,27 @@ writers run) the encoder answer at w160l8 — Done-when 2 and 3.
    status beside frozen u400 prediction); re-freeze and launch, or record
    unaffordable.
 
+**Pass 2h result.** Started at `ca5400c6a`. `012b023fa` makes each printing's
+packed shapes independent of the collection cache and binds the synced
+Reality Fracture catalog's replay digest. Both CPU smokes reopened and
+delivered four valid Command-replayed legs apiece. The verifier through
+`8b3451a32` passed 260 tests with eight CUDA skips in 147.785 s. The public
+API matched and package boundaries passed (51 passed, one skip in 20.38 s).
+
+**Counterexample for review.** The single paid probe (`6ccc9a430e57`) hit
+two fixture comparisons before all four writers could open. The GRU
+forwards matched across cache patterns and the reversed-order gradient
+comparison differed by `6.10e-5`. The Transformer differed first at
+printing token encoding (`0.005859375`) between cold inference mode and
+warm no-grad mode. Under the collector's no-grad mode, the Transformer
+partial and full paths matched the learner before Adam. The fixture now
+isolates cache hits, forward ordering, and gradient agreement. Both
+encoders passed the corrected fixture on CPU and MPS BF16 before and after
+Adam. Etude confirmed machine deletion at 17:00:09 UTC and estimated
+USD 0.09. There is no post-Adam CUDA pass, four-writer pace, or priced u300
+window. Review the corrected fixture and the retained CUDA trace before
+authorizing another probe. Done-when 2–5 remain open.
+
 ### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless the bar switches)
 
 - Gate: the fresh u300 comparison on the corrected revision completes its guards
