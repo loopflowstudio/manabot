@@ -112,7 +112,18 @@ for arm in "$BASE" "$CANDIDATE"; do
   (cd "$arm" && git rev-parse HEAD && sha256sum uv.lock &&
     uv run --no-sync python -c 'import hashlib, managym._managym as m; print(hashlib.file_digest(open(m.__file__, "rb"), "sha256").hexdigest())')
 done > "$RESULTS/builds.txt"
-(lscpu; taskset -pc $$; cat /proc/meminfo; cat /sys/fs/cgroup/cpu.max; nvidia-smi -q) > "$RESULTS/host.txt"
+(
+  lscpu
+  taskset -pc $$
+  cat /proc/meminfo
+  for file in /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu/cpu.cfs_{quota,period}_us; do
+    if [ -f "$file" ]; then
+      printf '%s\n' "$file"
+      cat "$file"
+    fi
+  done
+  nvidia-smi -q
+) > "$RESULTS/host.txt"
 
 probe() {
   local arm=$1 size=$2 order=$3
@@ -143,6 +154,33 @@ done
 ```
 
 Before timing, run the same deal schedule from `BASE` with the original CLI and compare its retained commands with the warm arena run. Warm runs prime the host and are excluded. Each invocation opens fresh workers, so reported end-to-end seconds still include worker startup and loading. Pair samples (1,2), (3,4), (5,6), reversing the second pair. For each model report all three paired ratios and their median, absolute games/hour, play-only rate and load time. Use the separate diagnostic runs for calls/rows per forward and their distribution, prepared/transfer bytes and the nested forward clocks. For correctness, join every replay-verified leg by deal seed, deck order and seat. Record Command digests and the first divergence. Give the Command mismatch rate with its denominator on aligned decisions, the fraction of games with divergent Commands and the fraction with different outcomes. Once a game's states diverge, report the rest of that game as divergent rather than counting Commands at unrelated states as direct comparisons. Repeat A if decisions diverge and report the paired change in win, draw and loss outcomes by deal alongside A/A variation. Use captured real rows for legal logits and critic values with the existing parity gates (max absolute differences 1e-4 / 1e-4 at fp32, 1e-3 / 1e-2 at bf16). Complete both timing arms even if bf16 produces Command differences. Promote the compact CUDA arena profile only if replay verifies, its throughput gain separates from drift and paired outcomes agree within the measured variation. Record the resolved profile in results.
+
+### Completed CUDA evaluation comparison
+
+The frozen timing schedule ran the 12 unprofiled timing arms on one RunPod
+L4 at `ea4d92452`. Both checkpoints replay verified all games. Width 64
+matched all 46,320 Commands per pair and its 1.020× median speedup fell
+within the range of timing drift. The champion gained 2.487×, with 26 of
+49,011 aligned Commands differing and four of 512 winners changing. Its
+padded repeats had zero winner changes, and compact exceeded the
+captured-row bf16 legal-logit tolerance. Use padded for CUDA evaluation.
+The pinned original and synced padded champion differed on one leg's trace
+and agreed on all outcomes. The timed pair used the synced build throughout.
+
+The stream number in a trace is the worker's vector slot. The completed
+comparison joined the retained records by deal seed, recorded leg, ordered
+decks, seat and player sampling seeds. The width-64 diagnostics ran on the
+timing host. The champion diagnostics ran on a second L4 after the
+post-run comparator stopped at a stream-number mismatch. The verified
+raw archives and recalculated comparison are under
+`.runs/mtg693/l4-relay-results/` and `.runs/mtg693/l4-relay-diagnostics/`.
+The [report](../experiments/reports/eval_throughput.md#trained-tla-checkpoints-on-runpod-l4-mtg-693)
+records the Etude run addresses, archive digests, results and Flame panels.
+Both Etude archive digests verified. The trace analysis checked both
+matched and deliberately divergent prefixes, and both SVG panels parsed.
+The scoped verifier selects an engine rebuild and integration tests for
+report changes. Those checks go to CI for this report-only pass. CUDA
+training updates and MLX compaction checks remain deferred.
 
 ## Focused checks
 

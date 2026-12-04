@@ -42,6 +42,93 @@ including load averages and per-process peak RSS, and record the revision
 beside the comparison. Start each arm with a fresh output directory and reuse
 the seeded checkpoint bytes across its comparisons.
 
+## Trained TLA checkpoints on RunPod L4 (MTG-693)
+
+The padded profile remains the CUDA evaluation default. Compact's median
+paired speedup was 1.020× for width 64, with padded ahead in one pair. The
+champion gained 2.487×, and four leg winners changed across the 512 matched
+games. The padded champion repeats agreed on every Command and outcome.
+
+One L4 ran both profiles on the same checkpoint bytes and 128 held-out
+deals per invocation. Each deal used its four crossed deck and seat
+assignments. Four vector workers each had 64 slots and two replay threads.
+The three timed pairs per model ran in padded/compact, compact/padded and
+padded/compact order. Each profile opened fresh workers and loaded its
+checkpoint inside the wall timer. Warm runs, the original-source control,
+and the synchronized diagnostics were outside the timing sample.
+
+| Checkpoint and precision | Padded games/hour | Compact games/hour | Paired speedup |
+| --- | ---: | ---: | ---: |
+| Trophies w64l2 u1000, fp32, pair 1 | 49,811 | 50,800 | 1.020× |
+| Trophies w64l2 u1000, fp32, pair 2 | 48,866 | 51,786 | 1.060× |
+| Trophies w64l2 u1000, fp32, pair 3 | 50,573 | 50,258 | 0.994× |
+| Champion w384l8 u800, bf16, pair 1 | 14,005 | 34,676 | 2.476× |
+| Champion w384l8 u800, bf16, pair 2 | 14,007 | 34,838 | 2.487× |
+| Champion w384l8 u800, bf16, pair 3 | 14,123 | 36,018 | 2.550× |
+
+| Median by checkpoint | Padded play games/hour | Compact play games/hour | Padded load (s) | Compact load (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Trophies w64l2 u1000, fp32 | 58,073 | 59,266 | 3.28 | 3.27 |
+| Champion w384l8 u800, bf16 | 14,713 | 39,772 | 4.34 | 4.37 |
+
+Each timed arm replay verified 512 games. Width 64 matched all 46,320
+Commands per pair and went 235–0–277 (wins, draws, losses) in both profiles.
+Every champion pair had the same 26 first Command mismatches among 49,011
+aligned decisions (0.0530%). Those diverged in 26 of 512 games (5.08%) and
+changed four winners (0.781%). Two wins became losses and two losses became
+wins. Both profiles went 316–0–196. The paired change in score was 0.00
+percentage points, with a 95% interval of −0.781 to +0.781 points from
+resampling whole deals. The first difference was at deal 40900, leg 1,
+decision index 207. On the same pre-decision state, padded chose offer 3 and
+compact chose offer 4. The comparison stops counting aligned Commands at
+each game's first divergence.
+
+The pinned original and synced padded control matched at width 64. For the
+champion they took different Commands in one leg and produced the same
+winner in all 512. Both timed profiles ran from the synced revision
+`ea4d92452`, with Python 3.13.7 and Torch 2.15.0+cu132. Both revisions used
+native extension `f46da00cd93b` and lockfile `987d796224f0`. The timing
+worker used an AMD EPYC 7542 with a 13.6-vCPU cgroup quota. The L4 was
+`exp73-layout-gpu-c00da33c0d8d`.
+
+The timed summaries, original controls, replay receipts, and width-64
+profiled receipts are in Etude run `mtg693/l4-vector-profiles-retry@0`,
+output `arena-results.tar.gz` (SHA-256
+`45a81d573a2b4a9c26b1d161599b6f3a245739666ca7163facb2b7c0e3ca8f79`).
+The post-run comparator initially keyed by transient worker stream,
+which can change when games finish in a different order. Rejoining the
+retained traces by deal, deck order and seat produced the counts above.
+
+Separate diagnostics measured the device counters below. The clocks are
+sums across workers and can overlap. The two profiles for each checkpoint
+used the same host for that diagnostic pair. The champion diagnostic pair
+ran later on L4 `exp73-layout-gpu-d0b1be8f03dc`, with the same code and
+lockfile and a separately built extension (`09628521ec9e`), after the
+timing rental was released.
+
+| Diagnostic | Forwards / rows | Rows/call, mean / p50 / p90 | Transfer (GB) | CUDA model (worker s) | Host prepare / forward (worker s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Width 64 padded | 1,355 / 46,320 | 34.18 / 31 / 64 | 22.87 | 51.45 | 7.22 / 64.85 |
+| Width 64 compact | 1,355 / 46,320 | 34.18 / 31 / 64 | 4.98 | 53.67 | 6.82 / 63.28 |
+| Champion padded | 1,627 / 50,279 | 30.90 / 21 / 64 | 34.66 | 385.46 | 11.20 / 400.87 |
+| Champion compact | 1,630 / 50,264 | 30.84 / 21 / 64 | 5.73 | 105.62 | 6.63 / 115.84 |
+
+On 74 captured width-64 rows, compact's maximum absolute differences
+were 8.58e-6 in legal logits and 9.69e-7 in critic values, both below
+1e-4. On 48 champion rows the maxima were 0.125 and 0.00391. The
+champion exceeded the 0.001 legal-logit gate and passed the 0.01 critic
+gate. Regrouping the same champion rows through the padded profile produced
+the same maxima. The host phases are available in the
+[width-64 Flame panel](eval_throughput_l4_w64.svg) and
+[champion Flame panel](eval_throughput_l4_w384.svg).
+
+Etude run `mtg693/l4-champion-diagnostics@0` holds the champion
+`arena-results.tar.gz` (SHA-256
+`3dcda3cc0113c8f5391fda1f94ee2bbf46132575349f2298a69c69fd682c611e`).
+Etude recorded all three paid rentals deleted. It lists USD 0.0849
+billed for setup, USD 0.1197 billed for the timing rental, and an
+estimated USD 0.09 for the separate champion diagnostics.
+
 ## Etude synchronous worker smoke (MTG-527, November 29, 2026)
 
 The managed M4 Max runner replay-verified 512 games at 18,799 games/hour.
