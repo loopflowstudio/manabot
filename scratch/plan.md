@@ -48,16 +48,11 @@ Done:
 
 - **11** `0c3031952aed` located the first fixed-printing difference at the program pool's CUDA `index_add` (1.19e-7 on identical inputs). Deterministic CUDA removed all captured drift. Both settings agreed at the readout, so this run did not isolate the cause of the full value gap. The ordinary gate still exceeded 0.002 at both widths before Adam.
 
-### Pass 12 (next) Rerun the Blackwell compile grid
+- **12** `f21f9290c84e` and `0c1dc182dfb8` reran the Blackwell compile gates with the revised BF16 gradient tolerance and isolated compiler caches. Both w64l2 checks passed. The w160l8 compiled gradient and eager post-Adam value checks failed. The six timing cells remain unmeasured. Both rentals were deleted and the candidate retired.
 
-Recover the frozen `timing-compile` candidate from `24c2f7f4e281` and apply
-the CUDA BF16 gradient criterion above. Keep the frozen CPU and CUDA
-forward criteria, the independent on-policy gate, and the warmup and
-paired block order. Run the focused CPU parity and checkpoint replay,
-then measure warm active ms/row, graph counts, recompiles, and break-even
-at both widths and all three execution-row settings on `bench-rp-pro6000`.
-Use the launcher quote and remaining study cap before admitting the
-attempt. Record any gate that still prevents measuring the grid.
+The Blackwell eager value gap after Adam and its compiled gradient gap
+before Adam break the premise that BF16 rounding tolerance alone admits
+the grid. Review and realign before building another CUDA candidate.
 
 ### L4 parity follow-up
 

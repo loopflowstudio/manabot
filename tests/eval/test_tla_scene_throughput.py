@@ -79,49 +79,6 @@ def test_timing_is_one_job_with_alternating_matched_arms(tmp_path: Path) -> None
     assert all(arm.minibatch_rows == 256 for arm in probes)
 
 
-def test_compile_timing_pairs_all_workloads_and_measures_break_even() -> None:
-    [request] = read_training_jobs(Path(study.__file__), ("--stage", "timing-compile"))
-    assert request.job.name == "timing-compile-isolated"
-    assert request.job.seeds == (60906,)
-    assert request.job.max_usd == Decimal("6.06")
-    assert (
-        "train_mode_collection_and_learner_agree or compiled_scene_block"
-        in request.job.setup
-    )
-    config = timing.TimingConfig(compare_compile=True)
-    arms = list(timing.timing_arms(config))
-    forward, reverse = arms[:12], arms[12:]
-    assert forward == [replace(arm, block=1) for arm in reversed(reverse)]
-    assert len({arm.workload for arm in forward}) == 6
-    for eager, compiled in zip(forward[::2], forward[1::2], strict=True):
-        assert {eager.implementation, compiled.implementation} == {"eager", "compiled"}
-        assert (
-            timing.reading(config, eager).settings
-            == timing.reading(config, compiled).settings
-        )
-    readings = []
-    for arm in arms:
-        compiled = arm.implementation == "compiled"
-        active = 1 if compiled and arm.block == 1 else 2
-        warm = {
-            "rows": 1000,
-            "time/collection": active,
-            "time/learning": 0,
-            "learner_forwards": 1,
-            "optimizer_exposures": 1,
-            "numerical/optimizer_steps": 1,
-            "compile/seconds": 0,
-        }
-        cold = warm | {"time/collection": 50, "compile/seconds": 10 if compiled else 0}
-        recompile = warm | {"compile/seconds": 2, "time/collection": active + 2}
-        readings.append((arm, [cold, recompile, warm, warm, warm]))
-    summaries = timing.summarize_workloads(readings)
-    assert len(summaries) == 6
-    for summary in summaries:
-        assert summary["compiled_over_eager_by_block"] == {1: 0.5, 2: 1}
-        assert summary["compile_break_even_updates_by_block"] == {1: 12, 2: None}
-
-
 def test_timing_uses_collected_rows_and_only_top_level_active_time() -> None:
     learner_prep = "time/learning/minibatches/forward_and_loss/preparation_and_transfer"
     rows = [

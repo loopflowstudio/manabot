@@ -676,6 +676,31 @@ the separate worker processes that run the timing arms. It retains the
 eight-graph limit and the same seed under
 `tla_scene_throughput/timing-compile-isolated@60906`.
 
+The isolated retry ran `0c1dc182dfb8` on RTX PRO 6000 Blackwell Server
+Edition with Torch 2.15.0+cu132 (launch `ce00134d1824`, attempt
+`0ed699c98f74`). Both CPU float32 compiled cases passed. With isolated
+caches, both CUDA cases reached the gradient comparison. At w64l2, both
+CUDA BF16 cases passed before and after fused Adam, including checkpoint
+reopening. At w160l8, the compiled forward checks passed before Adam.
+Eight of 204,800 gradient entries for `blocks.6.mlp.0.weight` exceeded the
+combined `rtol=0.02`, `atol=0.01` bound before Adam. The largest absolute
+difference was `0.01580810546875`. The independent eager case passed
+before Adam and exceeded the forward value bound in eight of 16 rows after
+Adam. The post-Adam value error matches the direct-packing trial below.
+
+| Model | Eager collection-to-learner value error, before / after Adam | Compiled versus eager gradient error, before / after Adam |
+| --- | ---: | ---: |
+| w64l2 | 0.00024414062 / 0 | 0.00048828125 / 0.001953125 |
+| w160l8 | 0 / 0.015625 | 0.01580810546875 / n/a |
+
+The setup gates stopped all six workloads. Warm rates, timing-arm
+recompiles and break-even remain unmeasured. Scene stays eager and the
+compile trial is retired from the active declaration. Etude estimated
+USD 0.23 for the isolated retry and confirmed deletion of
+`bench-rp-pro6000-07112115d597` at 19:30:38 UTC. To reproduce the isolated
+trial, run `uv run etude check experiments/tla_scene_throughput.py --stage timing-compile`
+from `0c1dc182dfb8`.
+
 ### Chunked Scene GRU backward
 
 Exploratory. Can 64-step packed GRU chunks reduce warm active milliseconds

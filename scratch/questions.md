@@ -259,3 +259,17 @@ the stated numeric contract and needs an explicit decision.
   and replayed both complete games (172 and 438 Commands) in 31.74 s.
 - The scoped verifier stopped during the native dev extension rebuild
   at 100.33 s. The receipt is deferred to CI.
+
+## Pass 12 Blackwell compile gate
+
+- Started from `f9e2dc919cfffe598bd46fc332cacb960623860f`. Both eager and
+  compiled CPU parity cases passed at both widths in 61.88 s (four CUDA
+  skips). Package boundaries, timing, projection and viewer checks passed
+  59 tests in 249.88 s (one skip). The stacking and blanked-program tests
+  passed in 17.93 s. The public API and Etude declaration checks passed.
+- The compiled CPU smoke and replay took 88.32 s and 14.80 s respectively.
+  The recorded u1 digest and 283 replayed Commands are in the report.
+- After isolating Dynamo, the two CPU compiled cases and the paired
+  schedule test passed in 182.55 s (two CUDA skips). The scoped verifier
+  from the pass start reached its 260-second limit during the native dev
+  extension rebuild. The integration receipt is deferred to CI.
