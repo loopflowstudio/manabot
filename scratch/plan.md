@@ -67,7 +67,7 @@ The updated MTG-677 base includes the measured search path and the MTG-681 check
 
 The parent's evaluation job failed because its experiment list omitted `search_sweep`. The candidate's discovery test passed, alongside the search-sweep and package boundary checks (58 passed, one skipped).
 
-On a fresh native build of the stacked head, 21 focused tests passed across vector evaluation, Academy search, Torch and MLX collection, training run records and checkpoint compatibility. The production arena loader opened both frozen checkpoints at their saved widths. These checks ran locally with the arena profile. The matched L4 runs remain deferred after the rental capacity failure.
+On a fresh native build of the initial publication stack, 21 focused tests passed across vector evaluation, Academy search, Torch and MLX collection, training run records and checkpoint compatibility. After syncing the updated parent, 14 focused tests passed with the retained extension for that engine source. The production arena loader opened both frozen checkpoints at their saved widths on each stack. The matched L4 runs remain deferred after the rental capacity failure.
 
 ## Delete — do not maintain
 
