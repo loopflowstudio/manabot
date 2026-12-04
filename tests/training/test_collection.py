@@ -218,8 +218,7 @@ def test_collection_logs_and_bootstrap_survive_weight_change(
     second = collect(collector, agent, 7)
     assert forward.call_count > 0
     assert all(
-        call.args[0] is agent and call.kwargs["distribution"]
-        for call in forward.call_args_list
+        call.args[0] == agent.forward_distribution for call in forward.call_args_list
     )
     rows = trajectory_rows(second)
     # Nonterminal streams resume at precisely the bootstrap state, under new

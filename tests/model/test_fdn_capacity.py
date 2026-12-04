@@ -15,11 +15,7 @@ from manabot.backends.torch.policy import ActorCritic
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, encode_policy_batch, shared_space
-from manabot.eval.agents import (
-    ResidentPolicy,
-    Sampler,
-    read_checkpoint_inputs,
-)
+from manabot.eval.agents import PolicyCache, Sampler
 from manabot.infra.config import ModelConfig, RewardConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.prepare import Prepared
@@ -237,7 +233,8 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
         return teacher.evaluate(inputs)[0]
 
     teacher.cache_programs()
-    scalar = Sampler(ref.key, ResidentPolicy(forward, read_checkpoint_inputs(ref)))
+    policies = PolicyCache(lambda _ref, _precision: forward)
+    scalar = Sampler(ref.key, policies.forward(ref, "float32"))
     deal_space = shared_space(saved_space, space, seat_mana=False)
     with closing(
         Env(Match(attempt.matchup), deal_space, Reward(RewardConfig()))
