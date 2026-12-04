@@ -1,28 +1,18 @@
-at: eab7dd15f5719aa24e77691151a32a8610fd6332
+at: 27ad0c76fe8b7a3d1c48911306fcce06e336425c
 first:
-  - path: managym/README.md
-    why: Which Delve choices a player can make
-  - path: managym/src/flow/mana/profile.rs
-    why: Exhaustive static payment classifier and catalog guard
-  - path: managym/src/flow/layers.rs
-    why: Graveyard read slice and distinguishable card keys
-  - path: managym/state/src/predicate.rs
-    why: Hashable graveyard arrival facts for card keys
-  - path: managym/src/flow/game.rs
-    why: Graveyard/exile revision counter and DerivedCache ceiling
-  - path: managym/src/flow/statics.rs
-    why: Cache invalidation and reads from suppressed abilities
-  - path: managym/src/flow/interchangeable.rs
-    why: Detecting live rules references to individual candidates
-  - path: managym/src/flow/mana.rs
-    why: Parameterized equivalence matching in SourceClassCache
-  - path: managym/src/flow/mana/coupled.rs
-    why: One representative per class in coupled search
-  - path: managym/src/flow/mana/help.rs
-    why: Caching Delve legality per class while offering every card
-  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Pure Delve, search bounds, payment order, filtered Delve
-  - path: managym/src/flow/mana/tests/manual_payment.rs
-    why: Ten-Forest search bound and payable control
-  - path: .lf/qa/engine.md
-    why: Release ceiling check and Teval payment sweep notes
+  - path: docs/experiments.md
+    why: Preset budgets, checkpoint selection, and warm Adam forks
+  - path: manabot/recipes/tla_trophy.md
+    why: Dated schedule amendment and retained comparison evidence
+  - path: manabot/recipes/tla_trophy_cohort.py
+    why: Standing preset horizons beside the frozen cohorts
+  - path: manabot/recipes/tla_trophy.py
+    why: Shared iteration schedule follows the champion horizon
+  - path: manabot/eval/tla_control.py
+    why: Shared update targets and equal-time endpoint release
+  - path: experiments/tla_frontier.py
+    why: Frozen MTG-609 launch grid and caps
+  - path: tests/eval/test_tla_endpoints.py
+    why: Scored frozen and full-grid comparisons
+  - path: tests/eval/test_tla_report.py
+    why: Page builds for both candidate horizons

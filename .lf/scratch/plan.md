@@ -272,31 +272,31 @@ Drafted ahead of implementation (verify numbers and behavior match when Pass 1 l
 - `manabot/recipes/tla_trophy.md`
 - `.lf/skills/experiment-design.md`
 
-## Passes
+## Completed passes
 
-1. **Schedule, presets, cross-horizon control evaluation, and tests.**
-   `tla_trophy.py` (`steps=LARGE.updates`), `tla_trophy_cohort.py` (`MEDIUM`,
-   `LARGE`), `tla_control.py` (`equal_update_target`, `last_save_at` used for
-   `final`, equal-time endpoint released once past the control end,
-   `no-final-update` docstring), `experiments/tla_frontier.py` (local frozen
-   `MEDIUM_PRESET`), and tests: `test_tla_trophy_recipe.py`,
-   `test_tla_trophy_cohort.py`, `tla_trial_fixture.py`, `test_tla_control.py`,
-   `test_tla_endpoints.py`, `test_tla_report.py`.
-   *Teaches:* whether the endpoint release changes any archived-trial schedule
-   (it should not; existing endpoint tests are the check).
+1. `27ad0c76f` sets the standing recipe, pins the MTG-609 declaration, and verifies cross-horizon Etude scheduling and endpoint readout.
+2. `1b212d17c` drafts the docs and ledger amendment. `27ad0c76f` aligns them with the endpoint tests and completes local acceptance.
 
-2. **Docs, ledger amendment, and full verification.**
-   `manabot/recipes/tla_trophy.md` (dated `tla-v3` amendment row),
-   `docs/experiments.md`, `.lf/skills/experiment-design.md`: raised horizons,
-   eval cap figures, the four-row "which checkpoint each reading uses against
-   `tla-v2`" table beside the family list, the endpoint-release rule, and
-   reworded equal-horizon lines ("The last save at the preset's final update
-   plays 160 deals", "`u100..u400` for `MEDIUM`", "To follow a `MEDIUM` screen
-   through `u2000` … retraining the first 400 updates", the guard's "final 50
-   updates" now compared against `u351–400` ceilings — still a ceiling, say so).
-   Warm-Adam fork paragraph says a fork restarts its update count, and so the
-   schedule, at zero. Then the full acceptance check (pytest list above,
-   `etude check`, `public_api.py check`, `check_loopflow_workflows.py`, `ruff`).
+## Verification
+
+- `uv run --no-sync etude check experiments/tla_trial_template.py` declared seeds
+  40901 and 40902 at 44 hours and USD 6.00 each. The recipe test confirms `u800`
+  and a 4,000-step schedule with the 10,000-step reference.
+- The eight acceptance test files passed 136 tests in 26.05 seconds, including
+  offline endpoint scoring and page builds for both horizons against both frozen
+  cohorts and a synthetic full-grid cohort. The MTG-609 declarations retain
+  their `u400` / 50 grid. A 116.7 s/update live-line fixture reads its `u300`
+  equal-time endpoint once the `u400` save arrives.
+- `uv run --no-sync python scripts/verify_plan.py run --base 502f355956d9b97a68e5445134c111b99ed55928`
+  passed 297 checks in 90.177 seconds, including a dev extension rebuild. The
+  receipt at `.cache/verify-plan.json` covers the implementation and docs before
+  their commit.
+- The public API snapshot, Loopflow workflow checks, Ruff lint and format, and
+  `git diff --check` passed.
+
+The equal-update family schedules only the latest save at each control's target,
+matching the historical last-save rule. The equal-time endpoint can occur past
+`u400` or `u2000` if the candidate saves more updates in the same active time.
 
 ## Review targets
 
