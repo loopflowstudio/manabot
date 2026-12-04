@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::flow::payment::TapPayment;
-use crate::state::card::{Keyword, Keywords, StaticAbility};
 use crate::state::effect::Modification;
 use crate::state::payment::Toward;
 use std::borrow::Cow;
@@ -153,8 +152,7 @@ fn coupling(
 
 impl<'a> CoupledPayment<'a> {
     /// Count ordinary mana pips only when each tap consumes itself and
-    /// produces one of its current outputs. A hexproof grant can change on
-    /// tap, but no mana ability may read it.
+    /// produces one of its current outputs.
     pub(super) fn independent_tap_pips(&self, obligations: &[Obligation]) -> Option<usize> {
         let game = self.game;
         if game.state.suspended_decision.is_some()
@@ -172,18 +170,24 @@ impl<'a> CoupledPayment<'a> {
         })?;
         // Inspect the copiable rules on both sides, including abilities currently
         // unavailable. A tap could enable one that the payment model cannot see.
-        let hexproof = Keywords::of(&[Keyword::Hexproof]);
-        game.state.permanents.iter().flatten().all(|permanent| {
-            let object = &game.state[permanent.object];
-            object.triggered_mana_abilities.is_empty()
-                && object.statics.iter().all(|ability| {
-                    matches!(ability, StaticAbility::KeywordGrant(grant) if grant.keywords == hexproof)
-                })
-                && object.activated_abilities.iter().all(|ability| {
-                    !ability.is_mana_ability()
-                        || ability.is_simple_mana_tap() && !profile::ability_reads_board(ability)
-                })
-        }).then_some(pips)
+        game.state
+            .permanents
+            .iter()
+            .flatten()
+            .all(|permanent| {
+                let object = &game.state[permanent.object];
+                object.triggered_mana_abilities.is_empty()
+                    && object
+                        .statics
+                        .iter()
+                        .all(BoardArithmeticProfile::static_allows_independent_taps)
+                    && object.activated_abilities.iter().all(|ability| {
+                        !ability.is_mana_ability()
+                            || ability.is_simple_mana_tap()
+                                && !profile::ability_reads_board(ability)
+                    })
+            })
+            .then_some(pips)
     }
 
     pub(super) fn new(
@@ -263,7 +267,6 @@ impl<'a> CoupledPayment<'a> {
         {
             return false;
         }
-        let allowed_keywords = Keywords::of(&[Keyword::Flying, Keyword::Indestructible]);
         game.state.permanents.iter().flatten().all(|permanent| {
             let object = &game.state[permanent.object];
             object.triggered_mana_abilities.is_empty()
@@ -271,14 +274,10 @@ impl<'a> CoupledPayment<'a> {
                     .activated_abilities
                     .iter()
                     .any(ActivatedAbilityDefinition::is_mana_ability)
-                && object.statics.iter().all(|ability| match ability {
-                    // The cost is already priced and no blockers are declared during payment.
-                    StaticAbility::BlockRestriction(_) | StaticAbility::SpellsCostLess(_) => true,
-                    StaticAbility::KeywordGrant(grant) => {
-                        grant.keywords.without(allowed_keywords) == Keywords::default()
-                    }
-                    _ => false,
-                })
+                && object
+                    .statics
+                    .iter()
+                    .all(BoardArithmeticProfile::static_allows_independent_taps)
         })
     }
 
@@ -484,6 +483,27 @@ struct CoupledSearch<'a, 'game> {
     failed: FastHashSet<CoupledMemoKey>,
 }
 
+impl SourceClassCache<'_, (), ()> {
+    /// On a fork the next step can change a land's type or restore a suppressed
+    /// static. Entry turn, summoning sickness and static timestamps still matter.
+    fn first_transition(&mut self, game: &Game, index: usize) -> bool {
+        let seen = self.get_matching(index, (), |other, source| {
+            let a = game.live_permanent(other.permanent);
+            let b = game.live_permanent(source.permanent);
+            let turn = game.state.turn.turn_number;
+            a.summoning_sick == b.summoning_sick
+                && a.entered_this_turn(turn) == b.entered_this_turn(turn)
+                && game.copiable_printed(source.object).statics.is_empty()
+                && game.interchangeable_permanents(other.permanent, source.permanent)
+        });
+        if seen.is_some() {
+            return false;
+        }
+        self.insert(index, (), ());
+        true
+    }
+}
+
 impl CoupledSearch<'_, '_> {
     fn after(
         &mut self,
@@ -675,13 +695,18 @@ impl CoupledSearch<'_, '_> {
                     if *tap_remaining > 0 {
                         let tap = activation.tap_cost.as_ref().expect("counted tap cost");
                         let asker = Asker::if_present(game.permanent_object(*permanent));
+                        let mut classes = SourceClassCache::new(&model, obligations, &[]);
                         return game
                             .tap_candidates(player, &tap.predicate, asker)
                             .into_iter()
                             .find_map(|candidate| {
-                                let source = model.sources.iter().find(|source| {
+                                let index = model.sources.iter().position(|source| {
                                     source.permanent == candidate && source.untapped
                                 })?;
+                                if !classes.first_transition(&game, index) {
+                                    return None;
+                                }
+                                let source = &model.sources[index];
                                 self.after(
                                     game.clone(),
                                     obligations,
@@ -746,10 +771,7 @@ impl CoupledSearch<'_, '_> {
 
         // An invariant source only needs a native transition while funding a
         // native activation. Else the pure finish accounts for its supply.
-        let mut purposes = None;
-        let tap_sets =
-            model.tap_candidate_sets(obligations.iter().filter_map(Obligation::tap_candidates));
-        let mut invariant_tried = Vec::new();
+        let mut classes = SourceClassCache::new(&model, obligations, fee_purpose);
         let prefix_taps = self.prefix_taps;
         let all_sources = self.policy == SourcePolicy::All && prefix_taps.is_none();
         let production_allowed = funding
@@ -765,25 +787,6 @@ impl CoupledSearch<'_, '_> {
             .enumerate()
             .filter(|_| production_allowed)
         {
-            let invariant = *fixed == PaymentCoupling::Invariant
-                && roles.iter().all(|role| *role == PaymentCoupling::Invariant);
-            if invariant && funding {
-                if invariant_tried.iter().any(|&previous| {
-                    PurposeProjection::sources_equivalent(
-                        || {
-                            Some(purposes.get_or_insert_with(|| {
-                                PurposeProjection::for_model(&model, obligations, fee_purpose)
-                            }))
-                        },
-                        &model.sources[previous],
-                        source,
-                        &tap_sets,
-                    )
-                }) {
-                    continue;
-                }
-                invariant_tried.push(index);
-            }
             let steps = source
                 .fixed
                 .iter()
@@ -795,10 +798,13 @@ impl CoupledSearch<'_, '_> {
                         .zip(roles)
                         .filter_map(|(ability, &role)| all_sources.then_some((role, ability.kind))),
                 );
-            for (role, kind) in steps {
-                if role == PaymentCoupling::Invariant && !funding {
-                    continue;
-                }
+            let mut steps = steps
+                .filter(|(role, _)| *role != PaymentCoupling::Invariant || funding)
+                .peekable();
+            if steps.peek().is_none() || !classes.first_transition(&game, index) {
+                continue;
+            }
+            for (_, kind) in steps {
                 self.prefix_taps = prefix_taps.map(|budget| budget - 1);
                 let path = self.after(
                     game.clone(),
@@ -840,8 +846,10 @@ impl CoupledSearch<'_, '_> {
                 if *remaining == 0 {
                     return self.visit(game, tail);
                 }
+                let mut classes = SourceClassCache::new(&model, obligations, &[]);
                 model
                     .tap_candidates(&model.resources(), candidates)
+                    .filter(|&index| classes.first_transition(&game, index))
                     .find_map(|index| {
                         let source = &model.sources[index];
                         self.after(
@@ -913,7 +921,12 @@ impl CoupledSearch<'_, '_> {
         let player = self.payment.player;
         if profile.stateful_delve() && helped.cost.generic() > 0 {
             if let Some(spell) = helped.permissions.help.delve {
-                for object in game.graveyard_payers(player, spell) {
+                let cards = game.graveyard_payers(player, spell);
+                let mut tried = FastHashSet::default();
+                for (object, key) in profile.reads.graveyard.payment_keys(game, &cards) {
+                    if !tried.insert(key) {
+                        continue;
+                    }
                     if let Some(path) = self.after(
                         game.clone(),
                         obligations,
@@ -938,12 +951,18 @@ impl CoupledSearch<'_, '_> {
                 return Some(prepend(PaymentStep::Spend, path));
             }
         }
-        for source in model
+        let mut classes = SourceClassCache::new(model, obligations, &[]);
+        for (index, source) in model
             .sources
             .iter()
-            .filter(|source| source.untapped && source.waterbend)
+            .enumerate()
+            .filter(|(_, source)| source.untapped && source.waterbend)
         {
-            for payment in game.tap_payments(&helped.cost, helped.permissions, source.permanent) {
+            let payments = game.tap_payments(&helped.cost, helped.permissions, source.permanent);
+            if payments.is_empty() || !classes.first_transition(game, index) {
+                continue;
+            }
+            for payment in payments {
                 let step = if payment.toward == Toward::Waterbend {
                     PaymentStep::Waterbend(source.permanent)
                 } else {
