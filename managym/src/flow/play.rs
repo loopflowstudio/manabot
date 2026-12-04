@@ -1301,10 +1301,10 @@ impl Game {
         }));
         // "X targets" (CR 601.2c): X can't exceed the legal candidates.
         let spell = cast.spell(&self.state[object]);
-        for requirement in spell.target_requirements() {
+        for requirement in spell.target_requirements().iter() {
             if requirement.exact_x() {
                 let legal = self
-                    .legal_spell_targets(player, object, spell, &requirement)
+                    .legal_spell_targets(player, object, spell, requirement)
                     .count();
                 values.retain(|x| usize::from(*x) <= legal);
             }
@@ -1468,8 +1468,7 @@ impl Game {
             self.legal_spell_targets(player, object, spell, requirement)
                 .collect::<Vec<_>>()
         };
-        candidates(requirement)
-            .into_iter()
+        self.legal_spell_targets(player, object, spell, requirement)
             .filter(|&target| {
                 requirement.relation.is_some()
                     || self.relations_admit(requirements, index, target, &[], candidates)
@@ -2591,7 +2590,7 @@ impl Game {
     ) -> impl Iterator<Item = i32> + 'a {
         let bounds = self.activation_x_bounds(player, permanent, ability_index, ability);
         let has_mana_x = ability.mana_cost.x > 0;
-        let has_targets = !ability.target_requirements().is_empty();
+        let has_targets = ability.has_target_requirements();
         let source = ActivationSource::Permanent(permanent);
         bounds
             .take_while(move |&x| {
@@ -2654,7 +2653,7 @@ impl Game {
                 .contains(&x)
             && (ability.mana_cost.x == 0
                 || self.activation_payable(player, source, *ability_index, ability, x as u8))
-            && (ability.target_requirements().is_empty()
+            && (!ability.has_target_requirements()
                 || self.activation_targets_available(player, source, *ability_index, ability, x));
         if !legal {
             return Err(AgentError("illegal value of X".into()));

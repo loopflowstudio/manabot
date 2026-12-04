@@ -16,7 +16,7 @@ use crate::{
             Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector, PlayerSelector,
             Scope, TargetRequirement, TargetSpec, TriggerSubject, Whose,
         },
-        card::{Keyword, Keywords},
+        card::{CardType, Keyword, Keywords},
         effect::{EffectDuration, Modification},
         game_object::{AbilitySource, ObjectId, PermanentId, PlayerId, Target},
         player::PlayerConfig,
@@ -710,6 +710,58 @@ fn hexproof_target_wordings_preserve_controller_and_predicate_restrictions() {
             PlayerId(1 - owner.0)
         ));
     }
+}
+
+#[test]
+fn controlled_target_branches_use_layered_types_in_battlefield_order() {
+    let (mut game, _, _, creature, Target::Permanent(land)) = fixture() else {
+        unreachable!()
+    };
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let opposing_creature = game
+        .scenario_force_battlefield(opponent, "Gray Ogre", true)
+        .unwrap();
+    let land_target = Target::Permanent(land);
+    let opposing_target = Target::Permanent(opposing_creature);
+    let spec = TargetSpec::any_of(vec![
+        TargetSpec::creature_opponent_controls(),
+        TargetSpec::creature_you_control(),
+    ]);
+    assert_eq!(
+        game.legal_targets_for_spec(&spec, you),
+        vec![creature, opposing_target]
+    );
+
+    game.apply_continuous(
+        None,
+        you,
+        [game.affected_permanent(land).unwrap()],
+        Modification::AddTypes(vec![CardType::Creature]),
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(
+        game.legal_targets_for_spec(&spec, you),
+        vec![creature, land_target, opposing_target]
+    );
+    assert_eq!(
+        game.legal_targets_for_spec(&TargetSpec::any_target(), you),
+        vec![
+            Target::Player(you),
+            Target::Player(opponent),
+            creature,
+            land_target,
+            opposing_target
+        ]
+    );
+
+    let restricted = TargetSpec::permanent_you_control(
+        CardPredicate::creature().and_not(CardPredicate::card_type(CardType::Land)),
+    );
+    assert_eq!(
+        game.legal_targets_for_spec(&restricted, you),
+        vec![creature]
+    );
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use std::sync::LazyLock;
+use std::{borrow::Cow, sync::LazyLock};
 
 use super::card::{CardType, Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
@@ -202,8 +202,14 @@ impl<'a> TriggerRule<'a> {
     }
 
     /// Target clauses belong to the program selected at placement.
-    pub fn target_requirements(self, chosen_modes: Option<&[usize]>) -> Vec<TargetRequirement> {
-        effect_target_requirements(&self.effects_for_modes(chosen_modes))
+    pub fn target_requirements(
+        self,
+        chosen_modes: Option<&[usize]>,
+    ) -> Cow<'a, [TargetRequirement]> {
+        match self.modes().zip(chosen_modes) {
+            Some((rule, chosen)) => effect_target_requirements(rule.selected(chosen)),
+            None => effect_target_requirements(self.effects.iter()),
+        }
     }
 
     /// Show the intervening condition with the program in observation frames.
@@ -2296,7 +2302,13 @@ pub struct Modes {
 }
 
 impl Modes {
-    pub fn selected<'a>(&'a self, chosen: &'a [usize]) -> impl Iterator<Item = &'a Effect> {
+    pub fn selected<'a, 'm>(
+        &'a self,
+        chosen: &'m [usize],
+    ) -> impl Iterator<Item = &'a Effect> + Clone + 'm
+    where
+        'a: 'm,
+    {
         chosen.iter().flat_map(|&index| &self.modes[index])
     }
 }
@@ -4993,22 +5005,26 @@ impl From<i32> for EffectValue {
 
 /// Explicit clauses preserve independent targets, including repeated specs.
 /// Unwrapped effects retain the shared "that target" convention.
-pub fn effect_target_requirements(effects: &[Effect]) -> Vec<TargetRequirement> {
-    let clauses: Vec<_> = effects
-        .iter()
-        .filter_map(|effect| match effect {
-            Effect::TargetClause { requirement, .. } => Some(requirement.clone()),
-            _ => None,
-        })
-        .collect();
-    if clauses.is_empty() {
-        effects
-            .iter()
-            .find_map(Effect::target_spec)
-            .map(|spec| vec![TargetRequirement::one(spec.clone())])
-            .unwrap_or_default()
-    } else {
-        clauses
+pub fn effect_target_requirements<'a>(
+    mut effects: impl Iterator<Item = &'a Effect> + Clone,
+) -> Cow<'a, [TargetRequirement]> {
+    let mut clauses = effects.clone().filter_map(|effect| match effect {
+        Effect::TargetClause { requirement, .. } => Some(requirement),
+        _ => None,
+    });
+    match (clauses.next(), clauses.next()) {
+        (Some(first), Some(second)) => Cow::Owned(
+            [first, second]
+                .into_iter()
+                .chain(clauses)
+                .cloned()
+                .collect(),
+        ),
+        (Some(clause), None) => Cow::Borrowed(std::slice::from_ref(clause)),
+        (None, _) => match effects.find_map(Effect::target_spec) {
+            Some(spec) => Cow::Owned(vec![TargetRequirement::one(spec.clone())]),
+            None => Cow::Borrowed(&[]),
+        },
     }
 }
 

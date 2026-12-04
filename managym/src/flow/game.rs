@@ -4,7 +4,7 @@
 use crate::state::card::SpellProfile;
 use crate::state::player::{ManaFloats, ManaPayment};
 use std::{
-    borrow::Borrow,
+    borrow::{Borrow, Cow},
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     ops::{Deref, DerefMut},
@@ -555,11 +555,10 @@ impl DivisionParent {
 
 impl<A: Borrow<ActivatedAbilityDefinition>> ActivatedTargeting<A> {
     pub(crate) fn target_requirement(&self) -> Option<TargetRequirement> {
-        self.ability
-            .borrow()
-            .target_requirements()
-            .into_iter()
-            .nth(self.requirement)
+        match self.ability.borrow().target_requirements() {
+            Cow::Borrowed(requirements) => requirements.get(self.requirement).cloned(),
+            Cow::Owned(requirements) => requirements.into_iter().nth(self.requirement),
+        }
     }
 
     /// Who chooses this clause of the activation (CR 602.2b).

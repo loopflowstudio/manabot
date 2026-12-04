@@ -501,7 +501,7 @@ impl Game {
 
     fn trigger_requirements(&self, trigger: &PendingTrigger) -> Option<Vec<TargetRequirement>> {
         let rule = self.pending_trigger_rule(trigger)?;
-        let mut requirements = rule.target_requirements(trigger.final_modes());
+        let mut requirements = rule.target_requirements(trigger.final_modes()).into_owned();
         for requirement in &mut requirements {
             requirement.min = requirement.min_for(trigger.x, trigger.kicked);
             requirement.max = requirement.max_for(trigger.x, trigger.kicked);
@@ -613,7 +613,7 @@ impl Game {
         if !self.relation_admits(requirement, clause, target, chosen.iter().copied()) {
             return false;
         }
-        let with: Vec<(usize, Target)> = chosen.iter().copied().chain([(clause, target)]).collect();
+        let with = chosen.iter().copied().chain([(clause, target)]);
         requirements
             .iter()
             .enumerate()
@@ -632,9 +632,9 @@ impl Game {
                     }
             })
             .all(|(index, later)| {
-                candidates(later).into_iter().any(|candidate| {
-                    self.relation_admits(later, index, candidate, with.iter().copied())
-                })
+                candidates(later)
+                    .into_iter()
+                    .any(|candidate| self.relation_admits(later, index, candidate, with.clone()))
             })
     }
 
@@ -862,7 +862,7 @@ impl Game {
             .unwrap_or_default();
         self.mode_selection(trigger.controller, rule, &trigger.chosen_modes, |index| {
             !chosen_before.contains(&index)
-                && effect_target_requirements(&rule.modes[index])
+                && effect_target_requirements(rule.modes[index].iter())
                     .iter()
                     .all(|requirement| {
                         requirement.min == 0
@@ -1086,14 +1086,15 @@ impl Game {
             })
             .map(StackObject::as_target);
 
-        let seats = if spec.accepts_zone(ZoneType::Battlefield) {
-            &SEATS[..]
-        } else {
-            &[]
-        };
-        let battlefield = seats
-            .iter()
-            .flat_map(|&seat| self.iter_battlefield_permanents(seat))
+        let battlefield = SEATS
+            .into_iter()
+            .filter(move |&seat| {
+                spec.branches().any(|branch| {
+                    branch.targets_zone(ZoneType::Battlefield)
+                        && branch.whose.controlled_by.includes(controller, seat)
+                })
+            })
+            .flat_map(|seat| self.iter_battlefield_permanents(seat))
             .map(Target::Permanent);
         players.chain(graveyards).chain(stack).chain(battlefield)
     }

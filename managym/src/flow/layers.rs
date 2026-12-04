@@ -3904,11 +3904,7 @@ impl CharacteristicView<'_> {
                             .any(|t| t.eq_ignore_ascii_case(s))
                     }
                 })
-                && p.card_type.is_none_or(|t| self.types.types.contains(&t))
-                && (p.card_types_any.is_empty()
-                    || p.card_types_any
-                        .iter()
-                        .any(|t| self.types.types.contains(t)))
+                && p.matches_card_types(|t| self.types.types.contains(&t))
                 && p.subtype.as_ref().is_none_or(|s| self.has_subtype(s))
                 && (p.subtypes_any.is_empty() || p.subtypes_any.iter().any(|s| self.has_subtype(s)))
                 && (p.colors_any.is_empty() || p.colors_any.iter().any(|c| self.colors.contains(c)))

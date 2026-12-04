@@ -1,5 +1,5 @@
 use crate::ability::Modes;
-use std::{collections::BTreeSet, fmt, sync::Arc};
+use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
     ability::{
@@ -1254,8 +1254,14 @@ impl ActivatedAbilityDefinition {
     }
 
     /// The activation's targeting clauses (CR 602.2b, 601.2c), in order.
-    pub fn target_requirements(&self) -> Vec<TargetRequirement> {
-        effect_target_requirements(&self.effects)
+    pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
+        effect_target_requirements(self.effects.iter())
+    }
+
+    pub fn has_target_requirements(&self) -> bool {
+        self.effects
+            .iter()
+            .any(|effect| effect.target_spec().is_some())
     }
 }
 
@@ -2471,10 +2477,13 @@ impl PrintedCharacteristics {
     }
 
     /// The announced spell's program, borrowing its effects for inspection.
-    pub fn spell_effects_in_modes<'a>(
+    pub fn spell_effects_in_modes<'a, 'm>(
         &'a self,
-        chosen: &'a [usize],
-    ) -> impl Iterator<Item = &'a Effect> {
+        chosen: &'m [usize],
+    ) -> impl Iterator<Item = &'a Effect> + Clone + 'm
+    where
+        'a: 'm,
+    {
         self.spell_effects.iter().flat_map(move |effect| {
             let (plain, modal) = match effect {
                 Effect::Modal(rule) => (None, Some(rule)),
@@ -2486,20 +2495,20 @@ impl PrintedCharacteristics {
         })
     }
 
-    pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Vec<TargetRequirement> {
+    pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
         if chosen.is_empty() || !self.targeting.is_empty() {
             return self.target_requirements();
         }
-        effect_target_requirements(&self.spell_effects_for_modes(chosen))
+        effect_target_requirements(self.spell_effects_in_modes(chosen))
     }
 
     /// Explicit clauses bind distinct targets; repeated effects on "that"
     /// target share the inferred single clause.
-    pub fn target_requirements(&self) -> Vec<TargetRequirement> {
+    pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
         if self.targeting.is_empty() {
-            effect_target_requirements(&self.spell_effects)
+            effect_target_requirements(self.spell_effects.iter())
         } else {
-            self.targeting.clone()
+            Cow::Borrowed(&self.targeting)
         }
     }
 

@@ -20,7 +20,7 @@ use crate::{
             DiscardCause, EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent,
             TokenSource, ZoneEntry,
         },
-        statics::{Asker, Characteristics},
+        statics::{Asker, Characteristics, LayerBoard},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
         value::{bind_departed_source, evaluate_value, TriggeringContext, ValueEnv},
     },
@@ -1395,16 +1395,18 @@ impl Game {
     }
 
     /// Clauses of the spell's chosen mode or the ability's captured program.
-    pub(super) fn stack_target_requirements(
-        &self,
-        stacked: &StackObject,
-        copy_face: Option<&Object>,
-    ) -> Vec<TargetRequirement> {
+    pub(super) fn stack_target_requirements<'a>(
+        &'a self,
+        stacked: &'a StackObject,
+        copy_face: Option<&'a Object>,
+    ) -> Cow<'a, [TargetRequirement]> {
         match stacked {
             StackObject::Spell(spell) => copy_face
                 .unwrap_or_else(|| &self.state[spell.object])
                 .target_requirements_for_modes(&spell.chosen_modes),
-            StackObject::ActivatedAbility(ability) => effect_target_requirements(&ability.effects),
+            StackObject::ActivatedAbility(ability) => {
+                effect_target_requirements(ability.effects.iter())
+            }
             StackObject::TriggeredAbility(trigger) => {
                 stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
             }
@@ -4815,19 +4817,22 @@ impl Game {
                 else {
                     return false;
                 };
-                // CR 702.11b applies regardless of target wording. Recheck live
-                // presence and hexproof at selection and resolution (608.2b).
-                let view = self.layer_view(id);
-                let opposing = permanent.controller != controller;
-                let disallowed = (opposing && view.keywords.has(Keyword::Hexproof))
-                    || view.static_abilities.iter().any(|ability| match ability {
-                        StaticAbility::HexproofFrom(q) => opposing && source.matches(*q),
-                        _ => ability.protects_from(|q| source.matches(q)),
-                    });
                 self.state.zones.zone_of(permanent.object) == Some(ZoneType::Battlefield)
                     && !self.is_phased_out(id)
-                    && !disallowed
-                    && self.permanent_matches_spec(id, spec, controller, asker)
+                    && self.with_layer_board(|board| {
+                        // CR 702.11b applies regardless of target wording, including
+                        // when rechecking already selected targets (CR 608.2b).
+                        let view = board.view(id);
+                        let opposing = permanent.controller != controller;
+                        let disallowed = (opposing && view.keywords.has(Keyword::Hexproof))
+                            || view.static_abilities.iter().any(|ability| match ability {
+                                StaticAbility::HexproofFrom(q) => opposing && source.matches(*q),
+                                _ => ability.protects_from(|q| source.matches(q)),
+                            });
+                        !disallowed
+                            && self
+                                .permanent_matches_spec_on_board(id, spec, controller, asker, board)
+                    })
             }
             // Protection from everything: no spell or ability can target
             // the player, theirs included (CR 702.16b, 702.16j).
@@ -4976,6 +4981,19 @@ impl Game {
         controller: PlayerId,
         asker: Asker<'_>,
     ) -> bool {
+        self.with_layer_board(|board| {
+            self.permanent_matches_spec_on_board(id, spec, controller, asker, board)
+        })
+    }
+
+    fn permanent_matches_spec_on_board(
+        &self,
+        id: PermanentId,
+        spec: &TargetSpec,
+        controller: PlayerId,
+        asker: Asker<'_>,
+        board: &LayerBoard,
+    ) -> bool {
         let Some(permanent) = self.state.permanents[id].as_ref() else {
             return false;
         };
@@ -4985,7 +5003,11 @@ impl Game {
             self.state[permanent.object].owner,
         )
         .any(|predicate| {
-            predicate.is_default() || self.permanent_matches_predicate(id, predicate, asker)
+            if predicate.only_card_types() {
+                predicate.matches_card_types(|ty| board.view(id).types.types.contains(&ty))
+            } else {
+                self.permanent_matches_predicate_on_board(id, predicate, asker, board)
+            }
         })
     }
 

@@ -1311,7 +1311,7 @@ impl Game {
         };
         let card = &self.state[*object];
         let requirements = card.target_requirements();
-        let [requirement] = requirements.as_slice() else {
+        let [requirement] = requirements.as_ref() else {
             return None;
         };
         (card.optional_cost().is_none()
@@ -1415,7 +1415,7 @@ impl Game {
         };
         let spell = default_content_pack().spell_definition(&self.state[object], profile)?;
         let requirements = spell.target_requirements();
-        let [requirement] = requirements.as_slice() else {
+        let [requirement] = requirements.as_ref() else {
             return None;
         };
         if requirement.min != 1
