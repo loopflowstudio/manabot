@@ -117,6 +117,7 @@ from manabot.training.state.game_errors import (
     GameErrorState,
     GameOutcome,
     RecordAttempt,
+    UnreadableAttempt,
 )
 from managym import WORLD_SETUP, AgentError, Deck, GameSetup, PlayerConfig, SlotLoad
 from managym.recording import DecisionAnnotation
@@ -2764,37 +2765,39 @@ def _settle_attempt(
         != bool(observation and observation.max_decision_records)
         else None
     )
+    attempt_type = UnreadableAttempt if outcome == "unreadable" else GameAttempt
+    attempt = attempt_type(
+        stream=row,
+        seed=seed,
+        seat=seat,
+        matchup=branch.recipe.match
+        if branch is not None
+        else collector.stream_matches[row].config,
+        decks_digest=collector.decks_digest,
+        outcome=outcome,
+        actions=actions,
+        decision_memory=initial_memory,
+        interventions=inputs.interventions if inputs is not None else [],
+        object_candidate_frames=inputs.object_candidate_frames
+        if inputs is not None
+        else [],
+        error_class=error_class,
+        error=error,
+        frame_json=frame_json,
+        native_trace=native_trace,
+        unreadable_site=unreadable_site,
+        scene_settings=collector._input.settings if outcome == "unreadable" else None,
+        observation=observation,
+        discarded_samples=discarded,
+        learned_samples=learned,
+        valid_samples=valid,
+        seconds=time.perf_counter() - collector._game_started[row],
+    )
+    if isinstance(attempt, UnreadableAttempt):
+        assert isinstance(collector._input, SceneCollection)
+        attempt.card_frames = collector._input.space.card_frames
     collector.game_error_state = collector._record_attempt(
-        collector.game_error_state,
-        GameAttempt(
-            stream=row,
-            seed=seed,
-            seat=seat,
-            matchup=branch.recipe.match
-            if branch is not None
-            else collector.stream_matches[row].config,
-            decks_digest=collector.decks_digest,
-            outcome=outcome,
-            actions=actions,
-            decision_memory=initial_memory,
-            interventions=inputs.interventions if inputs is not None else [],
-            object_candidate_frames=inputs.object_candidate_frames
-            if inputs is not None
-            else [],
-            error_class=error_class,
-            error=error,
-            frame_json=frame_json,
-            native_trace=native_trace,
-            unreadable_site=unreadable_site,
-            scene_settings=collector._input.settings
-            if outcome == "unreadable"
-            else None,
-            observation=observation,
-            discarded_samples=discarded,
-            learned_samples=learned,
-            valid_samples=valid,
-            seconds=time.perf_counter() - collector._game_started[row],
-        ),
+        collector.game_error_state, attempt
     )
     collector._game_actions[row].clear()
     collector._game_started[row] = time.perf_counter()

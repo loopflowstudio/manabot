@@ -3,6 +3,7 @@
 from functools import partial
 import json
 from pathlib import Path
+import sys
 from typing import Any
 from unittest.mock import patch
 
@@ -31,19 +32,19 @@ from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
 from manabot.training.rollout.collection import close_collector, collect, open_collector
+from manabot.training.state import game_errors
 from manabot.training.state.game_errors import (
     GameAttempt,
     GameErrorLimit,
     GameErrorPolicy,
     append_attempt,
     open_ledger,
-    replay_attempt,
 )
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _scene
+from managym._managym import _Scene, _scene
 from managym.recording import GameRecord
 from tests.fixtures.training_records import recording
 
@@ -263,18 +264,13 @@ def test_scene_trains_on_complete_tla_games(
         }
         assert collector.game_error_state.unreadable_counts == {WORD: 1}
 
-        def reject_word(env: managym.Env, count: int, *, card_frames: bool) -> None:
-            raise managym.AgentError(ERROR)
-
-        monkeypatch.setattr(scene_rows, "_scene", reject_word)
-        replay = replay_attempt(attempts[0])
-        assert replay["at_retained_failure"]
-        assert replay["matches_binding"]
-        assert replay["matches_error"]
-
 
 def unreadable_slots(
-    env: RecordedVectorEnv, monkeypatch: pytest.MonkeyPatch, reads: dict[int, int]
+    env: RecordedVectorEnv,
+    monkeypatch: pytest.MonkeyPatch,
+    reads: dict[int, int],
+    *,
+    required_card_frames: bool | None = None,
 ) -> None:
     """Substitute one native result in chosen calls, keeping healthy rows native."""
     native = env.native
@@ -290,7 +286,9 @@ def unreadable_slots(
             nonlocal calls
             calls += 1
             slot = reads.get(calls)
-            if slot is None:
+            if slot is None or (
+                required_card_frames is not None and card_frames != required_card_frames
+            ):
                 return native._scene_rows(mask, capacity, overflow, card_frames)
             assert mask[slot]
             readable = mask.copy()
@@ -301,6 +299,73 @@ def unreadable_slots(
             return tables, [*failures, (slot, WORD, ERROR)]
 
     monkeypatch.setattr(env, "native", FailingProjection())
+
+
+def test_scene_replays_unreadable_decision_with_captured_layout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    space = SceneSpace(card_frames=True)
+    errors = GameErrorPolicy()
+    ledger, _ = open_ledger(tmp_path / "attempts.jsonl", errors)
+    with TorchBackend().runtime.scoped(1, "float32", "cpu"):
+        agent = ScenePolicy(16, 2, depth=1, space=space, card_frames=True)
+        collector = open_collector(
+            space,
+            Match(),
+            Reward(RewardConfig()),
+            num_envs=1,
+            seed=609,
+            opponent_mode="self",
+            numerics=CollectionSession(device="cpu", seed=609),
+            game_errors=errors,
+            record_attempt=partial(append_attempt, ledger, context={}),
+        )
+        try:
+            unreadable_slots(
+                collector._env, monkeypatch, {2: 0}, required_card_frames=True
+            )
+            with pytest.raises(GameErrorLimit, match="unreadable_game_rate_exceeded"):
+                collect(collector, agent, 2)
+        finally:
+            close_collector(collector)
+
+    entry = json.loads(ledger.path.read_bytes())
+    attempt = GameAttempt.model_validate(entry["attempt"])
+    assert len(attempt.actions) == 1
+    assert attempt.outcome == "unreadable"
+
+    projected_layouts: list[bool] = []
+
+    def reject_word(env: managym.Env, count: int, *, card_frames: bool) -> _Scene:
+        projected_layouts.append(card_frames)
+        if card_frames:
+            raise managym.AgentError(ERROR)
+        return _scene(env, count, card_frames=card_frames)
+
+    monkeypatch.setattr(scene_rows, "_scene", reject_word)
+    monkeypatch.setattr(
+        sys, "argv", ["game_errors", str(ledger.path), "--attempt", "1", "--worker"]
+    )
+    game_errors.main()
+    replay = json.loads(capsys.readouterr().out)
+    assert projected_layouts == [True]
+    assert replay["status"] == "failed"
+    assert replay["matches_runtime"]
+    assert replay["at_retained_failure"]
+    assert replay["matches_binding"]
+    assert replay["matches_error"]
+    assert replay["error"] == ERROR
+
+    legacy = tmp_path / "legacy.jsonl"
+    legacy.write_text(json.dumps({**entry, "context": {}}) + "\n")
+    monkeypatch.setattr(
+        sys, "argv", ["game_errors", str(legacy), "--attempt", "1", "--worker"]
+    )
+    game_errors.main()
+    replay = json.loads(capsys.readouterr().out)
+    assert projected_layouts == [True, False]
+    assert replay["status"] == "advanced"
+    assert replay["matches_binding"]
 
 
 @pytest.mark.parametrize(("threshold", "failures"), [(0, 1), (0.01, 2)])

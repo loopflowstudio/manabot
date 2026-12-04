@@ -140,6 +140,12 @@ class GameAttempt(BaseModel):
         return self
 
 
+class UnreadableAttempt(GameAttempt):
+    """Collection evidence whose layout is serialized in the ledger context."""
+
+    card_frames: bool = Field(default=False, exclude=True)
+
+
 class GameErrorState(BaseModel):
     """Lifetime attempts plus the ordered rolling window of settled attempts.
 
@@ -312,6 +318,8 @@ def append_attempt(
     }
     if attempt.outcome != "completed":
         entry["identities"] = ledger.identities
+    if isinstance(attempt, UnreadableAttempt):
+        entry["context"] = {**context, "scene_card_frames": attempt.card_frames}
     # Retain the original prefix before updating counters or resetting native
     # state. A crash after this fsync still counts on restart.
     with ledger.path.open("a") as stream:
@@ -321,7 +329,9 @@ def append_attempt(
     return settle(state, attempt, ledger.policy)
 
 
-def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
+def replay_attempt(
+    attempt: GameAttempt, *, card_frames: bool = False
+) -> dict[str, object]:
     """Replay retained choices and bind the final attempt to its original offer.
 
     AgentError and PyO3 panic are recorded here only around native gameplay.
@@ -433,7 +443,7 @@ def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
         if not agreement.matches_binding:
             return {**asdict(agreement), "status": "binding_mismatch", "frame": frame}
         try:
-            SceneSpace(settings).decision_rows(
+            SceneSpace(settings, card_frames=card_frames).decision_rows(
                 env, env.observation_for_player(attempt.seat)
             )
         except managym.AgentError as error:
@@ -482,6 +492,7 @@ def main() -> None:
     if line is None:
         parser.error("attempt is beyond the end of the ledger")
     entry = json.loads(line)
+    card_frames = False
     if entry.get("schema") in {
         "managym-game-v1",
         "native-failure-v1",
@@ -493,6 +504,13 @@ def main() -> None:
         receipt = GameAttempt.model_validate(entry["attempt"])
         if receipt.outcome == "completed":
             parser.error("select a failed attempt")
+        if receipt.outcome == "unreadable":
+            context = entry.get("context", {})
+            if not isinstance(context, dict):
+                parser.error("recorded attempt context must be an object")
+            card_frames = context.get("scene_card_frames", False)
+            if not isinstance(card_frames, bool):
+                parser.error("recorded scene_card_frames must be a boolean")
         identities = entry.get("identities")
         if identities is not None and not isinstance(identities, dict):
             parser.error("recorded runtime identities must be an object")
@@ -501,7 +519,7 @@ def main() -> None:
         parser.error(check.reason)
     if isinstance(receipt, GameAttempt):
         start = time.perf_counter()
-        result = replay_attempt(receipt)
+        result = replay_attempt(receipt, card_frames=card_frames)
         result["seconds"] = time.perf_counter() - start
     else:
         result = {

@@ -1251,7 +1251,7 @@ def _registration(
     checkpoint = read(player.checkpoint)
     space = checkpoint.space
     matches = (
-        space == SceneSpace.from_config(observation)
+        space.settings == SceneSpace.from_config(observation).settings
         if isinstance(space, SceneSpace)
         else space.config == observation
     )
