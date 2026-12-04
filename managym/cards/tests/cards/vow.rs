@@ -8557,7 +8557,7 @@ fn dollhouse_copies_cost_exiled_creature_as_construct_scaling_with_constructs() 
     settle(&mut s);
     let tokens = s.battlefield_permanents_named(0, "Gray Ogre");
     assert_eq!(tokens.len(), 2);
-    for token in tokens {
+    for &token in &tokens {
         assert_eq!(s.game().characteristics(token).pt(), (2, 2));
     }
     s.advance_to_active_step(1, StepKind::Upkeep);
@@ -8565,6 +8565,23 @@ fn dollhouse_copies_cost_exiled_creature_as_construct_scaling_with_constructs() 
         !keywords(&s, first).has(Keyword::Haste),
         "until end of turn"
     );
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let opposing_house = s.force_permanent_on_battlefield(1, "Dollhouse of Horrors");
+    plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    s.set_player_mana_pool(1, "1");
+    activate(&mut s, opposing_house, 0);
+    settle(&mut s);
+    let opposing_copy = only(&s, 1, "Gray Ogre");
+    assert_eq!(s.game().characteristics(opposing_copy).pt(), (1, 1));
+    for &token in &tokens {
+        assert_eq!(s.game().characteristics(token).pt(), (2, 2));
+    }
+
+    let leaving = card_of(&s, tokens[1]);
+    move_card(&mut s, leaving, ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(tokens[0]).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(opposing_copy).pt(), (1, 1));
 }
 
 fn equip(s: &mut Scenario, equipment: PermanentId, creature: PermanentId) {
