@@ -18,7 +18,7 @@ use crate::{
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
         payment::{CostComponent, Operation, Payment, TapPayment},
-        statics::{CastProhibition, LayerBoard},
+        statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
     state::{
         ability::{Effect, EffectValue},
@@ -920,7 +920,7 @@ impl Game {
         let mode = self.mana_float_mode(player);
         let locked = self.nonmana_priority_locked(player);
         let board = self.layer_board();
-        let prohibitions = &board.play_rules[player.0].cast_prohibitions;
+        let rules = &board.play_rules[player.0];
         let mut spell_spends = false;
         let mut actions = Vec::new();
         let mut offer = |action, mana_value, cast: CastChoices| {
@@ -941,7 +941,7 @@ impl Game {
             actions.push(action);
         };
         for object in self.priority_candidate_objects(player, &board) {
-            self.priority_actions_for_object(player, object, locked, prohibitions, &mut offer);
+            self.priority_actions_for_object(player, object, locked, rules, &mut offer);
         }
         let mut floats = Vec::new();
         actions.extend(self.priority_activate_ability_actions(
@@ -1180,7 +1180,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         locked: bool,
-        prohibitions: &[CastProhibition],
+        rules: &PlayerPlayRules,
         mut offer: impl FnMut(Action, u8, CastChoices),
     ) {
         // Preserve the original single-route Command. When routes overlap
@@ -1188,7 +1188,7 @@ impl Game {
         // survives the affordability check.
         for profile in self.state[object].spell_profiles() {
             let mut casts = self
-                .permitted_priority_casts(player, object, profile)
+                .permitted_priority_casts(player, object, profile, rules)
                 .peekable();
             let Some(first) = casts.next() else {
                 continue;
@@ -1217,7 +1217,7 @@ impl Game {
                         || self.has_instant_timing(player, object, cast))
                 {
                     if let Some(value) =
-                        self.castable_mana_value(player, object, cast, prohibitions)
+                        self.castable_mana_value(player, object, cast, &rules.cast_prohibitions)
                     {
                         offer(
                             Action::CastSpell {

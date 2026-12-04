@@ -3484,9 +3484,13 @@ mod cache_tests {
                 ..PlayTerms::default()
             },
         ));
-        let _board = game.layer_board();
-        let mut casts =
-            game.permitted_priority_casts(player, object, crate::state::card::SpellProfile::Front);
+        let board = game.layer_board();
+        let mut casts = game.permitted_priority_casts(
+            player,
+            object,
+            crate::state::card::SpellProfile::Front,
+            &board.play_rules[player.0],
+        );
         assert!(matches!(
             casts.next().and_then(|cast| cast.route),
             Some(PlayRoute::Grant(_))

@@ -32,7 +32,7 @@ use crate::{
         modes::ModeSelection,
         payment::{bargain_cost, AnnouncedSpell, CostComponent, Help, Operation, Payment},
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
-        statics::{Asker, CastProhibition},
+        statics::{Asker, CastProhibition, PlayerPlayRules},
         turn::{PhaseKind, StepKind},
     },
     state::{
@@ -297,11 +297,10 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         profile: SpellProfile,
+        zone: ZoneType,
+        rules: &PlayerPlayRules,
     ) -> Cow<'static, [PlayRoute]> {
         let card = &self.state[object];
-        let Some(zone) = self.state.zones.zone_of(object) else {
-            return Cow::Borrowed(&[]);
-        };
         if !matches!(
             zone,
             ZoneType::Hand | ZoneType::Exile | ZoneType::Graveyard | ZoneType::Library
@@ -309,8 +308,6 @@ impl Game {
             return Cow::Borrowed(&[]);
         }
         let hand = zone == ZoneType::Hand && card.owner == player;
-        let board = self.layer_board();
-        let rules = &board.play_rules[player.0];
         if hand && rules.play_permissions.is_empty() {
             return Cow::Borrowed(&[PlayRoute::Hand]);
         }
@@ -319,7 +316,7 @@ impl Game {
             routes.push(PlayRoute::Hand);
         }
         // Foretell opens on a later turn. All routes check the shared timing
-        // and condition in permits_spell once the face has been selected.
+        // and condition once the face has been selected.
         for (grant, caster) in self.play_grants_on(object) {
             if caster == player
                 && grant
@@ -471,27 +468,15 @@ impl Game {
             }
     }
 
-    fn permits_spell(
+    fn permission_permits_spell(
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: CastChoices,
-        permission: Option<&PlayPermission<'_>>,
+        profile: SpellProfile,
+        face: &PrintedCharacteristics,
+        route: PlayRoute,
+        permission: &PlayPermission<'_>,
     ) -> bool {
-        let card = &self.state[object];
-        let face = cast.spell(card);
-        if !face.types.is_land()
-            && self.state.zones.zone_of(object) != Some(ZoneType::Hand)
-            && self.casts_only_from_hand(player)
-        {
-            return false;
-        }
-        let Some(route) = cast.route else {
-            return cast.profile != SpellProfile::BackFace || card.modal_back;
-        };
-        let Some(permission) = permission else {
-            return false;
-        };
         let (asker, controller) = if let PlayRoute::Static { source, .. } = route {
             let controller = self
                 .lookup_current_permanent(source)
@@ -506,7 +491,7 @@ impl Game {
             (Asker::SourceNotKept, player)
         };
         (!permission.terms.own_turn_only || self.active_player() == player)
-            && self.play_terms_permit_face(object, cast.profile, face, &permission.terms, asker)
+            && self.play_terms_permit_face(object, profile, face, &permission.terms, asker)
             && permission
                 .terms
                 .max_mana_value
@@ -529,25 +514,42 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         profile: SpellProfile,
+        rules: &PlayerPlayRules,
     ) -> impl Iterator<Item = CastChoices> + '_ {
-        let routes = self.play_routes(player, object, profile);
+        let zone = self.state.zones.zone_of(object);
+        let routes = zone.map_or(Cow::Borrowed(&[][..]), |zone| {
+            self.play_routes(player, object, profile, zone, rules)
+        });
+        let card = &self.state[object];
+        let spell = (!routes.is_empty())
+            .then(|| crate::cards::content_pack::spell_face(card, profile))
+            .flatten()
+            .filter(|face| {
+                zone == Some(ZoneType::Hand)
+                    || face.types.is_land()
+                    || (!rules.cast_only_from_hand && self.hand_only_until(player).is_none())
+            });
         let compare = routes.len() > 1;
         let mut admitted = Vec::new();
         (0..routes.len()).filter_map(move |index| {
+            let spell = spell?;
             let route = routes[index];
-            let spell = crate::cards::content_pack::spell_face(&self.state[object], profile)?;
+            if route == PlayRoute::Hand {
+                return (profile != SpellProfile::BackFace || card.modal_back).then(|| {
+                    self.priority_cast_choices(player, object, profile, route, spell, None)
+                });
+            }
             let permission = self.resolve_play_permission(object, route);
-            let permission = permission.as_ref();
-            let cast =
-                self.priority_cast_choices(player, object, profile, route, spell, permission);
-            if !self.permits_spell(player, object, cast, permission) {
+            let permission = permission.as_ref()?;
+            if !self.permission_permits_spell(player, object, profile, spell, route, permission) {
                 return None;
             }
+            let cast =
+                self.priority_cast_choices(player, object, profile, route, spell, Some(permission));
             if compare
                 && matches!(route, PlayRoute::Static { .. } | PlayRoute::SelfCard(_))
                 && !cast.limited_route
             {
-                let permission = permission?;
                 let terms = &permission.terms;
                 let signature = RouteCast {
                     mana: self.casting_mana_cost_with_permission(object, cast, Some(permission)),
@@ -585,7 +587,9 @@ impl Game {
         profile: SpellProfile,
         selected: Option<PlayRoute>,
     ) -> Result<CastChoices, AgentError> {
-        let mut casts = self.permitted_priority_casts(player, object, profile);
+        let board = self.layer_board();
+        let mut casts =
+            self.permitted_priority_casts(player, object, profile, &board.play_rules[player.0]);
         match selected {
             Some(route) => casts.find(|cast| cast.route.unwrap_or(PlayRoute::Hand) == route),
             None => casts.next().filter(|_| casts.next().is_none()),
@@ -683,7 +687,7 @@ impl Game {
             Some(ManaCost::default())
         } else if cast.profile == SpellProfile::Cleaved {
             // CR 702.148a: the cleave cost replaces the mana cost wherever
-            // the card is cast from; permits_spell refuses other alternatives.
+            // the card is cast from; face admission refuses other alternatives.
             spell.cleave_cost().cloned()
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())

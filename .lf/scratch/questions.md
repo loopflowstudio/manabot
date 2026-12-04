@@ -292,3 +292,17 @@ borrowed permission through payment.
 
 Use GitHub's draft option after `lf sync`. The installed app's `lf publish`
 publishes ready PRs, and the older `lf pr publish` also marks drafts ready.
+
+## MTG-726 Engine Budget repair
+
+Keep the 10% budget and its reference. In run 47415530426 at `c413de4720`,
+all four digests matched. The worst reply was 1.514 s against a 1.510 s
+limit. Both candidate samples used more process CPU time than either
+reference sample. Reuse the priority scan's evaluated play rules and check
+the selected face once across its routes.
+
+All 20 directed debug tests passed. The local release search run matched
+all three full score digests, 22,784 simulations and zero caps against the
+reference and the failed CI run. On the M4 Max a single run of the fix retired
+656,998,760,765 instructions against 647,709,560,817 for the budget reference
+(+1.43%). The same-runner CI comparison decides the timing gate.
