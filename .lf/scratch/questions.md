@@ -249,3 +249,12 @@ The shared plan, concept review and tour describe MTG-726. The MTG-597
 versions are in main commit `8936514ea`. This sync brings in the coverage
 audit and its review records without changing the engine catalog or
 conformance receipts.
+
+## MTG-726 Pass 5 decisions
+
+- The permission board adds Omnipresence beside Omniscience and Iroh beside
+  printed flashback so it exercises equal offers in hand and graveyard. It
+  also keeps Vizier's library-top play and Muldrotha's per-type offers.
+- `OwnManaCost` has no predecessor token. The four updated definitions move
+  the catalog digest within the declared pilot vocabulary change. The active
+  Academy and conformance receipts replay against that catalog.

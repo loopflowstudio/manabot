@@ -52,7 +52,7 @@ Included small unifications in the same Task:
   migrated route) match the synced base `cae2b0cf2` on every action count, offer
   label, choice, and winner, and the original base `b394e5e27` on everything but
   the `SelectCard` → `Select <card name>` labels that `cae2b0cf2` brought from
-  `main` (concept review 3, evidence call 1). Met in Pass 4; rerun after Pass 5.
+  `main` (concept review 3, evidence call 1). Met in Passes 4 and 5.
 - `uv run python scripts/public_api.py check` passes with zero public API breaks;
   Academy fixtures refresh with matching offer labels; `token_renames.rs` passes
   all vocabulary checks; and the pinned pilot is updated once with a declared
@@ -66,7 +66,8 @@ Run from the repository root after building the release extension:
 # 1. Debug Rust rules, card, observability, definition-audit and vocabulary suites
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci \
   --ignore-default-filter --test-threads 2 \
-  -p managym -E 'test(play_route|cast_permission|flashback|disturb|foretell|adventure|prepared|exile_linked|maximum_hand_size|shared_card_types|token_renames)'
+  -p managym -p managym-engine -p managym-cards \
+  -E 'test(/play_route|cast_permission|flashback|disturb|foretell|adventure|prepared|exile_linked|maximum_hand_size|shared_card_types|token_renames/)'
 
 # 2. Curated release bench digests match managym/perf/baseline.json (0% shift)
 cargo run --release --example bench_steps --manifest-path managym/Cargo.toml
@@ -89,9 +90,9 @@ uv run python -m pytest \
 Expected result: all debug Rust tests pass (zero `debug_assert!` failures), both
 curated release benchmarks reproduce `managym/perf/baseline.json` digests bit
 for bit, `public_api.py check` reports no breaking change, Academy fixture
-replay matches every recorded offer label, and all Python tests pass. A paired
-seeded-game parity script comparing base `b394e5e27` against HEAD across 500
-curated seeds plus a permission-heavy suite reports 0 diffs.
+replay matches every recorded offer label, and all Python tests pass. The
+paired seeded-game parity script compares `cae2b0cf2` with HEAD across 500
+curated seeds and 100 permission-heavy games and reports 0 diffs.
 
 ## Source of truth
 
@@ -111,7 +112,7 @@ pub struct PlayTerms {
     pub own_turn_only: bool,
     pub flash: bool,
     pub condition: Option<Condition>,
-    pub cost: PlayCost,                       // Normal | WithoutPayingManaCost | Mana(_) | WaterbendManaValue | Foretell
+    pub cost: PlayCost,                       // Normal | OwnManaCost | WithoutPayingManaCost | Mana(_) | WaterbendManaValue | Foretell
     pub additional_costs: Vec<PaymentCost>,
     pub spending: Option<ManaSpending>,
     pub leave_stack: LeaveStack,              // Normal | Exile | ExileInsteadOfGraveyard | AdventureExile
@@ -158,7 +159,7 @@ fields as before.
 
 Card-level containers:
 
-- `StaticAbility::PlayPermission(Box<StaticPlay>)` — Omniscience, Omnipresence,
+- `StaticAbility::PlayPermission(Arc<StaticPlay>)` — Omniscience, Omnipresence,
   Vizier, Cemetery Illuminator, Hauken's Insight, Tinybones/Grolnok, Muldrotha,
   Iroh (two), Quilled Greatwurm (`ThisCard(Graveyard)`).
 - **Keywords stay authored by name** (finding 2, question 1 → 1a):
@@ -186,15 +187,15 @@ Card-level containers:
   (`Foretold | Adventure | Prepared`; replaces `GrantKind`).
 - **`PlayerPlayRules.play_permissions`** replaces the seven ad-hoc lists on
   `LayerBoard`. Each entry names its source object, the ability's slot on that
-  source, and the `StaticPlay`. It is a plain list in board order with no
-  dedupe at collection.
+  source, and the shared `Arc<StaticPlay>`. It is a plain list in board order
+  with no dedupe at collection.
 - **One offer per distinct cast** (concept review 2, finding 1). For one face,
   `permitted_priority_casts` computes each admitted route's resolved
-  `RouteCast { mana: Option<ManaCost>, additional: &[PaymentCost], spending, leave_stack }`
-  (`Normal` on a `{1}{R}` card equals `Mana({1}{R})`). A route with
-  `PlayLimit::Unlimited` (or a `SelfCard` route) is dropped when an earlier
-  admitted unlimited/SelfCard route has the same `RouteCast`; limited routes and
-  grants are never dropped. The surviving route names the first admitting
+  `RouteCast` using the mana and additional costs, spending rules, stack
+  departure, waterbend, timing, available alternatives and flash surcharge.
+  A route with `PlayLimit::Unlimited` (or a `SelfCard` route) is dropped when
+  an earlier admitted unlimited/SelfCard route has the same `RouteCast`.
+  Limited routes and grants keep their offers. The surviving route names the first admitting
   source. This replaces the base's free-from-hand union, library-top union and
   the granted-vs-printed flashback skip (`play.rs:372`) with one rule; no fifth
   route variant. Iroh's second static is authored "non-Lesson instant or
@@ -217,7 +218,8 @@ Card-level containers:
   any non-`Hand` route to `&PlayTerms` plus scope, keyword, source, fixed cost
   and per-type kind. Face admission, base cost, additional costs, spending,
   flash timing, waterbend help, stack departure, `play_route_code` and offer
-  labels read it.
+  labels read it. `play_routes` reads only `StaticAbility::play_scope()` for
+  candidate discovery, then `permitted_priority_casts` resolves each route once.
 - **`play_route_code` is a stated total function** (finding 5), tested over the
   whole catalog so a new card cannot land on a code by accident:
 
@@ -602,17 +604,40 @@ checks passed.
 
 ### Pass 5 — Alternative cost as a cost, one resolution per offer
 
-Concept review 3 (`583b391dd`) found the concepts aligned and all six prior
-targets met; it left two in-scope fixes, taken headless as its recommended
-answers (1a, 2a; questions.md). Deliver review targets 1–3 above in one pass:
-`PlayCost::OwnManaCost` + `is_alternative()` on four cards and two `play.rs`
-reads; resolve each route once with `Arc<StaticPlay>` and a scope-only
-accessor; add the permission-heavy `bench_states` board; then rerun the Pass 4
-parity driver (`mtg-726-parity/README.md`, candidate = Pass 5 head vs
-`cae2b0cf2`) and `bench_steps`/`bench_search` digests. Teaches whether the
-+0.54% / +2.15% instruction cost is the repeated resolution.
+`45bf611d40` and `18e11c05b3` implement the concept review choices and
+replay the active catalog receipts. The pass started at `ca586aa4d`.
+`OwnManaCost` supplies the alternative cost for all four flashback sources.
+The new tests cast cleaved Inspired Idea and pay {B} for Blasphemous Edict
+under ordinary-cost permissions that exile each spell on departure. Iroh
+still refuses cleave and offers one route at equal cost and two at unequal
+cost. The offer scan resolves each route once and the board shares static
+allocations with the definitions.
 
-Pass 4 evidence calls, settled by review 3: the original-base label criterion
-is met in substance (the `SelectCard` labels come from `cae2b0cf2`); local
-wall-clock at host load 115–182 is not evidence; CI's Engine Budget run decides
-(instructions +3.00% vs the budget reference, inside the 10% gate).
+The [paired driver](mtg-726-parity/README.md) matched `cae2b0cf2` byte for
+byte on 128,479 decisions across 600 games, with all 12 route codes offered
+and zero caps. `b394e5e27` reproduced exactly the Pass 4 label differences
+from adopting `SelectCards`. All three full search score digests and the
+512-game steps digest match. The curated workloads retired 37,200,222,976
+and 670,960,828,848 instructions, respectively, up 3.38% and 3.62% against
+the same budget reference, and 0.37% and 0.60% from Pass 4. Aggregate
+instructions for these workloads rose after the permission lookup change.
+CI's same-runner Engine Budget remains the performance gate.
+
+The `play-permissions` board retained 10, 15 and 24 priority actions at
+graveyard sizes 4, 8 and 16 against `38e7f5b3a` with the same recipe.
+The process retired 209,610,293 instructions versus 222,815,773 (−5.93%).
+One action scan on the 16-card board made 75 allocations (12,392 bytes)
+versus 322 (31,320 bytes). The process instruction count includes setup.
+Raw board, parity and curated benchmark outputs are in `.cache/mtg-726/pass5/`.
+
+Card compilation passed in 1.82 s. Ten directed card tests passed after
+the 82 s build, and eight vocabulary and permission unit tests passed in
+0.68 s. The scoped verifier passed 2,653 Rust tests, the dev CPython 3.13
+extension build and 236 Python tests in 362.481 s. The public API check
+passed in 0.84 s. Academy replay preserved the 402 labels and all ordered
+navigation offers. The authored comparison preserved 174 Commands and
+passed 1,050 viewer checks in 19.97 s. The 14 semantic cases kept their
+2,810 Commands, outcomes and Phase rows, and passed checked replay in
+1.67 s. The 48 targeted Academy and pinned-pilot tests passed in 149.43 s.
+The release CPython 3.13 extension rebuilt and installed atomically in
+110.61 s, and the pinned pilot passed on that build in 4.49 s.

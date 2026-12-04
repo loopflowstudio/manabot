@@ -10,8 +10,9 @@ after mulligans. Both use native trivial-decision skipping.
 ```sh
 set -e
 parity="$PWD/.lf/scratch/mtg-726-parity"
+candidate="${1:-45bf611d40}"
 mkdir -p .cache/mtg-726-replay
-for revision in b394e5e27 cae2b0cf2 9f412cd1d; do
+for revision in b394e5e27 cae2b0cf2 "$candidate"; do
     checkout=".cache/mtg-726-replay/$revision"
     mkdir -p "$checkout"
     git archive "$revision" managym content/semantic/current | tar -x -C "$checkout"
@@ -26,7 +27,7 @@ for reference in b394e5e27 cae2b0cf2; do
     for suite in curated permissions; do
         uv run --no-sync python "$parity/compare.py" \
             ".cache/mtg-726-replay/$reference/$suite.jsonl" \
-            ".cache/mtg-726-replay/9f412cd1d/$suite.jsonl"
+            ".cache/mtg-726-replay/$candidate/$suite.jsonl"
     done
 done
 ```
@@ -36,3 +37,15 @@ count, chosen index and ordered player-facing offer labels. The result row
 holds the seed, decision count, completion flag and winner. The permission
 run reports offer coverage by observed route code on stderr. The exact-grant
 code covers all grant sources together.
+
+Pass 4 used candidate `9f412cd1d`. Pass 5 used `45bf611d40`.
+
+For the permission board comparison, apply only the recipe edit to the
+`38e7f5b3a` source archive. Build both copies with `--release --locked
+--features benchmark --example bench_states` using the workspace defaults.
+On macOS `/usr/bin/time -l` reports process-wide retired instructions for
+`bench_states play-permissions --sizes 4,8,16 --layers actions`. The fixture
+and output work counts identify the position. The aggregate digest also
+includes the match-state hash, whose contract moved between these commits.
+Add `--allocations` to count allocation calls and bytes in one action scan
+per size.
