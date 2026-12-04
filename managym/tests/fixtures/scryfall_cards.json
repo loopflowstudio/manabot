@@ -24797,5 +24797,18 @@
     "power": "1",
     "toughness": "2",
     "type_line": "Creature — Elf Druid"
+  },
+  "Bolg's Company": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}{R}",
+    "name": "Bolg's Company",
+    "oracle_text": "This creature has haste as long as you control another Goblin.\n{T}, Sacrifice another Goblin: Add {B}{R}.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Goblin Soldier"
   }
 }

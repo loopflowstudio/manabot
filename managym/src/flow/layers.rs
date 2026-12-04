@@ -1064,6 +1064,9 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
     if let Some(tap) = ability.tap_cost() {
         reads.predicate(&tap.predicate);
     }
+    if let Some(sacrifice) = ability.sacrifice() {
+        reads.predicate(&sacrifice.predicate);
+    }
     if let Some(reduction) = &ability.cost_reduction_per {
         reads.predicate(reduction);
     }

@@ -39,7 +39,7 @@ use crate::{
     },
     state::{
         ability::{Effect, LibraryEnd, LinkedGrant},
-        card::{ActivatedAbilityDefinition, TapCost},
+        card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::CopyException,
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         knowledge::LibraryKnowledge,
@@ -62,6 +62,13 @@ pub struct ManaUpfrontActivation {
     pub(crate) add_counters: Option<(CounterKind, u16)>,
     pub(crate) life_cost: u32,
     pub(crate) sacrifice_source: bool,
+    /// "Sacrifice [another] [predicate]": permanents chosen before the fee
+    /// and sacrificed with the other costs (CR 601.2h, 605.3b).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sacrifice: Option<SacrificeCost>,
+    /// The permanents chosen so far for `sacrifice`, owed until it commits.
+    #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
+    pub(crate) chosen: PaymentReceipt,
     pub(crate) output: Effect,
     pub(crate) suffix: Vec<Effect>,
 }
@@ -77,9 +84,16 @@ impl ManaUpfrontActivation {
             add_counters: raw.add_counters(),
             life_cost: raw.life_cost(),
             sacrifice_source: raw.sacrifices_source(),
+            sacrifice: raw.sacrifice().cloned(),
+            chosen: PaymentReceipt::default(),
             output: output.clone(),
             suffix: suffix.to_vec(),
         }
+    }
+
+    /// The permanents chosen to be sacrificed, in choice order.
+    pub(crate) fn sacrificed(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        self.chosen.paid_as(How::Sacrificed)
     }
 }
 
@@ -927,6 +941,10 @@ pub enum Decision {
         activation: Box<ManaUpfrontActivation>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         tap_remaining: usize,
+        /// Permanents still to choose for the activation's sacrifice cost,
+        /// after its taps.
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        sacrifice_remaining: usize,
         resume: Option<Box<Decision>>,
     },
     /// A choice of mana to add during a mana production: the mana ability's
@@ -2284,12 +2302,13 @@ impl Game {
             Decision::ManaUpfront {
                 player,
                 tap_remaining,
+                sacrifice_remaining,
                 ..
             } => {
-                let (kind, actions) = if *tap_remaining > 0 {
+                let (kind, actions) = if *tap_remaining > 0 || *sacrifice_remaining > 0 {
                     (
                         ActionSpaceKind::LookAndSelect,
-                        self.mana_tap_cost_actions(*player),
+                        self.mana_chosen_cost_actions(*player),
                     )
                 } else {
                     (
@@ -2930,6 +2949,7 @@ impl Game {
             Decision::ManaUpfront {
                 player,
                 tap_remaining: 0,
+                sacrifice_remaining: 0,
                 ..
             },
             Action::PayCost { .. },
@@ -2938,15 +2958,19 @@ impl Game {
             return self.pay_mana_upfront(*player);
         }
         if let (
-            Decision::ManaUpfront { tap_remaining, .. },
+            Decision::ManaUpfront {
+                tap_remaining,
+                sacrifice_remaining,
+                ..
+            },
             Action::SelectCard {
                 player,
                 object: object_id,
             },
         ) = (&suspended.decision, action)
         {
-            if *tap_remaining > 0 {
-                return self.pay_mana_tap_cost(*player, *object_id);
+            if *tap_remaining > 0 || *sacrifice_remaining > 0 {
+                return self.pay_mana_chosen_cost(*player, *object_id);
             }
         }
         if let (Decision::ManaSpend { .. }, Action::ChooseMode { mode, .. }) =

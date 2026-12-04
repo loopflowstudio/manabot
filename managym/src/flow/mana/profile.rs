@@ -333,6 +333,7 @@ pub(super) fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool 
     ability.has_dynamic_mana_output()
         || ability.restrictions.condition.is_some()
         || ability.tap_cost().is_some()
+        || ability.sacrifice().is_some()
         || ability.cost_reduction_per.is_some()
         || ability.reduce_by_source_power
 }

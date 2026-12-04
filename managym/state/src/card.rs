@@ -825,6 +825,9 @@ pub enum ReplacementEffect {
 /// An instruction a mana ability may carry beyond its output without
 /// becoming a stack ability (CR 605.1a): untargeted life changes, and
 /// counters on the source itself (Foreboding Statue's omen counter).
+/// What a mana ability may do after adding its mana. None of these moves a
+/// card to or from a library, so an activation that would (draw, mill,
+/// search, put into a library) uses the stack (CR 605.1a).
 fn is_mana_suffix_effect(effect: &Effect) -> bool {
     matches!(
         effect,
@@ -1005,15 +1008,16 @@ impl ActivatedAbilityDefinition {
     /// Output and later instructions of a mana activation supported by the
     /// payment engine. Each activation consumes a resource even if it adds
     /// no usable mana. A counter-only activation cannot replenish counters.
-    /// The payment engine does not pay graveyard-exile costs, so an
-    /// activation with one goes on the stack.
+    /// The payment engine does not pay graveyard-exile costs, or a chosen
+    /// tap together with a chosen sacrifice, so such an activation goes on
+    /// the stack.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         let (output, suffix) = self.effects.split_first()?;
         if self.zone != ActivationZone::Battlefield
             || !is_mana_output(output)
             || self.waterbend
             || self.loyalty_cost().is_some()
-            || self.sacrifice().is_some()
+            || self.tap_cost().is_some() && self.sacrifice().is_some()
             || self.has_graveyard_exile_cost()
             || self.pays_with(&ObjectSelector::This, How::Exiled)
             || self.pays_with(&ObjectSelector::This, How::Returned)
@@ -1029,6 +1033,7 @@ impl ActivatedAbilityDefinition {
             || self.taps_source()
             || self.is_use_limited()
             || self.tap_cost().is_some_and(|cost| cost.count > 0)
+            || self.sacrifice().is_some_and(|cost| cost.count > 0)
             || self.remove_counters().is_some_and(|(_, count)| count > 0)
                 && self.add_counters().is_none();
         (finite && suffix.iter().all(is_mana_suffix_effect)).then_some((output, suffix))

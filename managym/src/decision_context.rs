@@ -710,6 +710,7 @@ impl Game {
                 Decision::AttachOnEntry { .. } => ("attach_on_entry", "Choose what the Aura enters attached to."),
                 Decision::EachPlayerMay { .. } => ("each_player_may", "Choose whether to take the optional effect."),
                 Decision::EnterAsCopy { .. } => ("resolution_choice", "Choose a permanent to copy, or decline this copy replacement."),
+                Decision::ManaUpfront { sacrifice_remaining, tap_remaining: 0, .. } if *sacrifice_remaining > 0 => ("additional_cost", "Choose a permanent to sacrifice to pay the mana ability's cost. Each selection is reserved and sacrificed with the other costs; the continuation records the unpaid count."),
                 Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => ("tap_payment", "Choose an untapped permanent to pay the ability's tap cost. Each selection commits a tap; the continuation records the unpaid count."),
                 Decision::ManaUpfront { .. } => ("mana_payment", "Pay the mana ability activation cost before choosing its output."),
                 Decision::ManaChoice { production: crate::flow::decision::ManaProduction::Bonus { .. }, .. } => ("mana_color", "Choose the type of mana the source's triggered mana ability adds, one of the types the tapped permanent's mana ability produced. The tapping player chooses; the produced mana is already in the pool and this does not open priority."),

@@ -411,6 +411,10 @@ impl Game {
                         Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => {
                             Some(format!("Tap {} to pay", self.state[*object_id].name))
                         }
+                        Decision::ManaUpfront {
+                            sacrifice_remaining,
+                            ..
+                        } if *sacrifice_remaining > 0 => Some(format!("Sacrifice {name}")),
                         Decision::ChooseObject { effect, .. } => Some(format!(
                             "{} {}",
                             choice_verb(effect),

@@ -1678,9 +1678,15 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
             Decision::ManaUpfront {
-                permanent, resume, ..
+                permanent,
+                activation,
+                resume,
+                ..
             } => {
                 self.mark_permanent(*permanent);
+                activation
+                    .chosen
+                    .visit_referenced_objects(|obj| self.mark_object(obj));
                 if let Some(resume) = resume.as_deref() {
                     self.walk_decision(resume, false);
                 }

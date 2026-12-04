@@ -10,8 +10,8 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, AdditionalTriggers, BlockRestriction, CardDefinition, CardType,
         CardTypes, EntryChoiceKind, InsetSpell, Keyword, Keywords, PrintedCharacteristics,
-        Restriction, StaticAbility, StaticContinuous, StaticRestriction, StaticScope,
-        TargetCostReduction,
+        Restriction, SacrificeCost, StaticAbility, StaticContinuous, StaticRestriction,
+        StaticScope, TargetCostReduction,
     },
     effect::Modification,
     mana::{Mana, ManaCost, ManaRestriction},
@@ -33,6 +33,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         dain_lord_of_the_iron_hills(),
         smaug_wicked_worm(),
         woodland_weavemaster(),
+        bolgs_company(),
         most_decrepit_old_bird(),
         my_precious(),
         thranduil_sindarin_liege(),
@@ -2721,6 +2722,45 @@ fn woodland_weavemaster() -> CardDefinition {
                     creature_purposes: vec![],
                     restriction: Some(ManaRestriction::only(["Elf"], ["Elf"])),
                 }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn bolgs_company() -> CardDefinition {
+    let text_box = "This creature has haste as long as you control another Goblin.\n{T}, Sacrifice another Goblin: Add {B}{R}.";
+    hob_creature(
+        "hob.bolgs_company",
+        "ea3f5644-f7e3-40de-ada5-cea2e9113cfb",
+        "Bolg's Company",
+        "{B}{R}",
+        &["Goblin", "Soldier"],
+        (2, 2),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::at_least(
+                    ObjectSelector::each_other_you_control(CardPredicate::subtype("Goblin"))
+                        .count(),
+                    1,
+                )),
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::Haste]))],
+            )],
+            // A mana ability: it sacrifices another Goblin and adds mana
+            // without using the stack (CR 605.1a).
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Sacrifice(SacrificeCost {
+                        count: 1,
+                        predicate: CardPredicate::subtype("Goblin"),
+                        another: true,
+                    }),
+                ],
+                effects: vec![Effect::add_mana(Mana::parse("BR"))],
                 ..Default::default()
             }],
             text_box: text_box.into(),

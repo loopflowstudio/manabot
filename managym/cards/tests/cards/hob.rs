@@ -3585,3 +3585,127 @@ fn woodland_weavemaster_adds_its_power_in_elf_only_mana() {
     cast_card(&mut s, elves);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 }
+
+/// Bolg's Company's "{T}, Sacrifice another Goblin: Add {B}{R}" is a mana
+/// ability (CR 605.1a) that pays for Deadly Dispute during its cast. The
+/// Goblin chosen for the spell's sacrifice is reserved, so it can't also pay
+/// Bolg's Company's cost, and Bolg's Company never sacrifices itself. An
+/// activation that would draw a card moves a library card, so it uses the
+/// stack (CR 605.1a).
+#[test]
+fn bolgs_company_mana_ability_reserves_goblin_jointly_and_library_mover_uses_stack() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, ready},
+        inspect::{keywords, now, zone_of},
+        play::{cast_card, castable, choose, select_card},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::{Effect, EffectValue, PaymentCost},
+            card::ActivatedAbilityDefinition,
+            game_object::ObjectId,
+            mana::Mana,
+            payment::How,
+            zone::ZoneType,
+        },
+    };
+
+    fn selectable(s: &crate::support::game::Scenario) -> Vec<ObjectId> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect()
+    }
+    // Take the forced spending steps until the cast reaches priority.
+    fn finish_payment(s: &mut crate::support::game::Scenario) {
+        while s.action_space().kind != ActionSpaceKind::Priority {
+            assert_eq!(s.action_space().actions.len(), 1, "{:?}", s.action_space());
+            choose(s, |_| true);
+        }
+    }
+    let object = |s: &crate::support::game::Scenario, name: &str| {
+        let id = permanent_named(s, name);
+        s.game().state.permanents[id].as_ref().unwrap().object
+    };
+    let goblins = ["Front Porch Sentries", "Stony-Voiced Goblins"];
+    let board = |others: &[&str]| {
+        let mut s = five_color_unfunded_setup(&[
+            "Bolg's Company",
+            goblins[0],
+            goblins[1],
+            "Deadly Dispute",
+        ]);
+        let company = s.force_permanent_on_battlefield(0, "Bolg's Company");
+        assert!(!keywords(&s, company).has(Keyword::Haste));
+        for name in others {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        assert!(
+            keywords(&s, company).has(Keyword::Haste),
+            "another Goblin grants haste"
+        );
+        ready(&mut s, "Bolg's Company");
+        let dispute = move_to_hand(&mut s, "Deadly Dispute");
+        (s, dispute)
+    };
+
+    // With one other Goblin, the spell may sacrifice only Bolg's Company:
+    // the Sentries must pay for the mana.
+    let (mut s, dispute) = board(&goblins[..1]);
+    assert!(castable(&mut s, dispute));
+    cast_card(&mut s, dispute);
+    let company = object(&s, "Bolg's Company");
+    let sentries = object(&s, goblins[0]);
+    assert_eq!(selectable(&s), vec![company]);
+    select_card(&mut s, company);
+    choose(&mut s, |a| matches!(a, Action::ActivateAbility { .. }));
+    assert_eq!(selectable(&s), vec![sentries], "only another Goblin");
+    select_card(&mut s, sentries);
+    finish_payment(&mut s);
+    assert_eq!(zone_of(&s, now(&s, dispute)), Some(ZoneType::Stack));
+    assert_eq!(zone_of(&s, now(&s, company)), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, now(&s, sentries)), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "{{B}}{{R}} paid {{1}}{{B}}"
+    );
+
+    // The Goblin chosen for the spell is owed to it; Bolg's Company must
+    // sacrifice the other one.
+    let (mut s, dispute) = board(&goblins);
+    cast_card(&mut s, dispute);
+    let sentries = object(&s, goblins[0]);
+    let stony = object(&s, goblins[1]);
+    assert_eq!(selectable(&s).len(), 3);
+    select_card(&mut s, sentries);
+    choose(&mut s, |a| matches!(a, Action::ActivateAbility { .. }));
+    assert_eq!(selectable(&s), vec![stony]);
+    select_card(&mut s, stony);
+    finish_payment(&mut s);
+    assert_eq!(zone_of(&s, now(&s, dispute)), Some(ZoneType::Stack));
+    assert_eq!(zone_of(&s, now(&s, sentries)), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, now(&s, stony)), Some(ZoneType::Graveyard));
+
+    // CR 605.1a: an activation that moves a library card isn't a mana ability.
+    let tap_for_green = |effects: Vec<Effect>| ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: std::iter::once(Effect::add_mana(Mana::parse("G")))
+            .chain(effects)
+            .collect(),
+        ..Default::default()
+    };
+    assert!(tap_for_green(vec![]).is_mana_ability());
+    assert!(!tap_for_green(vec![Effect::draw_cards(EffectValue::Fixed(1))]).is_mana_ability());
+    assert!(!tap_for_green(vec![Effect::MillCards {
+        count: EffectValue::Fixed(1),
+        target: None,
+        player: None,
+    }])
+    .is_mana_ability());
+}

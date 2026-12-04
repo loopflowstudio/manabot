@@ -626,6 +626,9 @@ impl<'game> Projection<'game> {
         if activation.sacrifice_source {
             costs.push(PaymentCost::source(How::Sacrificed));
         }
+        if let Some(sacrifice) = &activation.sacrifice {
+            costs.push(PaymentCost::Sacrifice(sacrifice.clone()));
+        }
         let terms = ActivatedAbilityDefinition {
             mana_cost: activation.mana_cost.clone(),
             costs,
@@ -653,17 +656,34 @@ impl<'game> Projection<'game> {
             permanent,
             activation,
             tap_remaining,
+            sacrifice_remaining,
             resume,
             ..
         } = &suspended.decision
         else {
             unreachable!("expected a mana activation fee");
         };
-        self.upfront_subject(*player, *permanent, activation)?;
+        let node = self.upfront_subject(*player, *permanent, activation)?;
         self.interrupted_payment(*player, suspended, resume.as_deref())?;
         if *tap_remaining > 0 {
             let tap = activation.tap_cost.as_ref().expect("counted tap cost");
             return self.tap_cost(actions, &tap.predicate, *tap_remaining, Toward::Printed);
+        }
+        if *sacrifice_remaining > 0 {
+            let cost = activation.sacrifice.as_ref().expect("chosen sacrifice");
+            for object in activation.sacrificed() {
+                self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
+            }
+            self.ask_term = Some(AskTerm::Sacrifice);
+            self.ask_text = program(&(&cost.predicate, cost.another, Toward::Printed))?;
+            self.remaining = Some(*sacrifice_remaining as i32);
+            return self.offers(actions, |view, action| match action {
+                Action::SelectCard { object, .. } => Ok((
+                    literal(Some(TextTerm::Sacrifice.word()), Vec::new()),
+                    Some(view.card(*object)?),
+                )),
+                _ => Err(unsupported(action)),
+            });
         }
 
         self.ask_term = Some(AskTerm::Mana);

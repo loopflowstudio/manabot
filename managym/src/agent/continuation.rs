@@ -1206,12 +1206,19 @@ impl Game {
                 ability_index,
                 activation,
                 tap_remaining,
+                sacrifice_remaining,
                 ..
             } => {
                 frame.source = self.target_reference(Target::Permanent(*permanent), viewer);
                 frame.ability = Some(*ability_index);
-                if *tap_remaining > 0 {
-                    frame.mode = Some(*tap_remaining);
+                // Taps are chosen before sacrifices; the count is the current one.
+                let remaining = if *tap_remaining > 0 {
+                    *tap_remaining
+                } else {
+                    *sacrifice_remaining
+                };
+                if remaining > 0 {
+                    frame.mode = Some(remaining);
                 }
                 frame.cost(&activation.mana_cost);
             }
@@ -1744,6 +1751,7 @@ mod tests {
                     },
                 )),
                 tap_remaining: 0,
+                sacrifice_remaining: 0,
                 resume: None,
             },
             Decision::ManaChoice {

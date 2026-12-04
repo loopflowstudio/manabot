@@ -923,7 +923,7 @@ mod tests {
     use super::{PaymentProbe, Reluctance, Stage, TapChoice, CHECKS, LEFTOVERS, SPEND_STATES};
     use crate::flow::mana::{
         tests::{source, tapping_ability, SEARCHED},
-        ManaActivation, Obligation, PaymentModel, SourcePolicy,
+        ChosenObjects, ManaActivation, Obligation, PaymentModel, SourcePolicy,
     };
     use crate::state::{
         game_object::PermanentId,
@@ -1548,8 +1548,11 @@ mod tests {
             vec![ManaActivation {
                 facts: Default::default(),
                 tap_source: false,
-                tap_count: 2,
-                tap_candidates: (6..12).map(PermanentId).collect::<Vec<_>>().into(),
+                chosen: Some(ChosenObjects {
+                    how: crate::state::payment::How::Tapped,
+                    count: 2,
+                    candidates: (6..12).map(PermanentId).collect::<Vec<_>>().into(),
+                }),
                 ..tapping_ability(vec![Mana::parse("RRR")])
             }],
         ));
