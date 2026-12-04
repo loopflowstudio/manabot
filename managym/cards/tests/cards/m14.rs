@@ -104,7 +104,7 @@ fn cr_610_3d_banisher_priests_return_both_cards_together() {
         play::{cast, enter_until_target, settle, spend_colorless},
     };
     use managym::state::{
-        ability::{Ability, Condition, Effect, TriggerCondition, TriggerSubject},
+        ability::{Ability, Condition, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
         predicate::CardPredicate,
     };
 
@@ -125,11 +125,10 @@ fn cr_610_3d_banisher_priests_return_both_cards_together() {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                intervening_if: Some(Condition::ControlsAtLeast {
-                    count: 2,
-                    predicate: CardPredicate::creature(),
-                    distinct_names: false,
-                }),
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+                    2,
+                )),
                 effects: vec![Effect::draw_cards(1.into())],
             },
         );

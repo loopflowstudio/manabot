@@ -2259,9 +2259,13 @@ impl Game {
                     TriggerCondition::NoCounters { kind } => {
                         counters.is_none_or(|counters| counters.get(*kind) == 0)
                     }
-                    TriggerCondition::State(condition) => {
-                        self.condition_holds(condition, controller, None, object, None)
-                    }
+                    TriggerCondition::State(condition) => self.condition_holds(
+                        condition,
+                        controller,
+                        None,
+                        object,
+                        Some(super::value::TriggeringContext(None)),
+                    ),
                     _ => unreachable!("non-state condition passed the state trigger check"),
                 };
                 if holds && !self.state_trigger_waiting(source.object, origin, granted) {
@@ -2748,7 +2752,7 @@ impl Game {
                     condition,
                 } => (
                     condition,
-                    self.check_intervening_if(active_if, controller, object, None),
+                    self.check_source_condition(active_if, controller, object),
                 ),
                 TriggerCondition::OnceEachTurn { condition } => {
                     once = true;

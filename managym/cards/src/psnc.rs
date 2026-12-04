@@ -1,6 +1,6 @@
 //! Streets of New Capenna promos.
 use managym_state::{
-    ability::EffectValue,
+    ability::ObjectSelector,
     card::{
         CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, ManaAbility,
         PrintedCharacteristics, ReplacementEffect,
@@ -31,7 +31,7 @@ fn giada_font_of_hope() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
                 on: EntryScope::OtherYouControl(Box::new(angel.clone())),
                 kind: CounterKind::PlusOnePlusOne,
-                count: EffectValue::BattlefieldMatching { predicate: angel },
+                count: ObjectSelector::each_you_control(angel).count(),
                 condition: None,
             }],
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),

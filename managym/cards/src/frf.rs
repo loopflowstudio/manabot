@@ -44,14 +44,14 @@ fn flamewake_phoenix() -> CardDefinition {
                         Actor::You,
                     )),
                 },
-                intervening_if: Some(Condition::ControlsAtLeast {
-                    count: 1,
-                    distinct_names: false,
-                    predicate: CardPredicate {
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
                         min_power: Some(4),
                         ..CardPredicate::creature()
-                    },
-                }),
+                    })
+                    .count(),
+                    1,
+                )),
                 effects: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{R}")),
                     if_paid: vec![Effect::put_onto_battlefield(ObjectSelector::This, false)],
