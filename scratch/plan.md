@@ -311,6 +311,35 @@ Both arms reproduced the step digest `14376018159429316568` over 117,146 steps a
 
 ---
 
+### Card performance after the catalog sync and selection changes
+
+At `09b27cfbd`, the five stock release boards produced 375 rows at sizes 4, 8 and 16 with digest `f3b4008e0436f30fc9db48a96d084be6471b3ecfcbf48f59e58eb916e6eb8026`. A temporary copy of the driver read macOS retired instructions at the stock timing boundaries. Its median-of-three measurements reproduced every stock work counter, output and the combined digest.
+
+| Board and operation | Unit | 4 | 8 | 16 |
+|---|---|---:|---:|---:|
+| Boarded Window, cold characteristics after attack declaration | instructions | 25,068 | 44,508 | 96,862 |
+| Syncopate, commit an announced X | instructions | 505,946 | 1,397,405 | 4,718,002 |
+| Syncopate, search at X announcement | payment calls / states | 1,009 / 650 | 6,306 / 4,560 | 28,700 / 21,533 |
+| Cartographer’s Survey, commit the second land | instructions | 137,315 | 138,036 | 138,286 |
+| Screaming Swarm, commit the last attacker | instructions | 90,701 | 111,580 | 157,450 |
+| Arm the Cathars, commit the first target | instructions | 62,962 | 85,865 | 141,091 |
+| Arm the Cathars, search at the first target | instructions | 4,939,847 | 11,616,230 | 33,077,711 |
+
+The Syncopate search used 19.4, 63.1 and 146.4 payment calls per simulation. Arm the Cathars ran 16, 32 and 64 simulations at the first target, with 162, 316 and 631 board builds. Both reproduce the earlier superlinear search shapes. One cold Window rebuild covered 16, 64 and 256 modifier applications. Swarm found one attack trigger at each size. Survey looked at seven cards throughout, with four eligible lands at size 4 and seven at sizes 8 and 16.
+
+A separate Survey run used 2, 4 and 7 eligible lands within the same seven-card look. Committing the second land took 151,489, 140,006 and 140,302 instructions. The six selection rows matched the stock driver, including digest `474ec7e2f5f56c6a59358756eb5785236c33829b59d099ccb8891856fa08cd31`.
+
+Both curated binaries used the default workload on the same M4 Max, built with Rust 1.98.1 and `cargo build --locked --release --example bench_steps --example bench_search`. The drivers, Cargo profile and enabled features matched across revisions. Benchmark instrumentation was disabled. Each cell is one complete process measured with `/usr/bin/time -l`.
+
+| Curated benchmark | Merge base `9b7f9d32d` instructions | Candidate `09b27cfbd` instructions | Change |
+|---|---:|---:|---:|
+| `bench_steps` | 40,698,801,813 | 37,035,041,156 | −9.00% |
+| `bench_search` | 672,299,738,505 | 687,068,717,225 | +2.20% |
+
+Both revisions finished 512 games in 117,146 steps with digest `14376018159429316568` and zero caps. Search matched every action count and full score digest in the three-seed table above. Each seed completed 40 decisions, with 8,640, 7,360 and 6,784 simulations respectively and zero cap hits.
+
+**Route to `optimize`.** The curated search comparison crossed the 2% instruction threshold by 0.20 percentage points in one paired run. Scope `engine-measure` to confirming that `bench_search` delta and checking for branch-specific cost at Syncopate’s X announcement and Arm the Cathars’ target search. The previously attributed shared X-payment enumeration and playout board rebuilds belong in engine-performance Tasks.
+
 ## Cross-card interactions & synergies
 
 Record and verify these multi-card interactions in `managym/cards/tests/cards/vow.rs` (in addition to each card's directed tests):
