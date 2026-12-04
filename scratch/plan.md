@@ -196,3 +196,53 @@ cargo run --release --features benchmark --example bench_states --manifest-path 
 ```
 
 The default-size step digest was `1e7555ef41165e625e7a3297be6f9c034db259415dd716bb98e5c6a1653e2fec`. Running Forest Gate alone at 20 gave `d0ef00fbc4c89ed3b243227d53288ba3252686ac62038fcb9b7933c1e139708f`. Friendship alone at 50 gave `864e7727b4c242178ea6b3233fa1562f13eec19564c98c3821ae356d67fccdba`. The instruction and allocation runs agreed on all three digests. All seven recipes also completed every default layer, including vector stepping and search, with digest `d44727a3f3b68ba6ff5771e69c3a7e58bb300ef1307165cf66fd6111963f7036`.
+
+## MTG-703 engine profile · 2026-12-04
+
+Two bounded improvements are worth testing. Forest Gate repeatedly rebuilds one viewer’s library visibility within an observation. Settle repeatedly encodes the same departed creatures across successive observations. At 16 lands the final pick, including all land entries and landfall observers, accounted for 1.03M of Forest Gate’s 13.29M instructions and 1.00M of Settle’s 21.00M.
+
+### Release comparison
+
+The engine and both curated examples are identical to the versions measured above at `1f2ffdee7`. The wall and user CPU times come from the same `/usr/bin/time -l` runs against branch base `9b7f9d32d`.
+
+| Uninstrumented release | Base wall | Candidate wall | Base user CPU | Candidate user CPU | Retired instructions, candidate vs. base |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps` | 5.80 s | 9.78 s | 2.67 s | 2.60 s | −1.15% |
+| `bench_search` | 63.53 s | 91.33 s | 42.82 s | 42.23 s | −0.83% |
+
+Contention limits the wall-time comparison. All behavior digests match, including the three full search score digests. The comparison supports a finding about instructions on this Mac. CI measures wall time against its own reference on one runner.
+
+### Land-pick attribution
+
+At `0fc333af0`, each board ran once under macOS `sample` at 1 ms with the harness’s ordinary three samples, sizes 4, 8 and 16, and layer `step:choice`. Of stacks rooted at the measured `bench_states::run → Env::step`, 3/3 on Forest Gate reached `project_decision → Projection::object_ids → visible_reference → VisibleObjects::library`. On Settle, 5/6 reached `project_frame → Projection::lki`. The other sample was in observation construction. Setup, fork and digest stacks were excluded. These small counts locate the paths. Scoped counters below establish how often they execute.
+
+A temporary release build counted calls only inside each measured operation and read `proc_pid_rusage().ri_instructions` around the sampled regions. Rows below sum the median of three runs of each land pick, including the final pick. The region readings include probe overhead and nested reads. The preceding card-performance table supplies the comparable whole-step totals.
+
+| Work over the complete sequence | 4 lands | 8 lands | 16 lands |
+|---|---:|---:|---:|
+| Forest Gate, calls to `VisibleObjects::library` | 80 | 198 | 482 |
+| Forest Gate, instructions inside those calls | 1.83M | 4.60M | 11.57M |
+| Settle, encodings of `"last known characteristics"` | 12 | 56 | 240 |
+| Settle, instructions inside those encodings | 0.63M | 2.94M | 12.60M |
+
+Forest Gate’s inspected pool stays at twenty. Its projection alone requests twenty library references after each nonfinal pick. The existing Genesis Wave control also rebuilt visible lists 37 times on its first size-16 pick. Settle pays for exactly N × (N − 1) characteristic encodings. The Fumigate/Panda control recorded zero such encodings on its size-16 resolution and next choice. The two HOB boards reproduced the original allocation counts at every size. Timing, allocation and scoped-counter runs produced the same digest for this command.
+
+```sh
+cargo run --locked --release --features benchmark --example bench_states \
+  --manifest-path managym/Cargo.toml -- forest-gate settle-wreckage --layers step:choice
+# 630a79cb5ecb761515890cf47c10894f97bf85e58b1ba385e8a9da26be77f462
+```
+
+### Slice 7 — Share the visible library within a selection projection
+
+Use one immutable `VisibleObjects` for the viewer while projecting the inspected and selected objects. Lazily compute the sorted visible objects once per referenced library owner. Route those reference lookups through the existing visibility rules. This deletes the per-object reconstruction, filtering and sorting of the same list. The borrow ends with the projection, including on a search fork or a switch of viewer.
+
+Check Forest Gate at 4/8/16 and its 20-land boundary. Count visible-list **builds** inside the inspected pool projection (target one per owner per projection), and compare complete-sequence instructions and allocations with the recorded baseline. Compare each seat’s ordered references, tokens and offers against the original at intermediate picks. Exercise `known_decklist_keeps_a_viewers_temporary_opponent_library_inspection`, the private Riddles pile test and the Genesis Wave control. General visibility caching across decisions belongs to `engine-performance`.
+
+### Slice 8 — Reuse Settle’s retained characteristic tokens while the selection is open
+
+The expensive field is the viewer-independent `"last known characteristics"` tuple for each departed appearance. Encode its value once with the existing token writer and reuse those bytes across basic-land picks while that exact departure batch is retained. This deletes repeated tuple serialization and hashing. Continue projecting viewer-specific reference slots, turn-dependent facts, attachments, copy information and text from the current game. Bound reuse to the active batch and exact input values, release it when the batch changes or resolves, and verify cold projections after a restore or determinization. The output still contains the complete tuple for every applicable creature at every pick.
+
+At 16 lands, check that the unchanged 16 tuples are encoded at most once each over the uninterrupted selection. Compare complete-sequence retired instructions at 4/8/16, including first materialization, the final entry and a cold fork. Compare both seats’ complete continuation tokens and reference order byte for byte with fresh projection in debug, including departed tokens, copy exceptions, distinct counters and early decline. Run the Settle directed test and the engine’s last-known projection tests. General changes to BLAKE3 or the rules token writer belong to `engine-performance`.
+
+For each slice, retain the change only with lower whole-sequence work and identical behavior. Check the state and action digest above, the seven-board digest and both curated release digests. Exercise native trivial skipping and existing debug cache oracles with normal observation capacities. Keep every legal pick and its full observable output.
