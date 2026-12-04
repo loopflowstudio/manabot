@@ -209,16 +209,36 @@ The parity check (`manabot/backends/parity.py`) now gates loss arithmetic at
 0.1% in both dtypes. A loss that reads padded rows or normalizes over the
 wrong count moves it by order one. A test inflates the tested backend's loss
 by 1% and the gate fails. Float32 still gates the end-to-end loss at 0.1%;
-bfloat16 reports it. Logit, value and gradient gates are unchanged.
+bfloat16 reports it. Logit and value gates are unchanged.
 
-The full-gradient cosine gate shows the same weakness and is unchanged. Over
-48 minibatches at width 160, bfloat16 cosines fall to 0.55 with the one-row
-entry and 0.21 with the batched entry. Both minima come from minibatch 44,
-whose reference gradient norm (0.022) is 24× below the median (0.53). The
-error norm there (0.020–0.026) matches the absolute error elsewhere. Median
-relative gradient error is 3.8% one-row and 3.1% batched. At width 64 every
-bfloat16 layout reaches 0.957. Default eight-minibatch runs pass. Scripts and
-receipts: `.runs/mtg693/mlx-bf16-loss/`.
+The full-gradient cosine gate had the same weakness. Over 48 minibatches at
+width 160, bfloat16 cosines fall to 0.55 with the one-row entry and 0.21 with
+the batched entry. Both minima come from minibatch 44, whose reference
+gradient norm (0.022) is 24× below the median (0.53). The error norm there
+(0.020–0.026) matches the absolute error elsewhere. Median relative gradient
+error is 3.8% one-row and 3.1% batched. At width 64 every bfloat16 layout
+reaches 0.957. Scripts and receipts: `.runs/mtg693/mlx-bf16-loss/`.
+
+Bfloat16 now gates each minibatch's full-gradient error norm at 0.15 of
+max(its own reference norm, the capture's median reference norm). Float32
+keeps the cosine gate, and bfloat16 still reports cosines. On the w160
+capture (minibatches 0–44, batched entry) the clean run passes every check:
+the worst gradient error is 0.090 (minibatch 12, median reference norm
+0.478), and the median is 0.023. Minibatch 44 has cosine 0.547, error norm
+0.020 and reference norm 0.022, so it now passes.
+
+Scaling MLX's gradient through the objective's inputs by 0.8 leaves the
+forward pass and loss unchanged. With that injection the gate fails on 26 of
+45 minibatches (worst 0.221, median 0.187). Logits, values and loss
+arithmetic still pass, so only the gradient gate catches it. Scaling the
+critic path alone gives the same result, because the critic term dominates
+these gradients. Two injections that should have failed did not move the
+gradient. Padded logits entering the partition change nothing, because the
+forward already writes padded logits 1e8 below the legal maximum. Scaling
+only the policy path changes too small a part of the gradient. The margin is
+narrow: the clean maximum (0.090) leaves room for a scaling error of about 10%
+on the largest minibatches. Each run takes 7–8 minutes on the M4 Max with a
+peak RSS of 1.7 GB. Script and receipts: `.runs/mtg693/mlx-grad-gate/`.
 
 ## Etude synchronous worker smoke (MTG-527, November 29, 2026)
 
