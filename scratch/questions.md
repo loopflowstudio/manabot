@@ -173,3 +173,20 @@ reproduction rule into `manabot/eval/AGENTS.md`.
   differed between collection and learning after Adam, by up to `0.015625`
   against `0.002`. The gate preceded all timing. Keep the original packing
   and use the existing L4 preparation measurements for Pass 8.
+
+## MTG-697 Pass 8
+
+- Started at `a6adb5b26b8ad72a6ae4860e960ca0fd282e941b`. The scoped verifier
+  passed 253 tests in 25.340 seconds, with four CUDA cases deferred. Package
+  boundaries, checkpoint rebinding, stack equivalence, and viewer safety
+  passed 54 directed checks in 11.58 seconds, with one device skip. Ruff, the
+  public API snapshot, and both remaining Etude timing declarations passed.
+- The CPU collection and learner matched every legal log-probability before
+  and after fused Adam at both widths. The largest value error was
+  `5.96e-8` at w64l2 and `4.77e-7` at w160l8.
+- The two-stream Etude smoke `scene_promotion_smoke/recorded@60905` trained on
+  610 rows with 137 optimizer steps and zero nonfinite values. The raw u1
+  checkpoint reopened (`a8f9a7757507dfa76dbe06a97204a069523a17086a62bb99972547cc276c9cde`),
+  and both complete games replayed all 610 decisions. The reader also reopened
+  the previous pass's CPU checkpoint. This pass used the recorded L4 sweep
+  for the promotion and incurred no rental spend.

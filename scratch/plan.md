@@ -4,7 +4,7 @@
 
 - **Matched L4 throughput (met, `01c7b73f35`):** one L4, serial and alternating, warm median active ms per collected row at the 16-stream TLA recipe: pre-R14 Scene **4.431**, post-R14 eager Scene **3.202**, v11 **3.824** (**0.837×**; 0.809/0.860 by block order). Receipts in `experiments/reports/tla_scene_throughput.md`. This is the starting measurement for optimization.
 - **Playing-strength readout (met, sealed):** three admitted equal-time scores (55.5%, 52.0%, 51.6%), seed 60904 equal-update, all 19 `native-v4` points; seed 60903 lacks a u400 time partner and one equal-update leg (two causes recorded). Frozen; not rerun.
-- **Scene runtime optimization (reopened 2026-12-04, open):** speed up **w64l2 and w160l8** across **16-row and 64/128-row execution chunks**, with numerical parity and checkpoint compatibility. Compare warm ms/row against eager Scene on the same host. Preparation was measured on L4. Use RTX PRO 6000 Blackwell for subsequent passes, with L40S as fallback. Keep the equal-time report intact.
+- **Scene runtime optimization (met, `79eadadf9`):** chunk-wide readings are the default for packed Scene rows. L4 collection preparation fell 23–27% across the six workloads. Active time fell in both blocks in five cells, with w160l8 at 64 rows inconclusive. Preparation passed L4 BF16 parity and the frozen checkpoint round-trip. Compilation, recurrence chunking, and attention packing stopped at their parity gates.
 
 ## Direction (2026-12-04, Jack Heart, Task steer)
 
@@ -18,7 +18,7 @@ The December 4 placement steer moves Pass 7a and later GPU benches to RunPod `be
 
 - **Control is current eager Scene, not v11.** Each candidate is timed against eager on the same host in six cells (w64l2/w160l8 × 16 rows original windows / 64 rows logical 256 / 128 rows logical 256). Compare implementations within a column; the 16-row and wide columns change the Adam schedule.
 - **First candidate: chunk-wide numeric projection in Python** (review recommendation). Laptop profile of 30 warmed learner preparations on the reordered Opt/Unsummon fixture: 1,440 `read_numeric` calls = 41 of 94 ms. *Passed over:* moving packing, vocabulary and readings into Rust now — duplicates the model's reading contract; a native packing trial comes only if Python assembly still dominates after this.
-- **Adoption per regime.** Report all six cells; adopt a candidate where it wins repeatably, limited to the measured regime when selection is simple and compatible. A block-order reversal means another paired block or "inconclusive". *Passed over:* adopting on the 16-row cell alone.
+- **One packed preparer across the grid.** The w160l8 64-row active-time result remains inconclusive. Both preparation phases improved there, so it uses the same chunk-wide readings as the five active-time winners. The preparation phase totals do not isolate packing cost, so defer moving packing into Rust.
 - **Compile adoption needs break-even.** Report cold compile cost and break-even in updates against intended run length before making compile a default.
 - Equal-time study choices (64 deck-disjoint deals, 16-stream strength arm, v11-anchored windows, exploratory framing) stand. Report opener stays frozen; optimization results are a new dated section.
 
@@ -38,8 +38,7 @@ Done:
 - **7b** `d60ee4099f3f` implemented 64-step chunked learner recurrence and passed local CPU parity and replays. Blackwell exceeded the BF16 gradient bound at w64l2 and collection-to-learner value bound at w160l8 before timing. Keep eager recurrence. The frozen trial, spend and cleanup are in the report.
 - **7c** `40ac8dbaa` missed CPU float32 policy gradient parity with explicit log-count bias. `78f3c3cdcc75` passed CPU parity and replays with direct packing but missed w160l8 Blackwell BF16 collection-to-learner value parity after Adam (`0.015625` vs `0.002`). The gate stopped before timing. Keep eager FlashAttention packing. The report records spend and rental deletion.
 
-Remaining (each candidate paired with eager on the same GPU):
-- **8 — promote and report.** Promote chunk-wide preparation for the regimes where both L4 blocks improved. Resolve the w160l8 64-row case using the preparation evidence and the cost of retaining a separate path. Delete replaced code and summarize the six-cell measurements, uncertainty and spend. Use the preparation timings to decide if a native packing trial is warranted.
+- **8** `79eadadf9` made chunk-wide preparation the shared default, removed the per-row trial path for packed inputs, and recorded the promotion in the report and ledger.
 
 ### Incomplete strength point accepted (headless, for `ship-review`)
 
