@@ -129,7 +129,9 @@ class PackedScenes:
         return cls(
             scene_table(
                 tables["scenes"],
-                "node_start node_end edge_start edge_end action_start action_end turn holder viewer",
+                "node_start node_end edge_start edge_end action_start action_end "
+                # compatibility: remove in 0.4.0 (scene-v1-layout)
+                "turn holder viewer joins_remembered_library",
             ),
             scene_table(
                 tables["nodes"],

@@ -239,6 +239,8 @@ pub struct Scene {
     pub turn: usize,
     pub(crate) ask: Ask,
     action_metadata: Vec<(i32, bool)>,
+    // compatibility: remove in 0.4.0 (scene-v1-layout)
+    joins_remembered_library: bool,
 }
 
 #[cfg(feature = "python")]
@@ -407,6 +409,7 @@ struct Projection<'a> {
     viewer: PlayerId,
     targets: HashMap<Target, usize>,
     cards: HashMap<ObjectId, usize>,
+    remembered_library: Vec<ObjectId>,
     nodes: Vec<Node>,
     edges: Vec<Edge>,
     offers: Vec<(Program, Option<usize>)>,
@@ -998,6 +1001,7 @@ pub(crate) fn project_with_offer_limit(game: &Game, limit: usize) -> Result<Scen
         viewer,
         targets: HashMap::new(),
         cards: HashMap::new(),
+        remembered_library: Vec::new(),
         nodes: Vec::new(),
         edges: Vec::new(),
         offers: Vec::new(),
@@ -1084,6 +1088,18 @@ pub(crate) fn project_with_offer_limit(game: &Game, limit: usize) -> Result<Scen
             offered: Some(action),
         });
     }
+    // A remembered rank names a particular position, so it must stay out of
+    // the interchangeability pass. Keep its joins in the projected graph.
+    // compatibility: remove in 0.4.0 (scene-v1-layout) for the join check
+    let mut joins_remembered_library = false;
+    for object in view.remembered_library {
+        let row = view.cards.remove(&object).expect("remembered library row");
+        joins_remembered_library |= row == holder
+            || view
+                .edges
+                .iter()
+                .any(|edge| edge.source == row || edge.target == row);
+    }
     let mut scene = Scene {
         viewer,
         nodes: view.nodes,
@@ -1103,6 +1119,7 @@ pub(crate) fn project_with_offer_limit(game: &Game, limit: usize) -> Result<Scen
                 )
             })
             .collect(),
+        joins_remembered_library,
     };
     stack_objects(game, &mut scene, view.cards);
     Ok(scene)

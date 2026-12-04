@@ -75,6 +75,7 @@ impl Projection<'_> {
                 let node = if let Some(&node) = self.cards.get(&object) {
                     node
                 } else if game.state[object].definition_id == definition {
+                    self.remembered_library.push(object);
                     self.live_card(object, Some(ZoneType::Library))
                 } else {
                     self.card_count(ZoneType::Library as i32 + 1, seat, Some(definition), 1)

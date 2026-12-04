@@ -28,6 +28,7 @@ from manabot.scene.input import (
     SceneBatch,
     SceneGraph,
     SceneInput,
+    Vocabulary,
     pack_nodes,
     prepare,
     prepare_card_batch,
@@ -171,6 +172,7 @@ class ScenePolicy(nn.Module):
         depth: int = 8,
         encoder: Encoder = "gru",
         space: SceneSpace | None = None,
+        vocabulary: Vocabulary | None = None,
     ) -> None:
         super().__init__()
         if heads is None:
@@ -180,7 +182,7 @@ class ScenePolicy(nn.Module):
         self.observation_space = space or SceneSpace()
         self.world_binding: dict | None = None
         self.value_semantic = "signed_outcome"
-        self.vocabulary = program_vocabulary()
+        self.vocabulary = program_vocabulary() if vocabulary is None else vocabulary
         self.words = nn.Embedding(len(self.vocabulary.words), width)
         self.number = nn.Linear(1, width, bias=False)
         self.gru = (

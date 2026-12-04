@@ -20,6 +20,10 @@ from manabot.scene.config import SceneConfig
 from manabot.scene.input import Vocabulary, Word, program_vocabulary
 from manabot.scene.rows import SceneSpace
 
+type SceneColumns = tuple[
+    tuple[Word, tuple[tuple[str, str, int | None, int | None], ...]], ...
+]
+
 
 class SceneVocabulary(BaseModel):
     """Learned row keys and the ordered columns of each visible node kind."""
@@ -27,9 +31,7 @@ class SceneVocabulary(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     words: tuple[Word, ...]
-    columns: tuple[
-        tuple[Word, tuple[tuple[str, str, int | None, int | None], ...]], ...
-    ]
+    columns: SceneColumns
 
     @classmethod
     def from_vocabulary(cls, vocabulary: Vocabulary) -> "SceneVocabulary":
@@ -95,6 +97,14 @@ def scene_family(record: Mapping[str, Any]) -> bool:
 
 
 def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpoint:
+    return bind_scene_checkpoint(
+        path, record, SceneVocabulary.from_vocabulary(program_vocabulary()).columns
+    )
+
+
+def bind_scene_checkpoint(
+    path: Path, record: Mapping[str, Any], columns: SceneColumns
+) -> SceneCheckpoint:
     if not scene_family(record):
         raise UnsupportedPolicy("checkpoint does not name the Scene input")
     architecture = record["architecture"]
@@ -111,10 +121,7 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpo
             "Scene architecture receipt differs from its model configuration"
         )
     vocabulary = SceneVocabulary.model_validate(record["writer_catalog"])
-    if (
-        vocabulary.columns
-        != SceneVocabulary.from_vocabulary(program_vocabulary()).columns
-    ):
+    if vocabulary.columns != columns:
         raise UnsupportedPolicy(
             f"Scene checkpoint uses a different node layout; {written_at(record)}"
         )

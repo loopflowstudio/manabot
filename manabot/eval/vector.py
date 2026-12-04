@@ -43,6 +43,7 @@ from manabot.eval.agents import (
     PolicyKey,
     Sampler,
     SceneSpec,
+    UnadmittedPolicyRows,
     checked_logits,
     checkpoint_digest,
     checkpoint_player_spec,
@@ -347,10 +348,11 @@ def open_vector(
 
 
 @dataclass(frozen=True)
-class PlayedRound:
+class PlayedRound[M: Match]:
     players: dict[int, str]
     seconds_per_slot: float
     errors: dict[PolicyKey, Exception]
+    input_errors: dict[ActiveMatch[M], UnadmittedPolicyRows]
     code_errors: dict[int, BaseException]
 
 
@@ -388,7 +390,7 @@ def step_round[M: Match](
     space: GamePolicyInput,
     observe_forward: ObserveForward | None,
     timing: ForwardTiming | None,
-) -> PlayedRound:
+) -> PlayedRound[M]:
     """Choose once per live slot, omitting matches whose checkpoint failed."""
     started = monotonic()
     active = [state is not None for state in states]
@@ -417,18 +419,32 @@ def step_round[M: Match](
 
     chosen: dict[int, tuple[int, float]] = {}
     errors: dict[PolicyKey, Exception] = {}
+    input_errors: dict[ActiveMatch[M], UnadmittedPolicyRows] = {}
     if groups:
         decisions = VectorDecisions(vector, len(states), space)
         for key, members in groups.items():
             first, sampler = members[0]
             input = first.leg.active_match.inputs[turns[first.slot].player_id].input
             try:
-                prepared, selection = input.vector(
-                    vector,
-                    np.asarray([state.slot for state, _ in members]),
-                    decisions,
-                    [seat.blank_decision_memory for _, seat in members],
-                )
+                while members := [
+                    (state, seat)
+                    for state, seat in members
+                    if state.leg.active_match not in input_errors
+                ]:
+                    try:
+                        prepared, selection = input.vector(
+                            vector,
+                            np.asarray([state.slot for state, _ in members]),
+                            decisions,
+                            [seat.blank_decision_memory for _, seat in members],
+                        )
+                    except UnadmittedPolicyRows as error:
+                        for row in error.rows:
+                            input_errors[members[row][0].leg.active_match] = error
+                    else:
+                        break
+                if not members:
+                    continue
                 began = monotonic()
                 logits = forward_logits(sampler, prepared)
                 elapsed = monotonic() - began
@@ -447,10 +463,12 @@ def step_round[M: Match](
                 chosen[state.slot] = (action, elapsed / len(members))
             del prepared, logits
 
-    if errors:
+    if errors or input_errors:
         for state in states:
-            if state is not None and state.leg.active_match.keys.intersection(errors):
-                active[state.slot] = False
+            if state is not None:
+                match = state.leg.active_match
+                if match in input_errors or match.keys.intersection(errors):
+                    active[state.slot] = False
     code_errors: dict[int, BaseException] = {}
     code_active = [on and slot in code for slot, on in enumerate(active)]
     if any(code_active):
@@ -476,7 +494,7 @@ def step_round[M: Match](
             chosen[slot] = action, elapsed
     players = {slot: turn.player_id for slot, turn in turns.items() if active[slot]}
     if not players:
-        return PlayedRound(players, 0.0, errors, code_errors)
+        return PlayedRound(players, 0.0, errors, input_errors, code_errors)
 
     summaries = (
         vector.current_action_summaries()
@@ -503,7 +521,11 @@ def step_round[M: Match](
         actions, active, recover_capacity=True, annotations=annotations
     )
     return PlayedRound(
-        players, (monotonic() - started) / len(players), errors, code_errors
+        players,
+        (monotonic() - started) / len(players),
+        errors,
+        input_errors,
+        code_errors,
     )
 
 
@@ -831,13 +853,19 @@ def play_pairings[M: Match](
                 timing,
             )
             gameplay_seconds += round_result.seconds_per_slot
-            if round_result.errors:
+            if round_result.errors or round_result.input_errors:
                 for match in list(held):
-                    for key, error in round_result.errors.items():
-                        if key in match.keys:
-                            del held[match]
-                            ready_errors.append((match.match, error))
-                            break
+                    error = round_result.input_errors.get(match) or next(
+                        (
+                            error
+                            for key, error in round_result.errors.items()
+                            if key in match.keys
+                        ),
+                        None,
+                    )
+                    if error is not None:
+                        del held[match]
+                        ready_errors.append((match.match, error))
                 for slot, state in enumerate(slot_states):
                     if state is not None and state.leg.active_match not in held:
                         slot_states[slot] = None

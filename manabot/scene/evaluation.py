@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from manabot.scene.checkpoint import SceneCheckpoint, read_scene_checkpoint
 from manabot.scene.config import SceneConfig
 from manabot.scene.input import prepare_rows, program_vocabulary
 from manabot.scene.rows import SceneRows, SceneSpace
@@ -53,3 +56,10 @@ class SceneSpec:
             encoder=self.model.encoder,
             prepare_cards=False,
         )
+
+
+def read_scene_input(
+    path: Path, record: Mapping[str, Any]
+) -> tuple[SceneCheckpoint, SceneSpec]:
+    checkpoint = read_scene_checkpoint(path, record)
+    return checkpoint, SceneSpec(checkpoint.model, checkpoint.space)

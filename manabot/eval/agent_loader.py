@@ -234,11 +234,17 @@ def torch_logits(
 ) -> Logits:
     import torch
 
+    device = torch.device(device_name)
+    model = load_torch_policy(path, precision, device)
+    return torch_model_logits(model, precision, device)
+
+
+def torch_model_logits(
+    model: ActorCritic | ScenePolicy, precision: EvalPrecision, device: torch.device
+) -> Logits:
     from manabot.backends.torch.arrays import on_device
     from manabot.backends.torch.scene_policy import ScenePolicy
 
-    device = torch.device(device_name)
-    model = load_torch_policy(path, precision, device)
     score = (
         model.scene_inference().forward_distribution
         if isinstance(model, ScenePolicy)

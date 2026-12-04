@@ -1,0 +1,149 @@
+"""The TLA scorer admits the writer's Scene layout and isolates invalid deals."""
+
+import json
+from pathlib import Path
+
+from etude.checkpoints import CheckpointRef
+from etude.eval.records import Match, checkpoint_player
+from etude.eval.result import Result, Tables
+from etude.records import ArtifactRef
+import pytest
+import torch
+
+from experiments import tla_scene_object_stats as scorer
+from manabot.backends.torch.checkpoint import BACKEND
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.env.decision_settings import DecisionSettings
+from manabot.eval.agents import UnadmittedPolicyRows, read_checkpoint_inputs
+from manabot.eval.pairing import PairingSpec, play_pairing
+from manabot.eval.tla_trophy_deals import Deal, trophy_heuristic
+from manabot.infra.identity import file_sha256
+from manabot.policy.checkpoint import (
+    UnsupportedPolicy,
+    read_safetensors,
+    write_safetensors,
+)
+from manabot.scene.rows import SceneSpace
+from manabot.sim.heuristic import HEURISTIC_VERSION
+from manabot.sim.matchup import DeckMatchup
+from manabot.verify.scene_modes import choose
+from manabot.verify.text_observation import priority_root
+import managym
+from managym._managym import _scene
+from managym.experience_projection import definition_names
+from tests.fixtures.scene_nodes import columns, resolve
+
+
+def v1_checkpoint(path: Path) -> CheckpointRef:
+    _, vocabulary = scorer.v1_vocabulary()
+    space = SceneSpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
+    with torch.random.fork_rng():
+        torch.manual_seed(609)
+        policy = ScenePolicy(16, 2, depth=1, vocabulary=vocabulary, space=space)
+    BACKEND.save_policy(policy, space, path, player_configs=None)
+    arrays, metadata = read_safetensors(path)
+    source = json.loads(metadata["source"])
+    source["commit"] = scorer.V1_REVISION
+    metadata["source"] = json.dumps(source)
+    write_safetensors(path, arrays, metadata)
+    return CheckpointRef(
+        experiment="fixture",
+        job="scene-v1",
+        seed=609,
+        name="weights",
+        at={"updates": 0},
+        artifact=ArtifactRef(
+            uri=path.as_uri(),
+            sha256=file_sha256(path),
+            size_bytes=path.stat().st_size,
+        ),
+    )
+
+
+def test_tla_scorer_isolates_unsupported_v1_match(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
+    ref = v1_checkpoint(tmp_path / "v1.safetensors")
+    with pytest.raises(
+        UnsupportedPolicy, match=f"different node layout.*{scorer.V1_REVISION}"
+    ):
+        read_checkpoint_inputs(ref)
+    with pytest.raises(
+        UnsupportedPolicy, match=f"different node layout.*{scorer.V1_REVISION}"
+    ):
+        BACKEND.load_policy(ref.path)
+
+    combat = managym.Deck({"Mountain": 17, "Gray Ogre": 23})
+    learn = managym.Deck({"Island": 17, "Pop Quiz": 23}, {"It'll Quench Ya!": 1})
+
+    def spec(match: Match[Deal]) -> PairingSpec:
+        deal = Deal.model_validate(match.config)
+        return PairingSpec(
+            DeckMatchup(
+                population_sha256="a" * 64,
+                entries=("first", "second"),
+                lists=(combat, combat if deal.seed == 0 else learn),
+                decklists="closed",
+            ),
+            609,
+            "cross",
+            30,
+            scorer.ARENA,
+        )
+
+    player = checkpoint_player(ref)
+    matches = [
+        Match(
+            players=(player, trophy_heuristic(HEURISTIC_VERSION)),
+            config=Deal(first=0, second=1, seed=seed),
+            games=4,
+        )
+        for seed in (0, 1)
+    ]
+    good, outside = matches
+    policies = scorer.scoring_policies("cpu")
+    scalar = play_pairing(good, spec(good), policies=policies)
+    with pytest.raises(
+        ValueError, match="UnadmittedPolicyRows: .*node membership and joins"
+    ):
+        play_pairing(outside, spec(outside), policies=policies)
+
+    monkeypatch.setattr(scorer, "pairing_spec", spec)
+    results: dict[str, Tables | Result | Exception] = {}
+
+    def emit(match: Match[Deal], result: Tables | Result | Exception) -> None:
+        results[match.key] = result
+
+    scorer.play_batch(matches, emit)
+    assert isinstance(results[outside.key], UnadmittedPolicyRows)
+    vector = results[good.key]
+    assert isinstance(vector, Result), vector
+    assert all(row["valid"] for row in vector.tables["plays"])
+    assert scalar.tables["plays"] == vector.tables["plays"]
+    assert len(scalar.blobs) == len(vector.blobs) == 4
+
+
+def test_remembered_library_rank_preserves_unrelated_stacking() -> None:
+    env = priority_root(
+        ("Gray Ogre", "Gray Ogre", "Gray Ogre"),
+        ("Mazemind Tome", "Island"),
+    )
+    choose(env, "Mazemind Tome")
+    resolve(env)
+    choose(env, "on top")
+    scene = _scene(env)
+    names = definition_names(env)
+    hand = int(managym.ZoneEnum.HAND) + 1
+    hand_counts = [
+        node.count
+        for index, node in enumerate(scene.nodes)
+        if names.get(node.definition) == "Gray Ogre"
+        and columns(scene, index)["zone"] == hand
+        and columns(scene, index)["viewer_owns"]
+    ]
+    assert hand_counts == [3.0]
+    library = int(managym.ZoneEnum.LIBRARY) + 1
+    rows = (columns(scene, index) for index in range(len(scene.nodes)))
+    assert any(row.get("zone") == library and row["rank"] == 1 for row in rows)

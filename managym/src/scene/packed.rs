@@ -9,7 +9,8 @@ use std::{collections::HashMap, mem::size_of_val};
 
 #[derive(Default)]
 pub struct PackedScenes {
-    scenes: Vec<[i32; 9]>,
+    // compatibility: remove in 0.4.0 (scene-v1-layout)
+    scenes: Vec<[i32; 10]>,
     nodes: Vec<[i32; 8]>,
     values: Vec<[i32; 1]>,
     node_programs: Vec<[i32; 1]>,
@@ -113,6 +114,7 @@ impl PackedScenes {
                 coordinate(scene.turn),
                 coordinate(scene.ask.holder),
                 coordinate(scene.viewer.0),
+                i32::from(scene.joins_remembered_library),
             ]);
         }
         batch
