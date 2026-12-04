@@ -28,14 +28,22 @@ def _run_cmd(
     timeout: int = 120,
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        args,
-        cwd=checkout,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        env=env,
-    )
+    try:
+        return subprocess.run(
+            args,
+            cwd=checkout,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=env,
+        )
+    except subprocess.TimeoutExpired as exc:
+        return subprocess.CompletedProcess(
+            args=args,
+            returncode=-9,
+            stdout=(exc.stdout.decode(errors="ignore") if isinstance(exc.stdout, bytes) else (exc.stdout or "")),
+            stderr=f"Timed out after {timeout}s",
+        )
 
 
 def _python(checkout: Path) -> str:
@@ -80,7 +88,7 @@ def probe_experiment_minibatch_screen(checkout: Path) -> list[ProbeResult]:
 import json
 from importlib import import_module
 from pathlib import Path
-from etude.controller.declarations import asked, read_experiment
+from etude.controller.declarations import asked, read_experiment, read_training_jobs
 from etude.jobs import ExperimentState, TrainingJob, EvalJob
 from pydantic import BaseModel
 
@@ -90,18 +98,15 @@ assert exp.training is not None, "missing training_jobs()"
 assert exp.eval is not None, "missing eval_jobs(state)"
 assert exp.report is not None, "missing report()"
 state = ExperimentState(experiment=path.stem, runs=())
-tjobs = asked(exp.training, state)
-assert len(tjobs) >= 2, f"expected >=2 training jobs, got {len(tjobs)}"
+requests = read_training_jobs(path, local=True, state=state)
+assert len(requests) >= 4, f"expected >=4 training runs (2 arms x 2 seeds), got {len(requests)}"
 mbs = set()
-seeds_total = 0
-for j in tjobs:
-    assert isinstance(j, TrainingJob)
-    seeds_total += len(j.seeds)
+for req in requests:
+    j = req.job
     cfg = j.config.model_dump() if isinstance(j.config, BaseModel) else (j.config if isinstance(j.config, dict) else vars(j.config))
     s = json.dumps(cfg, default=str)
     if "256" in s: mbs.add(256)
     if "512" in s: mbs.add(512)
-assert seeds_total >= 4, f"expected 2 arms x 2 seeds (>=4 runs), got {seeds_total}"
 assert {256, 512} <= mbs, f"expected minibatch_rows 256 and 512, saw {mbs}"
 ejobs = asked(exp.eval, state)
 for ej in ejobs:
@@ -112,7 +117,7 @@ for ej in ejobs:
             assert cb.__module__ not in {"<run_path>", "__main__"}, f"non-canonical callback {cb.__module__}"
             mod = import_module(cb.__module__)
             assert getattr(mod, cb.__qualname__) is cb
-print("OK", len(tjobs), seeds_total, len(ejobs))
+print("OK", len(requests), len(ejobs))
 """
     if exp_path.is_file():
         res = _run_cmd(checkout, [_python(checkout), "-c", probe_code])
@@ -321,12 +326,13 @@ print("CLI_HELP_OK")
     if mod_path.is_file():
         with tempfile.TemporaryDirectory(prefix="mb-eval-ckpt-") as tmp:
             td = Path(tmp)
-            # 1. Valid v11 run config
+            # 1. Valid v11 run config (complete minimal ModelConfig + ObservationConfig)
             v11_dir = td / "run_v11"
             v11_dir.mkdir()
             (v11_dir / "config.json").write_text(
                 json.dumps(
                     {
+                        "policy_input_version": 11,
                         "model": {"hidden_dim": 384, "attention_layers": 8, "num_attention_heads": 6},
                         "observation": {"policy_input_version": 11},
                     }
