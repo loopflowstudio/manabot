@@ -1,5 +1,5 @@
 <h1>MTG-726 QA: play-from-another-zone permissions</h1>
-<p>Built a debug extension of <code>ca55b1fdfe</code> (<code>debug_assert!</code> live) and played with it the way players and Python users do: permission-heavy seeded games through the <code>managym</code> API, a full Academy game in a browser with imported decks, a constructed Quilled Greatwurm game, and the Academy fixture replay. <strong>Nothing broke. No fixes were needed.</strong></p>
+<p>QA used the debug extension of <code>ca55b1fdfe</code> to play seeded permission-heavy games through the <code>managym</code> API, play an imported Academy matchup through turn 11 in the browser, cast Quilled Greatwurm in a constructed position, and replay the Academy fixtures.</p>
 
 <h2>1. Permission-heavy games through Python (debug build)</h2>
 <p>200 seeded games: one copy of each of the 26 permission cards from the parity driver plus seven of each basic, against Gray Ogre/Mountain. A basic of each color was put onto the battlefield at first main, and a permission offer was chosen 70% of the time.</p>

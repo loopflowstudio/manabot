@@ -160,9 +160,6 @@ headless". Open for ship-review:
   printings use the first set code alphabetically. The cutoff uses Standard
   targets present in the supplied snapshot. With no target dates, the check
   has no cutoff and emits no gap lines.
-- **Stale planning rows (concept review 5, 1a).** Taken: removed the seven
-  rows for cards main built after the conversion; rerun `report` after the last
-  sync before landing. Alternative 1b: leave them for the next VOW Task.
 
 ## MTG-725 sync
 
@@ -182,6 +179,9 @@ VOW reading order and handoff record stay with its plan under `scratch/`.
 The FRA sync uses the shared benchmark advance helper and keeps both catalog
 fixtures' entries. The refreshed receipts use the suffix
 `fra-special-guests-hob-batch-1-vow-commons`.
+- **Stale planning rows (concept review 5, 1a).** Taken: removed the seven
+  rows for cards main built after the conversion; rerun `report` after the last
+  sync before landing. Alternative 1b: leave them for the next VOW Task.
 
 ## MTG-726 sync
 
