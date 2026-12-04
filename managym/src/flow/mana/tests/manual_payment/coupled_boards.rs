@@ -589,6 +589,47 @@ fn independent_druid_tap_reserves_its_other_mana_ability() {
 }
 
 #[test]
+fn wolfrider_witness_keeps_the_first_output_until_the_last_sacrifice_needs_red() {
+    use crate::flow::mana::{PaymentStep, SourcePolicy};
+
+    let mut game = payment_game(
+        545,
+        [("Kessig Wolfrider", 1), ("Gray Ogre", 2), ("Forest", 37)],
+    );
+    game.keep_opening_hands();
+    let rider = put(&mut game, "Kessig Wolfrider");
+    let sources = std::array::from_fn(|_| put(&mut game, "Gray Ogre"));
+    for source in sources {
+        let object = game.permanent_object(source).unwrap();
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Sacrificed)],
+            effects: vec![Effect::any_color_mana()],
+            ..Default::default()
+        }];
+    }
+    put_forest_in_graveyard(&mut game);
+    game.state.mana_pool_mut(PAYER).add(&Mana::parse("B"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, activate(rider, 0)).unwrap();
+
+    let model = game.payment_model(PAYER, None);
+    let obligations = game.payment_obligations_for(PAYER, &model);
+    let [first, last] = sources;
+    assert_eq!(
+        model.plan(game.pooled_mana(PAYER), obligations, SourcePolicy::All),
+        Some(vec![
+            PaymentStep::Activate(first, 0),
+            PaymentStep::Spend,
+            PaymentStep::Output(0),
+            PaymentStep::Activate(last, 0),
+            PaymentStep::Spend,
+            PaymentStep::Output(3),
+            PaymentStep::Spend,
+        ])
+    );
+}
+
+#[test]
 fn graveyard_shortfall_offers_only_sources_whose_sacrifice_can_finish_payment() {
     let mut game = payment_game(
         545,

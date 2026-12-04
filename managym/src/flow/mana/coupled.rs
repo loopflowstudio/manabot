@@ -478,12 +478,12 @@ impl<'a> CoupledPayment<'a> {
             let taps = fork.iter_battlefield_permanents(self.player).count();
             return (0..=taps).find_map(|budget| {
                 search.prefix_taps = Some(budget);
-                search.visit(fork.clone(), &obligations)
+                search.visit(fork.clone(), &obligations, None)
             });
         }
         match candidate {
             Some(step) => search.after(fork, &obligations, step),
-            None => search.visit(fork, &obligations),
+            None => search.visit(fork, &obligations, None),
         }
     }
 }
@@ -612,6 +612,31 @@ enum OutputOrder {
     UnpaidPipsFirst,
 }
 
+/// A graveyard-shortfall witness can sacrifice a chain of mana sources.
+/// Retain each parent so its first output can consume the activation fork.
+#[derive(Clone, Copy)]
+struct ManaProducer<'a> {
+    before: &'a Game,
+    permanent: PermanentId,
+    ability: usize,
+}
+
+impl ManaProducer<'_> {
+    fn begin(self, player: PlayerId) -> Game {
+        let mut game = self.before.clone();
+        game.begin_mana_activation(player, self.permanent, self.ability);
+        game
+    }
+
+    /// Re-enter the output choice reached directly by paying a zero mana fee.
+    fn output_choice(self, player: PlayerId) -> Option<Game> {
+        let mut game = self.begin(player);
+        let caller = game.state.suspended_decision_mut().take()?;
+        complete_upfront(&mut game, caller)?;
+        Some(game)
+    }
+}
+
 struct CoupledSearch<'a, 'game> {
     output_order: OutputOrder,
     payment: &'a CoupledPayment<'game>,
@@ -723,14 +748,19 @@ impl CoupledSearch<'_, '_> {
                             },
                         )?;
                     }
-                    search.visit(game, &obligations)
+                    search.visit(game, &obligations, None)
                 });
             }
         }
-        self.visit(game, &obligations)
+        self.visit(game, &obligations, None)
     }
 
-    fn visit(&mut self, mut game: Game, obligations: &[Obligation]) -> Option<Vec<PaymentStep>> {
+    fn visit(
+        &mut self,
+        mut game: Game,
+        obligations: &[Obligation],
+        producer: Option<&ManaProducer<'_>>,
+    ) -> Option<Vec<PaymentStep>> {
         if game.is_game_over() {
             return None;
         }
@@ -757,7 +787,7 @@ impl CoupledSearch<'_, '_> {
         {
             self.payment.game.payment_cache.borrow_mut().coupled.states += 1;
         }
-        let result = self.expand(game, obligations);
+        let result = self.expand(game, obligations, producer);
         if result.is_none() {
             self.failed.insert(key);
         }
@@ -785,7 +815,12 @@ impl CoupledSearch<'_, '_> {
         (model, profile)
     }
 
-    fn expand(&mut self, mut game: Game, obligations: &[Obligation]) -> Option<Vec<PaymentStep>> {
+    fn expand(
+        &mut self,
+        mut game: Game,
+        obligations: &[Obligation],
+        producer: Option<&ManaProducer<'_>>,
+    ) -> Option<Vec<PaymentStep>> {
         let player = self.payment.player;
         let pool = game.pooled_mana(player);
         let mut fee_purpose: &[SpendingContext] = &[];
@@ -814,13 +849,8 @@ impl CoupledSearch<'_, '_> {
                     } else {
                         None
                     };
-                    return preferred
-                        .into_iter()
-                        .chain((0..choices.len()).filter(|&mode| Some(mode) != preferred))
-                        .find_map(|mode| {
-                            self.after(game.clone(), obligations, PaymentCandidate::Mode(mode))
-                                .map(|path| prepend(PaymentStep::Output(mode), path))
-                        });
+                    let count = choices.len();
+                    return self.mana_output(game, obligations, count, preferred, producer);
                 }
                 Decision::OrderReplacement {
                     candidates,
@@ -864,10 +894,10 @@ impl CoupledSearch<'_, '_> {
                     }
                     // A zero mana fee has no alternative funding path.
                     if activation.mana_cost.mana_value == 0 {
-                        return self.fund_upfront(game, obligations);
+                        return self.fund_upfront(game, obligations, producer);
                     }
                     if pool.can_pay(&activation.mana_cost) {
-                        if let Some(path) = self.fund_upfront(game.clone(), obligations) {
+                        if let Some(path) = self.fund_upfront(game.clone(), obligations, None) {
                             return Some(path);
                         }
                     }
@@ -983,11 +1013,21 @@ impl CoupledSearch<'_, '_> {
                     continue;
                 }
                 self.prefix_taps = prefix_taps.map(|budget| budget - 1);
-                let path = self.after(
-                    game.clone(),
-                    obligations,
-                    PaymentCandidate::Produce(source.permanent, kind),
-                );
+                let path = match kind {
+                    ManaActivationKind::Activated(ability) if self.payment.graveyard.is_some() => {
+                        let producer = ManaProducer {
+                            before: &game,
+                            permanent: source.permanent,
+                            ability,
+                        };
+                        self.visit(producer.begin(player), obligations, Some(&producer))
+                    }
+                    _ => self.after(
+                        game.clone(),
+                        obligations,
+                        PaymentCandidate::Produce(source.permanent, kind),
+                    ),
+                };
                 self.prefix_taps = prefix_taps;
                 if let Some(path) = path {
                     return Some(prepend(kind.step(source.permanent), path));
@@ -1011,7 +1051,7 @@ impl CoupledSearch<'_, '_> {
                     return None;
                 }
                 self.spend(game, cost.clone(), &mut |search, game| {
-                    search.visit(game, tail)
+                    search.visit(game, tail, None)
                 })
                 .map(|path| prepend(PaymentStep::Spend, path))
             }
@@ -1021,7 +1061,7 @@ impl CoupledSearch<'_, '_> {
                 remaining,
             } => {
                 if *remaining == 0 {
-                    return self.visit(game, tail);
+                    return self.visit(game, tail, None);
                 }
                 model
                     .tap_candidates(&model.resources(), candidates)
@@ -1038,10 +1078,36 @@ impl CoupledSearch<'_, '_> {
             Obligation::PayLife(amount) => {
                 game.life_budget(player).pay(*amount)?;
                 game.change_life(player, -(*amount as i32));
-                self.visit(game, tail)
+                self.visit(game, tail, None)
             }
             Obligation::Output { .. } => unreachable!("the native activation owns its output"),
         }
+    }
+
+    fn mana_output(
+        &mut self,
+        mut game: Game,
+        obligations: &[Obligation],
+        count: usize,
+        preferred: Option<usize>,
+        producer: Option<&ManaProducer<'_>>,
+    ) -> Option<Vec<PaymentStep>> {
+        let player = self.payment.player;
+        let mut modes = preferred
+            .into_iter()
+            .chain((0..count).filter(|&mode| Some(mode) != preferred));
+        let mut output = |game, mode| {
+            self.after(game, obligations, PaymentCandidate::Mode(mode))
+                .map(|path| prepend(PaymentStep::Output(mode), path))
+        };
+        if let Some(producer) = producer {
+            let path = output(game, modes.next()?);
+            if path.is_some() || count == 1 {
+                return path;
+            }
+            game = producer.output_choice(player)?;
+        }
+        modes.find_map(|mode| output(game.clone(), mode))
     }
 
     /// Try paying from the current board without another mutating step. Delve
@@ -1114,7 +1180,7 @@ impl CoupledSearch<'_, '_> {
             let mut after_spend: Vec<_> = Obligation::life(helped.life).into_iter().collect();
             after_spend.extend_from_slice(&obligations[1..]);
             if let Some(path) = self.spend(game.clone(), cost, &mut |search, game| {
-                search.visit(game, &after_spend)
+                search.visit(game, &after_spend, None)
             }) {
                 return Some(prepend(PaymentStep::Spend, path));
             }
@@ -1176,6 +1242,7 @@ impl CoupledSearch<'_, '_> {
         &mut self,
         mut game: Game,
         obligations: &[Obligation],
+        producer: Option<&ManaProducer<'_>>,
     ) -> Option<Vec<PaymentStep>> {
         let caller = game.state.suspended_decision_mut().take()?;
         let Decision::ManaUpfront { activation, .. } = &caller.decision else {
@@ -1187,7 +1254,7 @@ impl CoupledSearch<'_, '_> {
             activation.mana_cost.clone(),
             &mut |search, mut game| {
                 complete_upfront(&mut game, caller.clone())?;
-                search.visit(game, obligations)
+                search.visit(game, obligations, producer)
             },
         );
         self.prefix_taps = prefix_taps;
