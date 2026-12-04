@@ -2830,8 +2830,8 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         );
     }
 
-    // An object actor's controller and "another" are parameters of one
-    // subject: each combination is its own token stream.
+    // Each controller and "another" combination has a distinct token stream.
+    // The unrestricted subject omits its default ownership restriction.
     let mut subjects: Vec<Vec<(TokenKind, i32)>> = Vec::new();
     for controlled_by in [Actor::You, Actor::Opponent, Actor::AnyPlayer] {
         for another in [false, true] {
@@ -2850,13 +2850,18 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
                 }],
                 ..Default::default()
             }));
-            assert!(
-                tokens.contains(&(
-                    TokenKind::Variant,
-                    name_value(&format!("Actor::{controlled_by:?}"))
-                )),
-                "{controlled_by:?}"
-            );
+            let restricted = controlled_by != Actor::AnyPlayer;
+            for (kind, name) in [
+                (TokenKind::Field, "ownership".to_string()),
+                (TokenKind::Field, "controlled_by".to_string()),
+                (TokenKind::Variant, format!("Actor::{controlled_by:?}")),
+            ] {
+                assert_eq!(
+                    tokens.contains(&(kind, name_value(&name))),
+                    restricted,
+                    "{controlled_by:?} {name}"
+                );
+            }
             assert!(!subjects.contains(&tokens), "{controlled_by:?} {another}");
             subjects.push(tokens);
         }
