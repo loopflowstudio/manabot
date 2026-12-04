@@ -515,19 +515,25 @@ verifier passed in 110.433 s with 2,730 Rust tests, the dev CPython 3.13 build a
 witnesses cover the new statics for Necrodominance, Proft and Iroh. The native
 observability test checks the resolved adjustment program.
 
-### Pass 3 — Token renames, Python extension, Academy fixtures, conformance and pinned pilot
+- Pass 3 classified removed vocabulary and versioned canonical state in `12707d355`, then refreshed Academy, three conformance receipts and the pinned pilot in `e94485b21`.
 
-Classify every removed/renamed permission and hand-size token (keyword statics
-keep their tokens) and record in
-`managym/src/cards/token_renames.rs` (updating existing chains like
-`PlayUnownedExiledWithCounter` and `exile_instants_and_sorceries`), update
-`record_vocabulary.rs` and `scene/`, verify `token_renames` tests in debug,
-build and install the release CPython 3.13 `.so`, check `scripts/public_api.py
-check`, refresh Academy fixtures (`scripts/refresh_academy_fixtures.py`),
-record fresh conformance receipts under `conformance/`, and declare the single
-pinned-pilot break (`scripts/pinned_pilot.py record --reason`). Run the targeted
-Python test suite (public API, pinned pilot, casting profiles, text observation,
-snapshots, Scene).
+Pass 3 started at `3bd51c778`. The vocabulary comparison against `cae2b0cf2`
+accounted for all 30 removed program tokens and two record names. All five
+native rename tests passed (0.22 s). The release CPython 3.13 wheel built in
+98.67 s, the public API check passed, and the 241 focused Python tests passed
+in 43.01 s. The pilot replayed before and after the declared vocabulary
+update. Its recording changed only the reason and revision.
+
+Academy kept 402 recorded Command labels and every ordered offer label at the
+five retained navigation positions (10.98 s to refresh). The authored match
+kept 174 Commands, selected offers, offer counts and the winner. Live, headless
+and replay parity passed 1,050 viewer checks (17.64 s), and all 31 Academy and
+pilot tests passed (42.02 s). Hash version 42 moved the state digests. The 14
+semantic cases kept their outcomes and 2,810 Commands. The scoped verifier
+passed 2,724 Rust tests, including 20 semantic conformance tests, and 307
+Python tests in 337.798 s including builds. Format and whitespace checks
+passed. Pass 4 owns release benchmarks and paired-game parity against
+`b394e5e27`.
 
 ### Pass 4 — Seeded-game parity and release engine budget verification
 
