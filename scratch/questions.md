@@ -237,3 +237,12 @@ original trace and retain both seed labels.
   experiment address, which would split the spending ledger).
 - Assumed headless: show the equal-time encoder statistic immediately; release
   the wide run only after the u300 grid completes.
+
+## Pass 2g launch and release choices
+
+- Set the four jobs to 4.1 hours and USD 3.00 each. With the 15-minute
+  startup allowance, the Blackwell template's hourly ceiling fits USD 12.
+  The window requires about 49 active seconds per update to reach u300.
+- The wide release includes the four 32-deal u2000 anchor comparisons in
+  the required archive deliveries. The GRU fallback takes effect after
+  delivery, when launcher evidence establishes equal-time ineligibility.

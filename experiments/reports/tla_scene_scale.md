@@ -877,6 +877,7 @@ all 26 retained decision frames byte for byte and read all 132 native and
 90 Command branches. The catalog-bound next-state SHA-256 is
 `d89dd21e3f58e047c5169052cd0b337c5f9704b59e141d295e59dc646bb4a7a8`.
 The four jobs start from fresh weights in the same Etude study.
+The frozen training source is `e93dd021f423cec0c2b8a9a998ae9c6973d741f9`.
 
 | Encoder | Etude run addresses |
 | --- | --- |
