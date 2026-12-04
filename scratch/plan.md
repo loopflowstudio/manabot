@@ -1357,6 +1357,36 @@ A separate counting build compared the existing layer board’s `stateful_abilit
 
 This review reproduced the 15 Wolfrider work rows and nine checkpoint records (`43c5610d…`, `ba687ce4…`), the five-payment, Feed and night-entry workload digests, and passed 73 debug tests covering manual payment, Wolfrider, night entry and the benchmark fixtures. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
 
+#### Slice 28 — reuse the board’s mana ability classification
+
+Pass start `dda24881a`. Pass 18 found 560 per-ability checks at 32 Clones, all on a board whose profile had already established that no mana ability reads the board. It did not measure a shortcut. Payment source construction now consults that profile before inspecting the raw layered ability. A set flag still requires the individual check, including on mixed boards. Debug builds compare the result with the raw check on every constructed activation.
+
+Calling-thread retired instructions around native cold priority enumeration, median of 81 fresh forks per cell on the same M4 Max. Setup, cache clearing and serialization are outside the count. Both land configurations offered pass and the activation at every size.
+
+| Ready Clones | Two Swamps, base → candidate | Swamp and Mountain, base → candidate |
+|---:|---:|---:|
+| 8 | 1,340,532 → 1,310,709 | 280,505 → 264,667 |
+| 16 | 3,098,464 → 2,972,632 | 425,535 → 392,889 |
+| 32 | 8,380,228 → 7,994,216 | 739,121 → 673,432 |
+
+At 32 Clones the full decision used 4.61% fewer instructions with two Swamps and 8.89% fewer with a Mountain. The two-Swamp doubling still cost 2.69×. It kept its 33 board rebuilds and ordered witness `5339893095597248240`. Two Clones without lands still offered only pass (3,213,593 → 3,203,724 instructions).
+
+All 31 Wolfrider work rows matched, including their outputs, plan counts and ordered witnesses. Each of the 19 checkpoint records and its ordered physical aliases matched byte for byte. The stock and Mountain records reproduced SHA-256 `ba687ce4…e0bdb` and `d6f5ab27…1c8a3`. Four Bloom Tender and counted-tap rows matched across priority and casting (combined digest `26b37aa3…233a2`). All 60 payment rows reproduced `f67f90ca…19e8d1`.
+
+The locked, workspace-default release drivers used process retired instructions from `/usr/bin/time -l` with the benchmark feature off.
+
+| Workload | Base → candidate, billion instructions | Base → candidate, wall seconds |
+|---|---:|---:|
+| 512 curated games, base first | 36.058 → 35.883 (−0.49%) | 26.83 → 4.89 |
+| Same games, candidate first | 35.871 → 35.831 (−0.11%) | 2.76 → 3.13 |
+| 120 search decisions, base first | 673.586 → 672.855 (−0.11%) | 137.46 → 110.40 |
+
+The game runs finished in 116,980 steps with digest `14244426205035033196`. Search preserved all ordered action counts, all three full score digests and 22,720 simulations. Both drivers had zero cap hits. The game wall-time comparison changed sign on this contended host.
+
+Retain `b72c26322` for the cold priority savings. The directed debug run passed 78 tests (1m 34s build, 6.552s tests), including the layer and payment oracles, Bloom Tender, counted taps, all five Wolfrider colors, the restored three-card exile receipt and four benchmark self-tests. Workspace formatting passed. The pass verifier against `dda24881a` passed 2,386 Rust and 218 Python tests in 379.404s. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
+Performance review can reproduce the residual 2.69× doubling in `managym/examples/bench_states.rs` with `wolfrider-shortfall --sizes 8,16,32 --layers actions,step:activate,step:choice`. This slice measures the identified ability check. It leaves attribution of the remaining work to review.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -1417,6 +1447,8 @@ This review reproduced the 15 Wolfrider work rows and nine checkpoint records (`
 ### Slice 26 — done (`e58f62542`). One functioning-source scan serves all sacrifice candidates, saving 27–29% of selection instructions at 64 Foods.
 
 ### Slice 27 — done (`1880f6dac`). Borrowing fixed mana sources saved 2.78% on cold priority at 32 Clones and preserved every measured payment witness.
+
+### Slice 28 — done (`b72c26322`). Reusing the layer board’s ability classification saved 4.61% on cold priority at 32 Clones with two Swamps.
 
 ---
 

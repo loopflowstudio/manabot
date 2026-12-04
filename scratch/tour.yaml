@@ -1,13 +1,15 @@
-at: 1880f6dacf8b1381a48c67468b665cf04ad42162
+at: b72c2632206262d884c311393494a3255551e112
 first:
   - path: managym/README.md
     why: Mana choices for Feed the Cycle and Wolfrider
   - path: scratch/plan.md
     why: Wolfrider and Food scaling, receipts and curated controls
+  - path: managym/src/flow/mana/profile.rs
+    why: Which layered mana abilities read the board
+  - path: managym/src/flow/mana.rs
+    why: Payment sources and their ordered witnesses
   - path: managym/src/flow/mana/coupled.rs
     why: When payment can borrow the reserved mana sources
-  - path: managym/src/flow/mana.rs
-    why: Ordered witnesses from fixed mana sources
   - path: managym/src/flow/proposed_event.rs
     why: Per-permanent departure rules and functioning replacement sources
   - path: managym/src/flow/layers.rs

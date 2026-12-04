@@ -93,3 +93,5 @@
 - Slice 27 uses a second pair of uninstrumented release runs in reverse order to check the small curated instruction differences. The 81-fork median measures the cold priority decision on each land configuration.
 
 - Pass 18 compares Slice 27 with its immediate base for the curated controls. Bloom Tender and counted taps exercise boards where individual mana abilities can depend on the board, alongside the two Wolfrider land controls.
+
+- Slice 28 reuses the 81-fork cold-priority median on two Swamps and on a Swamp and Mountain. A two-Clone board without lands exercises a failed proof. Bloom Tender and counted taps exercise the per-ability check on a board with a set flag.
