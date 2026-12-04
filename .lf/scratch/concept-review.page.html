@@ -1,226 +1,52 @@
-<h1>MTG-597 concept review 5: the coverage audit after committed main-booster lists</h1>
+<h1>Can a researcher trust a “0.5 seconds per decision” win?</h1>
+<p>This review covers the path from declaring a search arm to promoting it on replayed, crossed TLA games. The researcher has one frozen checkpoint per deployment, an owned Mac for width 64, and a shared CUDA machine for width 384. The outcome they need is a strength comparison at a time budget they can reproduce.</p>
+<p><strong>Recommendation.</strong> Make the first slice one complete comparison at one clock. Put a third, test-only chooser through Etude discovery, a fresh worker, four verified legs and the offline report. Then calibrate one real rung on the owned machine before expanding the grid. The branch at <code>c6504a432a</code> changes only planning notes against <code>4c92fda1b4</code>. There are no prior review targets in this plan.</p>
 
-<p><strong>Area taken.</strong> How the coverage Wave knows where a card list stands, with the whole branch in
-it against <code>main</code>: the ordered targets, the committed membership lists (set, main-booster, sheet,
-cube), the per-card judgment in <code>review.jsonl</code>, the <code>report</code> and <code>refresh</code>
-verbs, and the two card skills that read them. The use is two card Tasks of about fifty cards at once, each in
-its own worktree with a built extension and usually no Scryfall download, plus one operator who has the bulk
-file, reports set closures and adds each new release.</p>
+<h2>Where the concepts line up</h2>
+<table><thead><tr><th>Researcher's action</th><th>Code or proposed record</th><th>Match?</th></tr></thead><tbody>
+<tr><td>Choose a frozen player and its opponent</td><td>Etude checkpoint digest and seat config, plus the corpus digest and seed</td><td>Yes. The two search seats in a duel can share one resident evaluator.</td></tr>
+<tr><td>Bring one new chooser</td><td>Proposed arm spec, default algorithms and experiment callback</td><td>No. An in-process registration alone gives the remote worker neither the implementation nor its identity.</td></tr>
+<tr><td>Search from my seat</td><td>Viewer prior, legal offers and sampled worlds. The existing filtering chooser also receives the live Env.</td><td>No. A successful viewer-hash check says nothing about private information read while choosing.</td></tr>
+<tr><td>Spend half a second choosing</td><td>Integer rollout or Command budget, calibrated at one worker and scored at four</td><td>No. An integer is an algorithm setting. The rung is an observed decision latency in a particular deployment.</td></tr>
+<tr><td>Play both decks, on play and draw</td><td>One held_out_deal and four DeckMatchup legs</td><td>Yes, once the runner explicitly selects open decklists. The shared trophy pairing currently constructs closed decklists.</td></tr>
+<tr><td>Retry a failed deal or time an arm again</td><td>Etude match identity, execution metadata and calibration pass</td><td>Yes, if retries retain the original keys and deliberate remeasurements use distinct keys. The pass belongs to the measurement and must stay out of deal seeds.</td></tr>
+<tr><td>Promote on independent evidence</td><td>Whole-deal bootstrap and scheduled deal indices</td><td>No. The estimator supports pairing, but the schedule alone cannot establish independence or precision. Record prior exposure and the complete paired denominator.</td></tr>
+</tbody></table>
 
-<p><strong>Verdict.</strong> The five targets hold, and this review found no further membership gap. Every
-list a person can name now has one committed file, one writer (<code>refresh</code>) and one reader path in
-both report modes. What is left is one small record cleanup that belongs to this branch (finding 1: seven
-cards that <code>main</code> built while this branch was open still carry planning rows) and the deferred
-findings already in the plan. The concept loop can stop here.</p>
-
-<h2>Review targets</h2>
-
-<table>
-<thead><tr><th>#</th><th>Target</th><th>Met</th><th>What was seen</th></tr></thead>
-<tbody>
-<tr><td>1</td><td><code>refresh</code> writes <code>&lt;set&gt;-boosters.tsv</code> for the nine flagged hosts,
-none for the six unflagged; a temporary-directory refresh reproduces every file</td><td>yes</td>
-<td>Refreshed into an empty directory from the 2026-12-04 snapshot: the same 42 files, none differing by a
-byte (5.7 s, 75 MiB peak). Booster files: vow, fdn, tla, spm, ecl, eoe, dft, fin, tdm. The snapshot has zero
-flagged printings for fra, hob, msh, sos, tmt and trk.</td></tr>
-<tr><td>2</td><td>Offline <code>Limited (main)</code> has numbers; unflagged hosts keep the marker; offline and
-bulk agree; the bulk-only branch is gone</td><td>yes</td>
-<td>Offline <code>report --set tdm</code>: <code>Limited (main) | tdm-boosters | 271 | … | 26 | 26 | 26 | 245</code>.
-<code>fra</code> prints <code>280 (booster_flags_unpopulated)</code>. All 45 set and Limited rows agree between
-the offline and bulk runs on Total, Admitted, Indexed, Verified and Missing. <code>report</code> has no
-<code>inventory.booster</code> read left; only <code>refresh</code> touches it.</td></tr>
-<tr><td>3</td><td>Cori-Steel Cutter and Vivi Ornitier are in offline <code>--missing</code>, owned by their
-sets; Gran-Gran and Badgermole Cub read admitted</td><td>yes</td>
-<td><code>report --set tdm --set fin --missing</code> prints a one-row <code>Missing: tdm-boosters</code> and
-<code>Missing: fin-boosters</code> section naming each card with its Gaelaria judgment and owner
-<code>tdm-boosters</code> / <code>fin-boosters</code>. Ownership shows one net addition on each.
-<code>report --set tla-boosters --members</code> shows both TLA cards with a definition, tested and
-verified.</td></tr>
-<tr><td>4</td><td>A fixture covers a banned booster card; the committed-records test pins the file set</td>
-<td>yes</td>
-<td>The fixture's Banned Hero is on <code>fin-boosters</code>, off <code>fin</code>, and in the offline
-<code>--missing</code> output. <code>test_committed_coverage_records_validate</code> compares the
-<code>-boosters</code> lists with the nine flagged hosts, so a deleted file fails.</td></tr>
-<tr><td>5</td><td>The guide describes the boosters list beside sheets; earlier behavior holds</td><td>yes</td>
-<td>The guide's Coverage section covers the list in the <code>--missing</code> paragraph, the sample tables and
-the records list. Frozen December parity passes (10 audit tests, 0.05 s). FDN is 512/512 admitted, FRA SPG
-10/10 verified, FIN FCA 64 identities, zero <code>standard_outside_targets</code> lines.</td></tr>
-</tbody>
-</table>
-
-<h2>Do the concepts line up?</h2>
-
-<table>
-<thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
-<tbody>
-<tr><td>The order of the work: VOW, Standard sets, cubes, Arena</td>
-<td><code>targets.tsv</code>, 19 rows, written only by people</td><td>yes</td><td></td></tr>
-<tr><td>Which sheets ride in a set's Play Boosters</td>
-<td><code>SHEETS</code> in <code>limited_sheets.py</code>, read by the audit and by
-<code>refresh_printings.py</code></td><td>yes</td><td></td></tr>
-<tr><td>A set's Standard cards; a sheet's cards; a cube's cards</td>
-<td><code>targets/&lt;list&gt;.tsv</code>, written only by <code>refresh</code>, read in both report modes</td>
-<td>yes</td><td></td></tr>
-<tr><td>The cards in a set's main boosters</td>
-<td><code>targets/&lt;set&gt;-boosters.tsv</code>, same writer and reader; derived as a target after its host
-when the file exists</td><td>yes</td>
-<td>This was the last review's mismatch. It is a real list, not a copy: FDN's boosters hold 271 of the set's
-512 Standard cards and FIN's 294 of 305.</td></tr>
-<tr><td>The main boosters of the six newest sets (fra, hob, msh, sos, tmt, trk)</td>
-<td>No file; the row repeats the Standard list with <code>booster_flags_unpopulated</code></td><td>partly</td>
-<td>Scryfall has no booster flags for any set released since March 2026, so there is nothing to commit. The
-row says so. Today each of those sets' paper cards equals its Standard list, so no card hides (note 1).</td></tr>
-<tr><td>What we judged about an unbuilt card</td>
-<td><code>review.jsonl</code>, keyed by Oracle ID; <code>--missing</code> prints all of it</td>
-<td>yes, with seven stale rows</td>
-<td>Seven cards built on <code>main</code> since the conversion still have planning rows (finding 1).</td></tr>
-<tr><td>Is this card built? Tested? Verified?</td>
-<td>Derived from the catalog, the definition set's test file and <code>defects</code></td><td>mostly</td>
-<td>A test filed with another set's file does not count; 59 of the 85 untested lines are that case (deferred
-finding 2, unchanged).</td></tr>
-<tr><td>"Did the per-set lists miss a Standard card?"</td>
-<td><code>standard_target_problems</code>: one pass over the bulk file</td><td>yes</td><td></td></tr>
-<tr><td>A new set released</td>
-<td>A <code>targets.tsv</code> row, <code>SHEETS</code> if it has sheets, then <code>refresh</code>; a boosters
-file appears on the first refresh after Scryfall flags the set</td><td>yes</td><td></td></tr>
-<tr><td>The engine's booster index</td>
-<td><code>managym/cards/src/boosters.tsv</code>, written by <code>refresh_printings.py</code> with the same
-<code>main_booster</code> rule</td><td>yes</td>
-<td>Two files are now called "boosters". They answer different questions (what the engine can open; what the
-set's boosters contain) and the Indexed column compares them. No change asked.</td></tr>
-</tbody>
-</table>
-
-<h2>The biggest mismatch: the record already disagrees with <code>main</code> on seven cards</h2>
-
-<p>This is small, and it is data, not design. <code>review.jsonl</code> was converted before the Crimson Vow
-commons batch landed on <code>main</code>. That batch could not remove its rows because the file exists only on
-this branch. After the merge at <code>0c0a150a5</code> the full report prints seven
-<code>admitted_review</code> lines, so the audit would land already reporting problems of its own making:</p>
-
-<pre>- admitted_review: ody.syncopate (Syncopate) — planning judgment still present
-- admitted_review: vow.ancestral_anger (Ancestral Anger) — planning judgment still present
-- admitted_review: vow.deathcap_glade (Deathcap Glade) — planning judgment still present
-- admitted_review: vow.dreamroot_cascade (Dreamroot Cascade) — planning judgment still present
-- admitted_review: vow.shattered_sanctum (Shattered Sanctum) — planning judgment still present
-- admitted_review: vow.stormcarved_coast (Stormcarved Coast) — planning judgment still present
-- admitted_review: vow.sundown_pass (Sundown Pass) — planning judgment still present</pre>
-
-<p><code>report --set vow --members</code> shows all seven with a definition, tested and verified. The rule in
-the guide ("remove the row in the PR that admits the card and tests its obligation") is the one this branch
-wrote; here this branch is the only PR that can apply it.</p>
-
+<h2>The clock belongs to the scored decision</h2>
 <lf-component name="before-after">
-<slot name="before">
-<p><strong>Built</strong> (<code>report --bulk</code>, problems by kind)</p>
-<pre> 85 admitted_untested
- 32 missing_booster_index
-  7 admitted_review
-  2 missing_set_index
-126 lines
-
-review.jsonl: 3,007 rows</pre>
-</slot>
-<slot name="after">
-<p><strong>Recommended</strong> (proposed, not built)</p>
-<pre> 85 admitted_untested
- 32 missing_booster_index
-  2 missing_set_index
-119 lines
-
-review.jsonl: 3,000 rows
-(lines 592, 860, 1089, 2330, 2602, 2642, 2900 removed)</pre>
-</slot>
+<slot name="before"><h3>Proposed</h3><lf-diff path=".lf/scratch/plan.md" lines="151-155"></lf-diff><p>A budget calibrated at one worker is frozen at four. If two 0.50 s arms each take 0.75 s under contention, their duel ratio is 1.00 and both miss the target by 50%.</p></slot>
+<slot name="after"><h3>Recommended</h3><p>Use one execution configuration for calibration and scoring at each checkpoint. Record the actual mean for each arm against the absolute target and the candidate-to-incumbent ratio in the duel. Display both even when a comparison misses. The decision clock starts before root preparation and ends with the chosen legal action, including skips, world generation and synchronous leaf inference. Verify the replay outside that clock.</p><p>Integer allocation has steps and a floor. This tree covers every root sibling in every world even when that exceeds its nominal budget. Label an unreachable rung and retain its measured time.</p><lf-file path="manabot/sim/search/mirror_tree.py" lines="80-93"></lf-file></slot>
 </lf-component>
 
-<p><strong>Normal path.</strong> A card Task that starts after this lands removes its own rows, and the
-problem line is how it notices a forgotten one. That part works as designed.</p>
-<p><strong>Likely failure.</strong> Any card PR that merges to <code>main</code> between now and this branch
-landing repeats the seam. The fix is the same: after the last sync before landing, run the report and delete
-the rows it names. No tool change is needed and none is asked; a leftover row is a problem line, never a CI
-failure, so a late miss costs one line in the next report.</p>
-<p><strong>What must survive.</strong> The other 3,000 rows, byte for byte. Each of the seven obligations is
-witnessed in the card's own test file, so no judgment is lost.</p>
+<h2>What survives a run</h2>
+<p>The experiment declares a checkpoint, opponent, algorithm config, target and panel. Etude resolves a canonical importable callback in its worker. The harness supplies the viewer prior, lazy physical-world draws and batched leaf evaluation. The chooser returns an offer and search diagnostics. The harness owns the clock, seeded action convention, live game step and replay. For the incumbent, preserve its 1% root gate, its skip choice, shared world prefix, signed values and mirror update. Compare actions and Command counts with the existing incumbent on the same decision and seed before interpreting a new score.</p>
+<p>Write the decision rows, four terminal play receipts and Command records under one match. If the third replay fails, a table of completed rows alone cannot identify the missing match. Start the report from the declared schedule, attach the latest delivery by environment and match, show the reason, and retry the same deal. Use only complete four-leg blocks and pair across arms by common deal key. An available-case estimate can be displayed with coverage while a promotion waits for its prespecified panel.</p>
+<lf-file path="manabot/eval/results.py" lines="70-84"></lf-file>
 
-<h2>What Pass 5 built, read fresh</h2>
-
-<p>The derived target is the whole mechanism. A set row gets a <code>-boosters</code> target when the file
-exists (or, inside <code>refresh</code>, when the snapshot flags the host), then its sheets:</p>
-
-<lf-file path="scripts/cards/coverage.py" lines="104-126"></lf-file>
-
-<p>The report has one branch for the set row and one for every Limited list. The only special case left is the
-stand-in row for a host with no boosters list:</p>
-
-<lf-file path="scripts/cards/coverage.py" lines="895-920"></lf-file>
-
-<p><strong>Counterexample tried.</strong> A card that is Standard-banned and in a set whose flags are
-unpopulated would sit on no list of its set. I compared paper cards with the Standard list for all fifteen
-hosts: the only differences are the four known cards (Gran-Gran and Badgermole Cub in tla, Vivi Ornitier in
-fin, Cori-Steel Cutter in tdm), all in flagged sets and all on a boosters list. No card is in that position
-today, so it stays a note.</p>
-
-<h2>Findings</h2>
-
-<lf-component name="decision" id="f1" title="1. Remove the seven planning rows for cards main already built" recommendation="Fix here">
-<p><strong>This work.</strong> Delete the <code>review.jsonl</code> rows for Syncopate, Ancestral Anger,
-Deathcap Glade, Dreamroot Cascade, Shattered Sanctum, Stormcarved Coast and Sundown Pass, and rerun the report
-after the last sync before landing. It is a record edit under the branch's own rule, not a membership or
-ownership change, so it does not reopen the loop the plan asked to stop.</p>
-<p><strong>Passed over: leave them for the next VOW Task.</strong> They would be seven standing problem lines
-on the day the audit lands, in the set the Wave is reporting closed.</p>
+<h2>Findings for realignment</h2>
+<lf-component name="decision" id="clock" title="1. Calibrate at the load being scored" recommendation="Fix here">
+<p>Plan lines 73–77 assume 3.5× throughput from four workers. Etude 0.5.1 launches worker processes inside a job. Four local workers and four occupied rental slots describe different resources. The tree itself can request eight native threads per batch. Keep one evaluator resident per worker and share it between seats. Measure representative search throughput, peak worker memory, absolute latency and cost on the selected placement before committing the remaining panel. At the plan’s 372 hero decisions per deal, a single 16-deal calibration pass at 2.0 seconds already consumes 3.31 worker-hours before opponent play and replay. Eight deals consume 1.65 hours. Budget both algorithms and repeated passes explicitly. Count verified games per elapsed job hour across concurrent workers. Use remaining launcher spend and the measured rate to size the next reservation under the cumulative USD 20 ceiling. A training packing result is insufficient to price this inference workload.</p>
+<p>Use the affine rule only to propose the next integer on the screen. If the minimum budget is already too slow or two successive budgets produce the same allocation, record the closest measured result and stop. Freeze before confirmation. Recalibrating on confirmation outcomes would consume that holdout.</p>
 </lf-component>
-
-<lf-component name="decision" id="f2" title="2. 59 cards are tested in another set's file" recommendation="File Task">
-<p><strong>Separate outcome, unchanged from the plan.</strong> Move each directed test to its definition set's
-file and write one where the mention was only a prop. It edits Rust card tests across about 42 set files and
-adds no audit concept. Until then a closure report quotes the count with the "also named in" hint.</p>
+<lf-component name="decision" id="plugin" title="2. Prove one chooser crosses the worker boundary" recommendation="Fix here">
+<p>MTG-720 already implements <code>flat_choice</code>, <code>choose</code> and <code>play</code> in <code>experiments/search_filtering.py</code> (revision <code>2e0f7d828a</code>). Extract the proven chooser and crossed runner into the internal owner, coordinating any migration of the active experiment with MTG-720. The unchanged-file fence in the plan would otherwise encourage a second incumbent. Preserve frozen source revisions, recorded rows and match identities. MTG-693 supplies <code>Evaluator.prepare/forward</code> and <code>physical_search_worlds</code> on its branch. Sync it before implementation. Its evaluator accepts prepared inputs, whereas the older filtering adapter reaches through <code>model.policy</code>.</p>
+<p>Have the canonical experiment callback bind its small name-to-chooser table in the worker. Seat only serializable config and include the harness and chooser source files in the Etude environment fingerprint. The base scorer enumerates individual eval modules. A source change missed there can reuse an old result for a new algorithm. Test a non-built-in chooser in a fresh worker and verify that editing its tracked implementation changes the environment identity. Keep schedule selection, checkpoint pins and Markdown in the experiment. A dynamic plugin installation system buys nothing for these repository-local arms.</p>
+<lf-file path="manabot/eval/tla_trophy_deals.py" lines="132-154"></lf-file>
 </lf-component>
-
-<lf-component name="decision" id="f3" title="3. The engine's boosters do not open the sheets the audit counts" recommendation="File Task">
-<p><strong>Separate outcome, unchanged.</strong> 32 <code>missing_booster_index</code> lines, all on sheets
-(none on a <code>-boosters</code> list). Pairing those sheets in <code>refresh_printings.py</code> changes what
-<code>Limited.of_boosters</code> opens, an engine pool change outside this Task.</p>
+<lf-component name="decision" id="viewer" title="3. Give the chooser only the decision it can know" recommendation="Fix here">
+<p>Plan line 107 proposes hashing around the chooser. The native hash identifies a viewer projection. Reading the real opponent hand or library order can leave that hash and every Command replay intact. Keep the live Env private to the runner. Supply a lazy draw function backed by MTG-693's seeded clone-and-determinize path, plus the prior, legal offer order, seed, deadline and evaluator. A skipped root pays for no worlds. Sampled worlds may differ privately while preserving the visible root and legal offers. Test two live arrangements with the same viewer input and identical supplied world draws. The chooser should receive equivalent inputs and select the same offer with a fixed seed.</p>
+<lf-file path="managym/src/decision.rs" lines="373-382"></lf-file>
 </lf-component>
-
-<h2>Notes (no fix asked)</h2>
-<ul>
-<li><strong>1. Six sets have no main-booster list and may not get one soon.</strong> Secrets of Strixhaven
-(April 2026) is eight months old and still unflagged, so the stand-in row is the usual case for the sets being
-worked now, not a short wait. It is honest and costs nothing today. If one of those sets gets a ban, its
-banned card leaves the set's lists; decide then whether to pin that set's boosters by fixture the way
-<code>tla-tle</code> is pinned.</li>
-<li><strong>2. <code>refresh</code> deletes a boosters file when the snapshot no longer flags its host.</strong>
-About six lines and one assertion for flags that depopulate, which has not happened. Without it the same run
-would stop with "unknown membership lists", which is also a fair answer. Harmless; a candidate to drop if the
-function is touched again.</li>
-<li><strong>3. Ownership grew to 42 rows, and seven of the nine boosters rows read 0 net additions.</strong>
-That is correct (the set list comes first) and matches how sheets read. Nobody acts on the zero rows.</li>
-<li><strong>4. <code>--members</code> for a set prints a booster card twice</strong>, once under the set and
-once under its boosters list, where <code>--missing</code> prints it once. Both are documented and the audit
-view is meant to be complete per list.</li>
-<li><strong>5. Carried from review 4:</strong> Arena buckets is about 200 rows of every full run; a set with no
-<code>targets.tsv</code> row prints every name on one gap line; no row carries a defect yet; 329 unbuilt
-identities have no judgment (294 TRK, 35 VOW); rotation empties a Standard list on the next
-<code>refresh</code>.</li>
-</ul>
-
+<lf-component name="decision" id="panels" title="4. Give confirmation a documented history and an honest interval" recommendation="Fix here">
+<p>Plan lines 52–56 reserve indices after earlier search studies. The standing TLA control also schedules endpoint indices 0–159 and anchors starting at 160. Those declarations overlap both proposed rungs and part of the “untouched” reserve. Scheduling alone does not establish that outcomes were inspected. Check deliveries used to select the checkpoints and arms. Record whether the panel is fresh for this comparison or previously reported. A reusable screen can retain its indices. Allocate and freeze a fresh confirmation panel for a newly selected challenger when its design has used earlier leaderboard outcomes.</p>
+<lf-file path="manabot/eval/tla_control.py" lines="365-376"></lf-file>
+<p>Bootstrap the per-deal candidate score in a direct duel, or the per-deal difference against a common opponent. Use the same resampled indices on both arms. In the illustrative independent, balanced, no-draw case, 256 games give a 95% half-width of about 6.1 points. A 55% score then still includes parity. Within-deal covariance changes the width either way. Report the observed interval and allow an inconclusive verdict. Label a 48-deal panel preliminary. Predeclare the score, latency and completeness criteria before looking at play.</p>
+</lf-component>
+<lf-component name="decision" id="parity" title="5. Interpret the ladder within each checkpoint" recommendation="Fix here">
+<p>The intentional intervention is the inference-time rule and allocation at fixed weights. The branch has no line changes in the Torch projections, policy head (gain 0.01), critic, semantic card encoder, native observation layout, frontier recipe or learner. It introduces no belief encoder, history stream, gradient path or on-policy update. Within a checkpoint, keep legal inputs, card programs, preparation, value semantics, sampling, precision and backend identical across arms. Test identical raw priors and signed values on saved rows before measuring the adapters.</p>
+<p>The width-64 and width-384 curves also change checkpoint, training seed, update, precision, hardware and backend. Label them as two deployment curves. Inferring a causal effect of width would be a confound. Retain raw as the same-checkpoint reference and a direct incumbent duel for promotion. Include a common versioned heuristic on the same crossed deals for a strength anchor, or explicitly limit the preregistered claim to relative search strength if the common panel cannot fit the cap. A controlled width ablation would require matched recipes, execution and multiple seeds and belongs to a separate study.</p>
+</lf-component>
 <h2>Questions</h2>
-
-<div data-choice="q1" data-label="1. Stale planning rows">
-<p>1. Remove the seven planning rows for cards <code>main</code> already built before this lands (finding
-1)?</p>
-<button data-value="1a">1a. Remove them here and rerun the report after the last sync</button>
-<button data-value="1b">1b. Leave them as problem lines for the next VOW Task</button>
-</div>
-
-<div data-choice="q2" data-label="2. Banned booster cards and Stage 1">
-<p>2. Still open from review 4 and taken headless as 2a: does closing a Standard set include the banned cards
-still in its boosters? Vivi Ornitier and Cori-Steel Cutter are now Stage 1 work for fin and tdm.</p>
-<button data-value="2a">2a. Yes, a set closes for Limited as well as Standard (as built)</button>
-<button data-value="2b">2b. No, they wait for the cube or Arena stage that holds them</button>
-</div>
-
-<div data-question="q3" data-label="3. Anything this review read wrongly">
-<textarea></textarea>
-</div>
+<ol><li>Should a missed target remain on the curve at its observed latency? Recommended yes, with its measured score and the missed target visible.</li><li>May MTG-720's active runner migrate to the shared implementation once incumbent parity is demonstrated? Recommended yes in coordination with its owner. The frozen evidence remains addressable at its original revision.</li><li>Should later challengers reuse the published confirmation panel for promotion? Recommended use it for comparisons with past results and reserve unseen deals for promotion once those results informed a challenger.</li></ol>
+<p><strong>Note.</strong> A closed-deck belief sampler would require different domain inputs. MTG-641 owns that work. The first slice can prove the worker contract with the open-deck physical sampler already used by both families.</p>
