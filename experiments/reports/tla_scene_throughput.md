@@ -108,9 +108,11 @@ the largest selected behavior log-ratio error was `4.91e-4` with zero
 nonfinite steps. The two Scene learner traces also passed the `2e-3`
 comparison on the same 16 retained rows and weights
 (`f593bbd1eb4160af3fd11d62d6e97fcfb4b06c9e7ac00353856a828bb824b995`).
-All three w64l2 traces used 16-wide heads and recorded two flash-attention
-forwards and two backwards. The width-20 probe was timed and has no
-dispatch trace.
+All three w64l2 traces learned 16-wide heads and recorded two flash-attention
+forwards and two backwards. Scene's `multiplicity_keys` pads its SDPA inputs,
+so its traces dispatched 24-wide Q/K/V from 16 learned features; v11's SDPA
+input was 16 wide. The width-20 probe (also 24-wide at SDPA) was timed and has
+no dispatch trace.
 
 Host preparation is the first remaining optimization candidate. It cost
 0.389 ms/row in collection and 0.381 ms/row of CPU time in the retained-learner

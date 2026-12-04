@@ -49,3 +49,8 @@ Kept the MTG-697 plan, review, and probe notes. The earlier MTG-609 scratch note
 - Etude admitted launch `a39391a7dee2`, run `tla_scene_throughput/timing@60901`, and attempt `39ae4514f697` on dedicated rental `bench-rp-l4-443c0d2eaaa5`. The CUDA setup checks passed two parity variants in 7.70 seconds. All seven output files matched the delivered manifest. The worker sent its end receipt and RunPod returned no matching pod by name. Launcher spend is recorded in the report.
 - The post-R14 eager scorer already clears the matched throughput target. Paused runtime changes for realign, with equal-time runs on the existing recipe as the simpler next pass. The throughput-only settings change the logical optimizer schedule. The plan ranks preparation and recurrence from measured costs and keeps compilation, printing-cache and gather gains provisional.
 - `verify_plan.py run --base 01c7b73f35e3cf8c80653e952d147c287205dd13` passed 218 focused checks in 11.197 seconds.
+
+## Realign after concept review `99edbc42a` (2026-12-03)
+
+- Headless choice, marked for `ship-review`: runtime optimization retired from MTG-697 because eager post-R14 Scene already measured 0.837× v11 on one L4. Alternative (build preparer/kernels anyway for wider batches) passed over: no evidence they limit the matched recipe; MTG-699 owns scaling.
+- Open for the experiment owner (reversible until launch): Scene training ceiling sized from the smoke with headroom (planning example u500), and keep explicit missing rows for anchors without an admissible partner.
