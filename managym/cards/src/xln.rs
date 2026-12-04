@@ -24,6 +24,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         dive_down(),
         rivers_rebuke(),
         bishops_soldier(),
+        crushing_canopy(),
         settle_the_wreckage(),
     ]
 }
@@ -211,6 +212,30 @@ fn new_horizons() -> CardDefinition {
                 ..Default::default()
             })],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn crushing_canopy() -> CardDefinition {
+    let flying_creature = TargetSpec::permanent(CardPredicate {
+        keyword: Some(Keyword::Flying),
+        ..CardPredicate::creature()
+    });
+    let enchantment = TargetSpec::permanent(CardPredicate::card_type(CardType::Enchantment));
+    CardDefinition {
+        key: "xln.crushing_canopy",
+        scryfall_id: "a66b0e45-e585-44f3-8d2b-e887330ba138",
+        printed: PrintedCharacteristics {
+            name: "Crushing Canopy".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::destroy(ObjectSelector::Target(flying_creature))],
+                vec![Effect::destroy(ObjectSelector::Target(enchantment))],
+            ])],
+            text_box: "Choose one —\n• Destroy target creature with flying.\n• Destroy target enchantment.".into(),
             ..Default::default()
         },
         ..Default::default()

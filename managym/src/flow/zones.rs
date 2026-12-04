@@ -17,7 +17,7 @@ use crate::{
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
-        ability::DayNight,
+        ability::{DayNight, LibraryEnd},
         card::{CardDefId, Keyword, PrintedCharacteristics, StaticAbility},
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
@@ -966,11 +966,10 @@ impl Game {
             Some(ZoneType::Library)
                 if matches!(
                     binding,
-                    EventBinding::PlaceInLibrary { .. }
-                        | EventBinding::Moved {
-                            library_end: Some(crate::state::ability::LibraryEnd::Bottom),
-                            ..
-                        }
+                    EventBinding::Moved {
+                        library_end: Some(end),
+                        ..
+                    } if *end != LibraryEnd::Top
                 ) => {}
             Some(ZoneType::Library) => {
                 self.place_library_arrival(owner, first, usize::MAX);
@@ -993,29 +992,36 @@ impl Game {
 
     /// Place the surviving arrivals of one event in draw order. The owner
     /// knows the relative order they chose for two constituent cards.
-    pub(super) fn place_library_arrivals(&mut self, result: &EventResult, second_from_top: bool) {
+    pub(super) fn place_library_arrivals(&mut self, result: &EventResult, end: LibraryEnd) {
         let mut arrivals = result
             .arrivals()
             .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Library));
         let Some(first) = arrivals.next() else {
             return;
         };
-        let second = arrivals.next();
+        let second = arrivals.next(); // A melded permanent has two physical cards.
         let owner = self.state[first].owner;
-        // The arrivals entered above the previous top. Insert each
-        // at the same index so the first chosen is drawn first.
-        let index = if second_from_top {
-            self.state
-                .zones
-                .size(ZoneType::Library, owner)
-                .saturating_sub(2 + usize::from(second.is_some()))
-        } else {
-            0
-        };
+        let index = self.library_index(owner, end, 1 + usize::from(second.is_some()));
         self.place_library_arrival(owner, first, index);
         if let Some(second) = second {
+            // Inserting both at the same index leaves the first chosen on top.
             self.place_library_arrival(owner, second, index);
             self.arrange_library_objects(owner, &[first, second]);
+        }
+    }
+
+    /// The index (0 is the bottom) that puts `count` cards already in
+    /// `owner`'s library at `end`. A library too short for "Nth from the
+    /// top" puts them on the bottom (CR 401.5).
+    pub(crate) fn library_index(&self, owner: PlayerId, end: LibraryEnd, count: usize) -> usize {
+        match end {
+            LibraryEnd::Top => usize::MAX,
+            LibraryEnd::Bottom | LibraryEnd::BottomRandom => 0,
+            LibraryEnd::FromTop(n) => self
+                .state
+                .zones
+                .size(ZoneType::Library, owner)
+                .saturating_sub(usize::from(n.max(1)) - 1 + count),
         }
     }
 

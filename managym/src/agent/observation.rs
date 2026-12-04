@@ -1,5 +1,6 @@
 use crate::cards::names::NameOption;
 use crate::flow::cast_permission::play_route_code;
+use crate::flow::decision::SelectionDomain;
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
 use crate::{
@@ -3433,11 +3434,12 @@ pub(crate) fn visit_visible_cards(
                     })
                     .collect(),
                 Decision::SelectCards {
-                    from: Some(source), ..
+                    from: Some(SelectionDomain::Zone(source)),
+                    ..
                 } => game.selection_zone_objects(source.owner, source.zone),
                 Decision::SelectCards {
                     pool,
-                    inspected: true,
+                    from: Some(SelectionDomain::LibraryTop(_)),
                     ..
                 } => pool.clone(),
                 decision @ Decision::DiscardFromRevealedHand { .. } => {

@@ -73,3 +73,24 @@ The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
 - **Unifying `Effect::AttachSourceTo` -> `Effect::Attach` (M5).** Taken: unify into `Effect::Attach { attachment, what }` (defaulting `attachment` to `ObjectSelector::This` with `skip_serializing_if`) and map `Effect::AttachSourceTo` -> `Effect::Attach` in `managym/src/cards/token_renames.rs`. Reversible fallback: keep the variant name `AttachSourceTo` and add optional `attachment` if any frozen pilot asserts the literal name without `token_renames.rs` resolution.
 - **`Dwarven Shortsword` + token doubling.** Taken: follow `CreateTokens("token.dwarf_2_2_r", 1)` with `SelectCards` from `CreatedThisWay` (`min: 1, max: 1`) -> `Attach(This, Selected)`, which skips trivially for 1 Dwarf under `skip_trivial` and offers a complete choice when Bard creates 2 Dwarves.
 - **`token.bird_soldier_4_4_w_flying` color.** Scryfall's THOB token JSON (`9ed2d2f3-e1b0-41e0-a29d-31624e5e9004`) currently has `colors: []`, while `The Eagles Are Coming!` Oracle text explicitly specifies "4/4 white Bird Soldier creature token with flying". Taken: set `Colors::from_iter([Color::White])` per Oracle text.
+
+## MTG-582 sync
+
+The Academy openings use main's recorded Commands, which match the VOW branch's
+Commands. The Hobbit and VOW receipts use the suffix `hob-batch-1-vow-commons`.
+The branch keeps its VOW plan and tour in `scratch/`.
+
+The MTG-582 compress pass keeps the existing JSON shapes for searches and
+library looks. It uses the Serde attributes on each selection domain. The
+VOW reading order and handoff record stay with its plan under `scratch/`.
+
+The FRA sync uses the shared benchmark advance helper and keeps both catalog
+fixtures' entries. The refreshed receipts use the suffix
+`fra-special-guests-hob-batch-1-vow-commons`.
+
+## MTG-706 sync with VOW
+
+The combined effect catalog has 104 variants. Bramble Armor uses the
+shared attachment effect, and zone movement keeps both resumable draws
+and library placement. The VOW receipts carry forward. The HOB 2 plan
+refreshes combined-catalog evidence in Slice 6.

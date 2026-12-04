@@ -234,6 +234,11 @@ pub struct PlayerTurnHistory {
     /// those a creature entered the battlefield with.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub plus_one_counters_put_on_creatures: u32,
+    /// Applied combat damage (CR 510.2), including damage when life totals
+    /// cannot change. With `noncombat_damage_taken`, all damage dealt to
+    /// this player this turn (CR 120.3).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub combat_damage_taken: u32,
 }
 
 impl PlayerTurnHistory {
@@ -249,6 +254,7 @@ impl PlayerTurnHistory {
             TurnCount::CardsDrawn => self.cards_drawn,
             TurnCount::PermanentsSacrificed => self.permanents_sacrificed,
             TurnCount::PlusOneCountersPutOnCreatures => self.plus_one_counters_put_on_creatures,
+            TurnCount::DamageTaken => self.combat_damage_taken + self.noncombat_damage_taken,
         })
     }
 

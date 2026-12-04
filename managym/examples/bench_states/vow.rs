@@ -7,7 +7,7 @@ use managym::{
         action::{Action, ActionSpaceKind},
         env::Env,
     },
-    flow::trigger::ExileLink,
+    flow::{game::Game, trigger::ExileLink},
     state::{
         ability::AbilitySet,
         effect::{Affected, EffectDuration, Modification},
@@ -121,6 +121,41 @@ pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
             seats[1].add("Gratuitous Violence", 2);
             seats[1].add("Gray Ogre", size);
         }
+        "window-attack" => {
+            seat.add("Gray Ogre", size);
+            seats[1].add("Boarded Window", size);
+        }
+        "syncopate-payment" => {
+            seat.add("Island", size);
+            seat.add("Honored Heirloom", size);
+            seat.hand.push("Gray Ogre".into());
+            seat.hand.push("Syncopate".into());
+        }
+        "survey-selection" => {
+            seat.add("Crawling Infestation", 1);
+            seat.hand.push("Cartographer's Survey".into());
+            let lands = ["Deathcap Glade", "Stormcarved Coast", "Forest"];
+            seat.library_top = (0..7)
+                .map(|i| {
+                    if i < size {
+                        lands[i % lands.len()]
+                    } else {
+                        "Gray Ogre"
+                    }
+                    .into()
+                })
+                .collect();
+        }
+        "swarm-attack" => {
+            seat.add("Screaming Swarm", 1);
+            seat.add("Crawling Infestation", 1);
+            seat.add("Dawnhart Disciple", 1);
+            seat.add("Gray Ogre", size);
+        }
+        "cathars-targets" => {
+            seat.add("Gray Ogre", size);
+            seat.hand.push("Arm the Cathars".into());
+        }
         "cleave-hand" => {
             seat.hand = [
                 "Fierce Retribution",
@@ -199,6 +234,20 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             game.state.players[0]
                 .mana_pool
                 .add(&Mana::parse("5WWUUBBRRGG"), None);
+        }
+        "syncopate-payment" | "survey-selection" | "cathars-targets" => {
+            let pool = match recipe.state.as_str() {
+                "syncopate-payment" => "2R",
+                "survey-selection" => "3G",
+                _ => "1WW",
+            };
+            let game = env.fixture_game_mut();
+            game.state.players[0]
+                .mana_pool
+                .add(&Mana::parse(pool), None);
+            if recipe.state == "cathars-targets" {
+                distinguish(game, "Gray Ogre", 0);
+            }
         }
         "prowler-exile" | "grolnok-croak" => {
             // Each Cemetery exiles a share of the graveyard as its entry
@@ -292,18 +341,24 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 "initiate-payment" => ("Gray Ogre", 1),
                 _ => ("Magma Pummeler", 6),
             };
-            let state = &mut *env.fixture_game_mut().state;
-            let mut distinct = 0;
-            for permanent in state.permanents.iter_mut().flatten() {
-                if state.objects[permanent.object.slot()].name == name {
-                    permanent.change_counters(CounterKind::PlusOnePlusOne, counters);
-                    // Otherwise the engine groups interchangeable sacrifices or payers.
-                    permanent.change_counters(CounterKind::Charge, distinct);
-                    distinct += 1;
-                }
-            }
+            distinguish(env.fixture_game_mut(), name, counters);
         }
         _ => {}
+    }
+}
+
+/// Give each `name` permanent `counters` +1/+1 counters and a distinct
+/// number of charge counters. Otherwise the engine groups interchangeable
+/// targets, sacrifices or payers into one offer.
+fn distinguish(game: &mut Game, name: &str, counters: i32) {
+    let state = &mut *game.state;
+    let mut distinct = 0;
+    for permanent in state.permanents.iter_mut().flatten() {
+        if state.objects[permanent.object.slot()].name == name {
+            permanent.change_counters(CounterKind::PlusOnePlusOne, counters);
+            permanent.change_counters(CounterKind::Charge, distinct);
+            distinct += 1;
+        }
     }
 }
 
@@ -432,6 +487,83 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             }
             unreachable!()
         }
+        "window-attack" => {
+            let attackers = declare_all_but_one(root, recipe.size);
+            let declared = follow(&attackers, &[("attack", 0)]);
+            let mut after = declared.fork().unwrap();
+            let game = after.fixture_game_mut();
+            let ogres: Vec<_> = game
+                .state
+                .permanents
+                .iter()
+                .flatten()
+                .filter(|p| game.state[p.object].name == "Gray Ogre")
+                .map(|p| game.state.permanent_of(p.object).unwrap())
+                .collect();
+            for ogre in ogres {
+                assert_eq!(game.characteristics(ogre).pt().0, 2 - recipe.size as i32);
+            }
+            vec![
+                ("last-attacker".into(), attackers),
+                ("attacked".into(), declared),
+            ]
+        }
+        "syncopate-payment" => {
+            // Gray Ogre spends the prepared {2}{R}; then float exactly
+            // Syncopate's {X}{U} so only the counter tax reaches the lands.
+            let mut ogre = advance_to(follow(root, &[("cast", 0)]), Priority);
+            ogre.fixture_game_mut().state.players[0]
+                .mana_pool
+                .add(&Mana::parse(&"U".repeat(recipe.size + 1)), None);
+            // Its only target is forced, so X is the cast's one decision.
+            let x = follow(&ogre, &[("cast", 0)]);
+            assert_eq!(x.action_space_kind(), Some(Modal));
+            assert!(x.action_count().unwrap() > recipe.size);
+            // Syncopate resolves at the first pass and asks for {X}.
+            let payment = advance_to(follow(&x, &[("choice", recipe.size)]), PayOrNot);
+            let mut offers = payment.fork().unwrap();
+            assert!(actions(&mut offers)
+                .iter()
+                .any(|action| matches!(action, Action::Decline { .. })));
+            vec![("announce-x".into(), x), ("pay-x".into(), payment)]
+        }
+        "survey-selection" => {
+            let first = advance_to(follow(root, &[("cast", 0)]), LookAndSelect);
+            assert_eq!(first.action_count().unwrap(), recipe.size.min(7) + 1);
+            let second = follow(&first, &[("choice", 0)]);
+            let mut points = vec![("first-land".into(), first)];
+            if second.action_space_kind() == Some(LookAndSelect) {
+                points.push(("second-land".into(), second));
+            }
+            points
+        }
+        "swarm-attack" => {
+            let attackers = declare_all_but_one(root, recipe.size + 2);
+            let target = advance_to(follow(&attackers, &[("attack", 0)]), ChooseTarget);
+            let mill = before_resolution(follow(&target, &[("choice", 0)]), false);
+            vec![
+                ("last-attacker".into(), attackers),
+                ("swarm-target".into(), target),
+                ("mill".into(), mill),
+            ]
+        }
+        "cathars-targets" => {
+            let mut clause = advance_to(follow(root, &[("cast", 0)]), ChooseTarget);
+            let mut points = Vec::new();
+            for n in 1..=3.min(recipe.size) {
+                assert_eq!(clause.action_space_kind(), Some(ChooseTarget));
+                // Each clause offers the creatures not yet chosen; the two
+                // "up to one" clauses also offer to choose none.
+                let declinable = usize::from(n > 1);
+                assert_eq!(
+                    clause.action_count().unwrap(),
+                    recipe.size + 1 - n + declinable
+                );
+                points.push((format!("target-{n}"), clause.fork().unwrap()));
+                clause = follow(&clause, &[("choice", 0)]);
+            }
+            points
+        }
         "cleave-hand" | "prowler-exile" | "grolnok-croak" => {
             let choice = follow(root, &[("cast", 0)]);
             assert_ne!(choice.action_space_kind(), Some(Priority));
@@ -494,6 +626,20 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
         }
         _ => unreachable!(),
     }
+}
+
+/// Declare `attackers - 1` of the board's attackers, stopping at the last
+/// attacker's declaration.
+fn declare_all_but_one(root: &Env, attackers: usize) -> Env {
+    let mut env = combat(root, false).unwrap();
+    for _ in 1..attackers {
+        env = follow(&env, &[("attack", 0)]);
+    }
+    assert_eq!(
+        env.action_space_kind(),
+        Some(ActionSpaceKind::DeclareAttacker)
+    );
+    env
 }
 
 fn cycle(names: &[&str], size: usize) -> Vec<String> {

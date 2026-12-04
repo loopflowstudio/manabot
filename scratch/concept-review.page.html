@@ -1,96 +1,177 @@
-<h1>MTG-581 concept review (pass 2): VOW cleave, Cemetery, planeswalker and rare batch</h1>
+<h1>MTG-582 concept review: VOW commons, slow lands and reprints (at <code>84575fac0</code>)</h1>
 
-<p><strong>Area:</strong> the shared rules mechanisms the branch adds or reshapes for its 51 cards, plus their viewer surfaces (Observation, Scene, cast-permission rows, learning tokens), reviewed as the whole branch stands at <code data-no-check>18155bd43</code> against base <code data-no-check>d4e96339b</code>. <strong>Use served:</strong> a person in Academy or a policy plays these cards in a two-player game, and each permission, hidden card and choice reads the way the rules mean it. This pass reruns because Pass 8 (<code data-no-check>80c21f4cd</code>) changed rules types: <code>FaceDownExile</code>, <code>MayLookAtWhileExiled</code>, <code>GrantPlay</code> and <code>PlayExiledWithSource</code>.</p>
+<p><strong>Area reviewed:</strong> the instruction "look at the top N cards,
+take some and put the rest somewhere", traced from the card author's code
+through the engine, the possible-world sampler, the heuristic and Scene. This
+pass reviews <code>a33fe9e26</code>, which changed the shape of
+<code>Decision::SelectCards</code>. That commit carried out the three fixes
+from the previous concept review (<code>e07b11726</code>). The tests were
+fixed in <code>13e4db6a5</code> and <code>03c6b6a95</code>. The setup this
+serves is one person authoring cards from Oracle text, the policy and
+heuristic pilots that play those cards, and possible-world search over a
+private look. The earlier verdicts on the four mechanisms (damage dealt this
+turn, <code>AttackingYou</code>, <code>LibraryEnd</code> and
+<code>CounterUnlessPays</code>) and on removing <code>LookAndSelect</code> in
+favor of <code>SelectCards</code> still apply. This pass did not reopen
+them.</p>
 
-<p><strong>Verdict:</strong> the concepts line up. All five review targets hold, and this pass found nothing new to fix.</p>
+<p><strong>Checks:</strong> since <code>03c6b6a95</code>, only scratch files
+have changed. At that commit, <code>verify_plan.py run --base bfb5ebfb4</code>
+passed in 505 s. It ran 3 conformance tests, 296 rules tests, 2,231 card tests,
+58 engine tests, 40 vector tests and 285 Python tests. The pinned pilot showed
+no drift, and <code>public_api.py check</code> matched. Nothing was rerun in
+this pass. <code>origin/main</code> is one commit ahead
+(<code>469207c16</code>, a Delve payment fix). It adds derives to
+<code>GraveyardArrival</code> and touches none of the APIs reviewed here.</p>
+
+<p><strong>Verdict:</strong> the person's concepts and the code's concepts now
+match in this area. The selection domain is a single typed value, the
+mana-value bound has one owner, and the resampled-prefix behavior has a test
+that fails if it breaks. I found nothing to change in this Task. One earlier
+note remains a separate outcome (N1).</p>
 
 <h2>Review targets</h2>
+<ul>
+<li><strong>Met. F1: one <code>SelectionDomain</code>.</strong>
+<code>Decision::SelectCards.from</code> is now
+<code>Option&lt;SelectionDomain&gt;</code> with the variants
+<code>Zone</code> and <code>LibraryTop</code>, and <code>inspected</code> is
+gone. Every reader matches on the variant. These readers are resolution,
+<code>finish_card_selection</code>, <code>library_inspection</code>, the
+sampler's re-read and minimums, closed-deck search, visible cards,
+<code>project_decision</code> and Scene. The Scene fallback
+(<code>from.or(inspected.map(|p| (Library, p)))</code>) is gone, and Scene
+reads <code>from.map(SelectionDomain::selection)</code>. A <code>Zone</code>
+serializes as its bare selection, so search digests are unchanged. A
+<code>LibraryTop</code> serializes as <code>{"library_top": …}</code>.</li>
+<li><strong>Met. F2: a directed test for the prefix re-read.</strong>
+<code>hidden_library_top_selection_rereads_candidates_in_a_resampled_prefix</code>
+asserts that the resampled pool equals the new top 3. It also asserts that
+<code>candidates</code> equals the qualifying creatures. When no creature is
+present, it asserts <code>min == 0</code> and that a decline is offered. When a
+creature is present, it asserts <code>min == 1</code> and that the creature is
+offered. If the <code>LibraryTop</code> branch were removed, this test would
+fail.</li>
+<li><strong>Met. F3: one owner for the mana-value bound.</strong> The resolved
+bound now exists only in the captured predicate. A negative bound sets
+<code>admits_none</code>, which produces no candidates.
+<code>selection_mana_value_bound_below_zero_admits_no_card</code> covers it.
+Outside-game candidates skip the second filter, because
+<code>outside_game_candidates</code> already matched them against the
+predicate.</li>
+</ul>
+
+<h2>Domain concepts ↔ code concepts</h2>
+
 <table>
-<thead><tr><th>#</th><th>Target</th><th>Met?</th><th>What I saw</th></tr></thead>
+<thead><tr><th>What the author or player knows</th><th>Code</th><th>Aligned?</th><th>Notes</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>The face-down readers use only the record, and no grant has a <code>face_down</code> field</td><td>yes</td><td><code>is_face_down_in_exile</code> is <code>face_down_record(object).is_some()</code>. <code>can_view_face_down_exile</code> reads the record's viewer and condition. <code>PlayGrant</code> and <code>Effect::GrantPlay</code> no longer have <code>face_down</code>. Without a record, a face-up card with a grant is public.</td></tr>
-<tr><td>2</td><td>Hauken, Flameshape and foretell tests pass using only the record</td><td>yes</td><td>Reran: <code>jacob_hauken_face_down_exile_stays_private_and_playable_after_transform</code> passed, and the four <code>hob::flameshape*</code> tests passed. Foretell writes the record with the owner as viewer (<code>complete_foretell</code>). The grant-only fixtures now go through <code>let_look_at_face_down</code>.</td></tr>
-<tr><td>3</td><td><code>PlayExiledWithSource</code> has no terms or per-flag branches</td><td>yes</td><td><code>ExiledPlay</code> is deleted. <code>play.rs</code> now has a single check, <code>active &amp;&amp; is_exiled_with &amp;&amp; !play_route_spent</code>, plus a CR 118.9a refusal for cleave.</td></tr>
-<tr><td>4</td><td>After Chandra's −7, only red spell faces get permission rows</td><td>yes</td><td>Reran: <code>chandra_ultimate_casts_red_spells_and_emblem_deals_mana_spent</code> passed. The Bolt gets a priced row, and the listed non-red cards get none. Observation and Scene both filter through <code>grant_permits_card</code>.</td></tr>
-<tr><td>5</td><td>CLAUDE.md names the record, and the pinned pilot passes</td><td>yes</td><td>AGENTS.md (CLAUDE.md links to it) says that the <code>FaceDownExile</code> record answers both questions and that play grants never do. Pass 8 recorded that the pinned pilot, vocabulary and admission tests passed (34) with no token drift.</td></tr>
+<tr><td>"Look at the top N. Put up to K [kind] into your hand or onto the battlefield, and the rest on the bottom."</td>
+<td><code>Effect::look_at_top</code> → <code>SelectCards { from: LibraryTop(n), effects: [take, Move(Unselected, rest)] }</code></td>
+<td>yes</td><td>This is the only form. The take and the rest are ordinary <code>Move</code>s.</td></tr>
+<tr><td>Which cards I'm choosing among: "from the top 6" vs. "search your library"</td>
+<td><code>Decision::SelectCards.from: Option&lt;SelectionDomain&gt;</code>: <code>LibraryTop(sel)</code> / <code>Zone(sel)</code></td>
+<td><strong>yes</strong> (was no)</td><td>Each variant holds one owner, one zone and one predicate. The variant says what a resample re-reads: the looked-at prefix or the whole zone. <code>LibraryTop</code>'s owner is always the resolving player, which matches <code>ObjectSelector::LibraryTop</code> ("the resolving player's library").</td></tr>
+<tr><td>"…with mana value ≤ the number of lands you control"</td>
+<td>The captured predicate's <code>max_mana_value</code>. A negative bound sets <code>admits_none</code>.</td>
+<td><strong>yes</strong> (was partial)</td><td>The bound has one owner. Scene's prompt shows it because it reads the same predicate.</td></tr>
+<tr><td>"Reveal it" vs. taking it privately (Scattered Thoughts)</td>
+<td><code>Move { unrevealed }</code>; <code>frame.selected_library_top</code></td>
+<td>yes</td><td>A revealed take publishes its position only when a look at exactly one top card chose it. <code>selected_library_top</code> is derived once, from <code>LibraryTop</code> with a one-card pool, at <code>finish_card_selection</code>. It is a fact about the frame, not a second domain.</td></tr>
+<tr><td>"The rest on the bottom in any order" / "in a random order"</td>
+<td><code>reorder_library_cards</code> → <code>OrderLibrary</code>; <code>LibraryEnd::BottomRandom</code></td>
+<td>yes</td><td>This was unchanged in this pass.</td></tr>
+<tr><td>Where the selection came from: library, hand, milled cards, outside the game</td>
+<td><code>SelectionOrigin</code> next to <code>from</code></td>
+<td>yes</td><td><code>origin</code> also covers selections that have no domain (costs, milled cards and outside-game cards), where <code>from</code> is <code>None</code>. The two fields overlap only on the library, and they answer different questions there: where cards are still present, and what a resample re-reads.</td></tr>
+<tr><td>The action-space kind a selection is published under</td>
+<td><code>ActionSpaceKind::LookAndSelect</code> (6), <code>PromptKind::LookAndSelect</code></td>
+<td>partial</td><td>The name is older than this branch and is now generic. See N1.</td></tr>
 </tbody>
 </table>
 
-<h2>Do the domain concepts and code concepts line up?</h2>
-
-<table>
-<thead><tr><th>Domain concept (what a player knows)</th><th>Code concept</th><th>Aligned?</th><th>Notes</th></tr></thead>
-<tbody>
-<tr><td>Cards exiled with a permanent (CR 607), shared across both faces of a DFC</td><td><code>exile_links</code> keyed by the front-face printed set (<code>Game::printed_set</code>)</td><td>yes</td><td></td></tr>
-<tr><td>A card is face down in exile, and who may look at it</td><td><code>CastPermissions::face_down: Vec&lt;FaceDownExile { object, viewer, condition }&gt;</code>, set by <code>Effect::MayLookAtWhileExiled { what, condition }</code> and by foretell</td><td>yes</td><td>The record is the only authority (F1 fixed). <code>PlayGrant</code> keeps <code>foretold</code> only to pick the foretell cost.</td></tr>
-<tr><td>"Once during each of your turns, play a land or cast a spell from among cards exiled with this, without paying its mana cost" (Hauken's Insight)</td><td><code>StaticAbility::PlayExiledWithSource</code> (no terms) → <code>PlayRoute::ExiledWithSource(source)</code>, checked by <code>exiled_with_source_permits</code></td><td>yes</td><td>The one route a card prints (F2 fixed); the once is counted per exact permanent.</td></tr>
-<tr><td>"Play [owner's] cards in exile with [kind] counters" (Tinybones, Grolnok)</td><td><code>PlayExiledWithCounter(CounterExilePlay)</code>, which retires <code>PlayUnownedExiledWithCounter</code> in <code>token_renames.rs</code></td><td>yes</td><td>Each term varies between the two real callers.</td></tr>
-<tr><td>"Cast <em>red spells</em> from among them" (Chandra −7)</td><td><code>GrantPlay.spells</code> / <code>PlayGrant.spells</code>; legality in <code>play.rs</code>, viewer rows through <code>granted_faces</code> / <code>grant_permits_card</code></td><td>yes</td><td>Legality and the viewer now read the same filter (F3 fixed). A blue instant or a land under the −7 shows no permission.</td></tr>
-<tr><td>"Spend mana as though it were mana of any color" (Curse of Hospitality)</td><td><code>ManaSpending { AnyColor, AnyType }</code> on grants and on <code>CounterExilePlay</code></td><td>yes</td><td>The viewer sees any-color spending through the spent-as cost. The legacy <code>any_mana</code> column still means any type, kept for stored checkpoints.</td></tr>
-<tr><td>Enchant player, "attacking enchanted player", "that creature's controller"</td><td><code>StaticScope::AttackingEnchantedPlayer</code>, <code>DamageRecipientFilter::EnchantedPlayer</code>, <code>PlayerSelector::TriggeringController</code>, permanent <code>attached_to_me/opponent</code> columns</td><td>yes</td><td>Reuses main's <code>AttachmentTarget</code>.</td></tr>
-<tr><td>"If you would draw a card, instead…" (Eruth)</td><td><code>ReplacementEffect::DrawInstead { who, effects }</code>, applied per card by <code>Game::draw</code></td><td>yes</td><td>Note: with several draw replacements, the first in seat/zone order applies without the CR 616.1 choice. Only Eruth exists.</td></tr>
-<tr><td>"Tokens you'd create this turn are doubled" (Kaya −2)</td><td><code>Modification::MultiplyTokens(n)</code> player record, beside the static <code>ReplacementEffect::MultiplyTokens</code></td><td>yes</td><td>Two forms for two durations (an effect record versus a printed static), the same split as <code>ApplyContinuous</code> versus statics.</td></tr>
-<tr><td>Extra turn with riders ("damage can't be prevented", "lose at end step")</td><td><code>Effect::TakeExtraTurn { during }</code> run as that turn begins</td><td>yes</td><td>A program instead of rider flags, so the riders compose with existing records.</td></tr>
-<tr><td>"Damage can't be prevented"</td><td><code>Modification::DamageCantBePrevented</code> on the creator's player row, read game-wide</td><td>yes, with a note</td><td>A game-wide fact sits on a player row so that it reaches shared effects. This is acceptable while only Alchemist's Gambit uses it.</td></tr>
-<tr><td>Choose a number (By Invitation Only)</td><td><code>EntryChoiceKind::Number</code> on <code>ChooseEntryValue</code> + <code>EffectValue::ChosenNumber</code></td><td>yes</td><td>No new decision shape.</td></tr>
-<tr><td>"…a [kind] counter on it"</td><td><code>CardPredicate::with_counter: Option&lt;CounterKind&gt;</code>; <code>CreaturesWithCounters</code> retired</td><td>yes</td><td></td></tr>
-<tr><td>"Whenever you play a land"</td><td><code>TriggerCondition::PlaysLand { who, predicate }</code>, the same event-over-actor shape as <code>Casts</code></td><td>yes</td><td></td></tr>
-<tr><td>The declared co-attacker (Creepy Puppeteer)</td><td><code>TriggerMember::AttackerWith</code> → pending trigger <code>remembered</code></td><td>yes</td><td></td></tr>
-</tbody>
-</table>
-
-<h2>Biggest mismatch: face down has two owners</h2>
-
-<p>CR 406.3 makes "face down in exile, and who may look" a fact about the exiled object, independent of any permission to play it. Slice 2 added that record, <code>FaceDownExile</code>. Every face-down exile entry now writes one (<code>zones.rs</code>), and foretell sets its viewer to the owner. The readers still fall back to the older grant flags, though.</p></tbody>
-</table>
-
-<h2>What pass 1's biggest mismatch became</h2>
-
-<p>Pass 1 found that two places recorded face-down status: the record and the grant flags, which were ORed together. After Pass 8, CR 406.3 is a fact about the exiled object, stored once. Flameshape's "you may look at and play it if you control a Wizard" is two permissions, and each now names the same condition in its own place: the look condition on the record and the play condition on the grant. That matches the printed text and is not a duplication.</p>
+<h2>What changed: one selection domain</h2>
 
 <lf-component name="before-after">
 <div slot="before">
-<pre>FaceDownExile { object, viewer }
-PlayGrant { face_down, foretold, condition, .. }
-ExiledPlay { play_lands, free, once_each_turn, own_turn_only }
-
-is_face_down_in_exile = record || grant.foretold || grant.face_down
-permission rows = every grant, priced ignoring `spells`</pre>
+<pre><code>Decision::SelectCards {
+    from: Option&lt;Arc&lt;ZoneSelection&gt;&gt;,  // search only
+    inspected: Option&lt;CardPredicate&gt;,     // look only: predicate again
+    ...
+}
+// Scene: from.or(inspected.map(|p| (Library, p)))
+// candidates: predicate AND max_mv (twice)</code></pre>
 </div>
 <div slot="after">
-<pre>FaceDownExile { object, viewer, condition }
-PlayGrant { foretold /* cost route */, condition, spells, .. }
-StaticAbility::PlayExiledWithSource
-
-is_face_down_in_exile = record
-permission rows = grants that permit some face (granted_faces)</pre>
+<pre><code>Decision::SelectCards {
+    from: Option&lt;SelectionDomain&gt;,
+    ...
+}
+enum SelectionDomain {
+    Zone(Arc&lt;ZoneSelection&gt;),
+    LibraryTop(Arc&lt;ZoneSelection&gt;),
+}
+// Scene: from.map(SelectionDomain::selection)
+// candidates: predicate only; bound &lt; 0 admits none</code></pre>
 </div>
 </lf-component>
 
-<lf-file path="managym/src/flow/cast_permission.rs" lines="346-389"></lf-file>
-<lf-file path="managym/src/flow/cast_permission.rs" lines="596-650"></lf-file>
+<lf-diff path="managym/src/flow/decision.rs" lines="703-746"></lf-diff>
+
+<p>The sampler now matches on the domain. A <code>Zone</code> re-reads the
+whole zone. A <code>LibraryTop</code> re-reads its prefix against the same
+predicate and caps <code>min</code> at the number of candidates:</p>
+
+<lf-file path="managym/src/flow/selection_sampling.rs" lines="1541-1599"></lf-file>
+
+<h2>Card-coverage checks</h2>
+<ol>
+<li><strong>Outward contracts.</strong> The serialized decision changed only
+for library looks: <code>inspected</code> was replaced by
+<code>from: {"library_top": …}</code>. <code>inspected</code> had not shipped,
+and no LibraryTop digest receipt failed. Search digests are byte-identical. No
+v11 column, learning token, Command or Academy prompt changed in this pass.
+The rules about viewer privacy are unchanged. The sampler pins the looked-at
+prefix through <code>remember_library_objects</code>, and visible cards show
+the pool only to the looker.</li>
+<li><strong>Inward composability.</strong> Both variants share
+<code>ZoneSelection</code>. The engine has no card-specific dispatch, and no
+option was added that lacks a card using it. Loot, Thirst for Discovery,
+Witness the Future and Wandering Mind all use the same path.</li>
+<li><strong>Borrowed mechanisms.</strong> The design matches XMage's
+<code>LookLibraryAndPickControllerEffect</code> and Phase's
+<code>dig</code>, where the look is a domain and the take and rest are
+ordinary moves. Neither engine re-samples hidden cards, so the
+<code>LibraryTop</code> re-read has no precedent there. Its directed test is
+the evidence for it.</li>
+<li><strong>Simplification.</strong> The pass removed <code>inspected</code>,
+the reader fallbacks and the duplicate <code>max_mv</code> filter, and found
+no leftover scaffolding. N2 (an unreachable branch in
+<code>reorder_library_cards</code>) stays dropped.</li>
+<li><strong>Workspace checks.</strong> These are recorded at
+<code>03c6b6a95</code> (above). None are stale.</li>
+</ol>
 
 <h2>Findings</h2>
 
-<p>None of the findings is a fix for this Task.</p>
+<p>None for this Task.</p>
 
-<h3>Notes (speculative, no fix proposed)</h3>
+<h3>Notes (not this work)</h3>
 <ul>
-<li><strong>Derived wire field.</strong> <code>CastPermissionData.face_down</code> now equals <code>!grant.foretold &amp;&amp; is_face_down_in_exile(object)</code>, so it repeats the card row's own <code>face_down</code>. It stays so stored token streams keep their values. Removing it would be a column change for stored checkpoints, which is not worth doing here.</li>
-<li><strong>Price of a split permission.</strong> <code>grant_card_cast_cost</code> prices the first permitted spell face. If a modal DFC had both faces permitted at different costs, the row would show only the front. No card in this batch does that.</li>
-<li><strong>Draw-replacement order.</strong> <code>DrawInstead</code> applies the first replacement in seat/zone order without the CR 616.1 choice. This is exact while Eruth is the only card with a draw replacement.</li>
-<li><strong>Cemetery intervening-if.</strong> The condition is checked when the trigger fires but not rechecked at resolution (CR 603.4). This matches Circle of Confinement.</li>
-<li><strong>Consuming Tide.</strong> "For each opponent" is exact only for two players.</li>
-<li><strong>Cultivator's loop.</strong> Continuation draws don't add to the parent's <code>cards_drawn</code>. Eruth inside the loop has no test.</li>
-<li><strong>Creepy Puppeteer.</strong> Excluding a creature that entered attacking is correct by construction, but it has no test.</li>
-</ul>
-
-<h2>Cross-consumer checks</h2>
-<ul>
-<li><strong>Outward contracts.</strong> The changed wire fields are <code>GrantPlay.face_down</code> (removed), <code>MayLookAtWhileExiled.condition</code> (added) and <code>PlayExiledWithSource</code> (now has no terms). None of them reached main. Pass 8 found no token drift and no rename. Academy fixtures changed only in their digests, and every recorded label replayed. The branch-local Scene conformance receipts were re-recorded in place because the catalog digest moved, and outcomes and Command counts did not change.</li>
-<li><strong>Composability.</strong> <code>granted_faces</code> is shared by Observation, Scene and pricing, so all three apply the same spell filter that <code>play.rs</code> enforces. Its cost per grant is constant: at most two faces.</li>
-<li><strong>Handoff checks.</strong> Pass 8 recorded the card roots, the engine lib, rules, interchangeable, possible worlds, the pinned pilot, text observation, Academy fixtures and conformance. This pass reran only the target tests above. <code>verify_plan.py</code> and the <code>duckdb</code>-dependent <code>test_experiment_files.py</code> are left to CI.</li>
+<li><strong>N1, a separate outcome.</strong> Rename
+<code>ActionSpaceKind::LookAndSelect</code> and
+<code>PromptKind::LookAndSelect</code> to a generic selection name, for
+example <code>SelectObjects</code>, keeping the integer 6. The rename touches
+the prompt string Academy reads, <code>manabot/sim/search/flat_mc.py</code>
+and about 30 card tests. This branch did not change that mechanism. The note
+is recorded in <code>scratch/questions.md</code>.</li>
+<li><strong>N3.</strong> The last full <code>verify_plan</code> receipt is for
+<code>03c6b6a95</code>, and no code has changed since then. Syncing
+<code>469207c16</code> from main before landing does not touch this area.</li>
 </ul>
 
 <h2>Questions</h2>
-<p>None. The two headless choices from pass 1 are recorded in the plan for <code>ship-review</code>: the record carries a viewer condition, and Hauken's route has no terms.</p>
+<ol>
+<li>N1: should a Task be filed for the generic rename of the
+<code>LookAndSelect</code> kind, or should the historical name stay?</li>
+</ol>

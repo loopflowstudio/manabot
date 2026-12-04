@@ -97,6 +97,21 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/Effect::AttachSourceTo",
         Some("/Effect::Attach"),
     ),
+    // Every library placement is an `Effect::Move` to a `LibraryEnd`;
+    // "second from the top" is `LibraryEnd::FromTop(2)`.
+    (Variant, "Effect::PlaceTargetInLibrary", None),
+    (Structure, "/Effect::PlaceTargetInLibrary", None),
+    (Variant, "EventBinding::PlaceInLibrary", None),
+    (Structure, "/EventBinding::PlaceInLibrary", None),
+    (Field, "second_from_top", None),
+    // "Look at the top N cards" is a `SelectCards` from `LibraryTop`
+    // whose rest is an `Effect::Move` to a `LibraryEnd`.
+    (Variant, "Effect::LookAndSelect", None),
+    (Structure, "/Effect::LookAndSelect", None),
+    (Field, "random_order", None),
+    (Field, "to_battlefield", None),
+    (Field, "min_select", None),
+    (Field, "max_select", None),
     // A discard of several cards is one simultaneous batch bound `ThisWay`;
     // the binding no longer counts the cards still to discard.
     (Variant, "EventBinding::Discard", None),

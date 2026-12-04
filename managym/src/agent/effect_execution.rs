@@ -25,7 +25,7 @@ use crate::{
     flow::{
         decision::{
             pile_members, Decision, DecisionBranch, EffectFrame, FrameCompletion, ResolutionRef,
-            RetainedDeparture, SpendCompletion,
+            RetainedDeparture, SelectionDomain, SpendCompletion,
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, DivisionParent, Game, PendingChoice},
@@ -1975,14 +1975,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
         }
         Decision::SelectCards {
             pool,
-            inspected,
+            from,
             selected,
             min,
             max,
             walk,
             ..
         } => {
-            if *inspected {
+            if matches!(from, Some(SelectionDomain::LibraryTop(_))) {
                 out.object_ids("inspected", pool);
             }
             if let Some(walk) = walk {
@@ -2122,21 +2122,6 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             // offer aliases. Keep the existing policy field and reference order.
             out.object_id_fields("ordered copy recipients", &recipients[..*next]);
             out.object_ids("remaining copy recipients", &recipients[*next..]);
-        }
-        Decision::LookAndSelect {
-            random_order,
-            reveal,
-            to_battlefield,
-            looked,
-            predicate,
-            selected,
-            min_select,
-            max_select,
-            ..
-        } => {
-            out.object_ids("inspected", looked);
-            out.field("selection", &(predicate, selected, min_select, max_select));
-            out.field("placement", &(random_order, reveal, to_battlefield));
         }
         Decision::Payment(progress) | Decision::Behold(progress) => {
             out.field("remaining payment", &progress.owed);

@@ -11,7 +11,7 @@ use crate::{
         cast_permission::PlayGrant,
         decision::{
             CastOffer, Decision, EffectFrame, FrameCompletion, Leftover, OfferedCards,
-            ResolutionTarget, SelectionOrigin, TargetIteration,
+            ResolutionTarget, SelectionDomain, SelectionOrigin, TargetIteration,
         },
         event::GameEvent,
         game::Game,
@@ -26,12 +26,13 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Aggregate, CastFrom, CastManaValue, CastWindow, Condition,
-            CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-            Except, LibraryEnd, LinkedChooser, LinkedExile, Modes, ObjectProperty, ObjectSelector,
-            PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec, TriggerCondition,
-            TriggerRule, ValueNeeds,
+            effect_target_requirements, Aggregate, CastFrom, CastManaValue, CastWindow, CompareOp,
+            Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+            EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile, Modes, ObjectProperty,
+            ObjectSelector, PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec,
+            TriggerCondition, TriggerRule, ValueNeeds,
         },
+        binding::ZoneSelection,
         card::{
             CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
             StaticAbility,
@@ -2136,22 +2137,15 @@ impl Game {
                 });
                 let library_top_departure = matches!(what, ObjectSelector::LibraryTop(_));
                 let mut events = Vec::new();
-                let mut random_bottom = Vec::new();
+                let mut reordered = Vec::new();
                 for object in selected {
                     let from = self.state.zones.zone_of(object);
                     // "Put that card on top" of the library it is already in
                     // (Cruel Tutor, after its shuffle) only reorders it.
-                    if let (Some(ZoneType::Library), ZoneType::Library, Some(end)) =
+                    if let (Some(ZoneType::Library), ZoneType::Library, Some(_)) =
                         (from, *to, library_end)
                     {
-                        if *end == crate::state::ability::LibraryEnd::BottomRandom {
-                            random_bottom.push(object);
-                            continue;
-                        }
-                        let renewed = self.reorder_in_library(object, *end);
-                        if *end == crate::state::ability::LibraryEnd::Top {
-                            self.remember_placed_top(renewed, object, frame);
-                        }
+                        reordered.push(object);
                         continue;
                     }
                     // A token cannot return after leaving the battlefield (CR 111.7).
@@ -2161,10 +2155,14 @@ impl Game {
                     {
                         continue;
                     }
+                    // A looked-at card leaving for a public zone leaves an
+                    // identified position; one taken into the hand unrevealed
+                    // keeps which looked-at card it was private.
                     let inspected_library_departure = !library_top_departure
                         && from == Some(ZoneType::Library)
                         && matches!(what, ObjectSelector::Selected | ObjectSelector::Unselected)
-                        && frame.selected_from.is_none();
+                        && frame.selected_from.is_none()
+                        && !(*to == ZoneType::Hand && *unrevealed);
                     let entry = if *to == ZoneType::Battlefield {
                         ZoneEntry {
                             tapped: *tapped,
@@ -2196,11 +2194,8 @@ impl Game {
                     };
                     events.push(self.zone_move_proposal(object, *to, entry));
                 }
-                // "The rest on the bottom of your library in a random order"
-                // reorders cards already there, each library on its own.
-                for (owner, mut mine) in self.by_library_owner(random_bottom) {
-                    self.place_library_order(owner, &mut mine, LibraryEnd::BottomRandom);
-                }
+                let order =
+                    library_end.and_then(|end| self.reorder_library_cards(reordered, end, frame));
                 frame.batch = Some(self.event_batch(
                     EventBinding::Moved {
                         linked: linked.and_then(|linked| {
@@ -2214,7 +2209,7 @@ impl Game {
                     },
                     events,
                 ));
-                None
+                order
             }
             Effect::Prepare { what } | Effect::Unprepare { what } => {
                 for id in self.selected_permanents(what, frame) {
@@ -2412,8 +2407,23 @@ impl Game {
                 if_declined,
             } => {
                 // One predicate, read once, both offers the candidates and
-                // is stored as the selection's sampling commitment.
-                let predicate = self.captured_selection_predicate(predicate, frame.controller);
+                // is stored as the selection's sampling commitment. A mana
+                // value bound read now ("less than or equal to the number of
+                // lands you control") joins it, so the offer shows the limit;
+                // a bound below zero admits no card.
+                let mut predicate = self.captured_selection_predicate(predicate, frame.controller);
+                let max_mv = max_mana_value
+                    .as_ref()
+                    .map(|value| self.effect_value(value, frame));
+                let admits_none = max_mv.is_some_and(|limit| limit < 0);
+                if let Some(bound) = max_mv.and_then(|limit| u8::try_from(limit).ok()) {
+                    let predicate = predicate.to_mut();
+                    predicate.max_mana_value = Some(
+                        predicate
+                            .max_mana_value
+                            .map_or(bound, |printed| printed.min(bound)),
+                    );
+                }
                 // A selection from a zone or from milled cards chooses cards, so
                 // a transient token there is not a candidate. Other selectors
                 // name objects: "create a token, then attach this to it" selects
@@ -2436,33 +2446,25 @@ impl Game {
                 if library_top {
                     self.remember_library_objects(frame.controller, &pool);
                 }
-                let max_mv = max_mana_value
-                    .as_ref()
-                    .map(|value| self.effect_value(value, frame));
-                let candidates: Vec<_> = pool
-                    .iter()
-                    .copied()
-                    .filter(|&object| {
-                        (outside
-                            || ((!cards_only || self.state.card_of(object).is_some())
+                // Outside-game candidates already match the predicate's
+                // printing.
+                let candidates: Vec<_> = if admits_none {
+                    Vec::new()
+                } else if outside {
+                    pool.clone()
+                } else {
+                    pool.iter()
+                        .copied()
+                        .filter(|&object| {
+                            (!cards_only || self.state.card_of(object).is_some())
                                 && self.object_matches_predicate(
                                     object,
                                     &predicate,
                                     Asker::Frame(frame),
-                                )))
-                            && max_mv.is_none_or(|limit| {
-                                let mv = if outside {
-                                    self.state
-                                        .entry_object(object)
-                                        .mana_value_cost()
-                                        .map_or(0, |cost| cost.mana_value)
-                                } else {
-                                    self.object_mana_value(object)
-                                };
-                                i32::from(mv) <= limit
-                            })
-                    })
-                    .collect();
+                                )
+                        })
+                        .collect()
+                };
                 let max = self.effect_value(max, frame).max(0) as usize;
                 let available = if *distinct_names {
                     candidates
@@ -2498,6 +2500,13 @@ impl Game {
                     frame.select_scope(chosen, unchosen, None, effects.clone());
                     None
                 } else {
+                    let selection = |owner, zone| {
+                        Arc::new(ZoneSelection {
+                            owner,
+                            zone,
+                            predicate: predicate.into_owned(),
+                        })
+                    };
                     Some(Decision::SelectCards {
                         origin: match from {
                             ObjectSelector::OutsideGame => {
@@ -2520,21 +2529,15 @@ impl Game {
                             _ => super::decision::SelectionOrigin::Other,
                         },
                         player: frame.controller,
-                        from: self.selection_zone(from, frame).map(|(owner, zone)| {
-                            std::sync::Arc::new(crate::state::binding::ZoneSelection {
-                                owner,
-                                zone,
-                                predicate: CardPredicate {
-                                    max_mana_value: predicate
-                                        .max_mana_value
-                                        .into_iter()
-                                        .chain(max_mv.and_then(|limit| u8::try_from(limit).ok()))
-                                        .min(),
-                                    ..predicate.into_owned()
-                                },
-                            })
-                        }),
-                        inspected: library_top,
+                        from: if library_top {
+                            Some(SelectionDomain::LibraryTop(selection(
+                                frame.controller,
+                                ZoneType::Library,
+                            )))
+                        } else {
+                            self.selection_zone(from, frame)
+                                .map(|(owner, zone)| SelectionDomain::Zone(selection(owner, zone)))
+                        },
                         pool,
                         candidates,
                         selected: Vec::new(),
@@ -2647,7 +2650,6 @@ impl Game {
                         player: frame.controller,
                         from: None,
                         pool: objects.clone(),
-                        inspected: false,
                         candidates: objects,
                         selected: Vec::new(),
                         min: 1,
@@ -2985,69 +2987,37 @@ impl Game {
                     return None;
                 };
                 let object_id = self.state.permanents[id].as_ref()?.object;
-                let modes = if *top && !if_top.is_empty() {
-                    let target = ObjectSelector::Target(target.clone());
-                    vec![
-                        vec![
-                            Effect::put_in_library(target.clone(), LibraryEnd::Top),
-                            Effect::If {
-                                condition: Condition::Compare {
-                                    left: Box::new(EffectValue::Objects {
-                                        of: Box::new(ObjectSelector::Moved),
-                                        in_zone: Some(ZoneType::Library),
-                                    }),
-                                    op: crate::state::ability::CompareOp::Gt,
-                                    right: Box::new(0.into()),
-                                },
-                                then: if_top.clone(),
-                                otherwise: vec![
-                                    Effect::put_in_library(
-                                        ObjectSelector::Moved,
-                                        LibraryEnd::Bottom,
-                                    ),
-                                    Effect::put_in_library(target.clone(), LibraryEnd::Bottom),
-                                ],
-                            },
-                        ],
-                        vec![Effect::put_in_library(target, LibraryEnd::Bottom)],
-                    ]
-                } else if *top {
-                    [
-                        crate::state::ability::LibraryEnd::Top,
-                        crate::state::ability::LibraryEnd::Bottom,
-                    ]
-                    .map(|end| {
-                        vec![Effect::put_in_library(
-                            ObjectSelector::Target(target.clone()),
-                            end,
-                        )]
-                    })
-                    .to_vec()
+                let target = ObjectSelector::Target(target.clone());
+                let first_end = if *top {
+                    LibraryEnd::Top
                 } else {
-                    [true, false]
-                        .map(|second_from_top| {
-                            vec![Effect::PlaceTargetInLibrary { second_from_top }]
-                        })
-                        .to_vec()
+                    LibraryEnd::FromTop(2)
                 };
+                let mut first = vec![Effect::put_in_library(target.clone(), first_end)];
+                let bottom = Effect::put_in_library(target, LibraryEnd::Bottom);
+                if *top && !if_top.is_empty() {
+                    // A replacement can prevent the chosen top placement. Only
+                    // the cards that reached the library earn its follow-up.
+                    first.push(Effect::If {
+                        condition: Condition::compare(
+                            EffectValue::Objects {
+                                of: Box::new(ObjectSelector::Moved),
+                                in_zone: Some(ZoneType::Library),
+                            },
+                            CompareOp::Gt,
+                            0,
+                        ),
+                        then: if_top.clone(),
+                        otherwise: vec![
+                            Effect::put_in_library(ObjectSelector::Moved, LibraryEnd::Bottom),
+                            bottom.clone(),
+                        ],
+                    });
+                }
                 Some(Decision::Modal {
                     player: self.state[object_id].owner,
-                    modes,
+                    modes: vec![first, vec![bottom]],
                 })
-            }
-            Effect::PlaceTargetInLibrary { second_from_top } => {
-                let Some(Target::Permanent(id)) = self.present_primary_target(frame) else {
-                    return None;
-                };
-                let permanent = self.state.permanents[id].as_ref()?;
-                let object_id = permanent.object;
-                frame.batch = Some(self.event_batch(
-                    EventBinding::PlaceInLibrary {
-                        second_from_top: *second_from_top,
-                    },
-                    [self.zone_move_proposal(object_id, ZoneType::Library, Default::default())],
-                ));
-                None
             }
             Effect::MayLookAtWhileExiled { what, condition } => {
                 for object in self.select(what, frame) {
@@ -4001,45 +3971,6 @@ impl Game {
                     graveyard: Vec::new(),
                 })
             }
-            Effect::LookAndSelect {
-                random_order,
-                reveal,
-                to_battlefield,
-                look,
-                min_select,
-                max_select,
-                predicate,
-                max_mana_value,
-            } => {
-                let look = self.effect_value(look, frame).max(0) as usize;
-                let looked = self.library_top_objects(frame.controller, look);
-                if looked.is_empty() {
-                    return None;
-                }
-                self.remember_library_objects(frame.controller, &looked);
-                // The decision carries the bound as resolved now.
-                let mut predicate = predicate.clone();
-                if let Some(value) = max_mana_value {
-                    let bound =
-                        u8::try_from(self.effect_value(value, frame).max(0)).unwrap_or(u8::MAX);
-                    predicate.max_mana_value = Some(
-                        predicate
-                            .max_mana_value
-                            .map_or(bound, |printed| printed.min(bound)),
-                    );
-                }
-                Some(Decision::LookAndSelect {
-                    random_order: *random_order,
-                    reveal: *reveal,
-                    to_battlefield: *to_battlefield,
-                    player: frame.controller,
-                    looked,
-                    predicate,
-                    selected: 0,
-                    min_select: *min_select,
-                    max_select: *max_select,
-                })
-            }
             Effect::RevealLibraryTop => {
                 frame.this_way = self
                     .reveal_library_top(frame.controller)
@@ -4070,7 +4001,7 @@ impl Game {
                     modes: modes.clone(),
                 })
             }
-            Effect::CounterUnlessPays { cost } => {
+            Effect::CounterUnlessPays { cost, exile } => {
                 // CounterUnlessPays serves both chosen-target spells (It'll
                 // Quench Ya!) and ward's triggering spell or ability. No
                 // triggered ability with an optional spell target may use it,
@@ -4082,13 +4013,15 @@ impl Game {
                     .or_else(|| frame.context.filter(|_| frame.targets.is_empty()))?;
                 let index = self.stack_index_of(target)?;
                 let spell_controller = self.state.stack_objects[index].controller();
+                let x = u8::try_from(frame.x.max(0)).unwrap_or(u8::MAX);
                 let mut payment = PaymentProgress::new(
                     spell_controller,
-                    CostComponent::resolving(cost),
+                    CostComponent::resolving(&cost.with_x(x)),
                     Vec::new(),
                     Vec::new(),
                 );
                 payment.counters_on_decline = Some(target);
+                payment.exiles_countered = *exile;
                 Some(payment.decision())
             }
             Effect::TargetCreaturesDealPowerDamageToLastTarget => {

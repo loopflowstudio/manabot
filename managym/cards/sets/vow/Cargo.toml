@@ -6,3 +6,4 @@ license.workspace = true
 
 [dependencies]
 managym-state = { path = "../../../state" }
+managym-cards-shared = { path = "../../shared" }

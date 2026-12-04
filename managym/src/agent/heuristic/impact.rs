@@ -785,8 +785,9 @@ impl EffectContext<'_, '_> {
     ) -> f32 {
         if stack.controller_id == self.board.raw.agent.id
             || !accepts_stack(spec, stack, self.board.raw.agent.id)
-            || effects.counter_tax > 0
-                && Mana::visible(self.board, false).total >= effects.counter_tax
+            || effects
+                .counter_tax(self.x)
+                .is_some_and(|tax| Mana::visible(self.board, false).total >= tax)
         {
             return -1.0;
         }
