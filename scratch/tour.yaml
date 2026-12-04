@@ -1,11 +1,11 @@
-at: 148945a4c06a91fa93caed7a4e515abedac32494
+at: 3ab853d3b6ca3038413aac7a7b495c7e837bad69
 first:
   - path: experiments/reports/tla_scene_throughput.md
-    why: Sealed strength, L4 timings, and critic attribution
+    why: Sealed strength, L4 timings, and Blackwell parity
   - path: experiments/ledger.tsv
     why: Preparation promotion and rejected CUDA trials
   - path: scratch/plan.md
-    why: Blackwell compile rerun and L4 parity follow-up
+    why: Blackwell compile outcome and L4 parity follow-up
   - path: experiments/tla_scene_l4_parity.py
     why: Fixed-printing CUDA control and ordinary parity gate
   - path: tests/training/test_scene_self_play.py
