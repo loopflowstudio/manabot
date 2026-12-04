@@ -59,7 +59,7 @@ LR cap 1e-4) were built in R12a/R12b/R12d and verified by the R13 review
 All three R14 targets met (sync, batched heads, fixed-time readout). Research
 readout: keep v11 as the frontier default on this evidence; a CUDA speed
 claim for R14 needs both families measured on the same retained rows (see
-Deferred). Three Fix here findings, all scheduled in R15:
+Deferred). R15 addressed three findings:
 
 - **E1 Mixed-match device selection.** `eval/agent_loader.select_device()`
   prefers MLX before it knows the families; a mixed Scene/v11 match then
@@ -88,21 +88,6 @@ Deferred). Three Fix here findings, all scheduled in R15:
   `input.prepare_rows`); changed `scene/input.py` bytes give the same
   environment identity. Add the Scene inference-side sources; frozen results
   keep their recorded identities.
-
-## Review targets (R15)
-
-1. With MLX reported available and no explicit device, a mixed Scene/v11
-   trophy match (scalar `scalar_players` and batched `play_deals`) reaches its
-   first native choice on a Torch device, and the run records that device.
-   A v11-only match still selects MLX. An explicit MLX request with a Scene
-   player raises an error naming the Scene family.
-2. A Scene recipe with `checkpoint_learner=True` is refused at admission
-   (before collection) with a message naming the unsupported fork; a Scene
-   recipe without it still trains, rolls, resumes and publishes as before.
-3. `test_evaluation_environment_hashes_playing_code` (or its neighbour) shows
-   a change to `manabot/scene/input.py` changes the standing environment
-   identity.
-4. `scripts/public_api.py check` and package-boundary tests still pass.
 
 ## Outcome
 
@@ -416,7 +401,7 @@ inside the v11 active-time budgets.
   [Parity report](../experiments/reports/tla_scene_parity.md)
 - **R13 ML review** (`e4fb564e3`): verified R12d and set the R14 targets.
 - **R14** (`92d870649`, `daa63df75`): sync, batched Scene scoring and the fixed-time readout; ML review `127c1083e` met all three targets.
-- **R15 (next, one pass):** E1–E3 above. Teaches nothing new about learning; closes the last front-door failures before ship-review.
+- **R15** (`5ece5d18b`). Scene deals select and record a shared Torch device, Scene refuses unusable learner milestones, and scorer identity binds Scene inference sources. [Evidence](questions.md#r15-implementation-evidence)
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 

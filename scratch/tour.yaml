@@ -1,7 +1,23 @@
-at: daa63df75779f5167e63d2cd934386518d4460bf
+at: 5ece5d18bec3b54bb39e3db8bb55e9686038298e
 first:
   - path: experiments/reports/tla_scene_parity.md
     why: Shows paired strength, training budgets and CPU timings
+  - path: docs/evaluation.md
+    why: Describes device selection and standing evaluation receipts
+  - path: docs/training.md
+    why: Explains rolling Scene saves and learner milestones
+  - path: manabot/eval/agent_loader.py
+    why: Selects a compatible device from checkpoint metadata
+  - path: manabot/eval/agents.py
+    why: Binds scalar seats to a common device
+  - path: manabot/eval/tla_trophy_deals.py
+    why: Groups matches by device and fingerprints Scene scoring
+  - path: manabot/training/loops/self_play.py
+    why: Defaults learner milestones by input family
+  - path: tests/eval/test_vector_eval.py
+    why: Scores and replays mixed games through both runners
+  - path: tests/eval/test_tla_trophy_deals.py
+    why: Checks scorer identity and recorded execution targets
   - path: docs/engine.md
     why: Describes the viewer graph and legal-offer scoring
   - path: managym/src/scene/mod.rs
@@ -14,8 +30,6 @@ first:
     why: Batches projections and readouts and owns printing encodings
   - path: manabot/backends/torch/collection.py
     why: Closes the collector's printing table before learning
-  - path: manabot/eval/agent_loader.py
-    why: Retains a table for each loaded evaluator
   - path: manabot/sim/player.py
     why: Binds the scalar player's catalog lifetime
   - path: manabot/sim/policy_provider.py
@@ -25,7 +39,7 @@ first:
   - path: managym/src/scene/tests.rs
     why: Drives the player Aura choice through Scene
   - path: tests/training/test_scene_self_play.py
-    why: Reproduces the fused Adam failure across scopes
+    why: Checks rolling resume, publication and fused Adam parity
   - path: tests/model/test_scene_optional_payments.py
     why: Plays both native counter payments through Scene
   - path: tests/sim/test_tracking.py

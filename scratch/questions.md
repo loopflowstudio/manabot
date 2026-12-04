@@ -1235,3 +1235,34 @@ in the parity report at `33a21a0f1`.
 
 - Q1a taken: mixed Scene/v11 matches auto-select a common Torch target (MPS, else CPU) when MLX is available; explicit MLX + Scene raises. Alternative 1b: require an explicit override.
 - Q2a taken: Scene recipes refuse `checkpoint_learner=True` at admission. Alternative 2b: support warm Scene forks (separate outcome).
+
+## R15 implementation evidence
+
+- Pass base `335cb5d9a` includes R14's sync, batched heads and fixed-time
+  readout. All 128 fixed-time games passed replay. CUDA timing of the batched
+  heads remains deferred.
+- Standing waves group by selected device so a v11-only match can keep MLX
+  alongside a mixed match on Torch. Device selection reads each needed
+  checkpoint header once per wave. The mixed fixture reported MLX available,
+  played four scalar and four batched games on CPU, matched scores and
+  replayed all eight. Its standing result recorded Torch/CPU. An explicit
+  MLX request failed at both entry points. A separate smoke used the real
+  retained u150 Scene and u400 v11 checkpoints, with MLX availability
+  simulated, and both produced legal choices on actual MPS.
+- The sync made learner milestones the v11 default. R15 defaults
+  `checkpoint_learner` by family so an omitted Scene setting still trains.
+  A two-update CPU fixture resumed the rolling learner after update one and
+  published raw and EMA checkpoints at both updates. An explicit Scene
+  learner milestone request failed at settings admission. The v11 resume
+  test published its default learner milestone.
+- Changing `manabot/scene/input.py` changed the standing scorer identity.
+  The frozen environment and training-only Scene collection source checks
+  passed. The verifier exposed v11 tests that still used the old checkpoint
+  input accessor and a batching helper that reconstructed the generic
+  `Prepared` handle. R15 uses the v11 input and concrete batch again.
+- `verify_plan.py run --base 335cb5d9a03ccc9e84a6b9f3b4cbfc84377168bd`
+  passed 292 checks with three skips in 442.411 s, including CPU train-mode
+  collection and learner parity. Package boundaries, the frozen environment
+  test and the batched-head parity check passed 53 checks with one skip in
+  50.70 s. The warm milestone and precision capture tests passed in 18.75 s.
+  The public API check passed.
