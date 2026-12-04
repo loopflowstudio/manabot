@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 
 RECIPE = "manabot.recipes.builders:elemental_self_play"
+MODULE = "scripts.bench_training_update"
 _LAUNCHES = frozenset({"cudaLaunchKernel", "cuLaunchKernel", "cudaLaunchKernelExC"})
 
 
@@ -108,24 +109,41 @@ def _cuda_counts(out: Path) -> Iterator[None]:
 def measure(
     settings: SelfPlay, *, seed: int, updates: int, cuda_counts: Path | None = None
 ) -> Measurement:
+    return measure_run(
+        BenchmarkConfig(settings=settings, updates=updates, cuda_counts=cuda_counts),
+        train,
+        seed=seed,
+    )
+
+
+def measure_run[C: BenchmarkConfig](
+    config: C, entrypoint: Callable[[C], None], *, seed: int, timeout: float = 240
+) -> Measurement:
     """Read rows from a fresh local Etude run before cleaning its temporary files."""
-    config = BenchmarkConfig(
-        settings=settings, updates=updates, cuda_counts=cuda_counts
+    settings, updates = config.settings, config.updates
+    config_type = type(config)
+    config_module = (
+        MODULE if config_type.__module__ == "__main__" else config_type.__module__
+    )
+    train_module = (
+        MODULE if entrypoint.__module__ == "__main__" else entrypoint.__module__
     )
     with TemporaryDirectory(prefix="manabot-update-") as temporary:
         env = {
             key: value
             for key, value in os.environ.items()
             if not key.startswith("ETUDE_")
+            or key in {"ETUDE_COMMIT", "ETUDE_SOURCE_DIR"}
         }
         env["ETUDE_HOME"] = temporary
         recipe = Path(temporary) / "measurement.py"
         recipe.write_text(
             "from etude.jobs import TrainingJob\n"
-            "from scripts.bench_training_update import BenchmarkConfig, train\n\n"
+            f"from {config_module} import {config_type.__name__} as Config\n"
+            f"from {train_module} import {entrypoint.__name__} as train\n\n"
             "def training_jobs() -> list[TrainingJob]:\n"
             "    return [TrainingJob(name='measurement', train=train, "
-            "config=BenchmarkConfig.model_validate_json("
+            "config=Config.model_validate_json("
             f"{config.model_dump_json()!r}), seeds=({seed},))]\n"
         )
         subprocess.run(
@@ -138,7 +156,7 @@ def measure(
             ],
             env=env,
             check=True,
-            timeout=240,
+            timeout=timeout,
             stdout=sys.stderr,
         )
         recorded = read(
@@ -152,7 +170,8 @@ def measure(
             # Diagnostics may be sampled on only some updates. Join by clock,
             # preserving absence rather than shifting values to another row.
             for update, value in zip(points.x, points.y, strict=True):
-                rows[int(update) - 1][metric] = float(value)
+                if 1 <= update <= updates:
+                    rows[int(update) - 1][metric] = float(value)
     for index, row in enumerate(rows, 1):
         row["updates"] = index
         row["training_seconds"] = row["coordinates/training_seconds"]

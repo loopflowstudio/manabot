@@ -17,6 +17,7 @@ from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.report import Curve, Matches, Report, Score
 
 from experiments import tla_frontier as frontier
+from experiments.tla_scene_timing import timing_job
 from manabot.eval.agents import resident_policies
 from manabot.eval.batch_play import play_resolved, resolve_pairings
 from manabot.eval.pairing import PairingSpec
@@ -125,8 +126,12 @@ def recipe(family: Family, updates: int) -> frontier.FrontierConfig:
 
 
 def training_jobs(
-    revision: str = "HEAD", scene_updates: int = ENDPOINT
-) -> list[TrainingJob[frontier.FrontierConfig]]:
+    revision: str = "HEAD",
+    scene_updates: int = ENDPOINT,
+    stage: Literal["strength", "timing"] = "strength",
+) -> list[TrainingJob]:
+    if stage == "timing":
+        return [timing_job(revision)]
     if scene_updates < ENDPOINT:
         raise ValueError(f"Scene must target at least {ENDPOINT} updates")
     setup = machine_setup(" --extra artifacts")

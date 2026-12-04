@@ -2,17 +2,79 @@
 
 from collections.abc import Sequence
 from dataclasses import replace
+from decimal import Decimal
+from pathlib import Path
 
 from etude.checkpoints import CheckpointRecord
+from etude.controller.declarations import read_training_jobs
 from etude.eval.records import Benchmark, assemble
 from etude.jobs import Checkpoints, ExperimentState, TrainingRunSummary
 from etude.records import ArtifactRef
 import pytest
 
-from experiments import tla_scene_throughput as study
+from experiments import tla_scene_throughput as study, tla_scene_timing as timing
 from experiments.tla_frontier import corpus
 from manabot.eval.tla_trophy_deals import held_out_deal, held_out_pairing
 from manabot.recipes.tla_trophy_pools import POOLS, corpus_input, corpus_path
+
+
+def test_timing_is_one_job_with_alternating_matched_arms(tmp_path: Path) -> None:
+    [request] = read_training_jobs(Path(study.__file__), ("--stage", "timing"))
+    assert request.job.name == "timing"
+    assert request.job.max_usd == Decimal("1.50")
+    assert request.job.max_attempts == 1
+
+    config = timing.TimingConfig()
+    arms = list(timing.timing_arms(config))
+    matched, probes = arms[:6], arms[6:]
+    assert [arm.scorer for arm in matched] == [
+        "scene-pre-r14",
+        "scene",
+        "v11",
+        "v11",
+        "scene",
+        "scene-pre-r14",
+    ]
+    assert all(arm.updates == 5 for arm in matched)
+    for arm in matched:
+        settings = timing.reading(config, arm, tmp_path).settings
+        assert (
+            settings.streams == settings.collection_rows == settings.learner_rows == 16
+        )
+        assert settings.learning.minibatch_rows is None
+        assert settings.precision == "bf16"
+    assert [arm.execution_rows for arm in probes] == [64, 64, 128, 128, 256, 256, 64]
+    assert probes[-1].size == "w160l8" and probes[-1].updates == 5
+    assert all(arm.minibatch_rows == 256 for arm in probes)
+
+
+def test_timing_uses_collected_rows_and_only_top_level_active_time() -> None:
+    rows = [
+        {
+            "rows": 1000,
+            "retained": 75,
+            "time/collection": 2,
+            "time/learning": 1,
+            "time/learning/minibatches": 0.8,
+            "learner_forwards": 4,
+            "optimizer_exposures": 64,
+            "numerical/optimizer_steps": 1,
+        },
+        {
+            "rows": 500,
+            "retained": 25,
+            "time/collection": 1,
+            "time/learning": 1,
+            "learner_forwards": 2,
+            "optimizer_exposures": 16,
+            "numerical/optimizer_steps": 1,
+        },
+    ]
+    summary = timing.timing_summary(rows)
+    assert summary["active_ms_per_row"] == 3.5
+    assert summary["phase_ms_per_row"]["time/learning/minibatches"] == 0.8
+    assert summary["learner_rows_per_forward"] == pytest.approx(80 / 6)
+    assert summary["optimizer_steps"] == 2
 
 
 @pytest.mark.experiment_data(POOLS)

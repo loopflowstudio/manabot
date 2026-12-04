@@ -32,21 +32,34 @@ distinct denominators: same-host warm median milliseconds per retained row
 each raw checkpoint for equal-time strength pairing, and launcher spend
 recorded once against the USD 18 cap.
 
-Each paired throughput comparison runs both arms serially on one physical L4 in
-alternating order, recording host hardware, settings, completed games, and
-retained row counts. Unprofiled 10-update runs supply the warm median phase and
-active-update timings (never summing nested timers); a separate CUDA
-`torch.profiler` trace and `sdpa_receipt.json` capture kernel attribution and
-flash-attention dispatch. Before-and-after kernel attribution replays identical
-retained decisions and weights. Earlier rental figures from
+The timing job runs the pinned pre-R14 Scene scorer, the current Scene scorer,
+and v11 serially on one L4. It reverses their order for the second block. Each
+arm runs five updates per block and contributes updates 2–5 to the warm
+median. `timing.json` keeps every update, the GPU UUID, host hardware, settings,
+completed game counts and row counts. Active time is the sum of the top-level
+collection and learning timers. The denominator is `rows`, the collected
+learning batch size before advantage filtering.
+
+A separate diagnostic run traces up to 16 admitted learner rows from update 2
+for each family. Both Scene scorers use the same decisions and weights.
+`profiles/` holds compressed Chrome traces and `sdpa_receipt.json` files
+with the exact head widths, attention operators, transfer bytes and copies,
+and operator times. Earlier rental figures from
 [the parity study](tla_scene_parity.md) (`7.835–7.971 ms/row` Scene vs
 `3.664–4.261 ms/row` v11 across separate hosts) are retained only as historical
 context; the old scorer is re-timed on the same L4 alongside post-R14 Scene,
 optimized Scene, and v11.
 
-Wider execution-chunk probes (64–256 rows) and a 5-update `w160l8` spot check
-run as throughput-only benchmarks reporting rows per forward, optimizer steps,
-cold compile time, and warm ms/row.
+Wider execution-chunk probes (64, 128 and 256 rows) hold the logical minibatch
+at 256 and keep 16 collection streams. The five-update `w160l8` Scene probe
+uses a 64-row execution limit. The warm summaries show actual learner rows per
+forward and optimizer step counts. These baseline arms run eagerly.
+
+On December 3, the two-stream CPU smoke completed two games and collected
+374 rows in each timing arm. Both Scene scorers agreed to `1e-6` on legal
+log-probabilities and values for the same two rows and weights. All three
+traces and SDPA receipts were readable. Warm L4 timing and CUDA dispatch
+are pending placement. Spend was USD 0.
 
 ## Training
 
@@ -101,6 +114,8 @@ launching rentals, then render the report from Etude's job store:
 
 ```sh
 uv run etude check experiments/tla_scene_throughput.py
+uv run etude check experiments/tla_scene_throughput.py --stage timing
+uv run etude launch experiments/tla_scene_throughput.py --rent bench-rp-l4 --source r2://manabot/jobs --quote --stage timing
 uv run etude report experiments/tla_scene_throughput.py --source r2://manabot/jobs
 ```
 
@@ -109,3 +124,10 @@ The focused `tests/eval/test_tla_scene_throughput.py` checks the staged corpus,
 deck disjointness, and the equal-time seating rule. Once runs and evaluations
 complete, `etude report` draws the scores and training metrics. The L4 timings,
 kernel/SDPA receipts, and launcher spend are recorded here alongside the results.
+
+For a local wiring check, run a fresh two-stream CPU update per timing arm
+and write the retained-minibatch traces.
+
+```sh
+ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py --config '{"device":"cpu"}'
+```
