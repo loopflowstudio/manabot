@@ -183,11 +183,58 @@ against `tla-v1` and `tla-v2`:
   `uv run python scripts/public_api.py check` already passes and will be
   re-verified after changes.
 
+### 6. Concept review (c80605995): what a longer screen is judged on
+
+Measured by the review with the plan's `u100..u800` grid against the real
+`tla-v2` pins (`control_end` 31,286–32,458 s):
+
+| s/update | host | equal-time endpoint |
+| --- | --- | --- |
+| 116.7 | 2-slot Colab L4 | candidate `u300` vs control `u400` |
+| 72.8 | 4-slot RunPod L40S | candidate `u400` vs control `u350` |
+| 103.3 | 6-slot RunPod L40S | candidate `u300` vs control `u400` |
+
+So against `tla-v2` a `MEDIUM` screen's readings use: equal time `u300`–`u400`
+(the promotion objective, 160 deals), equal updates `u400` (160), heuristic
+top-up `u800` (160), anchor `u800` (32). Only the heuristic and the anchor see
+updates 400–800 until a `tla-v3` control cohort exists (deferred, below).
+
+Decisions taken from the review (headless; recommended directions):
+
+- **Endpoint released once the comparison ends (review finding 1, question 2a; marked for review).**
+  One rule: a comparison ends where the shorter side ends and is read as soon as
+  the candidate is past it. In `time_comparisons` (`tla_control.py` L132) mark
+  the endpoint when `ended or passed_control_end` (a saved checkpoint lies past
+  the control end and is no nearer than the one before it — the existing break);
+  in `seed_endpoint` (L509–510) return the marked endpoint pair whenever one
+  exists, else `"no-comparable-time"` if the line ended, else
+  `"training-in-progress"`. Heuristic top-up and anchors keep run end
+  (`candidate.final`). Archived trials are unaffected (their candidates ended at
+  or before the control end). *Passed over:* keep waiting for run end and
+  document the ~13 h delay; the trial-freeze rule makes this harder to change
+  after the first `tla-v3` screen launches.
+- **Schedule horizon follows `LARGE` (review finding 4).**
+  `IterationSchedule(steps=LARGE.updates, reference_steps=REFERENCE_UPDATES)`;
+  `tla_trophy.py` already imports from `tla_trophy_cohort.py`. The recipe test
+  still asserts the resolved value `4000`. *Passed over:* two literals tied by a test.
+- **One save lookup (review finding 5).** `CandidateCheckpoints.final` (L230) is
+  built with the new `last_save_at` helper.
+- **`no-final-update` keeps its literal** with a docstring defining it as "has
+  not reached the comparison's last update" (review finding 2).
+- **Keep `RECIPE_VERSION = "tla-v3"` (review question 1a; marked for review).**
+  No `tla-v3` control, cohort or full-run guard reading exists yet; the only
+  receipts with the name are per-update timings in `gpu_packing_bench`. The
+  ledger row gets a dated amendment (2026-12-04) recording the 2,000→4,000-step
+  schedule. *Passed over:* bump to `tla-v4`. This becomes hard to undo once
+  `tla-v3` control pins exist.
+- `Cohort.controls` matching on `preset.name` (now `medium` = 800/100 candidate
+  vs 400/50 controls) is harmless because pins own each control's horizon. No change.
+
 ## Affected surfaces and consumers
 
-- `manabot/recipes/tla_trophy.py` — `IterationSchedule(steps=4000, reference_steps=REFERENCE_UPDATES)`; `Config` defaults automatically follow `MEDIUM` (`updates=800`, `checkpoint_every=100`). `RECIPE_VERSION` stays `"tla-v3"`.
+- `manabot/recipes/tla_trophy.py` — `IterationSchedule(steps=LARGE.updates, reference_steps=REFERENCE_UPDATES)`; `Config` defaults automatically follow `MEDIUM` (`updates=800`, `checkpoint_every=100`). `RECIPE_VERSION` stays `"tla-v3"`.
 - `manabot/recipes/tla_trophy_cohort.py` — `MEDIUM` and `LARGE` presets updated; `SMALL` and all frozen `ControlRun` / `ControlCheckpoint` / `Cohort` pins stay intact.
-- `manabot/eval/tla_control.py` — `equal_update_target` and `last_save_at` helpers so `comparison_jobs` and `endpoint_results` handle controls ending at `u400`/`u2000` alongside `u800`/`u4000` candidates cleanly.
+- `manabot/eval/tla_control.py` — `equal_update_target` and `last_save_at` helpers so `comparison_jobs` and `endpoint_results` handle controls ending at `u400`/`u2000` alongside `u800`/`u4000` candidates; equal-time endpoint released once the candidate is past the control end.
 - `experiments/tla_frontier.py` — locally pin `MEDIUM_PRESET` to the historical `400/50` preset.
 - `experiments/tla_trial_template.py` — no code change needed; inherits `MEDIUM` and `tla_trophy.settings()` directly.
 - `manabot/recipes/tla_trophy.md`, `docs/experiments.md`, `.lf/skills/experiment-design.md` — document the raised `tla-v3` horizons (`MEDIUM=800`, `LARGE=4000`, `IterationSchedule(steps=4000)`), cross-horizon equal-updates endpoint behavior, updated eval job/USD figures, and warm-Adam forking from `out/policies/NNNNNNNN-learner.safetensors` (`docs/training.md#reuse-a-published-policy`).
@@ -209,7 +256,7 @@ against `tla-v1` and `tla-v2`:
 ## Exclusions and what goes
 
 - **Exclusions:** No `RECIPE_VERSION` bump (still `"tla-v3"`), no new control
-  cohort pins (frozen `tla-v1` and `tla-v2` remain immutable), no GPU training
+  cohort pins (the `tla-v3` cohort is deferred) (frozen `tla-v1` and `tla-v2` remain immutable), no GPU training
   runs, no changes to `SMALL`, `TEACHER`, `DampedPolicyLearning` defaults, or
   any published library module.
 - **What goes:** The hardcoded assumption in `manabot/eval/tla_control.py` and
@@ -220,22 +267,63 @@ against `tla-v1` and `tla-v2`:
 ## Passes
 
 1. **Schedule, presets, cross-horizon control evaluation, and tests.**
-   Update `manabot/recipes/tla_trophy.py`, `manabot/recipes/tla_trophy_cohort.py`,
-   `manabot/eval/tla_control.py`, and `experiments/tla_frontier.py`, then update
-   `tests/training/test_tla_trophy_recipe.py`,
-   `tests/training/test_tla_trophy_cohort.py`,
-   `tests/eval/tla_trial_fixture.py`, `tests/eval/test_tla_control.py`,
-   `tests/eval/test_tla_endpoints.py`, and `tests/eval/test_tla_report.py`.
-   *Proves:* `tla-v3` schedules 4,000-step rates and `u800`/`u4000` presets;
-   equal-time, equal-updates, heuristic, anchor, endpoint readout, and Etude
-   report pages all work cleanly for `u800`/`u4000` candidates against frozen
-   `u400`/`u2000` controls and synthetic full-grid controls; frozen
-   `tla_frontier` tests remain untouched and green.
+   `tla_trophy.py` (`steps=LARGE.updates`), `tla_trophy_cohort.py` (`MEDIUM`,
+   `LARGE`), `tla_control.py` (`equal_update_target`, `last_save_at` used for
+   `final`, equal-time endpoint released once past the control end,
+   `no-final-update` docstring), `experiments/tla_frontier.py` (local frozen
+   `MEDIUM_PRESET`), and tests: `test_tla_trophy_recipe.py`,
+   `test_tla_trophy_cohort.py`, `tla_trial_fixture.py`, `test_tla_control.py`,
+   `test_tla_endpoints.py`, `test_tla_report.py`.
+   *Teaches:* whether the endpoint release changes any archived-trial schedule
+   (it should not; existing endpoint tests are the check).
 
-2. **Promotion ledger, experiment docs, skill guide, and full verification.**
-   Update `manabot/recipes/tla_trophy.md`, `docs/experiments.md`, and
-   `.lf/skills/experiment-design.md` with exact verified preset tables, schedule
-   horizon, `etude check` output, eval cap figures, cross-horizon equal-update
-   semantics, and warm-Adam milestone forking guidance. Run the full acceptance
-   check (`pytest`, `etude check`, `public_api.py check`,
-   `check_loopflow_workflows.py`, `ruff`).
+2. **Docs, ledger amendment, and full verification.**
+   `manabot/recipes/tla_trophy.md` (dated `tla-v3` amendment row),
+   `docs/experiments.md`, `.lf/skills/experiment-design.md`: raised horizons,
+   eval cap figures, the four-row "which checkpoint each reading uses against
+   `tla-v2`" table beside the family list, the endpoint-release rule, and
+   reworded equal-horizon lines ("The last save at the preset's final update
+   plays 160 deals", "`u100..u400` for `MEDIUM`", "To follow a `MEDIUM` screen
+   through `u2000` … retraining the first 400 updates", the guard's "final 50
+   updates" now compared against `u351–400` ceilings — still a ceiling, say so).
+   Warm-Adam fork paragraph says a fork restarts its update count, and so the
+   schedule, at zero. Then the full acceptance check (pytest list above,
+   `etude check`, `public_api.py check`, `check_loopflow_workflows.py`, `ruff`).
+
+## Review targets
+
+The next concept review passes when:
+
+1. `tla_trophy.settings(Config()).iteration_schedule` resolves
+   `steps=4000, reference_steps=10_000`, written as `LARGE.updates`; `MEDIUM`
+   is `800/100/44 h/$6.00/8`, `LARGE` `4000/200/140 h/$18.00/16`; frozen
+   `tla_frontier` tests still assert `400/50`.
+2. A not-ended `MEDIUM` candidate with saves through `u400` at 116.7 s/update
+   against `tla-v2` marks `u300` as its equal-time endpoint, schedules its
+   endpoint deals, and `endpoint_results` returns a reading (not
+   `training-in-progress`); a candidate that has not passed the control end
+   still returns `training-in-progress`; existing archived-trial endpoint tests
+   are unchanged.
+3. `comparison_jobs` and `endpoint_results(family="equal-updates")` resolve
+   `u400` (`MEDIUM` vs `tla-v2`/`tla-v1`) and `u2000` (`LARGE`) without
+   `ValueError`, and `preset.updates` for a synthetic full-grid cohort.
+4. `CandidateCheckpoints.final` and equal-updates lookup share `last_save_at`.
+5. `docs/experiments.md` shows which candidate checkpoint each of the four
+   readings uses against `tla-v2`, states the endpoint-release rule, and no
+   line still assumes candidate and control share a horizon; the ledger row
+   carries the dated schedule amendment.
+6. The acceptance check passes.
+
+## Deferred findings
+
+- **File Task: `tla-v3` control cohort at `MEDIUM` (review finding 3).** Train
+  the standing recipe unchanged at `MEDIUM` on seeds 40901/40902 (~USD 7 on
+  2-slot L4, USD 12 cap), score it against `tla-v2` through the trial path this
+  Task repairs, and transcribe its pins as comparison `tla-v3`. It is the
+  ledger's pending direct `tla-v3` vs `tla-v2` reading and fills the pending
+  guard readings; afterwards the template's `COMPARISON` becomes `tla-v3` and
+  every reading of an 800-update screen sees 800 updates. Needs rented GPU runs
+  this Task excludes.
+- **Drop: candidates faster than ~1.5× the controls push declared eval past
+  USD 25** (plan's USD 26.30 at 1.5×). Measured `tla-v3` speeds are
+  0.68×–1.1× of `tla-v2`, so the common case stays ≤ USD 24.35.
