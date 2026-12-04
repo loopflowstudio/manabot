@@ -68,7 +68,7 @@ All planned games remain explicitly accounted for as unrun (`0` completed out of
 
 ## What they support
 
-- **Pre-registration and harness readiness only:** The question, numeric predictions, refutation rules, cost cap (`$15.00`), and two-stage Etude module ([`experiments/search_world_sampling.py`](../search_world_sampling.py)) are committed before any scored run. Prior unscored fixtures exercised the expected MTG-677 batched API shape, both four-leg worker paths, and the pinned width-64 forward (verifying identical two-ply values under a single-card-name library and hand-level ESS `1` for an empty unknown hand with two library samples).
+- **Pre-registration and fixture checks:** The question, numeric predictions, refutation rules, cost cap (`$15.00`), and calibration declaration are committed before any scored run. Prior fixtures exercised the expected MTG-677 API, both four-leg worker paths, and the pinned width-64 forward. A single-card-name library gave identical two-ply values under both backups. An empty unknown hand gave hand-level ESS `1` with two library samples. The worker still needs an integration check after both prerequisites land.
 - **Nothing about playing strength, variance, or latency:** Zero games ran, so none of the four predictions is supported or refuted, no noise floor is measured, no calibrated world counts are known, and no candidate justifies changing the incumbent.
 - **No ledger verdicts:** Per [experiment ledger rules](../../docs/experiments.md#experiment-ledger), unrun protocols teach nothing and are never recorded as `inconclusive` or `unrun` rows in [`experiments/ledger.tsv`](../ledger.tsv).
 

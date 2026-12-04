@@ -207,12 +207,9 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
 ]
 
 
-# Eval-only files Etude cannot run yet (EXP-70): a served or hosted player and
-# what its job needs (a secret, an API dollar limit, a server for the job's
-# lifetime, a per-game time limit). They are found as experiments and declare
-# `eval_jobs`; only Claude's declaration is read below, since Qwen's imports
-# need the `llm` extra.
-NOT_YET_RUNNABLE = {"llm_claude", "llm_qwen"}
+# Claude and Qwen need hosted-player support (EXP-70). World sampling needs
+# batched search and unified inference (MTG-677 and MTG-693).
+NOT_YET_RUNNABLE = {"llm_claude", "llm_qwen", "search_world_sampling"}
 
 
 def _name(module: ModuleType) -> str:
@@ -338,7 +335,8 @@ def test_no_experiment_file_keeps_a_retired_declaration() -> None:
 def test_not_yet_runnable_files_are_eval_only() -> None:
     for name in sorted(NOT_YET_RUNNABLE):
         defined = defined_functions(EXPERIMENTS / f"{name}.py")
-        assert {"eval_jobs", "play_match", "report"} <= defined
+        assert {"eval_jobs", "report"} <= defined
+        assert {"play", "play_match"} & defined
         assert "training_jobs" not in defined
 
 

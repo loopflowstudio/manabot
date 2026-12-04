@@ -181,3 +181,6 @@ the behavioral contrast. The published belief recipe trains on Gray Ogre and
 the hand-prediction study used closed TLA. Averaging two conditional orders at
 an interior tree node tests whether the chooser benefits from a frozen future.
 Choose a single contrast on the screen and reserve fresh deals for confirmation.
+
+Publish the pre-play protocol and blocked-run report for experiment review.
+The evaluator remains pending MTG-677 and MTG-693 on `main`.
