@@ -1307,6 +1307,16 @@ impl Decision {
 }
 
 /// Front-face resolution casts use the published card-selection action.
+/// Where "the rest on the bottom of your library" goes: in a random order or
+/// in the order its owner chooses.
+fn bottom_end(random_order: bool) -> LibraryEnd {
+    if random_order {
+        LibraryEnd::BottomRandom
+    } else {
+        LibraryEnd::Bottom
+    }
+}
+
 fn resolution_cast_action(player: PlayerId, object: ObjectId, cast: CastChoices) -> Action {
     if cast.profile.is_front() {
         Action::SelectCard { player, object }
@@ -3681,8 +3691,7 @@ impl Game {
                     self.library_order_decision(
                         player,
                         std::mem::take(looked),
-                        LibraryEnd::Bottom,
-                        *random_order,
+                        bottom_end(*random_order),
                     )
                 } else {
                     Some(suspended.decision)
@@ -3712,7 +3721,7 @@ impl Game {
                 }
                 let rest = std::mem::take(looked);
                 let decision =
-                    self.library_order_decision(*player, rest, LibraryEnd::Bottom, *random_order);
+                    self.library_order_decision(*player, rest, bottom_end(*random_order));
                 self.continue_resolution(suspended.frame, decision);
                 Ok(())
             }
@@ -3743,7 +3752,7 @@ impl Game {
                 if *next == object_ids.len() {
                     // The order is chosen one card at a time. Only the whole
                     // placement can expose a new top or retire an appearance.
-                    self.place_library_order(*player, object_ids, *end, false);
+                    self.place_library_order(*player, object_ids, *end);
                     self.run_frame(suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -4482,16 +4491,15 @@ impl Game {
             .collect()
     }
 
-    /// Random placement and owner-chosen placement share the same library
-    /// move. A singleton is forced and needs no pending choice.
+    /// The owner chooses the order of two or more cards put at one end of
+    /// their library; a random order and a single card need no choice.
     fn library_order_decision(
         &mut self,
         player: PlayerId,
         mut objects: Vec<ObjectId>,
         end: LibraryEnd,
-        random_order: bool,
     ) -> Option<Decision> {
-        if !random_order && objects.len() > 1 {
+        if end != LibraryEnd::BottomRandom && objects.len() > 1 {
             return Some(Decision::OrderLibrary {
                 player,
                 object_ids: objects,
@@ -4499,33 +4507,63 @@ impl Game {
                 end,
             });
         }
-        self.place_library_order(player, &mut objects, end, random_order);
+        self.place_library_order(player, &mut objects, end);
         None
     }
 
-    fn place_library_order(
+    /// Put cards already in `player`'s library at `end`, first to draw
+    /// first, replacing each id with the card's new appearance. An owner
+    /// who chose the order remembers it; a random order (CR 401.4) is
+    /// known to nobody, but a single card's place is fixed.
+    pub(crate) fn place_library_order(
         &mut self,
         player: PlayerId,
         objects: &mut [ObjectId],
         end: LibraryEnd,
-        random_order: bool,
     ) {
-        if random_order {
-            objects.shuffle(self.state.rng_mut());
-        }
-        match end {
-            LibraryEnd::Bottom | LibraryEnd::BottomRandom => {
+        match (end, &mut *objects) {
+            (LibraryEnd::Top, _) => self.put_on_top_of_library(player, objects),
+            (LibraryEnd::Bottom, _) => {
                 for object in objects.iter_mut() {
                     *object = self.put_on_bottom_of_library(*object);
                 }
+                self.remember_library_objects(player, objects);
             }
-            LibraryEnd::Top => self.put_on_top_of_library(player, objects),
+            (LibraryEnd::BottomRandom, []) => {}
+            // The top card's move to the bottom is public, so every fact
+            // keeps its place relative to the others.
+            (LibraryEnd::BottomRandom, [object])
+                if self.state.zones.top(ZoneType::Library, player) == Some(*object) =>
+            {
+                self.place_entrant_on_bottom(*object);
+            }
+            (LibraryEnd::BottomRandom, [object]) => {
+                *object = self.put_on_bottom_of_library(*object);
+            }
+            (LibraryEnd::BottomRandom, _) => {
+                objects.shuffle(self.state.rng_mut());
+                for object in objects.iter_mut() {
+                    *object = self.put_on_bottom_of_library(*object);
+                }
+                self.forget_library_order(player);
+            }
         }
-        if random_order {
-            self.forget_library_order(player);
-        } else if end == LibraryEnd::Bottom {
-            self.remember_library_objects(player, objects);
+    }
+
+    /// Group cards by the owner whose library they go to, in first-seen order.
+    pub(crate) fn by_library_owner(
+        &self,
+        objects: impl IntoIterator<Item = ObjectId>,
+    ) -> Vec<(PlayerId, Vec<ObjectId>)> {
+        let mut groups: Vec<(PlayerId, Vec<ObjectId>)> = Vec::new();
+        for object in objects {
+            let owner = self.state[object].owner;
+            match groups.iter_mut().find(|(seat, _)| *seat == owner) {
+                Some((_, mine)) => mine.push(object),
+                None => groups.push((owner, vec![object])),
+            }
         }
+        groups
     }
 
     fn finish_card_selection(&mut self, suspended: SuspendedResolution) {
@@ -4674,8 +4712,6 @@ impl Game {
         self.assert_library_knowledge();
     }
 
-    /// Put each of `cards` still in exile on the bottom of its owner's
-    /// library, in a random order (cascade, CR 702.85a).
     /// Close a resolution cast window: with nothing cast, its "if you don't"
     /// instructions run next in `frame`; offered exiled cards not cast go
     /// where the window says.
@@ -4693,40 +4729,23 @@ impl Game {
                     }
                 }
             }
-            Leftover::Bottom(objects) => self.put_exiled_on_bottom_in_random_order(objects),
-        }
-    }
-
-    pub(crate) fn put_exiled_on_bottom_in_random_order(&mut self, mut objects: Vec<ObjectId>) {
-        objects.retain(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile));
-        objects.shuffle(self.state.rng_mut());
-        for object in objects {
-            // The top insertion is temporary, so expose only the final order.
-            let object =
-                self.move_object_with_entry(object, ZoneType::Library, ZoneEntry::default());
-            self.put_on_bottom_of_library(object);
-        }
-    }
-
-    /// Put cards already in `owner`'s library on its bottom in a random
-    /// order (CR 401.4). Nobody learns the order of two or more; a single
-    /// card's place is fixed.
-    pub(crate) fn put_on_bottom_in_random_order(
-        &mut self,
-        owner: PlayerId,
-        mut objects: Vec<ObjectId>,
-    ) {
-        match objects.as_slice() {
-            [] => {}
-            // The top card's move to the bottom is public, so every fact
-            // keeps its place relative to the others.
-            [object] if self.state.zones.top(ZoneType::Library, owner) == Some(*object) => {
-                self.place_entrant_on_bottom(*object);
+            // Cascade (CR 702.85a): the exiled cards not cast go to the
+            // bottom of their owner's library in a random order.
+            Leftover::Bottom(objects) => {
+                let mut arrived = Vec::with_capacity(objects.len());
+                for object in objects {
+                    if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
+                        arrived.push(self.move_object_with_entry(
+                            object,
+                            ZoneType::Library,
+                            ZoneEntry::default(),
+                        ));
+                    }
+                }
+                for (owner, mut mine) in self.by_library_owner(arrived) {
+                    self.place_library_order(owner, &mut mine, LibraryEnd::BottomRandom);
+                }
             }
-            [object] => {
-                self.reorder_in_library(*object, LibraryEnd::Bottom);
-            }
-            _ => self.place_library_order(owner, &mut objects, LibraryEnd::Bottom, true),
         }
     }
 

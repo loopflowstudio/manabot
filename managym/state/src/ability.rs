@@ -4492,8 +4492,6 @@ impl Effect {
         }
     }
 
-    /// Put an object on the stated end without shuffling. Placement commits
-    /// with the move, before linked returns can ask a subsequent question.
     /// "Put one onto the battlefield tapped and the other into your hand",
     /// inside a search: the found cards are chosen between once both are
     /// known, and "the other" is whichever of them is still in the library.
@@ -4528,6 +4526,8 @@ impl Effect {
         }
     }
 
+    /// Put an object on the stated end without shuffling. Placement commits
+    /// with the move, before linked returns can ask a subsequent question.
     pub fn put_in_library(what: ObjectSelector, end: LibraryEnd) -> Self {
         Effect::Move {
             unrevealed: false,

@@ -2201,13 +2201,8 @@ impl Game {
                 }
                 // "The rest on the bottom of your library in a random order"
                 // reorders cards already there, each library on its own.
-                while let Some(&first) = random_bottom.first() {
-                    let owner = self.state[first].owner;
-                    let (mine, rest) = random_bottom
-                        .into_iter()
-                        .partition(|object| self.state[*object].owner == owner);
-                    random_bottom = rest;
-                    self.put_on_bottom_in_random_order(owner, mine);
+                for (owner, mut mine) in self.by_library_owner(random_bottom) {
+                    self.place_library_order(owner, &mut mine, LibraryEnd::BottomRandom);
                 }
                 frame.batch = Some(self.event_batch(
                     EventBinding::Moved {

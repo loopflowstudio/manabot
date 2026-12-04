@@ -1660,17 +1660,12 @@ impl Game {
         }
         // Cards put on the bottom "in a random order" are shuffled there
         // together once every arrival has been placed (CR 401.4).
-        let mut random_bottoms: Vec<(PlayerId, Vec<ObjectId>)> = Vec::new();
-        for &(object, end) in &fixed_arrivals {
-            if end != LibraryEnd::BottomRandom {
-                continue;
-            }
-            let owner = self.state[object].owner;
-            match random_bottoms.iter_mut().find(|(seat, _)| *seat == owner) {
-                Some((_, objects)) => objects.push(object),
-                None => random_bottoms.push((owner, vec![object])),
-            }
-        }
+        let random_bottoms = self.by_library_owner(
+            fixed_arrivals
+                .iter()
+                .filter(|(_, end)| *end == LibraryEnd::BottomRandom)
+                .map(|(object, _)| *object),
+        );
         // Keep only the positions and knowledge that survive the shuffle
         // (CR 701.24g). Use the order already chosen for melded arrivals.
         let mut fixed_positions: Vec<_> = fixed_arrivals
@@ -1726,7 +1721,7 @@ impl Game {
         }
         for (owner, mut objects) in random_bottoms {
             objects.retain(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Library));
-            self.put_on_bottom_in_random_order(owner, objects);
+            self.place_library_order(owner, &mut objects, LibraryEnd::BottomRandom);
         }
         // Derive control once all simultaneous moves are visible. An Aura
         // departing with its host cannot transfer the departing host back.
