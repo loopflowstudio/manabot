@@ -130,7 +130,7 @@ and the two-worker default.
 - **Checkpoint MLX cannot score requested on `mlx`** (Scene, or a `ModelConfig` field outside the MLX forward's supported set off its default): explicit `--device mlx` and `mlx_logits` raise `ValueError` naming Scene or the field; auto-selection falls to MPS.
 - **Unsupported eval precision**: `tf32` on `mlx` raises `ValueError("precision tf32 requires CUDA")`; unknown precision raises `ValueError` before loading weights; `bf16` without Metal raises `ValueError("precision bf16 requires MLX with Metal support")`.
 - **Retired `backend="mlx"` in recipe config**: `SelfPlayRecipe` and `BeliefConfig` use `extra="forbid"` (`Strict`/`RunSettings`), so `--config '{"backend": "mlx"}'` is rejected cleanly at config validation before opening any Etude run.
-- **Retired `"mlx"` continuation save**: `restore_continuation` rejects `sampling_domain == "mlx"` with `ValueError("learner.safetensors: invalid sampling_domain 'mlx'")`; pre-portable `training.safetensors` and `learner.pt` saves continue to be refused explicitly by `admit_save_format`.
+- **Retired `"mlx"` continuation save**: format admission rejects it before constructing the learner and points to a fresh run warm-started from the published policy checkpoint. Pre-portable `training.safetensors` and `learner.pt` keep their dedicated refusals.
 - **Retired prepare layouts**: `prepare(..., attention="packed_groups")` and `prepare(..., facts="live_rows")` raise `ValueError("unknown attention layout ...")` / `ValueError("unknown fact layout ...")` in both Python and Rust.
 - **Incompatible checkpoint parameters on MLX load**: `mlx.checkpoint.assemble` checks `set(parameters) ^ set(expected)` and shapes, raising `KeyError`/`ValueError` naming any mismatch before allocating weights.
 
@@ -221,14 +221,37 @@ The next concept-review passes when, on the built branch:
 
 - Pass A removed MLX training and the cross-backend parity harness, kept Torch update capture, and consolidated checkpoint-aware selection in `9dd21d8a709788c1b198fe5bcc75536eff90014b`. The verifier passed from `aec3beea59` in 395.366 s (642 Python passes, 2 skips, 344 Rust passes). The vector and worker fixtures, public API check, Ruff, all three Etude compile declarations and a Torch-free Metal bf16 smoke check also passed.
 
-### Pass B (next): Make `manabot/training/` and `manabot/recipes/` Torch-native with real `torch.Tensor` types
-- Keep the Torch capture reader and writer running through the update refactor. `torch/capture.py` patches `PolicyInference.prepare`, `ActorCritic.forward_distribution`, `self_play.collect` and `MinibatchReadback.add`. Its readback hook also reads the damped update’s frame locals, so update the instrumentation alongside any renamed values.
-- Make the retired `"mlx"` `sampling_domain` refusal say MLX training was removed and to warm-start from the policy checkpoint.
-- Delete `manabot/training/updates/backend.py` and `manabot/training/state/backend.py`; remove `BackendLearner` from `policy/protocol.py`, `Learner.{loss,gradients,parameters}`, and `TorchBackend.{load,parameter_layout,gradient_layout}`.
-- Convert `manabot/training/updates/*`, `manabot/training/state/*`, `manabot/training/loops/self_play.py`, `manabot/training/rollout/selection_data.py`, `manabot/training/learning.py`, and all recipes under `manabot/recipes/` to direct Torch types and calls (removing `Learner.loss(closure)`, `SelfPlayRecipe.backend`, `TrainingBackend`, `"mlx"` `sampling_domain`, and `adam_steps_aligned`).
-- Update `experiments/tla_aligned_bf16.py:349`, `scripts/{inspect_batch,measure_history_off}.py`, and the 4 `belief/demo` + `verify/*` local protocols.
-- Update the Torch continuation, prefetch and update-edge tests retained in Pass A in `tests/training/test_torch_continuation.py`, `test_learner_readback.py` and `test_learner.py`. Add the MLX sampling-domain refusal case. Adapt `legacy_capture` in `tests/fixtures/self_play.py` and the remaining training/model/package-boundary tests to direct Torch calls.
-- **Check**: `uv run python scripts/public_api.py check`, `uv run --extra dev --extra artifacts --extra evaluation --extra mlx python -m pytest tests/training/ tests/test_package_boundaries.py tests/test_public_api_contract.py tests/model/test_torch_backend_protocol.py tests/model/test_fdn_capacity.py tests/verify/ -q`, and `etude train manabot/recipes/local.py`.
+- Pass B's update and save-admission portion is committed in `fdeb8f41de15e91995b76639a9a6b26b3cf76df6`.
+  Damped policy and PPO call Torch directly, standard self-play recipes use the
+  default learner, and MLX training saves point to a policy warm start.
+  The verifier passed from `13acc2897258e1204c97f71529004e59c61a5e39`
+  in 241.139 s with 785 Python passes and 3 skips.
+  The directed tests passed 106 cases in 82.41 s, including the capture replay,
+  MLX resume refusal, continuation, numerical readback, and recipe settings.
+  The local Etude smoke finished in 11.52 s and wrote the update-2 policy and
+  save. The public API snapshot and Ruff checks passed. CUDA hardware checks
+  defer to CI.
+
+### Pass B remaining
+
+**Realign before finishing the loop conversion.** `experiments/tla_aligned_bf16.py`
+declares runnable Etude bench and screen jobs on the current revision. Its
+`train` passes `_BenchBackend` into `self_play`, and
+`_BenchRuntime.create_learner` controls fused Adam, installs the compiled
+forward and attaches the SDPA profiler receipt. Removing the loop argument
+while editing only the precision call would break those jobs. The settings
+test does not invoke their trainer. Review needs to decide how to preserve
+the measured behavior when replacing the seam, or pin those declarations to
+a reproducible revision that still implements it. `experiments/gpu_packing_bench.py`
+also calls the loop's lower-level construction, admission, and run recording
+functions directly and must move with their signatures.
+
+After realignment, migrate the benchmark and its smoke path with the loop.
+Remove `SelfPlayBackend` and the state capability arguments, convert selection
+collection and the belief sampler at their concrete call sites, and preserve
+the Torch-free verification and belief boundaries through their local
+protocols. Keep the recorded backend field and the CUDA compilation and eager
+fallback behavior.
 
 ### Pass C: Retire MLX-learner-only preparation layouts (`packed_groups`, `live_rows`, `CompactAttention`)
 - Remove `CompactAttention`, `PackedAttention`, `packed_groups`, `live_rows`, and `Slab::Floats` from `managym/src/policy_input/{slabs.rs, projection.rs, projection/attention.rs, projection/records.rs}`, `managym/src/python/policy_input_bindings.rs`, `manabot/policy/prepare.py`, and `manabot/policy/batching.py`.

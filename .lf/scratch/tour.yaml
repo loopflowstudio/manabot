@@ -1,23 +1,25 @@
-at: 9dd21d8a709788c1b198fe5bcc75536eff90014b
+at: fdeb8f41de15e91995b76639a9a6b26b3cf76df6
 first:
-  - path: manabot/backends/mlx.md
-    why: Metal evaluation and checkpoint support
-  - path: manabot/eval/agent_loader.py
-    why: Device selection from seated checkpoint headers
-  - path: manabot/backends/mlx/checkpoint.py
-    why: Strict checkpoint binding and the MLX backend surface
-  - path: manabot/backends/mlx/policy.py
-    why: Fixed weights, cached catalog and action logits
+  - path: docs/training-loop.md
+    why: The two Torch update entry points
+  - path: manabot/training/updates/damped_policy.py
+    why: Forward, loss, readback, and Adam on Torch tensors
+  - path: manabot/training/updates/ppo.py
+    why: The PPO control uses the same Torch primitives
+  - path: manabot/training/state/continuation.py
+    why: Sampling-domain admission and portable Torch recovery
   - path: manabot/backends/torch/capture.py
-    why: Captured updates for the Torch compile experiment
-  - path: experiments/tla_compile.py
-    why: Compiled and eager replay of the same inputs
-  - path: manabot/eval/local.py
-    why: Torch-only scalar admission and evaluation
-  - path: tests/model/test_mlx_backend.py
-    why: Metal logit parity with native decision rows
-  - path: tests/model/test_backend_capture.py
-    why: Real Torch capture and replay coverage
+    why: Minibatch capture for replaying a compiled CUDA update
+  - path: experiments/tla_aligned_bf16.py
+    why: Benchmark learner customization that still uses the loop argument
+  - path: manabot/eval/agent_loader.py
+    why: Evaluation device selection from checkpoint headers
+  - path: manabot/backends/mlx/policy.py
+    why: Cached catalog encoding and fixed-weight Metal scoring
+  - path: tests/training/test_torch_continuation.py
+    why: MLX save refusal and Torch recovery
+  - path: tests/training/test_learner_readback.py
+    why: Execution chunk parity and numerical refusal coverage
   - path: .lf/scratch/plan.md
-    why: Torch training and native layout work ahead
+    why: The remaining loop conversion and benchmark decision
 hide: []

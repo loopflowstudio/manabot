@@ -64,3 +64,10 @@ managed worker when reporting the selected device.
   original MLX commands and receipts from the measured runs.
 - The resolver owns missing-extra diagnostics. MLX uses a plain package
   initializer, and the serving path casts weights when preparing inference.
+
+## Pass B
+
+- The aligned-bf16 Etude jobs still customize learner creation through
+  `_BenchRuntime`. Preserve that path until realignment decides how the jobs
+  keep their fused Adam, compiled-forward, and SDPA receipt behavior. The
+  update and save-admission refactor can stand on its own.
