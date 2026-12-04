@@ -18,6 +18,7 @@ from pathlib import Path
 import random
 import re
 import shutil
+import signal
 import statistics
 import subprocess
 import time
@@ -82,6 +83,16 @@ def _stage_checkout(
         (checkout / ".venv").symlink_to(venv_src)
     for so in (repo_root / "managym").glob("_managym*.so"):
         (checkout / "managym" / so.name).symlink_to(so)
+    # APFS Copy-on-Write clone of warm Rust target/ so verify_plan.py incremental
+    # dev builds complete in seconds without modifying the parent checkout.
+    target_src = repo_root / "managym/target"
+    if target_src.is_dir():
+        cp_cmd = (
+            ["cp", "-c", "-R", str(target_src), str(checkout / "managym/target")]
+            if os.uname().sysname == "Darwin"
+            else ["cp", "-a", "--reflink=auto", str(target_src), str(checkout / "managym/target")]
+        )
+        subprocess.run(cp_cmd, check=True, capture_output=True, text=True)
     return checkout
 
 
@@ -251,18 +262,31 @@ def run_single_replicate(
     cmd.append(TASKS[task_id].prompt)
 
     t0 = time.monotonic()
-    proc = subprocess.run(
+    timed_out = False
+    proc = subprocess.Popen(
         cmd,
         cwd=checkout,
         env=_clean_env(),
         stdin=subprocess.DEVNULL,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        timeout=timeout,
+        start_new_session=True,
     )
+    try:
+        stdout_text, stderr_text = proc.communicate(timeout=timeout)
+        exit_code = proc.returncode
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        stdout_text, stderr_text = proc.communicate()
+        exit_code = -9
     wall_s = round(time.monotonic() - t0, 2)
-    stream_path.write_text(proc.stdout)
-    stderr_path.write_text(proc.stderr)
+    stream_path.write_text(stdout_text or "")
+    stderr_path.write_text(stderr_text or "")
 
     probes = run_probes(task_id, checkout)
     audit = audit_transcript(stream_path, checkout)
@@ -277,7 +301,8 @@ def run_single_replicate(
         "task_id": task_id,
         "condition": condition,
         "replicate": rep,
-        "exit_code": proc.returncode,
+        "exit_code": exit_code,
+        "timed_out": timed_out,
         "wall_s": wall_s,
         "added_lines": added_lines,
         "probes": probes,
