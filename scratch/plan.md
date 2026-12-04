@@ -357,31 +357,27 @@ Expected result:
 
 - `736f9bc88` declares both bench stages and proves both CPU smokes through saved checkpoints, four Command-replayed legs per encoder against the pinned `screen-ep2@40901`, and the rendered report.
 
-### Pass 1b: CUDA parity and measured L4 bench
+### Pass 1b: Stage A on L4 (complete)
 
-- **Local verification:** From pass base `5e275d5d2`, `verify_plan.py run`
-  passed 235 tests in 35.47 s and skipped seven CUDA cases on Apple Silicon.
-  Package boundaries passed (51 passed, one skipped), the public API matched,
-  and both `etude check` stages and the stored smoke evaluation passed.
-- **Placement on 2026-12-03:** Colab quoted one slot at USD 0.14 on the
-  occupied `colab-l4-4x-s2-363f41ff6841` and an unpriced rental for the other
-  run. The RunPod L4 quote reported a missing provider key on the launcher
-  despite the key being available in the Doppler-injected client. The L40S
-  quote placed one run on a six-slot lease and queued the other. The quotes
-  rented nothing. The CUDA gate and per-row measurements are pending.
-- **Next:** Quote both default Stage A arms from
-  `experiments/tla_scene_scale.py` together for two slots on one L4 under the
-  bench cap. Run setup parity and SDPA dispatch on each arm, then measure
-  eight updates. If parity fails, use the logged grad-mode and printing-group
-  deltas to identify the program encoder, trunk or readout before changing
-  math. Record phase seconds per retained row, rows, games and optimizer steps
-  per update, reserved VRAM, RSS, encoder and trunk profiles, and the launcher
-  quote in `experiments/reports/tla_scene_scale.md`.
-- **Stage B:** Project the full study against USD 24 from Stage A. Run the
-  remaining width/depth arms and the 64 vs 256 row comparison as budget
-  permits, keeping 256 streams. Choose the execution chunk and contrast arm.
-- **Exit gate:** zero parity failures for both encoders on L4; measured
-  per-row cost; written budget projection; contrast arm chosen.
+- `c592d4035` records the colocated setup gates, the Transformer's pre-Adam BF16 critic failure, eight solo GRU updates, and confirmed rental deletion.
+
+### Pass 1c: Repair CUDA parity and finish the L4 bench
+
+- Try the same float32 critic MLP for both encoders. The Stage A L4 fixture
+  observed a Transformer value error of `0.0078125` with fixed-program
+  trunk parity and small program-vector deltas. The MPS probe with a float32
+  critic MLP passed at `0.002`. Confirm on L4 before and after fused Adam
+  with cold and warm printings. Keep saved model fields and the actor path.
+- Repeat both Stage A arms from fresh addresses with one revision after the
+  fix. Record paired timing, memory and guard measurements. Use the existing
+  USD 3 bench ceiling and the launcher commitment while billing settles.
+- Use those readings to choose which Stage B arms fit. Include the 64 vs
+  256 physical-row comparison at 256 streams if affordable. The solo GRU
+  extrapolation already exceeds the USD 12 Pass 2 cap on RunPod for two
+  pairs. Price the study from measured paired pace and eligible placement.
+- Exit when both encoders pass L4 parity, the per-row cost and budget
+  projection are recorded, and the execution chunk and contrast arm are
+  chosen.
 
 ### Pass 2: Frozen finding paragraph, `w160l8` encoder pair (400 updates, 2 seeds), scoring
 

@@ -1,7 +1,7 @@
-at: 736f9bc88ee8654e547e072583c6f899fc76313a
+at: c592d40353ccf8e3c27945e7c795a8e3b2b9c7f8
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: Study design, reproduction commands and local replay evidence
+    why: L4 parity, solo GRU measurements and placement evidence
   - path: experiments/tla_scene_scale.py
     why: Scene training jobs and checkpoint evaluation
   - path: tests/training/test_scene_self_play.py
@@ -9,7 +9,7 @@ first:
   - path: tests/model/test_scene_checkpoint.py
     why: Exact persisted scores for both encoders
   - path: scratch/plan.md
-    why: L4 placement and remaining measurements
+    why: CUDA parity repair and remaining paired measurements
 hide:
   - path: scratch/concept-review.html
     why: Compiled copy of the concept review source
