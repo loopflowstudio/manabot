@@ -44,3 +44,18 @@ order test uses overlapping branches across every supported domain.
 Finish pass 7 first because the sync already integrated its evaluator. Run
 passes 5 and 6 on that base and refresh the pinned pilot once, after the
 vocabulary changes.
+
+## 7. Shared ownership and Play
+
+`ObjectOwnership` holds the two clause-level actors. Targeting, trigger
+subjects, battlefield scopes and their matching exclusions share it. The
+scope keeps explicit variants for selectors that depend on a chosen or
+targeted player or combat damage.
+
+The Play cast gate assumption failed. `GameSession` publishes a plain cast
+offer for Snakeskin Veil and rejects candidate answers. One-step Play
+requires changes to offer publication and Command binding. The plan records
+the affected authority and the observed prompt.
+
+Refresh this Task's active conformance receipts for its final vocabulary.
+The receipts already on main retain their recorded revisions.

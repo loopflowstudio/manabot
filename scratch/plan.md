@@ -18,7 +18,7 @@ Derived from the `coverage` wave `GOAL.md` (faithful rules, complete choices, on
 
 ## Demo and acceptance check
 
-**Demo:** Author a cross-zone targeting clause (e.g., `TargetSpec { zones: ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]), owned_by: Actor::You, predicate: CardPredicate::creature(), ..Default::default() }` or `TargetSpec::creature_or_spell()`) in a directed test without adding any `TargetSpec` variant; observe complete legal offers across both zones in canonical order, `up_to` decline when `min == 0`, owner/controller discrimination after `GainControl`, and valid learning tokens passing `missing_program_tokens`.
+**Demo:** Author a cross-zone targeting clause (e.g., `TargetSpec { zones: ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]), ownership: ObjectOwnership::owned_by(Actor::You), predicate: CardPredicate::creature(), ..Default::default() }` or `TargetSpec::creature_or_spell()`) in a directed test without adding any `TargetSpec` variant; observe complete legal offers across both zones in canonical order, `up_to` decline when `min == 0`, owner/controller discrimination after `GainControl`, and valid learning tokens passing `missing_program_tokens`.
 
 **Headless acceptance commands** (run after rebuilding the extension from `managym/`):
 
@@ -68,7 +68,7 @@ A 1-byte `Copy` bitset over `ZoneType` (the `Keywords` idiom in `managym/state/s
 
 ### 2. `TargetSpec` in `managym/state/src/ability.rs`
 
-Replace the 25-variant enum (post-MTG-580) with one struct. "Whose" lives on the clause, beside the zones, the way triggers (`TriggerSubject::Matching.controlled_by`) and effects (`Scope`) already say it. `CardPredicate`, `predicate.rs`, `layers.rs` and the statics matchers are untouched; `Actor` stays in `ability.rs`.
+Replace the 25-variant enum (post-MTG-580) with one struct. The clause carries `ObjectOwnership` beside the zones. Trigger subjects and battlefield scopes use the same restriction. `CardPredicate`, `predicate.rs`, `layers.rs` and the statics matchers are untouched; `Actor` stays in `ability.rs`.
 
 ```rust
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -82,12 +82,9 @@ pub struct TargetSpec {
     /// predicate does not apply to them (they are still objects, CR 109.1).
     #[serde(skip_serializing_if = "ZoneSet::is_empty")]
     pub zones: ZoneSet,
-    /// "you control" / "an opponent controls": permanents and spells (CR 109.4).
-    #[serde(skip_serializing_if = "Actor::is_any")]
-    pub controlled_by: Actor,          // default AnyPlayer
-    /// "you own" / "from your graveyard".
-    #[serde(skip_serializing_if = "Actor::is_any")]
-    pub owned_by: Actor,               // default AnyPlayer
+    /// Owner and controller relative to the source's controller.
+    #[serde(skip_serializing_if = "ObjectOwnership::is_any")]
+    pub ownership: ObjectOwnership,
     /// Activated or triggered abilities on the stack.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub abilities: bool,
@@ -187,10 +184,10 @@ Each domain is walked at most once across `any_of` branches, so there are no dup
   - The retained evidence passed against the rebuilt extension. Pinned pilot, learning projection and Academy checks passed 28 tests in 34.43s. Authored-match parity reproduced 174 Commands and 1,050 viewer checks in 49.96s. Rust semantic conformance passed 20 tests in 21.81s including build.
   - Release `bench_steps` matched 512 games, 117,146 steps and the pinned digest in 8.00s. Release `bench_search` matched all three seed digests in 136.55s. The paired Engine Budget timing gate awaits PR CI.
 
-- **Pass 5: one spelling of "whose".** Retire `TriggerSubject::Matching.controlled_by` and `Scope::{YouControl, OpponentsControl}` onto the clause-level `controlled_by` / `owned_by` form `TargetSpec` uses (~235 uses). Keep the relations a predicate cannot name (`Scope::TargetPlayerControls`, `ChosenPlayerControls`, `DamagedBySourceInCombat`). Descriptions and learning tokens follow from the same fields; classify retired trigger/scope tokens in `token_renames.rs`.
-- **Pass 6: Academy one-step cast gate.** Restate the gate at `managym/src/agent/decision_surface.rs` (~1415, today the old variant list as shape probes) as "a single target among players and permanents" via `is_battlefield_only()` / `accepts_players()`. This widens one-step binding (for example "target creature you control"); refresh Academy fixtures with `scripts/refresh_academy_fixtures.py` and prove it in Play (cast a widened spell from the board, check the offer binds in one step).
+- **Pass 5 done in `63d2a764c`, `f4cb1ca75`, and `cf52a3a82`:** targets, trigger subjects, battlefield scopes and exclusions share `ObjectOwnership`. The directed test checks a stolen creature before control changes, after the change, and through departed-object information. Eleven focused Rust tests passed in 65.24s including build. The diff verifier from `39230c74b` passed in 120.961s with 3 conformance, 295 rules, 2,141 card, 40 vector and 218 Python checks. The focused policy and Academy run passed 36 tests in 13.01s. The semantic corpus checked 14 cases and 2,810 Commands in 16.14s, and authored parity matched all 174 Commands with 1,050 viewer checks in 19.10s. All five Academy fixtures refreshed with identical offer labels. Engine Budget timing remains for CI.
+- **Pass 6 needs realignment.** The gate in `managym/src/agent/decision_surface.rs` controls `Game::compound_offers`. Academy Play's `_build_decision_context` in `managym/academy/server.py` builds action-aligned offers with empty choices, and `hero_command` rejects answers. A live `GameSession` offered a plain “Cast Snakeskin Veil”, rejected a candidate answer with `invalid_selection`, and offered Llanowar Elves and Wary Thespian on the subsequent target prompt. Widening the gate alone cannot deliver the Play behavior. Review the live offer, Command, and recording design before continuing this pass.
 - **Pass 7 done in `74ba76bee` and `c7219e07b`:** synced MTG-622's shared source-power read for bare and arithmetic bounds, then restored one-sentence instructions on Fiendish Panda, Alesha and Sandbender Scavengers. The four focused tests passed in 37.79s with the build. `verify_plan.py run --base 74ba76bee` passed in 110.864s across conformance, rules, vector and Python checks.
-- **Pinned pilot:** fold the remaining vocabulary changes into this Task's existing declared break. Re-record `game.json` once after passes 5 and 6.
+- **Pinned pilot done in `f4cb1ca75`:** one declared MTG-685 recording covers the final target and ownership vocabulary. The original weights, all 83 choices, offer fingerprints, and probabilities match the previous recording.
 
 ## Review targets
 

@@ -1,37 +1,39 @@
-at: c7219e07bd9e0c7dd4209775ce51985014147eb4
+at: cf52a3a8220786edf1b3713aaa06689f6f9593d9
 first:
   - path: docs/engine.md
-    why: Author shared restrictions and cross-zone alternatives
+    why: Author cross-zone targets with shared ownership restrictions
+  - path: managym/state/src/ability.rs
+    why: Target clauses, trigger subjects, and battlefield scopes
   - path: managym/state/src/zone.rs
     why: Zone membership and canonical serialization
-  - path: managym/state/src/ability.rs
-    why: Clause fields and admission rules for each target kind
   - path: managym/src/flow/triggers.rs
-    why: Ordered candidate traversal shared by casting and retargeting
+    why: Ordered offers and live or departed trigger subjects
   - path: managym/src/flow/resolution.rs
-    why: Target legality and source-power bounds
+    why: Target legality, shared battlefield scopes, and source-power bounds
+  - path: managym/src/flow/layers.rs
+    why: Ownership checks while evaluating continuous effects
   - path: managym/src/flow/sba.rs
     why: Player Aura attachment uses the same selector
   - path: managym/cards/src/fdn.rs
-    why: Fiendish Panda and Alesha apply source-power bounds
+    why: Fiendish Panda and Alesha use source-power bounds
   - path: managym/src/agent/ability_description.rs
-    why: Describe clause branches and bound reanimation in one sentence
+    why: Shared ownership wording and one-sentence reanimation
   - path: managym/src/agent/heuristic/impact.rs
     why: Score targets from their visible characteristics
   - path: managym/src/agent/heuristic/knowledge.rs
     why: Classify returns from a graveyard
   - path: managym/src/cards/token_renames.rs
-    why: Retired target tokens from earlier checkpoints
+    why: Retire target and scope vocabulary from earlier checkpoints
   - path: managym/src/flow/target_authority_tests.rs
-    why: Offer order, ownership, and live, departed and pending power
+    why: Offer order, stolen creatures, and departed sources
   - path: managym/src/flow/resolution_tests.rs
     why: Spells and abilities interleave newest first
   - path: managym/cards/tests/cards/observability.rs
-    why: Target fields reach the learning vocabulary
-  - path: tests/fixtures/pinned_pilot/v11/game.json
-    why: Recorded vocabulary change and retained pilot game
+    why: Clause restrictions reach the learning vocabulary
   - path: conformance/README.md
     why: Current corpus and authored replay receipts
+  - path: tests/fixtures/pinned_pilot/v11/game.json
+    why: Declared vocabulary change and retained pilot game
 hide:
   - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-target-clauses-composed-values.json
     why: Generated receipt for the same Command tape
