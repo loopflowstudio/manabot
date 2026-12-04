@@ -438,6 +438,46 @@ first draw, Bard and Eruth's replacement order, Eruth on an empty library,
 second-draw trigger ordinals and history-dependent power. The full suites
 and the Engine Budget comparison on the CI runner remain for CI.
 
+### Performance review — advance
+
+The draw-history change removed all 15,727 excess layer-board rebuilds and
+all 15,727 excess trigger-index rebuilds in curated play. The search
+instruction saving reproduced. The smaller step saving varied across runs.
+
+The review rebuilt the locked release examples without benchmark counters
+on the same M4 Max at `7dceb44439`. Its native sources match `1c85601c51`.
+The synchronized base `4c92fda1b4` and measured base `8936514ea0` have
+identical Rust sources and lockfile. The base numbers below come from the
+earlier run, and the candidate numbers are fresh unsampled processes.
+
+| Default workload | Review retired instructions | vs. base | vs. before the fix | Review wall |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 37,390,758,270 | +1.37% | +0.03% | 17.19 s |
+| `bench_search` | 657,068,868,575 | +0.62% | −1.58% | 153.84 s |
+
+Host contention precludes a wall-time gain claim. Both the unsampled
+and separately sampled runs reproduced the 117,146-step digest across
+512 completed games and all three full search score digests, with the
+same simulation counts and zero cap hits. The draw-revision regression
+and eight Bard debug tests also passed in review.
+
+In a 75 s, 1 ms search profile, 2,108 of 61,172 samples inside
+`flat_mc_scores` were in the turn-based draw. Of the 630 outside
+`move_object_with_entry`, nine reached `trigger_index` and zero reached
+`evaluate_board` (previously 525 and 414 out of 1,019). Pending event
+dispatch accounted for 232 of the 630 and replacement questions for 121.
+Only four landed in frame construction. A separate step profile found 26
+turn-based draw samples outside the zone move among 5,426 in `Env::step`.
+Neither profile identified a second redundant rebuild or a substantial
+draw-specific allocation hotspot.
+
+The HOB measurements flagged superlinear search growth at the Army,
+Gandalf and two trigger-order checkpoints as legal choices and board size
+increased. Their profiles identified shared rollout, layer, clone and
+trigger work. All 315 HOB rows retained their witnesses after the fix.
+Those shared costs remain with `engine-performance`. The full suites and
+the CI Engine Budget remain pending.
+
 ## Build slices
 
 Finished slices (details in their commits and the commit messages):
