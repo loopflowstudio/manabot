@@ -1152,6 +1152,7 @@ class PlayerTurnHistory:
     searched_library: bool
     noncombat_damage_taken: int
     combat_damage_taken: int
+    equip_abilities_activated: int
     life_lost: int
 
 class RestrictedMana:

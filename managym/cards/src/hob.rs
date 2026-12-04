@@ -34,6 +34,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         smaug_wicked_worm(),
         woodland_weavemaster(),
         bolgs_company(),
+        dwarven_mauler(),
+        kili_the_resourceful(),
         most_decrepit_old_bird(),
         my_precious(),
         thranduil_sindarin_liege(),
@@ -743,14 +745,7 @@ fn glamdring_foe_hammer() -> CardDefinition {
                         .non_negative(),
                 },
             )],
-            activated_abilities: vec![managym_state::card::ActivatedAbilityDefinition {
-                restrictions: managym_state::card::ActivationRestrictions::sorcery(),
-                mana_cost: ManaCost::parse("{2}"),
-                effects: vec![Effect::AttachSourceTo {
-                    what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-                }],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
             inset: Some(InsetSpell::Adventure(inset.into())),
             ..Default::default()
         },
@@ -800,14 +795,9 @@ fn my_precious() -> CardDefinition {
                     unless: None,
                 }),
             ],
-            activated_abilities: vec![managym_state::card::ActivatedAbilityDefinition {
+            activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::Life(2)],
-                restrictions: managym_state::card::ActivationRestrictions::sorcery(),
-                mana_cost: ManaCost::parse("{2}"),
-                effects: vec![Effect::AttachSourceTo {
-                    what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-                }],
-                ..Default::default()
+                ..ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))
             }],
             inset: Some(InsetSpell::Adventure(inset.into())),
             ..Default::default()
@@ -2474,6 +2464,57 @@ fn with_enduring_story(
 
 fn dwarf() -> CardPredicate {
     CardPredicate::subtype("Dwarf")
+}
+
+fn dwarven_mauler() -> CardDefinition {
+    hob_creature(
+        "hob.dwarven_mauler",
+        "bd0f0415-43af-4f5d-8999-853c5d42780d",
+        "Dwarven Mauler",
+        "{R}",
+        &["Dwarf", "Warrior"],
+        (2, 1),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::EquipTargetingThisCostsLess(2)],
+            text_box:
+                "Equip abilities you activate that target this creature cost {2} less to activate."
+                    .into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn kili_the_resourceful() -> CardDefinition {
+    let text = format!(
+        "{STORIED}\nAs long as you have an enduring story, you may pay {{0}} rather than pay the equip cost of the first equip ability you activate each turn.\nWhenever another Dwarf or Equipment you control enters, draw a card. This ability triggers only once each turn."
+    );
+    storied_dwarf(
+        "hob.kili_the_resourceful",
+        "1805532f-6d99-47d0-9529-5f5831a7fdc8",
+        "Kíli the Resourceful",
+        "{1}{W}",
+        &["Dwarf", "Scout"],
+        (1, 2),
+        &text,
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::FirstEquipZeroCost {
+                condition: Some(Condition::HasEnduringStory),
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::another_you_control(CardPredicate {
+                            subtypes_any: vec!["Dwarf".into(), "Equipment".into()],
+                            ..Default::default()
+                        }),
+                    }),
+                },
+                intervening_if: None,
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            }],
+            ..Default::default()
+        },
+    )
 }
 
 fn ori_keeper_of_songs() -> CardDefinition {

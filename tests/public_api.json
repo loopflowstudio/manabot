@@ -2671,6 +2671,9 @@
           "split_second": {
             "kind": "attribute"
           },
+          "storied": {
+            "kind": "attribute"
+          },
           "trample": {
             "kind": "attribute"
           },
@@ -3351,6 +3354,9 @@
           "effects": {
             "kind": "attribute"
           },
+          "enduring_story": {
+            "kind": "attribute"
+          },
           "extra_turns": {
             "kind": "attribute"
           },
@@ -3480,6 +3486,9 @@
             "kind": "attribute"
           },
           "creatures_died": {
+            "kind": "attribute"
+          },
+          "equip_abilities_activated": {
             "kind": "attribute"
           },
           "exhaust_abilities_activated": {

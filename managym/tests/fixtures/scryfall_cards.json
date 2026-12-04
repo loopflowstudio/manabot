@@ -24810,5 +24810,31 @@
     "power": "2",
     "toughness": "2",
     "type_line": "Creature — Goblin Soldier"
+  },
+  "Dwarven Mauler": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}",
+    "name": "Dwarven Mauler",
+    "oracle_text": "Equip abilities you activate that target this creature cost {2} less to activate.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Dwarf Warrior"
+  },
+  "Kíli the Resourceful": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Storied"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Kíli the Resourceful",
+    "oracle_text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, you may pay {0} rather than pay the equip cost of the first equip ability you activate each turn.\nWhenever another Dwarf or Equipment you control enters, draw a card. This ability triggers only once each turn.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Dwarf Scout"
   }
 }

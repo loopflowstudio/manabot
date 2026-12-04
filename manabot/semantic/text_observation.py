@@ -395,6 +395,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(
             f"began {count} exhaust {'activation' if count == 1 else 'activations'}"
         )
+    if count := history.equip_abilities_activated:
+        parts.append(f"activated {count} equip abilit{'y' if count == 1 else 'ies'}")
     if count := history.loyalty_abilities_activated:
         parts.append(f"activated {count} loyalty abilit{'y' if count == 1 else 'ies'}")
     if count := history.cards_discarded:

@@ -204,17 +204,9 @@ Findings for later passes:
 - Pure search clears a sacrificed candidate's presence, so it can't tap that Goblin for mana after choosing it; the real rules allow tapping it first. Only a Bolg-like ability with a mana fee could notice (see `scratch/questions.md`).
 - An upfront activation with a chosen sacrifice is always treated as rule-changing, so its payment runs the coupled search. `card-perf` should time `bolgs-company-goblin-payment`.
 
-### Slice 4 — Equip ability identity, target-dependent equip reduction & first-equip `{0}` alternative cost (2 cards)
+### Slice 4 — done (see commit "Add equip identity, Dwarven Mauler and Kíli")
 
-- **Scope:**
-  - Engine/state: `ActivatedAbilityDefinition.equip: bool` (set in `ActivatedAbilityDefinition::equip()` and audited on existing manual equip literals in `cards/src/`), `PlayerTurnHistory.equip_abilities_activated`, v11 `turn_state::EQUIP_ABILITIES_ACTIVATED`, `protocol/*.schema.json`, `StaticAbility::EquipTargetingThisCostsLess(u8)`, `StaticAbility::FirstEquipZeroCost { condition }`, target-dependent equip pricing and optional `{0}` cost branch in `play.rs`/`payment.rs`, `ability_description.rs`, `observability.rs`.
-  - Cards (2): **Dwarven Mauler**, **Kíli the Resourceful**.
-- **Obsolete symbols deleted:** None (pure addition).
-- **Surfaces changed:** Native state/flow, `Observation` JSON (`PlayerTurnHistory`), v11 `player_turn_state` column (append-only), all 6 `protocol/*.schema.json` files, LLM text, learning tokens, `observability.rs`.
-- **Interactions verified:** Kíli's `{0}` alternative cost requires enduring story, applies only to the player's first equip activation of the turn (even if Kíli entered after an earlier equip or the player declined `{0}`), replaces both mana and life costs (`My Precious`), and never affects non-equip attach abilities; Kíli's Dwarf/Equipment ETB draw triggers at most once each turn; Dwarven Mauler reduces equip generic cost by `{2}` (floor 0, preserving colored/life costs) only when targeted.
-- **Checks:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test fdn --test eld --test observability`
-  - `CARGO_BUILD_JOBS=2 cargo test --test protocol_schema_tests`
+`ActivatedAbilityDefinition.equip`, `StaticAbility::EquipTargetingThisCostsLess` / `FirstEquipZeroCost`, `PlayerTurnHistory.equip_abilities_activated` (v11 turn column 29), shared `activation_target_reduction` pricing, Kíli's {0} as a leading payment `AnyOf`; Dwarven Mauler and Kíli the Resourceful. The directed test passed. Still to run: `verify_plan.py`, the observability root, schema tests and the archive/text Python tests (after an extension rebuild).
 
 ### Slice 5 — Event-history triggers & `PutsCounters` unification (4 cards)
 

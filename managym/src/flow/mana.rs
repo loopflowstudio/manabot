@@ -5031,6 +5031,10 @@ impl Game {
         ability: &ActivatedAbilityDefinition,
         x: u8,
     ) -> bool {
+        // A waived equip cost is {0}.
+        if self.equip_cost_waivable(player, ability) {
+            return true;
+        }
         // Price the payment after announcement has closed exhaust reuse.
         if ability.restrictions.exhaust && self.exhaust_reuse_available(player) {
             let mut branch = self.clone();

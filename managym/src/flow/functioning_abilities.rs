@@ -164,6 +164,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
         | StaticAbility::ReuseExhaustOnceEachTurn
+        | StaticAbility::EquipTargetingThisCostsLess(_)
+        | StaticAbility::FirstEquipZeroCost { .. }
         | StaticAbility::CombatRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)

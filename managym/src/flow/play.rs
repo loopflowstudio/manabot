@@ -2042,6 +2042,61 @@ impl Game {
             .unwrap_or(0)
     }
 
+    /// Whether `player`'s activation of `ability` is priced by its targets
+    /// (CR 601.2f, 602.2b): its own "costs less if it targets" reduction, or
+    /// an equip ability while they control a creature that makes equipping
+    /// it cheaper.
+    pub(crate) fn activation_priced_by_targets(
+        &self,
+        player: PlayerId,
+        ability: &ActivatedAbilityDefinition,
+    ) -> bool {
+        ability.target_cost_reduction.is_some()
+            || ability.equip
+                && self.with_layer_board(|board| board.play_rules[player.0].equip_target_reduction)
+    }
+
+    /// The generic mana `player`'s activation of `ability` takes off for
+    /// `targets`: its own target reduction plus, for an equip ability, what
+    /// a targeted creature they control takes off equipping it.
+    pub(crate) fn activation_target_reduction(
+        &self,
+        player: PlayerId,
+        ability: &ActivatedAbilityDefinition,
+        asker: Asker<'_>,
+        targets: impl Iterator<Item = Target> + Clone,
+    ) -> u8 {
+        let own = ability
+            .target_cost_reduction
+            .as_ref()
+            .map_or(0, |reduction| {
+                self.target_reduction(reduction, asker, targets.clone())
+            });
+        if !ability.equip
+            || !self.with_layer_board(|board| board.play_rules[player.0].equip_target_reduction)
+        {
+            return own;
+        }
+        let equip = targets
+            .filter_map(|target| match target {
+                Target::Permanent(id) if self.live_permanent(id).controller == player => {
+                    Some(self.with_layer_view(id, |view| {
+                        view.static_abilities
+                            .iter()
+                            .map(|ability| match ability {
+                                StaticAbility::EquipTargetingThisCostsLess(generic) => *generic,
+                                _ => 0,
+                            })
+                            .fold(0u8, u8::saturating_add)
+                    }))
+                }
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
+        own.saturating_add(equip)
+    }
+
     /// With a target-dependent reduction, a choice that would leave the
     /// spell's total cost unpayable is not offered (CR 601.2f-h).
     pub(crate) fn target_leaves_cost_payable(
@@ -2952,6 +3007,9 @@ impl Game {
         let ability = targeting.ability.borrow();
         let mana = ability.mana_cost.with_x(u8::try_from(x).unwrap_or(u8::MAX));
         let mut payable = BTreeMap::new();
+        // A waived equip cost is {0} whatever the target.
+        let priced = self.activation_priced_by_targets(player, ability)
+            && !self.equip_cost_waivable(player, ability);
         let legal = |clause| self.legal_clause_targets(clause, player, ability_source);
         let candidates: Vec<Target> = legal(clause)
             .filter(|target| {
@@ -2963,27 +3021,21 @@ impl Game {
                         pairs.clone(),
                         legal,
                     )
-                    && ability
-                        .target_cost_reduction
-                        .as_ref()
-                        .is_none_or(|reduction| {
-                            let amount = self.target_reduction(
-                                reduction,
-                                Asker::Source(ability_source.object()),
-                                targeting.chosen.iter().copied().chain([*target]),
-                            );
-                            let amount = amount.min(mana.generic());
-                            *payable.entry(amount).or_insert_with(|| {
-                                let operation = Operation::activation(
-                                    source,
-                                    targeting.ability_index,
-                                    ability,
-                                    x,
-                                );
-                                let cost = mana.reduced_generic(amount);
-                                self.can_pay_announced_activation(player, &cost, &operation)
-                            })
+                    && (!priced || {
+                        let amount = self.activation_target_reduction(
+                            player,
+                            ability,
+                            Asker::Source(ability_source.object()),
+                            targeting.chosen.iter().copied().chain([*target]),
+                        );
+                        let amount = amount.min(mana.generic());
+                        *payable.entry(amount).or_insert_with(|| {
+                            let operation =
+                                Operation::activation(source, targeting.ability_index, ability, x);
+                            let cost = mana.reduced_generic(amount);
+                            self.can_pay_announced_activation(player, &cost, &operation)
                         })
+                    })
             })
             .collect();
         if !clause.shares_creature_type || chosen.clone().count() + 1 >= clause.min {

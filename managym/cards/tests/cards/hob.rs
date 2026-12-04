@@ -3709,3 +3709,117 @@ fn bolgs_company_mana_ability_reserves_goblin_jointly_and_library_mover_uses_sta
     }])
     .is_mana_ability());
 }
+
+/// Storied Kíli lets its controller pay {0} rather than the whole equip
+/// cost (My Precious's {2} and 2 life) of the first equip ability they
+/// activate each turn; the payer chooses between the two. Later equips pay
+/// in full, less Dwarven Mauler's {2} only when it is the target, and a
+/// target the reduced price can't reach is not offered. Declining the
+/// {0} still uses the turn's first equip. Kíli draws once each turn.
+#[test]
+fn kili_zero_equip_replaces_life_cost_once_and_mauler_reduces_only_when_targeted() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{hand, mode_labels},
+        play::choose_mode,
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let names = [
+        "Kíli the Resourceful",
+        "Dwarven Mauler",
+        "My Precious",
+        "Pirate's Cutlass",
+        "Gray Ogre",
+    ];
+    let board = || {
+        let mut s = five_color_unfunded_setup(&names);
+        s.force_permanent_on_battlefield(0, "Kíli the Resourceful");
+        s.game_mut().state.players[0].enduring_story = true;
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let mauler = s.force_permanent_on_battlefield(0, "Dwarven Mauler");
+        let precious = s.force_permanent_on_battlefield(0, "My Precious");
+        let cutlass = s.force_permanent_on_battlefield(0, "Pirate's Cutlass");
+        (s, ogre, mauler, precious, cutlass)
+    };
+    let equipped = |s: &crate::support::game::Scenario, equipment, creature| {
+        let seen = crate::support::inspect::observed;
+        seen(s, equipment).attached_to == Some(seen(s, creature).id)
+    };
+    let equips = |s: &crate::support::game::Scenario| {
+        s.game().state.turn.history[0].equip_abilities_activated
+    };
+
+    let (mut s, ogre, mauler, precious, cutlass) = board();
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, precious, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(mode_labels(&s), ["Pay {2}, Pay 2 life", "Pay {0}"]);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert!(equipped(&s, precious, ogre));
+    assert_eq!(s.life(0), 20, "the {{0}} replaced the life too");
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    assert_eq!(equips(&s), 1);
+
+    // The second equip pays its cost: {2} less on the Mauler only.
+    activate(&mut s, cutlass, 0);
+    assert!(s.choose_target(Target::Permanent(mauler)));
+    settle(&mut s);
+    assert!(equipped(&s, cutlass, mauler));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    activate(&mut s, cutlass, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(equipped(&s, cutlass, ogre));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(equips(&s), 3);
+
+    // With no mana, only the Mauler is in reach; its reduction keeps the life.
+    activate(&mut s, precious, 0);
+    assert_eq!(
+        crate::support::inspect::offered_targets(&s),
+        [Target::Permanent(mauler)]
+    );
+    assert!(s.choose_target(Target::Permanent(mauler)));
+    settle(&mut s);
+    assert!(equipped(&s, precious, mauler));
+    assert_eq!(s.life(0), 18);
+
+    // Declining the {0} spends the first equip all the same.
+    let (mut s, ogre, _, precious, cutlass) = board();
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, precious, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), 18);
+    activate(&mut s, cutlass, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::Modal,
+        "no second {{0}} this turn"
+    );
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+
+    // Without an enduring story the cost is never waived.
+    let (mut s, ogre, _, precious, _) = board();
+    s.game_mut().state.players[0].enduring_story = false;
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, precious, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.life(0), 18);
+
+    // Kíli draws for the first Dwarf or Equipment to enter each turn only.
+    let (mut s, ..) = board();
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "Dwarven Mauler");
+    enter_and_settle(&mut s, "Pirate's Cutlass");
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert!(!crate::support::inspect::has_action(&s, |action| matches!(
+        action,
+        Action::ChooseTarget { .. }
+    )));
+}

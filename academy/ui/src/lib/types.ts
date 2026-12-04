@@ -238,6 +238,7 @@ export interface PlayerTurnHistory {
   searched_library?: boolean;
   noncombat_damage_taken?: number;
   combat_damage_taken?: number;
+  equip_abilities_activated?: number;
 }
 
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';

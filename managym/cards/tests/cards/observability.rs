@@ -780,6 +780,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 48] {
         searched_library: _,
         noncombat_damage_taken: _,
         combat_damage_taken: _,
+        equip_abilities_activated: _,
         life_lost: _,
     } = history[0];
     [
@@ -804,6 +805,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 48] {
             Seen::Via("player_turn_state column 1 (PlayerData.spells_cast)"),
         ),
         ("history.exhaust_abilities_activated", Seen::Via("player turn state")),
+        ("history.equip_abilities_activated", Seen::Via("player turn state")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
         (
@@ -2291,6 +2293,20 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "platypus_bear_mills_two_and_attacks_once_a_lesson_is_in_your_graveyard",
         ),
+        StaticAbility::EquipTargetingThisCostsLess(_) => witnessed(
+            "StaticAbility::EquipTargetingThisCostsLess",
+            Seen::Actions("equip targets offered at the reduced price, then its payment"),
+            "Dwarven Mauler",
+            "hob",
+            "kili_zero_equip_replaces_life_cost_once_and_mauler_reduces_only_when_targeted",
+        ),
+        StaticAbility::FirstEquipZeroCost { .. } => witnessed(
+            "StaticAbility::FirstEquipZeroCost",
+            Seen::Actions("the payment offers a {0} branch beside the equip cost"),
+            "Kíli the Resourceful",
+            "hob",
+            "kili_zero_equip_replaces_life_cost_once_and_mauler_reduces_only_when_targeted",
+        ),
         StaticAbility::AttackTax { .. } => witnessed(
             "StaticAbility::AttackTax",
             Seen::Actions("attacks offered only while the total tax stays payable, then its payment"),
@@ -2571,6 +2587,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::AttackTax {
             cost: ManaCost::parse("{1}"),
+            condition: Some(Condition::HasEnduringStory),
+        },
+        StaticAbility::EquipTargetingThisCostsLess(2),
+        StaticAbility::FirstEquipZeroCost {
             condition: Some(Condition::HasEnduringStory),
         },
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
@@ -4133,6 +4153,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
         noncombat_damage_taken => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN)],
         combat_damage_taken => [column(PlayerTurnState, turn_state::COMBAT_DAMAGE_TAKEN)],
+        equip_abilities_activated => [column(PlayerTurnState, turn_state::EQUIP_ABILITIES_ACTIVATED)],
 
         life_lost => [column(PlayerTurnState, turn_state::LIFE_LOST)],
     }));

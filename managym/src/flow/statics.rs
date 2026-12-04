@@ -438,6 +438,12 @@ pub(super) struct PlayerPlayRules {
     /// Land plays beyond the first this turn (CR 305.2) granted by
     /// permanents: the seat's own grants plus each "each player" grant.
     pub extra_land_plays: u32,
+    /// This player controls a creature whose equip abilities cost less to
+    /// target it (Dwarven Mauler): equip activations price each target.
+    pub equip_target_reduction: bool,
+    /// Sources letting this player pay {0} rather than the cost of their
+    /// first equip ability each turn (Kíli), with each source's condition.
+    pub first_equip_zero: Vec<(ObjectId, Option<Condition>)>,
 }
 
 /// Sources with a static ability that functions in their current zone. Runtime
@@ -843,6 +849,12 @@ impl Game {
                             .flash_spells
                             .push((object_id, predicate.clone())),
                         StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
+                        StaticAbility::EquipTargetingThisCostsLess(_) => {
+                            permissions.equip_target_reduction = true
+                        }
+                        StaticAbility::FirstEquipZeroCost { condition } => permissions
+                            .first_equip_zero
+                            .push((object_id, condition.clone())),
                         StaticAbility::CombatRule {
                             scope: StaticScope::YouControl(affected),
                             rule: CombatRule::StationWithToughnessWhenGreater,
@@ -1730,6 +1742,26 @@ impl Game {
                 source,
             )
         }
+    }
+
+    /// Whether `player` may pay {0} rather than the cost of `ability`: it is
+    /// an equip ability, they have activated no equip ability this turn,
+    /// and a source whose condition holds grants the alternative (CR 118.9).
+    pub(crate) fn equip_cost_waivable(
+        &self,
+        player: PlayerId,
+        ability: &ActivatedAbilityDefinition,
+    ) -> bool {
+        if !ability.equip || self.state.turn.history[player.0].equip_abilities_activated > 0 {
+            return false;
+        }
+        let sources =
+            self.with_layer_board(|board| board.play_rules[player.0].first_equip_zero.clone());
+        sources.iter().any(|(source, condition)| {
+            condition.as_ref().is_none_or(|condition| {
+                self.condition_holds(condition, player, None, Some(*source), None)
+            })
+        })
     }
 
     pub(super) fn exhaust_reuse_available(&self, player: PlayerId) -> bool {

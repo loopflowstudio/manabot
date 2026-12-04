@@ -123,11 +123,17 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    // Every earlier writer predates the enduring story player column.
+    // Every earlier writer predates the enduring story player column and
+    // the equip activation turn column.
     let mut before_story = layout.clone();
     for key in ["agent_player", "opponent_player"] {
         truncate_columns(&mut before_story, key, player::ENDURING_STORY)?;
     }
+    truncate_columns(
+        &mut before_story,
+        "player_turn_state",
+        turn_state::EQUIP_ABILITIES_ACTIVATED,
+    )?;
     if writer_schema == schema(&before_story) {
         return Ok(before_story);
     }

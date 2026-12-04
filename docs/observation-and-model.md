@@ -756,7 +756,10 @@ caster's own turn. The `was_active_last_turn` flag marks the active seat of
 that turn. Both seats read zero on the opening turn and in v11 archives from
 before these turn-history columns. The `exhaust_abilities_activated` column
 counts each seat's exhaust announcements from the start of activation,
-including an ability whose cost is still being paid. The model appends each seat's
+including an ability whose cost is still being paid. The
+`equip_abilities_activated` column counts each seat's equip abilities (CR
+702.6a) put on the stack this turn; the first one may be free under Kíli the
+Resourceful. The model appends each seat's
 `player_turn_state` row to its player row and each `card_turn_state` value to
 its card row before embedding them.
 

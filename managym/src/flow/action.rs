@@ -1040,7 +1040,7 @@ impl Game {
                     self.has_legal_activation_x(player, permanent_id, ability_index, ability)
                 } else {
                     // The target check above priced each candidate after its reduction.
-                    ability.target_cost_reduction.is_some()
+                    self.activation_priced_by_targets(player, ability)
                         || self.activation_payable(
                             player,
                             source,

@@ -996,6 +996,7 @@ impl ActivatedAbilityDefinition {
     /// Equip attaches the Equipment to a creature its controller controls (CR 702.6).
     pub fn equip(mana_cost: ManaCost) -> Self {
         Self {
+            equip: true,
             restrictions: ActivationRestrictions::sorcery(),
             mana_cost,
             effects: vec![Effect::AttachSourceTo {
@@ -1424,6 +1425,11 @@ pub struct ActivatedAbilityDefinition {
     /// This activation is cycling or a typecycling variant (CR 702.29).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cycling: bool,
+    /// This activation is an equip ability (CR 702.6a), which effects such as
+    /// "equip abilities you activate cost less" read. Other abilities that
+    /// attach their source are not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub equip: bool,
     /// "Costs {1} less to activate for each [predicate] you control."
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost_reduction_per: Option<CardPredicate>,
@@ -1909,6 +1915,17 @@ pub enum StaticAbility {
     /// attack requirements.
     AttackTax {
         cost: ManaCost,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
+    /// "Equip abilities you activate that target this creature cost {N} less
+    /// to activate" (CR 601.2f, 602.2b): read once the equip target is
+    /// chosen; it reduces only generic mana.
+    EquipTargetingThisCostsLess(u8),
+    /// "[As long as condition,] you may pay {0} rather than pay the equip
+    /// cost of the first equip ability you activate each turn" (CR 118.9):
+    /// the alternative replaces the whole cost, mana and other parts alike.
+    FirstEquipZeroCost {
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },

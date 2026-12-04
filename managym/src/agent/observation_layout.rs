@@ -297,6 +297,7 @@ columns! { turn_state {
     26: PROLIFERATED => ("proliferated", ValueLayout::FLAG),
     27: PLUS_ONE_COUNTERS_PUT_ON_CREATURES => ("plus_one_counters_put_on_creatures", ValueLayout::COUNT),
     28: COMBAT_DAMAGE_TAKEN => ("combat_damage_taken", ValueLayout::COUNT),
+    29: EQUIP_ABILITIES_ACTIVATED => ("equip_abilities_activated", ValueLayout::COUNT),
 } }
 
 columns! { card {
@@ -1201,7 +1202,7 @@ mod tests {
                 ("agent_player", player::WIDTH, 79),
                 ("agent_cards", card::WIDTH, 58),
                 ("agent_permanents", permanent::WIDTH, 66),
-                ("player_turn_state", turn_state::WIDTH, 29),
+                ("player_turn_state", turn_state::WIDTH, 30),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",
