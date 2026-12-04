@@ -30,7 +30,7 @@ use crate::{
             Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
             EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile, Modes, ObjectProperty,
             ObjectSelector, PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec,
-            TriggerCondition, TriggerRule, ValueNeeds,
+            TriggerRule, ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -1039,12 +1039,10 @@ impl Game {
     }
 
     pub(crate) fn resolve_top_of_stack(&mut self) {
-        // A resolving spell stays on the stack through suspended decisions
-        // (CR 608.2m). Abilities can move straight into the resolution frame.
-        let stacked = match self.state.stack_objects.last() {
-            None => return,
-            Some(spell @ StackObject::Spell(_)) => spell.clone(),
-            Some(_) => self.pop_stack().unwrap(),
+        // The resolving object stays on the stack until its final step
+        // (CR 608.2m/n).
+        let Some(stacked) = self.state.stack_objects.last().cloned() else {
+            return;
         };
         let source = stacked.effect_source();
         let Some(targets) = self.resolution_targets(&stacked, source) else {
@@ -1057,6 +1055,7 @@ impl Game {
                     ..EffectFrame::new(spell.controller, Vec::new())
                 });
             } else {
+                self.remove_stack_ability(stacked.id());
                 self.presentation_ability_fizzled(&stacked);
             }
             return;
@@ -1116,10 +1115,9 @@ impl Game {
     /// Counter an activated or triggered ability: it is removed from the
     /// stack and does nothing (CR 701.6b).
     pub(crate) fn counter_ability(&mut self, id: PublicId, by: Option<ObjectId>) {
-        let Some(index) = self.stack_index_of(Target::StackAbility(id)) else {
+        let Some(ability) = self.remove_stack_ability(id) else {
             return;
         };
-        let ability = self.state.stack_objects_mut().remove(index);
         self.emit(GameEvent::AbilityCountered {
             ability: id,
             source_object: ability.source_object(),
@@ -1304,6 +1302,7 @@ impl Game {
             // The face it was activated from: a linked exile pairs with that
             // face's abilities even if the source turns over first (CR 607.2a).
             ability_face: Some(ability.source_definition_id),
+            completion: FrameCompletion::Ability(ability.id),
             ..EffectFrame::for_stack(ability.controller, effects, targets)
         };
         self.run_frame(frame);
@@ -1327,10 +1326,6 @@ impl Game {
             .effects_for_modes(Some(&triggered.chosen_modes))
             .into_owned();
         let intervening_if = rule.intervening_if.cloned();
-        let resolving_state_trigger = rule
-            .event
-            .is_some_and(TriggerCondition::is_state)
-            .then(|| Box::new(triggered.clone()));
         let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
         let ability = triggered
             .inline_effects
@@ -1363,6 +1358,7 @@ impl Game {
             ability,
             ability_face: ability.map(|_| triggered.source_definition_id),
             acquired: triggered.acquired,
+            completion: FrameCompletion::Ability(triggered.id),
             ..EffectFrame::for_stack(triggered.controller, effects, targets)
         };
         // CR 603.4: recheck before counting a resolution. The frame keeps
@@ -1370,6 +1366,7 @@ impl Game {
         if intervening_if.as_ref().is_some_and(|condition| {
             !self.check_condition(condition, source_controller, Some(&frame))
         }) {
+            self.remove_stack_ability(triggered.id);
             return;
         }
 
@@ -1391,9 +1388,6 @@ impl Game {
             0
         };
 
-        if let Some(trigger) = resolving_state_trigger {
-            *self.state.resolving_state_trigger_mut() = Some(trigger);
-        }
         self.run_frame(frame);
     }
 

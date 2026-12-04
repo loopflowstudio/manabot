@@ -222,6 +222,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "excluded",
     "execution holder",
     "exiled with",
+    "finish ability",
     "finish spell",
     "finish state-based actions",
     "grant index",
@@ -736,8 +737,7 @@ impl<'a> Projection<'a> {
 
     fn completion(&mut self, completion: &FrameCompletion) {
         // Caller frames themselves appear once in the borrowed root-first walk.
-        // Restarting priority is the default return of a root ability and
-        // retains nothing; every other destination is a fact.
+        // A standalone root frame returning to priority retains nothing.
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
@@ -792,6 +792,10 @@ impl<'a> Projection<'a> {
                     }
                     _ => unreachable!("only operation completion events are retained"),
                 }
+            }
+            FrameCompletion::Ability(id) => {
+                self.field("return", &"finish ability");
+                self.target("ability", Target::StackAbility(*id));
             }
             FrameCompletion::Spell {
                 object: object_id,

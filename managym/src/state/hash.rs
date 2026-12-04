@@ -24,8 +24,9 @@ use crate::{
 
 /// Canonical encoding and identity contract used by [`GameState::deterministic_hash`].
 ///
-/// Increment this before changing field inclusion, field order, ordering rules,
-/// serialization, digest algorithm, or the meaning of an encoded identity.
+/// Increment this when changing the encoding of existing state values or the
+/// digest algorithm. Adding or removing state can keep the version when the
+/// encoding is byte-identical for states that do not use that state.
 pub const MATCH_STATE_HASH_VERSION: u32 = 41;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
@@ -257,8 +258,6 @@ struct CanonicalMatchState<'a> {
     observation_events: &'a [crate::flow::event::GameEvent],
     pending_triggers: &'a [crate::flow::trigger::PendingTrigger],
     trigger_placement: Option<&'a crate::flow::trigger::TriggerPlacement>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    resolving_state_trigger: Option<&'a crate::state::stack_object::TriggeredAbilityOnStack>,
     delayed_triggers: &'a [crate::flow::trigger::DelayedTrigger],
     exile_links: &'a [crate::flow::trigger::ExileLink],
     /// Omitted when empty, keeping hashes of states without them unchanged.
@@ -306,7 +305,6 @@ impl<'a> CanonicalMatchState<'a> {
             observation_events,
             pending_triggers,
             trigger_placement,
-            resolving_state_trigger,
             delayed_triggers,
             exile_links,
             object_counters,
@@ -379,7 +377,6 @@ impl<'a> CanonicalMatchState<'a> {
             observation_events,
             pending_triggers,
             trigger_placement: trigger_placement.as_deref(),
-            resolving_state_trigger: resolving_state_trigger.as_deref(),
             delayed_triggers,
             exile_links,
             object_counters: object_counters

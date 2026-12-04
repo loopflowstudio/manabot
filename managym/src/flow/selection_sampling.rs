@@ -768,15 +768,21 @@ impl Game {
     /// Every retained capture: trigger occurrences first, then the frames of
     /// the suspended continuation, outermost first.
     pub(crate) fn captured_bindings(&self) -> impl Iterator<Item = &ObjectBinding> {
-        let frames = self.state.suspended_decision.iter().flat_map(|suspended| {
-            suspended
-                .continuation()
-                .into_iter()
-                .filter_map(|part| match part {
-                    ResolutionRef::Frame(frame) => Some(&frame.remembered),
-                    ResolutionRef::Decision(_) => None,
-                })
-        });
+        let frames = self
+            .state
+            .cast_caller
+            .as_deref()
+            .into_iter()
+            .chain(self.state.suspended_decision.as_ref())
+            .flat_map(|suspended| {
+                suspended
+                    .continuation()
+                    .into_iter()
+                    .filter_map(|part| match part {
+                        ResolutionRef::Frame(frame) => Some(&frame.remembered),
+                        ResolutionRef::Decision(_) => None,
+                    })
+            });
         self.state.trigger_bindings().chain(frames.flatten())
     }
 
@@ -1466,6 +1472,10 @@ impl Game {
                 .map(|binding| &mut binding.object),
             &rebinding.objects,
         );
+        if let Some(mut caller) = self.state.cast_caller_mut().take() {
+            self.rebind_suspended_selection(&mut caller, &rebinding);
+            *self.state.cast_caller_mut() = Some(caller);
+        }
         if let Some(mut suspended) = self.state.suspended_decision_mut().take() {
             self.rebind_suspended_selection(&mut suspended, &rebinding);
             *self.state.suspended_decision_mut() = Some(suspended);

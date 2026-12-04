@@ -2283,9 +2283,9 @@ impl Game {
     }
 
     /// CR 603.8: a state trigger doesn't trigger again while that exact
-    /// source's occurrence is waiting, on the stack, or resolving. A
-    /// printed occurrence is its definition index with no program of its
-    /// own; an acquired one is its acquiring effect and slot in that grant
+    /// source's occurrence is waiting or on the stack, including while it
+    /// resolves. A printed occurrence is its definition index with no program
+    /// of its own; an acquired one is its acquiring effect and slot in that grant
     /// (CR 607.5), compared by program only when no effect acquired it.
     fn state_trigger_waiting(
         &self,
@@ -2329,11 +2329,7 @@ impl Game {
             )
         }) || self.state.stack_objects.iter().any(
             |item| matches!(item, StackObject::TriggeredAbility(trigger) if same_stacked(trigger)),
-        ) || self
-            .state
-            .resolving_state_trigger
-            .as_deref()
-            .is_some_and(same_stacked)
+        )
     }
 
     /// "When you cast this spell" abilities of the spell just cast; the spell

@@ -6,7 +6,7 @@ use super::{
 use crate::{
     cards::tokens::{name_value, TokenKind},
     flow::{
-        decision::{Decision, EffectFrame, FrameCompletion, ResolutionTarget},
+        decision::{Decision, EffectFrame, FrameCompletion, ResolutionRef, ResolutionTarget},
         event::GameEvent,
     },
     state::{
@@ -22,6 +22,29 @@ fn uses_target(effects: &[Effect]) -> bool {
 }
 
 impl Projection<'_> {
+    /// A cast or replacement can own the prompt while the ability resolves.
+    pub(super) fn link_resolving_ability(&mut self, holder: usize) {
+        let state = &self.game.state;
+        for part in state
+            .cast_caller
+            .as_deref()
+            .into_iter()
+            .chain(state.suspended_decision.as_ref())
+            .flat_map(|suspended| suspended.continuation())
+        {
+            let ResolutionRef::Frame(EffectFrame {
+                completion: FrameCompletion::Ability(id),
+                ..
+            }) = part
+            else {
+                continue;
+            };
+            if let Some(&ability) = self.targets.get(&Target::StackAbility(*id)) {
+                self.edge(holder, ability, answer(AnswerLabel::Ability));
+            }
+        }
+    }
+
     /// Edges address spans in the occurrence's first program. Each inserted
     /// list has its own rules-token delimiters.
     pub(super) fn instruction_span(&mut self, node: usize, text: Program) -> (usize, usize) {

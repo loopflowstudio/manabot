@@ -257,7 +257,6 @@ impl<'a> ReferenceCensus<'a> {
             observation_events: _, // vouched history/projection
             pending_triggers,
             trigger_placement,
-            resolving_state_trigger,
             delayed_triggers,
             exile_links,
             object_counters,
@@ -432,10 +431,6 @@ impl<'a> ReferenceCensus<'a> {
         }
 
         self.walk_cast_permissions(cast_permissions);
-
-        if let Some(trigger) = resolving_state_trigger {
-            self.walk_triggered_ability(trigger);
-        }
 
         if let Some(suspended) = suspended_decision {
             self.walk_suspended(suspended, true);
@@ -1359,6 +1354,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_frame_completion(&mut self, completion: &FrameCompletion) {
         match completion {
             FrameCompletion::Priority
+            | FrameCompletion::Ability(_)
             | FrameCompletion::Continue
             | FrameCompletion::PlayLand(_)
             | FrameCompletion::EndTurn => {}

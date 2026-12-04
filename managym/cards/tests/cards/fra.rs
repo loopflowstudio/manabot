@@ -6477,7 +6477,7 @@ fn split_second_preserves_a_cascade_trigger_and_blocks_its_nested_cast() {
         inspect::stack_spell_card,
         play::{cast_card, resolve_top, settle, spend_colorless},
     };
-    use managym::agent::action::ActionSpaceKind;
+    use managym::{agent::action::ActionSpaceKind, state::stack_object::StackObject};
 
     for split_second in [false, true] {
         let mut s =
@@ -6499,7 +6499,15 @@ fn split_second_preserves_a_cascade_trigger_and_blocks_its_nested_cast() {
             split_second,
             "only split second suppresses the nested cast"
         );
-        assert_eq!(s.game().state.stack_objects.len(), 1);
+        let stack = s.game().state.stack_objects.as_slice();
+        if split_second {
+            assert!(matches!(stack, [StackObject::Spell(_)]));
+        } else {
+            assert!(matches!(
+                stack,
+                [StackObject::Spell(_), StackObject::TriggeredAbility(_)]
+            ));
+        }
         assert_eq!(
             s.game().state[stack_spell_card(&s, "Volcanic Torrent")].name,
             "Volcanic Torrent",

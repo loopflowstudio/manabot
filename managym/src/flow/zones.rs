@@ -904,8 +904,14 @@ impl Game {
         self.state.stack_objects_mut().push(stack_object);
     }
 
-    pub(crate) fn pop_stack(&mut self) -> Option<StackObject> {
-        self.state.stack_objects_mut().pop()
+    pub(crate) fn remove_stack_ability(&mut self, id: PublicId) -> Option<StackObject> {
+        let target = Target::StackAbility(id);
+        let index = self
+            .state
+            .stack_objects
+            .iter()
+            .rposition(|object| object.as_target() == target)?;
+        Some(self.state.stack_objects_mut().remove(index))
     }
 
     pub(crate) fn stack_is_empty(&self) -> bool {
