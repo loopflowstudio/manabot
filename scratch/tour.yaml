@@ -1,4 +1,4 @@
-at: 04b6fe460e7448680ad878ce8aa1909bc69a6a51
+at: 511e390fa433e799f674cbc234bb91180e2f4757
 first:
   - path: experiments/reports/tla_scene_scale.md
     why: Frozen trial, CPU evidence and packed RunPod admission
