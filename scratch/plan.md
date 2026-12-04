@@ -22,7 +22,7 @@ Derived from `.lf/wave/infra/GOAL.md` and the brief, as amended by the concept r
 
 ## Review targets
 
-The post-pass-4 concept review (`scratch/concept-review.html`, 2026-12-03) found all five pass-4 targets met: 1,134/1,134 base lines once at HEAD (five link-target edits), 18,000 B / 23,000 B limits enforced and documented, 83 ledger rows with no measurement or milestone promoted, `<sha>:path` gone, `manabot/RESEARCH.md` routed. Its one Fix-here finding (a promoted lever with a measured cost must say what it bought) is applied in the realign step: `etude-execution` and `eval-etude-workers` effect cells now lead with the adoption reason from their reports (durable resume under `etude train`; every evaluation in Etude's worker pool, per `docs/evaluation.md#etude-evaluation`), and `docs/experiments.md` states the rule. No open targets remain; the next step is release.
+The post-pass-4 concept review (`scratch/concept-review.html`, 2026-12-03) found all five pass-4 targets met: 1,134/1,134 base lines once at HEAD (five link-target edits), 18,000 B / 23,000 B limits enforced and documented, 83 ledger rows with no measurement or milestone promoted, `<sha>:path` gone, `manabot/RESEARCH.md` routed. Its one Fix-here finding (a promoted lever with a measured cost must say what it bought) is applied in the realign step: `etude-execution` and `eval-etude-workers` effect cells now lead with the adoption reason from their reports (durable resume under `etude train`; every evaluation in Etude's worker pool, per `docs/evaluation.md#etude-evaluation`), and `docs/experiments.md` states the rule (commit `b9adc80cc`; `verify_plan.py --base HEAD~1 run` passed 4 tests in 0.11 s). No open targets remain; the next step is release.
 
 ## Design decisions
 
