@@ -136,10 +136,19 @@ pub enum PlayDuration {        // grants only; no `WhileActive`
     WhileControllingSource, WhileSourceOnBattlefield, WhileSourceFunctions,
 }
 
-/// The named keyword behind a self-card route or a grant: read by the
-/// `play_route` code table, offer labels and `CastPermissionData` booleans.
+/// The named keyword behind a keyword static or an engine-made grant. Keyword
+/// statics feed codes 4/9/10 and the printed labels; engine-made grants feed
+/// `CastPermissionData.{foretold, on_adventure, prepared}`.
 pub enum PlayKeyword { Flashback, Disturb, Foretold, Adventure, Prepared }
 ```
+
+**"Flashback" outside a keyword static means its consequence** (concept review 2,
+finding 2): `CastPermissionData.flashback`, v11 `PlayGrantTerms.flashback` and
+`StackObjectData.flashback` all read `terms.leave_stack == LeaveStack::Exile`.
+`PlayTerms::flashback(cost: PlayCost)` returns `FrontOnly` + `LeaveStack::Exile`
++ the cost; the keyword expansion, Recoup, Sphinx of Forgotten Lore, Stingcaster
+Mage and Iroh's two statics all use it, so nobody spells the two fields by hand.
+Authored grants carry no keyword.
 
 `PlayFace`, `PlayLimit`, `PlayCost` and `LeaveStack` keep the variants and
 doc comments of the kickoff plan (commit `0ea7f24d8`). Serde skips default
@@ -175,9 +184,23 @@ Card-level containers:
   (`Foretold | Adventure | Prepared`; replaces `GrantKind`).
 - **`PlayerPlayRules.play_permissions`** replaces the seven ad-hoc lists on
   `LayerBoard`. Each entry names its source object, the ability's slot on that
-  source, and the `StaticPlay`. The emission rule needs review before
-  migration. [Combined unlimited permissions](#review-before-pass-1--preserve-combined-unlimited-permissions)
-  can share one offer even when their `StaticPlay` values differ.
+  source, and the `StaticPlay`. It is a plain list in board order with no
+  dedupe at collection.
+- **One offer per distinct cast** (concept review 2, finding 1). For one face,
+  `permitted_priority_casts` computes each admitted route's resolved
+  `RouteCast { mana: Option<ManaCost>, additional: &[PaymentCost], spending, leave_stack }`
+  (`Normal` on a `{1}{R}` card equals `Mana({1}{R})`). A route with
+  `PlayLimit::Unlimited` (or a `SelfCard` route) is dropped when an earlier
+  admitted unlimited/SelfCard route has the same `RouteCast`; limited routes and
+  grants are never dropped. The surviving route names the first admitting
+  source. This replaces the base's free-from-hand union, library-top union and
+  the granted-vs-printed flashback skip (`play.rs:372`) with one rule; no fifth
+  route variant. Iroh's second static is authored "non-Lesson instant or
+  sorcery", as printed ("other").
+- **A cast's terms are fixed at announcement** (CR 601.2f; note 4). The pending
+  cast must still find its terms when the payment removes the route's own source
+  (Omniscience sacrificed as an additional cost of the spell it makes free).
+  Copy on the pending cast or last-known read: the build's call.
 - **`PlayRoute`** has 4 variants:
   - `Hand`
   - `Grant(usize)`
@@ -218,9 +241,8 @@ Card-level containers:
   `CastWindow` with `ExileInsteadOfGraveyard` keeps both replacements (CR 616.1).
 - **Offer ordering parity**: `play_routes` emits routes in the existing order
   (Hand → Static hand; Exile grants → ExiledWithSource → ExiledWithCounter;
-  Graveyard grants → SelfCard → Static flashback [skipped when it equals a
-  `SelfCard` flashback, now read from `PlayKeyword::Flashback`] → Static
-  per-type; LibraryTop unlimited → LibraryTop once). `exile_playable_objects`
+  Graveyard grants → SelfCard → Static flashback [dropped by the one-offer
+  rule when its cast equals the SelfCard's] → Static per-type; LibraryTop unlimited → LibraryTop once). `exile_playable_objects`
   keeps grants → counter-marked → linked.
 
 ### 3. Max hand size (`managym/state/src/effect.rs`, `managym/src/flow/effects.rs`)
@@ -352,7 +374,7 @@ permanents through `StaticAbility::ControllerHas`. Deleted:
   `CardTypes`; `SharesCardTypeWithExiledWithSource` is false and
   `SharedCardTypesWithExiledWithSource` is `0`.
 - **Max hand size clamped at zero:** negative net adjustments clamp to `Some(0)`;
-  an adjustment after `NoMaximumHandSize` leaves `None`.
+  an adjustment after `Unlimited` leaves `None`.
 
 ## Operational boundary
 
@@ -373,7 +395,7 @@ permanents through `StaticAbility::ControllerHas`. Deleted:
   `PlayPermission` never controls visibility.
 - Hidden foretold-slot determinization (`possible_worlds.rs`,
   `selection_sampling.rs`, `known_decklist.rs`) continues to read
-  `GrantKind::Foretold` and `card.foretell()` without exposing hidden identities.
+  `PlayKeyword::Foretold` and `card.foretell()` without exposing hidden identities.
 - No auth, credentials, telemetry, or deployment paths change; `lf security-review`
   is not required.
 
@@ -426,26 +448,39 @@ The next concept review passes when, on the built code:
    `Exact` / `WhileActive`; statics hold `StaticPlay`, grants hold `PlayTerms` +
    `until`.
 2. `StaticAbility::Flashback` / `Disturb` / `Foretell` remain in definitions;
-   `play_permission()` is the evaluator's only reader; route codes 4/5/9/10,
-   the four keyword offer labels, `CastPermissionData.{flashback, foretold,
-   on_adventure, prepared}` and the granted-vs-printed flashback dedupe read
-   `PlayKeyword`, never field shapes.
+   `play_permission()` is the evaluator's only reader. Keyword statics feed
+   codes 4/9/10 and printed labels through `PlayKeyword`; engine-made grants
+   feed `CastPermissionData.{foretold, on_adventure, prepared}` through
+   `PlayKeyword`; "flashback" on a grant or non-keyword static (wire booleans,
+   code 5, "with granted flashback") reads `LeaveStack::Exile`, and every
+   flashback-shaped term is built by `PlayTerms::flashback`.
 3. A once-each-turn spent record and a pending cast survive another
    permission's source leaving: a test with Muldrotha and Vizier of the
    Menagerie (Vizier earlier), Muldrotha cast-from-graveyard used, Vizier dies,
    offers no second creature from the graveyard that turn; and a payment that
-   sacrifices an earlier source still resolves to the chosen permission's cost
-   and stack departure.
+   sacrifices the route's own source (Omniscience sacrificed as an additional
+   cost of the spell it makes free) still resolves to the announced cost and
+   stack departure.
 4. One max-hand-size spelling: `Modification::MaxHandSize(Set | Adjust | Unlimited)`;
    `mkm`, `fdn`, `war`, `tla`, `mh3`, `vow` cards migrated; the
    `NO_MAXIMUM_HAND_SIZE` column unchanged.
 5. `play_route_code` matches the table in §2, with a catalog-wide test that every
    registered permission maps to a code by that table.
+6. One offer per distinct cast: Omnipresence + Omniscience give prices `[1, 0]`
+   on Lightning Bolt (pinned, `fra.rs`); Vizier + Hakoda give one library offer
+   for a creature Ally on top; a flashback sorcery under Iroh gives one
+   graveyard offer at equal cost and two at unequal cost; Vizier + Cemetery
+   Illuminator keep both (codes 3 and 11). No collection-time dedupe exists.
 
 ## Deferred findings
 
-Concept review 1 (2026-12-04) findings 1–5 are scheduled in Pass 1/2.
-The unlimited-route finding below needs review before Pass 1.
+- **`keyword: Option<PlayKeyword>` on `Effect::GrantPlay` (Option B)** — Drop
+  for now: adds a field an author can contradict for one label. File a Task
+  when a card asks "does this card have flashback" or jump-start lands.
+- **Forge/XMage precedent** for merging equal offers was cited from memory in
+  concept review 2; read `StaticAbilityContinuous.java` (MayPlay) and XMage
+  `ContinuousEffects.asThough` during Pass 1 before finalising the
+  `docs/engine.md` paragraph (Fix here, Pass 1).
 
 ## Docs written
 
@@ -453,53 +488,16 @@ The unlimited-route finding below needs review before Pass 1.
 - `docs/observation-and-model.md` (`play_route` / `play_route_code` `1..12` table)
 - `managym/cards/AGENTS.md` (play-permission and max-hand-size authoring contract)
 
-### Open design question exposed by docs
-
-- **Granted flashback (`Effect::GrantPlay` + `CastPermissionData.flashback` vs. `PlayKeyword`).**
-  `ody.recoup`, `fdn.sphinx_of_forgotten_lore` and `fra.stingcaster_mage` grant
-  flashback via `Effect::GrantPlay` and must project `CastPermissionData.flashback = true`
-  (and v11 `PlayGrantTerms.flashback = true`), while Iroh's static graveyard flashback
-  uses `StaticAbility::PlayPermission` with `LeaveStack::Exile` for route code `5` and
-  the `"with granted flashback"` label. Under §1/§2 as written, `Effect::GrantPlay` has
-  no `keyword` field and `PlayGrant.keyword` only names `Foretold | Adventure | Prepared`,
-  which conflicts with Review target 2 requiring `CastPermissionData.flashback` to read
-  `PlayKeyword` rather than field shapes. Settle before Pass 1:
-  - **Option A (semantic `LeaveStack::Exile`):** treat `LeaveStack::Exile` as flashback's
-    CR 702.34a stack-departure rule, so `CastPermissionData.flashback`, route code `5`,
-    and `"with granted flashback"` read `terms.leave_stack == LeaveStack::Exile` (and
-    Review target 2 scopes the `PlayKeyword` rule on `CastPermissionData` to
-    `{foretold, on_adventure, prepared}`).
-  - **Option B (explicit `PlayKeyword::Flashback` on grants):** carry `keyword: Option<PlayKeyword>`
-    (or a dedicated `Effect::GrantFlashback` / constructor enforcing `FrontOnly` +
-    `LeaveStack::Exile`) so `Effect::GrantPlay` sets `PlayGrant.keyword = Some(PlayKeyword::Flashback)`
-    and `CastPermissionData.flashback` reads `PlayKeyword::Flashback` directly.
+Docs fix (realign 2): `docs/engine.md` "Static scopes and limits" now
+states the one-offer-per-distinct-cast rule instead of equal-static collapse.
 
 ## Passes
 
-### Review before Pass 1 — Preserve combined unlimited permissions
+### Done
 
-The preceding docs pass (`e264c2805`) described deduplication by `StaticPlay`
-equality. The engine currently combines the free-hand permissions by testing
-whether **any** source admits the spell, then emits one `FreeFromHand` route.
-With one creature, Omnipresence and Omniscience both admit Lightning Bolt,
-despite their different mana-value caps. Equality deduplication would emit two
-free casts alongside the paid cast. The FRA regression
-`omnipresence_and_omniscience_share_one_free_cast_offer` pins the ordered prices
-`[1, 0]`. Unlimited library-top permissions have the same union behavior. For
-example, Vizier of the Menagerie and Hakoda, Selfless Commander both admit a
-creature Ally, despite their different predicates.
-
-Review §2's route representation and emission rule before migrating statics.
-Evaluate eligibility per face using each permission's source, and preserve one
-offer when the legacy route unions the matching permissions. Exact grant keys,
-linked sources, and per-source limits remain distinct. Decide how to represent
-the combined unlimited route and retain its cast terms across payment.
-
-Verification from `37c0893d0`: the five directed FRA and VOW tests passed
-under the CI debug profile (76 s build, 0.061 s tests). The resolution
-binding test passed (39.14 s build, 0.039 s test). The diff verifier stopped
-at its prerequisite check because `.venv` lacks Maturin and pytest. The
-broader verifier and release checks are deferred.
+- Shared linked-exile card-type query — `8d193b85d`.
+- Combined free-cast offer pinned (`omnipresence_and_omniscience_share_one_free_cast_offer`) — `864c17b7c`.
+- Concept review 2 answered the combined-offer and granted-flashback questions — `bb63d74b9`; folded into §1/§2 and targets 2, 3, 6.
 
 ### Pass 1 — Terms, bindings and full card migration
 
@@ -511,8 +509,12 @@ eight non-keyword statics, `PlayWindow`, `LinkedGrant`, `GrantKind`, `PlayGrant`
 fields, `PlayerPlayRules` lists and `PlayRoute` (4 variants, `Static` by source
 + slot) across state, engine and cards; implement the §2 code table; delete the
 old variants in the same pass. Update `definitions.rs` and `observability.rs`.
-Add the review-target tests: Muldrotha + Vizier spent record and sacrificed
-source during payment (target 3), catalog-wide route-code table (target 5).
+Implement the one-offer-per-distinct-cast rule and `PlayTerms::flashback`;
+fix terms at announcement. Add the review-target tests: Muldrotha + Vizier spent
+record and Omniscience sacrificed while paying (target 3), catalog-wide
+route-code table (target 5), Vizier + Hakoda and Iroh equal/unequal flashback
+(target 6). Check the Forge/XMage precedent before finalising the docs
+paragraph.
 
 **Teaches:** whether one evaluator over `PlayTerms` reproduces every offer —
 compiles under all `size_of` ceilings; passes `cr_601_casting`,

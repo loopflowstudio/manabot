@@ -1709,8 +1709,11 @@ Effect::ExileLinked {
   `ThisCard(zone)`, `Zone { zone, owner }`, `LibraryTop { owner }`,
   `ExiledWithSource` (CR 607.2a), or `ExiledWithCounter { counter, owner }`.
   `PlayLimit` is `Unlimited`, `OnceEachTurn`, or
-  `OncePerPermanentTypeEachTurn` (Muldrotha). Equal unlimited unlinked statics
-  collapse to one offer (two Omnisciences offer one free hand cast). Limited
+  `OncePerPermanentTypeEachTurn` (Muldrotha). For one face, unlimited routes
+  that would make the same cast (same resolved mana cost, additional costs,
+  spending and stack departure) are one offer, named by the first admitting
+  source: Omnipresence and Omniscience give Lightning Bolt one free offer beside
+  the paid one. Limited
   statics identify their route by exact source object and ability slot, so a
   spent turn allowance or a pending payment survives another permission's source
   leaving the battlefield.
@@ -1728,7 +1731,10 @@ Effect::ExileLinked {
   `StaticPlay` plus `PlayKeyword` for the single evaluator; `Foretell` remains
   a hand special action that creates an exile grant with `PlayCost::Foretell`.
   Resolution-time casts stay on `Effect::MayCast(CastWindow)` and share
-  `LeaveStack`.
+  `LeaveStack`. A granted flashback ("gains flashback", Iroh's "have
+  flashback") is `PlayTerms::flashback(cost)`: front face only, exiled on
+  leaving the stack. Outside a keyword static, the `flashback` fields on cast
+  permissions, grant terms and stack objects mean `LeaveStack::Exile`.
 - **Rules guards.** `PlayFace::FrontOnly` excludes Adventures, Omens, back
   faces and cleaved casts; `PlayFace::TransformedBack` admits only transforming
   back faces; any non-`Normal` `PlayCost` rejects cleaved casts (CR 118.9a); a

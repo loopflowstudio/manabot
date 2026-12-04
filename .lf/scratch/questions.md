@@ -59,3 +59,11 @@ The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
   appearances. The predicate tests for a match and the discount counts the
   intersection. The linked-name predicate reads names through the same exile
   iterator.
+
+## MTG-726 decisions after concept review 2 (reversible, taken headless)
+
+- Combined offers: one offer per distinct resolved cast among unlimited/SelfCard
+  routes, first admitting source named. Passed over: a fifth
+  `PlayRoute::Unlimited(scope)` and splitting `PlayTerms` into admission/cast.
+- Granted flashback = `LeaveStack::Exile` via `PlayTerms::flashback(cost)`.
+  Passed over: `keyword` on `Effect::GrantPlay` (Option B).
