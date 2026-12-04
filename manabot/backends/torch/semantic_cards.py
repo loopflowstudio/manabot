@@ -152,6 +152,7 @@ class SemanticCardEncoder(nn.Module):
         encoded = self._encode_programs(programs)
         return table.index_copy(0, rows, encoded)
 
+    @torch.compiler.disable
     def _encode_programs(self, programs: CatalogPrograms[torch.Tensor]) -> torch.Tensor:
         """Encode nonempty one-based catalog rows, preserving their supplied order.
 
