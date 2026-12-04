@@ -20,7 +20,7 @@ from manabot.eval.admission import register_anchor
 from manabot.eval.agent_loader import EvalTarget, load_with_precision, select_device
 from manabot.eval.agents import (
     PolicyCache,
-    ScalarSampler,
+    Sampler,
     code_seat,
     etude_registration,
     registration,
@@ -32,7 +32,7 @@ from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.batching import concatenate
 from manabot.policy.decision_memory import MemoryFold
-from manabot.policy.inference import InferenceProfile, prepare_arena
+from manabot.policy.inference import InferenceProfile
 from manabot.policy.prepare import Prepared
 from manabot.sim.card_evidence import EvidenceRef
 from manabot.sim.heuristic import HEURISTIC_VERSION
@@ -107,15 +107,14 @@ def test_loader_batches_prepared_rows_without_sampling(
     assert participant.writer_revision == "a" * 40
     assert participant.stored_programs == 0
     forward = load_with_precision(ref, "float32")
-    spec = PolicyCache(load_with_precision).read(ref).spec
     env = Env(match, space, Reward(RewardConfig()), seed=71)
     try:
         obs, _ = env.reset()
-        row = prepare_arena(encode_policy_batch(space, [obs]), spec)
+        row = forward.prepare(encode_policy_batch(space, [obs]))
         single = forward(row)
         assert single.shape == row.legal.shape and single.dtype == np.float32
         assert np.isneginf(single[~row.legal]).all()
-        batched = prepare_arena(encode_policy_batch(space, [obs, obs]), spec)
+        batched = forward.prepare(encode_policy_batch(space, [obs, obs]))
         combined = forward(batched)
         assert combined.shape == batched.legal.shape and combined.dtype == np.float32
         for index in range(2):
@@ -126,9 +125,9 @@ def test_loader_batches_prepared_rows_without_sampling(
         managed_match = EtudeMatch(players=(player, player))
         policies = PolicyCache(lambda ref, precision: forward)
         a, b = scalar_players(managed_match, policies=policies)
-        assert isinstance(a, ScalarSampler) and isinstance(b, ScalarSampler)
-        assert a.sampler.checkpoint_key == ref.key
-        assert a.sampler.forward is b.sampler.forward and policies.loads == 1
+        assert isinstance(a, Sampler) and isinstance(b, Sampler)
+        assert a.checkpoint_key == ref.key
+        assert a.policy is b.policy and policies.loads == 1
         assert a.choose(env, obs, 123) == b.choose(env, obs, 123)
     finally:
         env.close()
@@ -225,13 +224,12 @@ def test_loader_keeps_effect_and_program_routes_across_distinct_rows(
         ),
     )
     forward = load_with_precision(ref, "float32")
-    spec = PolicyCache(load_with_precision).read(ref).spec
     rows = []
     for env in (shared_effect_root(1), kellan_upgrade_root()):
         batch = encode_policy_batch(
             space, [env.observation_for_player(env.current_agent_index())]
         )
-        rows.append(prepare_arena(batch, spec))
+        rows.append(forward.prepare(batch))
     expected = [forward(row) for row in rows]
     actual = np.split(forward(concatenate(rows)), len(rows))
     for single, joined in zip(expected, actual, strict=True):
@@ -495,7 +493,6 @@ def test_concatenate_joins_decision_memory_rows_and_rejects_folds(
         ),
     )
     forward = load_with_precision(ref, "float32")
-    spec = PolicyCache(load_with_precision).read(ref).spec
 
     # Collect one empty-memory turn-0 row and two distinct nonempty histories.
     rows: list[Prepared[np.ndarray]] = []
@@ -515,7 +512,7 @@ def test_concatenate_joins_decision_memory_rows_and_rejects_folds(
 
     for obs in raw_obs:
         batch = encode_policy_batch(space, [obs])
-        rows.append(prepare_arena(batch, spec))
+        rows.append(forward.prepare(batch))
     lengths = [row.memory.lengths[0] for row in rows if row.memory is not None]
     assert lengths[0] == 0 and lengths[1] > 0 and lengths[2] > lengths[1]
 
@@ -593,7 +590,6 @@ def test_loader_apple_gpu_matches_cpu_logits_and_supports_bf16(
     )
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     cpu_forward = load_with_precision(ref, "float32", device="cpu")
-    spec = PolicyCache(load_with_precision).read(ref).spec
 
     env = Env(match, space, Reward(RewardConfig()), seed=74)
     rows: list[Prepared[np.ndarray]] = []
@@ -601,7 +597,7 @@ def test_loader_apple_gpu_matches_cpu_logits_and_supports_bf16(
         obs, _ = env.reset(seed=74)
         for step_idx in range(10):
             if step_idx in (0, 8):
-                rows.append(prepare_arena(encode_policy_batch(space, [obs]), spec))
+                rows.append(cpu_forward.prepare(encode_policy_batch(space, [obs])))
             obs, _, terminated, truncated, _ = env.step(0)
             if terminated or truncated:
                 break

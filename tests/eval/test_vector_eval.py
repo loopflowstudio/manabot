@@ -470,19 +470,17 @@ def test_quick_search_matches_academy_on_cpu(
             return logits, critic
 
         policy.evaluator = replace(evaluator, run=evaluate)
-        seat = agent_module.SearchSeat(
-            config, agent_module.ResidentPolicy(policy.evaluator)
-        )
+        resident = agent_module.ResidentPolicy(policy.evaluator, inputs)
         layout = policy.observation_layout()
         batch = managym.encode_observation_batch([obs], layout)
-        logits, _ = seat.policy.evaluate(seat.policy.prepare(batch, inputs.spec))
+        logits, _ = resident.evaluate(resident.prepare(batch))
         (base,) = search.policy_probabilities(logits, batch.action_counts)
         prior, actions = search.restrict_prior(base, config.prior_floor)
         assert actions == [0, 1] and base[2] > 0
         seed = 11
         snapshot = engine.snapshot()
         request = search_seat.SearchRequest(
-            seat, inputs.spec, ref.key, prior, actions, seed, monotonic()
+            config, resident, ref.key, prior, actions, seed, monotonic()
         )
         root = search_seat.prepare_search(request, snapshot)
 

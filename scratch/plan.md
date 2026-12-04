@@ -55,6 +55,12 @@ The implementation protects one arena optimization. Changes to learner math, sch
 
 Hardware review still needs matched w64 and w384 arena runs, captured-row parity and interleaved w64 CUDA training updates. Use the frozen schedule below with the verified inputs under `.runs/mtg693/l4-stage/inputs/`. The staged `run.sh` still enables `--profile-inference` in timed arms. Use the plan's unprofiled timing loop and collect CUDA diagnostics separately. MLX compact parity remains deferred before adoption there. Paired-seed held-out strength comparisons at equal updates and equal wall time are both absent.
 
+### Checkpoint projection review
+
+Frozen evaluators bind the admitted layout once and reuse the device catalog for all profiles. The arena precision capture derives each singleton through the same resident projection as its recorded batch. On held-out deal 40900, leg 0, the w64 u1000 and w384 u800 compact host projections each had 90 object slots. Legal masks, live-token indexes and offsets, fp32 Torch CPU logits and critic values matched the backend preparation with the full catalog attached. This check covered one opening observation per checkpoint. The earlier transfer and timing receipts identify their original builds. Pin the current build separately for a new hardware comparison.
+
+Seventeen distinct focused tests passed across arena capture and replay, resident cache eviction, pooled search, Torch collection, MLX bf16 inference and checkpoint compatibility. The public API snapshot and Ruff checks on the changed Python files passed.
+
 ## Delete — do not maintain
 
 - The arena-only padded projection in `manabot/eval/agents.py` and per-caller reconstruction of an already admitted policy's execution settings.

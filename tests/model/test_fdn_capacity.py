@@ -18,7 +18,6 @@ from manabot.env.observation import ObservationSpace, encode_policy_batch, share
 from manabot.eval.agents import (
     ResidentPolicy,
     Sampler,
-    ScalarSampler,
     read_checkpoint_inputs,
 )
 from manabot.infra.config import ModelConfig, RewardConfig
@@ -236,9 +235,7 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
         return teacher.evaluate(inputs)[0]
 
     teacher.cache_programs()
-    scalar = ScalarSampler(
-        Sampler(ref.key, ResidentPolicy(forward)), read_checkpoint_inputs(ref)
-    )
+    scalar = Sampler(ref.key, ResidentPolicy(forward, read_checkpoint_inputs(ref)))
     deal_space = shared_space(saved_space, space, seat_mana=False)
     with closing(
         Env(Match(attempt.matchup), deal_space, Reward(RewardConfig()))

@@ -161,6 +161,12 @@ def test_baseline_session_encodes_the_card_catalog_once_per_loaded_policy(
     batch = managym.encode_observation_batch([obs, obs], session.observation_layout())
     cache = agent._program_cache
     assert cache is not None
+    projected = session.evaluator.prepare(batch)
+    assert projected.programs is None
+    reference = session.evaluator.forward(agent.prepare(batch, inference=True))
+    actual = session.evaluator.forward(projected)
+    np.testing.assert_array_equal(actual[0], reference[0])
+    np.testing.assert_array_equal(actual[1], reference[1])
     before = session.evaluate(batch)
     after = session.evaluate(batch)
     np.testing.assert_array_equal(after[0], before[0])

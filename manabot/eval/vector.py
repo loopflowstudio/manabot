@@ -39,12 +39,12 @@ from manabot.env.observation import (
     step_buffers,
 )
 from manabot.eval.agents import (
-    CheckpointInputs,
     CodeSeat,
     ForwardError,
     NativeHeuristic,
     PolicyCache,
     PolicyKey,
+    ResidentPolicy,
     Sampler,
     checked_logits,
     checkpoint_digest,
@@ -69,7 +69,6 @@ from manabot.eval.pairing import (
 )
 from manabot.eval.search_seat import SearchRequest, prepare_search, search_actions
 from manabot.infra.config import MatchConfig
-from manabot.policy.admission import Spec
 from manabot.policy.inference import InferenceExecution
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import BatchRow, ObservationSelection
@@ -125,7 +124,6 @@ class ActiveMatch[M: Match]:
     keys: frozenset[PolicyKey]
     plan: CellPlan
     space: ObservationSpace
-    inputs: dict[str, CheckpointInputs]
     precision: EvalPrecision
     started: float
     inference: dict[str, InferenceExecution] = field(default_factory=dict)
@@ -197,7 +195,6 @@ def admit_active_match[M: Match](
         keys=keys,
         plan=plan,
         space=space,
-        inputs=inputs,
         precision=spec.precision,
         started=time.perf_counter(),
     )
@@ -372,7 +369,7 @@ class PlayedRound:
 
 
 type ObserveForward = Callable[
-    [Prepared[np.ndarray], ObservationSelection, Spec, np.ndarray], None
+    [Prepared[np.ndarray], ObservationSelection, ResidentPolicy, np.ndarray], None
 ]
 
 
@@ -388,7 +385,7 @@ class ForwardTiming:
 
 def forward_logits(sampler: Sampler, batch: Prepared[np.ndarray]) -> np.ndarray:
     try:
-        return checked_logits(sampler.forward(batch), batch)
+        return checked_logits(sampler.policy(batch), batch)
     except RetryRequested:
         raise
     except Exception as error:
@@ -432,7 +429,7 @@ def choose_search_round(
                 raise
             decision_errors[slot] = error
         else:
-            groups[search.policy, request.seat.config.depth].append(
+            groups[search.policy, request.config.depth].append(
                 (slot, root, request)
             )
 
@@ -492,7 +489,7 @@ def step_round[M: Match](
         chooser = state.leg.choosers[turn.player_id]
         if isinstance(chooser, Sampler):
             match = state.leg.active_match
-            key = (match.inputs[turn.player_id].sha256, match.precision)
+            key = (chooser.policy.inputs.sha256, match.precision)
             groups[key].append((state, chooser))
         else:
             code[slot] = chooser
@@ -506,7 +503,7 @@ def step_round[M: Match](
         blank: dict[managym.ObservationBatch, managym.ObservationBatch] = {}
 
         def selection_for(
-            members: list[tuple[SlotState[M], Sampler]], spec: Spec
+            members: list[tuple[SlotState[M], Sampler]], space: ObservationSpace
         ) -> ObservationSelection:
             coords: list[BatchRow] = []
             for state, seat in members:
@@ -516,19 +513,19 @@ def step_round[M: Match](
                         blank[batch] = batch.blank_decision_memory()
                     batch = blank[batch]
                 coords.append((batch, index))
-            return ObservationSelection(spec.space, tuple(coords))
+            return ObservationSelection(space, tuple(coords))
 
         for key, members in groups.items():
-            first, sampler = members[0]
-            spec = first.leg.active_match.inputs[turns[first.slot].player_id].spec
+            _, sampler = members[0]
+            policy = sampler.policy
             try:
-                selection = selection_for(members, spec)
-                prepared = sampler.forward.prepare(selection, spec)
+                selection = selection_for(members, policy.inputs.space)
+                prepared = policy.prepare(selection)
                 began = monotonic()
                 logits = forward_logits(sampler, prepared)
                 elapsed = monotonic() - began
                 if observe_forward is not None:
-                    observe_forward(prepared, selection, spec, logits)
+                    observe_forward(prepared, selection, policy, logits)
             except Exception as error:
                 errors[key] = error
                 continue
@@ -546,14 +543,14 @@ def step_round[M: Match](
                 (base,) = policy_probabilities(
                     logits[row : row + 1], [int(prepared.legal[row].sum())]
                 )
-                prior, actions = restrict_prior(base, seat.search.config.prior_floor)
+                prior, actions = restrict_prior(base, seat.search.prior_floor)
                 if len(actions) == 1:
                     chosen[slot] = (actions[0], monotonic() - began)
                     continue
                 waiting[slot] = WaitingSearch(
                     SearchRequest(
                         seat.search,
-                        spec,
+                        seat.policy,
                         seat.checkpoint_key,
                         prior,
                         actions,

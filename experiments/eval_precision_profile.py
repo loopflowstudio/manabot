@@ -45,12 +45,12 @@ from manabot.backends.torch.policy import ActorCritic, AttentionReadout
 from manabot.eval.agent_loader import (
     device_available,
 )
-from manabot.eval.agents import policy_cache, prepare_batch
+from manabot.eval.agents import ResidentPolicy, policy_cache
 from manabot.eval.vector import play_pairings
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
-from manabot.policy.admission import Spec, binding
+from manabot.policy.admission import binding
 from manabot.policy.batching import concatenate
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import Readings
@@ -138,7 +138,7 @@ def capture(
         def record(
             batch: HostBatch,
             selection: ObservationSelection,
-            spec: Spec,
+            policy: ResidentPolicy,
             logits: np.ndarray,
         ) -> None:
             nonlocal count
@@ -146,13 +146,12 @@ def capture(
                 (batch,)
                 if batch.batch == 1
                 else tuple(
-                    prepare_batch(
-                        ObservationSelection(selection.space, (coordinate,)), spec
-                    )
-                    for coordinate in selection.coordinates
+                    policy.prepare(selection.select(slice(i, i + 1)))
+                    for i in range(batch.batch)
                 )
             )
             if count == 0:
+                spec = policy.inputs.spec
                 pickle.dump(
                     (
                         ref.artifact.sha256,

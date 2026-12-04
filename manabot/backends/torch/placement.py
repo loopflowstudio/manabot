@@ -74,8 +74,7 @@ def load_torch_policy(
     precision: EvalPrecision,
     device: torch.device,
     *,
-    bucketed_shapes: bool = False,
-    live_tokens: bool = False,
+    profile: InferenceProfile = InferenceProfile.ARENA,
 ) -> ActorCritic:
     """Load the evaluation policy and cache its catalog at the declared precision."""
     from manabot.backends.torch.checkpoint import BACKEND
@@ -87,8 +86,8 @@ def load_torch_policy(
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "1")))
     model, _ = BACKEND.load_policy(
         path,
-        bucketed_shapes=bucketed_shapes,
-        live_tokens=live_tokens and device.type == "cuda",
+        bucketed_shapes=profile.bucketed,
+        live_tokens=profile.live_tokens,
     )
     model.to(device).eval()
     with torch_forward_context(precision, device):
@@ -109,13 +108,7 @@ def load_forward(
     from manabot.backends.torch.arrays import to_numpy, transfer
 
     device = torch.device(device_name)
-    model = load_torch_policy(
-        path,
-        precision,
-        device,
-        bucketed_shapes=profile.bucketed,
-        live_tokens=profile.live_tokens,
-    )
+    model = load_torch_policy(path, precision, device, profile=profile)
 
     # Frozen weights and module modes belong to this resource.
     def run(
@@ -137,7 +130,12 @@ def load_forward(
             if copied is not None:
                 copied.record()
             logits, critic = policy.forward_inference(
-                model, device_batch, precision, device, profiler
+                model,
+                device_batch,
+                precision,
+                device,
+                profiler,
+                distribution=not values,
             )
             if dispatched is not None:
                 dispatched.record()

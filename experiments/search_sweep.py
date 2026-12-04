@@ -56,14 +56,17 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.infra.provenance import REPO_ROOT, source_bundle_sha256
-from manabot.policy.inference import InferenceProfile
+from manabot.policy.inference import (
+    InferenceProfile,
+    checkpoint_projection,
+    inference_layout,
+)
 from manabot.policy.prepare import Prepared
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.matchup import selected_match
 from manabot.sim.policy_provider import (
     BaselineFactory,
     BaselineSession,
-    baseline_device,
 )
 from manabot.sim.registration import EvalPrecision
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
@@ -147,10 +150,6 @@ class TimedSession(BaselineSession):
         )
         self.reset_timings()
 
-    @property
-    def forward_seconds(self) -> float:
-        return self.forward_metrics.forward_seconds
-
     def reset_rollout_counters(self) -> None:
         self.rows: list[int] = []
         self.evaluation_seconds = 0.0
@@ -213,8 +212,7 @@ class Recording:
 def open_session(
     checkpoint: Path,
     *,
-    bucketed_shapes: bool | None = None,
-    live_tokens: bool | None = None,
+    profile: InferenceProfile | None = None,
 ) -> Iterator[tuple[PolicyDescriptor, TimedSession]]:
     spec = PolicySpec("manabot", str(checkpoint))
     factory = BaselineFactory(spec)
@@ -225,17 +223,6 @@ def open_session(
         raise ValueError(
             descriptor.search_reason or "Checkpoint does not support search."
         )
-    profile = None
-    if bucketed_shapes is not None or live_tokens is not None:
-        cuda = baseline_device() == "cuda"
-        bucketed = cuda if bucketed_shapes is None else bucketed_shapes
-        live = cuda if live_tokens is None else live_tokens
-        profile = {
-            (False, False): InferenceProfile.INTERACTIVE,
-            (True, False): InferenceProfile.BUCKETED,
-            (False, True): InferenceProfile.LIVE_TOKENS,
-            (True, True): InferenceProfile.COMPACT,
-        }[bucketed, live]
     with closing(TimedSession(spec, seed=0, profile=profile)) as session:
         yield descriptor, session
 
@@ -406,7 +393,7 @@ def record_position(
             simulated_commands=int(result.commands.sum()),
             stepping_seconds=timings.stepping_seconds,
             encoding_seconds=timings.encoding_seconds,
-            forward_seconds=session.forward_seconds,
+            forward_seconds=metrics.forward_seconds,
             transfer_bytes=metrics.transfer_bytes if metrics.calls else None,
             transfer_copies=metrics.transfer_copies if metrics.calls else None,
             cuda_transfer_seconds=metrics.cuda_transfer_seconds
@@ -775,6 +762,14 @@ class BenchConfig(BaseModel):
     compare_baseline: bool = False
     compare_repeats: int = 5
 
+    @property
+    def profile(self) -> InferenceProfile:
+        compact = self.device == "cuda"
+        return InferenceProfile.from_shapes(
+            bucketed=compact if self.bucketed_shapes is None else self.bucketed_shapes,
+            live_tokens=compact if self.live_tokens is None else self.live_tokens,
+        )
+
 
 # Add future checkpoints (such as the w384l8 champion once MTG-681 lands) here;
 # each entry becomes one TrainingJob with its own Flame panel in `report()`.
@@ -847,9 +842,10 @@ def profile_cuda_forward(
         to_numpy,
         transfer,
     )
-    from manabot.backends.torch.checkpoint import BACKEND
-    from manabot.backends.torch.placement import torch_forward_context
-    from manabot.policy.prepare import prepare as host_prepare
+    from manabot.backends.torch.placement import (
+        load_torch_policy,
+        torch_forward_context,
+    )
 
     assert session.evaluator is not None
     device = torch.device("cuda")
@@ -859,7 +855,7 @@ def profile_cuda_forward(
     )
 
     prep_started = perf_counter()
-    prepared = model.prepare(batch, inference=True)
+    prepared = session.evaluator.prepare(batch)
     prep_ms = (perf_counter() - prep_started) * 1000.0
 
     # Audit Prepared dimensions and transfer sizes.
@@ -1044,42 +1040,23 @@ def profile_cuda_forward(
     def run_variant(
         name: str,
         *,
-        bucketed: bool = False,
-        live_tokens: bool = False,
+        profile: InferenceProfile = InferenceProfile.INTERACTIVE,
         precision: EvalPrecision = GPU_PRECISION,
         used_columns: bool = False,
     ) -> None:
         try:
-            variant, _ = BACKEND.load_policy(
-                checkpoint, bucketed_shapes=bucketed, live_tokens=live_tokens
+            variant = load_torch_policy(checkpoint, precision, device, profile=profile)
+            attention, facts = inference_layout(
+                profile, "torch", "cuda", variant.config.attention_on
             )
-            variant.to(device).eval()
-            with torch_forward_context(precision, device):
-                variant.cache_programs()
-
-            def do_prepare() -> Prepared[np.ndarray]:
-                if not used_columns:
-                    return variant.prepare(batch, inference=True)
-                spec = variant._admission_spec()
-                from manabot.policy import admission
-
-                rows = admission.native_rows(batch, spec, bucketed=bucketed, admit=True)
-                return host_prepare(
-                    rows,
-                    spec.packed_input,
-                    admit=True,
-                    include_programs=True,
-                    attention="used_columns",
-                    facts="used_columns",
-                    value_token=variant.value_token is not None,
-                    memory_summaries=variant.memory_summaries,
-                    memory_fold=variant.config.decision_memory == "gru",
-                    binding=variant._binding(),
-                    select_programs=False,
-                )
-
+            project = checkpoint_projection(
+                variant._admission_spec(),
+                bucketed=profile.bucketed,
+                attention="used_columns" if used_columns else attention,
+                facts="used_columns" if used_columns else facts,
+            )
             t0 = perf_counter()
-            v_prep = do_prepare()
+            v_prep = project(batch)
             v_prep_ms = (perf_counter() - t0) * 1000.0
             v_dev, v_bytes, v_copies = transfer(v_prep, device)
             torch.cuda.synchronize(device)
@@ -1112,15 +1089,14 @@ def profile_cuda_forward(
         except Exception as exc:
             ablations[name] = {"error": f"{type(exc).__name__}: {exc}"}
 
-    run_variant("live_tokens", live_tokens=True)
-    run_variant("bucketed_shapes", bucketed=True)
-    run_variant("bucketed_and_live_tokens", bucketed=True, live_tokens=True)
+    run_variant("live_tokens", profile=InferenceProfile.LIVE_TOKENS)
+    run_variant("bucketed_shapes", profile=InferenceProfile.BUCKETED)
+    run_variant("bucketed_and_live_tokens", profile=InferenceProfile.COMPACT)
     run_variant("used_columns", used_columns=True)
     run_variant("tf32_padded", precision="tf32")
     run_variant(
         "tf32_bucketed_and_live_tokens",
-        bucketed=True,
-        live_tokens=True,
+        profile=InferenceProfile.COMPACT,
         precision="tf32",
     )
 
@@ -1182,15 +1158,11 @@ def run_matched_comparison(
     parity_rows: list[dict[str, object]] = []
 
     with (
-        open_session(checkpoint, bucketed_shapes=False, live_tokens=False) as (
+        open_session(checkpoint, profile=InferenceProfile.INTERACTIVE) as (
             _,
             baseline_session,
         ),
-        open_session(
-            checkpoint,
-            bucketed_shapes=config.bucketed_shapes,
-            live_tokens=config.live_tokens,
-        ) as (_, candidate_session),
+        open_session(checkpoint, profile=config.profile) as (_, candidate_session),
     ):
         # Warm up both arms on every position.
         for position in selected:
@@ -1351,11 +1323,10 @@ def bench(config: BenchConfig) -> None:
         with track(clocks=["decisions"], config=config) as run:
             checkpoint = run.input("policy")
             decisions: list[dict[str, object]] = []
-            with open_session(
-                checkpoint,
-                bucketed_shapes=config.bucketed_shapes,
-                live_tokens=config.live_tokens,
-            ) as (descriptor, session):
+            with open_session(checkpoint, profile=config.profile) as (
+                descriptor,
+                session,
+            ):
                 for index, row in enumerate(
                     ataraxos(
                         descriptor,

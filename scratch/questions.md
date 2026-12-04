@@ -5,3 +5,5 @@ The published MTG-677 branch lacked its two measured inference commits, so the c
 I used a two-update Gray Ogre recipe with a width-64 WDL critic, EMA and one-row Torch CPU chunks for a deterministic local state check. The frozen L4 command keeps the full TLA roster and CUDA recipe.
 
 I extended the same Gray Ogre recipe and seed to 24 iterations, with full game recording and a copy of each ordinary Etude save before rolling retention removed it. Both arms used the same locked environment and an isolated Etude home because the shared launcher database requires a newer Etude.
+
+I kept the padded layout for caller-supplied logits functions. Those functions receive prepared rows and carry no execution profile.

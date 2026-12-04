@@ -17,6 +17,7 @@ from manabot.sim.registration import EvalPrecision
 
 EvalTarget = Literal["cuda", "mlx", "mps", "cpu"]
 Logits = Callable[[Prepared[np.ndarray]], np.ndarray]
+type CheckpointProjection = Callable[[PolicyObservation], Prepared[np.ndarray]]
 type HostForward = Callable[
     [Prepared[np.ndarray], bool], tuple[np.ndarray, np.ndarray | None]
 ]
@@ -96,19 +97,33 @@ def inference_layout(
     return attention, "padded"
 
 
-def prepare_arena(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
-    """Project the arena reference using its admitted per-policy capacities."""
+def checkpoint_projection(
+    spec: Spec,
+    *,
+    bucketed: bool = False,
+    attention: AttentionLayout = "padded",
+    facts: FactLayout = "padded",
+) -> CheckpointProjection:
+    """Bind the host layout once. The placed checkpoint already owns its catalog."""
+    binding = spec.binding
     model = spec.model
-    return prepare(
-        native_rows(batch, spec, bucketed=False),
-        spec.packed_input,
-        include_programs=False,
-        binding=spec.binding,
-        memory_summaries=model.decision_memory_summaries
-        if model.decision_memory != "none"
-        else 0,
-        memory_fold=model.decision_memory == "gru",
-    )
+
+    def project(batch: PolicyObservation) -> Prepared[np.ndarray]:
+        return prepare(
+            native_rows(batch, spec, bucketed=bucketed),
+            spec.packed_input,
+            binding=binding,
+            attention=attention,
+            facts=facts,
+            include_programs=False,
+            value_token=model.value_aggregation == "value_token",
+            memory_summaries=model.decision_memory_summaries
+            if model.decision_memory != "none"
+            else 0,
+            memory_fold=model.decision_memory == "gru",
+        )
+
+    return project
 
 
 @dataclass(frozen=True)
@@ -117,18 +132,14 @@ class PolicyEvaluator:
 
     policy: BackendPolicy
     execution: InferenceExecution
+    project: CheckpointProjection
     run: HostForward
     profiler: Profiler
     metrics: ForwardMetrics | None
 
-    def prepare(
-        self, batch: PolicyObservation, spec: Spec | None = None
-    ) -> Prepared[np.ndarray]:
+    def prepare(self, batch: PolicyObservation) -> Prepared[np.ndarray]:
         with self.profiler.track("prepare"):
-            if self.execution.profile == InferenceProfile.ARENA:
-                assert spec is not None, "arena preparation requires admitted inputs"
-                return prepare_arena(batch, spec)
-            return self.policy.prepare(batch, inference=True)
+            return self.project(batch)
 
     def _forward(
         self, batch: Prepared[np.ndarray], *, values: bool

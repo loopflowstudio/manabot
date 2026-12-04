@@ -22,7 +22,7 @@ from manabot.eval.admission import register_anchor
 from manabot.eval.agents import (
     CheckpointReader,
     PolicyCache,
-    ScalarSampler,
+    Sampler,
     read_checkpoint_inputs,
     registration,
     resident_policies,
@@ -234,8 +234,8 @@ def play_pairing(
     inference = {
         seat: profile
         for seat, player in players.items()
-        if isinstance(player, ScalarSampler)
-        and (profile := player.sampler.forward.execution) is not None
+        if isinstance(player, Sampler)
+        and (profile := player.policy.execution) is not None
     }
     with pairing_attempt(admitted.retained) as (out, cards):
         result = evaluate(

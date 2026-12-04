@@ -7,7 +7,7 @@ keeps its own sampling options and uses the seed supplied by the arena.
 from collections import OrderedDict
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
-from functools import lru_cache, partial
+from functools import cached_property, lru_cache, partial
 import json
 from pathlib import Path
 from time import perf_counter
@@ -35,10 +35,11 @@ from manabot.model.world import validate_setup_binding
 from manabot.policy.admission import Spec
 from manabot.policy.checkpoint import read_container
 from manabot.policy.inference import (
+    CheckpointProjection,
     InferenceExecution,
     InferenceProfile,
     PolicyEvaluator,
-    prepare_arena,
+    checkpoint_projection,
 )
 from manabot.policy.prepare import Layout, Prepared, Tables
 from manabot.policy.spans import PolicyObservation
@@ -143,6 +144,7 @@ class ResidentPolicy:
     """A seat's binding to weights whose lifetime belongs to the cache."""
 
     forward: Logits | None
+    inputs: CheckpointInputs
 
     def __call__(self, inputs: Prepared[np.ndarray]) -> np.ndarray:
         assert self.forward is not None, "an active policy was evicted"
@@ -161,11 +163,16 @@ class ResidentPolicy:
             else None
         )
 
-    def prepare(self, batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
+    @cached_property
+    def _padded_projection(self) -> CheckpointProjection:
+        """Caller-supplied logits functions consume the reference arena layout."""
+        return checkpoint_projection(self.inputs.spec)
+
+    def prepare(self, batch: PolicyObservation) -> Prepared[np.ndarray]:
         assert self.forward is not None, "an active policy was evicted"
         if isinstance(self.forward, PolicyEvaluator):
-            return self.forward.prepare(batch, spec)
-        return prepare_arena(batch, spec)
+            return self.forward.prepare(batch)
+        return self._padded_projection(batch)
 
     def evaluate(self, inputs: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
         return self.evaluator().forward(inputs)
@@ -249,7 +256,8 @@ class PolicyCache:
         active: Collection[PolicyKey] = (),
     ) -> ResidentPolicy:
         """Get a verified forward, evicting the oldest idle policy if full."""
-        key = (self.read(ref).sha256, precision)
+        inputs = self.read(ref)
+        key = (inputs.sha256, precision)
         cached = self._forwards.get(key)
         if cached is not None:
             self._forwards.move_to_end(key)
@@ -265,7 +273,7 @@ class PolicyCache:
                 self._forwards.pop(idle).forward = None
                 if self._on_evict is not None:
                     self._on_evict()
-            resident = ResidentPolicy(self._load(ref, precision))
+            resident = ResidentPolicy(self._load(ref, precision), inputs)
             self._forwards[key] = resident
             self.loads += 1
             return resident
@@ -306,20 +314,16 @@ def resident_policies(device: EvalTarget | None = None) -> PolicyCache:
 
 
 @dataclass(frozen=True)
-class SearchSeat:
-    config: LocalSearchConfig
-    policy: ResidentPolicy
-
-
-@dataclass(frozen=True)
 class Sampler:
+    """One checkpoint seat, with independent action sampling in scalar or vector play."""
+
     checkpoint_key: str
-    forward: ResidentPolicy
+    policy: ResidentPolicy
     deterministic: bool = False
     allow_deck_repetition: bool = False
     # Memory ablation: the policy sees the live board with an empty decision log.
     blank_decision_memory: bool = False
-    search: SearchSeat | None = None
+    search: LocalSearchConfig | None = None
 
     def sample(self, logits: np.ndarray, legal: np.ndarray, seed: int) -> int:
         slots = np.flatnonzero(legal)
@@ -328,42 +332,34 @@ class Sampler:
         weights = np.exp(logits[slots].astype(np.float64) - logits[slots].max())
         return int(np.random.default_rng(seed).choice(slots, p=weights / weights.sum()))
 
-
-def checked_logits(logits: np.ndarray, batch: Prepared[np.ndarray]) -> np.ndarray:
-    logits = np.asarray(logits, dtype=np.float32)
-    if logits.shape != batch.legal.shape or not np.isfinite(logits[batch.legal]).all():
-        raise ValueError("forward returned malformed legal logits")
-    return logits
-
-
-@dataclass(frozen=True)
-class ScalarSampler:
-    """Synchronous player for the scalar arena, using the same host sampler."""
-
-    sampler: Sampler
-    inputs: CheckpointInputs
-
     @property
     def space(self) -> ObservationSpace:
-        return self.inputs.space
+        return self.policy.inputs.space
 
     def admit(self, match: MatchConfig) -> None:
-        self.inputs.admit(
-            match, allow_deck_repetition=self.sampler.allow_deck_repetition
+        self.policy.inputs.admit(
+            match, allow_deck_repetition=self.allow_deck_repetition
         )
 
     def choose(self, env: Env, obs: managym.Observation, seed: int) -> int:
         encoded = encode_policy_batch(
             env.obs_space,
             [obs],
-            blank_decision_memory=self.sampler.blank_decision_memory,
+            blank_decision_memory=self.blank_decision_memory,
         )
-        batch = self.sampler.forward.prepare(encoded, self.inputs.spec)
-        logits = checked_logits(self.sampler.forward(batch), batch)
-        return self.sampler.sample(logits[0], batch.legal[0], seed)
+        batch = self.policy.prepare(encoded)
+        logits = checked_logits(self.policy(batch), batch)
+        return self.sample(logits[0], batch.legal[0], seed)
 
     def open_game(self, seed: int) -> GameChoice:
         return self.choose
+
+
+def checked_logits(logits: np.ndarray, batch: Prepared[np.ndarray]) -> np.ndarray:
+    logits = np.asarray(logits, dtype=np.float32)
+    if logits.shape != batch.legal.shape or not np.isfinite(logits[batch.legal]).all():
+        raise ValueError("forward returned malformed legal logits")
+    return logits
 
 
 def code_choice(player: CodePlayer) -> GameChoice:
@@ -440,13 +436,10 @@ def checkpoint_sampler(
             raise ValueError(
                 "local-update seats require observation-only signed values"
             )
-        search = SearchSeat(
-            LocalSearchConfig.model_validate(registration.player_spec["config"]),
-            forward,
-        )
+        search = LocalSearchConfig.model_validate(registration.player_spec["config"])
     return Sampler(
         checkpoint_key=player.checkpoint.key,
-        forward=forward,
+        policy=forward,
         deterministic=bool(spec.get("deterministic", False)),
         allow_deck_repetition=bool(spec.get("allow_deck_repetition", False)),
         blank_decision_memory=blank_decision_memory(player),
@@ -487,15 +480,13 @@ def scalar_players(
         return [code_seat(player) for player in match.players]
     if policies is None:
         policies = resident_policies()
-    inputs = {ref.key: policies.read(ref) for ref in refs}
-    active = {(value.sha256, precision) for value in inputs.values()}
+    active = {(policies.read(ref).sha256, precision) for ref in refs}
     seated: list[GamePlayer] = []
     for player in match.players:
         if isinstance(player, CheckpointPlayer):
             ref = player.checkpoint
             forward = policies.forward(ref, precision, active=active)
-            sampler = checkpoint_sampler(player, forward)
-            seated.append(ScalarSampler(sampler, inputs[ref.key]))
+            seated.append(checkpoint_sampler(player, forward))
         else:
             seated.append(code_seat(player))
     return seated

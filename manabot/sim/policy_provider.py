@@ -248,12 +248,9 @@ class BaselineSession:
         metrics: ForwardMetrics | None = None,
         profile: InferenceProfile | None = None,
     ) -> None:
-        from manabot.backends import resolve
-
         assert spec.artifact is not None
         self.spec = spec
         self._rng = random.Random(seed)
-        checkpoint = resolve("torch").read_policy(spec.artifact)
         device = baseline_device()
         if profile is None:
             profile = (
@@ -262,7 +259,7 @@ class BaselineSession:
                 else InferenceProfile.INTERACTIVE
             )
         self.evaluator: PolicyEvaluator | None = load_evaluator(
-            checkpoint,
+            Path(spec.artifact),
             None,
             device=device,
             profile=profile,

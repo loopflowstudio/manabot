@@ -900,14 +900,10 @@ class MLXActorCritic(nn.Module):
                 critic = output if values else None
                 # MLX materializes lazy input conversion with the model graph.
                 with profiler.track("sync"):
-                    if critic is None:
-                        mx.eval(logits)
-                    else:
-                        mx.eval(logits, critic)
+                    mx.eval(logits, critic)
             with profiler.track("readback"):
-                return to_numpy(logits), to_numpy(
-                    critic
-                ) if critic is not None else None
+                host_critic = to_numpy(critic) if critic is not None else None
+                return to_numpy(logits), host_critic
 
         return run
 

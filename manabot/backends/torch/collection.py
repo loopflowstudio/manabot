@@ -77,8 +77,7 @@ class CollectionSession:
 
     @contextmanager
     def scope(self, agent: BackendPolicy) -> Iterator["CollectionScope"]:
-        policy = cast(ActorCritic, agent)
-        inference = PolicyInference(policy)
+        inference = PolicyInference(cast(ActorCritic, agent))
         if inference.device.type != self.device.type or (
             self.device.index is not None
             and inference.device.index != self.device.index
@@ -88,7 +87,7 @@ class CollectionSession:
             # Keep the cached catalog in the same precision as collection forwards.
             with forward_precision(self.precision, self.device):
                 stack.enter_context(inference)
-            yield CollectionScope(self, policy, inference)
+            yield CollectionScope(self, inference)
 
 
 @dataclass(frozen=True)
@@ -100,14 +99,10 @@ class ForwardRows:
     needs: np.ndarray | None
 
 
+@dataclass
 class CollectionScope:
-    def __init__(
-        self,
-        session: CollectionSession,
-        agent: ActorCritic,
-        inference: PolicyInference,
-    ) -> None:
-        self.session, self.agent, self.inference = session, agent, inference
+    session: CollectionSession
+    inference: PolicyInference
 
     def opponent_actions(
         self,
@@ -137,8 +132,9 @@ class CollectionScope:
     def _predictions(
         self, obs: Prepared[torch.Tensor], profiler: Profiler
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
+        agent = self.inference.agent
         logits, value = policy.forward_inference(
-            self.agent,
+            agent,
             obs,
             self.session.precision,
             self.session.device,
@@ -146,7 +142,7 @@ class CollectionScope:
             distribution=True,
         )
         logits, value = logits.float(), value.float()
-        if self.agent.config.value_kind == "categorical_wdl":
+        if agent.config.value_kind == "categorical_wdl":
             outcomes = outcome_probabilities(value)
             return logits, expected_outcome(outcomes), outcomes
         return logits, value, None

@@ -584,10 +584,13 @@ divides its elapsed time among the active slots. A game's budget and recorded
 execution time use its share. The Etude run deadline covers admission, replay
 and result delivery too.
 
+Checkpoint seats bind their input layout when the policy loads. Each forward
+projects the observed rows and reuses the catalog already on the device.
 The forward profile records host preparation and the nested transfer, model,
 synchronization, readback and mask phases where the backend exposes them.
-CUDA event durations and transfer counts sit beside the host timers. Use the
-same profiling setting for both arms. Paired Etude results record the resolved
+CUDA event durations and transfer counts sit beside the host timers. Use
+unprofiled runs for the games/hour comparison and separate profiled runs for
+phase and transfer diagnostics. Paired Etude results record the resolved
 profile, precision, backend and input layout for each checkpoint seat in
 `Result.execution`.
 

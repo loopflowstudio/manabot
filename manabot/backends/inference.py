@@ -10,12 +10,12 @@ from typing import TYPE_CHECKING, cast
 from manabot.backends import resolve
 from manabot.infra.config import BF16_MIN_HIDDEN_DIM, cuda_bf16_model_supported
 from manabot.infra.profiler import ForwardMetrics, Profiler
-from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.inference import (
     EvalTarget as EvalTarget,
     InferenceProfile,
     Logits as Logits,
     PolicyEvaluator,
+    checkpoint_projection,
     inference_execution,
 )
 from manabot.sim.registration import EvalPrecision, etude_compute_class
@@ -157,7 +157,7 @@ def clear_backend_cache(device: EvalTarget) -> None:
 
 
 def load_evaluator(
-    path: Path | PolicyCheckpoint,
+    path: Path,
     precision: EvalPrecision | None,
     *,
     device: EvalTarget,
@@ -167,9 +167,10 @@ def load_evaluator(
 ) -> PolicyEvaluator:
     """Place an admitted policy and bind the execution choices for its lifetime."""
     if precision is None:
-        if isinstance(path, Path):
-            path = resolve("torch").read_policy(str(path))
-        precision = resolve_eval_precision(device, path.model)
+        checkpoint = resolve("torch").read_policy(str(path))
+        precision = resolve_eval_precision(device, checkpoint.model)
+    else:
+        checkpoint = path
     validate_eval_precision(device, precision)
     if (profile.bucketed or profile.live_tokens) and device != "cuda":
         raise ValueError(f"inference profile {profile} requires CUDA")
@@ -179,7 +180,7 @@ def load_evaluator(
         backend = resolve(
             "mlx", precision="bfloat16" if precision == "bf16" else "float32"
         )
-        model, _ = backend.load_policy(path)
+        model, _ = backend.load_policy(checkpoint)
         model.to("gpu")
         model.prepare_inference()
         run = model.host_forward(profiler)
@@ -187,7 +188,12 @@ def load_evaluator(
         from manabot.backends.torch import placement
 
         model, run = placement.load_forward(
-            path, precision, device, profile=profile, profiler=profiler, metrics=metrics
+            checkpoint,
+            precision,
+            device,
+            profile=profile,
+            profiler=profiler,
+            metrics=metrics,
         )
 
     execution = inference_execution(
@@ -197,4 +203,10 @@ def load_evaluator(
         precision,
         attention_on=model.config.attention_on,
     )
-    return PolicyEvaluator(model, execution, run, profiler, metrics)
+    project = checkpoint_projection(
+        model._admission_spec(),
+        bucketed=execution.bucketed_shapes,
+        attention=execution.attention,
+        facts=execution.facts,
+    )
+    return PolicyEvaluator(model, execution, project, run, profiler, metrics)
