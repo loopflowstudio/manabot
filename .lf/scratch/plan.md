@@ -228,3 +228,8 @@ replays at HEAD match the pass-3 fingerprints. A 600-game release sweep over
 seeds 5000–5099 had a worst step of 1.8 s on a Teval-centric deck. Main timed
 out after a step longer than 76 s. Unpayable spells on Teval boards still run
 the whole coupled search: see `.lf/scratch/qa.page.html`, "Still wrong".
+
+After syncing with main for publication, all 51 focused Rust tests passed on
+`c5255fe3c`, and the CPython 3.13 release wheel built. Both reported decisions
+returned in under 1 ms using that wheel. The replay trace fingerprints match
+the original prefixes and the pass 3 full-game traces.
