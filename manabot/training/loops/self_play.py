@@ -706,7 +706,6 @@ def resume_model(saved: ModelConfig, model: ModelConfig) -> None:
 
 
 def resume_learning(saved: dict[str, object], current: dict[str, object]) -> None:
-    # compatibility: remove in 0.4.0 (implicit training saves)
     message = (
         "resumed learning settings differ from the saved run; "
         "resume with the run's learning settings or from the revision "

@@ -65,7 +65,9 @@ PRECISION = "bf16"
 EVAL_EXTRAS = ("artifacts", "evaluation", "mlx")
 EVAL_SETUP = machine_setup(" --extra artifacts --extra evaluation --extra mlx")
 
-# Update-400 calibration recorded in the fork report.
+# Phase 0d ratios specified in the 2026-12-03 fork direction. See "Advantage
+# scales" in experiments/reports/credit_assignment_forks.md for the comparison
+# with the recorded replay.
 ADVANTAGE_SCALES = {
     "own-turn-0.00": 0.7478,
     "own-turn-0.10": 0.7291,
