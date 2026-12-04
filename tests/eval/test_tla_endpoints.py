@@ -385,12 +385,10 @@ def test_competing_roots_skip_the_seed_while_a_linked_continuation_plays(
         for job in jobs
         for called in schedule(job, after)
     )
-    (delivery,) = tla_control.read_endpoint_deals(
-        [original_match],
-        experiment=EXPERIMENT,
-        environment=job.tournament.environment,
-        source=trial_records,
-    )
+    with statsdb(EXPERIMENT, trial_records) as db:
+        (delivery,) = tla_control.read_endpoint_deals(
+            [original_match], db=db, environment=job.tournament.environment
+        )
     assert (delivery.run, delivery.score) == ("original-attempt-eval", 1)
 
     (training,) = tla_trial_template.training_jobs()

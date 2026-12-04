@@ -4,23 +4,47 @@ The 16-stream frontier recipe supplies both learners. Equal-time opponents
 come from stored active training clocks before any outcomes are read.
 """
 
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from math import isfinite
-from typing import Literal
+from pathlib import Path
+import re
+from typing import TYPE_CHECKING, Literal, overload
 
 from etude.checkpoints import CheckpointRecord
-from etude.eval.records import Benchmark, Code, Match, Seating, checkpoint_player
+from etude.eval.query import read_blobs, statsdb
+from etude.eval.records import (
+    Benchmark,
+    Code,
+    Match,
+    Seating,
+    TournamentRun,
+    checkpoint_player,
+)
 from etude.eval.result import Emit
+from etude.experiment import state_of
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Report
+from etude.run import RunListing
+from etude.storage import Storage, storage_from_uri
+from etude.train.read import read_all
+import numpy as np
+from numpy.typing import NDArray
+from pydantic import TypeAdapter
 
 from experiments import tla_frontier as frontier
 from experiments.tla_scene_timing import timing_job
+from manabot.env.failures import ActionCutoffCounts
 from manabot.eval.agents import resident_policies
 from manabot.eval.batch_play import play_resolved, resolve_pairings
 from manabot.eval.pairing import PairingSpec
+from manabot.eval.results import bootstrap_mean_interval
+from manabot.eval.tla_control import EndpointDeal, read_endpoint_deals
 from manabot.eval.tla_trophy_deals import (
     Deal,
     held_out_deal,
@@ -32,12 +56,18 @@ from manabot.eval.vector import REPLAY_WORKERS, VECTOR_SLOTS
 from manabot.experiment.setup import machine_setup
 from manabot.infra.provenance import process_fingerprints
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
+from manabot.sim.card_evidence import EvidenceRef, evidence_key, read_evidence
 from manabot.training.panels import ML, PERF
+
+if TYPE_CHECKING:
+    from duckdb import DuckDBPyConnection
 
 type Family = Literal["scene", "v11"]
 type Panel = Literal["time", "updates", "scene", "v11", "partner"]
 
+EXPERIMENT = "tla_scene_throughput"
 ARENA = "tla-scene-throughput-agents-v1"
+SCORED_RUN = f"{ARENA}-72817fda9529"
 CORPUS_SHA256 = "fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb"
 DEAL_INDICES = (
     0,
@@ -340,13 +370,13 @@ def checkpoint_label(point: CheckpointRecord | Code | None) -> str:
     )
 
 
-def equal_time_table(state: ExperimentState) -> str:
+def equal_time_table(points: Sequence[Comparison]) -> str:
     """Write the admission ledger even when a Scene partner cannot be played."""
     rows = [
         "| Seed | v11 anchor | v11 raw checkpoint | Scene raw checkpoint | Last Scene clock | Admission |",
         "| --- | --- | --- | --- | ---: | --- |",
     ]
-    for point in comparison_schedule(state):
+    for point in points:
         if point.panel == "time":
             rows.append(
                 f"| {point.seed} | u{point.update} | {checkpoint_label(point.opponent)} "
@@ -418,46 +448,255 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     ]
 
 
-def curve_matches(
-    seed: int, panel: Panel, updates: Sequence[int]
-) -> tuple[Matches, ...]:
-    return tuple(
-        Matches(seating=seating_name(seed, panel, update, index))
-        for update in updates
-        for index in DEAL_INDICES
-    )
+@dataclass(frozen=True)
+class GameReceipt:
+    replayed: bool
+    dropped_actions: int
+    unreadable: bool
 
 
-def report() -> Report:
-    return Report(
-        score=Score(table="plays", value="score", reference=0.5, unit="games"),
-        clock="updates",
-        evals=tuple(
-            curve
-            for seed in SEEDS
-            for curve in (
-                Curve(
-                    title=f"Equal active time, seed {seed}",
-                    matches=curve_matches(seed, "time", ANCHORS),
-                ),
-                Curve(
-                    title=f"Equal updates, seed {seed}",
-                    matches=curve_matches(seed, "updates", (ENDPOINT,)),
-                ),
-                *(
-                    Curve(
-                        title=f"{family} vs native-v4, seed {seed}",
-                        matches=curve_matches(seed, family, PROGRESS)
-                        + (
-                            curve_matches(seed, "partner", ANCHORS)
-                            if family == "scene"
-                            else ()
-                        ),
-                    )
-                    for family in FAMILIES
-                ),
+@dataclass(frozen=True)
+class DealGames:
+    scores: list[float | None]
+    receipts: dict[int, GameReceipt]
+
+    @property
+    def fully_replayed(self) -> bool:
+        return self.receipts.keys() == {0, 1, 2, 3} and all(
+            game.replayed for game in self.receipts.values()
+        )
+
+
+def read_deal_games(
+    db: DuckDBPyConnection,
+    storage: Storage,
+    deliveries: Sequence[EndpointDeal],
+) -> dict[str, DealGames]:
+    """Read outcome counts and Command receipts from the selected deliveries."""
+    supplied = {deal.match.key: deal for deal in deliveries if deal.run is not None}
+    if not supplied:
+        return {}
+    tables = {name for (name,) in db.execute("show tables").fetchall()}
+    keys = list(supplied)
+    runs = [deal.run for deal in supplied.values()]
+    held = "(select unnest(?::varchar[]) as run, unnest(?::varchar[]) as match)"
+    scores: dict[str, list[float | None]] = defaultdict(list)
+    if "plays" in tables:
+        for match, score in db.execute(
+            f"""
+            select match, case when p.valid then p.score end
+            from plays p join {held} held using (run, match)
+            where p.seat = 0
+            """,
+            [runs, keys],
+        ).fetchall():
+            scores[match].append(score)
+
+    receipts: dict[str, dict[int, GameReceipt]] = defaultdict(dict)
+    if "card_plays" in tables:
+        references: dict[str, list[tuple[str, EvidenceRef]]] = defaultdict(list)
+        for match, game, digest, size in db.execute(
+            f"""
+            select distinct match, c.game, c.evidence_sha256, c.evidence_bytes
+            from card_plays c join {held} held using (run, match)
+            join blobs b using (run, match)
+            where c.seat = 0 and c.evidence_sha256 = b.sha256
+            """,
+            [runs, keys],
+        ).fetchall():
+            references[digest].append(
+                (
+                    match,
+                    EvidenceRef(
+                        path=evidence_key(digest), sha256=digest, bytes=size, game=game
+                    ),
+                )
             )
-        ),
-        ml=ML,
-        perf=PERF,
+        by_kind = TypeAdapter(dict[str, ActionCutoffCounts])
+        for digest, body in read_blobs(db, storage, references):
+            for match, reference in references[digest]:
+                game = read_evidence(body, reference)
+                expected = Deal.model_validate(supplied[match].match.config)
+                if game.deal != expected.seed or game.leg in receipts[match]:
+                    raise ValueError(f"unexpected replay leg {game.game} for {match}")
+                metadata = game.trace.metadata
+                cutoff = metadata.get("policy_action_cutoff")
+                counts = by_kind.validate_python(
+                    cutoff.get("counts_by_kind") if isinstance(cutoff, dict) else {}
+                )
+                failure = metadata.get("failure")
+                receipts[match][game.leg] = GameReceipt(
+                    replayed=game.replay.get("passed") is True
+                    and game.replay.get("games") == 1,
+                    dropped_actions=sum(
+                        count.dropped_actions for count in counts.values()
+                    ),
+                    unreadable=isinstance(failure, str)
+                    and re.search(r"unreadable|SceneReadFailure", failure, re.I)
+                    is not None,
+                )
+    return {key: DealGames(scores[key], receipts[key]) for key in keys}
+
+
+def raw_update(checkpoint: CheckpointRecord | None) -> str:
+    return (
+        "Missing"
+        if checkpoint is None
+        else f"u{frontier.checkpoint_update(checkpoint)}"
     )
+
+
+def score_row(
+    matches: Sequence[Match[Deal]],
+    delivered: dict[str, EndpointDeal],
+    games: dict[str, DealGames],
+    resamples: NDArray[np.int64],
+) -> str:
+    if not matches:
+        return "— | — | 0/0/0 | — | —"
+    complete = []
+    scores = []
+    receipts = []
+    for match in matches:
+        if match.key not in games:
+            continue
+        played = games[match.key]
+        scores.extend(played.scores)
+        receipts.extend(played.receipts.values())
+        score = delivered[match.key].score
+        if score is not None and played.fully_replayed:
+            complete.append(score)
+    deals = len(DEAL_INDICES)
+    if len(complete) == deals:
+        ci = bootstrap_mean_interval(complete, resamples)
+        result = f"{ci.mean:.1%} ({ci.lower:.1%}–{ci.upper:.1%})"
+    else:
+        result = f"Incomplete ({len(complete)}/{deals} deals)"
+    outcomes = "/".join(str(scores.count(score)) for score in (1.0, 0.5, 0.0))
+    counts = f"{len(scores)}/{len(scores) - scores.count(None)}/{sum(g.replayed for g in receipts)}"
+    cutoff = f"{sum(g.dropped_actions > 0 for g in receipts)} ({sum(g.dropped_actions for g in receipts)})"
+    unreadable = sum(g.unreadable for g in receipts)
+    return f"{result} | {outcomes} | {counts} | {cutoff} | {unreadable}"
+
+
+@overload
+def report() -> Report: ...
+
+
+@overload
+def report(*, source: Path | str) -> str: ...
+
+
+def report(*, source: Path | str | None = None) -> Report | str:
+    """Declare Etude's training panels or render the sealed whole-deal tables."""
+    if source is None:
+        return Report(clock="updates", evals=(), ml=ML, perf=PERF)
+
+    storage = storage_from_uri(source)
+    listing = RunListing.read(storage)
+    state = state_of(
+        read_all(listing, EXPERIMENT, metrics=frozenset()), EXPERIMENT, retained=()
+    )
+    suffix = f"{SCORED_RUN}/tournament.json"
+    held = [key for key in listing.keys if key == suffix or key.endswith(f"/{suffix}")]
+    if len(held) != 1:
+        raise ValueError(
+            f"expected one stored tournament for {SCORED_RUN}, found {len(held)}"
+        )
+    environment = TournamentRun.model_validate_json(
+        storage.get(held[0])
+    ).tournament.environment
+    points = list(comparison_schedule(state))
+    schedules = [
+        [match for seating in point.seatings() for match in seating.matches()]
+        for point in points
+    ]
+    matches = {match.key: match for schedule in schedules for match in schedule}
+    with statsdb(EXPERIMENT, storage) as db:
+        deliveries = read_endpoint_deals(
+            list(matches.values()), db=db, environment=environment
+        )
+        games = read_deal_games(db, storage, deliveries)
+    delivered = {deal.match.key: deal for deal in deliveries}
+
+    head_to_head = [
+        "#### Scene vs v11",
+        "",
+        "| Seed | Comparison | Scene | v11 | Scene score (95% interval) | W/D/L | Games | Cutoffs (offers) | Unreadable |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    progress = [
+        "#### Progress against `native-v4`",
+        "",
+        "| Seed | Raw policy | Scene partner of | Score (95% interval) | W/D/L | Games | Cutoffs (offers) | Unreadable |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    checkpoints = [
+        "#### Scored checkpoints",
+        "",
+        "| Seed | Raw policy | Active seconds | Raw SHA-256 |",
+        "| --- | --- | ---: | --- |",
+    ]
+    progress_rows = []
+    scored_checkpoints: dict[tuple[int, Family, int], CheckpointRecord] = {}
+    # Every comparison uses the same resample indices in frozen deal order.
+    deals = len(DEAL_INDICES)
+    resamples = np.random.default_rng(6510).integers(0, deals, (2000, deals))
+    for point, schedule in zip(points, schedules, strict=True):
+        row = score_row(schedule, delivered, games, resamples)
+        candidate = raw_update(point.candidate)
+        if point.panel in ("time", "updates"):
+            comparison = "Equal time" if point.panel == "time" else "Equal updates"
+            assert not isinstance(point.opponent, Code)
+            head_to_head.append(
+                f"| {point.seed} | {comparison} | {candidate} | {raw_update(point.opponent)} | {row} |"
+            )
+        else:
+            family = "scene" if point.panel == "partner" else point.panel
+            anchor = f"v11 u{point.update}" if point.panel == "partner" else "—"
+            update = (
+                frontier.checkpoint_update(point.candidate)
+                if point.candidate
+                else point.update
+            )
+            if point.candidate is not None and any(
+                match.key in games for match in schedule
+            ):
+                scored_checkpoints[point.seed, family, update] = point.candidate
+            progress_rows.append(
+                (
+                    point.seed,
+                    family,
+                    update,
+                    f"| {point.seed} | {family} {candidate} | {anchor} | {row} |",
+                )
+            )
+    for (seed, family, update), policy in sorted(scored_checkpoints.items()):
+        seconds = active_seconds(policy)
+        clock = f"{seconds:,.2f}" if seconds is not None else "Unavailable"
+        checkpoints.append(
+            f"| {seed} | {family} u{update} | {clock} | `{policy.artifact.sha256}` |"
+        )
+    return "\n\n".join(
+        (
+            "### Equal-time admission\n\n" + equal_time_table(points),
+            "\n".join(head_to_head),
+            "\n".join(progress + [row for *_, row in sorted(progress_rows)]),
+            "\n".join(checkpoints),
+        )
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Render the sealed Scene comparison as Markdown."
+    )
+    parser.add_argument(
+        "--source", required=True, help="Etude results directory or bucket URI"
+    )
+    args = parser.parse_args()
+    print(report(source=args.source))
+
+
+if __name__ == "__main__":
+    main()

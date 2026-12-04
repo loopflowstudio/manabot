@@ -7,12 +7,11 @@ from pathlib import Path
 
 from etude.checkpoints import CheckpointRecord
 from etude.controller.declarations import read_training_jobs
-from etude.controller.experiment import Experiment
-from etude.eval.records import Benchmark, assemble
+from etude.eval.records import Benchmark, Match, assemble
+from etude.eval.result import Result
 from etude.eval.tournament import evaluating, played
 from etude.experiment import state_of
 from etude.jobs import Checkpoints, ExperimentState, TrainingRunSummary
-from etude.page import build, render
 from etude.records import ArtifactRef
 from etude.train.read import read_all
 import pytest
@@ -20,7 +19,10 @@ import pytest
 from experiments import tla_scene_throughput as study, tla_scene_timing as timing
 from experiments.tla_frontier import corpus
 from manabot.eval.tla_trophy_deals import held_out_deal, held_out_pairing
+from manabot.infra.identity import canonical_sha256
 from manabot.recipes.tla_trophy_pools import POOLS, corpus_input, corpus_path
+from manabot.sim.card_evidence import GameTrace, retain_evidence
+from tests.eval.test_card_evaluation import card_fixture
 from tests.fixtures.training_records import recording
 
 
@@ -217,12 +219,60 @@ def test_declares_only_fixed_raw_seed_pairs_on_the_same_64_deals() -> None:
     assert next(study.comparison_schedule(unfinished)).candidate is None
 
 
-def test_report_draws_the_scored_seed_and_records_the_missing_anchor(
+def deal_result(
+    match: Match,
+    scores: tuple[float | None, ...],
+    directory: Path,
+    *,
+    missing_replay: int | None = None,
+) -> Result:
+    plays = []
+    card_plays = []
+    blobs = []
+    for leg, score in enumerate(scores):
+        valid = score is not None
+        plays.append({"seat": 0, "game": leg, "score": score, "valid": valid})
+        if leg == missing_replay:
+            continue
+        game = card_fixture(
+            deal=study.Deal.model_validate(match.config).seed,
+            leg=leg,
+            winner=None if score in (None, 0.5) else (leg + int(score == 0)) % 2,
+        )
+        if not valid:
+            trace = {**game.trace.data, "failure": "timeout", "terminated": False}
+            trace.pop("game_trace_sha256")
+            digest = canonical_sha256(trace)
+            game = game.model_copy(
+                update={
+                    "outcome": "timeout",
+                    "trace_sha256": digest,
+                    "trace": GameTrace(data={**trace, "game_trace_sha256": digest}),
+                }
+            )
+        ref = retain_evidence(directory, game)
+        blobs.append((directory / ref.path).read_bytes())
+        card_plays.append(
+            {
+                "seat": 0,
+                "game": game.game,
+                "evidence_sha256": ref.sha256,
+                "evidence_bytes": ref.bytes,
+            }
+        )
+    return Result(
+        tables={"plays": plays, "card_plays": card_plays},
+        blobs=blobs,
+        execution={"backend": "torch", "device": "cpu"},
+    )
+
+
+def test_report_requires_complete_replayed_deals_and_shows_missing_admission(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(study, "DEAL_INDICES", (0, 1))
-    experiment = "tla_scene_throughput"
+    experiment = study.EXPERIMENT
     first, second = study.SEEDS
     for seed, scene_seconds in ((first, 199), (second, 183)):
         for family, seconds in (("scene", scene_seconds), ("v11", 200)):
@@ -248,13 +298,26 @@ def test_report_draws_the_scored_seed_and_records_the_missing_anchor(
         state.lines, experiment=experiment
     )
     assert not gaps
-    names = {
-        study.seating_name(first, "time", 400, index) for index in study.DEAL_INDICES
+    scores = {
+        study.seating_name(first, "time", 400, 0): (1, 1, 1, 1),
+        study.seating_name(first, "time", 400, 1): (1, 1, 0, 0),
+        study.seating_name(second, "updates", 400, 0): (1, 0, 0, 0),
+        study.seating_name(second, "updates", 400, 1): (1, 1, None, 1),
+        study.seating_name(first, "scene", 400, 0): (0, 0, 0, 0),
+        study.seating_name(first, "scene", 400, 1): (1, 0, 0, 0),
+        study.seating_name(first, "v11", 400, 0): (1, 1, 1, 1),
+        study.seating_name(first, "v11", 400, 1): (1, 1, 1, 1),
     }
+    without_replay = study.seating_name(first, "v11", 400, 1)
     calls = tournament.schedule()
-    wanted = {call.match.key for call in calls if call.seating in names}
-    assert len(wanted) == len(study.DEAL_INDICES)
-    assert all(sum(call.match.key == key for call in calls) == 2 for key in wanted)
+    wanted = {
+        call.match.key: (
+            scores[call.seating],
+            2 if call.seating == without_replay else None,
+        )
+        for call in calls
+        if call.seating in scores
+    }
     checkpoints = tuple(point.ref for point in job.checkpoints)
     pending = played(
         job.tournament,
@@ -271,38 +334,32 @@ def test_report_draws_the_scored_seed_and_records_the_missing_anchor(
         lines=state.lines,
         matches=matches,
         directory=tmp_path,
-        run=job.name,
+        run=study.SCORED_RUN,
     ) as active:
         for match in active.matches:
+            results, missing_replay = wanted[match.key]
             active.store(
                 match,
-                {"plays": [{"seat": 0, "score": 0.75}, {"seat": 1, "score": 0.25}]},
+                deal_result(
+                    match, results, tmp_path / "blobs", missing_replay=missing_replay
+                ),
             )
 
-    page = build(
-        tmp_path,
-        Experiment(
-            name=experiment,
-            file=Path(study.__file__),
-            eval=study.eval_jobs,
-            report=study.report,
-        ),
+    view = study.report(source=tmp_path)
+    assert (
+        f"| {first} | Equal time | u400 | u400 | 75.0% (50.0%–100.0%) | 6/0/2 | 8/8/8 |"
+        in view
     )
-    for panel in page.panel_selections[:2]:
-        points = [
-            point
-            for point in page.points
-            if point.selection == panel.selection and point.value is not None
-        ]
-        assert points
-        assert all(point.value == 0.75 and point.whole for point in points)
-        assert {point.run for point in points} == {f"scene@{first}"}
-    assert f"Equal active time, seed {first}" in render(page)
-    admission = study.equal_time_table(state)
-    [missing] = [
-        line
-        for line in admission.splitlines()
-        if line.startswith(f"| {second} | u400 |")
-    ]
-    assert "200.00 s" in missing
-    assert "| Missing | 183.00 s | No Scene raw milestone in the 5% window |" in missing
+    assert f"| {first} | Equal updates | u400 | u400 | 75.0% (50.0%–100.0%) |" in view
+    assert f"| {second} | u400 | u400 at 200.00 s," in view
+    assert "| Missing | 183.00 s | No Scene raw milestone in the 5% window |" in view
+    assert f"| {second} | Equal time | Missing | u400 | — | — | 0/0/0 |" in view
+    assert (
+        f"| {second} | Equal updates | u400 | u400 | Incomplete (1/2 deals) | 4/0/3 | 8/7/8 |"
+        in view
+    )
+    assert f"| {first} | scene u400 | — | 12.5% (0.0%–25.0%) |" in view
+    assert (
+        f"| {first} | v11 u400 | — | Incomplete (1/2 deals) | 8/0/0 | 8/8/7 |" in view
+    )
+    assert not study.report().evals

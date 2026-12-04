@@ -43,12 +43,14 @@ learning batch size before advantage filtering.
 A separate diagnostic run traces up to 16 admitted learner rows from update 2
 for each family. Both Scene scorers use the same decisions and weights.
 `profiles/` holds compressed Chrome traces and `sdpa_receipt.json` files
-with the exact head widths, attention operators, transfer bytes and copies,
-and operator times. Earlier rental figures from
-[the parity study](tla_scene_parity.md) (`7.835–7.971 ms/row` Scene vs
-`3.664–4.261 ms/row` v11 across separate hosts) are retained only as historical
-context. The old scorer runs on the current engine alongside post-R14 Scene
-and v11.
+with attention operators, transfer bytes and copies, and operator times. New
+receipts record `learned_head_dim` and `sdpa_head_dim`. The latter is the
+actual Q/K/V input width observed in the diagnostic warmup. The old scorer
+runs on the current engine alongside post-R14 Scene and v11.
+
+Earlier rentals measured `7.835–7.971 ms/row` for Scene and
+`3.664–4.261 ms/row` for v11 across separate hosts. Those readings provide
+historical context. [Parity study](tla_scene_parity.md)
 
 Wider execution-chunk probes (64, 128 and 256 rows) hold the logical minibatch
 at 256 and keep 16 collection streams. The five-update `w160l8` Scene probe
@@ -58,7 +60,9 @@ forward and optimizer step counts. These baseline arms run eagerly.
 On December 3, the two-stream CPU smoke completed two games and collected
 374 rows in each timing arm. Both Scene scorers agreed to `1e-6` on legal
 log-probabilities and values for the same two rows and weights. All three
-traces and SDPA receipts were readable.
+traces and SDPA receipts were readable. On December 4 UTC, the updated CPU
+receipts recorded 16 learned features and 24 SDPA features per head for
+both Scene scorers, and 16 learned and 16 SDPA features for v11.
 
 ### Same-host L4 results
 
@@ -212,9 +216,8 @@ Each matchup reports attempted, valid, replayed, cutoff, and unreadable counts,
 raw checkpoint SHA-256 digests and active clocks, and whole-deal 95% bootstrap
 intervals resampling the 64 deals per seed pair. The admission table keeps
 every v11 anchor, including its active clock, Scene's last active clock, and
-the reason for any missing partner. The Etude curves select each seed's fixed
-deal seatings. When two panel points name the same checkpoint pair, Etude
-plays each deal once.
+the reason for any missing partner. When two comparison points name the same
+checkpoint pair, Etude plays each deal once.
 
 ### Equal-time admission
 
@@ -241,7 +244,9 @@ families scored between 15.6% and 16.4% across the two seeds.
 Each score counts a win as one point and a draw as half a point. The
 95% intervals use 2,000 bootstrap resamples of 64 whole four-leg deals
 with seed 6510. They describe variation across deals for each fixed seed
-pair. W/D/L counts wins, draws, and losses from the named policy's side.
+pair. A point needs four valid legs with Command replay evidence for each
+of its 64 deals. W/D/L counts wins, draws, and losses from the named
+policy's side.
 The Games column gives attempted, valid, and Command-replayed legs in the
 supplying deals. Cutoffs count games with dropped policy offers, with the
 number of dropped offers in parentheses. Unreadable counts Scene read
@@ -329,30 +334,33 @@ release optimization and reached `ObservationCapacity` at
 `opponent_permanents 113 > 96`. The deal kept its original match key
 `5beec510ab648d427f3cb42c7a6ab082b0f6c772dea3e913d4803be1f6f660bd`,
 checkpoints, seeds, and time limit in both retries. The supplying attempt
-has 63 complete deals and three valid legs of deal 39. The equal-update
-row has no 64-deal score or interval. The arena retains both timeouts and
-the capacity error.
+has 63 complete deals and three valid legs of deal 39. This limits the
+frozen study to one complete equal-update seed pair. The arena retains
+both timeouts and the capacity error.
 
 ## Running
 
 Validate the experiment declaration and deck-disjoint schedule offline before
-launching rentals, then render the report from Etude's job store:
+launching rentals.
 
 ```sh
 uv run etude check experiments/tla_scene_throughput.py
 uv run etude check experiments/tla_scene_throughput.py --stage timing
 uv run etude launch experiments/tla_scene_throughput.py --rent bench-rp-l4 --source r2://manabot/jobs --quote --stage timing --job timing
-ETUDE_HOME="$(mktemp -d)" doppler run -p manabot -c prd -- \
-  uv run --no-sync --with 'etude-sdk[s3,eval]==0.5.3' etude report \
-  experiments/tla_scene_throughput.py --source r2://manabot/jobs/tla_scene_throughput
 ```
 
 `etude check` validates the training declarations and shows their cost ceilings.
 The focused `tests/eval/test_tla_scene_throughput.py` checks the staged corpus,
-deck disjointness, and the equal-time seating rule. `etude report` draws the
-training metrics and available game scores from the run store. Its equal-update
-chart for seed 60903 aggregates the 255 scored legs. The table above
-requires all 64 deals for a matchup score.
+deck disjointness, the equal-time seating rule, and complete-deal rendering.
+Render the admission and strength tables and checkpoint ledger above from the
+sealed Etude records with this read-only command. `etude report` draws the
+training metrics.
+
+```sh
+doppler run -p manabot -c prd -- \
+  uv run --no-sync --with 'etude-sdk[s3,eval]==0.5.3' python -m experiments.tla_scene_throughput \
+  --source r2://manabot/jobs/tla_scene_throughput
+```
 
 For a local wiring check, run a fresh two-stream CPU update per timing arm
 and write the retained-minibatch traces.
