@@ -1,27 +1,27 @@
-at: 511e390fa433e799f674cbc234bb91180e2f4757
+at: e66e064b3f72c4302063a3e5c49c94fa02d1614f
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: Frozen trial, CPU evidence and packed RunPod admission
+    why: Both Blackwell probes, synced replay and training placement
+  - path: scratch/plan.md
+    why: Completed parity work and remaining strength comparison
+  - path: manabot/scene/input.py
+    why: Offsets for runtime and printing program spans
+  - path: manabot/backends/torch/scene_policy.py
+    why: Shared program pooling in token order
   - path: experiments/tla_scene_scale.py
-    why: Four-writer startup, shared time window and replay scoring
-  - path: manabot/training/loops/self_play.py
-    why: Admission of the selected policy architecture
-  - path: manabot/recipes/tla_trophy.py
-    why: Scene setup on the standing trophy roster
-  - path: managym/src/scene/choices.rs
-    why: Flashback price and route on each native offer
-  - path: managym/src/scene/mod.rs
-    why: Exile consequence on announced and stacked spells
-  - path: managym/src/scene/words.rs
-    why: Strict admission of live route and payment terms
-  - path: experiments/replay_scene_scale_failures.py
-    why: Ledger replay and native next-state evidence
-  - path: managym/src/scene/tests.rs
-    why: Route, exit, copy and payment behavior
+    why: Four-writer probe and scoped scoring readout
+  - path: manabot/eval/tla_control.py
+    why: Training configuration and replay-complete endpoint reads
   - path: tests/training/test_scene_self_play.py
-    why: Four-writer startup, CPU smokes and checkpoint admission
+    why: Original forwards, fixed-program control and Adam parity
+  - path: tests/model/test_scene_programs.py
+    why: Span pooling, empty rows and overlapping gradients
   - path: tests/eval/test_tla_scene_scale.py
-    why: Placement, shared-window checkpoints and replay-complete scoring
+    why: Queued and failed launches and shared listing
+  - path: experiments/replay_scene_scale_failures.py
+    why: Frozen frame, branch and next-state evidence
+  - path: managym/src/scene/tests.rs
+    why: Flashback offer, stack exit and private payment checks
 hide:
   - path: scratch/concept-review.page.html
     why: Compiled copy of the concept review source
