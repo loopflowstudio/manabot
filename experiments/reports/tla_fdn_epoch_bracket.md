@@ -1,6 +1,6 @@
 # Epochs and learning rate on 50/50 TLA+FDN w384l8
 
-**Exploratory.** The control and both two-epoch arms completed 400 updates on the shared RunPod L40S. The two four-epoch arms are still training. The one-epoch, 4× learning-rate arm delivered its update-100 checkpoint before a CUDA out-of-memory failure. Held-out scoring is underway on the owned mini. In the first delivered training ledgers, 18 recovered games reproduced observation-capacity failures.
+**Exploratory.** Five arms completed 400 updates on the shared RunPod L40S. The one-epoch, 4× learning-rate arm delivered its update-100 checkpoint before a CUDA out-of-memory failure. Held-out scoring is underway on the owned mini. Across the six training ledgers, all 58 recovered games reproduced observation-capacity failures.
 
 ## Question
 
@@ -62,10 +62,10 @@ Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25
 | --- | --- |
 | `tla_fdn_epoch_bracket/ep1-lr1@40902` | Succeeded, u400 |
 | `tla_fdn_epoch_bracket/ep2-lr1@40902` | Succeeded, u400 |
-| `tla_fdn_epoch_bracket/ep4-lr1@40902` | Running |
+| `tla_fdn_epoch_bracket/ep4-lr1@40902` | Succeeded, u400 |
 | `tla_fdn_epoch_bracket/ep1-lr4@40902` | Failed, last launcher update 107, u100 checkpoint available |
 | `tla_fdn_epoch_bracket/ep2-lr3@40902` | Succeeded, u400 |
-| `tla_fdn_epoch_bracket/ep4-lr3@40902` | Running |
+| `tla_fdn_epoch_bracket/ep4-lr3@40902` | Succeeded, u400 |
 
 ### Pinned commits and inputs
 
@@ -96,3 +96,5 @@ Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25
 **2026-12-04 09:37 UTC — both two-epoch arms reached update 400.** The baseline-rate arm averaged 71.7 active seconds per update and completed 108,477 games. The 3× rate arm averaged 70.9 seconds and completed 109,014 games. All 21 recovered failures reproduced on Command replay (19 permanent overflows and two stack overflows). Neither arm recorded a rejected step or nonfinite value. Endpoint policies and per-update health are published under `experiments/data/mtg696/`.
 
 **2026-12-04 UTC — first held-out game failure.** At update 300, `ep2-lr1` earned 60 points in 127 scored FDN games against native-v4. One scheduled game failed, leaving the score bounded by 60–61 points out of 128 (46.9–47.7%). On deal 54008, leg 1, the Command replay matched the decision at action index 209 and reproduced 129 permanents against a limit of 96. The original game, Commands and replay receipt are published under `experiments/data/mtg696/evaluation-failures/`. [Permanent capacity](loopflow://manabot/task/MTG-548)
+
+**2026-12-04 12:04 UTC — training ended.** Both four-epoch arms reached update 400. Across the six original attempts, 573,044 training games completed. All 58 recovered failures reproduced at the recorded decision with the same error (47 permanent overflows, 11 stack overflows). Etude reported the shared rental deleted at 12:04 UTC, and RunPod inventory confirmed its pod was absent. Held-out scoring continued on the owned mini.
