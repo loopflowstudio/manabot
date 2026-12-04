@@ -326,6 +326,7 @@ def execute_cell(
         "TORCHINDUCTOR_CACHE_DIR": str(out / "inductor"),
         "TRITON_CACHE_DIR": str(out / "triton"),
         "TORCHINDUCTOR_FX_GRAPH_REMOTE_CACHE": "0",
+        "MANABOT_COMPILE_CACHE": "0",
         **(INDUCTOR_ENV if inductor_env is None else inductor_env),
     }
     print(f"start {out.name} {cell.size} {seed} {cell.arm}", flush=True)

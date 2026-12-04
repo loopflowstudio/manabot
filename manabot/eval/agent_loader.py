@@ -198,6 +198,9 @@ def load_torch_policy(
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "1")))
     model, _ = load_checkpoint(str(path))
     model.to(device).eval()
+    # Reuse machine-local and R2 Inductor caches for CUDA evaluation; keep CPU
+    # and MPS eager.
+    model._compile_forward = device.type == "cuda"
     with torch_forward_context(precision, device):
         model.cache_programs()
     return model

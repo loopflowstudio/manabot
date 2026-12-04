@@ -72,7 +72,7 @@ def test_cpu_and_fresh_policy_never_compile() -> None:
         close_collector(collector)
 
     agent._compile_forward = True
-    with patch("manabot.backends.torch.policy.compiled_forward_body") as compiled:
+    with patch("manabot.backends.torch.policy.run_compiled_forward") as compiled:
         logits, values = agent.forward_distribution(obs)
     compiled.assert_not_called()
     assert torch.isfinite(values).all()
