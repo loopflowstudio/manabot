@@ -22,7 +22,7 @@ from pathlib import Path
 import random
 from tempfile import TemporaryDirectory
 from time import perf_counter
-from typing import Any, Literal, Protocol
+from typing import Annotated, Any, Literal, Protocol
 from uuid import uuid4
 
 from etude.records import Clock
@@ -35,6 +35,8 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    TypeAdapter,
+    ValidationError,
     model_validator,
 )
 
@@ -704,15 +706,19 @@ def resume_model(saved: ModelConfig, model: ModelConfig) -> None:
 
 
 def resume_learning(saved: dict[str, object], current: dict[str, object]) -> None:
-    # compatibility: remove in 0.4.0 (implicit training saves)
-    if saved.get("gradient") == "damped_policy" and "warmup_updates" not in saved:
-        saved = {**saved, "warmup_updates": 0}
-    if saved != current:
-        raise ValueError(
-            "resumed learning settings differ from the saved run; "
-            "resume with the run's learning settings or from the revision "
-            "that started the run"
-        )
+    message = (
+        "resumed learning settings differ from the saved run; "
+        "resume with the run's learning settings or from the revision "
+        "that started the run"
+    )
+    try:
+        recorded = TypeAdapter(
+            Annotated[Learning | DampedPolicyLearning, Field(discriminator="gradient")]
+        ).validate_python(saved)
+    except ValidationError as error:
+        raise ValueError(message) from error
+    if recorded.model_dump(mode="json") != current:
+        raise ValueError(message)
 
 
 def write_policy(

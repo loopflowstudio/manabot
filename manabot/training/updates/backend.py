@@ -65,6 +65,7 @@ class RL(LossTerms, Protocol):
         gamma: float,
         lam: float,
         bootstrap_indexes: np.ndarray | None = None,
+        counter: np.ndarray | None = None,
     ) -> tuple[Array, Array]: ...
 
     def entropy(self, logs: Array, valid: Array) -> Array: ...
@@ -91,6 +92,7 @@ class RL(LossTerms, Protocol):
         bootstrap: Array,
         trace_lambda: float,
         bootstrap_indexes: np.ndarray | None = None,
+        counter: np.ndarray | None = None,
     ) -> Array: ...
 
 
