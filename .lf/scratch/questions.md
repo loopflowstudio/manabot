@@ -169,3 +169,7 @@ recipe adopts 4,000 updates.
 This sync target predates PR #736. The later landing of PR #736 or #738
 owns enabling compile in `load_evaluator` and recording it in
 `InferenceExecution`.
+
+The installed Academy smoke test reproduced HTTP 500 with FastAPI 0.165.1
+and OpenTelemetry 1.46. Disable FastAPI's OpenTelemetry log integration in
+Academy while keeping the existing local logging and supported dependency range.
