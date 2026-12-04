@@ -44,6 +44,6 @@ first:
     why: Sampling keeps all aliases of each hidden capture
   - path: managym/tests/semantic_conformance_tests.rs
     why: Seeded lockstep consumes the new receipt
-  - path: conformance/semantic-kernel-w17-v6/evidence-ability-resolution.json
-    why: Eleven updated trace digests
+  - path: conformance/semantic-kernel-w17-v6/evidence-play-permissions-ability-resolution.json
+    why: Eleven updated trace digests against main's v42 evidence
 hide: []

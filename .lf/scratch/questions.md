@@ -30,6 +30,13 @@ All three concept-review questions were answered headless with the review's reco
 
 Keep the MTG-683 assumptions first alongside the incoming notes from main.
 
+- Keep this Task's plan, review page and tour on the active scratch paths.
+  Main's MTG-726 versions remain at `bb1a42a139`.
+- Use main's v42 hash with the resolving ability in canonical stack state.
+  Regenerate the active semantic receipt from the merged catalog. Keep
+  main's frozen receipts and leave Academy receipt adoption to the Pass 5
+  copy-lifetime comparison.
+
 # MTG-725 open questions
 
 - **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of
@@ -96,6 +103,45 @@ batch through the random selection path used by Curse-Marring Demon and
 Getaway Barrel. The Academy openings retain main's Commands, which match
 the FRA branch's Commands. The active receipts use the combined catalog.
 The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
+
+## MTG-726 decisions after concept review 1 (reversible, taken headless)
+
+- **Q1 → 1a:** `StaticAbility::Flashback` / `Disturb` stay as authored keywords
+  expanding to a permission via `play_permission()`. Alternative: delete them
+  and have authors write the permission (kickoff plan).
+- **Q2 → 2b:** `CastWindow.free: bool` stays; fold to `cost: PlayCost` when a
+  resolution-time cast first needs another cost.
+- `play_route_code` fallbacks for new shapes: graveyard static → 7, exile
+  static → 12, rather than appending codes 13+ (observed column).
+- `MaxHandSize::Unlimited` absorbs both no-maximum variants.
+
+## MTG-726 linked-exile query
+
+- The shared query returns distinct `CardTypes` for the exact linked exile
+  appearances. The predicate tests for a match and the discount counts the
+  intersection. The linked-name predicate reads names through the same exile
+  iterator.
+
+## MTG-726 decisions after concept review 2 (reversible, taken headless)
+
+- Combined offers: one offer per distinct resolved cast among unlimited/SelfCard
+  routes, first admitting source named. Passed over: a fifth
+  `PlayRoute::Unlimited(scope)` and splitting `PlayTerms` into admission/cast.
+- Granted flashback = `LeaveStack::Exile` via `PlayTerms::flashback(cost)`.
+  Passed over: `keyword` on `Effect::GrantPlay` (Option B).
+
+## MTG-726 Pass 1 decisions
+
+- Retain the priced obligations in the existing payment and carry stack
+  departure and turn-limit use in the announced cast. Payment can remove the
+  permission source without looking the terms up again.
+- Compare timing, alternative-cost availability and waterbend along with the
+  resolved cost, additional costs, spending and stack departure. This keeps
+  routes that happen to have the same price but allow different casts.
+- Forge's [MayPlay application](https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/staticability/StaticAbilityContinuous.java)
+  passes the approving static to the card. XMage's [asThough query](https://github.com/magefree/mage/blob/master/Mage/src/main/java/mage/abilities/effects/ContinuousEffects.java)
+  collects approving abilities. These paths preserve source identity and do
+  not establish a precedent for merging equal offers.
 
 ## MTG-597 assumptions and choices
 
@@ -176,6 +222,50 @@ fixtures' entries. The refreshed receipts use the suffix
   rows for cards main built after the conversion; rerun `report` after the last
   sync before landing. Alternative 1b: leave them for the next VOW Task.
 
+## MTG-726 sync
+
+The active plan, concept review and tour stay with MTG-726. The MTG-725
+versions are in their main commit. The VOW catalog and behavior tests keep
+the incoming additions alongside the permission definitions and regression.
+
+## MTG-726 Pass 2 decisions
+
+- Hand-size adjustments add before clamping at zero. This preserves the
+  previous result of `7 - 9 + 3 = 1` and the plan's net-adjustment rule.
+- The v11 `no_maximum_hand_size` flag still requires a resolved unlimited
+  effect and an unlimited effective maximum. Printed abilities remain in the
+  card program, as the existing static hand-count witness expects.
+
+## MTG-726 Pass 3 decisions
+
+- Shared play scopes and linked-exile terms retire the old combined program
+  tokens. Like-for-like duration and mana-value names carry their learned
+  vectors forward. The numeric hand-size modifier supplies the vector for
+  `MaxHandSize` in both the program and the effect-name table.
+- Canonical match-state hash version 42 covers the new permission and
+  announcement serialization. The new receipts use the `play-permissions`
+  suffix.
+- The pinned pilot replayed before recording. The declared vocabulary update
+  changes only the recording's reason and revision.
+
+## MTG-726 Pass 4 decisions
+
+- The permission-heavy run uses 100 seeds and one basic land of each color
+  after the opening decisions, so expensive permission sources enter play.
+  All 12 route codes occurred in the resulting offers.
+- Keep the exact label comparison to the original base. Use the synced
+  base as a second control to attribute label changes from the VOW sync.
+
+## MTG-726 decisions after concept review 3 (reversible, taken headless)
+
+- **Q1 → 1a:** add `PlayCost::OwnManaCost` and `is_alternative()`; the four
+  granted-flashback cards author it and legality stops reading `LeaveStack::Exile`
+  for "is this an alternative cost". Passed over: keep the departure inference
+  until jump-start lands. Adds one program token inside the declared pilot break.
+- **Q2 → 2a:** resolve each route's permission once per offer in this Task
+  (`Arc<StaticPlay>`, scope-only accessor). Passed over: only if CI's Engine
+  Budget fails.
+
 ## MTG-597 compression
 
 A selected authored set includes linked defects for its eligible definitions,
@@ -205,3 +295,88 @@ owns enabling compile in `load_evaluator` and recording it in
 The installed Academy smoke test reproduced HTTP 500 with FastAPI 0.165.1
 and OpenTelemetry 1.46. Disable FastAPI's OpenTelemetry log integration in
 Academy while keeping the existing local logging and supported dependency range.
+
+## MTG-726 sync with MTG-597
+
+The shared plan, concept review and tour describe MTG-726. The MTG-597
+versions are in main commit `8936514ea`. This sync brings in the coverage
+audit and its review records without changing the engine catalog or
+conformance receipts.
+
+## MTG-726 Pass 5 decisions
+
+- The permission board adds Omnipresence beside Omniscience and Iroh beside
+  printed flashback so it exercises equal offers in hand and graveyard. It
+  also keeps Vizier's library-top play and Muldrotha's per-type offers.
+- `OwnManaCost` has no predecessor token. The four updated definitions move
+  the catalog digest within the declared pilot vocabulary change. The active
+  Academy and conformance receipts replay against that catalog.
+
+## Concept review 4 (realign pass 3)
+
+- Finding 1 (carry one resolved permission view through pricing): took 1a,
+  leave it until the first non-mana `PlayCost`. Alternative 1b collapses the
+  four wrapper pairs now at the cost of a lifetime through payment, preview,
+  Scene and observation. Recorded under the plan's Deferred findings for
+  ship-review.
+
+## MTG-726 compression
+
+Keep the selected priority cast as the value passed to preview and target
+selection. A resolving instruction already owns a `CastOffer` and can build
+its choices directly. This removes `CastAuthority` without carrying a
+borrowed permission through payment.
+
+## MTG-726 draft publication
+
+Use GitHub's draft option after `lf sync`. The installed app's `lf publish`
+publishes ready PRs, and the older `lf pr publish` also marks drafts ready.
+
+## MTG-726 Engine Budget repair
+
+Keep the 10% budget and its reference. In run 47415530426 at `c413de4720`,
+all four digests matched. The worst reply was 1.514 s against a 1.510 s
+limit. Both candidate samples used more process CPU time than either
+reference sample. Reuse the priority scan's evaluated play rules and check
+the selected face once across its routes.
+
+All 20 directed debug tests passed. The local release search run matched
+all three full score digests, 22,784 simulations and zero caps against the
+reference and the failed CI run. On the M4 Max a single run of the fix retired
+656,998,760,765 instructions against 647,709,560,817 for the budget reference
+(+1.43%). The same-runner CI comparison decides the timing gate.
+
+## MTG-677 sync
+
+CUDA v11 compilation stays scoped to registered checkpoint evaluation. Academy
+and sweep forwards keep the eager execution measured in the search report.
+Main's QA page keeps its path. The search QA source moves to
+`scratch/search-sweep-qa.page.html` beside its screenshots.
+
+Keep both vector readers during the credit-assignment sync. Search reads
+terminal winners through `winner_indices`, and credit assignment reads live
+decision counters through `_acting_player_clocks`.
+
+## MTG-741 assumptions and choices
+
+- **`WHOLE_SET_BOOSTERS = {"fra"}` in `scripts/cards/limited_sheets.py::main_booster`, no promo clause (concept review 1a, taken headless; for ship-review).** Passed over: the planned `UNFLAGGED_BOOSTER_SETS` with a `not promo` clause, whose name collides with "unflagged means no index" and whose clause selects nothing.
+- **Per-sheet `indexed_in_boosters` switch (concept review 2a, taken headless).** File a separate Task to delete it; folding it in (2b) would change `dft`/`tdm`/`eoe`/`ecl`/`spm` pools, outside this Task.
+- **Select `fra-spg` by `released_at="2026-10-02"` with no new JSONL fixture (reversible, for ship-review).** `set:spg` + `released_at == "2026-10-02"` uniquely matches all 10 FRA Play Booster Special Guests (CN 159–168) on Scryfall and already backs `.lf/wave/coverage/targets/fra-spg.tsv`. Passed over: adding a duplicate `managym/cards/tests/fixtures/fra-spg-bonus-sheet.jsonl`.
+- Scope the printing refresh to the FRA memberships. The December 4 snapshot
+  adds 28 unrelated memberships and changes reprint metadata under both
+  generator versions. Keep those changes for a separate catalog refresh.
+- The Rust catalog test checks exact FRA membership. The Python test uses
+  the public format to count 295 cards, admit a pool-backed deck containing
+  Ajani Resolute and Necrodominance, and reject Force of Negation.
+- Headless ship-review kept `WHOLE_SET_BOOSTERS = {"fra"}`, the `2026-10-02`
+  release-date selector for `fra-spg`, and the FRA-scoped `boosters.tsv` diff
+  unchanged, left `LimitedSheet.indexed_in_boosters` removal and the 28-row
+  Scryfall snapshot drift with MTG-729 (no duplicate Task filed), and advanced
+  to delivery; Questions 1–2 remain open on `ship-review.page.html`.
+
+## MTG-726 sync with MTG-741
+
+Keep the MTG-726 plan, concept review, QA pages and tour at their working
+paths. The FRA versions are in main commit `cb74d9db58`, along with the
+Limited booster index. Booster membership is printing metadata outside the
+card definition digests.

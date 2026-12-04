@@ -11,7 +11,6 @@ use std::borrow::Borrow;
 use crate::{
     agent::action::{Action, AgentError},
     flow::{
-        cast_permission::PlayRoute,
         decision::{Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion},
         event::GameEvent,
         game::{serialize_announced_ability, ActivationSource, CastChoices, Game, PendingChoice},
@@ -323,7 +322,7 @@ impl CostComponent {
             PaymentCost::RemoveCounters { from, kind, count } if *count > 0 => {
                 vec![Self::RemoveCounters {
                     from: from.clone(),
-                    kind: Some(*kind),
+                    kind: *kind,
                     remaining: *count,
                     choosing_from: None,
                 }]
@@ -360,17 +359,6 @@ impl CostComponent {
                 }
             }
         }
-    }
-}
-
-/// "Remove N counters from among creatures you control", of any kinds
-/// (Quilled Greatwurm's graveyard cast).
-pub(crate) fn creature_counters_cost(remaining: u8) -> CostComponent {
-    CostComponent::RemoveCounters {
-        from: ObjectSelector::each_you_control(CardPredicate::creature()),
-        kind: None,
-        remaining: u16::from(remaining),
-        choosing_from: None,
     }
 }
 
@@ -827,7 +815,7 @@ impl Game {
                             cost,
                             PaymentCost::RemoveCounters {
                                 from: ObjectSelector::This,
-                                kind: CounterKind::Loyalty,
+                                kind: Some(CounterKind::Loyalty),
                                 ..
                             }
                         ))
@@ -1446,11 +1434,6 @@ impl Game {
                 let card = cast.spell(&self.state[*object]);
                 if cast.kicked && card.bargain() {
                     owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
-                }
-                if cast.route == Some(PlayRoute::PrintedGraveyard) {
-                    if let Some(remaining) = card.graveyard_counter_cast() {
-                        owed.push(creature_counters_cost(remaining));
-                    }
                 }
                 // The selected branch's mana is priced with the spell's;
                 // its life is paid as the payment completes.

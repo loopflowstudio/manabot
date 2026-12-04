@@ -1,5 +1,9 @@
 //! Tests for cards filed in `src/tdm.rs`, in card order.
 
+use managym::state::permission::PlayCost;
+
+use managym::state::permission::{PlayDuration, PlayTerms};
+
 use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
     inspect::{can_cast, card_of, now, offered_cards, top_spell},
@@ -465,10 +469,15 @@ fn free_exile_grant_casts_charring_bite_with_no_mana() {
     let mut s = five_color_unfunded_setup(&["Twinmaw Stormbrood", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let spell = move_from_library(&mut s, 0, "Twinmaw Stormbrood", ZoneType::Exile);
-    s.game_mut().state.cast_permissions.grant(PlayGrant {
-        cost: Some(ManaCost::default()),
-        ..PlayGrant::new(spell, PlayerId(0))
-    });
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        spell,
+        PlayerId(0),
+        PlayDuration::WhileInZone,
+        PlayTerms {
+            cost: PlayCost::Mana(ManaCost::default()),
+            ..PlayTerms::default()
+        },
+    ));
     s.game_mut().scenario_refresh_priority().unwrap();
     choose(
         &mut s,
@@ -508,10 +517,15 @@ fn scavenger_regent_exude_toxin_paid_and_free() {
             },
         );
         if free {
-            s.game_mut().state.cast_permissions.grant(PlayGrant {
-                cost: Some(ManaCost::default()),
-                ..PlayGrant::new(spell, PlayerId(0))
-            });
+            s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+                spell,
+                PlayerId(0),
+                PlayDuration::WhileInZone,
+                PlayTerms {
+                    cost: PlayCost::Mana(ManaCost::default()),
+                    ..PlayTerms::default()
+                },
+            ));
         }
         s.set_player_mana_pool(0, "2BB");
         s.game_mut().mana_payment[0] = ManaPayment::Auto;

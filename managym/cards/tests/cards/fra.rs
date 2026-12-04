@@ -1,4 +1,6 @@
 use crate::{cast_prepared_insets, support::game::Scenario};
+use managym::state::permission::LeaveStack;
+
 use managym::state::ability::PaymentCost;
 
 #[test]
@@ -4221,6 +4223,33 @@ fn loot_counts_signed_distinct_powers_through_the_mana_planner() {
 }
 
 #[test]
+fn omnipresence_and_omniscience_share_one_free_cast_offer() {
+    use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
+    use managym::{agent::observation::Observation, state::game_object::PlayerId};
+
+    let mut s =
+        five_color_unfunded_setup(&["Omnipresence", "Omniscience", "Bear Cub", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Omnipresence");
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+
+    let cast_prices = |s: &mut Scenario| {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        Observation::for_player(s.game(), PlayerId(0))
+            .action_space
+            .actions
+            .into_iter()
+            .filter_map(|offer| offer.route_mana_value)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(cast_prices(&mut s), [1, 0]);
+
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    assert_eq!(cast_prices(&mut s), [1, 0]);
+}
+
+#[test]
 fn thalia_taxes_omnipresence_free_casts() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
@@ -5724,7 +5753,7 @@ fn stingcaster_flashback_is_exact_expires_and_exiles_the_cast_spell() {
     assert!(!castable(&mut expired, first));
     cast_card(&mut s, first);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
-    assert!(top_spell(&s).flashback);
+    assert!((top_spell(&s).leave_stack == LeaveStack::Exile));
     settle(&mut s);
     assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
 }
@@ -10524,4 +10553,45 @@ fn traxos_stays_tapped_and_untaps_once_per_artifact_or_creature_spell() {
     cast(&mut s, "Murmuring Volume");
     settle(&mut s);
     assert!(!tapped(&s, traxos));
+}
+
+#[test]
+fn omniscience_cast_survives_sacrificing_its_permission_source() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast_card, choose, settle},
+    };
+    use managym::agent::action::Action;
+    use managym::state::{
+        card::{AdditionalCost, SacrificeCost},
+        player::ManaPayment,
+        predicate::CardPredicate,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Omniscience", "Divination", "Bear Cub"]);
+    let omniscience = s.force_permanent_on_battlefield(0, "Omniscience");
+    let source = card_of(&s, omniscience);
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    let spell = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.game_mut().state[spell]
+        .additional_costs
+        .push(AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate::default(),
+            count: 1,
+            another: false,
+        })));
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    choose(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == source),
+    );
+    assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    assert_eq!(top_spell(&s).leave_stack, LeaveStack::Normal);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
 }

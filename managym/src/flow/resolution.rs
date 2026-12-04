@@ -1,3 +1,4 @@
+use crate::state::permission::PlayDuration;
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a
 // resolution can suspend on a mid-resolution decision (see decision.rs).
@@ -690,10 +691,10 @@ impl ValueEnv for GameValueEnv<'_> {
 
     fn atom(&self, value: &EffectValue) -> Option<i32> {
         if matches!(value, EffectValue::SharedCardTypesWithExiledWithSource) {
-            return Some(
-                self.game
-                    .card_types_shared_with_exiled(self.source?, self.cast_spell?),
-            );
+            let spell = self.cast_spell?;
+            let linked = self.game.linked_to_printed(self.source?);
+            let exiled = self.game.linked_exiled_card_types(linked);
+            return Some(spell.types.types.intersection(&exiled.types).count() as i32);
         }
         let frame = self.frame?;
         Some(match value {
@@ -2824,16 +2825,7 @@ impl Game {
                 }
                 None
             }
-            Effect::GrantPlay {
-                what,
-                until,
-                play_lands,
-                flashback,
-                spending,
-                condition,
-                spells,
-            } => {
-                let turn = self.state.turn.turn_number;
+            Effect::GrantPlay { what, until, terms } => {
                 let origin = frame
                     .source_ref()
                     .map(|source| self.state.source_base(source).0);
@@ -2842,26 +2834,18 @@ impl Game {
                         continue;
                     }
                     let zone = self.state.zones.zone_of(object);
-                    if *until == crate::state::ability::PlayWindow::WhileExiled
-                        && zone != Some(ZoneType::Exile)
-                    {
-                        continue;
-                    }
                     if !matches!(zone, Some(ZoneType::Exile | ZoneType::Graveyard)) {
                         continue;
                     }
                     let grant = PlayGrant {
                         origin,
-                        play_lands: *play_lands,
-                        this_turn: *until == crate::state::ability::PlayWindow::ThisTurn,
-                        through_next_turn: (*until
-                            == crate::state::ability::PlayWindow::ThroughYourNextTurn)
-                            .then_some(turn),
-                        flashback: *flashback,
-                        spending: *spending,
-                        condition: condition.clone(),
-                        spells: spells.clone(),
-                        ..PlayGrant::new(object, frame.controller)
+                        source: match until {
+                            PlayDuration::WhileControllingSource
+                            | PlayDuration::WhileSourceOnBattlefield
+                            | PlayDuration::WhileSourceFunctions => frame.source_ref(),
+                            _ => None,
+                        },
+                        ..self.bind_play_grant(object, frame.controller, *until, (**terms).clone())
                     };
                     self.state.cast_permissions.grant(grant);
                 }
@@ -2876,7 +2860,8 @@ impl Game {
                 zone,
                 predicate,
                 up_to,
-                grant,
+                until,
+                terms,
                 ..
             } => {
                 let Some(Target::Player(owner)) = self.present_primary_target(frame) else {
@@ -2894,7 +2879,8 @@ impl Game {
                     zone: *zone,
                     predicate: predicate.clone(),
                     up_to: *up_to,
-                    grant: grant.clone(),
+                    until: *until,
+                    terms: terms.clone(),
                     grantee: frame.controller,
                     source: frame.source_ref(),
                 };
@@ -4202,7 +4188,7 @@ impl Game {
             budget,
             remaining: (!window.any_number).then_some(1),
             free: window.free,
-            exile_instead_of_graveyard: window.exile_instead_of_graveyard,
+            leave_stack: window.leave_stack,
             if_none_cast: window.if_none_cast.clone(),
             leftover,
         };

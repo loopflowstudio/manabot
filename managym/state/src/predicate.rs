@@ -2,7 +2,7 @@
 // Reusable structural predicates over cards, shared by trigger subjects,
 // blocking restrictions, and zone counting (no scattered string compares).
 
-use super::card::{CardType, Keyword, PrintedCharacteristics};
+use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
 use super::game_object::ObjectKind;
 use super::mana::Color;
 use super::permanent::{CounterKind, EntryChoice};
@@ -34,9 +34,10 @@ pub enum SourceRelation {
 pub struct PredicateSource<'a> {
     pub name: &'a str,
     pub chosen: Option<&'a EntryChoice>,
-    /// Whether a card linked-exiled by the asking ability (CR 607.2a)
-    /// satisfies the given test. `None` where no link can be read.
-    pub any_exiled: Option<&'a dyn Fn(&dyn Fn(&PrintedCharacteristics) -> bool) -> bool>,
+    /// Whether a card linked-exiled by the asking ability has the given name.
+    pub exiled_name: Option<&'a dyn Fn(&str) -> bool>,
+    /// The distinct card types linked-exiled by the asking ability (CR 607.2a).
+    pub exiled_card_types: Option<&'a dyn Fn() -> CardTypes>,
 }
 
 impl SourceRelation {
@@ -57,19 +58,11 @@ impl SourceRelation {
                 matches!(source.chosen, Some(EntryChoice::CreatureType(s)) if has_subtype(s))
             }
             Self::ExiledWithSourceName => {
-                !name.is_empty()
-                    && source
-                        .any_exiled
-                        .is_some_and(|any| any(&|card| card.name == name))
+                !name.is_empty() && source.exiled_name.is_some_and(|exiled| exiled(name))
             }
-            Self::SharesCardTypeWithExiledWithSource => source.any_exiled.is_some_and(|any| {
-                any(&|card| {
-                    card.types
-                        .types
-                        .iter()
-                        .any(|card_type| has_type(*card_type))
-                })
-            }),
+            Self::SharesCardTypeWithExiledWithSource => source
+                .exiled_card_types
+                .is_some_and(|exiled| exiled().types.into_iter().any(has_type)),
             Self::SharesNoLandTypeWithYourLands => {
                 debug_assert!(
                     false,
@@ -583,7 +576,8 @@ mod tests {
         let source = Some(PredicateSource {
             name: "",
             chosen: None,
-            any_exiled: None,
+            exiled_name: None,
+            exiled_card_types: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches =
@@ -676,7 +670,8 @@ mod tests {
         let source = PredicateSource {
             name: "Asker",
             chosen: None,
-            any_exiled: None,
+            exiled_name: None,
+            exiled_card_types: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -691,7 +686,8 @@ mod tests {
         assert!(predicate.source_available(Some(PredicateSource {
             name: "",
             chosen: None,
-            any_exiled: None,
+            exiled_name: None,
+            exiled_card_types: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));

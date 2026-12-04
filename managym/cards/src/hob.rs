@@ -1,11 +1,12 @@
 //! The Hobbit cards, expressed in the engine's shared rules vocabulary.
 use managym_state::ability::{CastFrom, CastWindow};
+use managym_state::permission::{LeaveStack, PlayDuration, PlayTerms};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, DelayedEvent, DelayedExpiry,
         DelayedFrequency, Effect, EffectValue, LibraryEnd, LinkedExile, Modes, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes,
@@ -200,7 +201,7 @@ fn bilbo_thief_in_the_night() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate {card_types_any: vec![CardType::Artifact, CardType::Instant, CardType::Sorcery], ..Default::default()},
-                    exile_instead_of_graveyard: true,
+                    leave_stack: LeaveStack::ExileInsteadOfGraveyard,
                     ..CastWindow::new(CastFrom::Graveyard)
                 })]
             }],
@@ -837,12 +838,12 @@ fn gandalf_goblins_bane() -> CardDefinition {
             },
             Effect::GrantPlay {
                 what: ObjectSelector::Moved,
-                until: PlayWindow::WhileExiled,
-                play_lands: true,
-                flashback: false,
-                spending: None,
-                condition: Some(controls_a_wizard()),
-                spells: None,
+                until: PlayDuration::WhileInZone,
+                terms: Box::new(PlayTerms {
+                    play_lands: true,
+                    condition: Some(controls_a_wizard()),
+                    ..PlayTerms::default()
+                }),
             },
             Effect::MayLookAtWhileExiled {
                 what: ObjectSelector::Moved,

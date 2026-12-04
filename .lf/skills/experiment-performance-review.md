@@ -36,6 +36,9 @@ Review the evidence for throughput and playing strength.
 
 When deciding whether to continue:
 
-- **Iterate** with the next bottleneck when a profile shows a credible gain.
-- **Advance** when none remains, noting what was ruled out; one model size
-  doesn't extrapolate to the ladder. Identify any deferred hardware checks.
+- **Iterate** for a bottleneck the phase profile shows is worth fixing or
+  remeasuring. For a speed–strength sweep, send feasible missing comparisons
+  back to the build step: timings at the reference budget in its original
+  units, and paired game outcomes for the settings under comparison.
+- **Advance** when no credible gain remains. State which sizes and hosts the
+  evidence covers and which checks are deferred.

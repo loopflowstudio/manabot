@@ -1,5 +1,12 @@
 # MTG-683: Keep resolving abilities on the stack until their final step (CR 608.2)
 
+The sync with MTG-726 adopts main's match-state hash version 42. The v41
+comparisons below describe the earlier build. The active semantic receipt
+is `evidence-play-permissions-ability-resolution.json`. Against main's v42
+receipt, 11 of 14 trace digests change while command counts, outcomes and
+terminal hashes match. Pass 5 still owns the retained spell copy lifetime
+and Academy receipt comparison.
+
 ## User-visible outcome
 
 Activated and triggered abilities remain on the stack (`GameState::stack_objects`) through every instruction and suspended mid-resolution choice until their final step (CR 608.2m/n), matching how spells already behave. While an ability is suspended mid-resolution (for example, choosing a target/card/mode, scrying, choosing copy/replacement, or casting a spell during resolution under CR 608.2g), rules checks, `Observation.stack_objects`, `Observation.continuation`, v11 policy inputs, Scene graphs, Academy's stack panel, and exact `GameSnapshot` state digests all reflect the resolving ability on the stack. `GameState::resolving_state_trigger` is removed because `GameState::stack_objects` directly supplies the CR 603.8 duplicate-suppression identity.
