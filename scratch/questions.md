@@ -75,3 +75,17 @@
   catalog today) would trigger The Great Goblin twice instead of once.
 - Desert Were-Worm (total attack power history, v11 column, schemas) moved to
   the next pass.
+
+## Slice 5b (Desert Were-Worm)
+
+- No `TurnState.attack_batch_powers` log. `AttackersDeclared` is stamped
+  with its `total_power` and the player's `earlier_max_power` (the
+  `LifeChanged.gain_ordinal` pattern), and `PlayerTurnHistory`
+  keeps one `max_attack_batch_power`. "First time with total power >= n" is
+  exactly `earlier_max_power < n <= total_power`, for every n. One stored
+  fact serves rules, the v11 column and the wire. Limit: `TotalPowerAtLeast`
+  supports `nth: Some(1)` only (debug-asserted); a "second time" card would
+  need the per-declaration log.
+- Total power sums each attacker's layered power at declaration; a negative
+  total reads 0. Thresholds and the history are `u32`.
+- The text observation says "attacked with up to N total power at once".
