@@ -55,6 +55,11 @@ const STATES: &[(&str, &str)] = &[
     ("crawler-exile", "Patchwork Crawler has the activated abilities of N linked creature cards, distinct through N=16"),
     ("necroduality-copies", "Two Necrodualities copy each of N Wretched Throngs beside Archghoul and Headless Rider"),
     ("pummeler-blockers", "N Gray Ogres under two Gratuitous Violences block a six-counter Magma Pummeler"),
+    ("window-attack", "N Gray Ogres attack into N Boarded Windows, each giving every attacker -1/-0"),
+    ("syncopate-payment", "Syncopate with X = N counters its caster's own Gray Ogre; pay {X} from N Islands and N Honored Heirlooms"),
+    ("survey-selection", "Cartographer's Survey sees min(N, 7) slow and basic lands among its seven cards beside Crawling Infestation"),
+    ("swarm-attack", "Screaming Swarm, Dawnhart Disciple and N Gray Ogres attack beside Crawling Infestation; the Swarm mills that many"),
+    ("cathars-targets", "Arm the Cathars chooses three distinct targets among N Gray Ogres"),
     ("cleave-hand", "N cleave cards in hand cycling Fierce Retribution, Lantern Flare, Alchemist's Retrieval, Wash Away and Path of Peril, eight lands, four creatures per side and a floating pool; every card offers both profiles"),
     ("prowler-exile", "The four Cemetery creatures with N exiled cards cycling every card type linked among them, and a hand of each type; spell-cost pricing reads the links"),
     ("toxrill-slime", "Toxrill facing N opposing creatures with distinct slime counts; the end step adds one to each, kills some and makes a Slug for each"),
@@ -331,6 +336,11 @@ fn recipe(name: &str, size: usize) -> Recipe {
         | "crawler-exile"
         | "necroduality-copies"
         | "pummeler-blockers"
+        | "window-attack"
+        | "syncopate-payment"
+        | "survey-selection"
+        | "swarm-attack"
+        | "cathars-targets"
         | "cleave-hand"
         | "prowler-exile"
         | "toxrill-slime"
@@ -1999,6 +2009,11 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         | "crawler-exile"
         | "necroduality-copies"
         | "pummeler-blockers"
+        | "window-attack"
+        | "syncopate-payment"
+        | "survey-selection"
+        | "swarm-attack"
+        | "cathars-targets"
         | "cleave-hand"
         | "prowler-exile"
         | "toxrill-slime"

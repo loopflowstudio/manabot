@@ -418,6 +418,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     )
     searched_library: bool = Field(default=False, exclude_if=lambda value: not value)
     noncombat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    combat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 

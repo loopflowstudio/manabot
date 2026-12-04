@@ -637,6 +637,7 @@ impl ReplacementCandidate {
                     Some(LibraryEnd::BottomRandom) => {
                         "Put on bottom of owner's library in a random order"
                     }
+                    Some(LibraryEnd::FromTop(_)) => "Put into owner's library from the top",
                     None => "Shuffle into owner's library",
                 };
                 if *reveal && end.is_none() {
@@ -921,9 +922,6 @@ pub(crate) enum EventBinding {
     },
     Deaths,
     Combat,
-    PlaceInLibrary {
-        second_from_top: bool,
-    },
     Shuffle {
         player: PlayerId,
     },
@@ -1634,8 +1632,8 @@ impl Game {
                     EventBinding::Moved { library_end, .. } => library_end,
                     _ => None,
                 });
-                if matches!(end, Some(LibraryEnd::Bottom | LibraryEnd::BottomRandom)) {
-                    self.place_library_arrivals(&result, false);
+                if let Some(end) = end.filter(|end| *end != LibraryEnd::Top) {
+                    self.place_library_arrivals(&result, end);
                 }
                 if let Some(end) = end {
                     fixed_arrivals.extend(result.arrivals().filter_map(|object| {
@@ -1666,7 +1664,7 @@ impl Game {
             fixed_arrivals
                 .iter()
                 .filter(|(_, end)| *end == LibraryEnd::BottomRandom)
-                .map(|(object, _)| *object),
+                .map(|&(object, _)| object),
         );
         // Keep only the positions and knowledge that survive the shuffle
         // (CR 701.24g). Use the order already chosen for melded arrivals.
@@ -1691,7 +1689,7 @@ impl Game {
             .collect();
         fixed_positions.sort_by_key(|&(_, _, end, position, _, _)| match end {
             LibraryEnd::Top => usize::MAX - position,
-            LibraryEnd::Bottom | LibraryEnd::BottomRandom => position,
+            LibraryEnd::Bottom | LibraryEnd::BottomRandom | LibraryEnd::FromTop(_) => position,
         });
         // All simultaneous moves have used the pre-shuffle ordering. Include
         // the replacement's same-zone reveals in the shuffle's retirement.
@@ -1707,10 +1705,7 @@ impl Game {
             self.shuffle_library(owner);
         }
         for &(object, owner, end, _, _, _) in &fixed_positions {
-            let index = match end {
-                LibraryEnd::Top => usize::MAX,
-                LibraryEnd::Bottom | LibraryEnd::BottomRandom => 0,
-            };
+            let index = self.library_index(owner, end, 1);
             self.place_library_arrival(owner, object, index);
         }
         for (object, owner, _, _, public, own) in fixed_positions {

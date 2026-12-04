@@ -3603,18 +3603,29 @@ fn loot_exuberant_explorer() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}{G}{G}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::LookAndSelect {
-                    random_order: true,
-                    reveal: true,
-                    to_battlefield: true,
-                    look: EffectValue::Fixed(6),
-                    min_select: 0,
-                    max_select: 1,
+                effects: vec![Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
+                    random: false,
+                    from: ObjectSelector::LibraryTop(Box::new(6.into())),
                     predicate: CardPredicate::creature(),
                     max_mana_value: Some(Box::new(
                         ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
                             .count(),
                     )),
+                    min: 0,
+                    max: 1.into(),
+                    effects: vec![
+                        Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                        Effect::put_in_library(
+                            ObjectSelector::Unselected,
+                            LibraryEnd::BottomRandom,
+                        ),
+                    ],
+                    if_declined: vec![Effect::put_in_library(
+                        ObjectSelector::Unselected,
+                        LibraryEnd::BottomRandom,
+                    )],
                 }],
                 ..Default::default()
             }],
@@ -4589,19 +4600,17 @@ fn squad_rallier() -> CardDefinition {
             toughness: Some(4),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}{W}"),
-                effects: vec![Effect::LookAndSelect {
-                    max_mana_value: None,
-                    to_battlefield: false,
-                    random_order: true,
-                    reveal: true,
-                    look: 4.into(),
-                    min_select: 0,
-                    max_select: 1,
-                    predicate: CardPredicate {
+                effects: vec![Effect::look_at_top(
+                    4,
+                    CardPredicate {
                         max_power: Some(2),
                         ..CardPredicate::creature()
                     },
-                }],
+                    0,
+                    1,
+                    Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                    LibraryEnd::BottomRandom,
+                )],
                 ..Default::default()
             }],
             text_box: text_box.into(),

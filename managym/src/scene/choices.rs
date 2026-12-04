@@ -20,7 +20,7 @@ use crate::{
         combat::AttackTarget,
         decision::{
             pile_members, CastOffer, Decision, Leftover, ManaProduction, ManaUpfrontActivation,
-            OfferedCards, SpendCompletion, SuspendedResolution,
+            OfferedCards, SelectionDomain, SpendCompletion, SuspendedResolution,
         },
         game::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, PendingChoice,
@@ -86,8 +86,7 @@ fn tap_payment(paid: TapPayment) -> Result<Program, SceneReadError> {
 }
 
 fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError> {
-    // Use the printed payment vocabulary for the parts still owed. Only
-    // these three components can occur during resolution.
+    // Use the printed payment vocabulary for the parts still owed.
     let costs = payment
         .owed
         .iter()
@@ -97,6 +96,9 @@ fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError
             }
             CostComponent::Mana { cost, .. } => Ok(PaymentCost::Mana(cost.clone())),
             CostComponent::Discard => Ok(PaymentCost::Discard),
+            CostComponent::DiscardMatching(predicate) => {
+                Ok(PaymentCost::DiscardMatching(predicate.clone()))
+            }
             CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
             _ => Err(SceneReadError::projection("unknown resolving cost")),
         })
@@ -1182,6 +1184,7 @@ impl<'game> Projection<'game> {
                 }
                 Decision::SelectCards {
                     from,
+                    pool,
                     selected,
                     min,
                     max,
@@ -1190,10 +1193,15 @@ impl<'game> Projection<'game> {
                     distinct_names,
                     ..
                 } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    let is_search = from
-                        .as_ref()
-                        .is_some_and(|from| from.zone == ZoneType::Library);
+                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    // Looking at the library's top shows those cards in
+                    // order; a search shows the whole library as its owner's.
+                    if matches!(from, Some(SelectionDomain::LibraryTop(_))) {
+                        self.inspected_cards(node, pool)?;
+                    }
+                    let whole_zone = from.as_ref().and_then(SelectionDomain::whole_zone);
+                    let is_search =
+                        whole_zone.is_some_and(|source| source.zone == ZoneType::Library);
                     self.ask_term = if *distinct_names {
                         Some(AskTerm::DistinctNames)
                     } else if is_search {
@@ -1201,12 +1209,16 @@ impl<'game> Projection<'game> {
                     } else {
                         Some(AskTerm::SelectCards)
                     };
+                    // A look at the library's top asks with its captured
+                    // predicate, as a search asks with its zone's.
                     self.ask_text = program(&(
-                        from.as_ref().map(|from| (from.zone, &from.predicate)),
+                        from.as_ref()
+                            .map(SelectionDomain::selection)
+                            .map(|from| (from.zone, &from.predicate)),
                         min.saturating_sub(selected.len()),
                         max - selected.len(),
                     ))?;
-                    if let Some(from) = from {
+                    if let Some(from) = whole_zone {
                         let owner = self.target(Target::Player(from.owner));
                         let role = if is_search {
                             answer(AnswerLabel::Owner)
@@ -1226,45 +1238,6 @@ impl<'game> Projection<'game> {
                         literal(Some(TextTerm::Decline.word()), take.clone())
                     };
                     return self.select_cards(actions, take, Some(finish));
-                }
-                Decision::LookAndSelect {
-                    random_order,
-                    reveal,
-                    to_battlefield,
-                    looked,
-                    predicate,
-                    selected,
-                    min_select,
-                    max_select,
-                    ..
-                } => {
-                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    self.ask_term = Some(AskTerm::LookAndSelect);
-                    // The live predicate already includes any computed mana value bound.
-                    self.ask_text = program(&Effect::LookAndSelect {
-                        random_order: *random_order,
-                        reveal: *reveal,
-                        to_battlefield: *to_battlefield,
-                        look: (looked.len() as i32).into(),
-                        min_select: min_select.saturating_sub(*selected),
-                        max_select: max_select - selected,
-                        predicate: predicate.clone(),
-                        max_mana_value: None,
-                    })?;
-                    self.inspected_cards(node, looked)?;
-                    let destination = if *to_battlefield {
-                        ZoneType::Battlefield
-                    } else {
-                        ZoneType::Hand
-                    };
-                    return self.select_cards(
-                        actions,
-                        program(&(destination, reveal))?,
-                        Some(literal(
-                            Some(TextTerm::Decline.word()),
-                            program(&(LibraryEnd::Bottom, random_order))?,
-                        )),
-                    );
                 }
                 Decision::Scry {
                     looked,

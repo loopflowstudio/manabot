@@ -19,6 +19,11 @@ Read when the change touches experiment launches or reports (`experiments/`).
   DB (2026-11-17). A quote prints the selected runs and the committed ceiling,
   then refuses or prices; confirm with `etude runs --experiment <name>` that
   nothing launched. `etude report` exits 1 until the experiment has a run.
+  With the locked etude-sdk 0.5.1 a quote against `~/.etude` refuses at once
+  with `launcher.sqlite needs etude >= 0.5.3` (2026-12-04); an empty
+  `ETUDE_HOME` under `.runs/` does not help (the quote hung past five
+  minutes). Check presets with `etude check` and the `ValueError` a
+  mismatched `Config(updates=…)` raises instead.
   An experiment-file edit while runs are launched must keep their resume
   identity: for each `etude.launch.client.default().standing(<experiment>)`
   record, call `read_training_jobs(Path(file), given)` with its

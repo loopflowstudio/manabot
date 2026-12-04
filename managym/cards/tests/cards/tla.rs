@@ -17067,6 +17067,14 @@ fn water_tribe_rallier_filters_library_using_sukis_current_cda_power() {
         s.set_player_mana_pool(0, "5");
         activate(&mut s, rallier, 0);
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        if creatures > 3 {
+            // Suki's power is 4, so no looked-at card qualifies and the
+            // whole look goes to the bottom without a choice.
+            settle(&mut s);
+            assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            continue;
+        }
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         let obs = Observation::for_player(s.game(), PlayerId(0));
         assert_eq!(
@@ -17077,15 +17085,10 @@ fn water_tribe_rallier_filters_library_using_sukis_current_cda_power() {
                 .power,
             creatures
         );
-        let available = offered_cards(&s);
-        assert_eq!(available.contains(&top[0]), creatures <= 3);
+        assert!(offered_cards(&s).contains(&top[0]));
         assert_choice_contract(&s);
-        if creatures <= 3 {
-            select_card(&mut s, top[0]);
-            assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
-        } else {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        }
+        select_card(&mut s, top[0]);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     }
 }

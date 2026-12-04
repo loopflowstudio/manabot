@@ -4,6 +4,7 @@
 
 use crate::{
     flow::{
+        combat::AttackTarget,
         game::Game,
         mana::BoardArithmeticProfile,
         proposed_event::{EntryFace, ZoneEntry},
@@ -988,6 +989,7 @@ impl ReadSet {
             | StaticScope::OtherYouControl(p)
             | StaticScope::YouControl(p)
             | StaticScope::OpponentsControl(p)
+            | StaticScope::AttackingYou(p)
             | StaticScope::SpellsYouControl(p) => self.predicate(p),
             StaticScope::This | StaticScope::Attached | StaticScope::AttackingEnchantedPlayer => {}
         }
@@ -1427,16 +1429,53 @@ struct Instruction {
     value: ResolvedValue,
 }
 
-/// Shared only while generating instructions against one unchanged ability-layer board.
+/// Instructions with the same part index, recipients and resolved value within a
+/// controller's immutable layer batch. Applying them still uses each node's origin
+/// and timestamp. Keyword grants read the actual keywords from that node.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CreatureInstructions {
+    ControlledKeywordGrant,
+    AttackingController { power: i32, toughness: i32 },
+}
+
+impl CreatureInstructions {
+    fn for_plan(plan: &SourcePlan) -> Option<Self> {
+        let [(_, Operation::Modify(modification))] = plan.parts.as_slice() else {
+            return None;
+        };
+        match (&plan.scope, modification) {
+            (StaticScope::YouControl(p), Modification::AddKeywords(_))
+                if *p == CardPredicate::creature() =>
+            {
+                Some(Self::ControlledKeywordGrant)
+            }
+            (
+                StaticScope::AttackingYou(p),
+                Modification::ModifyPt {
+                    power: EffectValue::Fixed(power),
+                    toughness: EffectValue::Fixed(toughness),
+                },
+            ) if plan.condition.is_none() && *p == CardPredicate::creature() => {
+                Some(Self::AttackingController {
+                    power: *power,
+                    toughness: *toughness,
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Shared only while generating instructions against one unchanged board.
 #[derive(Default)]
-struct AbilityBatch {
-    creature_grants: [Option<Range<usize>>; 2],
+struct LayerBatch {
+    creature_ranges: [Option<(CreatureInstructions, Range<usize>)>; 2],
     // Repeated sources commonly ask the same question. A different key
     // simply replaces this answer after reading the board.
     last_threshold: Option<((PlayerId, CardType, usize), bool)>,
 }
 
-impl AbilityBatch {
+impl LayerBatch {
     fn condition<I: LayerInput>(
         &mut self,
         eval: &Eval<'_, '_, I>,
@@ -1796,9 +1835,11 @@ pub(super) fn evaluate_board<T>(
                     pass.ranges.clear();
                     // Only this pending batch sees the same immutable board. The
                     // independent oracle and prospective entry views enumerate afresh.
-                    let share = pass.pending.len() > 1 && retain_sources && entry.is_none();
-                    let mut abilities =
-                        (share && layer == Layer::Ability).then(AbilityBatch::default);
+                    let share = pass.pending.len() > 1
+                        && retain_sources
+                        && entry.is_none()
+                        && matches!(layer, Layer::Ability | Layer::ModifyPower);
+                    let mut batch = LayerBatch::default();
                     let counts =
                         (share && layer == Layer::ModifyPower).then(ControlledCounts::default);
                     for &i in &pass.pending {
@@ -1806,7 +1847,7 @@ pub(super) fn evaluate_board<T>(
                             &nodes[i],
                             layer,
                             &mut pass.instructions,
-                            abilities.as_mut(),
+                            share.then_some(&mut batch),
                             counts.as_ref(),
                         );
                         pass.ranges.push(range);
@@ -2762,7 +2803,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         node: &EvalNode,
         layer: Layer,
         out: &mut Vec<Instruction>,
-        mut batch: Option<&mut AbilityBatch>,
+        mut batch: Option<&mut LayerBatch>,
         counts: Option<&ControlledCounts>,
     ) -> Range<usize> {
         let start = out.len();
@@ -2836,8 +2877,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
         if let Some(condition) = &plan.condition {
             let holds = match batch.as_deref_mut() {
-                Some(batch) => batch.condition(self, condition, source),
-                None => self.condition(condition, source),
+                Some(batch) if layer == Layer::Ability => batch.condition(self, condition, source),
+                _ => self.condition(condition, source),
             };
             if !holds {
                 return start..out.len();
@@ -2881,43 +2922,57 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             StaticScope::SpellsYouControl(_) => return start..start,
             StaticScope::OtherYouControl(p) => (p, true, Some(true)),
             StaticScope::YouControl(p) => (p, false, Some(true)),
-            StaticScope::OpponentsControl(p) => (p, false, Some(false)),
+            StaticScope::OpponentsControl(p) | StaticScope::AttackingYou(p) => {
+                (p, false, Some(false))
+            }
             StaticScope::Other(p) => (p, true, None),
             StaticScope::All(p) => (p, false, None),
         };
         let controller = self.controller_of(source);
-        // Each instruction for this exact grant has part 0 and no resolved
-        // value. Only the recipients are shared: apply reads the keywords,
-        // origin and timestamp from the node whose turn it is.
-        let shared = batch
-            .filter(|_| {
-                matches!(plan.scope, StaticScope::YouControl(_))
-                    && matches!(
-                        plan.parts.as_slice(),
-                        [(
-                            Layer::Ability,
-                            Operation::Modify(Modification::AddKeywords(_))
-                        )]
-                    )
-                    && *predicate == CardPredicate::creature()
-            })
-            .map(|batch| &mut batch.creature_grants[controller.0]);
-        if let Some(Some(range)) = shared.as_deref() {
-            return range.clone();
+        let shared = batch.and_then(|batch| {
+            let key = CreatureInstructions::for_plan(plan)?;
+            Some((key, &mut batch.creature_ranges[controller.0]))
+        });
+        if let Some((key, slot)) = &shared {
+            if let Some((_, range)) = slot.as_ref().filter(|(previous, _)| previous == key) {
+                return range.clone();
+            }
         }
+        // Declarations follow combat order. Mark their slots once so instructions
+        // (including dependency probes) still visit recipients in battlefield order.
+        let attacking_you = if matches!(plan.scope, StaticScope::AttackingYou(_)) {
+            let Some(combat) = self.input.game().state.combat.as_deref() else {
+                return start..start;
+            };
+            if combat.attack_targets.is_empty() {
+                return start..start;
+            }
+            let mut attackers = vec![false; self.objects.len()];
+            for &(id, defender) in &combat.attack_targets {
+                if defender == Some(AttackTarget::Player(controller)) {
+                    attackers[id.0] = true;
+                }
+            }
+            Some(attackers)
+        } else {
+            None
+        };
         let pred_source = self.predicate_source(predicate, Some(source));
         let reads_abilities = predicate.reads_abilities();
         for &id in self.targets {
             if (!only_other || Some(id) != source.permanent)
                 && controlled.is_none_or(|own| own == (self.controller(id) == controller))
+                && attacking_you
+                    .as_ref()
+                    .is_none_or(|attackers| attackers[id.0])
                 && self.matches_in_layer(id, predicate, pred_source, reads_abilities)
             {
                 push_target(controller, id, out);
             }
         }
         let range = start..out.len();
-        if let Some(slot) = shared {
-            *slot = Some(range.clone());
+        if let Some((key, slot)) = shared {
+            *slot = Some((key, range.clone()));
         }
         range
     }
@@ -3866,40 +3921,6 @@ fn intrinsic_mana_ability(gained: impl Fn(&str) -> bool) -> Option<ActivatedAbil
         1 => Some(tap_for_mana(Effect::add_mana(outputs.remove(0)))),
         _ => Some(tap_for_mana(Effect::mana_choice(outputs))),
     }
-}
-
-pub(super) fn matches_static_scope(
-    game: &Game,
-    scope: &StaticScope,
-    source: Option<PermanentId>,
-    source_controller: PlayerId,
-    target: PermanentId,
-    target_controller: PlayerId,
-    matches: impl FnOnce(&CardPredicate) -> bool,
-) -> bool {
-    let predicate = match scope {
-        StaticScope::This => return source == Some(target),
-        StaticScope::Attached => {
-            return source.and_then(|id| game.attached_permanent(id)) == Some(target)
-        }
-        StaticScope::AttackingEnchantedPlayer => {
-            return source
-                .and_then(|id| game.state.permanents[id].as_ref()?.attached_player())
-                .is_some_and(|player| game.attacking_player(target, player))
-        }
-        StaticScope::SpellsYouControl(_) => return false,
-        StaticScope::OtherYouControl(p)
-            if source != Some(target) && source_controller == target_controller =>
-        {
-            p
-        }
-        StaticScope::YouControl(p) if source_controller == target_controller => p,
-        StaticScope::OpponentsControl(p) if source_controller != target_controller => p,
-        StaticScope::Other(p) if source != Some(target) => p,
-        StaticScope::All(p) => p,
-        _ => return false,
-    };
-    matches(predicate)
 }
 
 /// A live permanent under `view` (an intermediate layer context or its

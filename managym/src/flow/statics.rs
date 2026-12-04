@@ -9,6 +9,7 @@ use crate::state::permission::{PlayDuration, PlayTerms};
 use super::cast_permission::StaticPlaySource;
 use crate::{
     flow::{
+        combat::AttackTarget,
         decision::EffectFrame,
         game::{Game, Revisions},
         layers::{
@@ -1937,6 +1938,51 @@ impl Game {
         });
         keywords
     }
+
+    pub(super) fn matches_static_scope(
+        &self,
+        scope: &StaticScope,
+        source: Option<PermanentId>,
+        source_controller: PlayerId,
+        target: PermanentId,
+        target_controller: PlayerId,
+        matches: impl FnOnce(&CardPredicate) -> bool,
+    ) -> bool {
+        let predicate = match scope {
+            StaticScope::This => return source == Some(target),
+            StaticScope::Attached => {
+                return source.and_then(|id| self.attached_permanent(id)) == Some(target)
+            }
+            StaticScope::AttackingEnchantedPlayer => {
+                return source
+                    .and_then(|id| self.state.permanents[id].as_ref()?.attached_player())
+                    .is_some_and(|player| self.attacking_player(target, player))
+            }
+            StaticScope::SpellsYouControl(_) => return false,
+            StaticScope::OtherYouControl(p)
+                if source != Some(target) && source_controller == target_controller =>
+            {
+                p
+            }
+            StaticScope::YouControl(p) if source_controller == target_controller => p,
+            StaticScope::OpponentsControl(p) if source_controller != target_controller => p,
+            StaticScope::AttackingYou(p)
+                if self
+                    .state
+                    .combat
+                    .as_ref()
+                    .and_then(|combat| combat.defender(target))
+                    == Some(AttackTarget::Player(source_controller)) =>
+            {
+                p
+            }
+            StaticScope::Other(p) if source != Some(target) => p,
+            StaticScope::All(p) => p,
+            _ => return false,
+        };
+        matches(predicate)
+    }
+
     pub(crate) fn static_scope_applies(
         &self,
         scope: &StaticScope,
@@ -1947,8 +1993,7 @@ impl Game {
         let Some(permanent) = self.state.permanents[target].as_ref() else {
             return false;
         };
-        super::layers::matches_static_scope(
-            self,
+        self.matches_static_scope(
             scope,
             Some(source),
             controller,

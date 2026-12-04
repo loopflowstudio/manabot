@@ -1570,6 +1570,7 @@ fn confusticate_and_bebother() -> CardDefinition {
                 requirement: TargetRequirement::one(TargetSpec::spell()),
                 effects: vec![Effect::CounterUnlessPays {
                     cost: PaymentCost::Mana(ManaCost::parse("{4}")),
+                    exile: false,
                 }],
             }],
             vec![Effect::draw_cards(2.into()), Effect::discard()],

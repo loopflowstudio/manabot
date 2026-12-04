@@ -7,10 +7,10 @@ use managym_state::permission::{PlayCost, PlayDuration, PlayScope, PlayTerms, St
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, Condition, DelayedEvent, DelayedExpiry,
-        DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LinkedChooser, LinkedExile,
-        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope,
-        SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep, Whose,
+        DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser,
+        LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
+        PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -335,20 +335,18 @@ fn aang_at_the_crossroads() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::LookAndSelect {
-                        max_mana_value: None,
-                        random_order: true,
-                        reveal: false,
-                        to_battlefield: true,
-                        look: EffectValue::Fixed(5),
-                        min_select: 0,
-                        max_select: 1,
-                        predicate: CardPredicate {
+                    effects: vec![Effect::look_at_top(
+                        5,
+                        CardPredicate {
                             card_type: Some(CardType::Creature),
                             max_mana_value: Some(4),
                             ..Default::default()
                         },
-                    }],
+                        0,
+                        1,
+                        Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                        LibraryEnd::BottomRandom,
+                    )],
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -693,16 +691,14 @@ fn accumulate_wisdom() -> CardDefinition {
             spell_effects: vec![Effect::If {
                 condition: Condition::at_least(lessons_in_your_graveyard(), 3),
                 then: vec![Effect::PutTopCardsInHand { count: 3 }],
-                otherwise: vec![Effect::LookAndSelect {
-                    max_mana_value: None,
-                    to_battlefield: false,
-                    random_order: false,
-                    reveal: false,
-                    look: EffectValue::Fixed(3),
-                    min_select: 1,
-                    max_select: 1,
-                    predicate: CardPredicate::default(),
-                }],
+                otherwise: vec![Effect::look_at_top(
+                    3,
+                    CardPredicate::default(),
+                    1,
+                    1,
+                    Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                    LibraryEnd::Bottom,
+                )],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -4626,16 +4622,14 @@ fn guru_pathik() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::LookAndSelect {
-                        max_mana_value: None,
-                        to_battlefield: false,
-                        random_order: true,
-                        reveal: true,
-                        look: EffectValue::Fixed(5),
-                        min_select: 0,
-                        max_select: 1,
-                        predicate: lesson_saga_or_shrine.clone(),
-                    }],
+                    effects: vec![Effect::look_at_top(
+                        5,
+                        lesson_saga_or_shrine.clone(),
+                        0,
+                        1,
+                        Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                        LibraryEnd::BottomRandom,
+                    )],
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::casts(Actor::You, lesson_saga_or_shrine),
@@ -5380,6 +5374,7 @@ fn itll_quench_ya() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::CounterUnlessPays {
                 cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+                exile: false,
             }],
             targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             text_box: text_box.into(),
@@ -6327,19 +6322,17 @@ fn master_piandao() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::LookAndSelect {
-                    max_mana_value: None,
-                    to_battlefield: false,
-                    random_order: true,
-                    reveal: true,
-                    look: EffectValue::Fixed(4),
-                    min_select: 0,
-                    max_select: 1,
-                    predicate: CardPredicate {
+                effects: vec![Effect::look_at_top(
+                    4,
+                    CardPredicate {
                         subtypes_any: vec!["Ally".into(), "Equipment".into(), "Lesson".into()],
                         ..Default::default()
                     },
-                }],
+                    0,
+                    1,
+                    Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                    LibraryEnd::BottomRandom,
+                )],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -8137,20 +8130,17 @@ fn seismic_sense() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{G}")),
             types: CardTypes::new([CardType::Sorcery]),
             subtypes: vec!["Lesson".into()],
-            spell_effects: vec![Effect::LookAndSelect {
-                max_mana_value: None,
-                to_battlefield: false,
-                random_order: true,
-                reveal: true,
-                look: ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
-                    .count(),
-                min_select: 0,
-                max_select: 1,
-                predicate: CardPredicate {
+            spell_effects: vec![Effect::look_at_top(
+                ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land)).count(),
+                CardPredicate {
                     card_types_any: vec![CardType::Creature, CardType::Land],
                     ..Default::default()
                 },
-            }],
+                0,
+                1,
+                Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                LibraryEnd::BottomRandom,
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -10744,20 +10734,18 @@ fn water_tribe_rallier() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{5}"),
                 waterbend: true,
-                effects: vec![Effect::LookAndSelect {
-                    max_mana_value: None,
-                    to_battlefield: false,
-                    random_order: true,
-                    reveal: true,
-                    look: EffectValue::Fixed(4),
-                    min_select: 0,
-                    max_select: 1,
-                    predicate: CardPredicate {
+                effects: vec![Effect::look_at_top(
+                    4,
+                    CardPredicate {
                         card_type: Some(CardType::Creature),
                         max_power: Some(3),
                         ..Default::default()
                     },
-                }],
+                    0,
+                    1,
+                    Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                    LibraryEnd::BottomRandom,
+                )],
                 ..Default::default()
             }],
             text_box: text_box.into(),

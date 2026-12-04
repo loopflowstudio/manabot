@@ -1,21 +1,21 @@
-# Questions (MTG-692)
+# Open questions & reversible assumptions (MTG-582)
 
-Reversible choices taken in headless realign (2026-12-03), following the concept review's recommendations; surfaced for ship-review:
+1. **Four cards needing small extensions to existing rules types (`Boarded Window`, `Screaming Swarm`, `Cartographer's Survey`, `Syncopate`)**:
+   - The MTG-582 task description noted "Composes existing engine features only ... stop and split if a card needs a new rules type."
+   - Direct inspection of `managym/state/src/` and `managym/src/flow/` found that 38 of the 42 missing cards (plus all 8 already-defined cards) compose cleanly from today's types, while 4 cards hit small gaps in existing enums/structs (none requiring a new major rules authority):
+     - `Boarded Window`: `PlayerTurnHistory::damage_taken` / `TurnCount::DamageTaken` (to distinguish damage dealt from life lost under CR 120.3 / 119.7) and `StaticScope::AttackingYou` (to exclude creatures attacking a planeswalker under CR 506.3 / 508.5).
+     - `Screaming Swarm` + `Cartographer's Survey`: `LibraryEnd::{FromTop(u8), BottomRandom}` (which also unifies and deletes `Effect::PlaceTargetInLibrary` and `EventBinding::PlaceInLibrary`) plus 1-line `TriggerMember::AttackBatch` handling in `triggers.rs::event_amount`.
+     - `Syncopate`: `{X}` mana-cost substitution from `frame.x` and `exile: bool` on `Effect::CounterUnlessPays`.
+   - **Assumption taken**: Planned all 4 as isolated Slices 1–3 ahead of the 38 composing cards (Slices 4–6) so MTG-582 delivers the entire 50-card cohort faithfully with zero one-off shortcuts. Because Slices 1–3 are completely isolated, any of them can still be split into a separate PR cleanly if preferred at `ship-review`.
 
-1. Dropped the 32,768 B ancestor-chain budget; guides move verbatim (review Q1 → 1a). Alternative: keep the cap and rewrite engine/card rules ~40–50% smaller.
-2. Dropped the `commit` column the brief listed for the ledger (Q2 → 2a); reports carry commits.
-3. Delete `experiments/README.md#index` once converted to the ledger (Q3 → 3a). Nothing links to the anchor.
-4. Open: is there a session that starts inside a subdirectory (e.g. Codex in `managym/cards/`) often enough to budget for? Assumed no.
-5. Root-start QA verified Codex and Claude Code routing. Antigravity discovery remains unchecked because its CLI was unavailable.
-6. Kept documentation verification independent of a native build. The diff verifier skips the build when its selected tests are limited to the four infrastructure files checked in Pass 1.
-7. Seeded the ledger from scored and measured work, including bounded observations from the old index. Used the report's result date when available and the source history to date undated entries. The G4 epoch screen uses the four-slot Colab G4 regime from PR #692.
-8. Exact quota is `kept` because the switch shipped and its learning comparison against complete games is open. CI checks the shape of PR and pinned references and checks that live report files exist in the checkout.
-9. Used the earlier TLA cohort and the FDN comparison as dated cost baselines. New trials use a quote for their own workload and packing.
-10. Concept review 2 (2026-12-03), recommended answers taken: 1a restore the engine guide verbatim and raise the scoped limit to 23,000 B (alternatives: keep 18,000 B and hand-restore qualifiers; keep as built); 2a drop ~12 measurement/milestone ledger rows (alternative: a `measured` verdict); 3a leave the two July `deferred` rows.
-11. Pass 4 removed 14 rows, including the standalone full-clone baseline and Teacher-1 plumbing smoke. The compact-undo and learned-prior rows still carry the actual comparisons. Moved Etude execution to `training` and Etude evaluation workers to `perf`. The TLA cost baseline now cites the cohort report directly.
-12. The TLA Colab width row had used the 5.4-point comparison against the heuristic as the head-to-head margin. Replaced it with the report's direct equal-update and equal-time scores.
-13. Concept review 3 (2026-12-03, after pass 4): took 1a (accept Claude Code loading a followed guide twice; no harness-specific root line; alternative 1b names Claude Code's on-read loading) and 2a (two promoted effect cells lead with what the adoption bought, plus the docs clause; alternative 2b leaves the reports to explain).
-14. Kept the ledger query and schema together in `docs/experiments.md`. The experiment README keeps its ledger heading and links authors to that example.
-15. Local `main` includes seven unrelated ML research workflow changes absent from GitHub's `main`. Restored those paths to the GitHub base on this branch so the PR only carries MTG-692. Kept branch history and local `main` intact.
-- Slice 8 measures a cold fork before the final priority pass, including exile and search acceptance. The separate land-pick totals follow the earlier profile’s measurement boundary.
-- Compress keeps Last Light’s library-first choice order and the existing card program serialization. The installed pre-pass catalog supplies the comparison for the rebuilt extension.
+2. **First-printing set placement for 4 reprints (`Syncopate`, `Bramble Armor`, `Crushing Canopy`, `Mulch`)**:
+   - The task description says "Each VOW PR adds definitions to `managym/cards/src/vow.rs`", while the catalog invariant (`managym/cards/tests/cards/scryfall.rs`) requires every card to live in the set file of its first printing (`ody.rs`, `mid.rs`, `xln.rs`, `sth.rs`), with `vow` in `reprints.tsv` and `boosters.tsv` (matching `akh.doomed_dissenter` in MTG-580).
+   - **Assumption taken**: Authored those 4 in their first-printing set files (`ody.rs`, `mid.rs`, `xln.rs`, `sth.rs`) with `vow` printing rows so `scryfall::` conformance passes.
+
+3. **Slice 1 stores `combat_damage_taken`, not a total `damage_taken`**:
+   - `PlayerTurnHistory` already records `noncombat_damage_taken`. A total `damage_taken` beside it would store the same noncombat damage twice in one turn-state row.
+   - **Assumption taken**: added the orthogonal `combat_damage_taken` (v11 `player_turn_state` column 28) and made `TurnCount::DamageTaken` read `combat_damage_taken + noncombat_damage_taken`. Both count damage dealt while a life total can't change and skip prevented damage, so the sum is CR 120.3's damage dealt. Renaming later is a one-column change.
+
+4. **Concept review at e07b11726 — `SelectCards` selection domain**: took the recommended single `SelectionDomain { Zone, LibraryTop }` over renaming `inspected` (keeps a duplicate predicate and reader fallback). Reversible until main records snapshots with it.
+
+5. **N1 (open, separate Task)**: rename `ActionSpaceKind::LookAndSelect` / `PromptKind::LookAndSelect` to a generic selection name (keep integer 6), or keep the historical name? Touches Academy's prompt string; not done here.

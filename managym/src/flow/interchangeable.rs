@@ -1201,6 +1201,7 @@ impl<'a> ReferenceCensus<'a> {
             entry,
             spends,
             counters_on_decline,
+            exiles_countered: _,
         } = progress;
         self.mark_opt_object(*entry);
         for component in owed {
@@ -1435,7 +1436,6 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::Damage { .. }
             | EventBinding::Deaths
             | EventBinding::Combat
-            | EventBinding::PlaceInLibrary { .. }
             | EventBinding::Shuffle { .. }
             | EventBinding::Bending { .. }
             | EventBinding::Created { .. } => {}
@@ -1696,7 +1696,6 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 from: _,
                 pool,
-                inspected: _,
                 may: _,
                 distinct_names: _,
                 candidates,
@@ -1752,21 +1751,6 @@ impl<'a> ReferenceCensus<'a> {
                 graveyard,
             } => {
                 for &object in looked.iter().chain(graveyard) {
-                    self.mark_object(object);
-                }
-            }
-            Decision::LookAndSelect {
-                random_order: _,
-                reveal: _,
-                to_battlefield: _,
-                player: _,
-                looked,
-                predicate: _,
-                selected: _,
-                min_select: _,
-                max_select: _,
-            } => {
-                for &object in looked {
                     self.mark_object(object);
                 }
             }
@@ -2673,7 +2657,6 @@ impl Game {
             | Decision::Scry { .. }
             | Decision::ManifestDread { .. }
             | Decision::Surveil { .. }
-            | Decision::LookAndSelect { .. }
             | Decision::OrderLibrary { .. }
             | Decision::OrderSpellCopies { .. }
             | Decision::PartitionPiles { .. }

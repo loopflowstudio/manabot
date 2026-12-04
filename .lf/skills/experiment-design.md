@@ -41,6 +41,17 @@ recipe forward by integrating verified wins into its defaults.
 5. If the experiment needs software beyond its module, land that as an
    ordinary PR from this checkout first.
 
+Standing `tla-v3` trials use a 4,000-update schedule with one epoch and
+256-row minibatches. Use `MEDIUM` (800 updates) for screens and `LARGE`
+(4,000 updates) for champion training. Against frozen `tla-v2`, the last
+shared updates are 400 and 2,000 respectively. [Presets and endpoint selection](../../docs/experiments.md#presets)
+
+For a short late-stage screen, warm-Adam fork both arms from the same mature
+champion milestone (`out/policies/NNNNNNNN-learner.safetensors`) with
+`SelfPlay.pretrained`. The fork clock restarts at zero. Hold the parent's LR
+and `tau` with `base.learning.rates(fork_update + 1)` to test at its rates.
+[Reuse a published policy](../../docs/training.md#reuse-a-published-policy)
+
 When existing evidence has already led to a decision to promote, update the
 standing recipe now and cite the previous recipe's commit. Treat outstanding
 comparisons as follow-up measurements. [Recipe promotion](../../docs/experiments.md#promotion-top-up-and-pruning)

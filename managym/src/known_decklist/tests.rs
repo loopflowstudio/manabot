@@ -7,7 +7,9 @@ use crate::{
     agent::action::Action,
     cards::{deck_admission::deck_definition, world_pool},
     flow::{
-        decision::{CastOffer, Decision, EffectFrame, OfferedCards, SelectionOrigin},
+        decision::{
+            CastOffer, Decision, EffectFrame, OfferedCards, SelectionDomain, SelectionOrigin,
+        },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         turn::{PhaseKind, PlayerControl},
     },
@@ -253,14 +255,13 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
         may: false,
         distinct_names: false,
         player: VIEWER,
-        from: Some(std::sync::Arc::new(ZoneSelection {
+        from: Some(SelectionDomain::Zone(std::sync::Arc::new(ZoneSelection {
             owner: OWNER,
             zone: ZoneType::Library,
             predicate: CardPredicate::default(),
-        })),
+        }))),
         pool: library.clone(),
         candidates: library.clone(),
-        inspected: false,
         selected: Vec::new(),
         min: 0,
         max: 1,
@@ -626,14 +627,13 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
                 may: false,
                 distinct_names: false,
                 player: VIEWER,
-                from: Some(std::sync::Arc::new(ZoneSelection {
+                from: Some(SelectionDomain::Zone(std::sync::Arc::new(ZoneSelection {
                     owner: OWNER,
                     zone: ZoneType::Hand,
                     predicate: CardPredicate::default(),
-                })),
+                }))),
                 pool: hand.clone(),
                 candidates: hand.clone(),
-                inspected: false,
                 selected: Vec::new(),
                 min: 0,
                 max: 1,
