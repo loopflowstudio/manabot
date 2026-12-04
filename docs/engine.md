@@ -2474,9 +2474,16 @@ for the pile, with edges to members the chooser can see. Concealed cards
 have no join to their exact occurrence. During priority the turn's question
 points to the top stack item, if any.
 
-The Scene policy encodes each holder's program with a contextual packed GRU
-(the default encoder) and pools the contextual token states inside the edge's
-span. That span, the literal, and the committed or offered status contribute
+The Scene policy encodes each holder's program longer than two tokens with
+either a contextual packed GRU (`encoder="gru"`, the default) or a two-layer
+pre-norm Transformer (`encoder="transformer"`), then pools the contextual token
+states inside each edge's span; shorter programs bypass the sequence encoder
+and pool raw token embeddings directly. The Transformer encoder runs packed
+variable-length attention with the same head count as the board blocks
+(`SceneConfig.heads`), per-head QK RMSNorm, FP32 rotary position embeddings
+(requiring an even head width), a `2 × width` ReLU feed-forward layer per
+block, and a final `LayerNorm` before pooling, without padded length buckets.
+That span, the literal, and the committed or offered status contribute
 to the edge binding. Each node kind projects its columns through a two-layer
 projection and normalizes its printed card content, summed live text, and
 column streams separately before combining them; absent streams remain zero
@@ -2495,9 +2502,13 @@ chooser's player node and the turn node, and maps that through a hidden ReLU
 layer to a scalar value. Both the 20-column (`card_frames=False`) and
 47-column (`card_frames=True`) layouts load through the Scene checkpoint
 reader; checkpoints written before `card_frames` was recorded infer it from
-their saved object-node columns. Serving gives installed words absent from the
-checkpoint's learned keys a zero embedding. Private Scene checkpoints with any
-other architecture or node layout report their writing revision on load.
+their saved object-node columns. Checkpoints with `encoder="transformer"`
+record `program_encoder: "rope_qk_norm"` in their architecture receipt; earlier
+transformer checkpoints without it are refused on load with their writing
+revision, while `encoder="gru"` checkpoints keep their existing receipt
+unchanged. Serving gives installed words absent from the checkpoint's learned
+keys a zero embedding. Private Scene checkpoints with any other architecture or
+node layout report their writing revision on load.
 
 Printings have no learned card-ID embedding and no identity dropout: every
 card is encoded from its public printed program and rules-derived object

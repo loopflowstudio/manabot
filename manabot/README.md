@@ -1348,35 +1348,60 @@ it does not admit an old run under new source or alter its frozen world,
 protocol or cost limits.
 
 The private Torch Scene policy encodes each visible card from its printed
-program and rules characteristics. Its default 20-column object layout reads
-power and toughness on the battlefield. Set `card_frames=True` to read them
-across visible zones and supply mana value, counters, card types, legendary
-status, evergreen keywords and outside-game status on the same attention
-token. Both layouts include viewer-disclosed sideboard inventory.
+program and rules characteristics. `SceneConfig.encoder` selects the sequence
+encoder for programs longer than two tokens: `"gru"` (default, contextual
+packed GRU) or `"transformer"` (a two-layer pre-norm Transformer using packed
+variable-length attention with `heads` matching the board blocks, per-head QK
+RMSNorm, FP32 rotary position embeddings and a pre-pool `LayerNorm`, without
+padded length buckets). Shorter programs pool raw token embeddings directly.
+`width` must be positive and divisible by `heads`; `encoder="transformer"` also
+requires an even head width (`(width // heads) % 2 == 0`), and CUDA BF16
+training requires `head_width % 8 == 0`. Its default 20-column object layout
+reads power and toughness on the battlefield. Set `card_frames=True` to read
+them across visible zones and supply mana value, counters, card types,
+legendary status, evergreen keywords and outside-game status on the same
+attention token. Both layouts include viewer-disclosed sideboard inventory.
 [Scene columns and disclosure](../docs/engine.md#experimental-scene-graph)
 
 ```python
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.scene.config import SceneConfig
 
-scene = SceneConfig(width=64, heads=4, depth=2, card_frames=True)
+scene = SceneConfig(
+    width=160, heads=5, depth=8, encoder="transformer", card_frames=True
+)
+policy = ScenePolicy(
+    scene.width,
+    scene.heads,
+    depth=scene.depth,
+    encoder=scene.encoder,
+    card_frames=scene.card_frames,
+)
+print(policy.config)
+# SceneConfig(width=160, heads=5, depth=8, encoder='transformer', card_frames=True)
 ```
 
 Scene shares action capacity, overflow and seat mana settings with v11.
 Scalar and vector evaluation can mix v11 and Scene seats or seat two Scene
-checkpoints with different layouts. Paired evaluation chooses a common Torch
-device for each deal with a Scene seat and records it in the batch results. All-Scene game
-receipts record the shared decision settings.
+checkpoints with different layouts or program encoders. Paired evaluation
+chooses a common Torch device for each deal with a Scene seat and records it in
+the batch results. All-Scene game receipts record the shared decision settings.
 
 Scene training starts with fresh weights and resumes from its rolling save.
 The checkpoint records `policy_input: "scene"`, decision settings, architecture,
 learned word keys and ordered node columns. Older checkpoints identify their
-layout by the saved columns alone. The loader reports the writing revision
+layout by the saved columns alone. Transformer checkpoints additionally record
+`"program_encoder": "rope_qk_norm"` in the architecture receipt; earlier
+transformer checkpoints without that field are refused on load as
+`UnsupportedPolicy` naming their writing revision, while GRU checkpoints keep
+their existing receipt unchanged. The loader also reports the writing revision
 for unsupported layouts. Training saves also bind the printed-content digest.
 
-Collection and learning pack node projections and readouts by execution chunk.
-At fixed weights and precision they reproduce the same legal log-probabilities
-and values. Each game keeps its own attention sequence and legal action slots.
-Unreadable decisions retain their layout for replay.
+Collection and learning pack program encoding, node projections and readouts by
+execution chunk. At fixed weights and precision they reproduce the same legal
+log-probabilities and values for both encoders and layouts. Each game keeps its
+own attention sequence and legal action slots. Unreadable decisions retain
+their layout for replay.
 [Game failure ledger](../docs/training.md#game-failures)
 
 Reports read Etude runs. Saved regime run records have no reader here

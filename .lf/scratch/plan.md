@@ -160,6 +160,7 @@ class JaggedPrograms[A](NamedTuple):
 - `experiments/scene_mode_binding.py` — consumer of `ScenePolicy(encoder="transformer")`; continues working without API changes (verify with `--fixture`).
 - `experiments/tla_scene_encoder_2x2.py` & `experiments/reports/tla_scene_encoder_2x2.md` — new 2×2 experiment module and report.
 - `experiments/ledger.tsv` — append verdicts after scoring.
+- Docs (updated in `write-docs`): `manabot/README.md` (Scene policy configuration, program encoder choices, dimension constraints, and checkpoint contract), `docs/engine.md` (`Experimental Scene graph` program encoder and transformer checkpoint receipt). If Pass 4 promotes a challenger default, update the default wording in both docs alongside `SceneConfig` and `ScenePolicy()`.
 - Tests: `tests/model/test_scene_programs.py`, `tests/model/test_scene_checkpoint.py`, `tests/training/test_scene_self_play.py`, plus new `tests/eval/test_tla_scene_encoder_2x2.py`.
 
 ## Absent and error states
