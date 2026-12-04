@@ -607,7 +607,7 @@ def teacher_policy(
             "teacher value distillation for a categorical_wdl student requires "
             "a categorical_wdl teacher"
         )
-    return teacher.to(settings.device).eval()
+    return backend.runtime.prepare_teacher(teacher, settings.device)
 
 
 def kickstart_active(settings: SelfPlay, counts: Counts) -> bool:
