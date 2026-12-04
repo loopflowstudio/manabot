@@ -30,3 +30,7 @@ Set `MANABOT_FILTER_BUDGETS` after screening. For example, if the two finalists 
 ```
 
 With those settings, `MANABOT_FILTER_CALIBRATE=1` schedules only the required timing pairings on the screen deals. Unset the calibration flag for confirmation. Set `MANABOT_FILTER_CHECKPOINT=champion` for the optional bf16 replication and calibrate from the champion's own initial 32-branch timings. Each seating records its resolved policy and allocation.
+
+## Run log
+
+**2026-12-04.** The offline Etude check at `a525c91c3` resolved all 60 screening matches (240 games on deals 12–15). Both checkpoint objects were present in R2. The configured Etude server, `mini-heart.local`, was unreachable over both Tailscale and LAN, so the run ledger and cumulative USD 15 limit could not be verified. This attempt submitted no run and started no rental. The shared `r2://manabot/jobs/search_filtering/` prefix contained no delivered blocks (0/60). Finalist selection and confirmation remain pending.
