@@ -172,12 +172,12 @@ def minibatch_loss(
     The same `minibatch_objective` the update trains, over the backend's own
     `rl` functions, with the checkpoint's configured critic.
     """
-    device_batch = _device_batch(policy, batch, learner.device)
+    device_batch = training_batch(policy, batch, learner.device)
 
     def objective() -> tuple[Any, ...]:
         with learner.forward_precision():
             logits, values = policy.forward_distribution(device_batch)
-        return _objective(
+        return objective_terms(
             module,
             learner.device,
             module.arrays.float32(logits),
@@ -191,14 +191,15 @@ def minibatch_loss(
     return learner.loss(objective)[0]
 
 
-def _device_batch(policy: ParityPolicy, batch: Prepared, device: str) -> Prepared:
+def training_batch(policy: ParityPolicy, batch: Prepared, device: str) -> Prepared:
+    """`batch` where the learner's forward reads it, with Torch in train mode."""
     if isinstance(policy, torch_backend.policy.ActorCritic):
         policy.train()
         return on_device(batch, device)
     return batch
 
 
-def _objective(
+def objective_terms(
     module: UpdateBackend,
     device: str,
     logits: Any,
@@ -248,7 +249,7 @@ def reference_objective(
     rows, actions = legal.shape
     logits = np.where(legal, logits[:rows, :actions], 0.0).astype(np.float32)
     with torch.no_grad():
-        terms = _objective(
+        terms = objective_terms(
             torch_backend,
             "cpu",
             torch.from_numpy(logits),
@@ -269,7 +270,7 @@ def forward_distribution(
     batch: Prepared,
 ) -> tuple[np.ndarray, np.ndarray]:
     """The learner's training forward as host float32 (logits, critic outputs)."""
-    device_batch = _device_batch(policy, batch, learner.device)
+    device_batch = training_batch(policy, batch, learner.device)
     with torch.no_grad(), learner.forward_precision():
         logits, values = policy.forward_distribution(device_batch)
     arrays = backend.arrays
@@ -686,12 +687,10 @@ def compare(
         categorical = reference_policy.config.value_kind == "categorical_wdl"
         with torch.no_grad():
             logits, values = reference_policy(on_device(reference_batch, "cpu"))
-            reference_logits, reference_critic = reference_policy.forward_distribution(
-                on_device(reference_batch, "cpu")
-            )
         _, reference_policy_term, reference_critic_term = reference_objective(
-            reference_logits.numpy(),
-            reference_critic.numpy(),
+            *forward_distribution(
+                torch_backend, reference_policy, reference_learner, reference_batch
+            ),
             valid,
             targets,
             settings,
