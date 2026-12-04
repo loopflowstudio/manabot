@@ -924,6 +924,208 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
     }
 }
 
+fn delve_board() -> (Game, PermanentId, PermanentId, ObjectId) {
+    let mut game = payment_game(
+        365,
+        [
+            ("Forest", 35),
+            ("Island", 8),
+            ("Swamp", 8),
+            ("Teval, Arbiter of Virtue", 1),
+            ("Theorix Metamage", 1),
+            ("Raucous Audience", 1),
+            ("Gray Ogre", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let teval = put(&mut game, "Teval, Arbiter of Virtue");
+    let theorix = put(&mut game, "Theorix Metamage");
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    for _ in 0..10 {
+        put(&mut game, "Forest");
+    }
+    // Move distinct printings so grouping by the card's name would still
+    // take extra branches on this count-only board.
+    for name in ["Island", "Swamp"] {
+        let card = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PAYER)
+            .iter()
+            .copied()
+            .find(|&card| game.state[card].name == name)
+            .unwrap();
+        game.move_object(card, ZoneType::Graveyard);
+    }
+    for _ in 0..13 {
+        put_forest_in_graveyard(&mut game);
+    }
+    (game, teval, theorix, spell)
+}
+
+fn delve_payable(game: &Game, spell: ObjectId, cost: &ManaCost, improvise: bool) -> bool {
+    game.payable_with_help(
+        PAYER,
+        &Mana::default(),
+        cost,
+        CostPermissionContext::from_help(Help {
+            delve: Some(spell),
+            improvise,
+            ..Default::default()
+        }),
+    )
+}
+
+#[test]
+fn coupled_delve_groups_cards_that_only_count_toward_threshold() {
+    let (game, _, _, spell) = delve_board();
+    let cost = ManaCost::parse("4R");
+    let before = game.payment_cache.borrow().coupled.as_ref().clone();
+    assert!(!delve_payable(&game, spell, &cost, false));
+    let cache = game.payment_cache.borrow();
+    assert_eq!(cache.coupled.searches - before.searches, 1);
+    assert_eq!(
+        cache.coupled.states - before.states,
+        usize::from(cost.generic()) + 1
+    );
+}
+
+#[test]
+fn coupled_delve_keeps_audience_before_the_threshold_drops() {
+    let (mut game, teval, theorix, spell) = delve_board();
+    game.mana_floats[PAYER.0] = ManaFloats::All;
+    let audience = put(&mut game, "Raucous Audience");
+    let teval = game.permanent_object(teval).unwrap();
+    let theorix = game.permanent_object(theorix).unwrap();
+    game.state[teval].power = Some(3);
+    game.state[theorix].power = Some(3);
+    let StaticAbility::Continuous(threshold) = &mut game.state[theorix].statics[0] else {
+        panic!("expected Theorix's threshold static");
+    };
+    threshold.condition = Some(Condition::at_least(
+        ObjectSelector::Zone(ZoneType::Graveyard).count(),
+        15,
+    ));
+    let cost = ManaCost::parse("4R");
+    let before = game.payment_cache.borrow().coupled.states;
+    assert!(!delve_payable(&game, spell, &cost, false));
+    let visited = game.payment_cache.borrow().coupled.states - before;
+    assert!(
+        visited <= 5 * (usize::from(cost.generic()) + 1),
+        "{visited}"
+    );
+
+    let cards = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PAYER)
+        .to_vec();
+    let exile = |object| Action::SelectCard {
+        player: PAYER,
+        object,
+    };
+    game.state[spell].mana_cost = Some(ManaCost::parse("1GGGGGGGGGGGG"));
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+    assert!(cards.iter().all(|&card| !offer(&game, &exile(card))));
+
+    step_action(&mut game, activate(audience, 0)).unwrap();
+    choose_mana(&mut game, "GG");
+    let before = game.payment_cache.borrow().coupled.searches;
+    let payment = game.pending_payment(PAYER).unwrap();
+    assert_eq!(game.delve_payment_objects(PAYER, payment, None), cards);
+    assert_eq!(game.payment_cache.borrow().coupled.searches - before, 1);
+    step_action(&mut game, exile(cards[0])).unwrap();
+    finish_payment(&mut game);
+    assert_eq!(game.state.zones.size(ZoneType::Exile, PAYER), 1);
+}
+
+#[test]
+fn coupled_delve_keeps_the_only_creature_for_filtered_mana() {
+    let mut game = payment_game(365, [("Forest", 37), ("Swamp", 1), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    let source = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::If {
+            condition: Condition::at_least(
+                ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count(),
+                1,
+            ),
+            then: vec![Effect::add_mana(Mana::parse("G"))],
+            otherwise: vec![Effect::add_mana(Mana::parse("B"))],
+        }],
+        ..Default::default()
+    }];
+    let spell = only_card_in_main(&mut game, PAYER, "Swamp");
+    game.state[spell].types.types = [CardType::Sorcery].into();
+    game.state[spell].mana_cost = Some(ManaCost::parse("1G"));
+    game.state[spell].additional_costs = vec![AdditionalCost::Delve];
+    let ogre = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PAYER)
+        .iter()
+        .copied()
+        .find(|&card| game.state[card].name == "Gray Ogre")
+        .unwrap();
+    let creature = game.move_object(ogre, ZoneType::Graveyard);
+    let forest = put_forest_in_graveyard(&mut game);
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+    assert!(!offer(
+        &game,
+        &Action::SelectCard {
+            player: PAYER,
+            object: creature
+        }
+    ));
+    assert!(offer(
+        &game,
+        &Action::SelectCard {
+            player: PAYER,
+            object: forest
+        }
+    ));
+}
+
+#[test]
+fn coupled_improvise_groups_equivalent_lands_that_lose_artifact_type() {
+    let (mut game, _, theorix, spell) = delve_board();
+    let lands: Vec<_> = game
+        .iter_battlefield_permanents(PAYER)
+        .filter_map(|id| game.permanent_object(id))
+        .filter(|&object| game.state[object].name == "Forest")
+        .collect();
+    assert_eq!(lands.len(), 10);
+    for &land in &lands {
+        game.state[land].subtypes.clear();
+        game.state[land].mana_abilities.clear();
+    }
+    let theorix = game.permanent_object(theorix).unwrap();
+    game.state[theorix].statics.push(StaticAbility::continuous(
+        StaticScope::YouControl(CardPredicate {
+            card_type: Some(CardType::Land),
+            ..Default::default()
+        }),
+        Some(Condition::at_least(
+            ObjectSelector::Zone(ZoneType::Graveyard).count(),
+            15,
+        )),
+        vec![Modification::AddTypes(vec![CardType::Artifact])],
+    ));
+
+    let cost = ManaCost::parse("4R");
+    let before = game.payment_cache.borrow().coupled.states;
+    assert!(!delve_payable(&game, spell, &cost, true));
+    let visited = game.payment_cache.borrow().coupled.states - before;
+    assert!(
+        visited <= (lands.len() + 1) * (usize::from(cost.generic()) + 1),
+        "{visited}"
+    );
+}
+
 fn can_waterbend(game: &Game, generic: u8, pool: &str) -> bool {
     let permissions = CostPermissionContext::from_help(Help {
         waterbend: generic,

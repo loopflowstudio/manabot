@@ -245,12 +245,88 @@ impl GraveyardReads {
         }
     }
 
-    fn merge(&mut self, other: Self) {
+    pub(super) fn merge(&mut self, other: Self) {
         self.any |= other.any;
         self.fields |= other.fields;
         self.mana_value |= other.mana_value;
         self.arrival |= other.arrival;
     }
+
+    /// A power read of a graveyard or exile card can also read the rules of
+    /// its characteristic-defining ability, such as a count of card types.
+    pub(super) fn with_card_power_reads(mut self, game: &Game) -> Self {
+        if self.fields & POWER != 0 {
+            for zone in [ZoneType::Graveyard, ZoneType::Exile] {
+                for owner in [PlayerId(0), PlayerId(1)] {
+                    for &object in game.state.zones.zone_objects(zone, owner).iter() {
+                        if let Some((power, toughness)) = game.state[object].pt_cda() {
+                            let mut reads = ReadSet::default();
+                            for value in power.into_iter().chain(toughness) {
+                                reads.value(value);
+                            }
+                            self.merge(reads.state.graveyard);
+                        }
+                    }
+                }
+            }
+        }
+        self
+    }
+
+    pub(super) fn card_key(
+        self,
+        game: &Game,
+        object: ObjectId,
+        referenced: bool,
+    ) -> GraveyardCardKey<'_> {
+        let card = &game.state[object];
+        let reads = |field| self.fields & field != 0;
+        // A form can change on exile, and a CDA's power can change after
+        // subsequent payments. Keep those cards as individual choices.
+        if referenced || card.form.is_some() || reads(POWER) && card.pt_cda().is_some() {
+            return GraveyardCardKey {
+                identity: Some(object),
+                ..Default::default()
+            };
+        }
+        let arrival = game.graveyard_arrival(object, self.arrival);
+        GraveyardCardKey {
+            identity: None,
+            name: reads(NAME).then_some(card.name.as_str()),
+            types: reads(CARD_TYPES).then_some(&card.types.types),
+            subtypes: reads(SUBTYPES).then(|| (&card.subtypes[..], card.has_all_creature_types())),
+            supertypes: reads(SUPERTYPES).then_some(&card.supertypes),
+            colors: reads(COLORS).then(|| card.color_bits()),
+            keywords: reads(KEYWORDS).then_some(card.keywords),
+            abilities: reads(ABILITIES).then(|| card.has_abilities()),
+            pt: reads(POWER).then(|| game.object_pt(object)),
+            kind: reads(OBJECT_KIND).then_some(card.kind()),
+            mana_value: self.mana_value.then(|| game.object_mana_value(object)),
+            arrival: (
+                arrival.from_battlefield_this_turn,
+                arrival.put_into_graveyard_this_turn,
+            ),
+        }
+    }
+}
+
+/// What payment can distinguish about a card moved from graveyard to exile.
+/// Candidates share an owner's graveyard. Off-battlefield counters can only
+/// distinguish individually referenced objects, which have their own keys.
+#[derive(Default, PartialEq, Eq, Hash)]
+pub(super) struct GraveyardCardKey<'a> {
+    identity: Option<ObjectId>,
+    name: Option<&'a str>,
+    types: Option<&'a std::collections::BTreeSet<CardType>>,
+    subtypes: Option<(&'a [String], bool)>,
+    supertypes: Option<&'a [String]>,
+    colors: Option<u8>,
+    keywords: Option<Keywords>,
+    abilities: Option<bool>,
+    pt: Option<(i32, i32)>,
+    kind: Option<ObjectKind>,
+    mana_value: Option<u8>,
+    arrival: (bool, bool),
 }
 
 /// Non-characteristic state slices a layer board depends on. Changes to a
@@ -847,10 +923,7 @@ impl ReadSet {
         self.state.counters |= matches!(property, ObjectProperty::Counters(_));
         self.fields |= fields;
         if changes_on_delve {
-            self.state.graveyard.fields |= fields;
-            if matches!(property, ObjectProperty::Counters(_)) {
-                self.state.graveyard.fields |= OBJECT_COUNTERS;
-            }
+            self.state.graveyard.fields |= fields | OBJECT_KIND;
             self.state.graveyard.mana_value |= property == ObjectProperty::ManaValue;
         }
     }
@@ -924,13 +997,13 @@ impl ReadSet {
                 self.value(toughness);
             }
             Modification::GrantActivated(ability) => self.state.merge(mana_ability_reads(ability)),
-            Modification::GrantStatic(ability) => self.state.merge(payment_static_reads(ability)),
+            Modification::GrantStatic(ability) => self.state.merge(static_reads(ability)),
             _ => {}
         }
     }
 }
 
-pub(super) fn payment_static_reads(ability: &StaticAbility) -> StateReads {
+pub(super) fn static_reads(ability: &StaticAbility) -> StateReads {
     let mut reads = ReadSet::default();
     match ability {
         StaticAbility::Continuous(effect) => {
@@ -966,6 +1039,34 @@ pub(super) fn payment_static_reads(ability: &StaticAbility) -> StateReads {
         StaticAbility::ActivatedAbilitiesCostLess { predicate, .. }
         | StaticAbility::GrantsAnyColorManaAbility(predicate) => reads.predicate(predicate),
         StaticAbility::StateBasedActionDoesntApply { scope, .. } => reads.scope(scope),
+        StaticAbility::CantBeBlockedIf(condition)
+        | StaticAbility::FlashIf(condition)
+        | StaticAbility::Prohibit { condition, .. } => reads.condition(condition),
+        StaticAbility::Restriction(rule) => {
+            reads.scope(&rule.scope);
+            if let Some(condition) = &rule.unless {
+                reads.condition(condition);
+            }
+        }
+        StaticAbility::CombatRule {
+            scope, condition, ..
+        } => {
+            reads.scope(scope);
+            if let Some(condition) = condition {
+                reads.condition(condition);
+            }
+        }
+        StaticAbility::CostsLess { amount, condition } => {
+            reads.value(amount);
+            if let Some(condition) = condition {
+                reads.condition(condition);
+            }
+        }
+        StaticAbility::SpellsCostLess(reduction) => {
+            reads.predicate(&reduction.predicate);
+            reads.condition(&reduction.condition);
+            reads.value(&reduction.generic);
+        }
         _ => {}
     }
     reads.state
@@ -1043,6 +1144,67 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> StateR
         }
     }
     reads.state
+}
+
+#[cfg(test)]
+#[test]
+fn catalog_payment_rules_report_graveyard_and_exile_reads() {
+    fn mentions_zone(value: &serde_json::Value) -> bool {
+        use serde_json::Value;
+        match value {
+            Value::String(value) => matches!(value.as_str(), "Graveyard" | "Exile"),
+            Value::Array(values) => values.iter().any(mentions_zone),
+            Value::Object(fields) => fields.iter().any(|(key, value)| {
+                matches!(key.as_str(), "Graveyard" | "Exile" | "AnyGraveyardAtLeast")
+                    || mentions_zone(value)
+            }),
+            _ => false,
+        }
+    }
+
+    let sets = managym_cards::managym_card_sets();
+    let printings = (sets.cards)()
+        .iter()
+        .flat_map(|card| std::iter::once(&card.printed).chain(card.back_face.as_deref()))
+        .chain((sets.tokens)().iter().map(|token| &token.printed))
+        .chain((sets.emblems)().iter().map(|emblem| &emblem.printed));
+    let melds = (sets.meld_results)();
+    let mut missed = Vec::new();
+    for printing in printings.chain(melds.iter().map(|meld| &meld.printed)) {
+        for printing in std::iter::once(printing).chain(
+            printing
+                .inset
+                .iter()
+                .map(|inset| inset.characteristics().as_ref()),
+        ) {
+            let statics = printing.statics.iter().map(|ability| {
+                (
+                    serde_json::to_value(ability).unwrap(),
+                    static_reads(ability),
+                )
+            });
+            let mana = printing
+                .activated_abilities
+                .iter()
+                .filter(|ability| ability.is_mana_ability())
+                .map(|ability| {
+                    (
+                        serde_json::to_value(ability).unwrap(),
+                        mana_ability_reads(ability),
+                    )
+                });
+            for (definition, reads) in statics.chain(mana) {
+                if !reads.graveyard.any && mentions_zone(&definition) {
+                    missed.push(format!("{}: {definition}", printing.name));
+                }
+            }
+        }
+    }
+    assert!(
+        missed.is_empty(),
+        "untracked payment reads:\n{}",
+        missed.join("\n")
+    );
 }
 
 impl SourcePlan {
@@ -1332,7 +1494,6 @@ const KEYWORDS: u16 = 32;
 const POWER: u16 = 64;
 const ABILITIES: u16 = 128;
 const OBJECT_KIND: u16 = 512;
-const OBJECT_COUNTERS: u16 = 1024;
 
 impl<N> Operation<N> {
     fn writes(&self) -> u16 {

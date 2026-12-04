@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::flow::layers::{
-    mana_ability_reads, payment_replacement_reads, payment_static_reads, StateReads,
+    mana_ability_reads, payment_replacement_reads, static_reads, StateReads,
 };
 use crate::state::card::{Keyword, StaticAbility};
 use crate::state::{effect::Modification, predicate::CardPredicate};
@@ -54,10 +54,7 @@ impl BoardArithmeticProfile {
     fn for_static(ability: &StaticAbility) -> Self {
         use StaticAbility::*;
 
-        let mut profile = Self {
-            reads: payment_static_reads(ability),
-            ..Self::default()
-        };
+        let mut profile = Self::default();
         match ability {
             Continuous(effect) => {
                 for modification in &effect.modifications {
@@ -126,8 +123,9 @@ impl BoardArithmeticProfile {
             | SpellsFromOutsideHandCostLess(_)
             | UntapsDuringOtherUntapSteps
             | SpellsHave { .. }
-            | Disturb(_) => {}
+            | Disturb(_) => return profile,
         }
+        profile.reads = static_reads(ability);
         profile
     }
 

@@ -929,10 +929,13 @@ cost or mana output. For those payments, `PaymentModel` tries activations,
 taps, Delve exiles and choices on game forks. Each fork uses its own mana pool
 and can finish with the pure solver once its remaining sources suffice. The
 search remembers failed payment states within the query. Its key includes the
-remaining obligations, board resources and continuation. Ordinary boards use
-the pure solver and its shared `PaymentCache`. Delve uses the graveyard count
-directly when no payment rule reads the moved cards or their zones. Granting
-Delve sets the spell's payment permissions during announcement.
+remaining obligations, board resources and continuation. Each branch tests
+one representative of interchangeable sources or graveyard cards. The
+graveyard and exile reads determine which card characteristics matter. Each
+legal Delve card is still available in the payment decision. Ordinary boards
+use the pure solver and its shared `PaymentCache`. Delve uses the graveyard
+count directly when no payment rule reads the moved cards or their zones.
+Granting Delve sets the spell's payment permissions during announcement.
 
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
 The engine tests one Druid's activation by reserving its tap and checking
