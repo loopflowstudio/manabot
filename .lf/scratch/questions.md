@@ -47,3 +47,9 @@ The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
 The tracked `scratch/plan.md` holds the Scene plan. Chunk recurrence during
 learning only, where the trace showed the backward cost. Collection can use
 the existing packed GRU in both trial arms.
+
+## MTG-697 attention trial
+
+Pass 7c in `scratch/plan.md` compares explicit log-count bias and direct
+packing of the same FlashAttention coordinates. Both candidates failed
+their policy parity gates. Pass 8 uses the measured L4 preparation results.

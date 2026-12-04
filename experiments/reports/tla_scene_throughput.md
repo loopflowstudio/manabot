@@ -566,3 +566,31 @@ padded query and key with a single concatenation. This removes the separate
 full-width padding copy for each tensor. The test still measures 24-wide
 FlashAttention at both model sizes. It isolates projection assembly from
 attention kernel performance.
+
+On the M4 Max, the direct-packing candidate agreed exactly with eager on
+legal log-probabilities, values, and gradients at both policy widths before
+and after fused Adam. The two-stream smoke processed 309 collected rows and
+66 optimizer steps per arm with zero nonfinite values. The recorded arm
+reopened raw u1
+(`a297d6977f7e52132dbd711f29c1f9abe7ddf8666aafb1ef8339c08da25aa1ea`)
+and replayed two complete games over 309 recorded decisions.
+
+December 4, 2026. Etude ran `tla_scene_throughput/timing-attention@60908`
+from `78f3c3cdcc75` on RTX PRO 6000 Blackwell Server Edition. Launch
+`086ae02dcaab` quoted USD 3.3625 for the one-hour run and 15 minutes of
+startup allowance. The setup gate on attempt `f6854ea2eeb2` passed nine
+checks, including the w64l2 CUDA BF16 case before and after fused Adam.
+The largest w64l2 gradient error was `5.7518482e-6`.
+
+Before Adam, w160l8 CUDA BF16 candidate-to-eager errors peaked at
+`1.0251999e-5` for legal log-probabilities, `0.00024414062` for values,
+and `0.001953125` for gradients. After Adam, candidate-to-eager
+scores passed, but collection-to-learner values differed by up to
+`0.015625`, with eight of 16 rows outside the `0.002` limit. The cause
+of that mismatch remains unmeasured.
+
+Retain eager FlashAttention packing. The setup gate stopped all six
+workloads before timing, leaving warm rates and profiler traces
+unmeasured. Etude estimated USD 0.07 in spend and recorded deletion of
+`bench-rp-pro6000-155051a8072d` at 17:29:07 UTC. The trial and its gate
+are available at `78f3c3cdcc75`.

@@ -36,10 +36,10 @@ Done:
 - **6b** `a53e03777` ran both L4 blocks with BF16 parity and confirmed rental deletion. Chunk-wide preparation won both orders in five cells. w160l8 with 64 rows was inconclusive. Its diagnostic used 20-wide learned heads and 24-wide flash SDPA. Two cuDNN recurrent backward calls used 3.045 ms of exclusive GPU time across 64 retained rows.
 - **7a** `a8b03c564`/`24c2f7f4e` passed CPU parity and replayed both smoke games. Blackwell BF16 gradient error reached `0.00390625` at both widths against `0.002`; the setup gate stopped all six workloads. Keep the Scene block eager. Spend and deletion are recorded in the report. The scoped code verifier remains deferred to CI.
 - **7b** `d60ee4099f3f` implemented 64-step chunked learner recurrence and passed local CPU parity and replays. Blackwell exceeded the BF16 gradient bound at w64l2 and collection-to-learner value bound at w160l8 before timing. Keep eager recurrence. The frozen trial, spend and cleanup are in the report.
+- **7c** `40ac8dbaa` missed CPU float32 policy gradient parity with explicit log-count bias. `78f3c3cdcc75` passed CPU parity and replays with direct packing but missed w160l8 Blackwell BF16 collection-to-learner value parity after Adam (`0.015625` vs `0.002`). The gate stopped before timing. Keep eager FlashAttention packing. The report records spend and rental deletion.
 
 Remaining (each candidate paired with eager on the same GPU):
-- **7c.** Trial a fused or cheaper additive log-multiplicity bias at `scene_policy.py:68` against the flash path, checking fractional counts and expanded gradients. Keep eager where a candidate misses parity or warm throughput.
-- **8 — promote and report.** Turn winners on by default for their measured regimes, delete the replaced paths, report section with six-cell before/after tables, spend, and native packing trial only if preparation still dominates.
+- **8 — promote and report.** Promote chunk-wide preparation for the regimes where both L4 blocks improved. Resolve the w160l8 64-row case using the preparation evidence and the cost of retaining a separate path. Delete replaced code and summarize the six-cell measurements, uncertainty and spend. Use the preparation timings to decide if a native packing trial is warranted.
 
 ### Incomplete strength point accepted (headless, for `ship-review`)
 

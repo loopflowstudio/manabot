@@ -44,7 +44,6 @@ if TYPE_CHECKING:
 SEED = 60901
 PREPARATION_SEED = 60905
 COMPILE_SEED = 60906
-ATTENTION_SEED = 60908
 HISTORICAL_REVISION = "0ebc997d0337deb899cc7c9e54d5fecdc918f955"
 HISTORICAL_FILES = {
     "manabot/scene/input.py": "7e8f637f1505116e8be40195669ab118cb4fee6d822a499572b6d19d5cd81744",
@@ -56,17 +55,12 @@ PARITY_CHECK = (
 )
 COMPILE_CHECK = (
     "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
-    "tests/training/test_scene_self_play.py -k 'implementation and compiled'\n"
-)
-ATTENTION_CHECK = (
-    "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
-    "tests/model/test_scene_multiplicity.py tests/training/test_scene_self_play.py "
-    "-k 'fractional_count or native_stacks or (implementation and packed_keys)'\n"
+    "tests/training/test_scene_self_play.py -k compiled_scene_block\n"
 )
 FORWARD_PHASE = "Learning/Minibatches/Forward and loss"
 
 type Scorer = Literal["scene", "scene-pre-r14", "v11"]
-type Implementation = Literal["eager", "chunk-numeric", "compiled", "packed-keys"]
+type Implementation = Literal["eager", "chunk-numeric", "compiled"]
 type Workload = tuple[frontier.SizeLabel, int, int | None]
 
 
@@ -74,7 +68,6 @@ class TimingConfig(BaseModel):
     device: Literal["cpu", "cuda"] = "cuda"
     compare_preparation: bool = False
     compare_compile: bool = False
-    compare_attention: bool = False
 
 
 @dataclass(frozen=True)
@@ -100,7 +93,7 @@ MATCHED: tuple[Scorer, ...] = ("scene-pre-r14", "scene", "v11")
 
 
 def timing_arms(config: TimingConfig) -> Iterator[Arm]:
-    if config.compare_preparation or config.compare_compile or config.compare_attention:
+    if config.compare_preparation or config.compare_compile:
         cpu = config.device == "cpu"
         workloads: list[Workload] = (
             [(frontier.SMALL, 16, None)]
@@ -111,11 +104,7 @@ def timing_arms(config: TimingConfig) -> Iterator[Arm]:
                 for rows in (16, 64, 128)
             ]
         )
-        candidate: Implementation = "chunk-numeric"
-        if config.compare_compile:
-            candidate = "compiled"
-        elif config.compare_attention:
-            candidate = "packed-keys"
+        candidate = "compiled" if config.compare_compile else "chunk-numeric"
         eager_first: tuple[Implementation, ...] = ("eager", candidate)
         arms = [
             Arm(
@@ -182,11 +171,7 @@ def reading(config: TimingConfig, arm: Arm, history: Path | None = None) -> Read
         historical=history if arm.scorer != "v11" else None,
         use_historical=arm.scorer == "scene-pre-r14",
         implementation=arm.implementation,
-        chunk_numeric=(
-            config.compare_compile
-            or config.compare_attention
-            or arm.implementation == "chunk-numeric"
-        ),
+        chunk_numeric=config.compare_compile or arm.implementation == "chunk-numeric",
     )
 
 
@@ -454,26 +439,6 @@ def compile_scene_blocks(backend: str) -> Iterator[None]:
         yield
 
 
-def pack_multiplicity_keys(
-    q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, log_count: torch.Tensor
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Write the original FlashAttention coordinates directly at padded width."""
-    import torch
-    from torch.nn import functional as F
-
-    width = q.shape[-1]
-    padded = (width + 8) // 8 * 8
-    shape = q.shape[:-1]
-    zeros = q.new_zeros((padded - width - 1,)).expand(*shape, -1)
-    ones = q.new_full((1,), padded**0.5).expand(*shape, 1)
-    bias = log_count.to(k.dtype)[:, None, None].expand(*shape, 1)
-    return (
-        torch.cat((q * (padded / width) ** 0.5, ones, zeros), dim=-1),
-        torch.cat((k, bias, zeros), dim=-1),
-        F.pad(v, (0, padded - width)),
-    )
-
-
 def compilation_metrics() -> dict[str, float]:
     from torch._dynamo.utils import compilation_time_metrics, counters, guard_failures
 
@@ -556,10 +521,6 @@ def run_reading(config: Reading) -> None:
             stack.enter_context(dynamo.patch(fail_on_recompile_limit_hit=True))
             backend = "aot_eager" if config.settings.device == "cpu" else "inductor"
             stack.enter_context(compile_scene_blocks(backend))
-        if config.implementation == "packed-keys":
-            stack.enter_context(
-                patch.object(scene_policy, "multiplicity_keys", pack_multiplicity_keys)
-            )
         stack.enter_context(patch.object(execution, "step", record_step))
         with track(clocks=execution.CLOCKS, config=config) as run:
             execution.self_play(config.settings, run, updates=config.updates)
@@ -613,7 +574,6 @@ class WorkloadSummary(TypedDict):
     implementations: dict[str, TimingSummary]
     chunk_numeric_over_eager_by_block: dict[int, float]
     compiled_over_eager_by_block: dict[int, float]
-    packed_keys_over_eager_by_block: dict[int, float]
     compile_break_even_updates_by_block: dict[int, float | None]
 
 
@@ -640,7 +600,6 @@ def summarize_workloads(
         size, execution_rows, minibatch_rows = workload
         prep_ratios: dict[int, float] = {}
         compile_ratios: dict[int, float] = {}
-        attention_ratios: dict[int, float] = {}
         break_even: dict[int, float | None] = {}
         for block, implementations in blocks.get(workload, {}).items():
             eager = implementations.get("eager")
@@ -650,10 +609,6 @@ def summarize_workloads(
             if (prep := implementations.get("chunk-numeric")) is not None:
                 prep_ratios[block] = (
                     timing_summary(prep[1:])["active_ms_per_row"] / eager_rate
-                )
-            if (attention := implementations.get("packed-keys")) is not None:
-                attention_ratios[block] = (
-                    timing_summary(attention[1:])["active_ms_per_row"] / eager_rate
                 )
             if (compiled := implementations.get("compiled")) is not None:
                 warm = compiled[1:]
@@ -685,7 +640,6 @@ def summarize_workloads(
                 },
                 "chunk_numeric_over_eager_by_block": prep_ratios,
                 "compiled_over_eager_by_block": compile_ratios,
-                "packed_keys_over_eager_by_block": attention_ratios,
                 "compile_break_even_updates_by_block": break_even,
             }
         )
@@ -695,16 +649,15 @@ def summarize_workloads(
 def train_timing(config: TimingConfig) -> None:
     import torch
 
-    alternate_gpu = config.compare_compile or config.compare_attention
-    matched_timing = not (config.compare_preparation or alternate_gpu)
+    matched_timing = not (config.compare_preparation or config.compare_compile)
     hardware = probe_hardware()
     mode = "smoke"
     if config.device == "cuda":
         gpu = torch.cuda.get_device_properties(0)
-        if not alternate_gpu and gpu.name != "NVIDIA L4":
+        if not config.compare_compile and gpu.name != "NVIDIA L4":
             raise ValueError(f"this timing job needs an NVIDIA L4, found {gpu.name}")
         hardware["gpu_uuid"] = str(gpu.uuid)
-        mode = "cuda" if alternate_gpu else "l4"
+        mode = "cuda" if config.compare_compile else "l4"
     readings: list[dict[str, object]] = []
     receipt: dict[str, object] = {
         "host": socket.gethostname(),
@@ -764,16 +717,6 @@ def train_timing(config: TimingConfig) -> None:
             out.write_text(json.dumps(receipt, indent=2) + "\n")
         if config.compare_compile:
             diagnostics = ()
-        elif config.compare_attention:
-            diagnostics = (
-                tuple(
-                    Arm("scene", 2, 64, size, 256, implementation=implementation)
-                    for size in frontier.SIZES
-                    for implementation in ("eager", "packed-keys")
-                )
-                if config.device == "cuda"
-                else ()
-            )
         elif config.compare_preparation:
             diagnostics = (
                 (
@@ -794,35 +737,20 @@ def train_timing(config: TimingConfig) -> None:
             diagnostics = (Arm("scene", updates, 16), Arm("v11", updates, 16))
         for arm in diagnostics:
             diagnostic = reading(config, arm, history).model_copy(
-                update={
-                    "trace_out": run.out / "profiles" / arm.label
-                    if config.compare_attention
-                    else run.out / "profiles"
-                }
+                update={"trace_out": run.out / "profiles"}
             )
             measure_run(diagnostic, run_reading, seed=run.seed, timeout=900)
 
 
 def timing_job(
-    revision: str,
-    *,
-    compare_preparation: bool = False,
-    compare_compile: bool = False,
-    compare_attention: bool = False,
+    revision: str, *, compare_preparation: bool = False, compare_compile: bool = False
 ) -> TrainingJob[TimingConfig]:
     config = TimingConfig(
-        compare_preparation=compare_preparation,
-        compare_compile=compare_compile,
-        compare_attention=compare_attention,
+        compare_preparation=compare_preparation, compare_compile=compare_compile
     )
     name, seed = "timing", SEED
-    check, hours, cap = PARITY_CHECK, 1, "1.50"
     if compare_compile:
         name, seed = "timing-compile", COMPILE_SEED
-        check, hours, cap = COMPILE_CHECK, 2, "6.06"
-    elif compare_attention:
-        name, seed = "timing-attention", ATTENTION_SEED
-        check, cap = ATTENTION_CHECK, "3.37"
     elif compare_preparation:
         name, seed = "timing-preparation", PREPARATION_SEED
     return TrainingJob(
@@ -833,9 +761,10 @@ def timing_job(
         seeds=(seed,),
         repo=str(frontier.ROOT),
         revision=revision,
-        setup=machine_setup(" --extra artifacts") + check,
-        max_hours=hours,
-        max_usd=Decimal(cap),
+        setup=machine_setup(" --extra artifacts")
+        + (COMPILE_CHECK if compare_compile else PARITY_CHECK),
+        max_hours=2 if compare_compile else 1,
+        max_usd=Decimal("6.06" if compare_compile else "1.50"),
         max_attempts=1,
     )
 

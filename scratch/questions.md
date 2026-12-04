@@ -164,3 +164,12 @@ reproduction rule into `manabot/eval/AGENTS.md`.
   each, preserving the scaled Q, bias cast, and original FlashAttention dispatch.
   It uses the same chunk-wide preparation in both arms. The candidate leaves
   the head widths at 24 and tests the cost of assembling those coordinates.
+- The scoped verifier on `78f3c3cdc` passed 255 tests, with five skips, in
+  133.172 seconds including the dev extension build. The separate directed
+  checks passed 62 tests, with five skips, in 239.79 seconds. The public API
+  snapshot, package boundaries, and the Etude declaration passed. Both
+  smoke games replayed after reopening the raw checkpoint.
+- Direct packing passed the w64l2 CUDA BF16 gate. At w160l8, eight values
+  differed between collection and learning after Adam, by up to `0.015625`
+  against `0.002`. The gate preceded all timing. Keep the original packing
+  and use the existing L4 preparation measurements for Pass 8.

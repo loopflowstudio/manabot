@@ -209,23 +209,13 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
 
 @pytest.mark.parametrize("size", tla_frontier.SIZES)
 @pytest.mark.parametrize(
-    ("candidate", "device", "precision", "atol"),
+    ("device", "precision", "compiler", "atol"),
     [
-        ("compiled", "cpu", "float32", 1e-6),
-        ("packed_keys", "cpu", "float32", 1e-6),
+        ("cpu", "float32", "aot_eager", 1e-6),
         pytest.param(
-            "compiled",
             "cuda",
             "bf16",
-            2e-3,
-            marks=pytest.mark.skipif(
-                not torch.cuda.is_available(), reason="requires CUDA"
-            ),
-        ),
-        pytest.param(
-            "packed_keys",
-            "cuda",
-            "bf16",
+            "inductor",
             2e-3,
             marks=pytest.mark.skipif(
                 not torch.cuda.is_available(), reason="requires CUDA"
@@ -233,11 +223,11 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
         ),
     ],
 )
-def test_scene_implementation_matches_train_mode_and_checkpoints(
+def test_compiled_scene_block_matches_train_mode_and_checkpoints(
     size: tla_frontier.SizeLabel,
-    candidate: str,
     device: str,
     precision: Precision,
+    compiler: str,
     atol: float,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -272,31 +262,27 @@ def test_scene_implementation_matches_train_mode_and_checkpoints(
             .to(device)
             .train()
         )
-        trial = deepcopy(eager)
+        compiled = deepcopy(eager)
         original_path = tmp_path / "eager.safetensors"
-        updated_path = tmp_path / "trial.safetensors"
+        updated_path = tmp_path / "compiled.safetensors"
         backend.save_policy(eager, space, original_path, player_configs=None)
         learner = Learner(
-            trial, device, minibatch_rows=16, execution_rows=16, precision=precision
+            compiled, device, minibatch_rows=16, execution_rows=16, precision=precision
         )
         assert learner.optimizer.param_groups[0]["fused"]
         session = CollectionSession(device=device, seed=609, precision=precision)
-        prepared = on_device(trial.prepare_admitted(rows), device)
-        if candidate == "compiled":
-            compiler = "aot_eager" if device == "cpu" else "inductor"
-            with tla_scene_timing.compile_scene_blocks(compiler):
-                owner, method = scene_policy.SceneBlock, "update_nodes"
-                implementation = scene_policy.SceneBlock.update_nodes
-        else:
-            owner, method = scene_policy, "multiplicity_keys"
-            implementation = tla_scene_timing.pack_multiplicity_keys
+        prepared = on_device(compiled.prepare_admitted(rows), device)
+        with tla_scene_timing.compile_scene_blocks(compiler):
+            update_nodes = scene_policy.SceneBlock.update_nodes
         dispatch: set[bool] = set()
 
         def record_call(
-            *args: Any,
-        ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+            block: scene_policy.SceneBlock,
+            nodes: torch.Tensor,
+            edges: scene_policy.Edges,
+        ) -> torch.Tensor:
             dispatch.add(torch.is_grad_enabled())
-            return implementation(*args)
+            return update_nodes(block, nodes, edges)
 
         def scores(agent: ScenePolicy) -> tuple[torch.Tensor, torch.Tensor]:
             with learner.forward_precision():
@@ -309,16 +295,12 @@ def test_scene_implementation_matches_train_mode_and_checkpoints(
             legal = logs.masked_fill(~prepared.legal, 0)
             return values.square().mean() + legal.square().sum() / len(rows)
 
-        prior_graphs = (
-            tla_scene_timing.compilation_metrics()["compile/graphs"]
-            if candidate == "compiled"
-            else 0
-        )
+        prior_graphs = tla_scene_timing.compilation_metrics()["compile/graphs"]
         for step in range(2):
-            eager.load_state_dict(trial.state_dict(), strict=True)
+            eager.load_state_dict(compiled.state_dict(), strict=True)
             expected_logs, expected_values = scores(eager)
             with (
-                patch.object(owner, method, record_call),
+                patch.object(scene_policy.SceneBlock, "update_nodes", record_call),
                 patch.object(
                     scene_policy,
                     "prepare_rows",
@@ -332,10 +314,10 @@ def test_scene_implementation_matches_train_mode_and_checkpoints(
                     torch.testing.assert_close(
                         load_scores, (expected_logs, expected_values), atol=atol, rtol=0
                     )
-                with session.scope(trial) as collection:
+                with session.scope(compiled) as collection:
                     collection.sample(warm, Profiler())
                     sampled = collection.sample(rows, Profiler())
-                logs, values = scores(trial)
+                logs, values = scores(compiled)
                 torch.testing.assert_close(logs, expected_logs, atol=atol, rtol=0)
                 torch.testing.assert_close(values, expected_values, atol=atol, rtol=0)
                 legal = prepared.legal.cpu()
@@ -356,31 +338,26 @@ def test_scene_implementation_matches_train_mode_and_checkpoints(
                     tuple(eager.parameters()),
                     allow_unused=True,
                 )
-                trial_grads = torch.autograd.grad(
-                    loss(logs, values), tuple(trial.parameters()), allow_unused=True
+                compiled_grads = torch.autograd.grad(
+                    loss(logs, values), tuple(compiled.parameters()), allow_unused=True
                 )
-                max_grad_error = max(
-                    (actual - expected).abs().max().item()
-                    for actual, expected in zip(trial_grads, eager_grads, strict=True)
-                    if actual is not None and expected is not None
+                torch.testing.assert_close(
+                    compiled_grads, eager_grads, atol=atol, rtol=0
                 )
                 print(
-                    f"{candidate} {size} {device}, Adam steps {step}: max log-prob error "
+                    f"{size} {device}, Adam steps {step}: max log-prob error "
                     f"{(logs[prepared.legal] - expected_logs[prepared.legal]).abs().max().item():.8g}, "
-                    f"max value error {(values - expected_values).abs().max().item():.8g}, "
-                    f"max gradient error {max_grad_error:.8g}"
+                    f"max value error {(values - expected_values).abs().max().item():.8g}"
                 )
-                torch.testing.assert_close(trial_grads, eager_grads, atol=atol, rtol=0)
                 if step == 0:
-                    logs, values = scores(trial)
+                    logs, values = scores(compiled)
                     learner.step(loss(logs, values), 1.0)
-                    assert not torch.equal(eager.words.weight, trial.words.weight)
-                    backend.save_policy(trial, space, updated_path, player_configs=None)
+                    assert not torch.equal(eager.words.weight, compiled.words.weight)
+                    backend.save_policy(
+                        compiled, space, updated_path, player_configs=None
+                    )
         assert dispatch == {True, False}
-        if candidate == "compiled":
-            assert (
-                tla_scene_timing.compilation_metrics()["compile/graphs"] > prior_graphs
-            )
+        assert tla_scene_timing.compilation_metrics()["compile/graphs"] > prior_graphs
         assert (
             read_safetensors(original_path)[0].keys()
             == read_safetensors(updated_path)[0].keys()
