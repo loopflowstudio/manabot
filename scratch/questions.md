@@ -65,3 +65,5 @@
 - Pass 9 takes the two type-counting power expressions as one experiment in layer dependencies. Their boards account for 2,889 net extra rebuilds on matched casts. Whether certifying those counts saves release instructions is still open.
 
 - Slice 19 admits a count of controlled permanents or graveyard cards with a card-type requirement or simple card-type exclusions. Other selectors and compound exclusions keep their existing hand dependency. The paired control is `6964d8953`.
+
+- Pass 11 uses a Mountain in place of one Swamp as the control for a short first payment witness. The two-Swamp fixture remains the comparison for any change to search because both arms must produce the same ordered witness.
