@@ -299,3 +299,19 @@ Doubling accepted lands from 8 to 16 still cost 2.20× the instructions for Fore
 A fresh 1 ms CPU sample on the default 4/8/16 choice boards captured two measured `Env::step` stacks for Forest Gate and eight for Settle. One Forest Gate stack reached field-name hashing during reference projection, the other reached trigger collection on entry. Two Settle stacks reached field-name hashing from `Projection::lki`, and one reached variant hashing while serializing an event. These small samples locate work without estimating its share. Shared field-name hashing already runs through `Projection::field_tokens` and `TokenWriter` at the branch base. Record it for **engine-performance** in `managym/src/agent/effect_execution.rs` and `managym/src/cards/tokens.rs`. The profile identified no further card-specific duplication.
 
 The review reproduced the combined choice digest `630a79cb5ecb761515890cf47c10894f97bf85e58b1ba385e8a9da26be77f462`. The seven-board resolution and choice digest also matched the original run. The fresh-versus-cached fork test and all five debug benchmark self-tests passed again. The preceding passes compared both seats' frames, observations and legal actions at 52 Forest Gate and 40 Settle checkpoints, including restore, determinization and decline on Settle. The seven-board step and all-layer digests stayed fixed through both changes.
+
+## Compress handoff
+
+Verified code commit `bde1396a65e83b12dbfd9c329dcce900099f361c`. Ordinary selections share one constructor, and HOB, TLA and FRA share the typecycling activation. Last Light declares both search branches directly. Continuations resolve object, target and payment references through the same viewer. Reveal-until copies only the revealed prefix. Moving a single exposed top card to the bottom returns its renewed appearance and preserves its known position.
+
+| Check | Result |
+| --- | --- |
+| Card and engine Cargo checks | Both passed |
+| Card conformance | 3 passed |
+| Scryfall catalog and set tables | 11 passed |
+| Native state edits | 23 passed |
+| Other directed Rust checks | 81 passed, including all 56 HOB tests, Wood Elves, Settle, Tarmogoyf, typecycling, random-bottom placement and forked projections |
+| Semantic text labels and observed fields | 14 passed |
+| Model input scales | 14 passed |
+
+The five required handoff checks used the verified tree. Both Python checks used its atomically installed CPython 3.13 dev extension. The complete card-definition JSON and catalog token data matched the installed pre-pass extension byte for byte by SHA-256 (`81203770a226e35cdb3e8cc300dfacfa14e99237102f4d3a319c69ef3429b3b1` and `f362639b17e8a3d56e31105a6faac17cf6b51ae61450883e377fa833f3ad8555`). The performance measurements above apply to the earlier measured revisions.

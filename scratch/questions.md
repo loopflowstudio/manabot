@@ -18,3 +18,4 @@ Reversible choices taken in headless realign (2026-12-03), following the concept
 14. Kept the ledger query and schema together in `docs/experiments.md`. The experiment README keeps its ledger heading and links authors to that example.
 15. Local `main` includes seven unrelated ML research workflow changes absent from GitHub's `main`. Restored those paths to the GitHub base on this branch so the PR only carries MTG-692. Kept branch history and local `main` intact.
 - Slice 8 measures a cold fork before the final priority pass, including exile and search acceptance. The separate land-pick totals follow the earlier profile’s measurement boundary.
+- Compress keeps Last Light’s library-first choice order and the existing card program serialization. The installed pre-pass catalog supplies the comparison for the rebuilt extension.

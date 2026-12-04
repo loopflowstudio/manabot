@@ -1,51 +1,43 @@
-at: 89f6e2f0965f532ed4c23f62e33e6302abd12c44
+at: bde1396a65e83b12dbfd9c329dcce900099f361c
 first:
   - path: scratch/plan.md
-    why: Profile, scaling measurements and witness comparisons
+    why: Card scope, performance measurements and handoff checks
   - path: managym/state/src/ability.rs
-    why: SelectCards random, BottomRandom, RevealUntil over Selected
-  - path: managym/src/flow/resolution.rs
-    why: random selection and RevealUntil bind Selected/Unselected
-  - path: managym/src/flow/decision.rs
-    why: Retained departures, RevealUntil and shared random-bottom ordering
-  - path: managym/src/flow/proposed_event.rs
-    why: random-bottom arrivals from other zones
-  - path: managym/src/flow/knowledge.rs
-    why: library order forgotten for random bottoms
-  - path: managym/src/flow/resolution_tests.rs
-    why: random-bottom and random-selection rules tests
-  - path: managym/src/cards/token_renames.rs
-    why: retires Effect::DiscardAtRandom token
-  - path: managym/src/flow/selection_sampling.rs
-    why: Visible library membership shared for one immutable viewer
-  - path: managym/src/agent/continuation.rs
-    why: Exact object visibility and departed reference rules
-  - path: managym/src/agent/effect_execution.rs
-    why: Viewer references and reuse of departed characteristics
-  - path: managym/src/known_decklist/tests.rs
-    why: Both seats’ inspection permissions across choices and forks
-  - path: managym/examples/bench_states/hob.rs
-    why: Seven playable boards with scaling checkpoints
-  - path: managym/src/agent/
-    why: descriptions and record vocabulary for new shapes
+    why: Selection branches, reveal-until and library placement rules
+  - path: managym/state/src/card.rs
+    why: Shared typecycling cost and search
   - path: managym/cards/src/hob.rs
-    why: HOB card definitions and set-local helpers
+    why: Last Light, Barrel and Forest Gate compose selections
   - path: managym/cards/src/xln.rs
-    why: Settle the Wreckage
+    why: Settle counts exiled attackers for the land search
   - path: managym/cards/src/por.rs
-    why: Wood Elves
-  - path: managym/cards/src/fra.rs
-    why: DiscardAtRandom and RevealUntil callers migrated
-  - path: managym/cards/src/fdn.rs
-    why: RevealUntil caller migrated
+    why: Wood Elves searches for any Forest
+  - path: managym/src/flow/resolution.rs
+    why: Selection eligibility, random draws and scoped effects
+  - path: managym/src/flow/decision.rs
+    why: Ordered placement, reveal boundaries and retained departures
+  - path: managym/src/flow/proposed_event.rs
+    why: Commits simultaneous arrivals before randomizing library order
+  - path: managym/src/flow/selection_sampling.rs
+    why: Hidden-zone visibility belongs to one viewer and position
+  - path: managym/src/agent/continuation.rs
+    why: Resolves object and target references for that viewer
+  - path: managym/src/agent/effect_execution.rs
+    why: Encodes viewer references and reuses departed characteristics
+  - path: managym/src/cards/token_renames.rs
+    why: Retires the previous random-discard token
   - path: managym/cards/tests/cards/hob.rs
-    why: directed interaction tests per card group
-  - path: managym/cards/tests/cards/observability.rs
-    why: learning-token guards for the new shapes
+    why: Card interactions and branches through real player choices
+  - path: managym/src/flow/resolution_tests.rs
+    why: Random-bottom order, visibility and renewed appearances
+  - path: managym/src/known_decklist/tests.rs
+    why: Checks both seats across choices and forks
+  - path: managym/examples/bench_states/hob.rs
+    why: Seven playable boards and their measurement checkpoints
   - path: .lf/wave/coverage/research/standard-2026-11/sets/hob.jsonl
-    why: ledger rows marked implemented with evidence
+    why: Maps implemented cards to evidence
 hide:
   - path: managym/academy/fixtures/
-    why: regenerated digests; refresh replayed every offer label
+    why: Regenerated opening fixtures replayed by the refresh script
   - path: managym/tests/fixtures/scryfall_cards.json
-    why: appended Scryfall rows checked by conformance_tests
+    why: Scryfall rows validated against registered definitions
