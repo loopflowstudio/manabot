@@ -1447,3 +1447,34 @@ including mixed Scene/v11 replay, Telepathy and rolling resume. After correcting
 the score assertion, all three entry-choice scenarios passed. The eight Academy
 checks and three import-boundary and slot-scatter checks passed. The public
 API snapshot matched.
+
+
+## MTG-699 kickoff assumptions & choices (2026-12-03, headless)
+
+1. **Corpus & v11 controls:** Chose the standing 7,859-pool TLA trophy corpus
+   (`manabot/recipes/tla_trophy_pools.py`, `pools-v2/corpus.json`) and 873-pool
+   held-out split (`held_out_deal(0..63)` at endpoints, `0..31` at milestones)
+   over `tla_frontier`'s 134-deck training-population split. Gives 50+ held-out
+   deals directly and free pinned `tla-v2` (`w160l8`) controls on R2. Reversible
+   before Pass 1 launch; marked for review.
+2. **Keep `SceneConfig` / `SceneBlock` untouched:** Did not add
+   `feedforward_dim` to decouple `SceneBlock.mlp` (`heads * width`). At
+   `w160l8 h5` (5.05M) and `w384l8 h6` (29.11M), parameter counts already track
+   `v11 w160l8` (6.87M) and `v11 w384l8` (25.35M) while keeping zero checkpoint
+   churn and zero merge conflicts with sibling MTG-697 and MTG-698 branches.
+   Pass 1's L4 bench will verify `w384l8` VRAM fits within the 11 GiB/slot cap.
+3. **Shared `epochs=1` across Scene arms:** Matches `tla-v3` (`w384l8`) and
+   `tla_aligned_bf16/screen-ep1` (`w160l8`), avoiding double learner cost from
+   re-encoding the card bank in a second epoch while still comparing against
+   both `screen-ep1` (equal-update 1-epoch control) and `tla-v2` `screen-ep2`
+   (standing equal-time bar). Reversible after Pass 1's phase timing bench.
+4. **BF16 nuance flagged for Pass 1:** Local MPS BF16 probe showed `transformer`
+   (`nn.TransformerEncoderLayer`) runs inside BF16 autocast and hits PyTorch's
+   prototype nested-tensor fast path under `no_grad()`, producing a 1-ULP
+   (`1.56e-2` at `|v|≈2.5`) value difference vs learner (`max_lp = 1.26e-5`),
+   whereas `packed_gru` disables autocast. Pass 1's L4 CUDA parity gate will
+   check whether `transformer` needs `autocast(enabled=False)` on CUDA BF16.
+5. **Etude CLI version note:** `pyproject.toml` pins `etude-sdk==0.5.1`, while
+   `~/.etude/launcher.sqlite` requires `etude >= 0.5.3`
+   (`ondemand_startup_allowance`). Remote launches/status use
+   `/Users/jack/.local/bin/etude`; offline fixtures use isolated `ETUDE_HOME`.
