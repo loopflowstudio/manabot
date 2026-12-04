@@ -125,6 +125,10 @@ Jack Heart: "do mlx and everything else here".
 3. **MLX compaction: measured, table unchanged.** MLX already had live-token attention (`CompactAttention`) and bucketed shapes; only the table entry was open. On captured self-play rows (w64 and w160, one attention layer, ≤16-row collection, 64-row learner; peak RSS 1.3 GB) every layout passed float32 parity against PADDED, and live tokens were within ±6% of the batched entry with no consistent direction (both 2.2–4.1× faster than padded). The MLX entry keeps trimmed columns. Numbers: `experiments/reports/eval_throughput.md#mlx-layouts-on-m4-max-mtg-693`; scripts and receipts `.runs/mtg693/mlx-compact/`. Untested: recipe-size MLX (l8, hundreds of streams). Finding outside this pass: in bf16 at w160 the bucketed learner loss (table batched entry and live tokens alike) misses the 0.01 parity gate at 0.031, while unbucketed passes at 0.0083; logits and values pass everywhere. The parity CLI test asserts no failures only in float32.
 4. **PR #736 body: written** at `scratch/pr-body.md` and applied to the PR.
 
+### Compiled CUDA evaluation (steer from MTG-689, 2026-12-04)
+
+MTG-689 (PR #738, open) compiles `ActorCritic._forward_distribution_body` with Inductor (`dynamic=True`) for CUDA training: 2.3–2.7× L4 inference at w64l4–w512l12; cold compile ~150–200 s. For CUDA evaluation, keep short single-checkpoint runs, MPS and CPU eager. For multi-checkpoint tournaments and large (25M+) evaluations, `PolicyEvaluator` should reuse one compiled shell per architecture, swapping weights in place (`load_policy_arrays` plus program recache) and/or sharing `TORCHINDUCTOR_CACHE_DIR`, for an expected ~1.7–2× CUDA evaluation gain. Blocked on #738 landing (no `manabot/backends/torch/compile.py` here); build it as a follow-up on the shared evaluator, not in this PR.
+
 ## Delete — do not maintain
 
 - The arena-only padded projection in `manabot/eval/agents.py` and per-caller reconstruction of an already admitted policy's execution settings.
