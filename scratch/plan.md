@@ -181,15 +181,11 @@ Each domain is walked at most once across `any_of` branches, so there are no dup
 - **Passes 1–2 done in `35257ebbe`:** engine and card catalog migrated together (one pass: the engine test build links the catalog), including power-cap clauses, token retirements and observability guards. Diff verifier passed (2,385s receipt).
 - **Pass 3 done in `89d6ecde2`, `56a334b9b`, `c28992ddd`:** synced VOW cards and player Auras migrated (shared player selector for targeting and Aura attachment); declared v11 pilot recording (83 decisions, fingerprints and probabilities retained; 1,888 programs, 622-token max unchanged); Academy fixtures with no offer drift; `target-clauses` semantic receipts (14 cases, 2,810 Commands); 174-Command authored tape agrees live/headless/replay; release `bench_steps` and `bench_search` match pinned digests; `verify_plan.py run --base aeca21797` passed in 1,598s. Paired Engine Budget timing runs in CI (not yet run: no PR).
 
-### Pass 4 (next): one admission rule per target kind
-
-From the concept review of the built branch (2026-12-03, finding 1, *Fix here*). The clause documents what its fields range over but each of nine readers restates the rules (`!single_target` off the stack, `controlled_by.is_any()` for graveyard cards, `owned_by.is_any()` for abilities), and the copies already differ (`impact.rs:817-823` side check drops `single_target`).
-
-- Add per-kind queries on `TargetSpec` in `managym/state/src/ability.rs`, beside the existing `matches_player`: `permanent_predicates(you, controller, owner)`, `graveyard_predicates(you, owner)` (no controller, CR 109.4), `spell_predicates(you, controller, owner, targets)`, `admits_ability(you, controller, targets)` (no owner, no characteristics). Each yields the branch predicates that admit an object of that kind; callers test the predicate themselves.
-- Move every reader onto them: `flow/resolution.rs` legality (permanent, graveyard, spell, ability arms, ~4420-4457) and `permanent_matches_spec`; `flow/triggers.rs` graveyard seats (~1097); `agent/ability_description.rs` locals; `agent/heuristic/impact.rs` (`accepts`, `graveyard_side`, `accepts_stack`, the side check at ~817); `heuristic/knowledge.rs` if it restates a guard.
-- Keep candidate order (the walk stays in `target_candidates`), the `is_default` shortcut (inside the consumer or matcher), and the heuristic's own observation-based predicate reading.
-- No new type, no token/serialization change, no receipt re-recording. Proof is behavior-neutral: focused target tests, `cargo nextest` state+engine+rules, card roots, and release `bench_steps`/`bench_search` pinned digests.
-- Teaches: whether one owner per kind removes the guards without changing any offer.
+- **Pass 4 done in `f0069218d` from `fff33732e`:** `TargetSpec` owns kind admission. Legality, candidate walks, descriptions and the heuristic share its queries. The formatter traverses branches for wording, and graveyard polarity uses the same zone admission query.
+  - Focused target authority passed 35 tests in 691.11s including build, with a directed rejection of a graveyard branch requiring a single stack target. Debug nextest passed 691 state and engine tests in 61.52s.
+  - `verify_plan.py run --base fff33732e` passed in 838.977s. It covered 3 conformance tests, 293 rules tests (2 ignored), 2,138 card tests across 17 roots, 40 vector tests and 218 Python tests.
+  - The retained evidence passed against the rebuilt extension. Pinned pilot, learning projection and Academy checks passed 28 tests in 34.43s. Authored-match parity reproduced 174 Commands and 1,050 viewer checks in 49.96s. Rust semantic conformance passed 20 tests in 21.81s including build.
+  - Release `bench_steps` matched 512 games, 117,146 steps and the pinned digest in 8.00s. Release `bench_search` matched all three seed digests in 136.55s. The paired Engine Budget timing gate awaits PR CI.
 
 ## Review targets
 
@@ -202,8 +198,8 @@ The next concept review passes when the code shows:
 
 ## Review notes (concept review of the built branch, 2026-12-03)
 
-- All five earlier review targets met (target 5 in prose only → Pass 4).
-- Finding 1, per-kind admission queries → Pass 4.
+- All five earlier review targets met. Pass 4 implements target 5 through the shared admission queries.
+- Finding 1, per-kind admission queries → implemented in Pass 4.
 - Finding 2, Academy one-step cast gate → deferred (File Task).
 - Finding 3, three spellings of whose → already deferred.
 - Note 4, intentional heuristic change: graveyard-return polarity (`knowledge.rs`) covers any clause accepting the graveyard, and `impact.rs` values opponent-owned graveyard clauses; `tla.the_rise_of_sozin` reanimation is now valued as beneficial. Say so in the PR body; bench digests do not reach that card.

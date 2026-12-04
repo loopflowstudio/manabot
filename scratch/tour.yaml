@@ -1,11 +1,11 @@
-at: 56a334b9b11a60f25eda20896343c6c1b66d34f7
+at: f0069218d45d6e75968ea88e0a029d0a4d17d9c7
 first:
   - path: docs/engine.md
     why: How authors build target clauses
   - path: managym/state/src/zone.rs
     why: Canonical zone membership and serialization
   - path: managym/state/src/ability.rs
-    why: Target domains, restrictions, alternatives and constructors
+    why: Shared admission rules for each target kind
   - path: managym/src/flow/triggers.rs
     why: One ordered scan per candidate domain
   - path: managym/src/flow/resolution.rs
@@ -15,7 +15,9 @@ first:
   - path: managym/src/agent/ability_description.rs
     why: How clause structure becomes player-facing text
   - path: managym/src/agent/heuristic/impact.rs
-    why: How the heuristic reads the same clauses
+    why: How the heuristic applies the shared admission rules
+  - path: managym/src/agent/heuristic/knowledge.rs
+    why: Graveyard returns count as beneficial
   - path: managym/cards/src/fdn.rs
     why: Live and departed source power clauses
   - path: managym/cards/src/tla.rs
@@ -25,7 +27,7 @@ first:
   - path: managym/src/cards/token_renames.rs
     why: Disposition of retired learning tokens
   - path: managym/src/flow/target_authority_tests.rs
-    why: Cross-zone ownership, control and legality proofs
+    why: Stack-only clauses, cross-zone ownership and offer order
   - path: managym/cards/tests/cards/observability.rs
     why: Structural token coverage
   - path: tests/fixtures/pinned_pilot/v11/game.json
