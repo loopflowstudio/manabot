@@ -200,3 +200,8 @@ Use the Task's synchronized merge base `8936514ea0` for the budget comparison.
 The earlier revision at the top of the plan dates the card audit. For the two
 trigger-order searches, include size 12 because their size-4 rollouts can
 finish choosing the trigger order within the four-step horizon.
+
+For HOB CPU sampling, use the size-16 boards, three replies and a
+16-world, four-rollout search so the short checkpoints yield samples.
+Keep the four-step horizon. The four-world stock replies remain the
+instruction and digest comparison.

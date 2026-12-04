@@ -322,6 +322,111 @@ for `--sizes 4` (105 rows) and
 for `--sizes 8,16` (210 rows). Peak RSS was 42 MiB at size 4. A 4× projection
 for size 16 was 167 MiB on the 128 GiB host. The larger run peaked at 42 MiB.
 
+## Engine measurements
+
+**Record a draw without invalidating the entire board.**
+The candidate spent 4.34% of curated search samples in the turn-based draw,
+up from 2.67% on base. Steps that recorded a draw accounted for 87% of the
+extra instructions inside `Env::step` on the separate random-play workload.
+
+### Curated comparison
+
+The native sources at `6333548590` are identical to the card-performance
+candidate `b3b7644e24`. A second run against `8936514ea0` used the CI
+workspace release build, default arguments and no benchmark counters.
+The preceding table supplies the original instruction baseline and digests.
+These wall times and instruction counts come from independent, unsampled
+processes measured with `/usr/bin/time -l` on the same M4 Max.
+
+| Workload | Base wall | Candidate wall | Base retired instructions | Candidate retired instructions |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 3.40 s | 3.37 s | 36,885,428,824 | 37,378,899,093 (+1.34%) |
+| `bench_search` | 42.14 s | 48.69 s | 653,010,120,580 | 667,598,853,323 (+2.23%) |
+
+Host contention limits wall-time comparisons. Steps again matched on all
+117,146 decisions' aggregate digest. All three search score digests, action
+counts, simulation counts and cap hits matched between builds.
+
+Separate 1 ms macOS `sample` profiles covered the three default search seeds
+on both builds. The denominator is stacks inside `flat_mc_scores`. The
+turn-based draw is the direct `turn_tick → draw` (base) or
+`turn_tick → run_draws` (candidate) call. It accounted for 2,076/77,869 and
+2,223/51,209 samples respectively. Excluding its nested
+`move_object_with_entry` left 170 and 1,019 samples. On the candidate,
+685 of those 1,019 passed through `drain_pending_events`, 525 through
+`trigger_index` and 414 through `evaluate_board`. Those counts overlap.
+The base also matches draw triggers later in the step, so time under a
+different caller alone cannot establish extra work.
+
+A temporary copy of `bench_steps` read macOS `ri_instructions` immediately
+around each `Env::step`. It grouped nonterminal steps by whether the
+per-seat draw counts, summed at the end of the step, increased (counting
+from zero across a turn boundary). Both builds produced the stock digest.
+
+| Step group | Steps on each build | Base instructions | Candidate instructions | Difference |
+|---|---:|---:|---:|---:|
+| Recorded a draw | 14,867 | 7,309,320,645 | 7,715,660,444 | +406,339,799 |
+| Other nonterminal steps | 101,767 | 28,754,294,116 | 28,812,266,379 | +57,972,263 |
+| Terminal steps | 512 | 225,572,619 | 226,904,559 | +1,331,940 |
+
+With the benchmark counters enabled, those same draw steps rebuilt 79,872
+layer boards and 73,498 trigger indexes on base, versus 95,406 and 89,032
+on the candidate. Draw steps account for 15,534 of the 15,727 additional
+rebuilds of each kind across all steps. The stock counter-enabled
+`bench_steps` reproduced the rise from 238,566 to 254,293 boards and from
+191,146 to 206,873 trigger indexes.
+
+### HOB search profiles
+
+The stock release `bench_states` run repeated all six recipes at sizes 4,
+8 and 16. Its 105-row and 210-row digests matched the card-performance
+receipts above. For CPU sampling only, a temporary copy selected one
+size-16 checkpoint per process and used 16 worlds × 4 rollouts. It kept the
+four-step horizon, seed 23 and the harness's three replies. Only stacks
+inside search count below. Instructions per simulation use the ordinary
+4-world replies from the preceding measurements.
+
+| Checkpoint | Thousands of instructions per simulation, size 8 → 16 | Size-16 CPU samples |
+|---|---:|---|
+| Army choice | 326 → 448 | 66/76 in `Game::step`, including 18 in `layer_board` and 15 in `advance_target_selection` |
+| Gandalf targets | 374 → 527 | 119/134 in `random_playout`, 31/134 in `layer_board`, 4/134 in `trigger_requirements` |
+| Head's Wolves | 95 → 126 | 6/20 in `Game::clone`, 6/20 in `flush_triggers` |
+| Along's triggers | 78 → 87 | 6/17 in `Game::clone`, 4/17 in `layer_board` |
+
+At sizes 8 and 16, both trigger-order searches made 32 and 64 simulations
+and rebuilt 168 and 328 boards respectively. Army choice also doubled its
+simulations. Gandalf went from 44 to 76. Each search scores every legal
+action on a growing board. The short trigger profiles support only coarse
+attribution. They leave no separate HOB-specific optimization to schedule.
+Shared board evaluation, game cloning and ordering large trigger queues
+remain follow-ups for `engine-performance` if those workloads warrant them.
+
+### Performance slice 1 — Track a completed draw through its history revision
+
+- **Hypothesis.** After the library-to-hand move, `commit_draw` advances
+  the draw count through `turn_history_mut`, then writes
+  `active_drew_this_step` through `TrackedState::deref_mut`. The latter
+  advances every revision before the draw event is matched. The flag's
+  rules reader is draw-replacement eligibility. Narrowing that write
+  should spare the trigger-index and layer rebuild seen in the profile.
+- **Delete.** Replace the two writes in `commit_draw` with one tracked
+  completed-draw operation. Use the existing history revision, update the
+  active player's step flag and return the new per-seat count for
+  `CardDrawn`. Keep the library move's own invalidations, per-draw event
+  boundaries, visibility updates, and the resumable replacement batch.
+- **Focused check.** Exercise Bard's first draw and its ordering with Eruth,
+  Eruth on an empty library, draw-trigger capture and history-dependent
+  characteristics in debug with the existing cache assertions. Repeat both
+  CI-build examples and the six stock HOB recipes with native skipping and
+  full choices and observation capacities. Require the same behavior and
+  witness digests, fewer rebuilds and fewer retired search instructions than
+  the measured candidate. For the rebuild counts, use
+  `cargo run --release --locked --features benchmark --example bench_steps --manifest-path managym/Cargo.toml`
+  and compare `layer_metrics.boards` and `trigger_indexes`. The local
+  examples peaked below 43 MiB (`bench_states`); allow the size-16
+  projection of 167 MiB above. Reprofile any remaining regression before
+  proposing a change to event dispatch.
+
 ## Build slices
 
 Finished slices (details in their commits and the commit messages):
@@ -345,7 +450,7 @@ All met at concept-review pass 8 (`cb46c17b5`, page `.lf/scratch/concept-review.
 ## Deferred findings
 
 - **File Task — unify spell division (review finding 4).** Spells divide through two vocabularies: `PrintedCharacteristics.division` -> `PendingChoice::DivideAmongTargets` -> `SpellOnStack.target_shares` -> `EffectValue::TargetShare` (only Biogenic Upgrade, `managym/cards/src/rna.rs` 166), and `TargetRequirement.division` -> `DivideAmount` -> `target_divisions` -> `EffectValue::TargetDivision`, which this branch extended to triggers. Work: move Biogenic Upgrade to `TargetRequirement.division`, rename `TargetShare -> TargetDivision` in `token_renames.rs`, delete `DivideAmongTargets`, `target_shares` and their observation/Scene/continuation/payment arms; needs a pinned-pilot check and fresh Academy fixtures. Reason: pre-existing, unchanged by this diff, and it changes one card's action space. Recommended: file now (`ship-review` decides).
-- **Drop (note) — draw hot path.** Every draw builds a frame and batch; if release `bench_steps` regresses in CI, add a direct commit when no draw replacement applies. Not a finding until Engine Budget measures it.
+- The draw-path measurement and the scoped fix are recorded under **Engine measurements**.
 - **Drop (note) — Dáin under Bard** attaches both Axes with one reflexive trigger (CR 603.12); Forge queues two. No Oracle ruling checked.
 - **Drop (note) — two total computations.** `trigger_division_total` and `effective_clause_max` both compute `announcement_division_total`; thin wrappers, not a finding.
 - **Drop (note) — `draw_step` naming.** `ProposedEvent::Draw.draw_step` means the turn-based draw (presentation); Bard reads the step kind. Correct, easy to misread.
