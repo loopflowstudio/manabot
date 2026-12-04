@@ -1,28 +1,19 @@
-at: eab7dd15f5719aa24e77691151a32a8610fd6332
+at: 864c17b7c919846772dac6c99eb8c977f5b02cef
 first:
-  - path: managym/README.md
-    why: Which Delve choices a player can make
-  - path: managym/src/flow/mana/profile.rs
-    why: Exhaustive static payment classifier and catalog guard
-  - path: managym/src/flow/layers.rs
-    why: Graveyard read slice and distinguishable card keys
-  - path: managym/state/src/predicate.rs
-    why: Hashable graveyard arrival facts for card keys
-  - path: managym/src/flow/game.rs
-    why: Graveyard/exile revision counter and DerivedCache ceiling
+  - path: .lf/scratch/plan.md
+    why: Overlapping static permissions and the decision before migration
+  - path: docs/engine.md
+    why: Planned permission vocabulary and card authoring examples
+  - path: docs/observation-and-model.md
+    why: Published action codes the migration must preserve
   - path: managym/src/flow/statics.rs
-    why: Cache invalidation and reads from suppressed abilities
-  - path: managym/src/flow/interchangeable.rs
-    why: Detecting live rules references to individual candidates
-  - path: managym/src/flow/mana.rs
-    why: Parameterized equivalence matching in SourceClassCache
-  - path: managym/src/flow/mana/coupled.rs
-    why: One representative per class in coupled search
-  - path: managym/src/flow/mana/help.rs
-    why: Caching Delve legality per class while offering every card
-  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Pure Delve, search bounds, payment order, filtered Delve
-  - path: managym/src/flow/mana/tests/manual_payment.rs
-    why: Ten-Forest search bound and payable control
-  - path: .lf/qa/engine.md
-    why: Release ceiling check and Teval payment sweep notes
+    why: Shared type query over exact linked exile appearances
+  - path: managym/state/src/predicate.rs
+    why: Card-type predicate consumes the shared query
+  - path: managym/src/flow/resolution.rs
+    why: Spell discount counts distinct matching types
+  - path: managym/cards/tests/cards/fra.rs
+    why: Omnipresence and Omniscience share one free offer
+  - path: managym/cards/tests/cards/vow.rs
+    why: A card returning to exile loses its old link
+hide: []
