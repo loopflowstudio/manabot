@@ -15249,7 +15249,10 @@ fn avatar_kuruk_makes_spirits_and_takes_an_extra_turn() {
     s.set_player_mana_pool(0, "20");
     activate(&mut s, kuruk, 0);
     settle(&mut s);
-    assert_eq!(s.game().state.turn.extra_turns, vec![PlayerId(0)]);
+    assert_eq!(
+        s.game().state.turn.extra_turns,
+        vec![managym::flow::turn::ExtraTurn::plain(PlayerId(0))]
+    );
     let turn = s.game().state.turn.turn_number;
     s.advance_until(
         |sc| sc.game().state.turn.turn_number == turn + 1,
@@ -17710,7 +17713,11 @@ fn secret_of_bloodbending_overlap_resolves_the_chooser_once_and_latest_control_w
 #[test]
 fn secret_of_bloodbending_uses_the_next_extra_turn_without_controlling_the_following_turn() {
     let mut s = bloodbending_setup(0, true);
-    s.game_mut().state.turn.extra_turns.push(PlayerId(1));
+    s.game_mut()
+        .state
+        .turn
+        .extra_turns
+        .push(managym::flow::turn::ExtraTurn::plain(PlayerId(1)));
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(s.game().agent_player(), PlayerId(0));
     assert!(s.game().player_control_views()[0].effective);

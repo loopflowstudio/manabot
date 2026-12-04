@@ -1486,6 +1486,9 @@ pub enum EffectValue {
     Fixed(i32),
     /// The resolving spell's announced X (CR 107.3).
     X,
+    /// The number chosen by the enclosing `ChooseValue` (CR 608.2d); zero
+    /// outside one.
+    ChosenNumber,
     NegativeX,
     /// Creatures `controller` controls with +1/+1 counters on them (Dai Li Agents).
     CreaturesWithCounters,
@@ -2551,9 +2554,9 @@ pub enum Effect {
         own: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         starting_with_you: bool,
-        min: usize,
+        min: EffectValue,
         #[serde(skip_serializing_if = "Option::is_none")]
-        max: Option<usize>,
+        max: Option<EffectValue>,
         #[serde(skip_serializing_if = "Option::is_none")]
         max_total_power: Option<i32>,
         effects: Vec<Effect>,
@@ -2598,8 +2601,15 @@ pub enum Effect {
         definition: crate::card::CardDefId,
     },
     /// "Take an extra turn after this one" (CR 500.7): the resolving
-    /// player's, before any extra turn created earlier.
-    TakeExtraTurn,
+    /// player's, before any extra turn created earlier. `during` is what the
+    /// instruction arranges for that turn alone ("during that turn, damage
+    /// can't be prevented", "at the beginning of that turn's end step"): it
+    /// runs from this source as that turn begins, so its end-of-turn effects
+    /// and this-turn delayed triggers belong to that turn and no other.
+    TakeExtraTurn {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        during: Vec<Effect>,
+    },
     /// "End the turn" (CR 723.1): every object on the stack is exiled,
     /// waiting triggered abilities cease to exist, and the turn skips to its
     /// cleanup step, which proceeds as usual.
@@ -2750,7 +2760,9 @@ pub enum Effect {
         otherwise: Vec<Effect>,
     },
     /// Perform `effects` once, then repeat while `condition` holds after
-    /// each pass. All passes share the resolution frame and its targets.
+    /// each pass. Each pass is a scope of the resolution sharing its
+    /// targets; its results, including what a selection in it moved, are
+    /// that pass's own.
     RepeatWhile {
         effects: Vec<Effect>,
         condition: Condition,
@@ -3892,7 +3904,7 @@ impl Effect {
             | Effect::MeldExiled { .. }
             | Effect::TransformSource
             | Effect::SetDayNight(_)
-            | Effect::TakeExtraTurn
+            | Effect::TakeExtraTurn { .. }
             | Effect::WinGame
             | Effect::LoseGame
             | Effect::EndTheTurn
@@ -3994,9 +4006,10 @@ impl Effect {
     /// player sacrificed.
     pub fn each_player_sacrifices(
         predicate: CardPredicate,
-        count: usize,
+        count: impl Into<EffectValue>,
         then: Vec<Effect>,
     ) -> Self {
+        let count = count.into();
         let mut effects = vec![Effect::Sacrifice {
             who: PlayerSelector::EachPlayer,
             what: ObjectSelector::Selected,
@@ -4008,11 +4021,16 @@ impl Effect {
             from: ObjectSelector::each(Scope::Battlefield, predicate),
             own: true,
             starting_with_you: false,
-            min: count,
+            min: count.clone(),
             max: Some(count),
             max_total_power: None,
             effects,
         }
+    }
+
+    /// "Take an extra turn after this one."
+    pub fn take_extra_turn() -> Self {
+        Effect::TakeExtraTurn { during: Vec::new() }
     }
 
     /// "Sacrifice this."

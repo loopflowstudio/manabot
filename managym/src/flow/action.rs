@@ -665,6 +665,9 @@ impl Game {
                     (EntryChoiceKind::CreatureType, NameOption::Name(row)) => {
                         format!("Choose {}", creature_type_names()[row])
                     }
+                    (EntryChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
+                        format!("Choose {}", usize::from(min) + row)
+                    }
                     (EntryChoiceKind::CreatureType, NameOption::Group(group)) => format!(
                         "Types {} through {}",
                         creature_type_names()[group.start],

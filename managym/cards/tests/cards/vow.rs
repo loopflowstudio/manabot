@@ -8246,3 +8246,194 @@ fn kaya_doubles_tokens_this_turn_and_exiles_graveyards_for_spirits() {
     }
     assert_eq!(battlefield_named(&s, 0, "Spirit Token"), 6 + 3);
 }
+
+fn advance_to_next_turn_step(s: &mut Scenario, step: StepKind) {
+    let turn = s.game().state.turn.turn_number;
+    s.advance_until(
+        |s| s.game().state.turn.turn_number > turn && s.current_step() == step,
+        format!("failed to reach {step:?} of the next turn"),
+    );
+}
+
+/// Alchemist's Gambit's extra turn comes right after this one. During it,
+/// and only then, damage can't be prevented (CR 615.12): Crystal Barricade
+/// stops a Bolt this turn but not during the extra turn. Uncleaved, its
+/// controller loses as that turn's end step begins; cleaved, play passes on.
+#[test]
+fn alchemists_gambit_extra_turn_prevents_no_damage_and_loses_unless_cleaved() {
+    for (profile, mana) in [
+        (SpellProfile::Front, "1RR"),
+        (SpellProfile::Cleaved, "4UUR"),
+    ] {
+        let mut s = five_color_setup(&[
+            "Alchemist's Gambit",
+            "Crystal Barricade",
+            "Gray Ogre",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(1, "Crystal Barricade");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let gambit = force_new_card_in_hand(&mut s, 0, "Alchemist's Gambit");
+        s.set_player_mana_pool(0, mana);
+        play::cast_profile(&mut s, gambit, profile);
+        resolve_top_and_settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, gambit)), Some(ZoneType::Exile));
+        bolt(&mut s, ogre);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            1,
+            "prevented this turn"
+        );
+
+        let turn = s.game().state.turn.turn_number;
+        advance_to_next_turn_step(&mut s, StepKind::Main);
+        assert_eq!(s.active_player(), 0, "the extra turn");
+        bolt(&mut s, ogre);
+        assert!(
+            s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+            "{profile:?}: damage can't be prevented during the extra turn"
+        );
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        if profile == SpellProfile::Front {
+            s.assert_winner(1);
+            continue;
+        }
+        assert!(!s.game().is_game_over());
+        advance_to_next_turn_step(&mut s, StepKind::Main);
+        assert_eq!(
+            (s.game().state.turn.turn_number, s.active_player()),
+            (turn + 2, 1)
+        );
+    }
+}
+
+/// Extra turns are taken newest first (CR 500.7), and each Gambit's
+/// end-step loss belongs to its own turn: the cleaved Gambit cast last is
+/// taken first and ends quietly; the uncleaved one's turn follows, and its
+/// controller loses then.
+#[test]
+fn alchemists_gambit_end_step_loss_belongs_to_its_own_extra_turn() {
+    let mut s = five_color_setup(&["Alchemist's Gambit"]);
+    for (profile, mana) in [
+        (SpellProfile::Front, "1RR"),
+        (SpellProfile::Cleaved, "4UUR"),
+    ] {
+        let gambit = force_new_card_in_hand(&mut s, 0, "Alchemist's Gambit");
+        s.set_player_mana_pool(0, mana);
+        play::cast_profile(&mut s, gambit, profile);
+        resolve_top_and_settle(&mut s);
+    }
+    let turn = s.game().state.turn.turn_number;
+    advance_to_next_turn_step(&mut s, StepKind::End);
+    settle(&mut s);
+    assert!(
+        !s.game().is_game_over(),
+        "the cleaved Gambit's turn ends without a loss"
+    );
+    advance_to_next_turn_step(&mut s, StepKind::End);
+    assert_eq!(
+        (s.game().state.turn.turn_number, s.active_player()),
+        (turn + 2, 0)
+    );
+    settle(&mut s);
+    s.assert_winner(1);
+}
+
+/// Uncleaved, each Inspired Idea lowers its caster's maximum hand size by
+/// three for the rest of the game (CR 402.2): two leave one, and cleanup
+/// discards down to it. Cleaved, it only draws.
+#[test]
+fn inspired_idea_lowers_maximum_hand_size_unless_cleaved() {
+    for (profile, mana, maximum) in [
+        (SpellProfile::Front, "2U", 1),
+        (SpellProfile::Cleaved, "3UU", 7),
+    ] {
+        let mut s = five_color_setup(&["Inspired Idea", "Gray Ogre"]);
+        for _ in 0..2 {
+            let idea = force_new_card_in_hand(&mut s, 0, "Inspired Idea");
+            s.set_player_mana_pool(0, mana);
+            play::cast_profile(&mut s, idea, profile);
+            resolve_top_and_settle(&mut s);
+        }
+        assert_eq!(hand(&s, 0).len(), 6);
+        for _ in 0..4 {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        assert_eq!(s.game().maximum_hand_size(PlayerId(0)), Some(maximum));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(hand(&s, 0).len(), maximum, "{profile:?}");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert_eq!(s.game().maximum_hand_size(PlayerId(0)), Some(maximum));
+    }
+}
+
+/// By Invitation Only's number is chosen as it resolves, from fourteen
+/// offers; each player then sacrifices that many creatures, all of them
+/// when they have fewer.
+#[test]
+fn by_invitation_only_sacrifices_the_chosen_number() {
+    for (number, mine, theirs) in [(0, 3, 1), (2, 1, 0), (13, 0, 0)] {
+        let mut s = five_color_setup(&["By Invitation Only", "Gray Ogre"]);
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "By Invitation Only");
+        s.set_player_mana_pool(0, "3WW");
+        cast_card(&mut s, spell);
+        play::resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert_eq!(s.action_space().actions.len(), 14);
+        play::choose_entry_value(&mut s, &number.to_string());
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            mine,
+            "{number}"
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            theirs,
+            "{number}"
+        );
+    }
+}
+
+/// Cultivator Colossus puts lands from hand onto the battlefield tapped and
+/// draws for each, all in one resolution, offering the next land after each
+/// draw until its controller declines; its P/T counts the lands.
+#[test]
+fn cultivator_colossus_repeats_land_and_draw_until_declined() {
+    let mut s = five_color_setup(&["Cultivator Colossus", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Plains");
+    let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+    let island = force_new_card_in_hand(&mut s, 0, "Island");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let colossus = force_new_card_in_hand(&mut s, 0, "Cultivator Colossus");
+    let drawn = pin_top(&mut s, &["Gray Ogre", "Mountain"]);
+    s.set_player_mana_pool(0, "4GGG");
+    cast_card(&mut s, colossus);
+    play::resolve_top(&mut s);
+    play::resolve_top(&mut s);
+    select_card(&mut s, forest);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(
+        offered_cards(&s),
+        [now(&s, island)],
+        "the drawn Ogre is no land"
+    );
+    select_card(&mut s, island);
+    assert_eq!(offered_cards(&s), [now(&s, drawn[1])], "the drawn Mountain");
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    settle(&mut s);
+
+    for land in [forest, island] {
+        let land = permanent_of(&s, land).expect("on the battlefield");
+        assert!(inspect::tapped(&s, land));
+    }
+    let colossus = s.battlefield_permanents_named(0, "Cultivator Colossus")[0];
+    let view = s.game().characteristics(colossus);
+    assert_eq!((view.power, view.toughness), (3, 3), "three lands");
+    assert_eq!(hand(&s, 0).len(), 3);
+}

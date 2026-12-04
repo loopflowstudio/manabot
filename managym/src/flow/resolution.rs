@@ -525,6 +525,10 @@ impl Game {
                     })
             }
             EffectValue::X => frame.x,
+            EffectValue::ChosenNumber => match frame.chosen_value.as_deref() {
+                Some(crate::state::permanent::EntryChoice::Number(number)) => i32::from(*number),
+                _ => 0,
+            },
             EffectValue::DeathCountersMinus { kind, subtract } => frame
                 .source_ref()
                 .and_then(|object| self.object_lki(object))
@@ -2233,8 +2237,15 @@ impl Game {
                     });
                 None
             }
-            Effect::TakeExtraTurn => {
-                self.state.turn.extra_turns.push(frame.controller);
+            Effect::TakeExtraTurn { during } => {
+                self.state
+                    .turn
+                    .extra_turns
+                    .push(crate::flow::turn::ExtraTurn {
+                        player: frame.controller,
+                        during: during.clone(),
+                        source: frame.source_identity.filter(|_| !during.is_empty()),
+                    });
                 None
             }
             Effect::CopySpell {
@@ -3036,14 +3047,19 @@ impl Game {
                 None
             }
             Effect::RepeatWhile { effects, condition } => {
-                // The body can suspend. Check the condition only when its
-                // instructions and their replacement choices have finished.
-                frame.queue.push_front(Effect::If {
-                    condition: condition.clone(),
-                    then: vec![effect.clone()],
-                    otherwise: Vec::new(),
-                });
-                frame.prepend_effects(effects.iter().cloned());
+                // Each pass is its own scope, so its "if you do" reads that
+                // pass alone. The body can suspend: check the condition only
+                // when its instructions and their choices have finished.
+                let pass = effects
+                    .iter()
+                    .cloned()
+                    .chain([Effect::If {
+                        condition: condition.clone(),
+                        then: vec![effect.clone()],
+                        otherwise: Vec::new(),
+                    }])
+                    .collect();
+                frame.repeat_pass(pass);
                 None
             }
             Effect::DrawCards { who, count } => {
@@ -3333,12 +3349,15 @@ impl Game {
                 } else {
                     self.active_player()
                 };
+                let mut count =
+                    |value: &EffectValue| self.effect_value(value, frame).max(0) as usize;
+                let (min, max) = (count(min), max.as_ref().map(&mut count));
                 self.walk_selection(
                     super::decision::SelectionWalk {
                         from: from.clone(),
                         own: *own,
-                        min: *min,
-                        max: *max,
+                        min,
+                        max,
                         max_total_power: *max_total_power,
                         waiting: vec![first, PlayerId(1 - first.0)],
                         chosen: Vec::new(),

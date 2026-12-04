@@ -461,6 +461,7 @@ impl<'a> ReferenceCensus<'a> {
             used_trigger_grants,
             ability_resolutions_this_turn,
             extra_turns: _,
+            beginning: _,
             resume_with: _,
             additional_combats: _,
             combat_attackers: _,
@@ -1371,9 +1372,10 @@ impl<'a> ReferenceCensus<'a> {
                 self.walk_activated_ability_on_stack(ability);
                 self.mark_opt_object(*source_after_cost);
             }
-            FrameCompletion::Frame(frame) | FrameCompletion::ResolutionPayment(frame) => {
-                self.walk_effect_frame(frame)
-            }
+            FrameCompletion::Frame(frame)
+            | FrameCompletion::Selection(frame)
+            | FrameCompletion::Pass(frame)
+            | FrameCompletion::ResolutionPayment(frame) => self.walk_effect_frame(frame),
             FrameCompletion::Event { event, frame } => {
                 self.walk_game_event(event);
                 self.walk_effect_frame(frame);

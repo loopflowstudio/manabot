@@ -693,7 +693,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 48] = [
+pub const MODIFICATION_NAMES: [&str; 50] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -742,6 +742,8 @@ pub const MODIFICATION_NAMES: [&str; 48] = [
     "Copy",
     "StateBasedActionDoesntApply",
     "MultiplyTokens",
+    "ModifyMaxHandSize",
+    "DamageCantBePrevented",
 ];
 
 impl ContinuousEffectData {
@@ -895,6 +897,11 @@ impl ContinuousEffectData {
                 data.amount = Some(*multiplier);
                 "MultiplyTokens"
             }
+            Modification::ModifyMaxHandSize(delta) => {
+                data.amount = Some(*delta);
+                "ModifyMaxHandSize"
+            }
+            Modification::DamageCantBePrevented => "DamageCantBePrevented",
         };
         debug_assert!(
             MODIFICATION_NAMES.contains(&name),
@@ -1734,7 +1741,7 @@ impl Observation {
                 .turn
                 .extra_turns
                 .iter()
-                .filter(|taker| **taker == player)
+                .filter(|turn| turn.player == player)
                 .count() as u32,
             additional_combats: if game.active_player() == player {
                 game.state.turn.additional_combats.len() as u32

@@ -976,6 +976,7 @@ vis.emerald_charm	dmr vis
 vis.man_o_war	a25 dmr ema j21 mh1 vis vma
 vis.prosperity	6ed tla vis
 vow.aim_for_the_head	dbl vow
+vow.alchemists_gambit	dbl vow
 vow.alchemists_retrieval	dbl vow
 vow.alluring_suitor	dbl vow
 vow.angelic_quartermaster	dbl vow
@@ -997,6 +998,7 @@ vow.bloodtithe_harvester	dbl inr vow
 vow.bloodvial_purveyor	dbl vow
 vow.bloody_betrayal	dbl vow
 vow.brine_comber	dbl vow
+vow.by_invitation_only	dbl vow
 vow.catapult_fodder	dbl vow
 vow.cemetery_desecrator	dbl vow
 vow.cemetery_gatekeeper	dbl vow
@@ -1012,6 +1014,7 @@ vow.cobbled_lancer	dbl inr vow
 vow.concealing_curtains	dbl vow
 vow.cradle_of_safety	dbl vow
 vow.cruel_witness	dbl vow
+vow.cultivator_colossus	dbl inr vow
 vow.curse_of_hospitality	dbl vow
 vow.dawnhart_geist	dbl vow
 vow.desperate_farmer	dbl inr vow
@@ -1064,6 +1067,7 @@ vow.hungry_ridgewolf	dbl inr vow
 vow.ill_tempered_loner	dbl vow
 vow.infestation_expert	dbl vow
 vow.innocent_traveler	dbl vow
+vow.inspired_idea	dbl vow
 vow.into_the_night	dbl vow
 vow.jacob_hauken_inspector	dbl vow
 vow.katilda_dawnhart_martyr	dbl vow

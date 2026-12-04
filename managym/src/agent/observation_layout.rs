@@ -1198,7 +1198,7 @@ mod tests {
             for (key, width, abi) in [
                 ("agent_player", player::WIDTH, 78),
                 ("agent_cards", card::WIDTH, 58),
-                ("agent_permanents", permanent::WIDTH, 64),
+                ("agent_permanents", permanent::WIDTH, 66),
                 ("player_turn_state", turn_state::WIDTH, 28),
                 ("actions", action::WIDTH, 31),
                 (

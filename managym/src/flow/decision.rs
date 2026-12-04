@@ -130,6 +130,14 @@ pub enum FrameCompletion {
     ManaOutput(Box<PendingManaOutput>),
     /// An iteration child returns to its interrupted scope.
     Frame(Box<EffectFrame>),
+    /// A selection's scope returns to its caller. When the caller is one
+    /// pass of a repeated process, what the selection moved is that pass's
+    /// movement ("you may put a land card ... If you do, ... repeat this
+    /// process"); any other caller keeps its own latest movement.
+    Selection(Box<EffectFrame>),
+    /// One pass of a repeated process (`Effect::RepeatWhile`) returns to
+    /// its caller.
+    Pass(Box<EffectFrame>),
     /// Publish the resolution payment after its sacrifice batch and any followups.
     ResolutionPayment(Box<EffectFrame>),
     /// Announce a completed rules operation before resuming its caller.
@@ -477,6 +485,14 @@ impl EffectFrame {
         self.completion = FrameCompletion::Frame(Box::new(parent));
     }
 
+    /// Run one pass of a repeated process in its own scope, so the pass's
+    /// results, a selection's movement included, are its own.
+    pub(crate) fn repeat_pass(&mut self, effects: Vec<Effect>) {
+        let child = self.child_scope(effects);
+        let parent = std::mem::replace(self, child);
+        self.completion = FrameCompletion::Pass(Box::new(parent));
+    }
+
     pub(crate) fn choose_value_scope(&mut self, effects: Vec<Effect>) {
         self.enter_child(self.child_scope(effects));
     }
@@ -494,7 +510,8 @@ impl EffectFrame {
         child.selected_revealed = false;
         child.selected_library_top = false;
         child.selected_from = from;
-        self.enter_child(child);
+        let parent = std::mem::replace(self, child);
+        self.completion = FrameCompletion::Selection(Box::new(parent));
     }
 
     /// Start the next child with an isolated result scope. The interrupted
@@ -1328,6 +1345,8 @@ impl SuspendedResolution {
         fn completion_chain<'a>(completion: &'a FrameCompletion, out: &mut Vec<ResolutionRef<'a>>) {
             match completion {
                 FrameCompletion::Frame(parent)
+                | FrameCompletion::Selection(parent)
+                | FrameCompletion::Pass(parent)
                 | FrameCompletion::ResolutionPayment(parent)
                 | FrameCompletion::Event { frame: parent, .. } => frame_chain(parent, out),
                 FrameCompletion::Decision(caller)
@@ -1692,7 +1711,17 @@ impl Game {
                         frame = *parent;
                         continue;
                     }
-                    FrameCompletion::Frame(parent) => {
+                    FrameCompletion::Frame(parent) | FrameCompletion::Pass(parent) => {
+                        frame = *parent;
+                        continue;
+                    }
+                    FrameCompletion::Selection(mut parent) => {
+                        if matches!(parent.completion, FrameCompletion::Pass(_))
+                            && !frame.moved.is_empty()
+                        {
+                            parent.moved = frame.moved;
+                            parent.moved_from = frame.moved_from;
+                        }
                         frame = *parent;
                         continue;
                     }
@@ -3039,6 +3068,9 @@ impl Game {
                             }
                             EntryChoiceKind::CreatureType => {
                                 EntryChoice::CreatureType(creature_type_names()[row].into())
+                            }
+                            EntryChoiceKind::Number { min, .. } => {
+                                EntryChoice::Number(min + row as u8)
                             }
                             EntryChoiceKind::CardName => {
                                 unreachable!("card naming has its own vocabulary")

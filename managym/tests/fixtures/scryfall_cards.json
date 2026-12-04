@@ -22847,5 +22847,63 @@
     "power": null,
     "toughness": null,
     "type_line": "Legendary Planeswalker — Kaya"
+  },
+
+  "Alchemist's Gambit": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{1}{R}{R}",
+    "name": "Alchemist's Gambit",
+    "oracle_text": "Cleave {4}{U}{U}{R} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nTake an extra turn after this one. During that turn, damage can't be prevented. [At the beginning of that turn's end step, you lose the game.]\nExile Alchemist's Gambit.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Inspired Idea": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Inspired Idea",
+    "oracle_text": "Cleave {3}{U}{U} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDraw three cards. [Your maximum hand size is reduced by three for the rest of the game.]",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "By Invitation Only": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}{W}",
+    "name": "By Invitation Only",
+    "oracle_text": "Choose a number between 0 and 13. Each player sacrifices that many creatures of their choice.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Cultivator Colossus": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{4}{G}{G}{G}",
+    "name": "Cultivator Colossus",
+    "oracle_text": "Trample\nCultivator Colossus's power and toughness are each equal to the number of lands you control.\nWhen this creature enters, you may put a land card from your hand onto the battlefield tapped. If you do, draw a card and repeat this process.",
+    "power": "*",
+    "toughness": "*",
+    "type_line": "Creature — Plant Beast"
   }
 }

@@ -1583,6 +1583,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::NegativeX => {
             format!("minus {}", value_description(triggering, &EffectValue::X))
         }
+        EffectValue::ChosenNumber => "the chosen number".into(),
         EffectValue::X => match triggering.x {
             Some((label, x)) => format!("{label} ({x})"),
             None => "the announced value of X".into(),
@@ -2321,6 +2322,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 .unwrap_or_default(),
             effects_description_in(triggering, effects)
         ),
+        ChooseValue { kind: crate::state::card::EntryChoiceKind::Number { min, max }, effects } => format!("Choose a number from {min} to {max}. {}", effects_description_in(triggering, effects)),
         ChooseValue { kind, effects } => format!("Choose a {kind:?}. {}", effects_description_in(triggering, effects)),
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
         EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
@@ -2380,7 +2382,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             crate::state::ability::PlayerControlDuration::NextCombat => "combat phase",
             crate::state::ability::PlayerControlDuration::NextTurn => "turn",
         }),
-        TakeExtraTurn => "Take an extra turn after this one".into(),
+        TakeExtraTurn { during } if during.is_empty() => "Take an extra turn after this one".into(),
+        TakeExtraTurn { during } => format!("Take an extra turn after this one. As that turn begins: {}", effects_description_in(triggering, during)),
         WinGame => "You win the game".into(),
         LoseGame => "You lose the game".into(),
         EndTheTurn => "End the turn".into(),
@@ -2414,8 +2417,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             if *starting_with_you { "Starting with you, e" } else { "E" },
             match (min, max) {
                 (_, None) => "any number".to_string(),
-                (min, Some(max)) if min == max => min.to_string(),
-                (_, Some(max)) => format!("up to {max}"),
+                (min, Some(max)) if min == max => value_description(triggering, min),
+                (_, Some(max)) => format!("up to {}", value_description(triggering, max)),
             },
             selector_description(triggering, from),
             if *own { " they control" } else { "" },
@@ -2878,6 +2881,18 @@ fn continuous_description_in(
             format!("{subject} has all activated and triggered abilities of the chosen card")
         }
         Modification::AllCreatureTypes => format!("{subject} has all creature types{until}"),
+        Modification::ModifyMaxHandSize(delta) => {
+            let whose = match affected {
+                ObjectSelector::You => "Your".to_string(),
+                _ => format!("{subject}'s"),
+            };
+            let change = if *delta < 0 { "reduced" } else { "increased" };
+            format!(
+                "{whose} maximum hand size is {change} by {}{until}",
+                delta.abs()
+            )
+        }
+        Modification::DamageCantBePrevented => format!("Damage can't be prevented{until}"),
         Modification::MultiplyTokens(multiplier) => {
             let times = match multiplier {
                 2 => "twice".to_string(),

@@ -407,6 +407,14 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::MultiplyTokens",
             Seen::Via("its shared player-effect row with the multiplier as its amount"),
         ),
+        Modification::ModifyMaxHandSize(_) => (
+            "Modification::ModifyMaxHandSize",
+            Seen::Via("its shared player-effect row with the change as its amount"),
+        ),
+        Modification::DamageCantBePrevented => (
+            "Modification::DamageCantBePrevented",
+            Seen::Via("its shared player-effect row on the player who created it"),
+        ),
         Modification::CantBeCountered => ("Modification::CantBeCountered", Seen::Via("its shared-effect row on the spell")),
         Modification::NextCreatureCastFlash => (
             "Modification::NextCreatureCastFlash",
@@ -531,6 +539,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::SetName("Humble Merchant".into())),
         permanent(Modification::AllCreatureTypes),
         (true, Modification::MultiplyTokens(2)),
+        (true, Modification::ModifyMaxHandSize(-3)),
+        (true, Modification::DamageCantBePrevented),
     ]
 }
 
@@ -699,7 +709,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 13] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 46] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 47] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -714,6 +724,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 46] {
         damage_pairs: _,
         ability_resolutions_this_turn: _,
         extra_turns: _,
+        beginning: _,
         resume_with: _,
         additional_combats: _,
         combat_attackers: _,
@@ -791,6 +802,10 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 46] {
         (
             "extra_turns",
             Seen::Player(player::EXTRA_TURNS, player::EXTRA_TURNS + 1),
+        ),
+        (
+            "beginning",
+            Seen::Via("the scheduled-turn continuation program until the turn starts, then its records and delayed triggers"),
         ),
         (
             "additional_combats",
@@ -911,7 +926,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::TransformSource => "Effect::TransformSource",
         Effect::SetDayNight(_) => "Effect::SetDayNight",
         Effect::ControlPlayer { .. } => "Effect::ControlPlayer",
-        Effect::TakeExtraTurn => "Effect::TakeExtraTurn",
+        Effect::TakeExtraTurn { .. } => "Effect::TakeExtraTurn",
         Effect::WinGame => "Effect::WinGame",
         Effect::LoseGame => "Effect::LoseGame",
         Effect::EndTheTurn => "Effect::EndTheTurn",
@@ -1363,8 +1378,8 @@ fn effect_witnesses() -> Vec<Effect> {
             from: ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
             own: true,
             starting_with_you: true,
-            min: 0,
-            max: Some(1),
+            min: 0.into(),
+            max: Some(1.into()),
             max_total_power: Some(4),
             effects: vec![Effect::Sacrifice {
                 who: PlayerSelector::EachPlayer,
@@ -1389,7 +1404,10 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Target(TargetSpec::Opponent),
             duration: managym::state::ability::PlayerControlDuration::NextCombat,
         },
-        Effect::TakeExtraTurn,
+        Effect::take_extra_turn(),
+        Effect::TakeExtraTurn {
+            during: vec![Effect::LoseGame],
+        },
         Effect::WinGame,
         Effect::LoseGame,
         Effect::EndTheTurn,
@@ -3391,7 +3409,9 @@ fn turn_history_moves_each_players_named_column() {
             "history.attacked" => history.attacked = true,
             "history.permanents_sacrificed" => history.permanents_sacrificed = 2,
             "history.land_entered" => history.land_entered = true,
-            "extra_turns" => turn.extra_turns.push(PlayerId(0)),
+            "extra_turns" => turn
+                .extra_turns
+                .push(managym::flow::turn::ExtraTurn::plain(PlayerId(0))),
             "additional_combats" => turn
                 .additional_combats
                 .push(managym::flow::turn::AdditionalCombat { attackers: None }),
@@ -6732,7 +6752,10 @@ fn transforms_and_scheduled_combat_restrictions_reach_policy_facts() {
     assert_ne!(flipped.rows("facts"), scheduled.rows("facts"));
     assert_ne!(flipped.rows("relations"), scheduled.rows("relations"));
     let before = Observation::for_player(s.game(), PlayerId(0));
-    s.game_mut().state.turn.extra_turns = vec![PlayerId(0), PlayerId(1)];
+    s.game_mut().state.turn.extra_turns = vec![
+        managym::flow::turn::ExtraTurn::plain(PlayerId(0)),
+        managym::flow::turn::ExtraTurn::plain(PlayerId(1)),
+    ];
     let order = encoded(&s, 0).cells("relations");
     s.game_mut().state.turn.extra_turns.reverse();
     assert_ne!(

@@ -124,6 +124,15 @@ pub enum Modification<N = i32> {
     KeepUnspentMana(Color),
     /// Rules effect on a player: no maximum hand size (CR 402.2).
     NoMaximumHandSize,
+    /// Rules effect on a player: their maximum hand size changes by this
+    /// much ("is reduced by three", CR 402.2); deltas add, and the result is
+    /// never below zero.
+    ModifyMaxHandSize(i32),
+    /// Rules effect on the game, recorded on the player who created it:
+    /// damage can't be prevented (CR 615.12). Prevention effects and
+    /// protection's damage prevention don't apply while it lasts; other
+    /// replacement effects on damage still do.
+    DamageCantBePrevented,
     /// One more land play for the affected player (CR 305.2).
     AdditionalLandPlay,
     /// CR 606.3 timing permission on the affected player.
@@ -251,6 +260,8 @@ impl<N> Modification<N> {
             Self::LoyaltyAtInstantSpeed(p) => Modification::LoyaltyAtInstantSpeed(p.clone()),
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
             Self::NoMaximumHandSize => Modification::NoMaximumHandSize,
+            Self::ModifyMaxHandSize(delta) => Modification::ModifyMaxHandSize(*delta),
+            Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
             Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,

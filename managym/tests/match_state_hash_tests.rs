@@ -300,7 +300,10 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
     let baseline = make_game(17);
     let hash = baseline.state.deterministic_hash();
     let mut first = baseline.clone();
-    first.state.turn.extra_turns = vec![PlayerId(0), PlayerId(1)];
+    first.state.turn.extra_turns = vec![
+        managym::flow::turn::ExtraTurn::plain(PlayerId(0)),
+        managym::flow::turn::ExtraTurn::plain(PlayerId(1)),
+    ];
     assert_ne!(first.state.deterministic_hash(), hash);
     let mut reordered = first.clone();
     reordered.state.turn.extra_turns.reverse();

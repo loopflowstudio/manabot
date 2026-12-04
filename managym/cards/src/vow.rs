@@ -10,10 +10,11 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, CombatRule, DamageRecipient,
-        DamageSource, DamageTransform, EntersUnder, EntryCopyScope, EntryScope, ExiledPlay,
-        GraveyardMover, InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        Redirect, ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
-        StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
+        DamageSource, DamageTransform, EntersUnder, EntryChoiceKind, EntryCopyScope, EntryScope,
+        ExiledPlay, GraveyardMover, InsetSpell, Keyword, Keywords, ManaAbility,
+        PrintedCharacteristics, Redirect, ReplacementEffect, Restriction, SacrificeCost,
+        SourceQuality, SpellCostReduction, StaticAbility, StaticContinuous, StaticKeywordGrant,
+        StaticRestriction, StaticScope,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction, ManaSpending},
@@ -213,6 +214,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         jacob_hauken_inspector(),
         eruth_tormented_prophet(),
         kaya_geist_hunter(),
+        alchemists_gambit(),
+        inspired_idea(),
+        by_invitation_only(),
+        cultivator_colossus(),
     ]
 }
 
@@ -7529,6 +7534,125 @@ fn kaya_geist_hunter() -> CardDefinition {
                     ],
                 ),
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Extra turns, hand size, number choice and repeated processes
+// ---------------------------------------------------------------------------
+
+fn alchemists_gambit() -> CardDefinition {
+    let gambit = |lose: bool| {
+        let mut during = vec![Effect::until_end_of_turn(
+            ObjectSelector::You,
+            Modification::DamageCantBePrevented,
+        )];
+        if lose {
+            during.push(Effect::CreateDelayedTrigger {
+                event: DelayedEvent::EndStep { your_turn: true },
+                frequency: DelayedFrequency::Once,
+                expiry: DelayedExpiry::ThisTurn,
+                remember: None,
+                effects: vec![Effect::LoseGame],
+            });
+        }
+        vec![
+            Effect::TakeExtraTurn { during },
+            Effect::exile(ObjectSelector::This),
+        ]
+    };
+    cleave(
+        "vow.alchemists_gambit",
+        "a8fbf5d3-4677-4bf0-891f-57d6dcddaff7",
+        "Alchemist's Gambit",
+        "{1}{R}{R}",
+        CardType::Sorcery,
+        "{4}{U}{U}{R}",
+        "Take an extra turn after this one. During that turn, damage can't be prevented. [At the beginning of that turn's end step, you lose the game.]\nExile Alchemist's Gambit.",
+        gambit(true),
+        gambit(false),
+    )
+}
+
+fn inspired_idea() -> CardDefinition {
+    let draw = || Effect::draw_cards(EffectValue::Fixed(3));
+    cleave(
+        "vow.inspired_idea",
+        "2fe4ee8e-579d-4bfa-8c19-bfdb1c0b7177",
+        "Inspired Idea",
+        "{2}{U}",
+        CardType::Sorcery,
+        "{3}{U}{U}",
+        "Draw three cards. [Your maximum hand size is reduced by three for the rest of the game.]",
+        vec![
+            draw(),
+            Effect::indefinitely(ObjectSelector::You, Modification::ModifyMaxHandSize(-3)),
+        ],
+        vec![draw()],
+    )
+}
+
+fn by_invitation_only() -> CardDefinition {
+    single_faced(
+        "vow.by_invitation_only",
+        "46764e49-64da-4a94-b61c-75e006b2c5a9",
+        PrintedCharacteristics {
+            name: "By Invitation Only".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::ChooseValue {
+                kind: EntryChoiceKind::Number { min: 0, max: 13 },
+                effects: vec![Effect::each_player_sacrifices(
+                    CardPredicate::creature(),
+                    EffectValue::ChosenNumber,
+                    Vec::new(),
+                )],
+            }],
+            text_box: "Choose a number between 0 and 13. Each player sacrifices that many creatures of their choice.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn cultivator_colossus() -> CardDefinition {
+    let text_box = "Trample\nCultivator Colossus's power and toughness are each equal to the number of lands you control.\nWhen this creature enters, you may put a land card from your hand onto the battlefield tapped. If you do, draw a card and repeat this process.";
+    let lands = ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land)).count();
+    // "Repeat this process" reads whether this pass put a land: the
+    // selection's movement becomes the loop's.
+    let put_land = Effect::SelectCards {
+        distinct_names: false,
+        may: false,
+        from: ObjectSelector::Zone(ZoneType::Hand),
+        predicate: CardPredicate::card_type(CardType::Land),
+        max_mana_value: None,
+        min: 0,
+        max: EffectValue::Fixed(1),
+        effects: vec![
+            Effect::put_onto_battlefield(ObjectSelector::Selected, true),
+            Effect::if_you_do(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
+        ],
+        if_declined: Vec::new(),
+    };
+    single_faced(
+        "vow.cultivator_colossus",
+        "62dffe04-c431-440d-a8da-33c74b4bb683",
+        PrintedCharacteristics {
+            name: "Cultivator Colossus".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Plant".into(), "Beast".into()],
+            keywords: Keywords::of(&[Keyword::Trample]),
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(lands.clone()),
+                toughness: Some(lands),
+            }])],
+            abilities: vec![Ability::enters(vec![Effect::RepeatWhile {
+                effects: vec![put_land],
+                condition: Condition::Moved,
+            }])],
             text_box: text_box.into(),
             ..Default::default()
         },

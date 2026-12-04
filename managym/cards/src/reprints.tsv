@@ -723,6 +723,7 @@ vis.man_o_war	a25 brb dd2 ddo dmr ema j21 jvc mh1 pal02 plst por prm s99 td0 vma
 vis.prosperity	6ed c13 olep por tle
 voc.crossway_troublemakers	fdn j25 lcc prm
 vow.aim_for_the_head	dbl
+vow.alchemists_gambit	dbl prm pvow
 vow.alchemists_retrieval	dbl plst
 vow.alluring_suitor	dbl
 vow.angelic_quartermaster	dbl
@@ -744,6 +745,7 @@ vow.bloodtithe_harvester	dbl inr pio plst
 vow.bloodvial_purveyor	dbl pvow
 vow.bloody_betrayal	dbl sld
 vow.brine_comber	dbl
+vow.by_invitation_only	dbl prm pvow
 vow.catapult_fodder	dbl
 vow.cemetery_desecrator	dbl prm pvow
 vow.cemetery_gatekeeper	dbl pvow
@@ -759,6 +761,7 @@ vow.cobbled_lancer	dbl inr
 vow.concealing_curtains	dbl prm pvow
 vow.cradle_of_safety	dbl
 vow.cruel_witness	dbl j25
+vow.cultivator_colossus	dbl inr prm pvow
 vow.curse_of_hospitality	dbl prm pvow
 vow.dawnhart_geist	dbl
 vow.desperate_farmer	dbl inr
@@ -811,6 +814,7 @@ vow.hungry_ridgewolf	dbl inr
 vow.ill_tempered_loner	dbl prm pvow
 vow.infestation_expert	dbl
 vow.innocent_traveler	dbl
+vow.inspired_idea	dbl prm pvow
 vow.into_the_night	dbl
 vow.jacob_hauken_inspector	dbl pvow
 vow.katilda_dawnhart_martyr	dbl pvow

@@ -2824,7 +2824,7 @@ fn destined_confrontation() -> CardDefinition {
                 from: ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
                 own: true,
                 starting_with_you: false,
-                min: 0,
+                min: 0.into(),
                 max: None,
                 max_total_power: Some(4),
                 effects: vec![Effect::Sacrifice {
@@ -9386,7 +9386,7 @@ fn the_legend_of_kuruk() -> CardDefinition {
                 },
                 waterbend: true,
                 mana_cost: ManaCost::parse("{20}"),
-                effects: vec![Effect::TakeExtraTurn],
+                effects: vec![Effect::take_extra_turn()],
                 ..Default::default()
             }],
             text_box: back_text.into(),
@@ -9544,8 +9544,8 @@ fn the_legend_of_yangchen() -> CardDefinition {
                         ),
                         own: false,
                         starting_with_you: true,
-                        min: 0,
-                        max: Some(1),
+                        min: 0.into(),
+                        max: Some(1.into()),
                         max_total_power: None,
                         effects: vec![Effect::exile(ObjectSelector::Selected)],
                     }],

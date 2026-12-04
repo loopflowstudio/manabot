@@ -557,6 +557,26 @@ impl DamageTransform {
     pub fn add(amount: EffectValue) -> Self {
         Self::Add(Box::new(amount))
     }
+
+    /// Whether this is a prevention effect (CR 615.1), which can't apply
+    /// while damage can't be prevented (CR 615.12).
+    pub fn prevents(&self) -> bool {
+        match self {
+            Self::Prevent(_) | Self::PreventAll | Self::PreventAndRemoveCounters { .. } => true,
+            Self::Double | Self::Add(_) => false,
+        }
+    }
+}
+
+impl ReplacementEffect {
+    /// Whether this replacement prevents damage (CR 615.1).
+    pub fn prevents_damage(&self) -> bool {
+        match self {
+            Self::ModifyDamage { transform, .. } => transform.prevents(),
+            Self::PreventCombatDamage => true,
+            _ => false,
+        }
+    }
 }
 
 /// Which object a graveyard replacement applies to (CR 400.6).
@@ -674,6 +694,11 @@ pub enum EntryChoiceKind {
     CreatureType,
     CardName,
     Opponent,
+    /// "Choose a number between `min` and `max`" (CR 608.2d), inclusive.
+    Number {
+        min: u8,
+        max: u8,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]

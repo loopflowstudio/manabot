@@ -1099,6 +1099,9 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 EntryChoice::CardName(s) => default_content_pack()
                     .catalog_name(s)
                     .map(|name| (FactKind::ChosenName, name_value(name))),
+                // A number is chosen only while an instruction resolves
+                // (`Effect::ChooseValue`); no permanent records one.
+                EntryChoice::Number(_) => None,
             };
             if let Some((kind, id)) = fact {
                 push(object, kind, id, 1);

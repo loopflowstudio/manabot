@@ -570,19 +570,24 @@ impl Game {
         // Scheduled phases/turns are public. Newest insertions happen first;
         // mode is the ordinal, not a raw object identity. A resume turn is
         // retained after queued extra turns, and current combat uses mode 0.
-        for (index, player) in self
+        // An extra turn's program is what its creator arranged for that turn.
+        for (index, (player, during)) in self
             .state
             .turn
             .extra_turns
             .iter()
             .rev()
-            .chain(self.state.turn.resume_with.iter())
+            .map(|turn| (turn.player, turn.during.as_slice()))
+            .chain(self.state.turn.resume_with.map(|player| (player, &[][..])))
             .enumerate()
         {
+            let program = ProgramProjection::of(during);
             frames.push(ContinuationFrame {
                 kind: kind::SCHEDULED_TURN,
                 controller: player.0,
                 mode: Some(index),
+                program: program.tokens,
+                program_description: program.description,
                 ..Default::default()
             });
         }
