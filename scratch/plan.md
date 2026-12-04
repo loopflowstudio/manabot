@@ -78,7 +78,8 @@ pub struct TargetSpec {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub players: Option<Actor>,
     /// Zones whose permanents, cards and spells may be targeted. `Stack` means
-    /// spells only; abilities on the stack are not objects in a zone list.
+    /// spells; stack abilities are a separate flag because a characteristics
+    /// predicate does not apply to them (they are still objects, CR 109.1).
     #[serde(skip_serializing_if = "ZoneSet::is_empty")]
     pub zones: ZoneSet,
     /// "you control" / "an opponent controls": permanents and spells (CR 109.4).
@@ -131,7 +132,7 @@ Each domain is walked at most once across `any_of` branches, so there are no dup
 
 ## Affected surfaces and consumers
 
-- **Branch sync prerequisite:** `origin/main` carries MTG-580 (`7b6a7834c`: `PermanentOrGraveyardCard`, `SpellOrAbility`, unified `Effect::Counter`); this checkout (`88a57c219`) does not. `lf sync main` first in Pass 1.
+- **Branch base:** synced with `main` (MTG-580 and VOW player Auras included).
 - **State:** `managym/state/src/zone.rs` (`ZoneType::ALL`, `ZoneSet`); `managym/state/src/ability.rs` (`TargetSpec`, constructors, `Actor::{Default, is_any}`, `TARGET_PLAYER`, `Effect::gain_control_untap_and_grant_haste`, remove `TargetSpec::reads_source_power`); `managym/state/src/card.rs` (`CreatureYouControl` helper).
 - **Engine (`managym/src/flow/`):** `resolution.rs` (`target_is_legal`, `permanent_matches_spec`, clause filter: delete the special branch, move its fallbacks into the `max_mana_value` check); `triggers.rs` (`target_candidates` per section 3); `functioning_abilities.rs`, `decision.rs`, `resolution_tests.rs`, `target_authority_tests.rs`, `mana/tests/manual_payment.rs`.
 - **Agent (`managym/src/agent/`):** `ability_description.rs` (`target_description` formats the struct with the existing idiomatic phrases, including `controlled_by`/`owned_by`); `decision_surface.rs` (`single_target_offer`, `compound_targets_for_action`); `heuristic/impact.rs` and `heuristic/knowledge.rs` (`accepts`, `accepts_stack`, `target_side`, graveyard-recursion polarity read `owned_by`); `record_vocabulary.rs` (remove `("TargetSpec", &["Ability"][..])`; keep `("ZoneType", &["Stack"][..])`).
@@ -177,81 +178,43 @@ Each domain is walked at most once across `any_of` branches, so there are no dup
 
 ## Passes
 
-Passes 1 and 2 share one migration because the engine test build links the
-card catalog. The pass started at `353e9cd54ca175fcee4d8e089b1f5cce5c575a10`,
-which already includes MTG-580 and the authoring docs.
+- **Passes 1–2 done in `35257ebbe`:** engine and card catalog migrated together (one pass: the engine test build links the catalog), including power-cap clauses, token retirements and observability guards. Diff verifier passed (2,385s receipt).
+- **Pass 3 done in `89d6ecde2`, `56a334b9b`, `c28992ddd`:** synced VOW cards and player Auras migrated (shared player selector for targeting and Aura attachment); declared v11 pilot recording (83 decisions, fingerprints and probabilities retained; 1,888 programs, 622-token max unchanged); Academy fixtures with no offer drift; `target-clauses` semantic receipts (14 cases, 2,810 Commands); 174-Command authored tape agrees live/headless/replay; release `bench_steps` and `bench_search` match pinned digests; `verify_plan.py run --base aeca21797` passed in 1,598s. Paired Engine Budget timing runs in CI (not yet run: no PR).
 
-- The card crates checked in 1m 56s. Formatting and `git diff --check` passed.
-- The focused Rust run passed all 40 tests in 4.024s (10m 40.54s with the
-  cold build). The ability descriptions passed 10 tests in 0.21s, and the
-  heuristic passed 40 in 10.49s.
-- The diff verifier passed 3 catalog conformance cases in 0.409s, 293 rules
-  tests in 173.191s, 2,087 card tests across 17 roots in 153.607s, 57 observation
-  and vocabulary tests in 2.486s, 38 vector tests in 38.461s, and 292 Python
-  tests in 228.30s. The passing receipt recorded 2,385.094s end to end.
-- `scripts/card_tests.py` confirmed the card test roots in 38.754s.
-- Both catalogs have 1,828 programs and a 622-token maximum. The before
-  measurement used the MTG-681 extension at `e37ad5566`, whose native diff
-  from the pass base only adds historical token retirements. The after
-  measurement loaded the dev extension installed by the diff verifier and
-  found structural `TargetSpec` tokens.
-- Strict Clippy stopped in the unchanged `Condition::not` and large enum
-  definitions in 12.029s. The non-strict run reached an existing empty-range
-  error in `managym/src/flow/play.rs:2486` in 107.45s and reported no
-  diagnostics on changed lines.
+### Pass 4 (next): one admission rule per target kind
 
-Passes 1–2 complete in `35257ebbe`. The engine and card catalog migrated together, including the power-cap clauses, token retirements and observability guards.
+From the concept review of the built branch (2026-12-03, finding 1, *Fix here*). The clause documents what its fields range over but each of nine readers restates the rules (`!single_target` off the stack, `controlled_by.is_any()` for graveyard cards, `owned_by.is_any()` for abilities), and the copies already differ (`impact.rs:817-823` side check drops `single_target`).
 
-### Pass 3 complete in `89d6ecde2` and `56a334b9b`
-
-The pass started at `aeca21797`. The sync brought in VOW cards and player Auras
-that still used the retired variants. The migration shares the clause's player
-selector between targeting and attaching Auras. `cargo check -p managym-cards`
-passed in 1.44s, and Maturin rebuilt and installed the dev extension in 235.29s.
-
-- The declared v11 pilot recording retains its checkpoint, seed, decks,
-  83 decisions, offer fingerprints and probabilities. The synced catalog before
-  and after the migration contains 1,888 learning programs and has a 622-token
-  maximum. The pilot and learning projection passed 14 tests in 5.33s.
-- The four Academy demos and five navigation positions replayed 402 prefix
-  Commands with the same offer IDs and labels. All four demos opened at their
-  checked stops. The new `target-clauses` receipts preserve 14 semantic cases
-  and 2,810 Commands, and the 174-Command authored tape agrees across Academy,
-  headless play and replay, including both viewer presentation digests.
-  Academy passed 33 tests in 343.06s. Admission, Elemental and choice tests
-  passed all 58 in 222.74s.
-- The release build took 428.82s. `bench_steps` matched 512 games, 117,146 steps
-  and the pinned digest in 11.85s. `bench_search` matched all three pinned seed
-  digests in 68.253s. The paired timing gate runs in CI.
-- `uv run --no-sync python scripts/verify_plan.py run --base aeca21797` passed
-  for `56a334b9b` in 1,598.297s. It ran 3 catalog conformance tests in 0.042s,
-  293 rules tests in 25.919s, 20 semantic conformance tests in 15.965s,
-  2,138 card tests in 84.472s, 40 vector tests in 37.125s and 218 Python tests
-  in 23.96s. The rules suite retained its two existing ignored audit proposals.
-  The focused target tests passed 34 authority cases in 0.752s and the
-  interleaved stack case in 0.027s. Zone membership and token retirement
-  passed 5 tests in 0.182s. Formatting, scoped Ruff and `git diff --check` passed.
+- Add per-kind queries on `TargetSpec` in `managym/state/src/ability.rs`, beside the existing `matches_player`: `permanent_predicates(you, controller, owner)`, `graveyard_predicates(you, owner)` (no controller, CR 109.4), `spell_predicates(you, controller, owner, targets)`, `admits_ability(you, controller, targets)` (no owner, no characteristics). Each yields the branch predicates that admit an object of that kind; callers test the predicate themselves.
+- Move every reader onto them: `flow/resolution.rs` legality (permanent, graveyard, spell, ability arms, ~4420-4457) and `permanent_matches_spec`; `flow/triggers.rs` graveyard seats (~1097); `agent/ability_description.rs` locals; `agent/heuristic/impact.rs` (`accepts`, `graveyard_side`, `accepts_stack`, the side check at ~817); `heuristic/knowledge.rs` if it restates a guard.
+- Keep candidate order (the walk stays in `target_candidates`), the `is_default` shortcut (inside the consumer or matcher), and the heuristic's own observation-based predicate reading.
+- No new type, no token/serialization change, no receipt re-recording. Proof is behavior-neutral: focused target tests, `cargo nextest` state+engine+rules, card roots, and release `bench_steps`/`bench_search` pinned digests.
+- Teaches: whether one owner per kind removes the guards without changing any offer.
 
 ## Review targets
 
 The next concept review passes when the code shows:
 
-1. `TargetSpec` is the struct in section 2 with `controlled_by` / `owned_by` on the clause; `CardPredicate`, `predicate.rs`, `layers.rs` and the statics matchers carry no owner/controller or perspective changes, and there is no `ObjectOwnership` / `reads_player`.
-2. `target_candidates` keeps one newest-first stack walk interleaving spells and abilities; a directed test with spell > ability > spell on the stack checks `spell_or_ability()` offer order.
-3. `any_of` branches are flat (constructor asserts), and `accepts_*`, descriptions and heuristics loop without recursion.
-4. `EffectValue::SourcePower` evaluation is unchanged; the printed-power and LKI fallbacks live in the `max_mana_value` target-bound check, with tests for live, departed and pending-spell sources.
-5. `zones` / `abilities` / `single_target` field docs state what each ranges over.
+1. Outside `ability.rs`, no reader of `TargetSpec` restates kind rules: `grep` for `single_target`, `controlled_by.is_any()`, `owned_by.is_any()` and `branches()` finds them only inside `TargetSpec`'s own methods (and `target_candidates`'s walk deciding which domains to visit, via those methods).
+2. Legality, enumeration, description and heuristic for each kind (player, permanent, graveyard card, spell, ability) each call one `TargetSpec` method; the heuristic side check applies the same `single_target` rule as `accepts`.
+3. A directed test shows a `single_target` branch over `{Graveyard}` admits nothing in legality and enumeration.
+4. Earlier targets still hold (struct with whose on the clause, one newest-first stack walk with its directed test, flat `any_of`, `SourcePower` unchanged with fallbacks in the bound check), and pinned bench digests are unchanged.
 
-## Review notes (concept review of the plan, 2026-12-03, pre-implementation)
+## Review notes (concept review of the built branch, 2026-12-03)
 
-- Finding 1, whose-placement → adopted (design choice 1, review target 1). Brief-wording collision recorded in `scratch/questions.md`.
-- Finding 2, candidate order → adopted (section 3, review target 2).
-- Note 3, `Stack` means spells / flags only meaningful on the stack → no structural change; field docs (target 5).
-- Note 4, flat `any_of` → adopted (target 3).
-- Note 5, `SourcePower` fallbacks local → adopted (section 4, target 4).
-- Program-length note → Pass 3 retained the 622-token maximum.
+- All five earlier review targets met (target 5 in prose only → Pass 4).
+- Finding 1, per-kind admission queries → Pass 4.
+- Finding 2, Academy one-step cast gate → deferred (File Task).
+- Finding 3, three spellings of whose → already deferred.
+- Note 4, intentional heuristic change: graveyard-return polarity (`knowledge.rs`) covers any clause accepting the graveyard, and `impact.rs` values opponent-owned graveyard clauses; `tla.the_rise_of_sozin` reanimation is now valued as beneficial. Say so in the PR body; bench digests do not reach that card.
+- Note 5, `SourcePower` two evaluations (`Scaled { SourcePower }` in a bound skips the fallback) → covered by the existing deferred finding.
+- Note 6, constructors mirror old variants → fine; new cross-zone clauses are struct literals (`docs/engine.md`).
+- Note 7, hot path: `predicate.is_default()` builds and compares a `CardPredicate` per candidate per branch. First suspect if CI Engine Budget timing moves; Pass 4 can make it cheaper in passing.
+- Note 8, plan wording about stack abilities corrected in section 2.
+- Question 1 (whose on the clause vs in `CardPredicate`) → kept on the clause per review recommendation; still a brief-wording departure surfaced in `scratch/questions.md` for ship-review.
 
 ## Deferred findings
 
 - **Retire `TriggerSubject::Matching.controlled_by` and `Scope::{YouControl, OpponentsControl}` onto one "whose" spelling** (File Task). ~235 uses; would start from `Scope`, which also names relations a predicate cannot (`TargetPlayerControls`). Separate outcome from this reshape.
+- **Academy one-step cast gate is the old variant list as shape probes** (`managym/src/agent/decision_surface.rs:1415-1419`, File Task). State it as "a single target among players and permanents" via `is_battlefield_only()` / `accepts_players()`; that widens grouping ("target creature you control" binds in one step), so it needs Academy fixture refresh and a Play proof. Separate outcome.
 - **Widen `EffectValue::SourcePower` with off-battlefield / printed-power fallbacks** (File Task if a card needs it). Changes every "equal to its power" reader; needs its own named cards.
