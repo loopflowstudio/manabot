@@ -196,6 +196,24 @@ recursion with λ = 0.8, which leans more on what actually happened. A
 categorical value head uses a three-way loss/draw/win mixture with the same λ
 and a one-hot terminal. A scalar head uses $A_t + V_t$.
 
+Damped policy learning configures the policy and value traces independently with
+`policy_lambda_clock` and `value_lambda_clock`. Both default to `"decision"`.
+Any of five clocks can drive either trace (and the optional selection trace
+below):
+
+| Clock | What advances the trace counter `c` | Multiplier from `t` to `t+1` |
+| --- | --- | --- |
+| `"decision"` | Every decision of that seat (default) | $\lambda$ |
+| `"own-turn"` | That seat starting a new turn — Main 1, combat, Main 2 and the following opponent turn share one round; an extra turn starts a new round | $\lambda^{\Delta c}$ |
+| `"phase-segment"` | Four boundaries per normal round: own Beginning+Main 1, Combat (each additional combat adds one boundary), Main 2+Ending, and the opponent's turn; end-the-turn cleanup jumps to Ending without decreasing | $\lambda^{\Delta c}$ |
+| `"game-turn"` | The game's turn number, stepping once on each player's turn | $\lambda^{\Delta c}$ |
+| `"non-pass"` | Increments by 1 after each non-`PRIORITY_PASS_PRIORITY` decision and by 0 after a pass, so priority passes are transparent | $\lambda^{\Delta c}$ |
+
+Terminals and bootstrap cuts still stop the trace on every clock. Requesting a
+non-`"decision"` clock on a batch whose `clock_readings` is `None` raises
+`ValueError` naming the clock, and a decreasing counter within a trajectory
+raises `ValueError`.
+
 The backend's `transition_gae` calls the shared
 [`policy/returns.py`](../manabot/policy/returns.py) recursion. Its equivalent
 row-by-row form is:
@@ -210,8 +228,8 @@ for step in reversed(range(len(rewards))):
 return advantages, advantages + values
 ```
 
-Time advances per decision of the same seat, so opponent decisions add no
-steps. `live` cuts both the bootstrap and the trace at a game end, so credit
+With the default decision clock, time advances on recorded decisions of the
+same seat. `live` cuts both the bootstrap and the trace at a game end, so credit
 never crosses into another game. `gamma` is always 1 here. Advantages are never
 normalized: they stay in outcome units, which gives the filter's 0.01 floor a
 fixed meaning.
@@ -256,6 +274,77 @@ few rows' trace short: about 2 rows' worth for advantages and 5 for value target
 | 10 | .001 | .11 | .60 |
 | 20 | .000001 | .012 | .36 |
 
+### Comparing clocks offline
+
+Before spending GPU hours on a clock or filter change, measure how each clock
+behaves on a fixed checkpoint with `scripts/credit_assignment_probe.py`. Both
+subcommands write `summary.json` into `--out-dir` and print formatted Markdown
+tables; `--population` chooses held-out trophy deals (`tla-fdn` by default, or
+`tla`/`fdn`, using corpora fetched via `manabot.data`) or `elemental` for the
+built-in ten-deck set. With `tla-fdn`, filter replay draws each seat's set
+independently with equal TLA and FDN probability, then draws uniformly among
+that set's playable held-out pools. Branch probe alternates sets between games.
+
+The commands below use the TLA/FDN champion's raw update-400 policy. Set
+`CHECKPOINT` to its local path. For another checkpoint, choose a population
+compatible with the checkpoint's recorded deck binding.
+
+```sh
+# 1. Replay every clock and filter variant on one collected batch
+uv run python scripts/credit_assignment_probe.py filter-replay \
+  --checkpoint "$CHECKPOINT" \
+  --population tla-fdn --backend torch --device cpu \
+  --streams 4 --transitions 16 --out-dir /tmp/probe-demo/filter-replay
+```
+
+The 64-row CPU run on the parent produced these rows.
+
+```text
+| trace | adv_std | advantage_scale | kept_global | kept_decoupled | kept_action_type | kept_within_round |
+| --- | --- | --- | --- | --- | --- | --- |
+| decision-0.50 | 0.1103 | 1.0000 | 0.2500 | 0.2500 | 0.2969 | 0.2812 |
+| own-turn-0.10 | 0.1215 | 1.0088 | 0.2500 | 0.2500 | 0.3125 | 0.2812 |
+| phase-segment-0.70 | 0.1321 | 0.9168 | 0.2500 | 0.2500 | 0.3125 | 0.2812 |
+```
+
+`filter-replay` reports `advantage_std` over the whole batch. The empirical
+`advantage_scale` divides the mean absolute `decision-0.50` advantage by the
+trace's mean absolute advantage on the same rows retained by `decision-0.50`.
+The scale is `null` in `summary.json` when no rows are retained or the trace's
+advantages on those rows are all zero.
+
+The probe also reports observed round size (each round weighted equally and
+each row weighted equally), `bootstrapped_tail_fraction`, and retention sliced
+by action type, terminal distance (`terminal`, `1-4`, `5+`, `censored`), position
+within the round, and cast timing across four filter variants (global, decoupled
+`decision-0.50` selection, action-type stratified, and stratified by position
+within a round). Each filter keeps ties at the 75th percentile and applies
+the training floor of 0.01. Rounds at a batch boundary can be partial.
+The fork report compares the declared Phase 0d scales with those measured
+in the 16,384-row replay under
+[advantage scales](../experiments/reports/credit_assignment_forks.md#advantage-scales).
+
+```sh
+# 2. Measure paired cast-vs-pass Q and unbiased per-clock bias/variance/MSE
+uv run python scripts/credit_assignment_probe.py branch-probe \
+  --checkpoint "$CHECKPOINT" \
+  --population tla-fdn --backend torch --device cpu \
+  --roots 12 --rollouts 4 --out-dir /tmp/probe-demo/branch-probe
+```
+
+`branch-probe` samples priority positions offering both a spell cast and a pass
+across `main1`, `main2`, and `opponent_turn`, pairs the pass slot against the
+policy's modal cast slot across `--rollouts` continuations with paired
+library-shuffle seeds, and reports paired `Q(cast) - Q(pass)` alongside finite-K
+unbiased squared bias, variance, and MSE across `decision` (`0.50`/`0.85`),
+`own-turn` (`0.00`/`0.10`/`0.30`/`0.50`), `phase-segment` (`0.50`/`0.70`),
+`game-turn` (`0.50`/`0.70`), and `non-pass` (`0.50`). Truncated or
+capacity-failed continuations remove the entire cast/pass pair. Each root
+contributes equally to a phase summary. The paired standard error uses
+differences across roots. The JSON includes results by phase and forced
+action, along with the number of complete pairs and skipped roots. Roots
+with fewer than two complete pairs do not contribute to variance or MSE.
+
 ## 3. Filter
 
 Most decisions teach little: their outcome matched the estimate. The filter
@@ -293,6 +382,41 @@ return magnitude >= threshold
 When most advantages fall below 0.01, the floor sets the cut and far fewer than
 a quarter of rows survive.
 
+### Decoupling selection and stratifying by action type
+
+Changing the policy trace clock changes both the advantage values and which rows
+cross the 0.75 quantile. To isolate the two effects, `DampedPolicyLearning` adds
+three optional controls (all serialized explicitly in `model_dump()`):
+
+```python
+from manabot.training.learning import DampedPolicyLearning
+
+learning = DampedPolicyLearning(
+    gradient="damped_policy",
+    policy_lambda_clock="own-turn",
+    policy_lambda=0.10,
+    selection_lambda_clock="decision",
+    selection_lambda=0.50,
+    advantage_scale=0.45,
+    filter_stratify="action_type",
+)
+```
+
+- **Decoupled selection trace** (`selection_lambda_clock` and
+  `selection_lambda`, both `None` by default): when set, the filter ranks rows
+  using that clock and λ while the policy update uses the policy trace's
+  advantages. Set both fields together; supplying only
+  one raises `ValidationError`. Leaving both `None` reuses the policy advantages
+  with no extra GAE pass.
+- **Action-type stratification** (`filter_stratify="action_type"`, default
+  `"none"`): applies the quantile and 0.01 floor separately inside each
+  `(source, action_type)` subgroup and merges kept indexes in batch order, so
+  high-variance action types cannot crowd out rarer ones. Because each subgroup
+  has its own cut, aggregate `selection_threshold` and `floor_binds` report
+  `None` while per-source `retention_rate` stays reported.
+- **Surrogate advantage scale** (`advantage_scale`, default `1.0`): positive
+  finite scalar multiplying the clipped policy surrogate (see [Update](#4-update)).
+
 ## 4. Update
 
 The update makes one pass over the batch, in batch order, with no shuffling.
@@ -311,6 +435,10 @@ has a separate job:
 - **The clipped ratio** pushes up actions with positive advantage and pushes
   down the rest, and stops pushing once the policy has moved 20%. Ratios matter
   even in one pass, because earlier minibatches have already changed the weights.
+  Setting `advantage_scale` (default `1.0`, must be finite and strictly positive)
+  scales this surrogate term without per-batch advantage normalization; filter
+  thresholds, value targets and `value_scale/advantage_std` stay in unscaled
+  outcome units, and each update logs `advantage_scale`.
 - **KL to behavior** limits how far one iteration moves the whole distribution,
   including actions that weren't chosen.
 - **KL to the magnet** pulls toward a fixed reference: uniform over action
@@ -641,6 +769,12 @@ advantages are not renormalized after filtering. Truncation fails rather than
 becoming a draw; opponent actions are traversed, not trained on.
 
 Optional controls: `filter_scope="actor"` keeps all critic rows;
+`policy_lambda_clock`/`value_lambda_clock` select a credit-assignment clock
+(`"decision"`, `"own-turn"`, `"phase-segment"`, `"game-turn"`, `"non-pass"`);
+`selection_lambda_clock` + `selection_lambda` decouple filter ranking from the
+policy trace; `filter_stratify="action_type"` filters within each
+`(source, action_type)` subgroup; `advantage_scale` scales only the clipped
+policy surrogate;
 `behavior="ema-self"` collects and bootstraps with averaged weights
 ([protocol](../experiments/reports/ataraxos-omitted-controls.md)). EMA evaluation
 outputs are selected explicitly at arena registration.
@@ -693,12 +827,13 @@ each piece they are made of as a public function.
 | --- | --- |
 | Iteration loop, EMA, checkpoints | `self_play` in [`training/loops/self_play.py`](../manabot/training/loops/self_play.py) |
 | Play and batch boundaries | `open_collector` and `collect` in [`training/rollout/collection.py`](../manabot/training/rollout/collection.py) |
-| Advantages and value targets | [`compute_batch_targets`](../manabot/training/updates/targets.py) |
+| Advantages and value targets | [`compute_batch_targets`](../manabot/training/updates/targets.py); clock counters in [`clock_counter`](../manabot/policy/credit_clock.py) |
 | Damped objective | `damped_policy_loss`, `minibatch_objective` in [`training/updates/objective.py`](../manabot/training/updates/objective.py) |
 | Loss terms | `clipped_surrogate`, `reverse_kl`, `forward_kl`, `policy_logs_and_partition`, `squared_value_loss`, `categorical_value_loss` in [`backends/torch/rl.py`](../manabot/backends/torch/rl.py) |
 | Gradient step, EMA | `gradient_step`, `update_ema` in [`backends/torch/learner.py`](../manabot/backends/torch/learner.py) |
 | Update rule | `update_damped_iteration` in [`training/updates/damped_policy.py`](../manabot/training/updates/damped_policy.py); the PPO control `update_iteration` in [`training/updates/ppo.py`](../manabot/training/updates/ppo.py) |
-| Filter and per-source diagnostics | [`select_sources`](../manabot/training/updates/selection.py) |
+| Filter, cast-timing telemetry and per-source diagnostics | [`select_sources`](../manabot/training/updates/selection.py), [`cast_timing`](../manabot/policy/cast_timing.py) |
+| Offline clock and filter probe | [`scripts/credit_assignment_probe.py`](../scripts/credit_assignment_probe.py), [`eval/credit_assignment_probe.py`](../manabot/eval/credit_assignment_probe.py) |
 | Magnet | `reference_distribution` in [`policy/prepare.py`](../manabot/policy/prepare.py) |
 | Defaults | `DampedPolicyLearning` in [`training/learning.py`](../manabot/training/learning.py), `SelfPlay` in [`training/loops/self_play.py`](../manabot/training/loops/self_play.py) |
 | Behavior pinned by tests | [`tests/training/test_credit_assignment.py`](../tests/training/test_credit_assignment.py) |
