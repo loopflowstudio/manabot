@@ -111,3 +111,11 @@ fixtures' entries. The refreshed receipts use the suffix
 
 The Scene plan, review, questions and tour stay at the active `scratch/`
 paths. The incoming MTG-582 versions are recorded in the main commit.
+
+## MTG-697 critic attribution
+
+Use the shared Colab L4 for the fixed-row checks because placement
+does not affect the timing comparison. Select Opt and its offered
+payment through the native decision frame to keep the fixture independent
+of text rendering. Use the merged engine tree for the fixture. The
+pre-sync failure remains available at its frozen revision.

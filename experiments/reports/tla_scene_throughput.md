@@ -486,6 +486,29 @@ On Colab L4 at `54409a2f9cdb`, the cached Island printing differed from
 joint encoding by 1.30e-5 at w64l2 and 1.32e-5 at w160l8. Supplying
 joint vectors removed the score differences. The first block's BF16 QKV
 projection amplified the printing difference to 0.0078125 at each width.
+Running the learner without gradients also produced the same scores. The
+values below are before Adam. Each row represents eight identical fixture
+positions, with the same legal action errors at every listed index.
+
+| Model | Position indices (zero-based) | Learner value | Warmed collection value | Absolute error | Max legal log-probability error |
+| --- | --- | ---: | ---: | ---: | ---: |
+| w64l2 | 0, 2, 4, 6, 8, 10, 12, 14 | -0.1455078125 | -0.1494140625 | 0.00390625 | 3.8743e-6 |
+| w64l2 | 1, 3, 5, 7, 9, 11, 13, 15 | -0.0206298828125 | -0.0218505859375 | 0.001220703125 | 4.1366e-5 |
+| w160l8 | 0, 2, 4, 6, 8, 10, 12, 14 | 0.6875 | 0.6875 | 0 | 3.0696e-5 |
+| w160l8 | 1, 3, 5, 7, 9, 11, 13, 15 | 0.7421875 | 0.73828125 | 0.00390625 | 0 |
+
+Etude verified the full per-position and activation receipt
+`bf16-parity.txt` for `tla_scene_throughput/bf16-attribution@60909`
+(launch `409ba0abf907`, attempt `72605e5ed3dd`), SHA-256
+`d22b24d315b27867b36b8d889bbe00f88a3a5ec1c79f2b22af132a3627d42c33`.
+It ran Torch 2.15.0+cu132 on L4 UUID `7f451a4d-bda5-0e25-3687-4e749395456f`.
+The prepared-row digest was
+`2dc98a1c68a8cbebc138d8ad22c904ed1d2933c8db97c9e81488a0ca483d7ac7`.
+The weight digests were
+`666b12d7c85c7467a55cd22373ea4295bf1a1369150b082dc86f7a323b635268`
+and `f6b739ca7765501f4f1a77fb2fc77f163b0991de92fd7b258cb4ba1a77d16aa7`,
+respectively. Etude estimated USD 0.006 and released the occupied slot.
+
 The repair probe compares the packed GRU with TF32 enabled and disabled
 on identical token inputs. It then applies the original gate to a
 candidate that uses full recurrent precision for CUDA printing programs.
