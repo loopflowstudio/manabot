@@ -143,3 +143,5 @@ reproduction rule into `manabot/eval/AGENTS.md`.
 
 - Started from `ee6385f8eac9c13d442a3e165b431c1ac13baf80`. Kept the original two-hour job limit so the six workloads and two cold-compile orders could complete. Rounded the USD 6.0525 single-slot Etude quote up to USD 6.06. The quote includes a 15-minute startup allowance. Both earlier timing declarations retain their L4 guard, and compile receipts record the actual CUDA device and UUID.
 - Five focused timing tests passed in 6.60 seconds, including receipt writing on the simulated Blackwell and L40S devices. Ruff passed. The local diff verifier still selects a native extension rebuild, so that receipt remains deferred to CI.
+- The public API snapshot and Etude declaration check passed. The package boundary suite passed 51 checks with one skip in 45.28 s.
+- Both Blackwell gradient checks failed on the first backward pass. That rules out this compile candidate under the planned parity bound. Pass 7b can compare recurrence against the eager block.

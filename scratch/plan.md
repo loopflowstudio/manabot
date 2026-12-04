@@ -34,10 +34,9 @@ Done:
 - **2** `25f1c26f5` strength training (4 runs) and admission rows. **3** `e4dad1580` scoring from the sealed tournament. **4** `3233bb233`/`54e1b46fd` SDPA widths, complete-deal tables. **5** `8ea8f1844` binds scores and replays to the cited `TournamentRun`; tables reproduce byte for byte from R2.
 - **6a** `48b246d48` chunk-wide numeric projection, learner preparation timer, six-cell paired Etude job, CPU parity, smoke and frozen checkpoint round-trip.
 - **6b** `a53e03777` ran both L4 blocks with BF16 parity and confirmed rental deletion. Chunk-wide preparation won both orders in five cells. w160l8 with 64 rows was inconclusive. Its diagnostic used 20-wide learned heads and 24-wide flash SDPA. Two cuDNN recurrent backward calls used 3.045 ms of exclusive GPU time across 64 retained rows.
-- **7a setup and L4 admission** `a8b03c564`/`4da590541` passed CPU parity at both widths and replayed both complete smoke games from the reopened checkpoint. L4 admission acquired no machine, spent USD 0.00 and produced no CUDA results. The scoped `verify_plan.py` receipt remains deferred to CI.
+- **7a** `a8b03c564`/`24c2f7f4e` passed CPU parity and replayed both smoke games. Blackwell BF16 gradient error reached `0.00390625` at both widths against `0.002`; the setup gate stopped all six workloads. Keep the Scene block eager. Spend and deletion are recorded in the report. The scoped code verifier remains deferred to CI.
 
 Remaining (each candidate paired with eager on the same GPU):
-- **7a GPU measurement.** Quote and run `timing-compile@60906` from `experiments/tla_scene_throughput.py` on `bench-rp-pro6000`, using `bench-rp-l40s` if needed. Update the job cap in `experiments/tla_scene_timing.py` to cover the quoted window inside the study limit. Collect Inductor BF16 parity, both run orders in all six workloads, compile time, recompiles and break-even. Record receipts and rental deletion in `experiments/reports/tla_scene_throughput.md`.
 - **7b.** Trial 64-step chunked recurrence through the shared `packed_gru` keeping every step output (Scene pools spans, `scene_policy.py:298`), live-prefix hidden state and gradients across boundaries.
 - **7c.** Trial a fused or cheaper additive log-multiplicity bias at `scene_policy.py:68` against the flash path, checking fractional counts and expanded gradients. Keep eager where a candidate misses parity or warm throughput.
 - **8 — promote and report.** Turn winners on by default for their measured regimes, delete the replaced paths, report section with six-cell before/after tables, spend, and native packing trial only if preparation still dominates.
@@ -64,7 +63,7 @@ Identical native rows, features, slots, rejections and visibility; identical wei
 
 ## Budget
 
-Whole Task `≤ USD 18`. Etude estimated USD 2.36 through strength training and USD 0.55 for the later preparation trial. Compile admission attempts committed USD 0.00. Count the startup allowance against the launcher cap and run each timing block under `--max-usd`.
+Whole Task `≤ USD 18`. Use Etude's recorded commitment before quoting each timing block. The report records the launcher estimates for strength training, preparation and compilation. Count startup against the launcher cap.
 
 ## Done when
 

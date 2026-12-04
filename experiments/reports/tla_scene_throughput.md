@@ -469,11 +469,28 @@ and committed USD 0.00 across these attempts.
 December 4, 2026 placement update. Pass 7a and later throughput trials will
 use RunPod RTX PRO 6000 Blackwell (`bench-rp-pro6000`), with RunPod L40S
 (`bench-rp-l40s`) as fallback. The short compile probe uses a solo slot to
-run paired eager and candidate arms on the same GPU in both orders. CUDA
-BF16 parity, warm rates, recompiles and break-even remain pending for all
-six compile workloads. Etude quoted USD 6.0525 on `bench-rp-pro6000` at
+run paired eager and candidate arms on the same GPU in both orders after
+CUDA BF16 parity passes. Etude quoted USD 6.0525 on `bench-rp-pro6000` at
 USD 2.69/hour for the two-hour run limit plus a 15-minute startup allowance.
 The single-attempt job cap is USD 6.06 within the USD 18 study cap.
+
+The Blackwell trial stopped in its setup gate. Etude admitted
+`tla_scene_throughput/timing-compile@60906` from `24c2f7f4e281` on December 4
+UTC (launch `8e0499729dab`, attempt `ef1825e87c83`). Both CPU float32 cases
+passed with zero log-probability and value error before and after fused Adam.
+On the RTX PRO 6000 Blackwell Server Edition, both BF16 cases passed the
+initial log-probability and value comparisons, then failed the gradient
+comparison before the first optimizer step.
+
+| Model | Largest absolute gradient error | Elements outside tolerance in the failing tensor | Absolute tolerance |
+| --- | ---: | ---: | ---: |
+| w64l2 | 0.00390625 | 2 of 576 | 0.002 |
+| w160l8 | 0.00390625 | 3 of 160 | 0.002 |
+
+Keep the Scene block eager. The gate stopped all six workloads before
+self-play, leaving warm rates, recompiles and break-even unmeasured. Etude
+estimated USD 0.10 in spend and confirmed deletion of rental
+`bench-rp-pro6000-92e781a8d049` at 16:55:25 UTC.
 
 ```sh
 uv run etude check experiments/tla_scene_throughput.py --stage timing-compile

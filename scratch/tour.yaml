@@ -1,13 +1,13 @@
-at: a8b03c564a05bed6a9a6ed45d8b9e1bc350bcbf8
+at: 24c2f7f4e2817bdc03ac863d42cfaec8782be219
 first:
   - path: experiments/reports/tla_scene_throughput.md
-    why: Sealed strength, preparation results, and compile trial evidence
+    why: Sealed strength, preparation results, and the Blackwell BF16 gradient failure
   - path: scratch/plan.md
     why: Optimization passes and remaining measurements
   - path: manabot/backends/torch/scene_policy.py
     why: Dense message passing and MLP after jagged attention
   - path: experiments/tla_scene_timing.py
-    why: Paired L4 workloads, compiler counters, and break-even
+    why: Same-host workloads, compiler counters, and break-even
   - path: tests/training/test_scene_self_play.py
     why: Collection and learner parity through fused Adam and checkpoints
   - path: tests/eval/test_tla_scene_throughput.py
