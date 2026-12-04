@@ -1,27 +1,33 @@
-at: 2292aec2788e87d6de9e7a7f75c26dd46424f056
+at: 19e659090fb4f7cad9c0ff527e2e501f463369bb
 first:
-  - path: docs/training.md
-    why: Collection scopes and saved inference settings
   - path: docs/evaluation.md
-    why: Benchmark profiles and recorded evidence
+    why: Arena profiles, timing and evidence
+  - path: scratch/plan.md
+    why: Measured parity and deferred CUDA comparison
+  - path: docs/training.md
+    why: Collection scopes and recorded execution settings
   - path: manabot/policy/inference.py
-    why: Execution profiles, preparation and synchronous checkpoint evaluation
-  - path: manabot/backends/torch/policy.py
-    why: Shared model dispatch and precision
-  - path: manabot/backends/torch/collection.py
-    why: Live weights, sampled groups and critic distributions
-  - path: manabot/backends/mlx/collection.py
-    why: Model dispatch, lazy execution and grouped readback
-  - path: manabot/training/state/run_record.py
-    why: Effective profile in attempt records
+    why: Frozen projection, execution layouts and masked host forwards
+  - path: manabot/backends/inference.py
+    why: Bind the checkpoint to its device and layout
   - path: manabot/eval/agents.py
-    why: Resident checkpoint cache and policy preparation
+    why: Resident inputs and shared checkpoint sampler
   - path: manabot/sim/policy_provider.py
-    why: Academy and search use the shared evaluator
+    why: Academy search and interactive play
+  - path: manabot/backends/torch/collection.py
+    why: Live weights and grouped sampling
+  - path: manabot/backends/mlx/collection.py
+    why: Lazy execution and grouped readback
+  - path: manabot/training/state/run_record.py
+    why: Effective collection profile in each attempt
   - path: experiments/eval_throughput.py
-    why: Matched vector profiles and diagnostics
-  - path: tests/training/test_collection.py
-    why: Real collection dispatch and updated weights
+    why: Matched arena trials and separate diagnostics
+  - path: experiments/eval_precision_profile.py
+    why: Replay captured batches and individual decisions
   - path: tests/eval/test_vector_eval.py
-    why: Replay and forward timing checks
+    why: Replay, search parity and forward accounting
+  - path: tests/academy/test_search_baseline.py
+    why: Cached catalog and identical checkpoint outputs
+  - path: tests/training/test_collection.py
+    why: Collection after live weights change
 hide: []
