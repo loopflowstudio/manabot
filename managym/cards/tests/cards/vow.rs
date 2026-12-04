@@ -7468,7 +7468,10 @@ fn trainee_counters_move_on_death_and_trigger_laid_to_rest() {
 #[test]
 fn boarded_window_shrinks_only_creatures_attacking_you_not_your_planeswalker() {
     let mut s = five_color_setup(&["Boarded Window", "Gray Ogre", "Ajani, Caller of the Pride"]);
+    // The two defending Windows stack. The attacking player's Window has no recipients.
     s.force_permanent_on_battlefield(1, "Boarded Window");
+    s.force_permanent_on_battlefield(1, "Boarded Window");
+    s.force_permanent_on_battlefield(0, "Boarded Window");
     let ajani = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
     set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
     let at_player = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -7486,13 +7489,13 @@ fn boarded_window_shrinks_only_creatures_attacking_you_not_your_planeswalker() {
                         && *attack == Some(AttackTarget::Permanent(ajani_object))))
         });
     }
-    assert_eq!(s.game().characteristics(at_player).pt(), (1, 2));
+    assert_eq!(s.game().characteristics(at_player).pt(), (0, 2));
     assert_eq!(s.game().characteristics(at_ajani).pt(), (2, 2));
     // CR 511.3: creatures stay attacking through the end of combat step.
     s.advance_to_active_step(0, StepKind::EndOfCombat);
-    s.assert_life(1, 19);
+    s.assert_life(1, 20);
     assert_eq!(counters_of(&s, ajani, CounterKind::Loyalty), 2);
-    assert_eq!(s.game().characteristics(at_player).pt(), (1, 2));
+    assert_eq!(s.game().characteristics(at_player).pt(), (0, 2));
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(
         s.game().characteristics(at_player).pt(),

@@ -1264,16 +1264,53 @@ struct Instruction {
     value: ResolvedValue,
 }
 
-/// Shared only while generating instructions against one unchanged ability-layer board.
+/// Instructions with the same part index, recipients and resolved value within a
+/// controller's immutable layer batch. Applying them still uses each node's origin
+/// and timestamp. Keyword grants read the actual keywords from that node.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CreatureInstructions {
+    ControlledKeywordGrant,
+    AttackingController { power: i32, toughness: i32 },
+}
+
+impl CreatureInstructions {
+    fn for_plan(plan: &SourcePlan) -> Option<Self> {
+        let [(_, Operation::Modify(modification))] = plan.parts.as_slice() else {
+            return None;
+        };
+        match (&plan.scope, modification) {
+            (StaticScope::YouControl(p), Modification::AddKeywords(_))
+                if *p == CardPredicate::creature() =>
+            {
+                Some(Self::ControlledKeywordGrant)
+            }
+            (
+                StaticScope::AttackingYou(p),
+                Modification::ModifyPt {
+                    power: EffectValue::Fixed(power),
+                    toughness: EffectValue::Fixed(toughness),
+                },
+            ) if plan.condition.is_none() && *p == CardPredicate::creature() => {
+                Some(Self::AttackingController {
+                    power: *power,
+                    toughness: *toughness,
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Shared only while generating instructions against one unchanged board.
 #[derive(Default)]
-struct AbilityBatch {
-    creature_grants: [Option<Range<usize>>; 2],
+struct LayerBatch {
+    creature_ranges: [Option<(CreatureInstructions, Range<usize>)>; 2],
     // Repeated sources commonly ask the same question. A different key
     // simply replaces this answer after reading the board.
     last_threshold: Option<((PlayerId, CardType, usize), bool)>,
 }
 
-impl AbilityBatch {
+impl LayerBatch {
     fn condition<I: LayerInput>(
         &mut self,
         eval: &Eval<'_, '_, I>,
@@ -1640,8 +1677,8 @@ pub(super) fn evaluate_board<T>(
                     let share = pass.pending.len() > 1
                         && retain_sources
                         && entry.is_none()
-                        && layer == Layer::Ability;
-                    let mut batch = AbilityBatch::default();
+                        && matches!(layer, Layer::Ability | Layer::ModifyPower);
+                    let mut batch = LayerBatch::default();
                     for &i in &pass.pending {
                         let range = eval.instruction_range(
                             &nodes[i],
@@ -2341,7 +2378,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         node: &EvalNode,
         layer: Layer,
         out: &mut Vec<Instruction>,
-        mut batch: Option<&mut AbilityBatch>,
+        mut batch: Option<&mut LayerBatch>,
     ) -> Range<usize> {
         let start = out.len();
         debug_assert!(self.exists(node));
@@ -2404,8 +2441,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
         if let Some(condition) = &plan.condition {
             let holds = match batch.as_deref_mut() {
-                Some(batch) => batch.condition(self, condition, source),
-                None => self.condition(condition, source),
+                Some(batch) if layer == Layer::Ability => batch.condition(self, condition, source),
+                _ => self.condition(condition, source),
             };
             if !holds {
                 return start..out.len();
@@ -2449,24 +2486,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
             _ => None,
         };
-        // Each instruction for this exact grant has part 0 and no resolved
-        // value. Only the recipients are shared: apply reads the keywords,
-        // origin and timestamp from the node whose turn it is.
-        let shared = batch
-            .filter(|_| {
-                matches!(plan.scope, StaticScope::YouControl(_))
-                    && matches!(
-                        plan.parts.as_slice(),
-                        [(
-                            Layer::Ability,
-                            Operation::Modify(Modification::AddKeywords(_))
-                        )]
-                    )
-                    && *predicate == CardPredicate::creature()
-            })
-            .map(|batch| &mut batch.creature_grants[controller.0]);
-        if let Some(Some(range)) = shared.as_deref() {
-            return range.clone();
+        let shared = batch.and_then(|batch| {
+            let key = CreatureInstructions::for_plan(plan)?;
+            Some((key, &mut batch.creature_ranges[controller.0]))
+        });
+        if let Some((key, slot)) = &shared {
+            if let Some((_, range)) = slot.as_ref().filter(|(previous, _)| previous == key) {
+                return range.clone();
+            }
         }
         let pred_source = self.predicate_source(predicate, Some(source));
         let reads_abilities = predicate.reads_abilities();
@@ -2482,8 +2509,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
         }
         let range = start..out.len();
-        if let Some(slot) = shared {
-            *slot = Some(range.clone());
+        if let Some((key, slot)) = shared {
+            *slot = Some((key, range.clone()));
         }
         range
     }
