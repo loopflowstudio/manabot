@@ -56,6 +56,11 @@ conclusion to the synced head ahead of landing.
   accepted all nine arms offline in 0.98 seconds.
 - The [concept review](concept-review.page.html) recorded the trade-offs.
   The three ship-review decisions remain in [questions.md](questions.md).
+- Realign pass 2 confirmed all four evidence-pass review targets at
+  `e0e7aaecd`: no tracked link into `scratch/`, the `ADVANTAGE_SCALES` comment
+  points to the report's declared-vs-recorded table, the docs name
+  `ENGINE_CLOCKS` as the last axis, and `resume_learning` has no marker. No
+  targets remain; ship-review decides scales, arm names and #708.
 
 ## Deferred findings
 
