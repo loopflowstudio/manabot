@@ -423,7 +423,7 @@ impl Game {
                             self.state[*object_id].name,
                             match end {
                                 LibraryEnd::Top => "top",
-                                LibraryEnd::Bottom => "bottom",
+                                LibraryEnd::Bottom | LibraryEnd::BottomRandom => "bottom",
                             }
                         )),
                         Decision::OrderSpellCopies { .. } => {
@@ -742,6 +742,7 @@ impl Game {
                 }] => Some(match end {
                     LibraryEnd::Top => "On top".into(),
                     LibraryEnd::Bottom => "On the bottom".into(),
+                    LibraryEnd::BottomRandom => "On the bottom in a random order".into(),
                 }),
                 [Effect::SelectCards {
                     from: crate::state::ability::ObjectSelector::Zone(ZoneType::Library),

@@ -13,14 +13,15 @@ use crate::{
     },
     state::{
         ability::{
-            Effect, EffectValue, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec,
+            Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector, PlayerSelector,
+            Scope, TargetRequirement, TargetSpec, TriggerSubject, Whose,
         },
-        card::{Keyword, Keywords},
+        card::{CardType, Keyword, Keywords},
         effect::{EffectDuration, Modification},
         game_object::{AbilitySource, ObjectId, PermanentId, PlayerId, Target},
         player::PlayerConfig,
         predicate::CardPredicate,
-        zone::ZoneType,
+        zone::{ZoneSet, ZoneType},
     },
 };
 
@@ -210,9 +211,10 @@ fn stack_target_mana_value_boundaries_have_explicit_expected_choices() {
         (4, vec![]),
     ];
     for (minimum, expected) in cases {
-        let spec = TargetSpec::SpellOrPermanent {
-            min_mana_value: minimum,
-        };
+        let spec = TargetSpec::spell_or_permanent(CardPredicate {
+            min_mana_value: Some(minimum),
+            ..Default::default()
+        });
         assert_eq!(game.legal_targets_for_spec(&spec, PlayerId(0)), expected);
         for target in [
             Target::StackSpell(ogre),
@@ -227,7 +229,7 @@ fn stack_target_mana_value_boundaries_have_explicit_expected_choices() {
         }
     }
     assert_eq!(
-        game.legal_targets_for_spec(&TargetSpec::Spell, PlayerId(0)),
+        game.legal_targets_for_spec(&TargetSpec::spell(), PlayerId(0)),
         vec![Target::StackSpell(ogre), Target::StackSpell(bolt)]
     );
 }
@@ -239,15 +241,15 @@ fn player_and_graveyard_targets_preserve_scope_and_order() {
     // not admit battlefield objects. Mixed choices keep players first.
     for (controller, opponent) in [(PlayerId(0), PlayerId(1)), (PlayerId(1), PlayerId(0))] {
         assert_eq!(
-            game.legal_targets_for_spec(&TargetSpec::Player, controller),
+            game.legal_targets_for_spec(&TargetSpec::player(), controller),
             vec![Target::Player(PlayerId(0)), Target::Player(PlayerId(1))]
         );
         assert_eq!(
-            game.legal_targets_for_spec(&TargetSpec::Opponent, controller),
+            game.legal_targets_for_spec(&TargetSpec::opponent(), controller),
             vec![Target::Player(opponent)]
         );
         assert_eq!(
-            game.legal_targets_for_spec(&TargetSpec::AnyTarget, controller),
+            game.legal_targets_for_spec(&TargetSpec::any_target(), controller),
             vec![
                 Target::Player(PlayerId(0)),
                 Target::Player(PlayerId(1)),
@@ -257,9 +259,7 @@ fn player_and_graveyard_targets_preserve_scope_and_order() {
     }
     let bolt = game.move_object(bolt, ZoneType::Graveyard);
     let ogre = game.move_object(ogre, ZoneType::Graveyard);
-    let spec = TargetSpec::GraveyardCardYouOwn {
-        predicate: CardPredicate::default(),
-    };
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate::default());
     assert!(game.legal_targets_for_spec(&spec, PlayerId(0)).is_empty());
     assert_eq!(
         game.legal_targets_for_spec(&spec, PlayerId(1)),
@@ -270,13 +270,153 @@ fn player_and_graveyard_targets_preserve_scope_and_order() {
     );
     assert_eq!(
         game.legal_targets_for_spec(
-            &TargetSpec::GraveyardCardYouOwn {
-                predicate: CardPredicate::creature()
-            },
+            &TargetSpec::graveyard_card_you_own(CardPredicate::creature()),
             PlayerId(1)
         ),
         vec![Target::GraveyardCard(game.state.now(ogre))]
     );
+}
+
+#[test]
+fn alternatives_offer_each_target_once_in_domain_order() {
+    let (mut game, bolt, ogre, creature, Target::Permanent(land)) = fixture() else {
+        unreachable!()
+    };
+    let buried = game.move_object(game.permanent_object(land).unwrap(), ZoneType::Graveyard);
+    // The creature matches two branches. Branch order does not order the offers.
+    let spec = TargetSpec::any_of(vec![
+        TargetSpec::creature(),
+        TargetSpec::spell(),
+        TargetSpec::graveyard_card(CardPredicate::default()),
+        TargetSpec::any_target(),
+    ]);
+    assert_eq!(
+        game.legal_targets_for_spec(&spec, PlayerId(0)),
+        [
+            Target::Player(PlayerId(0)),
+            Target::Player(PlayerId(1)),
+            Target::GraveyardCard(buried),
+            Target::StackSpell(ogre),
+            Target::StackSpell(bolt),
+            creature,
+        ]
+    );
+}
+
+#[test]
+fn single_target_graveyard_branch_admits_nothing() {
+    let (mut game, _, ogre, _, _) = fixture();
+    let you = PlayerId(0);
+    let target = Target::GraveyardCard(game.move_object(ogre, ZoneType::Graveyard));
+    let graveyard = TargetSpec::graveyard_card(CardPredicate::creature());
+    assert_eq!(game.legal_targets_for_spec(&graveyard, you), vec![target]);
+
+    let spec = TargetSpec {
+        single_target: true,
+        ..graveyard
+    };
+    assert!(game.target_candidates(&spec, you).next().is_none());
+    assert!(game.legal_targets_for_spec(&spec, you).is_empty());
+    assert!(!game.test_target_is_legal(target, &spec, you));
+}
+
+#[test]
+fn cross_zone_targets_distinguish_owner_and_controller_without_duplicate_offers() {
+    let (mut game, _, buried, permanent, _) = fixture();
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let Target::Permanent(id) = permanent else {
+        unreachable!()
+    };
+    let additional = game
+        .scenario_force_battlefield(you, "Gray Ogre", true)
+        .unwrap();
+    let graveyard = game.move_object(
+        game.permanent_object(additional).unwrap(),
+        ZoneType::Graveyard,
+    );
+    game.move_object(buried, ZoneType::Graveyard);
+    game.commit_control_change(id, opponent, None, None);
+
+    let zones = ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]);
+    let owned = TargetSpec {
+        whose: Whose::owned_by(Actor::You),
+        ..TargetSpec::objects(zones, CardPredicate::creature())
+    };
+    let controlled = TargetSpec {
+        whose: Whose::controlled_by(Actor::You),
+        ..TargetSpec::objects(zones, CardPredicate::creature())
+    };
+    let shared = TargetSpec::any_of(vec![owned.clone(), controlled.clone()]);
+    assert_eq!(
+        game.legal_targets_for_spec(&shared, you),
+        vec![Target::GraveyardCard(graveyard), permanent]
+    );
+    assert!(game.test_target_is_legal(permanent, &owned, you));
+    assert!(!game.test_target_is_legal(permanent, &controlled, you));
+    assert_eq!(
+        game.legal_targets_for_spec(&controlled, opponent),
+        vec![permanent]
+    );
+    assert!(game
+        .legal_targets_for_spec(&TargetSpec::default(), you)
+        .is_empty());
+
+    game.commit_control_change(id, you, None, None);
+    assert_eq!(
+        game.legal_targets_for_spec(&shared, you),
+        vec![Target::GraveyardCard(graveyard), permanent]
+    );
+    assert!(game.test_target_is_legal(permanent, &controlled, you));
+}
+
+#[test]
+fn ownership_restrictions_agree_across_targets_scopes_and_trigger_subjects() {
+    let (mut game, _, _, Target::Permanent(stolen), Target::Permanent(source)) = fixture() else {
+        unreachable!();
+    };
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let opposing_creature = game
+        .scenario_force_battlefield(opponent, "Gray Ogre", true)
+        .unwrap();
+    let source = game.permanent_object(source).unwrap();
+    let departed = game.permanent_object(stolen).unwrap();
+    let whose = Whose {
+        owned_by: Actor::You,
+        controlled_by: Actor::Opponent,
+    };
+    let predicate = CardPredicate::creature();
+    let target = TargetSpec {
+        whose,
+        ..TargetSpec::permanent(predicate.clone())
+    };
+    let count = ObjectSelector::each(Scope::Permanents(whose), predicate.clone()).count();
+    let subject = TriggerSubject::Matching {
+        whose,
+        predicate: Box::new(predicate),
+        another: false,
+    };
+
+    assert!(game.legal_targets_for_spec(&target, you).is_empty());
+    assert_eq!(game.controller_value(&count, you), 0);
+    assert!(!game.subject_matches_permanent(&subject, source, you, stolen));
+
+    game.commit_control_change(stolen, opponent, None, None);
+
+    assert_eq!(
+        game.legal_targets_for_spec(&target, you),
+        vec![Target::Permanent(stolen)]
+    );
+    assert_eq!(game.controller_value(&count, you), 1);
+    assert!(game.subject_matches_permanent(&subject, source, you, stolen));
+    assert!(!game.subject_matches_permanent(&subject, source, you, opposing_creature));
+
+    game.move_object(departed, ZoneType::Graveyard);
+
+    assert!(game.legal_targets_for_spec(&target, you).is_empty());
+    assert_eq!(game.controller_value(&count, you), 0);
+    assert!(game.damaged_permanent_matches(&subject, source, you, stolen));
 }
 
 #[test]
@@ -285,7 +425,10 @@ fn restricted_trigger_rejects_low_value_spell_and_counters_legal_spell() {
     game.state.pending_triggers.push(trigger(
         bolt,
         vec![Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec::SpellOrPermanent { min_mana_value: 2 }),
+            what: ObjectSelector::Target(TargetSpec::spell_or_permanent(CardPredicate {
+                min_mana_value: Some(2),
+                ..Default::default()
+            })),
             exile: false,
         }],
         0,
@@ -315,7 +458,10 @@ fn departed_only_target_prevents_even_untargeted_gain_life() {
         bolt,
         vec![
             Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::SpellOrPermanent { min_mana_value: 2 }),
+                what: ObjectSelector::Target(TargetSpec::spell_or_permanent(CardPredicate {
+                    min_mana_value: Some(2),
+                    ..Default::default()
+                })),
                 exile: false,
             },
             Effect::gain_life(7),
@@ -345,7 +491,10 @@ fn recast_spell_resolves_before_the_old_targeted_ability() {
         source,
         vec![
             Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::SpellOrPermanent { min_mana_value: 2 }),
+                what: ObjectSelector::Target(TargetSpec::spell_or_permanent(CardPredicate {
+                    min_mana_value: Some(2),
+                    ..Default::default()
+                })),
                 exile: false,
             },
             Effect::gain_life(7),
@@ -379,9 +528,7 @@ fn recast_spell_resolves_before_the_old_targeted_ability() {
 #[test]
 fn trigger_target_distinctness_is_enforced_per_clause_at_submission() {
     let (mut game, source, _, first, second) = fixture();
-    let spec = TargetSpec::Permanent {
-        predicate: CardPredicate::default(),
-    };
+    let spec = TargetSpec::permanent(CardPredicate::default());
     game.state.pending_triggers.push(trigger(
         source,
         vec![
@@ -479,8 +626,11 @@ fn audit_spell_or_permanent_must_respect_opponents_hexproof() {
     // CR 702.11b applies regardless of the wording used to target the object.
     // A creature-only restriction and a spell-or-permanent restriction must
     // both exclude this opposing Ogre; changing spec cannot bypass hexproof.
-    assert!(!game.test_target_is_legal(permanent, &TargetSpec::Creature, PlayerId(1)));
-    let spec = TargetSpec::SpellOrPermanent { min_mana_value: 3 };
+    assert!(!game.test_target_is_legal(permanent, &TargetSpec::creature(), PlayerId(1)));
+    let spec = TargetSpec::spell_or_permanent(CardPredicate {
+        min_mana_value: Some(3),
+        ..Default::default()
+    });
     assert!(!game
         .legal_targets_for_spec(&spec, PlayerId(1))
         .contains(&permanent));
@@ -499,37 +649,35 @@ fn hexproof_target_wordings_preserve_controller_and_predicate_restrictions() {
         for controller in [PlayerId(0), PlayerId(1)] {
             let own = controller == owner;
             let cases = [
-                (TargetSpec::Creature, own),
-                (TargetSpec::AnyTarget, own),
-                (TargetSpec::CreatureYouControl, own),
-                (TargetSpec::CreatureOpponentControls, false),
+                (TargetSpec::creature(), own),
+                (TargetSpec::any_target(), own),
+                (TargetSpec::creature_you_control(), own),
+                (TargetSpec::creature_opponent_controls(), false),
+                (TargetSpec::permanent(CardPredicate::default()), own),
                 (
-                    TargetSpec::Permanent {
-                        predicate: CardPredicate::default(),
-                    },
+                    TargetSpec::permanent_you_control(CardPredicate::default()),
                     own,
                 ),
                 (
-                    TargetSpec::PermanentYouControl {
-                        predicate: CardPredicate::default(),
-                    },
+                    TargetSpec::permanent_opponent_controls(CardPredicate::default()),
+                    false,
+                ),
+                (
+                    TargetSpec::spell_or_permanent(CardPredicate {
+                        min_mana_value: Some(3),
+                        ..Default::default()
+                    }),
                     own,
                 ),
                 (
-                    TargetSpec::PermanentOpponentControls {
-                        predicate: CardPredicate::default(),
-                    },
+                    TargetSpec::spell_or_permanent(CardPredicate {
+                        min_mana_value: Some(4),
+                        ..Default::default()
+                    }),
                     false,
                 ),
-                (TargetSpec::SpellOrPermanent { min_mana_value: 3 }, own),
-                (TargetSpec::SpellOrPermanent { min_mana_value: 4 }, false),
-                (TargetSpec::LandYouControl, false),
-                (
-                    TargetSpec::Permanent {
-                        predicate: CardPredicate::subtype("Elf"),
-                    },
-                    false,
-                ),
+                (TargetSpec::land_you_control(), false),
+                (TargetSpec::permanent(CardPredicate::subtype("Elf")), false),
             ];
             for (spec, expected) in cases {
                 assert_eq!(
@@ -550,15 +698,70 @@ fn hexproof_target_wordings_preserve_controller_and_predicate_restrictions() {
         grant_hexproof(&mut game, land);
         assert!(game.test_target_is_legal(
             Target::Permanent(land),
-            &TargetSpec::LandYouControl,
+            &TargetSpec::land_you_control(),
             owner
         ));
         assert!(!game.test_target_is_legal(
             Target::Permanent(land),
-            &TargetSpec::SpellOrPermanent { min_mana_value: 0 },
+            &TargetSpec::spell_or_permanent(CardPredicate {
+                min_mana_value: Some(0),
+                ..Default::default()
+            }),
             PlayerId(1 - owner.0)
         ));
     }
+}
+
+#[test]
+fn controlled_target_branches_use_layered_types_in_battlefield_order() {
+    let (mut game, _, _, creature, Target::Permanent(land)) = fixture() else {
+        unreachable!()
+    };
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let opposing_creature = game
+        .scenario_force_battlefield(opponent, "Gray Ogre", true)
+        .unwrap();
+    let land_target = Target::Permanent(land);
+    let opposing_target = Target::Permanent(opposing_creature);
+    let spec = TargetSpec::any_of(vec![
+        TargetSpec::creature_opponent_controls(),
+        TargetSpec::creature_you_control(),
+    ]);
+    assert_eq!(
+        game.legal_targets_for_spec(&spec, you),
+        vec![creature, opposing_target]
+    );
+
+    game.apply_continuous(
+        None,
+        you,
+        [game.affected_permanent(land).unwrap()],
+        Modification::AddTypes(vec![CardType::Creature]),
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(
+        game.legal_targets_for_spec(&spec, you),
+        vec![creature, land_target, opposing_target]
+    );
+    assert_eq!(
+        game.legal_targets_for_spec(&TargetSpec::any_target(), you),
+        vec![
+            Target::Player(you),
+            Target::Player(opponent),
+            creature,
+            land_target,
+            opposing_target
+        ]
+    );
+
+    let restricted = TargetSpec::permanent_you_control(
+        CardPredicate::creature().and_not(CardPredicate::card_type(CardType::Land)),
+    );
+    assert_eq!(
+        game.legal_targets_for_spec(&restricted, you),
+        vec![creature]
+    );
 }
 
 #[test]
@@ -573,7 +776,10 @@ fn response_hexproof_rechecks_selected_targets_and_all_invalid_stops_ability() {
             let second = game
                 .scenario_force_battlefield(opponent, "Gray Ogre", true)
                 .unwrap();
-            let spec = TargetSpec::SpellOrPermanent { min_mana_value: 3 };
+            let spec = TargetSpec::spell_or_permanent(CardPredicate {
+                min_mana_value: Some(3),
+                ..Default::default()
+            });
             let mut pending = trigger(
                 source,
                 vec![
@@ -632,7 +838,10 @@ fn spell_or_permanent_target_does_not_follow_a_reentered_card() {
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
         let before = game.state.now(object);
-        let spec = TargetSpec::SpellOrPermanent { min_mana_value: 3 };
+        let spec = TargetSpec::spell_or_permanent(CardPredicate {
+            min_mana_value: Some(3),
+            ..Default::default()
+        });
         let mut pending = trigger(
             source,
             vec![
@@ -888,7 +1097,7 @@ fn trigger_order_target_resume_and_nested_fork_preserve_round() {
         trigger(
             source,
             vec![Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::Player),
+                requirement: TargetRequirement::one(TargetSpec::player()),
                 effects: vec![Effect::gain_life(1)],
             }],
             0,
@@ -1073,7 +1282,10 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     let effects = vec![Effect::TriggerModes(Modes {
         modes: vec![vec![Effect::deal_damage(
             2,
-            ObjectSelector::Target(TargetSpec::SpellOrPermanent { min_mana_value: 0 }),
+            ObjectSelector::Target(TargetSpec::spell_or_permanent(CardPredicate {
+                min_mana_value: Some(0),
+                ..Default::default()
+            })),
         )]],
         min: 0,
         up_to: None,
@@ -1278,7 +1490,7 @@ fn shared_creature_type_clause_binds_trigger_targets_and_retargeting() {
                     shares_creature_type: true,
                     min: 2,
                     max: 2,
-                    ..TargetRequirement::one(TargetSpec::Creature)
+                    ..TargetRequirement::one(TargetSpec::creature())
                 },
                 effects: vec![],
             },
@@ -1327,13 +1539,13 @@ fn copy_targets_change_as_one_assignment() {
         source,
         vec![
             Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::Creature),
+                requirement: TargetRequirement::one(TargetSpec::creature()),
                 effects: vec![],
             },
             Effect::TargetClause {
                 requirement: TargetRequirement {
                     relation: Some(TargetRelation::DistinctFromEarlier),
-                    ..TargetRequirement::up_to(1, TargetSpec::Creature)
+                    ..TargetRequirement::up_to(1, TargetSpec::creature())
                 },
                 effects: vec![],
             },
@@ -1412,15 +1624,21 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
         .as_mut()
         .unwrap()
         .change_counters(CounterKind::PlusOnePlusOne, 1);
-    let spec = TargetSpec::GraveyardCardYouOwnWithinSourcePower {
-        predicate: CardPredicate::creature(),
-    };
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
     let mut pending = trigger(
         source,
-        vec![Effect::put_onto_battlefield(
-            ObjectSelector::Target(spec),
-            false,
-        )],
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                max_mana_value: Some(Box::new(
+                    ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                )),
+                ..TargetRequirement::one(spec.clone())
+            },
+            effects: vec![Effect::put_onto_battlefield(
+                ObjectSelector::Target(spec),
+                false,
+            )],
+        }],
         0,
     );
     pending.source_identity = AbilitySource::new(source, Some(source));
@@ -1447,6 +1665,48 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
         .is_empty());
     game.resolve_top_of_stack();
     assert_eq!(game.state.zones.zone_of(first), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn graveyard_target_power_uses_departed_and_pending_sources() {
+    use crate::flow::resolution::TargetingSource;
+    use crate::state::{card::PrintedCharacteristics, permanent::CounterKind};
+
+    let (mut game, _, ogre_spell, Target::Permanent(ogre), _) = fixture() else {
+        unreachable!()
+    };
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let target = Target::GraveyardCard(game.move_object(ogre_spell, ZoneType::Graveyard));
+    let power = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
+    let requirement = TargetRequirement {
+        max_mana_value: Some(Box::new(power.clone())),
+        ..TargetRequirement::one(TargetSpec::graveyard_card(CardPredicate::creature()))
+    };
+    let source = game.permanent_object(ogre).unwrap();
+    let source = AbilitySource::new(source, Some(source));
+    let targeting = game.targeting_source(you, source.object());
+    assert!(!game.target_fits_clause(target, &requirement, &targeting, source));
+    game.state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::PlusOnePlusOne, 1);
+    game.move_object(source.object(), ZoneType::Graveyard);
+    assert!(game.target_fits_clause(target, &requirement, &targeting, source));
+
+    let mut face = PrintedCharacteristics {
+        power: Some(2),
+        ..Default::default()
+    };
+    let pending = TargetingSource::printed(opponent, &face);
+    assert!(!game.target_fits_pending_spell_clause(target, &requirement, &pending, &face));
+    let bumped = TargetRequirement {
+        max_mana_value: Some(Box::new(power.plus(1))),
+        ..requirement.clone()
+    };
+    assert!(game.target_fits_pending_spell_clause(target, &bumped, &pending, &face));
+    face.power = Some(3);
+    assert!(game.target_fits_pending_spell_clause(target, &requirement, &pending, &face));
 }
 
 #[test]
@@ -1477,7 +1737,10 @@ fn exude_toxin_target_threshold_uses_the_announced_x() {
                 ..Default::default()
             },
         );
-        let spec = TargetSpec::SpellOrPermanent { min_mana_value: 3 };
+        let spec = TargetSpec::spell_or_permanent(CardPredicate {
+            min_mana_value: Some(3),
+            ..Default::default()
+        });
         let target = Target::StackSpell(spell);
         assert_eq!(
             game.legal_targets_for_spec(&spec, PlayerId(1))
@@ -1581,11 +1844,11 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
                 min: 1,
                 max: TargetRequirement::ANY_NUMBER,
                 division: Some(EffectValue::X),
-                ..TargetRequirement::one(TargetSpec::Creature)
+                ..TargetRequirement::one(TargetSpec::creature())
             },
             effects: vec![Effect::deal_damage(
                 EffectValue::TargetDivision,
-                ObjectSelector::Targets(TargetSpec::Creature),
+                ObjectSelector::Targets(TargetSpec::creature()),
             )],
         }],
         ..Default::default()
@@ -1735,14 +1998,14 @@ fn fixed_deal_damage_in_divided_clause_does_not_redeal_divided_shares() {
         effects: vec![Effect::TargetClause {
             requirement: TargetRequirement {
                 division: Some(EffectValue::Fixed(4)),
-                ..TargetRequirement::up_to(2, TargetSpec::Creature)
+                ..TargetRequirement::up_to(2, TargetSpec::creature())
             },
             effects: vec![
                 Effect::deal_damage(
                     EffectValue::TargetDivision,
-                    ObjectSelector::Targets(TargetSpec::Creature),
+                    ObjectSelector::Targets(TargetSpec::creature()),
                 ),
-                Effect::deal_damage(1, ObjectSelector::Targets(TargetSpec::Creature)),
+                Effect::deal_damage(1, ObjectSelector::Targets(TargetSpec::creature())),
             ],
         }],
         ..Default::default()

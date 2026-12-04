@@ -2221,10 +2221,9 @@ impl Observation {
                         }
                         if !spell.target_shares.is_empty() {
                             details.push(super::effect_execution::division_description(
-                                game,
+                                &game.visible_objects(viewer),
                                 &spell.targets,
                                 &spell.target_shares,
-                                viewer,
                             ));
                         }
                         (!details.is_empty())

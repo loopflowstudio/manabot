@@ -271,9 +271,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             &["Scried", "Surveilled", "LibrarySearched", "Proliferated"][..],
         ),
         ("SpellProfile", &["Omen", "BackFace", "Cleaved"][..]),
-        ("LibraryEnd", &["Top", "Bottom"][..]),
-        // Supported stack-ability targeting has no printed card program yet.
-        ("TargetSpec", &["Ability"][..]),
+        ("LibraryEnd", &["Top", "Bottom", "BottomRandom"][..]),
         // Retained zone moves can name zones absent from printed programs.
         ("ZoneType", &["Stack", "Command"][..]),
         ("DamageTransform", &["Prevent", "PreventAll"][..]),
@@ -624,7 +622,11 @@ mod tests {
             training: true,
             ..CounterProvenance::new(EventCause::Effect)
         });
-        check(&[LibraryEnd::Top, LibraryEnd::Bottom]);
+        check(&[
+            LibraryEnd::Top,
+            LibraryEnd::Bottom,
+            LibraryEnd::BottomRandom,
+        ]);
         check(&CostComponent::Discard);
         check(&CostComponent::DiscardMatching(Box::new(CardPredicate {
             supertype: Some("legendary".into()),

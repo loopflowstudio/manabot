@@ -81,11 +81,11 @@ fn rolling_thunder() -> CardDefinition {
                     min: 0,
                     max: TargetRequirement::ANY_NUMBER,
                     division: Some(EffectValue::X),
-                    ..TargetRequirement::one(TargetSpec::AnyTarget)
+                    ..TargetRequirement::one(TargetSpec::any_target())
                 },
                 effects: vec![Effect::deal_damage(
                     EffectValue::TargetDivision,
-                    ObjectSelector::Targets(TargetSpec::AnyTarget),
+                    ObjectSelector::Targets(TargetSpec::any_target()),
                 )],
             }],
             text_box:
@@ -105,11 +105,11 @@ fn lobotomy() -> CardDefinition {
 
     let text_box = "Target player reveals their hand, then you choose a card other than a basic land card from it. Search that player's graveyard, hand, and library for all cards with the same name as the chosen card and exile them. Then that player shuffles.";
     let hand = ObjectSelector::TargetPlayersZone {
-        spec: Box::new(TargetSpec::Player),
+        spec: Box::new(TargetSpec::player()),
         zone: ZoneType::Hand,
     };
     let search = Effect::SearchAndExileNamed {
-        player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+        player: PlayerSelector::Target(Box::new(TargetSpec::player())),
         named: ObjectSelector::Selected,
     };
     CardDefinition {
@@ -121,20 +121,17 @@ fn lobotomy() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::Reveal { what: hand.clone() },
-                Effect::SelectCards {
-                    from: hand,
-                    predicate: CardPredicate {
+                Effect::select_cards(
+                    hand,
+                    CardPredicate {
                         any_of: vec![CardPredicate::nonland(), CardPredicate::nonbasic()],
                         ..Default::default()
                     },
-                    max_mana_value: None,
-                    min: 1,
-                    max: EffectValue::Fixed(1),
-                    distinct_names: false,
-                    may: false,
-                    effects: vec![search.clone()],
-                    if_declined: vec![search],
-                },
+                    1,
+                    EffectValue::Fixed(1),
+                    vec![search.clone()],
+                    vec![search],
+                ),
             ],
             text_box: text_box.into(),
             ..Default::default()
