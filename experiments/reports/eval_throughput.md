@@ -130,6 +130,40 @@ Etude recorded all three paid rentals deleted. It lists USD 0.0849
 billed for setup, USD 0.1197 billed for the timing rental, and an
 estimated USD 0.09 for the separate champion diagnostics.
 
+### MLX layouts on M4 Max (MTG-693)
+
+Live-token attention does not make MLX faster, so its layout table entry
+keeps trimmed attention columns. The check used real self-play rows captured
+by `manabot.backends.torch.capture` from small Gray Ogre and Llanowar Elves
+decks: 16 streams, at most 16 rows per collection forward, 64-row learner
+minibatches, a 4-head model with one attention layer at widths 64 and 160.
+Peak capture RSS was 1.3 GB.
+
+Every layout passed `manabot.backends.parity` in float32 against the padded
+CPU Torch reference: the table's one-row and batched entries, and live tokens
+with and without bucketed shapes. Legal logits differed by at most 7e-9 and
+values by at most 4e-7 over 24 collection calls, with four learner
+minibatches and one Adam step. In bfloat16 at width 64, every layout,
+including the current entries, failed only the learner-loss gate. Width 64
+is below the bf16 floor of 160.
+
+Median host preparation plus MLX forward per call over six interleaved
+repeats, in milliseconds:
+
+| Width, precision | Rows | Padded | Table batched entry | Live tokens, bucketed |
+|---|---|---:|---:|---:|
+| 64, float32 | collection | 8.08 | 3.65 | 3.42 |
+| 64, float32 | learner 64 | 6.20 | 2.17 | 2.13 |
+| 160, float32 | collection | 9.40 | 3.14 | 3.32 |
+| 160, float32 | learner 64 | 9.10 | 2.21 | 2.15 |
+| 160, bfloat16 | collection | 8.30 | 3.37 | 3.51 |
+| 160, bfloat16 | learner 64 | 7.90 | 2.39 | 2.46 |
+
+Live tokens differ from the batched entry by −6% to +6%, with no consistent
+direction. Both compact layouts are 2.2–4.1× faster than padded. These
+shapes are much smaller than recipe models (eight attention layers, hundreds of
+streams), so the comparison does not rule out a gain at recipe size.
+
 ## Etude synchronous worker smoke (MTG-527, November 29, 2026)
 
 The managed M4 Max runner replay-verified 512 games at 18,799 games/hour.
