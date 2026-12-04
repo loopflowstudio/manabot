@@ -895,9 +895,10 @@ pub enum Decision {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         #[serde(serialize_with = "crate::state::game_object::exact")]
         pool: Vec<ObjectId>,
-        /// Whether `pool` is a privately inspected library prefix (`LibraryTop`).
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        inspected: bool,
+        /// For a privately inspected library prefix (`LibraryTop`), the
+        /// captured predicate, so a resampled prefix re-reads `candidates`.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        inspected: Option<CardPredicate>,
         #[serde(serialize_with = "crate::state::game_object::exact")]
         candidates: Vec<ObjectId>,
         #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -1179,7 +1180,7 @@ impl Decision {
             Self::SelectCards {
                 player,
                 pool,
-                inspected: true,
+                inspected: Some(_),
                 ..
             } => Some((*player, pool)),
             Self::OrderLibrary {
@@ -1427,7 +1428,7 @@ impl Game {
                     player,
                     from: None,
                     pool,
-                    inspected: false,
+                    inspected: None,
                     candidates,
                     selected: Vec::new(),
                     min: walk.min,
@@ -4341,7 +4342,7 @@ impl Game {
         frame: &EffectFrame,
     ) -> Option<Decision> {
         let mut order = None;
-        for (owner, mut objects) in self.by_library_owner(objects) {
+        for (owner, objects) in self.by_library_owner(objects) {
             let several = objects.len() > 1;
             let placed = match end {
                 // A lone card on the bottom keeps a known place there.
@@ -4423,7 +4424,7 @@ impl Game {
         else {
             unreachable!("card selection");
         };
-        let library_top = inspected && pool.len() == 1;
+        let library_top = inspected.is_some() && pool.len() == 1;
         let unselected: Vec<ObjectId> = pool
             .into_iter()
             .filter(|object| !selected.contains(object) && self.selection_present(origin, *object))

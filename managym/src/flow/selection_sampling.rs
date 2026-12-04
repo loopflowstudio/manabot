@@ -1528,8 +1528,10 @@ impl Game {
             Decision::SelectCards {
                 from,
                 pool,
+                inspected,
                 candidates,
                 selected,
+                min,
                 ..
             } => {
                 rebind(selected.iter_mut(), &rebinding.objects);
@@ -1558,6 +1560,18 @@ impl Game {
                             )
                         })
                         .collect();
+                } else if let Some(predicate) = inspected {
+                    // A resampled inspected prefix holds different cards:
+                    // re-read which qualify, declining when none does.
+                    rebind(pool.iter_mut(), &rebinding.objects);
+                    *candidates = pool
+                        .iter()
+                        .copied()
+                        .filter(|&object| {
+                            self.object_matches_predicate(object, predicate, Asker::SourceNotKept)
+                        })
+                        .collect();
+                    *min = (*min).min(candidates.len());
                 } else {
                     rebind(pool.iter_mut(), &rebinding.objects);
                     rebind(candidates.iter_mut(), &rebinding.objects);

@@ -2094,10 +2094,14 @@ impl Game {
                     {
                         continue;
                     }
+                    // A looked-at card leaving for a public zone leaves an
+                    // identified position; one taken into the hand unrevealed
+                    // keeps which looked-at card it was private.
                     let inspected_library_departure = !library_top_departure
                         && from == Some(ZoneType::Library)
                         && matches!(what, ObjectSelector::Selected | ObjectSelector::Unselected)
-                        && frame.selected_from.is_none();
+                        && frame.selected_from.is_none()
+                        && !(*to == ZoneType::Hand && *unrevealed);
                     let entry = if *to == ZoneType::Battlefield {
                         ZoneEntry {
                             tapped: *tapped,
@@ -2445,17 +2449,10 @@ impl Game {
                             std::sync::Arc::new(crate::state::binding::ZoneSelection {
                                 owner,
                                 zone,
-                                predicate: CardPredicate {
-                                    max_mana_value: predicate
-                                        .max_mana_value
-                                        .into_iter()
-                                        .chain(max_mv.and_then(|limit| u8::try_from(limit).ok()))
-                                        .min(),
-                                    ..predicate.into_owned()
-                                },
+                                predicate: predicate.clone().into_owned(),
                             })
                         }),
-                        inspected: library_top,
+                        inspected: library_top.then(|| predicate.into_owned()),
                         pool,
                         candidates,
                         selected: Vec::new(),
@@ -2576,7 +2573,7 @@ impl Game {
                         player: frame.controller,
                         from: None,
                         pool: objects.clone(),
-                        inspected: false,
+                        inspected: None,
                         candidates: objects,
                         selected: Vec::new(),
                         min: 1,

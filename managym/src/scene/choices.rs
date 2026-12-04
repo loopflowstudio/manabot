@@ -1197,10 +1197,10 @@ impl<'game> Projection<'game> {
                     let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     // Looking at the library's top shows those cards in
                     // order; a search shows the whole library as its owner's.
-                    if *inspected {
+                    if inspected.is_some() {
                         self.inspected_cards(node, pool)?;
                     }
-                    let is_search = !*inspected
+                    let is_search = inspected.is_none()
                         && from
                             .as_ref()
                             .is_some_and(|from| from.zone == ZoneType::Library);

@@ -3423,7 +3423,7 @@ pub(crate) fn visit_visible_cards(
                 } => game.selection_zone_objects(source.owner, source.zone),
                 Decision::SelectCards {
                     pool,
-                    inspected: true,
+                    inspected: Some(_),
                     ..
                 } => pool.clone(),
                 decision @ Decision::DiscardFromRevealedHand { .. } => {

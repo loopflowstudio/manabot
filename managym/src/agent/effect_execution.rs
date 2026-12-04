@@ -1930,7 +1930,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             walk,
             ..
         } => {
-            if *inspected {
+            if inspected.is_some() {
                 out.object_ids("inspected", pool);
             }
             if let Some(walk) = walk {
