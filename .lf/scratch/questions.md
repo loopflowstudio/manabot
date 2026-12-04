@@ -43,3 +43,8 @@ Academy while keeping the existing local logging and supported dependency range.
 Keep the MTG-733 review notes and carry forward the MTG-689 additions from
 main. Preserve CUDA forward compilation and its eager fallback in the
 Torch-only training pass.
+
+Keep the MLX model field allowlist in the evaluation loader alongside the
+header check so admission works without Torch or MLX installed. Apply the
+same check in the throughput CLI before choosing precision, and in its
+managed worker when reporting the selected device.

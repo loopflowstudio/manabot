@@ -1,35 +1,19 @@
-at: 714ea51ad464f5524923c0a62bdfe590a97541e3
+at: 719285c3403a693a76444eff4ef7e58b6579d038
 first:
-  - path: managym/cards/tests/cards/README.md
-    why: Audit commands, sample reports and release upkeep
-  - path: .lf/wave/coverage/targets.tsv
-    why: Delivery order for sets, cubes and Arena
-  - path: scripts/cards/limited_sheets.py
-    why: Shared printing selectors for each Limited sheet
-  - path: scripts/cards/coverage_records.py
-    why: Read membership and judgment, refresh lists from printings
-  - path: scripts/cards/coverage.py
-    why: Join admission, test evidence, defects and delivery ownership
-  - path: scripts/cards/refresh_printings.py
-    why: Apply sheet selectors to the engine's booster index
-  - path: tests/infra/test_card_coverage_audit.py
-    why: Release scopes, filtered defects and frozen cube parity
-  - path: .lf/skills/card-batch.md
-    why: Plan cohorts from missing cards
-  - path: .lf/skills/card-implement.md
-    why: Retire review obligations once tested
-  - path: .github/ci/select-tests.sh
-    why: Route coverage scripts and records to offline tests
-  - path: tests/infra/test_ci_selection.py
-    why: Verify CI job selection for coverage paths
-  - path: docs/deck-building.md
-    why: Link booster-sheet pairings to shared selectors
-  - path: .lf/wave/coverage/research/standard-2026-11/README.md
-    why: Mark November set ledgers as frozen history
-  - path: .lf/qa/card-coverage.md
-    why: QA runbook for live reports and scratch refreshes
-  - path: .lf/wave/coverage/review.jsonl
-    why: Card judgments retained by Oracle identity
-hide:
-  - path: .lf/wave/coverage/targets/
-    why: Generated memberships checked against the December snapshot
+  - path: manabot/backends/mlx.md
+    why: Checkpoint support and device fallback on Apple Silicon
+  - path: manabot/eval/agent_loader.py
+    why: Header admission and framework selection
+  - path: manabot/eval/agents.py
+    why: Checkpoint support across both seats
+  - path: manabot/eval/batch_play.py
+    why: Group deals by their selected execution device
+  - path: experiments/eval_throughput.py
+    why: Choose precision and report the actual worker device
+  - path: tests/eval/test_etude_agents.py
+    why: Cover field classification and explicit MLX refusal
+  - path: tests/eval/test_eval_throughput.py
+    why: Check managed worker receipts after device fallback
+  - path: .lf/scratch/plan.md
+    why: Remaining deletion and CUDA experiment dependencies
+hide: []
