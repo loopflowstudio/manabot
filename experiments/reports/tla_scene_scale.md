@@ -62,11 +62,11 @@ scene_smoke=$(mktemp -d)
 export ETUDE_HOME="$scene_smoke/home" ETUDE_TRACK_DIR="$scene_smoke/track"
 export ETUDE_OUTPUT_DIR="$scene_smoke/eval-out" MANABOT_EVAL_DEVICE=cpu
 mkdir -p "$ETUDE_OUTPUT_DIR"
-for encoder in gru transformer; do
-  job="scene-w160l8-paired-${encoder}"
+uv run --no-sync python -c 'from experiments.tla_scene_scale import training_jobs; print(*(job.name for job in training_jobs()), sep="\n")' > "$scene_smoke/jobs"
+while IFS= read -r job; do
   config=$(uv run --no-sync python -c 'import sys; from experiments.tla_scene_scale import training_jobs; print(next(job.smoke.model_dump_json() for job in training_jobs() if job.name == sys.argv[1]))' "$job")
   uv run --no-sync etude train experiments/tla_scene_scale.py --job "$job" --seed 40901 --config "$config"
-done
+done < "$scene_smoke/jobs"
 doppler run -p manabot -c prd -- uv run --no-sync etude smoke experiments/tla_scene_scale.py \
   --step eval --step report --source "$ETUDE_TRACK_DIR" --keep
 ```
@@ -142,9 +142,10 @@ their existing schema with `MLP hidden = heads * width`):
    `bench-encoder-rows` pair measures both `w160l8` encoders at 256 physical
    rows if the wide bench supports the higher limit and the USD 3.00 bench
    ceiling has room. Measure that pair before pricing the encoder runs.
-2. **Pass 2 (`w160l8` encoder comparison, cap USD 12.00):** Trains
-   `w160l8-gru@{40901,40902}` and `w160l8-transformer@{40901,40902}` to 300
-   updates. Submit one seed at a time so each RunPod L4 has both encoders.
+2. **Pass 2 (`w160l8` encoder comparison, fresh cohort cap USD 12.00):**
+   Train both encoders at seeds 40901 and 40902 to 300 updates on one
+   four-slot Blackwell using the [current launch](#corrected-u300-launch).
+   The original L4 trial used one two-slot allocation per seed.
 3. **Pass 3 (`w384l8` & width/depth contrast, cap USD 9.00):** Trains
    `w384l8` (using the Pass 2 encoder; second seed if budget allows) and the
    chosen contrast arm to 300 updates on the same placement. Single-seed arms
@@ -711,25 +712,21 @@ byte-identical decision frames. The driver exercised 132 native branches and
 90 Command branches. The next-state SHA-256 is now
 `b7601f713389c920273e0487cb6caf1aa17f397290858f7d1330c05c3478adc1`.
 Native state hashes include the whole catalog, whose digest changed from
-`bbbace27406c` to `79289fca66c6`. The replay script's frozen
-`b60121ffc859` assertion remains pinned to the earlier catalog. Later training
-uses a fresh source freeze.
+`bbbace27406c` to `79289fca66c6`. The replay verifier selects the frozen
+next-state digest by the installed catalog's full SHA-256 and checks all
+26 frames and 222 branches on each supported catalog.
 
 | Encoder | Collection s | Learning s | Max selected behavior log-ratio | Raw u1 SHA-256 |
 | --- | ---: | ---: | ---: | --- |
 | Packed GRU | 5.15 | 1.19 | `1.19e-7` | `8a190fb79e8ef0253174926f2718f9c276a590f2cd11eebab501034f89c62a5e` |
 | Transformer | 6.78 | 2.26 | `5.96e-8` | `18db7805d6f8a6fb9dff87d9357dce2038a76c23337ffa920481d15c17b7ef6d` |
 
-The fresh jobs are `scene-w160l8-paired-gru` and
-`scene-w160l8-paired-transformer`. Each runs the CUDA BF16 parity gate on
-its assigned L4, opens its Etude writer, and waits for the peer writer on
-that machine before entering self-play. A missing peer times out before
-the initial policy save. For each seed, verify that both writer starts
-precede both u0 saves. Keep the 1% unreadable allowance and the equal-time
-switch bar of at least 55% with a 95% whole-deal lower bound above 50%.
-Use the same 64 held-out deals, archived controls and USD 12 fresh-pair
-allocation within the USD 24 study ceiling. The new freeze will bind
-the corrected commit and the new Etude run IDs.
+The first fresh launch declared `scene-w160l8-paired-gru` and
+`scene-w160l8-paired-transformer`. Its two-slot L4 setup required each job
+to pass CUDA BF16 parity and wait for its peer writer before saving u0.
+It kept the 1% unreadable allowance and the equal-time switch bar of at
+least 55% with a 95% whole-deal lower bound above 50%, the same 64 held-out
+deals and the archived controls.
 
 #### Fresh pair admission on 2026-12-04 UTC
 
@@ -770,19 +767,6 @@ save on that allocation and still requires four active clocks within 15%.
 Equal-update scoring still seats all four seed pairings at u300 on the same
 64 held-out deals. Archived Colab comparisons use equal updates and the
 declared strength anchors.
-
-Quote all four jobs together before launching. Use the full committed revision
-and the launcher that owns the rental and study ledger.
-
-```sh
-etude limit set tla_scene_scale --max-usd 21.31
-etude launch experiments/tla_scene_scale.py --revision COMMIT \
-  --rent rp-pro6000-s4 --source r2://manabot/jobs --quote
-```
-
-Submit the quoted command without `--quote` when it prices one allocation for
-all four jobs. If Blackwell refuses capacity, quote and submit
-`rp-l40s-s6` with the same jobs and revision.
 
 #### Blackwell admission on 2026-12-04 UTC
 
@@ -884,6 +868,44 @@ Etude deleted the second rental at 15:35 UTC with an estimated rental cost
 of USD 0.14. Both probe stages exercised the parity fixture and produced
 zero w160l8 u300 policies. The strength comparison remains open.
 
+### Corrected u300 launch
+
+The fresh cohort uses the ordered program pool and catalog
+`5d818e86266e4226f02e22337dddbe9653643443612754cdae9425d85d65a8fe`.
+After the target-clause sync (`525e8cd8a`), the rebuilt extension replayed
+all 26 retained decision frames byte for byte and read all 132 native and
+90 Command branches. The catalog-bound next-state SHA-256 is
+`d89dd21e3f58e047c5169052cd0b337c5f9704b59e141d295e59dc646bb4a7a8`.
+The four jobs start from fresh weights in the same Etude study.
+
+| Encoder | Etude run addresses |
+| --- | --- |
+| Packed GRU | `tla_scene_scale/scene-w160l8-u300-gru@40901`, `tla_scene_scale/scene-w160l8-u300-gru@40902` |
+| Transformer | `tla_scene_scale/scene-w160l8-u300-transformer@40901`, `tla_scene_scale/scene-w160l8-u300-transformer@40902` |
+
+Quote the four jobs together at the full committed revision using the
+shared launcher that owns the study ledger. The jobs allow 4.1 hours and
+USD 3.00 each. At the Blackwell template's USD 2.75 hourly ceiling the joint
+window and 15-minute startup allowance total USD 11.9625. Completion
+requires about 49 active seconds per update within this window. The
+four-writer packing bench measured v11, so Scene's pace remains unmeasured.
+The shared SSH launcher needs provider and storage credentials in its
+request process. See [experiment QA](../../.lf/qa/experiments.md).
+
+```sh
+doppler run -p etude -c prd -- doppler run -p manabot -c prd --preserve-env=RUNPOD_API_KEY -- \
+  uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
+  etude launch experiments/tla_scene_scale.py --stage encoders --revision COMMIT \
+  --rent rp-pro6000-s4 --source r2://manabot/jobs --quote
+```
+
+Submit without `--quote` when the launcher quotes one allocation for all
+four jobs within USD 12.00. On a Blackwell capacity refusal, quote the
+same revision and jobs on `rp-l40s-s6` within the same cap. Every writer
+passes the CUDA BF16 gate and joins the four-writer rendezvous before any
+u0 save. The first u300 save ends the shared window for equal-time
+checkpoints. Scoring follows review and uses local CPU.
+
 ### Wide critic diagnostic
 
 With a fixed forward mode at w384l4, both printings paths use the same
@@ -953,17 +975,23 @@ doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.
   python -c 'from experiments.tla_scene_scale import main; main()' --source r2://manabot/jobs
 ```
 
-The JSON readout includes checkpoint lines, digests, updates and active
-clocks, execution receipts, incomplete deal indices, guard readings and
-the wide-run selection with its reasons. `training_diagnostics` joins to
-the scored Scene checkpoints by line. `equal_time` distinguishes pending
-evidence from a known ineligible comparison. `encoder_for_wide_run` also
-reports terminal training failures and guard failures. Launcher status
-can explain a setup failure before a writer or checkpoint appears. The
-[four-run placement amendment](#four-run-placement-amendment-on-2026-12-04-utc)
-defines the equal-time window. The scorer withholds pooled scores until all
-four seed pairings have all four valid legs on every deal. Etude can retry
-failed deals with `--retry-failed`.
+The JSON readout includes verified checkpoints, active clocks, execution
+receipts, incomplete deal indices and guard readings. `training_diagnostics`
+joins to the scored Scene checkpoints by line. If the launcher is
+unreachable, `launcher_unavailable` marks placement and terminal cause as
+unavailable while the readout retains stored checkpoints, metrics and
+scores supported by the stored records. `equal_time` distinguishes pending
+evidence from a known ineligible comparison. The [current four-writer
+launch](#corrected-u300-launch) defines the equal-time window.
+
+`encoder_choice` shows the encoder selected by the equal-time score.
+`encoder_for_wide_run` reports readiness after all four training guards pass
+and the u300 head-to-head, native-v4 and archive deliveries are
+replay-complete, including the strength anchors. At that point the dated GRU
+fallback applies if placement records establish that equal time is
+ineligible. The readout lists missing checkpoint pairings and incomplete
+deliveries. The scorer withholds pooled scores until all four seed pairings have all four valid
+legs on every deal. Etude can retry failed deals with `--retry-failed`.
 
 The scoped read completed against live R2 in 35.5 seconds with the shared
 launcher offline. Local Etude fixtures exercised the same reader with a

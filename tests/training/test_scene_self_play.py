@@ -458,8 +458,7 @@ def test_scene_scale_rendezvous_waits_for_all_four_writers(
 @pytest.mark.parametrize(
     ("stage", "name"),
     [
-        ("encoders", "scene-w160l8-paired-gru"),
-        ("encoders", "scene-w160l8-paired-transformer"),
+        *[("encoders", job.name) for job in tla_scene_scale.training_jobs()],
         ("bench-b", "bench-w384l8-gru-r256-fp32-critic"),
     ],
 )

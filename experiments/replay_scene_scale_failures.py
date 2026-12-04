@@ -24,7 +24,11 @@ LEDGERS = (
     "acfba75262ba1873c0b4005054548dae71d445d966e25cbc7b82f0ae85a5b971",
     "7777e2e97b9fb93cb86b91584c504430ee1d7e38715747b691eb746a2b429506",
 )
-NEXT_STATES_SHA256 = "b60121ffc85909ea5516b7395b582c798757d5afd95924fe83439a57254a61bd"
+NEXT_STATES_BY_CATALOG = {
+    "bbbace27406ca5f8c3bfe5038f5ae4d55a1d6cf077cf6cab5a40e65827d68f8f": "b60121ffc85909ea5516b7395b582c798757d5afd95924fe83439a57254a61bd",
+    "79289fca66c6f93f22d083f26e073cad38cc3ef5f00ea778336fa96c75483ba8": "b7601f713389c920273e0487cb6caf1aa17f397290858f7d1330c05c3478adc1",
+    "5d818e86266e4226f02e22337dddbe9653643443612754cdae9425d85d65a8fe": "d89dd21e3f58e047c5169052cd0b337c5f9704b59e141d295e59dc646bb4a7a8",
+}
 
 
 def fetch_ledgers(directory: Path, source: str) -> None:
@@ -84,6 +88,10 @@ def replay_prefix(attempt: GameAttempt) -> managym.Env:
 
 
 def verify(directory: Path, *, native_only: bool) -> None:
+    catalog = managym.world_identity()["card_digest"]
+    expected_digest = NEXT_STATES_BY_CATALOG.get(catalog)
+    if expected_digest is None:
+        raise ValueError(f"no frozen Scene replay digest for catalog {catalog}")
     digest = hashlib.sha256()
     counts: Counter[str] = Counter()
     for attempt in unreadable_attempts(directory):
@@ -120,8 +128,12 @@ def verify(directory: Path, *, native_only: bool) -> None:
         counts["prefixes"] += 1
         counts["native branches"] += action_count
     assert counts == {"prefixes": 26, "native branches": 132, "Commands": 90}, counts
-    assert digest.hexdigest() == NEXT_STATES_SHA256, digest.hexdigest()
-    print(f"{dict(counts)}. Native next-state SHA-256 {digest.hexdigest()}")
+    actual = digest.hexdigest()
+    if actual != expected_digest:
+        raise ValueError(
+            f"catalog {catalog} expected next-state SHA-256 {expected_digest}, got {actual}"
+        )
+    print(f"{dict(counts)}. Catalog {catalog}. Native next-state SHA-256 {actual}")
 
 
 def main() -> None:

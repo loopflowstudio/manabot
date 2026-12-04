@@ -5,9 +5,9 @@ from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
-import subprocess
 import sys
 
+from etude.errors import LauncherError
 from etude.eval.records import Match
 from etude.eval.result import Emit, Result, Tables
 from etude.eval.tournament import evaluating
@@ -42,7 +42,7 @@ def test_encoder_grid_scores_complete_deals(
     assert len(jobs) == 2 and all(job.seeds == (40901, 40902) for job in jobs)
     assert (
         sum(len(job.seeds) * job.max_usd for job in jobs if job.max_usd is not None)
-        == 20
+        == 12
     )
     for job in jobs:
         assert (job.config.updates, job.config.streams, job.config.rows) == (
@@ -116,11 +116,30 @@ def test_encoder_grid_scores_complete_deals(
                     OutFiles(files=tuple(members)).model_dump_json()
                 )
 
+    old_job = "scene-w160l8-paired-gru"
+    with recording(
+        experiment=experiment,
+        run=f"{old_job}@40901",
+        job=old_job,
+        config=jobs[0].config,
+        seed=40901,
+        clocks=("updates", "training_seconds"),
+        directory=directory,
+        strict=True,
+    ) as old:
+        policy = old.out / "00000300-raw.safetensors"
+        policy.write_bytes(b"historical checkpoint")
+        old.checkpoint(policy, updates=300, training_seconds=9999)
+
     state = observe(directory, experiment)
-    assert len(state.runs) == 4
+    assert len(state.runs) == 5
     assert all(run.state == "finished" for run in state.runs)
+    (historical,) = [run for run in state.runs if run.launch == old_job]
     runs = []
+    standings = []
     for run in state.runs:
+        if run == historical:
+            continue
         assert run.stored is not None
         (writer,) = run.stored.writers
         assert writer.pod is None
@@ -135,7 +154,7 @@ def test_encoder_grid_scores_complete_deals(
             run=run.address,
             phase="done",
             reason=None,
-            outcome=None,
+            outcome="succeeded",
             cause=None,
             until=None,
             clocks={},
@@ -147,15 +166,27 @@ def test_encoder_grid_scores_complete_deals(
             shared=4,
             usd=0,
         )
+        standing = Standing(
+            record=RunRecord(
+                id=run.address,
+                experiment=experiment,
+                seed=run.seed,
+                submission=RunSubmission(
+                    spec=next(job.plain() for job in jobs if job.name == run.launch)
+                ),
+            ),
+            status=status,
+        )
+        standings.append(standing)
         runs.append(
             replace(
                 run,
                 checkpoints=checkpoints,
                 stored=stored,
-                standing=Standing.model_construct(status=status),
+                standing=standing,
             )
         )
-    state = replace(state, runs=tuple(runs))
+    state = replace(state, runs=(*runs, historical))
     arms, errors = study.encoder_runs(state)
     assert not errors
     timing = study.equal_time(arms)
@@ -251,14 +282,16 @@ def test_encoder_grid_scores_complete_deals(
             for run in early_runs
         ),
     )
-    pending_matchups, _, early = study.comparisons(running_state)
-    assert not pending_matchups and early.state == "ineligible"
+    pending_grid = study.comparisons(running_state)
+    early = pending_grid.timing
+    assert not pending_grid.matchups and early.state == "ineligible"
     assert (
         "transformer@40901: u0 precedes shared writer start by 13.339 s"
         in early.reasons
     )
     assert any("awaiting finished u300" in reason for reason in early.reasons)
 
+    grid = study.comparisons(state)
     evals = study.eval_jobs(state)
     assert Counter(job.tournament.seatings[0].tags[0] for job in evals) == {
         "encoder-u100": 4,
@@ -292,7 +325,8 @@ def test_encoder_grid_scores_complete_deals(
             legs = (score, score, score, None) if match == missing else (score,) * 4
             active.store(match, endpoint_deal_result(legs))
 
-    scores, missing_evidence, timing = study.endpoint_scores(state, directory)
+    scores = study.endpoint_scores(state, directory, grid)
+    missing_evidence, timing = grid.missing, grid.timing
     assert (
         len(missing_evidence) == 1 and "Colab archive equal time" in missing_evidence[0]
     )
@@ -308,23 +342,47 @@ def test_encoder_grid_scores_complete_deals(
     pair = pools["encoder-equal-time-40901-vs-40902"]
     assert {row.update for row in pair.checkpoints} == {200, 300}
     assert all(row.training_seconds == 300 for row in pair.checkpoints)
+    transformer_job = next(
+        job.name for job in jobs if job.config.scene.encoder == "transformer"
+    )
     assert (
         pair.checkpoints[0].sha256
-        == hashlib.sha256(b"scene-w160l8-paired-transformer@40901-u200").hexdigest()
+        == hashlib.sha256(f"{transformer_job}@40901-u200".encode()).hexdigest()
     )
+    assert all("paired" not in cp.line for score in scores for cp in score.checkpoints)
     assert pair.execution == ({"backend": "torch", "device": "cpu"},)
 
     listing = RunListing.read(as_storage(directory), experiments={experiment})
-    guards, diagnostics = study.training_readings(state, listing)
+    guards, diagnostics = study.training_readings(grid.arms, experiment, listing)
     assert len(guards) == 4 and not any(guard.failures for guard in guards)
-    assert study.wide_encoder(scores, guards, timing).encoder == "gru"
+    choice = study.encoder_choice(scores, timing)
+    assert study.wide_encoder(scores, guards, grid, choice).encoder == "gru"
+    missing_archive = "screen-ep1-u300-gru@40901-vs-40901"
+    missing_heuristic = "native-v4-u300-transformer@40902"
+    partial = [
+        replace(score, rate=study.RateInterval(mean=0.6, lower=0.51, upper=0.7))
+        if score.label == "encoder-equal-time"
+        else replace(score, rate=None, complete=2, incomplete_deals=(2,))
+        if score.label == missing_archive
+        else score
+        for score in scores
+        if score.label != missing_heuristic
+    ]
+    provisional = study.encoder_choice(partial, timing)
+    assert provisional.encoder == "transformer"
+    pending = study.wide_encoder(partial, guards, grid, provisional)
+    assert pending.state == "pending" and pending.encoder is None
+    assert pending.missing_deliveries == (
+        f"{missing_archive}: 2/3 replay-complete deals",
+        f"{missing_heuristic}: awaiting u300 checkpoint pairing",
+    )
     failed = study.wide_encoder(
-        scores, [*guards[:3], replace(guards[3], failures=("nonfinite",))], timing
+        scores, [*guards[:3], replace(guards[3], failures=("nonfinite",))], grid, choice
     )
     assert failed.state == "guard failed" and failed.encoder is None
     assert "nonfinite" in failed.reasons[0]
     failed_run = study.wide_encoder(
-        scores, [*guards[:3], replace(guards[3], training_state="failed")], timing
+        scores, [*guards[:3], replace(guards[3], training_state="failed")], grid, choice
     )
     assert failed_run.state == "ineligible" and failed_run.encoder is None
     assert all(
@@ -344,32 +402,6 @@ def test_encoder_grid_scores_complete_deals(
     )
     assert pin.training_seconds == study.EP1[0].checkpoints[0].training_seconds
 
-    cli = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from experiments import tla_scene_scale as study\n"
-            "study.PRIMARY_DEALS = range(3)\n"
-            "study.PROGRESS_DEALS = range(2)\n"
-            "study.ANCHOR_DEALS = range(160, 162)\n"
-            "study.main()\n",
-            "--source",
-            str(directory),
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    command_readout = json.loads(cli.stdout)
-    command_scores = {score["label"]: score for score in command_readout["scores"]}
-    assert command_scores["encoder-u300"]["rate"] == {
-        "mean": 0.5,
-        "lower": 0.0,
-        "upper": 1.0,
-    }
-    assert command_scores["encoder-u100"]["rate"] is None
-    assert command_readout["equal_time"] == "pending"
-
     # The CLI reuses the observation for scoring and reads metrics only for
     # admitted writers, including when other experiments share the store.
     for other in (experiment, "unrelated-experiment"):
@@ -378,6 +410,7 @@ def test_encoder_grid_scores_complete_deals(
         ):
             pass
     observed = []
+    standing_requests = []
     read_listing = RunListing.read
     read_metrics = study.read_all
 
@@ -389,30 +422,45 @@ def test_encoder_grid_scores_complete_deals(
         observed.append(listing)
         return listing
 
-    def observe_scoped(source: RunListing, name: str) -> study.ExperimentState:
-        assert source is observed[0] and name == experiment
-        assert {run.file.experiment for run in source.declarations} == {name}
-        return early_state
-
     def read_admitted(
-        source: RunListing, name: str, *, declarations: list[LocatedRun]
+        source: RunListing,
+        name: str,
+        *,
+        declarations: list[LocatedRun] | None = None,
+        metrics: frozenset[str] | None = None,
     ) -> list[RunData]:
-        assert source is observed[0] and name == experiment
-        assert len(declarations) == 4
-        assert all(run.name.startswith("scene-w160l8-paired-") for run in declarations)
-        return read_metrics(source, name, declarations=declarations)
+        assert source is observed[-1] and name == experiment
+        assert {run.file.experiment for run in source.declarations} == {name}
+        if metrics is None:
+            assert declarations is not None and len(declarations) == 4
+            assert all(
+                run.name in {f"{job.name}@{seed}" for job in jobs for seed in job.seeds}
+                for run in declarations
+            )
+        return read_metrics(source, name, declarations=declarations, metrics=metrics)
+
+    def outage(name: str) -> tuple[Standing, ...]:
+        assert name == experiment
+        standing_requests.append(name)
+        raise LauncherError("ssh: connect to host fixture port 22: Operation timed out")
 
     monkeypatch.setattr(RunListing, "read", classmethod(read_scoped))
-    monkeypatch.setattr(study, "observe", observe_scoped)
+    monkeypatch.setattr(study.client, "standing", outage)
     monkeypatch.setattr(study, "read_all", read_admitted)
-    monkeypatch.setattr(sys, "argv", ["-c", "--source", str(directory)])
+    monkeypatch.setattr(sys, "argv", ["tla_scene_scale", "--source", str(directory)])
     study.main()
-    assert len(observed) == 1
+    assert len(observed) == len(standing_requests) == 1
     readout = json.loads(capsys.readouterr().out)
     published = {score["label"]: score for score in readout["scores"]}
-    assert readout["equal_time"] == "ineligible"
+    unavailable = "launcher unavailable: placement and terminal cause unavailable"
+    assert readout["launcher_unavailable"] == unavailable
+    assert readout["equal_time"] == "pending"
+    assert readout["equal_time_reasons"] == [unavailable]
+    assert len(readout["training_checkpoints"]) == 28
     assert len([label for label in published if label.startswith("encoder-u300-")]) == 4
     assert all(not label.startswith("encoder-equal-time") for label in published)
+    assert published["encoder-u300"]["rate"] == {"mean": 0.5, "lower": 0, "upper": 1}
+    assert published["encoder-u100"]["rate"] is None
     assert published["encoder-u300"]["configured_precision"] == ["float32"]
     assert published["encoder-u300"]["missing_readings"] == ["execution/precision"]
     row = readout["training_diagnostics"][0]
@@ -422,11 +470,35 @@ def test_encoder_grid_scores_complete_deals(
     assert row["execution"]["precision"] == ["bf16"]
     assert "combat/block/saturated" in row["missing_readings"]
     assert readout["encoder_for_wide_run"] == {
+        "state": "pending",
+        "encoder": None,
+        "reasons": [unavailable],
+        "missing_deliveries": [],
+    }
+
+    def restored(name: str) -> tuple[Standing, ...]:
+        assert name == experiment
+        standing_requests.append(name)
+        last = standings[-1]
+        other_machine = last.status.model_copy(update={"machine": "other-machine"})
+        return (*standings[:-1], last.model_copy(update={"status": other_machine}))
+
+    monkeypatch.setattr(study.client, "standing", restored)
+    study.main()
+    assert len(observed) == len(standing_requests) == 2
+    readout = json.loads(capsys.readouterr().out)
+    assert readout["launcher_unavailable"] is None
+    assert readout["equal_time"] == "ineligible"
+    assert readout["equal_time_reasons"] == [
+        "encoder writers did not share one GPU allocation"
+    ]
+    assert readout["encoder_choice"]["encoder"] is None
+    assert readout["encoder_for_wide_run"] == {
         "state": "selected",
         "encoder": "gru",
         "reasons": ["incumbent retained, equal-time endpoint unavailable"],
+        "missing_deliveries": [],
     }
-    assert study.wide_encoder([], guards, early).state == "pending"
 
 
 def test_encoder_setup_failure_is_ineligible_while_queue_is_pending(
@@ -467,15 +539,34 @@ def test_encoder_setup_failure_is_ineligible_while_queue_is_pending(
     listing = RunListing.read(as_storage(tmp_path), experiments={experiment})
     state = observe(listing, experiment)
     assert len(state.runs) == 4 and all(not run.checkpoints for run in state.runs)
-    matches, _, timing = study.comparisons(state)
-    assert not matches and timing.state == "ineligible"
+    grid = study.comparisons(state)
+    assert not grid.matchups and grid.timing.state == "ineligible"
+    timing = grid.timing
     assert "gru@40902: done: lost (setup_failed)" in timing.reasons
     assert sum("cancelled" in reason for reason in timing.reasons) == 3
-    assert study.wide_encoder([], [], timing) == study.WideEncoder(
-        "ineligible", None, timing.reasons
-    )
+    choice = study.encoder_choice([], timing)
+    decision = study.wide_encoder([], [], grid, choice)
+    assert decision.state == "ineligible" and decision.reasons == timing.reasons
 
     (failed,) = [item for item in standings if item.status.cause == "setup_failed"]
+    historical_job = "scene-w160l8-paired-gru"
+    historical_address = f"{experiment}/{historical_job}@40902"
+    current_job = study.training_jobs()[0]
+    assert all(
+        job.name not in ("scene-w160l8-paired-gru", "scene-w160l8-paired-transformer")
+        for job in study.training_jobs()
+    )
+    historical = Standing(
+        record=RunRecord(
+            id=historical_address,
+            experiment=experiment,
+            seed=40902,
+            submission=RunSubmission(
+                spec=current_job.plain().model_copy(update={"name": historical_job})
+            ),
+        ),
+        status=failed.status.model_copy(update={"run": historical_address}),
+    )
     queued = failed.status.model_copy(
         update={
             "phase": "queued",
@@ -487,11 +578,11 @@ def test_encoder_setup_failure_is_ineligible_while_queue_is_pending(
             "shared": 1,
         }
     )
-    standings[:] = [failed.model_copy(update={"status": queued})]
+    standings[:] = [historical, failed.model_copy(update={"status": queued})]
     state = observe(listing, experiment)
-    assert len(state.runs) == 1 and state.runs[0].state == "queued"
-    matches, _, timing = study.comparisons(state)
-    assert not matches and timing.state == "pending"
+    assert {run.state for run in state.runs} == {"failed", "queued"}
+    grid = study.comparisons(state)
+    assert not grid.matchups and grid.timing.state == "pending"
 
 
 def test_encoder_scorer_marks_incomplete_deals_retryable(
