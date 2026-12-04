@@ -850,28 +850,58 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <main class="lf-page">
 <h1>MTG-741 concept review: what makes a set's booster pool indexed</h1>
 
-<p><strong>Area taken.</strong> How a set's Limited booster pool comes to exist, reviewed before anything is
-built: the membership rules in <code>scripts/cards/limited_sheets.py</code>, their two readers
-(<code>refresh_printings.py</code> writing <code>boosters.tsv</code>, <code>coverage.py</code> writing and
-auditing <code>&lt;set&gt;-boosters.tsv</code>), and the front door
-<code>Limited.of_boosters(["fra"])</code>. The use is one person building a Reality Fracture Limited
-environment for training, and one operator who reruns the generator with a fresh Scryfall file. The branch
-holds only the plan, so this reviews the plan and its single pass.</p>
+<p><strong>Area taken.</strong> How a set's Limited booster pool comes to exist, reviewed with the whole branch
+built against <code>origin/main</code>: the membership rules in <code>scripts/cards/limited_sheets.py</code>,
+their two readers (<code>refresh_printings.py</code> writing <code>boosters.tsv</code>,
+<code>coverage.py</code> writing and auditing <code>&lt;set&gt;-boosters.tsv</code>), and the front door
+<code>Limited.of_boosters(["fra"])</code> with the docs a person reads before calling it. The use is one person
+building a Reality Fracture Limited environment for training, and one operator who reruns the generator with a
+fresh Scryfall file. <code>origin/main</code> has not moved on any of these files since the branch point.</p>
 
-<p><strong>Verdict.</strong> The plan's shape is right: one rule in the shared module, both generated files
-follow, no engine or binding change. Two things should change before building. The new constant is named for
-the wrong idea (finding 1), and three sentences that state the old rule are missing from the plan's edit list
-(finding 2). One existing split, the per-sheet <code>indexed_in_boosters</code> switch, is the larger
-mismatch in this area; the plan uses it without adding to it, so it is stated as a separate outcome
-(finding 3). The plan has no <code>## Review targets</code> section, so there are none to check.</p>
+<p><strong>Verdict.</strong> The code's concepts line up with the domain. All four review targets hold. One
+small mismatch is left, and it is at the front door: the user guide for <code>Limited.of_boosters</code>
+explains the pool in terms of a constant in <code>scripts/</code> that a person with the installed package
+cannot see (finding 1). The per-sheet switch from the last review is still the larger split in this area and
+already has an owner, MTG-729 (finding 2).</p>
+
+<h2>Review targets</h2>
+
+<table>
+<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
+<tbody>
+<tr><td>The override is named <code>WHOLE_SET_BOOSTERS</code>, no <code>UNFLAGGED_BOOSTER_SETS</code> anywhere,
+and <code>main_booster</code> has no promo clause</td><td>yes</td>
+<td>The old name appears only in scratch notes. The rule is one <code>or</code> under the two existing
+guards.</td></tr>
+<tr><td>Every sentence stating the old rule carries the whole-set clause; the Rust test keeps its name with
+<code>fra</code> removed</td><td>yes</td>
+<td><code>docs/deck-building.md:219</code> and <code>:230</code>, <code>managym/cards/AGENTS.md:57-63</code>,
+<code>scripts/cards/refresh_printings.py:6-8</code>, and two more in
+<code>managym/cards/tests/cards/README.md</code> all carry it. A search for "unpopulated", "booster-flagged"
+and "without flags" finds no sentence left in the old form.</td></tr>
+<tr><td>The Python FRA test checks counts and a sample of guests; the per-guest list lives only in the Rust
+test</td><td>yes</td>
+<td><code>test_fra_booster_format_includes_main_set_and_special_guests</code> checks 285, 295, one main-set
+card, one guest and one rejected card. The ten guest keys are only in <code>scryfall.rs</code>.</td></tr>
+<tr><td>The Done-when checks pass, with recorded output</td><td>yes, with one wording gap</td>
+<td>Rerun here: the 5 Rust booster tests and the 6 Python booster and coverage tests pass;
+<code>coverage.py report --set fra</code> shows <code>fra-boosters</code> 280/280 and <code>fra-spg</code>
+10/10 indexed; <code>Limited.of_boosters(["fra"])</code> has 295 cards; <code>sos</code> and <code>trk</code>
+still raise. The committed table differs from its base by exactly 295 rows that each gained <code>fra</code>,
+with no row lost or otherwise changed. The trophy-pool check and the Scryfall reproduction are as recorded in
+the plan; I did not rerun them. The gap: Done-when says the generator "reproduces <code>boosters.tsv</code>
+cleanly", and the plan's own record says a full refresh on today's snapshot also adds 28 unrelated
+memberships. See the first note.</td></tr>
+</tbody>
+</table>
 
 <h2>The common path</h2>
 
-<p>A person starts with a set code and nothing else: <code>Limited.of_boosters(["fra"])</code>. Today that
-raises <code>no booster index for "fra". Use Limited(cards) with a card list</code>, and the fallback asks
-them to assemble 295 names by hand. After the plan it returns the format. The failure they are likely to meet
-afterwards is not theirs: the operator reruns <code>refresh_printings.py</code> and the pool either survives
-or silently vanishes. The plan picks the design where it survives, which is the one that matters.</p>
+<p>A person starts with a set code: <code>Limited.of_boosters(["fra"])</code>. On <code>main</code> that
+raises <code>no booster index for "fra"</code> and sends them to assemble 295 names by hand. On this branch it
+returns the format, guests included. The failure they are likely to meet next is another unindexed set, and
+the same error still names the fallback. The operator's likely failure is a rerun of the generator wiping a
+hand edit; the pool now comes from a rule the generator reads, so it survives.</p>
 
 <h2>Do the concepts line up?</h2>
 
@@ -882,117 +912,133 @@ or silently vanishes. The plan picks the design where it survives, which is the 
 <td><code>cards_in_booster(set)</code> over <code>boosters.tsv</code>, read by
 <code>Limited.of_boosters</code></td><td>yes</td><td></td></tr>
 <tr><td>The main sheet: the set's own cards</td>
-<td><code>main_booster(printing)</code>, Scryfall's <code>booster</code> flag under two guards</td>
-<td>yes, after the plan</td>
-<td>The plan adds the second way a main sheet is known: the whole set is in the booster. That is a real
-domain fact and belongs here.</td></tr>
+<td><code>main_booster(printing)</code>: Scryfall's flag, or the set is listed as whole-set</td>
+<td>yes</td><td></td></tr>
 <tr><td>"FRA's whole set is in its boosters, and we checked"</td>
-<td>Proposed <code>UNFLAGGED_BOOSTER_SETS = {"fra"}</code></td><td><strong>no</strong></td>
-<td>One name for two ideas. <code>sos</code>, <code>hob</code>, <code>msh</code>, <code>tmt</code> and
-<code>trk</code> are also unflagged booster sets and are deliberately not in it. The docs, the Rust test name
-and the report marker <code>booster_flags_unpopulated</code> all use "unflagged" to mean "has no index".
-Finding 1.</td></tr>
-<tr><td>A bonus sheet that comes in the same booster (Special Guests)</td>
-<td><code>LimitedSheet(host, code, label, …)</code> in <code>SHEETS</code></td><td>yes</td><td></td></tr>
-<tr><td>Which Special Guests belong to FRA</td>
-<td><code>released_at="2026-10-02"</code> on the <code>fra</code>/<code>spg</code> row</td><td>yes</td>
-<td>The plan's probe found exactly ten printings. No fixture file is the right call.</td></tr>
+<td><code>WHOLE_SET_BOOSTERS = {"fra"}</code></td><td>yes</td>
+<td>"Unflagged" keeps its one meaning, no index.</td></tr>
+<tr><td>Which Special Guests come in FRA boosters</td>
+<td>The <code>fra</code>/<code>spg</code> row of <code>SHEETS</code>, selected by
+<code>released_at="2026-10-02"</code></td><td>yes</td><td></td></tr>
+<tr><td>"Which sets can I pass to <code>of_boosters</code>, and what do I get?"</td>
+<td><code>docs/deck-building.md</code>, which answers with <code>WHOLE_SET_BOOSTERS</code></td>
+<td><strong>no</strong></td>
+<td>A concept the code has and the person never sees, named in the guide they read first. Finding 1.</td></tr>
 <tr><td>(nothing a person sees)</td>
 <td><code>LimitedSheet.indexed_in_boosters</code></td><td><strong>no</strong></td>
-<td>A concept the code has and the person never meets. With the host indexed and the sheet not, the pool is
-returned without its guests. Finding 3.</td></tr>
+<td>A host can be indexed while its sheet is not, so the pool comes back without its guests. Unchanged by
+this branch beyond flipping one row. Finding 2.</td></tr>
 <tr><td>"Is this set's Limited pool complete in the catalog?"</td>
 <td><code>coverage.py report --set fra</code>, rows <code>fra-boosters</code> and <code>fra-spg</code></td>
-<td>yes, after the plan</td><td>Follows from sharing the rule; nothing extra to build.</td></tr>
+<td>yes</td><td></td></tr>
 <tr><td>Rerun the generator</td>
-<td><code>refresh_printings.py</code>, <code>coverage.py refresh</code></td><td>yes</td>
-<td>Both read <code>main_booster</code>, so one edit moves both.</td></tr>
+<td><code>refresh_printings.py</code>, <code>coverage.py refresh</code>, both reading
+<code>main_booster</code></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch in the plan: the constant's name</h2>
+<h2>The biggest mismatch: the user guide explains the pool with a script constant</h2>
 
-<div class="lf-codeblock" data-path="scripts/cards/limited_sheets.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scripts/cards/limited_sheets.py:11-14</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="11"><td class="lf-ln lf-ln-single">11</td><td>FIXTURES = Path(__file__).resolve().parents[2] / &quot;managym/cards/tests/fixtures&quot;</td></tr>
-<tr class="lf-code-row" data-line="12"><td class="lf-ln lf-ln-single">12</td><td>BOOSTER_SET_TYPES = {&quot;core&quot;, &quot;expansion&quot;, &quot;draft_innovation&quot;, &quot;masters&quot;}</td></tr>
-<tr class="lf-code-row" data-line="13"><td class="lf-ln lf-ln-single">13</td><td># The List is a bonus slot; Assassin&#39;s Creed was sold in Beyond Boosters.</td></tr>
-<tr class="lf-code-row" data-line="14"><td class="lf-ln lf-ln-single">14</td><td>NON_LIMITED_BOOSTERS = {&quot;acr&quot;, &quot;plst&quot;}</td></tr>
+<div class="lf-codeblock" data-path="docs/deck-building.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/deck-building.md:219-232</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -216,17 +216,20 @@ entries, or lists larger than 1,000 cards. Each name must resolve to an</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="219"><td class="lf-ln lf-ln-old">219</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>`Limited.of_boosters` uses supported Scryfall booster-flagged printings from</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="220"><td class="lf-ln lf-ln-old">220</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>indexed Limited sets and their bonus sheets. Pass the host set code. For</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="221"><td class="lf-ln lf-ln-old">221</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>example, `[&quot;tla&quot;]` includes the 61 TLE Source Material cards, `[&quot;fdn&quot;]`</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="222"><td class="lf-ln lf-ln-old">222</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>includes the 10 Foundations Special Guests (SPG), and `[&quot;stx&quot;]` includes</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="223"><td class="lf-ln lf-ln-old">223</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>supported Mystical Archive cards. Use `fdn` for the 286-card Foundations Play</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="224"><td class="lf-ln lf-ln-old">224</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>Booster pool. Standalone `spg` has no booster index. See the</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="225"><td class="lf-ln lf-ln-old">225</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>[bonus sheet pairings](../scripts/cards/limited_sheets.py).</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="226"><td class="lf-ln lf-ln-old">226</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="227"><td class="lf-ln lf-ln-old">227</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>Sets with unpopulated Scryfall booster flags, including `fra`, `sos`, `hob`,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="228"><td class="lf-ln lf-ln-old">228</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>`msh`, and `tmt`, have no booster index. Use `Limited(cards)` with a verified</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="229"><td class="lf-ln lf-ln-old">229</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>card list for those environments.</td></tr>
+<tr class="lf-add lf-code-row" data-line="219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">219</td><td class="lf-sign">+</td><td>`Limited.of_boosters` uses supported Scryfall booster-flagged printings—and</td></tr>
+<tr class="lf-add lf-code-row" data-line="220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign">+</td><td>whole-set Play Booster sets listed in `WHOLE_SET_BOOSTERS`—from indexed</td></tr>
+<tr class="lf-add lf-code-row" data-line="221"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign">+</td><td>Limited sets and their bonus sheets. Pass the host set code. For example,</td></tr>
+<tr class="lf-add lf-code-row" data-line="222"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign">+</td><td>`[&quot;tla&quot;]` includes the 61 TLE Source Material cards, `[&quot;fdn&quot;]` includes the</td></tr>
+<tr class="lf-add lf-code-row" data-line="223"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign">+</td><td>276 Foundations Play Booster cards plus the 10 Foundations Special Guests</td></tr>
+<tr class="lf-add lf-code-row" data-line="224"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign">+</td><td>(SPG, 286 cards total), `[&quot;fra&quot;]` includes all 285 main-set Reality Fracture</td></tr>
+<tr class="lf-add lf-code-row" data-line="225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">225</td><td class="lf-sign">+</td><td>cards plus the 10 Reality Fracture Special Guests (295 cards total), and</td></tr>
+<tr class="lf-add lf-code-row" data-line="226"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">226</td><td class="lf-sign">+</td><td>`[&quot;stx&quot;]` includes supported Mystical Archive cards. Standalone `spg` has no</td></tr>
+<tr class="lf-add lf-code-row" data-line="227"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">227</td><td class="lf-sign">+</td><td>booster index. See the</td></tr>
+<tr class="lf-add lf-code-row" data-line="228"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">228</td><td class="lf-sign">+</td><td>[bonus sheet pairings and whole-set booster list](../scripts/cards/limited_sheets.py).</td></tr>
+<tr class="lf-add lf-code-row" data-line="229"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">229</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="230"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">230</td><td class="lf-sign">+</td><td>Sets with unpopulated Scryfall booster flags outside `WHOLE_SET_BOOSTERS`,</td></tr>
+<tr class="lf-add lf-code-row" data-line="231"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">231</td><td class="lf-sign">+</td><td>including `sos`, `hob`, `msh`, `tmt`, and `trk`, have no booster index. Use</td></tr>
+<tr class="lf-add lf-code-row" data-line="232"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">232</td><td class="lf-sign">+</td><td>`Limited(cards)` with a verified card list for those environments.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="230" data-line="233"><td class="lf-ln lf-ln-old">230</td><td class="lf-ln lf-ln-new">233</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="231" data-line="234"><td class="lf-ln lf-ln-old">231</td><td class="lf-ln lf-ln-new">234</td><td class="lf-sign"> </td><td>`Constructed.of_sets` uses all supported printings in the listed sets,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="232" data-line="235"><td class="lf-ln lf-ln-old">232</td><td class="lf-ln lf-ln-new">235</td><td class="lf-sign"> </td><td>including reprints such as *Lightning Strike* in TLA. It takes the same</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="scripts/cards/limited_sheets.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scripts/cards/limited_sheets.py:94-99</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>def main_booster(printing: dict) -&gt; bool:</td></tr>
-<tr class="lf-code-row" data-line="95"><td class="lf-ln lf-ln-single">95</td><td>    return (</td></tr>
-<tr class="lf-code-row" data-line="96"><td class="lf-ln lf-ln-single">96</td><td>        printing[&quot;booster&quot;]</td></tr>
-<tr class="lf-code-row" data-line="97"><td class="lf-ln lf-ln-single">97</td><td>        and printing[&quot;set_type&quot;] in BOOSTER_SET_TYPES</td></tr>
-<tr class="lf-code-row" data-line="98"><td class="lf-ln lf-ln-single">98</td><td>        and printing[&quot;set&quot;] not in NON_LIMITED_BOOSTERS</td></tr>
-<tr class="lf-code-row" data-line="99"><td class="lf-ln lf-ln-single">99</td><td>    )</td></tr>
-</tbody></table></div></div>
+
+<p>The rule itself is right and belongs where maintainers read it: <code>limited_sheets.py</code>,
+<code>managym/cards/AGENTS.md</code> and the card test README. In the deck-building guide the reader is
+someone with <code>managym</code> installed from PyPI. They have no <code>scripts/</code> directory, and how
+the table was generated does not change what they do. What they need is which sets have a pool, what is in
+it, and what to do for the rest.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>As planned</strong> (proposed, not on disk)</p>
-<pre>UNFLAGGED_BOOSTER_SETS = {"fra"}
+<p><strong>On the branch</strong></p>
+<pre>`Limited.of_boosters` uses supported Scryfall booster-flagged
+printings—and whole-set Play Booster sets listed in
+`WHOLE_SET_BOOSTERS`—from indexed Limited sets and their bonus
+sheets. …
 
-def main_booster(printing: dict) -> bool:
-    return (
-        (
-            printing["booster"]
-            or (
-                printing["set"] in UNFLAGGED_BOOSTER_SETS
-                and not printing.get("promo", False)
-            )
-        )
-        and printing["set_type"] in BOOSTER_SET_TYPES
-        and printing["set"] not in NON_LIMITED_BOOSTERS
-    )</pre>
-<p>A reader meets "unflagged" here, then reads in the docs that unflagged sets have no index, then finds
-<code>sos</code> is unflagged and absent from the set.</p>
+Sets with unpopulated Scryfall booster flags outside
+`WHOLE_SET_BOOSTERS`, including `sos`, `hob`, `msh`, `tmt`, and
+`trk`, have no booster index. Use `Limited(cards)` with a verified
+card list for those environments.</pre>
+<p>Two sentences send the reader to a constant to learn whether their set works.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Recommended</strong> (proposed)</p>
-<pre># Every card of the set is in its Play Boosters. Scryfall has not
-# flagged these sets; the list is checked by hand.
-WHOLE_SET_BOOSTERS = {"fra"}
+<p><strong>Recommended</strong> (proposed wording)</p>
+<pre>`Limited.of_boosters` returns the supported cards of each set's
+Play Boosters, bonus sheets included. Pass the host set code. …
 
-def main_booster(printing: dict) -> bool:
-    return (
-        (printing["booster"] or printing["set"] in WHOLE_SET_BOOSTERS)
-        and printing["set_type"] in BOOSTER_SET_TYPES
-        and printing["set"] not in NON_LIMITED_BOOSTERS
-    )</pre>
-<p>The name says what was verified, and sits beside <code>NON_LIMITED_BOOSTERS</code> as its opposite
-exception. "Unflagged" keeps one meaning everywhere: no index.</p>
+Some sets have no booster index yet, including `sos`, `hob`, `msh`,
+`tmt`, and `trk`; `of_boosters` raises `ValueError` for them. Use
+`Limited(cards)` with a verified card list for those environments.
+The pairings and the rule that decides which sets are indexed are in
+[limited_sheets.py](../scripts/cards/limited_sheets.py).</pre>
+<p>The guide says what the person gets and what the error means. One link carries the mechanism for anyone who
+wants it.</p>
 
   </div>
 </div>
 
-
-<p>The <code>promo</code> clause is dropped in the recommended version because the plan's own probe shows it
-selects nothing: all 461 <code>fra</code> printings resolve to the same 285 Oracle identities, and membership
-is collected by identity. "Whole set" should mean the whole set. If a later set has a card outside its
-boosters, that set is not a whole-set pool and needs a different entry, not a filter that happens to exclude
-it.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Name the constant for what was verified</span>
+    <span class="lf-decision-title">1. Keep WHOLE_SET_BOOSTERS out of the user guide</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>Use <code>WHOLE_SET_BOOSTERS</code> (or a name of that meaning) in place of
-<code>UNFLAGGED_BOOSTER_SETS</code>, and drop the <code>promo</code> clause that selects nothing for
-<code>fra</code>. Passed over: keeping the planned name, which collides with "unflagged means no index" in
-<code>docs/deck-building.md</code>, <code>managym/cards/AGENTS.md</code>, the Rust test
-<code>non_limited_products_and_unflagged_sets_have_no_booster_index</code> and the report marker. This work;
-a three-line difference from the plan.</p>
+<p>Reword the two sentences in <code>docs/deck-building.md</code> as above so the guide describes the pool and
+the error, and links to <code>limited_sheets.py</code> once. The maintainer docs keep the constant by name.
+While there, make the comment on the constant say why the list exists, since it will outlive FRA being its
+only entry:</p>
+<div class="lf-codeblock" data-path="scripts/cards/limited_sheets.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scripts/cards/limited_sheets.py:13-16</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -12,6 +12,8 @@ FIXTURES = Path(__file__).resolve().parents[2] / &quot;managym/cards/tests/fixtures&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="13" data-line="13"><td class="lf-ln lf-ln-old">13</td><td class="lf-ln lf-ln-new">13</td><td class="lf-sign"> </td><td># The List is a bonus slot; Assassin&#39;s Creed was sold in Beyond Boosters.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="14" data-line="14"><td class="lf-ln lf-ln-old">14</td><td class="lf-ln lf-ln-new">14</td><td class="lf-sign"> </td><td>NON_LIMITED_BOOSTERS = {&quot;acr&quot;, &quot;plst&quot;}</td></tr>
+<tr class="lf-add lf-code-row" data-line="15"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">15</td><td class="lf-sign">+</td><td># Every Reality Fracture card appears in Play Boosters.</td></tr>
+<tr class="lf-add lf-code-row" data-line="16"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">16</td><td class="lf-sign">+</td><td>WHOLE_SET_BOOSTERS = {&quot;fra&quot;}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="15" data-line="17"><td class="lf-ln lf-ln-old">15</td><td class="lf-ln lf-ln-new">17</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="16" data-line="18"><td class="lf-ln lf-ln-old">16</td><td class="lf-ln lf-ln-new">18</td><td class="lf-sign"> </td><td></td></tr>
+</tbody></table></div></div>
+<p>Proposed: "Sets whose every card is in Play Boosters, checked by hand while Scryfall's booster flags are
+unpopulated." This work; docs and one comment, no generated file changes. Passed over: leaving the guide as
+is, which is accurate and reads as a maintainer note in a user's document.</p>
 </div>
-  <div data-choice="f1" data-label="1. Name the constant for what was verified">
+  <div data-choice="f1" data-label="1. Keep WHOLE_SET_BOOSTERS out of the user guide">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1002,89 +1048,48 @@ a three-line difference from the plan.</p>
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Restate the rule everywhere it is written down</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>After this change a set is indexed when Scryfall flags its boosters <em>or</em> it is listed as a
-whole-set pool. Three places state the old rule as absolute and the plan's edit list covers only part of
-them:</p>
-<div class="lf-codeblock" data-path="scripts/cards/refresh_printings.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scripts/cards/refresh_printings.py:5-7</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="5"><td class="lf-ln lf-ln-single">5</td><td>sets and booster pools of all printings with the same Oracle ID. Booster pools</td></tr>
-<tr class="lf-code-row" data-line="6"><td class="lf-ln lf-ln-single">6</td><td>use Scryfall&#39;s booster flags for standalone sets and the paired bonus sheets</td></tr>
-<tr class="lf-code-row" data-line="7"><td class="lf-ln lf-ln-single">7</td><td>for cross-set slots. A set without flags has no index.</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="docs/deck-building.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/deck-building.md:219-229</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td>`Limited.of_boosters` uses supported Scryfall booster-flagged printings from</td></tr>
-<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>indexed Limited sets and their bonus sheets. Pass the host set code. For</td></tr>
-<tr class="lf-code-row" data-line="221"><td class="lf-ln lf-ln-single">221</td><td>example, `[&quot;tla&quot;]` includes the 61 TLE Source Material cards, `[&quot;fdn&quot;]`</td></tr>
-<tr class="lf-code-row" data-line="222"><td class="lf-ln lf-ln-single">222</td><td>includes the 10 Foundations Special Guests (SPG), and `[&quot;stx&quot;]` includes</td></tr>
-<tr class="lf-code-row" data-line="223"><td class="lf-ln lf-ln-single">223</td><td>supported Mystical Archive cards. Use `fdn` for the 286-card Foundations Play</td></tr>
-<tr class="lf-code-row" data-line="224"><td class="lf-ln lf-ln-single">224</td><td>Booster pool. Standalone `spg` has no booster index. See the</td></tr>
-<tr class="lf-code-row" data-line="225"><td class="lf-ln lf-ln-single">225</td><td>[bonus sheet pairings](../scripts/cards/limited_sheets.py).</td></tr>
-<tr class="lf-code-row" data-line="226"><td class="lf-ln lf-ln-single">226</td><td></td></tr>
-<tr class="lf-code-row" data-line="227"><td class="lf-ln lf-ln-single">227</td><td>Sets with unpopulated Scryfall booster flags, including `fra`, `sos`, `hob`,</td></tr>
-<tr class="lf-code-row" data-line="228"><td class="lf-ln lf-ln-single">228</td><td>`msh`, and `tmt`, have no booster index. Use `Limited(cards)` with a verified</td></tr>
-<tr class="lf-code-row" data-line="229"><td class="lf-ln lf-ln-single">229</td><td>card list for those environments.</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/cards/AGENTS.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/AGENTS.md:56-60</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td>`managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`,</td></tr>
-<tr class="lf-code-row" data-line="57"><td class="lf-ln lf-ln-single">57</td><td>generated from Scryfall&#39;s booster flags for standalone sets, whole bonus</td></tr>
-<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>sheets and fixtures for printing-specific bonus sheets such as TLE Source</td></tr>
-<tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>Material and Foundations Special Guests.</td></tr>
-<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>A set with unpopulated flags has no booster index. Keep printing metadata</td></tr>
-</tbody></table></div></div>
-<p>The plan removes <code>fra</code> from the unindexed list in <code>docs/deck-building.md</code> and adds a
-note to <code>AGENTS.md</code>, but leaves "uses supported Scryfall booster-flagged printings", "A set with
-unpopulated flags has no booster index" and the generator docstring's "A set without flags has no index" as
-written. Each needs the second clause. The Rust test keeps its name: the sets left in it are still the
-unflagged ones. This work.</p>
-</div>
-  <div data-choice="f2" data-label="2. Restate the rule everywhere it is written down">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f3">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">3. A pool can be indexed without its bonus sheet</span>
+    <span class="lf-decision-title">2. A pool can be indexed without its bonus sheet</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p>Two independent switches decide one thing. A host is indexed when its main sheet is known; each sheet is
-indexed when <code>indexed_in_boosters</code> is set. With the first on and the second off,
-<code>Limited.of_boosters</code> succeeds and leaves the guests out.</p>
-<div class="lf-codeblock" data-path="scripts/cards/limited_sheets.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scripts/cards/limited_sheets.py:60-71</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>    LimitedSheet(</td></tr>
-<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>        &quot;fdn&quot;, &quot;spg&quot;, &quot;Special Guests&quot;, True, fixture=&quot;fdn-spg-bonus-sheet.jsonl&quot;</td></tr>
-<tr class="lf-code-row" data-line="62"><td class="lf-ln lf-ln-single">62</td><td>    ),</td></tr>
-<tr class="lf-code-row" data-line="63"><td class="lf-ln lf-ln-single">63</td><td>    LimitedSheet(&quot;dft&quot;, &quot;spg&quot;, &quot;Special Guests&quot;, released_at=&quot;2025-02-14&quot;),</td></tr>
-<tr class="lf-code-row" data-line="64"><td class="lf-ln lf-ln-single">64</td><td>    LimitedSheet(&quot;tdm&quot;, &quot;spg&quot;, &quot;Special Guests&quot;, released_at=&quot;2025-04-11&quot;),</td></tr>
-<tr class="lf-code-row" data-line="65"><td class="lf-ln lf-ln-single">65</td><td>    LimitedSheet(&quot;eoe&quot;, &quot;spg&quot;, &quot;Special Guests&quot;, released_at=&quot;2025-08-01&quot;),</td></tr>
-<tr class="lf-code-row" data-line="66"><td class="lf-ln lf-ln-single">66</td><td>    LimitedSheet(&quot;ecl&quot;, &quot;spg&quot;, &quot;Special Guests&quot;, released_at=&quot;2026-01-23&quot;),</td></tr>
-<tr class="lf-code-row" data-line="67"><td class="lf-ln lf-ln-single">67</td><td>    LimitedSheet(&quot;sos&quot;, &quot;spg&quot;, &quot;Special Guests&quot;, released_at=&quot;2026-04-24&quot;),</td></tr>
-<tr class="lf-code-row" data-line="68"><td class="lf-ln lf-ln-single">68</td><td>    LimitedSheet(&quot;fra&quot;, &quot;spg&quot;, &quot;Special Guests&quot;, released_at=&quot;2026-10-02&quot;),</td></tr>
-<tr class="lf-code-row" data-line="69"><td class="lf-ln lf-ln-single">69</td><td>    LimitedSheet(&quot;fin&quot;, &quot;fca&quot;, &quot;Through the Ages&quot;, True),</td></tr>
-<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td>    LimitedSheet(&quot;eoe&quot;, &quot;eos&quot;, &quot;Stellar Sights&quot;),</td></tr>
-<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td>    LimitedSheet(&quot;spm&quot;, &quot;mar&quot;, &quot;Marvel Universe&quot;, released_at=&quot;2025-09-26&quot;),</td></tr>
+<p>Still true, and not changed by this branch beyond turning the switch on for <code>fra</code>. Two
+independent switches decide one thing: a host is indexed when its main sheet is known, and each sheet is
+indexed when <code>indexed_in_boosters</code> is set.</p>
+<div class="lf-codeblock" data-path="scripts/cards/limited_sheets.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scripts/cards/limited_sheets.py:59-79</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>    LimitedSheet(&quot;mom&quot;, &quot;mul&quot;, &quot;Multiverse Legends&quot;, True),</td></tr>
+<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>    LimitedSheet(&quot;stx&quot;, &quot;sta&quot;, &quot;Mystical Archive&quot;, True),</td></tr>
+<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>    LimitedSheet(&quot;woe&quot;, &quot;wot&quot;, &quot;Enchanting Tales&quot;, True),</td></tr>
+<tr class="lf-code-row" data-line="62"><td class="lf-ln lf-ln-single">62</td><td>    LimitedSheet(</td></tr>
+<tr class="lf-code-row" data-line="63"><td class="lf-ln lf-ln-single">63</td><td>        &quot;fdn&quot;, &quot;spg&quot;, &quot;Special Guests&quot;, True, fixture=&quot;fdn-spg-bonus-sheet.jsonl&quot;</td></tr>
+<tr class="lf-code-row" data-line="64"><td class="lf-ln lf-ln-single">64</td><td>    ),</td></tr>
+<tr class="lf-code-row" data-line="65"><td class="lf-ln lf-ln-single">65</td><td>    LimitedSheet(&quot;dft&quot;, &quot;spg&quot;, &quot;Special Guests&quot;, released_at=&quot;2025-02-14&quot;),</td></tr>
+<tr class="lf-code-row" data-line="66"><td class="lf-ln lf-ln-single">66</td><td>    LimitedSheet(&quot;tdm&quot;, &quot;spg&quot;, &quot;Special Guests&quot;, released_at=&quot;2025-04-11&quot;),</td></tr>
+<tr class="lf-code-row" data-line="67"><td class="lf-ln lf-ln-single">67</td><td>    LimitedSheet(&quot;eoe&quot;, &quot;spg&quot;, &quot;Special Guests&quot;, released_at=&quot;2025-08-01&quot;),</td></tr>
+<tr class="lf-code-row" data-line="68"><td class="lf-ln lf-ln-single">68</td><td>    LimitedSheet(&quot;ecl&quot;, &quot;spg&quot;, &quot;Special Guests&quot;, released_at=&quot;2026-01-23&quot;),</td></tr>
+<tr class="lf-code-row" data-line="69"><td class="lf-ln lf-ln-single">69</td><td>    LimitedSheet(&quot;sos&quot;, &quot;spg&quot;, &quot;Special Guests&quot;, released_at=&quot;2026-04-24&quot;),</td></tr>
+<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td>    LimitedSheet(&quot;fra&quot;, &quot;spg&quot;, &quot;Special Guests&quot;, True, released_at=&quot;2026-10-02&quot;),</td></tr>
+<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td>    LimitedSheet(&quot;fin&quot;, &quot;fca&quot;, &quot;Through the Ages&quot;, True),</td></tr>
+<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td>    LimitedSheet(&quot;eoe&quot;, &quot;eos&quot;, &quot;Stellar Sights&quot;),</td></tr>
+<tr class="lf-code-row" data-line="73"><td class="lf-ln lf-ln-single">73</td><td>    LimitedSheet(&quot;spm&quot;, &quot;mar&quot;, &quot;Marvel Universe&quot;, released_at=&quot;2025-09-26&quot;),</td></tr>
+<tr class="lf-code-row" data-line="74"><td class="lf-ln lf-ln-single">74</td><td>    LimitedSheet(&quot;msh&quot;, &quot;mar&quot;, &quot;Marvel Universe&quot;, released_at=&quot;2026-06-26&quot;),</td></tr>
+<tr class="lf-code-row" data-line="75"><td class="lf-ln lf-ln-single">75</td><td>    LimitedSheet(</td></tr>
+<tr class="lf-code-row" data-line="76"><td class="lf-ln lf-ln-single">76</td><td>        &quot;tla&quot;, &quot;tle&quot;, &quot;Source Material&quot;, True, fixture=&quot;tle-bonus-sheet.jsonl&quot;</td></tr>
+<tr class="lf-code-row" data-line="77"><td class="lf-ln lf-ln-single">77</td><td>    ),</td></tr>
+<tr class="lf-code-row" data-line="78"><td class="lf-ln lf-ln-single">78</td><td>    LimitedSheet(&quot;tmt&quot;, &quot;pza&quot;, &quot;Source Material&quot;),</td></tr>
+<tr class="lf-code-row" data-line="79"><td class="lf-ln lf-ln-single">79</td><td>    LimitedSheet(&quot;sos&quot;, &quot;soa&quot;, &quot;Mystical Archive&quot;),</td></tr>
 </tbody></table></div></div>
-<p><code>dft</code>, <code>tdm</code>, <code>eoe</code>, <code>ecl</code> and <code>spm</code> are in that
-state now: <code>boosters.tsv</code> gives them 21, 26, 12, 9 and 6 cards, and their Special Guests, Stellar
-Sights and Marvel Universe sheets are switched off. The coverage lists for those sheets are already committed
-from the same selectors, so the selectors are already trusted.</p>
-<p>The simpler model: a sheet is in its host's pool whenever the host has a main index. That deletes the
-field and the half-indexed state, and makes "index a set" one edit. It would take: remove
-<code>indexed_in_boosters</code>, have <code>refresh_printings.py</code> skip sheets whose host has no main
-index in place of raising, regenerate, and read the added rows for those five hosts.</p>
-<p><strong>Separate outcome, not this Task:</strong> the plan flips one existing switch and neither adds to
-nor edits the mechanism, and the fix changes five other sets' pools, which the Task's exclusions leave to
-their own work. I could not count the affected authored cards here because this checkout has no built
-extension. FRA itself lands in the right state either way.</p>
+<p><code>dft</code>, <code>tdm</code>, <code>eoe</code>, <code>ecl</code> and <code>spm</code> have a main
+index (21, 26, 12, 9 and 6 rows in <code>boosters.tsv</code>) and their Special Guests, Stellar Sights and
+Marvel Universe sheets switched off, so <code>Limited.of_boosters</code> succeeds for them and leaves the
+sheet cards out. The simpler model is that a sheet belongs to its host's pool whenever the host has a main
+index, which deletes the field.</p>
+<p><strong>Separate outcome, owned by MTG-729</strong> ("Index Special Guests, bonus sheets, and missing
+reprints in boosters.tsv and reprints.tsv"), which changes the same rows of <code>SHEETS</code> and the same
+generated table. Deleting the field belongs there: turn the remaining sheets on, then remove a switch that is
+on for every row. Doing it here would change five other sets' pools, which this Task excludes. The plan's
+deferred note says "File Task"; it should name MTG-729 in place of a new one.</p>
 </div>
-  <div data-choice="f3" data-label="3. A pool can be indexed without its bonus sheet">
+  <div data-choice="f2" data-label="2. A pool can be indexed without its bonus sheet">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1095,39 +1100,43 @@ extension. FRA itself lands in the right state either way.</p>
 <h2>Notes (no change asked)</h2>
 
 <ul>
-<li><strong>The override never retires itself.</strong> When Scryfall flags <code>fra</code>, the entry
-becomes redundant and the output is identical, so nothing breaks and nobody is told. A guard that fails when
-a listed set gains flags would be machinery for a harmless case. Leave it.</li>
-<li><strong><code>fra-boosters.tsv</code> will equal <code>fra.tsv</code></strong> (280 identities each). That
-duplication already exists for <code>dft</code>, <code>eoe</code>, <code>ecl</code> and <code>vow</code> and
-is how a set closes for Limited in the report. Consistent; not this work.</li>
-<li><strong>The synthetic coverage test borrows a real set code.</strong> Moving its unflagged fixture from
-<code>fra</code> to <code>sos</code> works until <code>sos</code> is indexed, then moves again. Acceptable
-for one constant.</li>
-<li><strong>Two tests pin the same 295.</strong> The Rust test checks the table without a rebuild; the Python
-test checks what a person calls. Keep both small; the Python one need not repeat the per-guest list the Rust
-one holds.</li>
-<li><strong>The acceptance check reads a corpus in another checkout</strong>
-(<code>manabot.fra-and-vow-training</code>). Fine as a one-off check; it cannot become a committed test.</li>
+<li><strong>"Reproduces cleanly" means the FRA rows.</strong> The committed <code>boosters.tsv</code> is the
+base table plus 295 FRA memberships. A full refresh from the 2026-12-04 snapshot also adds 28 unrelated
+memberships and changes reprint metadata, with or without this branch's rule, so that drift is
+<code>main</code>'s and is held for a catalog refresh. The Done-when sentence should say what was checked:
+the generator reproduces the 295 <code>fra</code> rows. The operator who next reruns the generator will see
+those 28 rows as well; that was already true on <code>main</code>.</li>
+<li><strong>The synthetic coverage test reads the real constant.</strong> Its made-up <code>fra</code>
+printing has no booster flag, and <code>fra-boosters</code> appears in the result only because production
+<code>WHOLE_SET_BOOSTERS</code> lists <code>fra</code>. That makes it the one test of the whole-set rule in
+<code>coverage_records</code>, and it will need a different set code on the day <code>fra</code> leaves the
+list. Acceptable for one constant.</li>
+<li><strong>The override never retires itself.</strong> When Scryfall flags <code>fra</code> the entry is
+redundant and the output is identical. Leave it.</li>
+<li><strong><code>fra-boosters.tsv</code> equals <code>fra.tsv</code></strong> (280 identities each), as for
+<code>dft</code>, <code>eoe</code>, <code>ecl</code> and <code>vow</code>. It is how a set closes for Limited
+in the report.</li>
+<li><strong>285 and 280 are both right.</strong> The pool has 285 main-set cards; the coverage list has 280
+because target lists leave out the five basic lands. The README and the test README each use the number that
+fits, and neither explains the other. Nobody has tripped on it.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Constant name and promo clause">
-<p>1. Which form of the whole-set rule?</p>
-<button data-value="1a">1a. WHOLE_SET_BOOSTERS, no promo clause (recommended)</button>
-<button data-value="1b">1b. WHOLE_SET_BOOSTERS, keep the promo clause</button>
-<button data-value="1c">1c. As planned: UNFLAGGED_BOOSTER_SETS with promo clause</button>
+<div data-choice="q1" data-label="1. User guide wording">
+<p>1. Should <code>docs/deck-building.md</code> name <code>WHOLE_SET_BOOSTERS</code>?</p>
+<button data-value="1a">1a. No: describe the pool and the error, link the rules file once (recommended)</button>
+<button data-value="1b">1b. Yes: leave the guide as built</button>
 </div>
 
 <div data-choice="q2" data-label="2. indexed_in_boosters">
-<p>2. Remove the per-sheet switch so a host's pool always includes its sheets?</p>
-<button data-value="2a">2a. File a separate Task (recommended)</button>
-<button data-value="2b">2b. Fold into MTG-741, accepting changed pools for dft, tdm, eoe, ecl, spm</button>
-<button data-value="2c">2c. Leave as is</button>
+<p>2. Where does removing the per-sheet switch go?</p>
+<button data-value="2a">2a. Into MTG-729, which already indexes the remaining sheets (recommended)</button>
+<button data-value="2b">2b. A new Task of its own</button>
+<button data-value="2c">2c. Fold into MTG-741, accepting changed pools for dft, tdm, eoe, ecl, spm</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-741"},"directory":"/Users/jack/src/manabot.4bbb92-index-reality-fracture","base":"712cb51d8bf5095fa0b4626c7ab52af7d1dfd6f5","head":"f4f81a3f5b","path":".lf/scratch/concept-review.html","build_id":"8c838933c3797fed","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-741"},"directory":"/Users/jack/src/manabot.4bbb92-index-reality-fracture","base":"712cb51d8bf5095fa0b4626c7ab52af7d1dfd6f5","head":"ac78636ed5","path":".lf/scratch/concept-review.html","build_id":"c315c49466ae8714","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
