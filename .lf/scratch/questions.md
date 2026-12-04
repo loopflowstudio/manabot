@@ -177,9 +177,18 @@ Academy while keeping the existing local logging and supported dependency range.
 
 ## MTG-738 assumptions and choices
 
-- **Harness module split (`manabot/eval/search_benchmark.py` + `experiments/search_ladder.py`, reversible).** Put reusable search plugin contracts, replay-verified 4-leg runner, `t_raw`-subtracted calibration, bootstrap statistics, and Etude schedule builders in internal library module `manabot/eval/search_benchmark.py` (no `__all__`, no `manabot.backends.*` imports, off `PUBLIC_MODULES`), leaving `experiments/search_ladder.py` as the thin composition root and Etude experiment for the w64/w384 scaling ladder. *Alternative:* keep everything in `experiments/search_ladder.py` (would force MTG-739/740/641 to import across experiment modules).
-- **Per-match `play(match)` with `EvalJob(workers=W)` instead of `manabot/eval/vector.py` cross-game root pooling (reversible).** Every search algorithm already batches hundreds of branches per decision via `managym.VectorEnv`; using `play(match)` keeps the plugin boundary simple (`choose(ctx) -> SearchChoice`), preserves per-decision latency telemetry, and achieves GPU packing during confirmation via `workers=4`. *Alternative:* extend `vector.py`/`search_seat.py` to pool arbitrary tree plugins across games.
-- **Canonical open-deck TLA deal ranges: screen `32..47` (16 deals), confirm `48..111` (64 deals) (reversible before scored runs).** Strictly disjoint from `MTG-677` (`0..11`) and `MTG-720` (`12..27`), out of 436 available disjoint held-out pairs in `mtg409/pools-v2/corpus.json`. 16 deals cuts MTG-720's 4-deal calibration timing noise by 2×; 64 deals achieves ~±6 pp whole-deal 95% bootstrap CI half-width.
-- **`t_raw`-subtracted affine budget calibration + single-worker calibration / multi-worker confirmation split (reversible).** Subtracting `raw`'s measured mean decision seconds removes fixed root-forward overhead bias at `0.1 s/decision`. Calibrating at `workers=1` records contention-free per-decision reference latency; confirming at `workers=4` on shared RunPod `rp-l40s-s6` / `rp-pro6000-s8` plays identical deterministically seeded games while obeying the Wave GPU packing rule and staying under USD 20.
-- **Stacking prerequisite on MTG-693 (`PR #736`).** Checkout `HEAD` (`794543dc8`) matches `main` (`4c92fda1b`), which has PR #750 (`mirror_tree.py`) but not PR #723/#736 (`manabot/policy/inference.py`, batched `managym/search.py`). Pass 1 assumes `sync` picks up MTG-693 (from `main` once merged, or via `lf sync MTG-693` if still open).
-- **Algorithm comparison in the initial ladder (reversible).** Built-in plugins cover `raw`, `flat_mirror` (incumbent + MTG-720 filter options), and `mirror_tree` (PR #750). Compare incumbent `flat_mirror` against `mirror_tree` (or `MTG-720`'s confirmed winning arm if landed by Pass 2/3) at matched wall time (`~0.5 s/decision`).
+Settled design lives in the plan's "Design" section. Open for ship-review:
+
+- **Same execution config for calibration and scoring (reversible).** Taken
+  per concept review. Passed over: calibrate at workers=1, score at workers=4.
+- **Panels moved to screen 192..207, confirm 208..271 (reversible before
+  scored runs).** The earlier 32..111 overlapped the standing TLA control's
+  scheduled indices 0..191.
+- **Missed rungs stay on the curve at observed latency (taken, recommended).**
+- **MTG-720 runner migration (outward).** Recommended: after flat_mirror
+  parity, steer MTG-720 to adopt the shared harness. Not done here.
+- **Later challengers' promotion panel (taken, recommended).** Reuse the
+  published confirm panel for comparison only; promote on fresh reserve deals.
+- **Sync hazard.** Merge 794543dc8b records PR #736 as merged while keeping
+  main's tree; a plain sync of MTG-693 is a no-op. The sync step restores
+  MTG-693's tree explicitly if #736 is still open.
