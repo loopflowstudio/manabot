@@ -348,6 +348,16 @@ def test_invalid_members_fail_validation(tmp_path, body):
         coverage_records.read_members(path)
 
 
+def test_malformed_review_line_names_its_location(tmp_path):
+    path = tmp_path / "review.jsonl"
+    path.write_text(
+        json.dumps({"oracle_id": identity(1), "cohort": "objects"})
+        + '\n{"oracle_id": "00\n'
+    )
+    with pytest.raises(ValueError, match=r"review\.jsonl:2: "):
+        coverage_records.read_review(path)
+
+
 def test_committed_coverage_records_validate():
     records = coverage_records.read_records(coverage.RECORDS)
     order = [target.slug for target in records.targets if not target.host]

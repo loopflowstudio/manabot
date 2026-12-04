@@ -155,7 +155,10 @@ def read_review(path: Path) -> dict[str, dict]:
     previous = ""
     with path.open(encoding="utf-8") as source:
         for line_number, line in enumerate(source, 1):
-            row = json.loads(line)
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError as error:
+                raise ValueError(f"{path}:{line_number}: {error.msg}") from error
             if not isinstance(row, dict):
                 raise ValueError(f"{path}:{line_number}: expected a review object")
             oid = oracle_id(row.get("oracle_id"), path)

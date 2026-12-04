@@ -8,8 +8,10 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 import json
+import os
 from pathlib import Path
 import re
+import sys
 
 if __package__:
     from . import coverage_records
@@ -661,6 +663,7 @@ def main() -> None:
     )
     show.add_argument(
         "--set",
+        type=str.lower,
         action="append",
         default=[],
         metavar="CODE",
@@ -722,6 +725,10 @@ def main() -> None:
                 open_tasks(args.tasks_json),
                 ROOT / "managym/cards",
             )
+    except BrokenPipeError:
+        # A reader such as `head` closed the pipe; stop quietly.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(1)
     except (OSError, KeyError, ValueError) as error:
         parser.error(str(error))
 
