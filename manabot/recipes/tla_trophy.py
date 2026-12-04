@@ -83,10 +83,8 @@ def teacher_input(*, name: str = "teacher") -> Input:
     )
 
 
-def settings(config: Config) -> SelfPlay:
-    pools = playable("train")
-    local = config.device == "cpu"
-    model = validate_training_model(
+def stabilized_w384l8() -> ModelConfig:
+    return validate_training_model(
         ModelConfig(
             world=managym.WORLD_SETUP,
             hidden_dim=384,
@@ -99,6 +97,12 @@ def settings(config: Config) -> SelfPlay:
             attention_qk_norm=True,
         )
     )
+
+
+def settings(config: Config) -> SelfPlay:
+    pools = playable("train")
+    local = config.device == "cpu"
+    model = stabilized_w384l8()
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         iteration_schedule=IterationSchedule(

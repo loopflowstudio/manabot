@@ -357,10 +357,15 @@ def test_resume_requires_the_saved_learning_settings(
     assert not list(out.glob(".*"))
 
 
-def test_resume_accepts_default_omissions_in_saved_declaration_and_observation(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("gradient", ["ppo", "damped_policy"])
+def test_resume_accepts_default_omissions_in_saved_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gradient: str
 ) -> None:
-    settings = gray_ogre_self_play(horizon=2)
+    settings = (
+        gray_ogre_self_play(horizon=2)
+        if gradient == "ppo"
+        else _settings(DampedPolicyLearning(gradient="damped_policy"))
+    )
     out = tmp_path / "out"
     track = tmp_path / "track"
     monkeypatch.setenv("ETUDE_OUT", str(out))
@@ -377,6 +382,24 @@ def test_resume_accepts_default_omissions_in_saved_declaration_and_observation(
         self_play(settings, run, updates=1)
     (learner,) = (out / "state").glob("save-*/learner.safetensors")
     arrays, header = read_safetensors(learner)
+    if gradient == "damped_policy":
+        defaults = {
+            "selection_lambda": None,
+            "selection_lambda_clock": None,
+            "advantage_scale": 1.0,
+            "filter_stratify": "none",
+        }
+        (state,) = (out / "state").glob("save-*/state.json")
+        attempt = out / "runs/test/policy/_training/attempts/0.json"
+        for path, owner in ((state, "extra"), (attempt, "settings")):
+            document = json.loads(path.read_text())
+            learning = document[owner]["learning"]
+            for field, default in defaults.items():
+                assert learning.pop(field) == default
+            path.write_text(json.dumps(document))
+        header["counts_sha256"] = canonical_sha256(
+            json.loads(state.read_text())["extra"]
+        )
     observation = json.loads(header["observation"])
     assert observation.pop("max_stack_objects") == 32
     assert observation.pop("action_overflow") == "error"
@@ -413,7 +436,8 @@ def test_resume_accepts_default_omissions_in_saved_declaration_and_observation(
         resume=True,
     ) as run:
         resumed = self_play(settings, run, updates=2)
-    assert resumed.name == "00000002-raw.safetensors"
+    policy = "raw" if settings.learning.ema is None else "ema"
+    assert resumed.name == f"00000002-{policy}.safetensors"
 
 
 @pytest.mark.parametrize("boundary", ["attempt", "policy", "save"])
@@ -826,6 +850,15 @@ def test_damped_forward_floor_records_two_updates(
     assert np.isfinite(measured.y).all() and np.any(np.asarray(measured.y) > 0)
     assert list(data.points("logit_z_loss_coefficient", "updates").y) == [1e-4, 1e-4]
     assert np.all(np.asarray(data.points("logit_z_loss", "updates").y) > 0)
+    actor_advantage = data.points("actor_advantage_abs_mean", "updates")
+    assert list(actor_advantage.x) == [1, 2]
+    assert np.isfinite(actor_advantage.y).all()
+    for bucket in ("main1", "main2", "opponent_turn"):
+        assert list(data.points(f"cast_timing/{bucket}/rows", "updates").x) == [1, 2]
+    assert list(data.points("cast_timing/opponent_turn/rows", "updates").y) == [0, 0]
+    assert (
+        list(data.points("cast_timing/opponent_turn/advantage_mean", "updates").x) == []
+    )
 
 
 @pytest.mark.parametrize("backend_name", ["torch", "mlx"])

@@ -1,6 +1,6 @@
 """The torch learner: optimizer state, precision and the guarded update step.
 
-`Learner` bundles a trainable `ActorCritic` with its Adam optimizer, its
+`Learner` bundles a trainable policy with its Adam optimizer, its
 forward precision and a profiler; the updates in `manabot.training.updates`
 step it through `Learner.loss` and `Learner.step`, the two calls every
 backend's learner has. `gradient_step` runs backward, global-norm clipping and the
@@ -224,8 +224,7 @@ def _use_fused_adam(device: torch.device, parameters: list[nn.Parameter]) -> boo
         device.type in {"cuda", "mps"}
         and bool(parameters)
         and all(
-            p.device.type == device.type and p.is_floating_point()
-            for p in parameters
+            p.device.type == device.type and p.is_floating_point() for p in parameters
         )
     )
 
@@ -247,6 +246,7 @@ class Learner[M: nn.Module]:
         execution_rows: int | None = None,
         bootstrap_rows: int | None = None,
         fused_adam: bool = True,
+        compile_forward: bool = True,
     ) -> None:
         if minibatch_rows < 1:
             raise ValueError("minibatch_rows must be positive")
@@ -258,6 +258,9 @@ class Learner[M: nn.Module]:
         # Checkpoint admission returns eval mode. Recurrent CUDA kernels need
         # a training-mode forward before backward, including on warm starts.
         self.agent = agent.to(self.device).train()
+        # v11 policies opt into Inductor for CUDA training.
+        if hasattr(self.agent, "_compile_forward"):
+            self.agent._compile_forward = compile_forward and self.device.type == "cuda"
         self.minibatch_rows = minibatch_rows
         self.precision: Precision = precision
         # The learning rule sets the rate before stepping; retain the initial

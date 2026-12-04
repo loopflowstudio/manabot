@@ -37,7 +37,7 @@ from etude.jobs import (
     checkpoint_inputs,
 )
 from etude.page import experiment_files
-from etude.records import ArtifactRef
+from etude.records import ArtifactRef, Continuation, SourceKey
 from etude.report import Curve, Matches, Ranking, Series
 import pytest
 
@@ -45,6 +45,7 @@ from experiments import (
     batched_baseline,
     belief,
     collection_overlap,
+    credit_assignment_forks as forks,
     elemental,
     fdn_vs_fdn_tla,
     gpu_packing_bench,
@@ -53,6 +54,7 @@ from experiments import (
     opponent_memory,
     seat_comparison,
     tla_aligned_bf16,
+    tla_compile,
     tla_frontier,
     tla_frontier_snapshots,
     tla_learning_utilization,
@@ -62,11 +64,14 @@ from experiments import (
     tla_trophies_colab,
     tla_trophies_floor,
     tla_trophies_kickstart,
+    tla_turn_lambda,
 )
 from experiments.elemental_grid import DECKS
 from experiments.elemental_long import heuristic_games, pair_design, rated_updates
 from manabot.eval.agents import NativeHeuristic, code_seat
 from manabot.eval.card_metrics import CARD_ROLLUPS
+from manabot.eval.timing_drift import TimingDeal, play as play_timing_drift
+from manabot.policy.cast_timing import CAST_TIMING_BUCKETS
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 
@@ -93,6 +98,24 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     ),
     (fdn_vs_fdn_tla, (), {"fdn-only": 1, "fdn-tla": 1}),
     (
+        forks,
+        (),
+        dict.fromkeys(
+            (
+                "fork-control-a",
+                "fork-control-b",
+                "fork-round-raw",
+                "fork-round-fixed",
+                "fork-round-000",
+                "fork-round-010",
+                "fork-strat",
+                "fork-v095",
+                "fork-segment-070",
+            ),
+            1,
+        ),
+    ),
+    (
         gpu_packing_bench,
         (),
         {
@@ -114,6 +137,11 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
             **{name: 1 for name in tla_aligned_bf16.BENCH_ARMS},
             **{name: 2 for name in tla_aligned_bf16.SCREEN_ARMS},
         },
+    ),
+    (
+        tla_compile,
+        (),
+        {"solo-timing": 1, "v3-parity-rerun": 1, "integrated-scale": 1},
     ),
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
     (tla_scene_parity, (), {"scene-smoke": 1, "scene-medium": 2}),
@@ -154,6 +182,27 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         },
     ),
     (tla_trial_template, (), {"epochs-2": 2}),
+    (
+        tla_turn_lambda,
+        (),
+        dict.fromkeys(
+            (
+                "control",
+                "decision-085",
+                "policy-030",
+                "policy-050",
+                "policy-070",
+                "policy-085",
+                "value-050",
+                "value-070",
+                "value-085",
+                "both-030-050",
+                "both-050-080",
+                "both-070-085",
+            ),
+            1,
+        ),
+    ),
     (mana_taps, (), {"mana-taps-w64-off": 3, "mana-taps-w64-usable": 3}),
 ]
 
@@ -184,6 +233,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "batched_baseline",
         "belief",
         "collection_overlap",
+        "credit_assignment_forks",
         "elemental",
         "etude_execution",
         "fdn_vs_fdn_tla",
@@ -193,6 +243,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "search_tree_architecture",
         "seat_comparison",
         "tla_aligned_bf16",
+        "tla_compile",
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
@@ -203,6 +254,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_trophies_floor",
         "tla_trophies_kickstart",
         "tla_trial_template",
+        "tla_turn_lambda",
     }
     assert NOT_YET_RUNNABLE <= found
 
@@ -370,6 +422,138 @@ def _finished_run(
         ),
         seed=seed,
     )
+
+
+def test_credit_forks_lower_waves_and_hold_parent_rates() -> None:
+    wave2 = forks.training_jobs(wave="wave2")
+    assert forks.training_jobs(stage="evaluate") == []
+    traces = {job.name: job.config.learning for job in wave2}
+    for name, decay in (("fork-round-000", 0.0), ("fork-round-010", 0.1)):
+        trace = traces[name]
+        assert (trace.policy_lambda_clock, trace.policy_lambda) == ("own-turn", decay)
+        assert (trace.selection_lambda_clock, trace.selection_lambda) == (
+            "decision",
+            0.5,
+        )
+    assert traces["fork-strat"].filter_stratify == "action_type"
+    assert traces["fork-v095"].value_lambda == 0.95
+
+    arm_scales = {
+        "fork-round-fixed": 0.6122,
+        "fork-round-000": 0.7478,
+        "fork-round-010": 0.7291,
+        "fork-segment-070": 0.7166,
+    }
+    for job in forks.training_jobs():
+        config = job.config
+        if job.name in arm_scales:
+            assert config.learning.advantage_scale == arm_scales[job.name]
+        assert (config.updates, config.checkpoint_every) == (100, 25)
+        assert config.learning.filter_scope == "actor_critic"
+        assert config.learning.kickstart is None
+        assert config.learning.rates(1) == pytest.approx((1e-4, 0.01023057))
+        assert config.learning.rates(200) == config.learning.rates(1)
+        assert config.use_pretrained
+        pretrained = next(item for item in job.inputs if item.name == "pretrained")
+        assert pretrained.sha256 == forks.PARENT.artifact.sha256
+        smoke = forks.Config.model_validate_json(job.plain().smoke.config)
+        assert (smoke.device, smoke.updates, smoke.use_pretrained) == ("cpu", 1, False)
+
+
+def test_credit_forks_schedule_balanced_deals_and_matched_updates(
+    tmp_path: Path,
+) -> None:
+    control = _finished_run(
+        tmp_path, (0, 25, 50, 75, 100, 125, 200), name="control", job="fork-control-a"
+    )
+    aa = _finished_run(
+        tmp_path, (0, 25, 50, 100), name="aa", job="fork-control-b", seed=67902
+    )
+    extended = _finished_run(
+        tmp_path, (100, 125, 200, 225), name="continued", job="fork-round-000"
+    )
+    # A learner checkpoint can follow the final policy at the same update.
+    learner = extended.checkpoints[-1].model_copy(
+        update={"role": "learner", "ordinal": 5}
+    )
+    extended = replace(
+        extended,
+        checkpoints=Checkpoints((*extended.checkpoints, learner)),
+        continues=Continuation(
+            parent=SourceKey(
+                namespace="etude", kind="run", source_id="fixture/original"
+            ),
+            clock="updates",
+            value=100,
+        ),
+    )
+    state = ExperimentState(
+        experiment="credit_assignment_forks", runs=(control, aa, extended)
+    )
+    jobs = forks.eval_jobs(state)
+    expected = {
+        ("control", 50),
+        ("control", 100),
+        ("control", 200),
+        ("aa", 50),
+        ("aa", 100),
+        ("continued", 200),
+        ("continued", 225),
+    }
+    for pop in ("tla", "fdn"):
+        anchors = next(job for job in jobs if job.name == f"{pop}-native-v4")
+        assert anchors.play_batch is fdn_vs_fdn_tla.play_batch
+        assert {(c.run, c.at["updates"]) for c in anchors.checkpoints} == expected
+        assert all(c.role == "policy" for c in anchors.checkpoints)
+        tournament = Tournament(
+            definition=anchors.tournament, checkpoints=anchors.recorded().checkpoints
+        )
+        schedule = tournament.schedule()
+        assert len(schedule) == len(expected) * 128
+        deals = [
+            fdn_vs_fdn_tla.Deal.model_validate(row.match.config) for row in schedule
+        ]
+        assert {deal.precision for deal in deals} == {"bf16"}
+        assert {(deal.first, deal.second) for deal in deals} == {
+            (2 * i, 2 * i + 1) for i in range(128)
+        }
+        assert all(
+            row.match.players[1].config["version"] == "native-v4" for row in schedule
+        )
+
+        matches = [job for job in jobs if job.name.startswith(f"{pop}-fork-control-a-")]
+        assert [job.name for job in matches] == [
+            f"{pop}-fork-control-a-u{u}" for u in (50, 100, 200)
+        ]
+        for job in matches:
+            assert len(job.tournament.seatings) == 128
+            (candidate,) = job.checkpoints
+            seat = job.tournament.seatings[0].players[1]
+            assert seat.kind == "model"
+            assert seat.checkpoint.at["updates"] == candidate.at["updates"]
+
+        timing = next(job for job in jobs if job.name == f"{pop}-parent-kl")
+        assert timing.play is play_timing_drift
+        assert len(timing.tournament.seatings) == 16
+        assert timing.checkpoints == anchors.checkpoints
+        for seating in timing.tournament.seatings:
+            assert seating.config is not None
+            config = TimingDeal.model_validate(seating.config)
+            assert config.corpus_sha256 == timing.inputs[0].sha256
+            assert config.precision == "bf16"
+            parent = seating.players[1]
+            assert parent.kind == "model" and parent.checkpoint.key == forks.PARENT.key
+            assert not parent.checkpoint.at
+
+    kl_curves = [
+        curve
+        for curve in forks.report().evals
+        if isinstance(curve, Curve) and curve.score and curve.score.table == "timing_kl"
+    ]
+    assert len(kl_curves) == 6
+    assert {
+        (curve.score.value, curve.score.per) for curve in kl_curves if curve.score
+    } == {(f"{bucket}_kl_sum", f"{bucket}_rows") for bucket in CAST_TIMING_BUCKETS}
 
 
 def test_trophy_calibration_job_and_held_out_deals(tmp_path: Path) -> None:
