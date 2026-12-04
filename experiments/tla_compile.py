@@ -24,6 +24,7 @@ from typing import Literal, NotRequired, TypedDict
 from unittest.mock import patch
 
 from etude.jobs import TrainingJob
+from etude.report import Report
 from etude.spec import Variable
 from etude.train.read import read
 from etude.train.state import read_state
@@ -38,6 +39,7 @@ from manabot.backends.torch import rl, runtime
 from manabot.backends.torch.arrays import from_numpy, on_device, to_numpy
 from manabot.backends.torch.capture import capture
 from manabot.backends.torch.checkpoint import read_policy, restore_policy
+from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.learner import Learner, forward_precision
 from manabot.backends.torch.policy import ActorCritic, PolicyInference
 from manabot.experiment.setup import machine_setup
@@ -48,7 +50,9 @@ from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import Settings, Targets
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, corpus_path
+from manabot.training.learning import recommended_training_precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
+from manabot.training.panels import self_play_report
 from manabot.training.state.continuation import LEARNER_FILE
 from manabot.training.updates.objective import minibatch_objective
 import managym._managym as engine
@@ -56,7 +60,8 @@ from managym.recording import read_records
 from managym.replay import walk
 
 Arm = Literal["eager", "compiled"]
-Size = Literal["v3", "v2"]
+Size = Literal["small", "v2", "v3", "large"]
+SCALE_SIZES: tuple[Size, ...] = ("small", "v2", "v3", "large")
 ORDER: tuple[Arm, ...] = ("eager", "compiled", "compiled", "eager")
 SEEDS = (40901, 40902)
 CORPUS_SHA256 = "fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb"
@@ -86,7 +91,22 @@ def settings(
         else tla_trophy.Config(checkpoint_every=8, record_games=record_games)
     )
     base = tla_trophy.settings(config)
-    if size == "v2":
+    if size == "small":
+        model = base.model.model_copy(
+            update={
+                "hidden_dim": 64,
+                "attention_layers": 4,
+                "num_attention_heads": 4,
+                "attention_feedforward_dim": 256,
+            }
+        )
+        base = base.model_copy(
+            update={
+                "model": model,
+                "precision": recommended_training_precision(base.device, model),
+            }
+        )
+    elif size == "v2":
         base = base.model_copy(
             update={
                 "model": base.model.model_copy(
@@ -102,6 +122,23 @@ def settings(
                 ),
             }
         )
+    elif size == "large":
+        model = base.model.model_copy(
+            update={
+                "hidden_dim": 512,
+                "attention_layers": 12,
+                "num_attention_heads": 8,
+                "attention_feedforward_dim": 2048,
+            }
+        )
+        base = base.model_copy(
+            update={
+                "model": model,
+                "precision": recommended_training_precision(base.device, model),
+                "bootstrap_rows": 256,
+                "learner_rows": 256,
+            }
+        )
     if smoke:
         return SelfPlay.model_validate(
             {**base.model_dump(), "batch_closure": "exact-quota"}
@@ -112,10 +149,10 @@ def settings(
 def train_cell(config: Cell) -> None:
     workload = settings(config.size, smoke=config.smoke)
     if config.arm == "compiled":
-        assert workload.device == "cuda" and workload.precision == "bf16"
-        scope = compiled_forward()
+        assert workload.device == "cuda"
+        scope: AbstractContextManager[object] = nullcontext()
     else:
-        scope = nullcontext()
+        scope = eager_forward()
     with scope, track(clocks=CLOCKS, config=config) as run:
         (run.out / "benchmark_settings.json").write_text(workload.model_dump_json())
         self_play(workload, run, updates=config.updates)
@@ -271,7 +308,13 @@ def wait_with_memory_samples(process: subprocess.Popen[bytes], path: Path) -> in
     return process.wait()
 
 
-def execute_cell(out: Path, cell: Cell, seed: int) -> None:
+def execute_cell(
+    out: Path,
+    cell: Cell,
+    seed: int,
+    *,
+    inductor_env: dict[str, str] | None = None,
+) -> None:
     out.mkdir(parents=True)
     declaration = cell_declaration(out, cell, seed)
     env = {
@@ -286,7 +329,7 @@ def execute_cell(out: Path, cell: Cell, seed: int) -> None:
         "TORCHINDUCTOR_CACHE_DIR": str(out / "inductor"),
         "TRITON_CACHE_DIR": str(out / "triton"),
         "TORCHINDUCTOR_FX_GRAPH_REMOTE_CACHE": "0",
-        **INDUCTOR_ENV,
+        **(INDUCTOR_ENV if inductor_env is None else inductor_env),
     }
     print(f"start {out.name} {cell.size} {seed} {cell.arm}", flush=True)
     started = time.time_ns()
@@ -635,6 +678,123 @@ def train_parity(config: Config) -> None:
         print(receipt, flush=True)
 
 
+def train_scale(config: Config) -> None:
+    """Measure integrated default CUDA compile vs eager from ~1M to ~56M params."""
+    with track(config=config) as run, staged_cells(run.out) as staging:
+        if corpus_input().sha256 != CORPUS_SHA256:
+            raise ValueError("the prescribed TLA pool digest changed")
+        if config.smoke:
+            execute_cell(
+                staging / "smoke", Cell(size="small", arm="eager", smoke=True), SEEDS[0]
+            )
+            return
+        record_host(run.out)
+        completed = 0
+        for size in SCALE_SIZES:
+            for arm in ("eager", "compiled"):
+                cell = staging / f"{size}-{arm}-{SEEDS[0]}"
+                execute_cell(
+                    cell,
+                    Cell(size=size, arm=arm, smoke=False),
+                    SEEDS[0],
+                    inductor_env={"TORCH_LOGS": "recompiles"},
+                )
+                completed += 1
+                run.log(cells=completed)
+        verify_cuda_features(staging / "cuda-features")
+
+
+class FeatureCell(BaseModel):
+    updates: int
+    arm: Arm
+
+
+def train_feature_cell(config: FeatureCell) -> None:
+    base = settings("small", smoke=False, record_games=0.0)
+    gru_workload = SelfPlay.model_validate(
+        {
+            **base.model_dump(),
+            "model": {
+                **base.model.model_dump(),
+                "decision_memory": "gru",
+                "decision_memory_summaries": 1,
+                "policy_film": True,
+                "recent_events": False,
+            },
+            "observation": {
+                **base.observation.model_dump(),
+                "max_decision_records": 32,
+                "max_decision_reference_details": 512,
+                "max_decision_references": 128,
+                "max_decision_members": 128,
+            },
+            "learning": {**base.learning.model_dump(), "ema": 0.99},
+            "batch_closure": "exact-quota",
+            "streams": 32,
+            "workers": 2,
+            "transitions": 16,
+            "collection_rows": 32,
+            "bootstrap_rows": 32,
+            "learner_rows": 32,
+            "checkpoint_every": 1,
+        }
+    )
+    scope: AbstractContextManager[object] = (
+        eager_forward() if config.arm == "eager" else nullcontext()
+    )
+    with scope, track(clocks=CLOCKS, config={"feature": "gru_ema_resume"}) as run:
+        self_play(gru_workload, run, updates=config.updates)
+
+
+def verify_cuda_features(out: Path) -> None:
+    """Verify GRU decision memory, exact-quota, ema-self, and eager->compiled resume on CUDA."""
+    out.mkdir(parents=True, exist_ok=True)
+    corpus = corpus_input().model_copy(update={"uri": corpus_path().as_uri()})
+    base_env = {
+        **{
+            name: value
+            for name, value in os.environ.items()
+            if not name.startswith("ETUDE_")
+            or name in {"ETUDE_COMMIT", "ETUDE_SOURCE_DIR"}
+        },
+        "PYTHONPATH": str(ROOT),
+        "ETUDE_HOME": str(out),
+        "TORCHINDUCTOR_CACHE_DIR": str(out / "inductor"),
+        "TRITON_CACHE_DIR": str(out / "triton"),
+        "TORCHINDUCTOR_FX_GRAPH_REMOTE_CACHE": "0",
+        "TORCH_LOGS": "recompiles",
+    }
+    try:
+        declaration = out / "feature.py"
+        for updates, arm in ((1, "eager"), (2, "compiled")):
+            cell = FeatureCell(updates=updates, arm=arm)
+            declaration.write_text(
+                "from etude.jobs import TrainingJob\n"
+                "from etude.spec import Input\n"
+                "from experiments.tla_compile import FeatureCell, train_feature_cell\n\n"
+                "def training_jobs() -> list[TrainingJob[FeatureCell]]:\n"
+                "    return [TrainingJob(name='feature', train=train_feature_cell, "
+                f"config=FeatureCell.model_validate_json({cell.model_dump_json()!r}), "
+                f"inputs=(Input.model_validate_json({corpus.model_dump_json()!r}),), "
+                f"seeds=({SEEDS[0]},))]\n"
+            )
+            log_path = out / f"feature_{arm}.log"
+            with log_path.open("w") as log:
+                subprocess.run(
+                    [sys.executable, "-m", "etude", "train", str(declaration)],
+                    env=base_env,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    check=True,
+                )
+    finally:
+        for cache in ("inductor", "triton"):
+            shutil.rmtree(out / cache, ignore_errors=True)
+    (out / "verified.json").write_text(
+        json.dumps({"gru_exact_quota_ema_self_resume": True}, indent=2)
+    )
+
+
 def training_jobs() -> list[TrainingJob[Config]]:
     threads = tuple(
         Variable(name=name, value="2")
@@ -672,4 +832,22 @@ def training_jobs() -> list[TrainingJob[Config]]:
             max_usd=Decimal("1.50"),
             max_attempts=1,
         ),
+        TrainingJob(
+            name="integrated-scale",
+            train=train_scale,
+            config=Config(),
+            smoke=Config(smoke=True),
+            seeds=(0,),
+            setup=machine_setup(" --extra artifacts"),
+            extras=("artifacts",),
+            inputs=(corpus_input(),),
+            environment=threads,
+            max_hours=3,
+            max_usd=Decimal("4"),
+            max_attempts=1,
+        ),
     ]
+
+
+def report() -> Report:
+    return self_play_report()

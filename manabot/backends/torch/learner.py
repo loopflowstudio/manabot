@@ -225,8 +225,7 @@ def _use_fused_adam(device: torch.device, parameters: list[nn.Parameter]) -> boo
         device.type in {"cuda", "mps"}
         and bool(parameters)
         and all(
-            p.device.type == device.type and p.is_floating_point()
-            for p in parameters
+            p.device.type == device.type and p.is_floating_point() for p in parameters
         )
     )
 
@@ -248,6 +247,7 @@ class Learner:
         execution_rows: int | None = None,
         bootstrap_rows: int | None = None,
         fused_adam: bool = True,
+        compile_forward: bool = True,
     ) -> None:
         if minibatch_rows < 1:
             raise ValueError("minibatch_rows must be positive")
@@ -259,6 +259,9 @@ class Learner:
         # Checkpoint admission returns eval mode. Recurrent CUDA kernels need
         # a training-mode forward before backward, including on warm starts.
         self.agent = agent.to(self.device).train()
+        # CUDA training compiles the post-guard forward body with Inductor by
+        # default; CPU, MPS, standalone evaluation, and debug forwards stay eager.
+        self.agent._compile_forward = compile_forward and self.device.type == "cuda"
         self.minibatch_rows = minibatch_rows
         self.precision: Precision = precision
         # The learning rule sets the rate before stepping; retain the initial
