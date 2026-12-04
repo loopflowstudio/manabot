@@ -88,25 +88,11 @@ One read set, one static classifier, one source equivalence.
 
 ## Review targets
 
-Targets 1–6 of the first review were met (concept review of `25a101541`:
-both seeds finish, one classifier, graveyard slice in `StateReads`, directed
-tests, catalog guard, offers unchanged). Pass 3 also met these targets.
-
-1. **The guard checks the profile's answer.** The catalog guard asks
-   `BoardArithmeticProfile::for_static` for each catalog static. It skips
-   statics the classifier dismisses as settled before payment, and fails when
-   a static the classifier marks as writing something mentions Graveyard or
-   Exile but has `!reads.graveyard.any`. The mana-ability half of the guard
-   is unchanged.
-2. **`static_reads` has no guard-only arms.** The arms for `CantBeBlockedIf`,
-   `FlashIf`, `Prohibit`, `Restriction`, `CombatRule`, `CostsLess` and
-   `SpellsCostLess` are gone (about 35 lines).
-3. **Granted statics ask the same question as printed ones.**
-   `Modification::GrantStatic(a)` merges the payment reads of `a` (the
-   classifier's answer), so a granted `FlashIf` over the graveyard leaves the
-   board pure, the same as the printed static.
-4. Targeted `manual_payment` / `coupled_boards` tests and the guard pass, and
-   both seed replays still match their offer-and-choice fingerprints.
+All met. The concept review of `d27617e34` (`.lf/scratch/concept-review.html`)
+confirmed the pass 3 targets: the guard asks `BoardArithmeticProfile::for_static`
+(`None` = settled, skipped), `static_reads` lost its guard-only arms, granted
+statics merge `payment_reads`, and the guard plus pure Delve regression pass on
+HEAD. Nothing is left for this Task to change; the next step is ship review.
 
 ## Passes
 
@@ -206,6 +192,20 @@ pass 2 full-game fingerprints. Replay logs are at
   only when a reader inspects power; no catalog board shown to need a cache.
 - **`GraveyardReads::changed` fills only `any`** — Drop: follows from the slice
   living in `StateReads`, as asked.
+
+- **Grant arms in the layer walker** (review "one walker, two questions") —
+  Drop: `ReadSet::modification`'s `GrantActivated`/`GrantStatic` arms put the
+  granted rule's reads into the granting layer node, so it refreshes on
+  graveyard/exile moves; moving them into `profile.rs` deletes
+  `payment_reads` (~12 lines). Cannot change an offer; take it if layer
+  refresh profiling ever lists grant nodes.
+- **`GrantStatic(_)` always sets `writes_non_pt`** (review note 1) — Drop:
+  even a dismissed granted static makes lands sensitive. Only costs branches
+  that equivalence already shares; does not make a board coupled.
+- **"Settled before payment" is unchecked per variant** (review note 2) — Drop:
+  the guard cannot catch a dismissed kind that affects payment. First suspects
+  if a card makes them graveyard-conditional: `TriggersAdditionalTime`,
+  `SpendAnyManaToCast`. No catalog card does today.
 
 ## Exclusions
 
