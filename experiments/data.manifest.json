@@ -49111,8 +49111,24 @@
    "bytes": 101179
   },
   "experiments/data/mtg696/epochs_lr_bracket.svg": {
-   "sha256": "1e6d107ae771c96cd1081a578d92951e459486dbf455c4598cfcaec1a9482c89",
-   "bytes": 15645
+   "sha256": "8c01a6c217657f36c54341aed5ff4bad9494e6af1737331534f47b109b76be15",
+   "bytes": 44177
+  },
+  "experiments/data/mtg696/evaluation-failures/2c11f94c66fb5b633ea5cb43a6b0b350fd4073340f7d42d1d4076eaf50ae5e1a.json.gz": {
+   "sha256": "2c11f94c66fb5b633ea5cb43a6b0b350fd4073340f7d42d1d4076eaf50ae5e1a",
+   "bytes": 34192
+  },
+  "experiments/data/mtg696/evaluation-failures/2c11f94c66fb5b633ea5cb43a6b0b350fd4073340f7d42d1d4076eaf50ae5e1a.replay.json.gz": {
+   "sha256": "286529ff6e4edf0f13ca4fd42884011f403871a3c539a4bb4e47530bf658b11e",
+   "bytes": 2239
+  },
+  "experiments/data/mtg696/evaluation-failures/2fc5acbcaf1e7aa241dbe1fc6709089a469b0676c5b6da017822c89824f7a54d.json.gz": {
+   "sha256": "2fc5acbcaf1e7aa241dbe1fc6709089a469b0676c5b6da017822c89824f7a54d",
+   "bytes": 23436
+  },
+  "experiments/data/mtg696/evaluation-failures/2fc5acbcaf1e7aa241dbe1fc6709089a469b0676c5b6da017822c89824f7a54d.replay.json.gz": {
+   "sha256": "5d3770178c5eb9949fa4bd45c178061d3690dd53f80cbcbe50d66b2ef1354e60",
+   "bytes": 1013
   },
   "experiments/data/mtg696/evaluation-failures/fc2176918a9a01195f9a0f6dbe64bdea2d61096d401a0e6c2807528b82c1703e.json.gz": {
    "sha256": "fc2176918a9a01195f9a0f6dbe64bdea2d61096d401a0e6c2807528b82c1703e",
@@ -49123,16 +49139,20 @@
    "bytes": 1545
   },
   "experiments/data/mtg696/evaluation/deals.csv": {
-   "sha256": "4e62418f8d3018cd1137290a17850c1fba325ad272c82bb73a1413b015766c99",
-   "bytes": 960154
+   "sha256": "66435384ff17e059698ae97fd1172642c075807d118c529abea7978cc60cc7fd",
+   "bytes": 1012791
   },
   "experiments/data/mtg696/evaluation/evaluation-runs.csv": {
-   "sha256": "b6838fa906e1dca765b93598d616d2bfd9dfb0f56db4c67eb3fa0167ec5a1f9d",
-   "bytes": 8494
+   "sha256": "8b806607f956e1202b961c8f091cf58870cd092c2099572946cc23477705d94d",
+   "bytes": 11928
   },
   "experiments/data/mtg696/evaluation/game-outcomes.csv": {
-   "sha256": "4d45b7f286bf68821b7c4c2d0beaa2ffb16a247fd6aa615ab65711c5d02f20ca",
-   "bytes": 3568668
+   "sha256": "ee83cb19a363f58b23e83e5a465569fb343810552d7222b80912e94c1de07aaa",
+   "bytes": 5157074
+  },
+  "experiments/data/mtg696/evaluation/repeated-deals.csv": {
+   "sha256": "cafeedd6b44a9011f83fb733126eb9400261a8f1e8fd8f9110a93216762c2dd8",
+   "bytes": 105496
   },
   "experiments/data/one_token_layout/costs.json": {
    "sha256": "dbcde3d1ceac7efe618bbdaec50f6605670aa6a650627dd15490d705e1689791",

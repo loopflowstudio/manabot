@@ -2,7 +2,7 @@
 
 **Exploratory.** This single-seed screen (seed `40902`) tests whether taking more optimizer passes per rollout (`epochs`) or scaling the learning rate speeds up a freshly trained `w384l8` (`tla-v3`) on 50/50 TLA+FDN self-play. These numbers are directional and are not cited as findings.
 
-Two epochs at the baseline learning rate improved head-to-head scores at equal updates on this seed. The two-epoch arm scored **56.6% ± 4.9 percentage points** at update 200 and **54.7% ± 4.6** at update 300, pooling TLA and FDN. At comparable active training time on the shared L40S, it scored **49.6% ± 4.9** and **50.4% ± 5.2**. Four epochs and the tested higher-rate arms scored below 50% in their completed matched-time comparisons. The data support keeping the one-epoch baseline for this setup. All eight matched-time comparisons are complete. The evaluator disconnect left 1,063 deals undelivered, including parts of the update-400 comparisons.
+Two epochs at the baseline learning rate beat the one-epoch control head-to-head at equal updates 200 and 300 on this seed. Pooled across FDN and TLA, the scores were **56.6% ± 4.9 percentage points** and **54.7% ± 4.6**. At update 400 the score returned to **50.4% ± 3.1**, after 7.97 active hours for two epochs and 5.70 for one. The two matched-time comparisons also landed near parity at **49.6% ± 4.9** and **50.4% ± 5.2**. Keep one epoch at the baseline rate on this packed L40S. All intervals describe variation across held-out deals from one training seed.
 
 ## Question
 
@@ -34,24 +34,24 @@ Scaling `learning_rate_max` alone would decay back toward `0.0001` by update 400
 
 ## Results
 
-Five arms completed all 400 updates; `1 epoch, 4× rate` delivered its update-100 checkpoint before a CUDA OOM stopped it at update 107. Evaluation delivery from the owned mini was interrupted at 14:00 UTC after delivering `2,393` of `3,456` unique scheduled deals (`9,571` valid scored games and `1` reproduced observation-capacity crash; `1,063` deals remain pending, mostly update-400 and later 4-epoch milestones). All eight eligible matched-time comparisons are **100% complete** (`64/64` deals, `256` games each).
+Five arms reached update 400. A CUDA out-of-memory error stopped the one-epoch, 4×-rate arm at update 107, after it delivered its update-100 checkpoint. The owned Mini delivered all **3,456 scheduled deals** across the 21 available checkpoints. Of 13,824 games, **13,821 scored**. Two games exceeded observation capacity and one timed out. Every unscored leg stays in its comparison’s denominator. All eight matched-time comparisons have 64 deals and 256 scored games.
 
-The figure plots the complete pooled head-to-head comparisons. Fetch `experiments/data/mtg696/epochs_lr_bracket.svg` to view it locally. [Artifact download instructions](../README.md#data)
+The figure shows pooled head-to-head scores and 95% deal-clustered intervals. An asterisk marks a comparison with an unscored game. The two score bounds and their outer interval limits are plotted there. Fetch `experiments/data/mtg696/epochs_lr_bracket.svg` to view it locally. [Artifact download instructions](../README.md#data)
 
 ### 1. Does taking more epochs or raising learning rate beat the baseline per rollout (equal updates)?
 
-**Yes for 2 epochs; no for 4 epochs or 4× learning rate.** Through update 300, both two-epoch arms consistently beat the 1-epoch baseline head-to-head on both sets, with the clearest edge on FDN: `2 epochs, 1× rate` scored **`56.6% ± 4.9`** (`+6.6 pts`, 95% CI `[51.8%, 61.5%]`) at update 200 and **`54.7% ± 4.6`** (`+4.7 pts`, `[50.1%, 59.3%]`) at update 300 pooled across both sets, while `2 epochs, 3× rate` scored **`54.3% ± 4.7`** at update 200 and **`55.1% ± 5.1`** (`+5.1 pts`, `[50.0%, 60.2%]`) at update 300. By contrast, `1 epoch, 4× rate` lost at update 100 (**`44.9% ± 4.5`**, `−5.1 pts`), `4 epochs, 1× rate` lost at update 100 (**`43.4% ± 5.0`**, `−6.6 pts`), and `4 epochs, 3× rate` fell from **`44.9% ± 4.9`** at update 100 to **`40.6% ± 5.0`** (`−9.4 pts`) at update 200. Update-400 head-to-head coverage for the two-epoch arms was interrupted mid-pass, leaving full-schedule bounds spanning 50% (observed delivered deals were near parity: `52.0%` FDN / `49.3%` TLA for `2 epochs, 1× rate`; `47.0%` FDN / `48.2%` TLA for `2 epochs, 3× rate`).
+The two-epoch arms gained ground per rollout at the middle checkpoints. At update 200, the baseline-rate and 3×-rate arms scored **56.6% ± 4.9** and **54.3% ± 4.7** against the control. At update 300 they scored **54.7% ± 4.6** and **55.1% ± 5.1**. FDN contributed the larger advantage at both milestones. By update 400 the baseline-rate arm scored **50.4% ± 3.1** (48.8% FDN, 52.0% TLA), and the 3×-rate arm scored **48.2% ± 3.6** (48.0% FDN, 48.4% TLA). Each endpoint covers 128 crossed deals and 512 games. At four epochs, both rates trailed the control on FDN and TLA at update 400. Pooled scores were **43.2% ± 3.2** at the baseline rate and **37.7% ± 3.2** at 3× rate, after 10.42 and 10.34 active hours.
 
-| Arm | Active speed (mean; 6-slot phase) | Active time to u400 | H2H vs baseline, u100 (FDN / TLA · pooled) | H2H vs baseline, u200 (FDN / TLA · pooled) | H2H vs baseline, u300 (FDN / TLA · pooled) | H2H vs baseline, u400 (delivered · full-schedule bounds) |
+| Arm | Active speed (mean; 6-slot phase) | Active time to u400 | H2H vs baseline, u100 (FDN / TLA · pooled) | H2H vs baseline, u200 (FDN / TLA · pooled) | H2H vs baseline, u300 (FDN / TLA · pooled) | H2H vs baseline, u400 (FDN / TLA · pooled) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 epoch, 1× rate (baseline) | `19.0k g/h` · `51.3 s/upd` (`59.2 s`) | `5.70 h` | `50.0%` (ref) | `50.0%` (ref) | `50.0%` (ref) | `50.0%` (ref) |
-| 2 epochs, 1× rate | `13.6k g/h` · `71.7 s/upd` (`83.0 s`) | `7.97 h` | `53.9 / 52.3` · **`53.1% ± 4.4`** | `60.9 / 52.3` · **`56.6% ± 4.9`** | `58.6 / 50.8` · **`54.7% ± 4.6`** | FDN `50/64d` (`[40.6, 62.5%]`) · TLA `37/64d` (`[28.5, 70.7%]`) |
-| 2 epochs, 3× rate | `13.8k g/h` · `70.9 s/upd` (`83.6 s`) | `7.88 h` | `55.5 / 53.1` · **`54.3% ± 4.7`** | `56.2 / 52.3` · **`54.3% ± 4.7`** | `58.6 / 51.6` · **`55.1% ± 5.1`** | FDN `33/64d` (`[24.2, 72.7%]`) · TLA `56/64d` (`[42.2, 54.7%]`) |
+| 2 epochs, 1× rate | `13.6k g/h` · `71.7 s/upd` (`83.0 s`) | `7.97 h` | `53.9 / 52.3` · **`53.1% ± 4.4`** | `60.9 / 52.3` · **`56.6% ± 4.9`** | `58.6 / 50.8` · **`54.7% ± 4.6`** | `48.8 / 52.0` · **`50.4% ± 3.1`** |
+| 2 epochs, 3× rate | `13.8k g/h` · `70.9 s/upd` (`83.6 s`) | `7.88 h` | `55.5 / 53.1` · **`54.3% ± 4.7`** | `56.2 / 52.3` · **`54.3% ± 4.7`** | `58.6 / 51.6` · **`55.1% ± 5.1`** | `48.0 / 48.4` · **`48.2% ± 3.6`** |
 | 1 epoch, 4× rate | `16.3k g/h` · `60.9 s/upd` (`61.0 s`) | stopped u107 (`1.79 h`) | `41.4 / 48.4` · **`44.9% ± 4.5`** | — | — | — |
-| 4 epochs, 1× rate | `10.5k g/h` · `93.8 s/upd` (`137.3 s`) | `10.42 h` | `42.2 / 44.5` · **`43.4% ± 5.0`** | FDN `22/32d` (`[33.6, 64.8%]`) · TLA `27/32d` (`[39.1, 54.7%]`) | pending | pending |
-| 4 epochs, 3× rate | `10.5k g/h` · `93.0 s/upd` (`136.8 s`) | `10.34 h` | `45.3 / 44.5` · **`44.9% ± 4.9`** | `42.2 / 39.1` · **`40.6% ± 5.0`** | pending | pending |
+| 4 epochs, 1× rate | `10.5k g/h` · `93.8 s/upd` (`137.3 s`) | `10.42 h` | `42.2 / 44.5` · **`43.4% ± 5.0`** | `50.8 / 46.9–47.7` · **`48.8–49.2%`** | `44.5 / 45.3` · **`44.9% ± 4.5`** | `43.0 / 43.4` · **`43.2% ± 3.2`** |
+| 4 epochs, 3× rate | `10.5k g/h` · `93.0 s/upd` (`136.8 s`) | `10.34 h` | `45.3 / 44.5` · **`44.9% ± 4.9`** | `42.2 / 39.1` · **`40.6% ± 5.0`** | `50.0 / 39.8` · **`44.9% ± 4.6`** | `41.8 / 33.6` · **`37.7% ± 3.2`** |
 
-*Complete cells use 32 deals (128 games) per set and 64 deals (256 games) pooled (`±` is 95% deal-clustered half-width; zero missing games in all complete cells). Partial cells report delivered deals and exact `[min, max]` bounds over the full 32- or 64-deal schedule.*
+*Scores are percentages. Each set contributes 32 deals at updates 100–300 and 64 at update 400. The pooled intervals use 64 and 128 deal clusters, respectively. Ranges give the full-schedule bounds when a leg failed.*
 
 ### 2. Does any arm beat the baseline at matched active training time?
 
@@ -74,18 +74,18 @@ Separating the shared-GPU run by concurrent slot count explains why 2 epochs cou
 
 ### 3. How did each arm progress against the `native-v4` heuristic?
 
-**The two-epoch baseline-rate arm also scored ahead of the one-epoch baseline against the heuristic at updates 200 and 300.** The 1-epoch baseline climbed steadily from `24.6% ± 5.2` pooled at update 100 to **`44.3% ± 3.8`** at update 400 (`48.0% ± 4.9` on FDN, `40.6% ± 5.9` on TLA; `123` and `104` points out of `256`). At equal updates, `2 epochs, 1× rate` pulled ahead by **`+9.4 ± 5.5 pts`** paired at update 200 (`41.8%` vs `32.4%` pooled) and **`+8.6` to `+9.0 ± 6.4 pts`** paired at update 300 (`44.5–44.9%` vs `35.9%` pooled, keeping one crashed FDN leg in the denominator) — reaching baseline update-400 heuristic strength (`44.3%`) at update 300, again at `6.32 h` vs `5.70 h`. Meanwhile `4 epochs, 3× rate` trailed the baseline by `−5.9 ± 5.3 pts` at update 100 and `−5.5 ± 4.8 pts` at update 200.
+**The two-epoch baseline-rate arm also scored ahead of the one-epoch baseline against the heuristic at updates 200 and 300.** The 1-epoch baseline climbed steadily from `24.6% ± 5.2` pooled at update 100 to **`44.3% ± 3.8`** at update 400 (`48.0% ± 4.9` on FDN, `40.6% ± 5.9` on TLA; `123` and `104` points out of `256`). At equal updates, `2 epochs, 1× rate` pulled ahead by **`+9.4 ± 5.5 pts`** paired at update 200 (`41.8%` vs `32.4%` pooled) and **`+8.6` to `+9.0 ± 6.4 pts`** paired at update 300 (`44.5–44.9%` vs `35.9%` pooled, keeping one crashed FDN leg in the denominator) — reaching baseline update-400 heuristic strength (`44.3%`) at update 300, again at `6.32 h` vs `5.70 h`. At update 400, `2 epochs, 1× rate` scored 47.3% ± 4.1 pooled against native-v4 (53.1% FDN, 41.4% TLA), and `2 epochs, 3× rate` scored 43.6% ± 4.2. The arm with `4 epochs, 3× rate` trailed the baseline by `−5.9 ± 5.3 pts` at update 100 and `−5.5 ± 4.8 pts` at update 200.
 
 | Arm | Update 100 (FDN / TLA) | Update 200 (FDN / TLA) | Update 300 (FDN / TLA) | Update 400 (FDN / TLA) |
 | --- | ---: | ---: | ---: | ---: |
 | 1 epoch, 1× rate (baseline) | `28.1 ± 6.8` / `21.1 ± 8.0` | `34.4 ± 7.1` / `30.5 ± 8.5` | `41.4 ± 8.4` / `30.5 ± 8.2` | `48.0 ± 4.9` / `40.6 ± 5.9` |
-| 2 epochs, 1× rate | `30.5 ± 8.5` / `26.6 ± 7.9` | `46.9 ± 7.1` / `36.7 ± 7.2` | `46.9–47.7`\* / `42.2 ± 7.7` | `27/64d` (`[21.9, 79.7%]`) / `34/64d` (`[21.9, 68.8%]`) |
-| 2 epochs, 3× rate | `32.0 ± 8.9` / `25.0 ± 7.6` | `45.3 ± 9.0` / `30.5 ± 7.1` | `43.0 ± 8.0` / `37.5 ± 9.2` | `28/64d` (`[24.6, 80.9%]`) / `31/64d` (`[19.1, 70.7%]`) |
+| 2 epochs, 1× rate | `30.5 ± 8.5` / `26.6 ± 7.9` | `46.9 ± 7.1` / `36.7 ± 7.2` | `46.9–47.7` / `42.2 ± 7.7` | `53.1 ± 5.6` / `41.4 ± 5.8` |
+| 2 epochs, 3× rate | `32.0 ± 8.9` / `25.0 ± 7.6` | `45.3 ± 9.0` / `30.5 ± 7.1` | `43.0 ± 8.0` / `37.5 ± 9.2` | `47.3 ± 6.1` / `39.8 ± 5.9` |
 | 1 epoch, 4× rate | `24.2 ± 7.1` / `20.3 ± 7.0` | — | — | — |
-| 4 epochs, 1× rate | `31.2 ± 8.6` / `19.5 ± 7.5` | pending / pending | pending / pending | pending / pending |
-| 4 epochs, 3× rate | `25.0 ± 7.2` / `12.5 ± 6.5` | `31.2 ± 8.3` / `22.7 ± 6.2` | pending / pending | pending / pending |
+| 4 epochs, 1× rate | `31.2 ± 8.6` / `19.5 ± 7.5` | `31.2 ± 7.6` / `33.6 ± 7.8` | `40.6 ± 7.8` / `41.4 ± 8.1` | `42.2 ± 5.1` / `37.1 ± 5.1` |
+| 4 epochs, 3× rate | `25.0 ± 7.2` / `12.5 ± 6.5` | `31.2 ± 8.3` / `22.7 ± 6.2` | `32.0 ± 8.6` / `32.0 ± 9.2` | `38.3–38.7` / `31.6 ± 4.9` |
 
-*\*At update 300, `2 epochs, 1× rate` scored `60` points in `127` valid FDN games with `1` crashed game (deal `54008`, leg `1`, permanent overflow `129 > 96`), bounding its full 128-game score to `[46.9%, 47.7%]` (`± 8.4–8.5` deal-clustered).*
+*FDN deal 54008, leg 1, exceeded the 96-permanent limit in two heuristic comparisons. At update 300, the two-epoch baseline-rate arm earned 60 points in 127 scored games (60–61 of 128 scheduled). At update 400, the four-epoch 3×-rate arm earned 98 points in 255 scored games (98–99 of 256 scheduled).*
 
 ### 4. How did training metrics change with more epochs?
 
@@ -106,15 +106,15 @@ Separating the shared-GPU run by concurrent slot count explains why 2 epochs cou
 
 ## Recommendation
 
-Keep one epoch at the baseline rate for this packed L40S configuration. The two-epoch baseline-rate arm is the candidate to revisit if the remaining endpoint deals show an equal-update advantage or if a new hardware profile reduces the cost of the second pass. Four epochs and the tested higher-rate arms had lower scores in every completed matched-time comparison.
+Keep one epoch at the baseline learning rate for this packed L40S configuration. Two epochs bought a mid-training advantage per rollout on one seed. The baseline-rate arm took 40% longer to reach update 400, where its head-to-head interval spanned parity. Its scores at both comparable training times also spanned parity. An independently seeded matched-time advantage on the hardware used for training would warrant revisiting the second pass.
 
 ## Caveats
 
 - **Strongest confound — shared-GPU contention across asynchronously finishing arms:** All six arms shared one RunPod L40S. `1 epoch, 4× rate` stopped at `1.79 h`, the baseline finished at `5.70 h`, both 2-epoch arms finished at `7.88–7.97 h`, and both 4-epoch arms finished alone in a 2-slot phase (`57.2–61.2 s/update` vs `136.8–137.3 s/update` in the 6-slot phase). Whole-run pace and matched-time scores reflect changing levels of GPU contention. The six-slot phase gives the comparison with all arms sharing the GPU.
 - **Single training seed:** All six arms used seed `40902`. Deal-clustered intervals describe variability across held-out deals for each checkpoint comparison. Training-seed variance remains unmeasured.
-- **Interrupted evaluation delivery:** The owned mini went unreachable at `14:00 UTC`, leaving `1,063` of `3,456` unique scheduled deals pending (`u400` for both 2-epoch arms and `u200–u400` for the 4-epoch arms). All eight matched-time comparisons are complete.
+- **Repeatability of endpoint scores.** The evaluator restart produced two recorded attempts on 216 two-epoch endpoint deals. The four-game point total agreed on 206 deals and differed by one point on 10. Using the earliest completed attempt on every deal gives pooled head-to-head scores of 50.6% and 48.0% for the baseline-rate and 3×-rate arms. The reported latest-attempt scores are 50.4% and 48.2%. The largest change across these two head-to-head and two heuristic comparisons was one point in 512 games. Both attempts are recorded in `evaluation/repeated-deals.csv`.
 - **Early OOM on `1 epoch, 4× rate`:** A shared-GPU memory spike (`768 MiB` requested vs `680.69 MiB` free) stopped `1 epoch, 4× rate` at update 107, restricting its evaluation to update 100.
-- **Observation-capacity failures:** `58` of `573,102` settled training games (`0.01%`, recovered via `GameErrorPolicy`) and `1` of `9,572` delivered held-out evaluation games (`2 epochs, 1× rate` u300 FDN deal `54008`, leg `1`, kept in the denominator above) hit v11 permanent (`>96`) or stack (`>32`) limits. All `59` failures reproduced on Command replay.
+- **Unscored games.** During training, 58 of 573,102 settled games hit the v11 permanent or stack limit and recovered through `GameErrorPolicy`. The two held-out capacity failures both occurred on FDN deal 54008, leg 1. Command replay reproduced all 60 capacity failures. A third held-out game reached its wall-clock deadline on TLA deal 40921, leg 3. Replaying its 318 committed actions reproduced the saved state digest. All three held-out games remain in the score bounds. [Permanent capacity](loopflow://manabot/task/MTG-548) · [Stack capacity](loopflow://manabot/task/MTG-584)
 
 ## Appendix
 
@@ -133,8 +133,8 @@ Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25
 
 ### Evaluation delivery and artifact summary
 
-- **Scheduled vs delivered:** `21` available checkpoints schedule `3,456` unique crossed deals (`13,824` games; `64` deals for `ep1-lr4` u100 satisfy both equal-update and matched-time comparisons, giving `3,520` rows in `deals.csv`). The latest R2 delivery at `13:58 UTC` covers `2,393` unique deals (`2,392` complete + `1` partial), `9,571` valid scored games, and `1` reproduced crash; `1,063` unique deals await delivery.
-- **Published artifacts (`experiments/data/mtg696/`):** Endpoint checkpoints (`00000400-raw.safetensors`, plus `00000100-raw.safetensors` for `ep1-lr4`), per-update training health (`training-health.csv`), game counts (`training-game-counts.json`), non-completed attempts and Command replay receipts (`noncompleted-attempts.jsonl`, `replay-results.jsonl`, `replayed-commands.jsonl.gz`), evaluation tables (`evaluation/deals.csv`, `evaluation/evaluation-runs.csv`, `evaluation/game-outcomes.csv`), the held-out failure receipt (`evaluation-failures/`), and the summary chart (`epochs_lr_bracket.svg`). Indexed in [Artifact manifest](../data.manifest.json).
+- **Coverage.** The 21 checkpoints supplied 3,456 unique deals across 92 benchmark schedules. Sixty-four deals from the one-epoch, 4×-rate arm at update 100 appear in both equal-update and matched-time comparisons, giving 3,520 rows in `deals.csv`. All four legs have a recorded outcome on every deal. All four legs scored on 3,453 deals. The remaining three deals each had one unscored leg. The evaluation ledger lists 105 Etude evaluation runs, including 101 that supply the counted deals. Each evaluation run ID is the experiment prefix `tla_fdn_epoch_bracket/` followed by the `run` column in `evaluation/evaluation-runs.csv`.
+- **Published artifacts (`experiments/data/mtg696/`):** Endpoint checkpoints (`00000400-raw.safetensors`, plus `00000100-raw.safetensors` for `ep1-lr4`), per-update training health (`training-health.csv`), game counts (`training-game-counts.json`), non-completed attempts and Command replay receipts (`noncompleted-attempts.jsonl`, `replay-results.jsonl`, `replayed-commands.jsonl.gz`), evaluation tables (`evaluation/deals.csv`, `evaluation/evaluation-runs.csv`, `evaluation/game-outcomes.csv`, `evaluation/repeated-deals.csv`), held-out game records, Commands and replay receipts (`evaluation-failures/`), and the summary chart (`epochs_lr_bracket.svg`). Indexed in [Artifact manifest](../data.manifest.json).
 
 ### Pinned commits and inputs
 
@@ -170,3 +170,13 @@ Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25
 **2026-12-04 12:04 UTC — training ended.** Both four-epoch arms reached update 400. Across the six original attempts, 573,044 training games completed. All 58 recovered failures reproduced at the recorded decision with the same error (47 permanent overflows, 11 stack overflows). Etude reported the shared rental deleted at 12:04 UTC, and RunPod inventory confirmed its pod was absent. Held-out scoring continued on the owned mini.
 
 **2026-12-04 14:00 UTC — evaluation delivery interrupted.** The owned mini became unreachable over its LAN and Tailscale addresses during endpoint scoring. R2 retained the run ledger, per-game outcomes and comparisons through the last delivered blocks. Per-deal coverage and scores, per-game evidence references, and all evaluation run IDs are published under `experiments/data/mtg696/evaluation/`. [Artifact manifest](../data.manifest.json)
+
+**2026-12-04 18:23 UTC — evaluation resumed on mini-r2.** The restored launch checkout recovered 64 four-epoch update-200 deals from the Mini’s local Etude records. Etude assigned the other 999 deals to one Metal worker. After 40 more deals, the worker and a concurrent evaluation each occupied 10.4 GiB on the 16 GiB host. Etude saved the pass and resumed the remaining 959 deals with the worker’s MLX buffer cache capped at 128 MiB.
+
+**2026-12-04 UTC — original deal records recovered.** Ten partially delivered tournaments also held 231 completed deals in local Etude blocks that the reboot left unsealed. Resuming from R2 assigned new evaluation run IDs to the outstanding subsets. Etude recovered the original records and evidence from the old run directories. The resumed passes played 216 two-epoch endpoint deals twice. The remaining 15 four-epoch update-200 deals were recovered before their next pass. Its latest completed record per environment and match determines the reported score. [Etude evaluation recovery](loopflow://etude/task/a3689f)
+
+**2026-12-04 UTC — held-out deadline.** The four-epoch baseline-rate arm against control at equal update 200 timed out on TLA deal 40921, leg 3. All 318 committed actions replayed as Commands to the saved state digest. The wall-clock deadline left the game unscored.
+
+**2026-12-04 UTC — SSH disconnect during four-epoch scoring.** Etude retained 176 of the 640 remaining deals. Syncing the saved blocks brought R2 coverage to 2,992 of 3,456. The Mini resumed the last 464 deals from the same commit with a local log and the same MLX cache limit.
+
+**2026-12-04 23:56 UTC — evaluation complete.** R2 holds all 13,824 scheduled game outcomes. The final pass delivered 464 four-epoch deals on mini-r2 at USD 0 additional rental cost. On FDN deal 54008, leg 1, the four-epoch 3×-rate endpoint reached 136 permanents against a limit of 96 at action index 118. Its Command replay reproduced the decision frame and error. [Permanent capacity](loopflow://manabot/task/MTG-548)

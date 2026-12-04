@@ -16,3 +16,19 @@
   cheaper search can pass. Its payable and unpayable controls cover legality.
 - The classifier returns `None` for settled statics. A retained static may
   have an empty read set, so the catalog guard still checks it.
+
+## MTG-696 evaluator recovery
+
+The Mini reboot cleared the launch checkout in /tmp. Resume the original deal
+schedule from the clean launch commit in ~/src/manabot-mtg696-eval on mini-heart,
+using one Metal worker and the existing Etude records in R2. The retained Mini
+track directory and R2 still contain the pre-reboot results.
+
+The first resumed worker peaked at 10.4 GiB while a second experiment used
+10.4 GiB on the 16 GiB Mini. Etude saved the pass on SIGTERM. Limit reusable
+MLX buffers in this experiment's Metal worker to 128 MiB for the remaining
+deals. The allocator setting lives in the evaluation venv, outside the tracked source.
+
+Use Etude’s latest completed record per deal for the reported score. Preserve
+the original and later scores together for the 216 two-epoch endpoint deals
+repeated before abandoned local records were recovered (Etude Task a3689f).
