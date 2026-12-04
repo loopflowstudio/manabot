@@ -13,3 +13,5 @@ I rebuilt the PR branch on MTG-677’s published head. It carries the measured s
 I chose the RunPod RTX 4090 as the first fallback because its configured template preserves the L4 request's CPU and RAM minimums and cost less than the quoted L40S. Both timing arms must use the same rental.
 
 For the MTG-677 sync, I kept the benchmark's serialized shape switches and resolved them to the shared inference profile when opening each arm. The benchmark still reports the rollout's forward time from the same profiler that supplies its Flame phases.
+
+I used Etude's job relay on the existing L4 after its mapped SSH port refused connections. The staged archive binds the synced evaluator and the pinned incumbent by commit, and both timed profiles use the synced checkout.
