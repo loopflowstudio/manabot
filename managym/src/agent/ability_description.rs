@@ -11,8 +11,8 @@ use crate::state::{
         DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, EntryCounters, Except,
         HistoryTurn, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
-        SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerRule, TriggerSubject,
-        TurnCount, TurnStep,
+        SpellTargetQuantifier, TargetRequirement, TargetSpec, TriggerCondition, TriggerRule,
+        TriggerSubject, TurnCount, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -1247,6 +1247,64 @@ fn relation_description(relation: Option<crate::state::ability::TargetRelation>)
     }
 }
 
+/// A single bounded target moved to the battlefield can be named in the
+/// instruction itself. Clauses with other choices retain the separate prompt.
+fn bounded_return_description(
+    triggering: TriggerText,
+    requirement: &TargetRequirement,
+    effects: &[Effect],
+) -> Option<String> {
+    let TargetRequirement {
+        spec,
+        min: 1,
+        max: 1,
+        another,
+        max_mana_value: Some(max),
+        shares_creature_type: false,
+        distinct_card_types: false,
+        max_x: false,
+        up_to_if_kicked: None,
+        total_mana_value_x: false,
+        same_graveyard: false,
+        opponent_chooses: false,
+        division: None,
+        relation: None,
+    } = requirement
+    else {
+        return None;
+    };
+    let [
+        Effect::Move {
+            what: ObjectSelector::Target(moved),
+            to: ZoneType::Battlefield,
+            tapped,
+            transformed: false,
+            attacking: false,
+            under: None,
+            with_counter: None,
+            add_type: None,
+            linked: None,
+            library_end: None,
+            unrevealed: false,
+            face_down: false,
+            attach_to: None,
+        },
+    ] = effects
+    else {
+        return None;
+    };
+    if moved != spec || !spec.accepts_zone(ZoneType::Graveyard) {
+        return None;
+    }
+    let another = if *another { "another " } else { "" };
+    let tapped = if *tapped { " tapped" } else { "" };
+    let target = target_description(spec);
+    let max = value_description(triggering, max);
+    Some(format!(
+        "Put {another}{target} with mana value at most {max} onto the battlefield{tapped}"
+    ))
+}
+
 fn target_description(spec: &TargetSpec) -> String {
     if spec.is_any_target() {
         return "target any target".into();
@@ -2301,7 +2359,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let names = if *distinct_names { " with different names" } else { "" };
             format!("Choose {min}–{} {}{names}{mv} from {}: {}. If none chosen: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined))
         }
-        TargetClause { requirement, effects } => format!(
+        TargetClause { requirement, effects } => bounded_return_description(triggering, requirement, effects).unwrap_or_else(|| format!(
             "Choose {}–{} {}{}{}{}{} for this clause: {}",
             requirement.min,
             if requirement.max_x {
@@ -2327,7 +2385,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 .map(|total| format!(" dividing {}", value_description(triggering, total)))
                 .unwrap_or_default(),
             effects_description_in(triggering, effects)
-        ),
+        )),
         ChooseValue { kind, effects } => format!("Choose a {kind:?}. {}", effects_description_in(triggering, effects)),
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
         EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
@@ -2898,7 +2956,6 @@ pub(crate) mod value_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::ability::TargetRequirement;
 
     #[test]
     fn predicate_description_keeps_idiomatic_and_compound_exclusions() {
@@ -3296,6 +3353,33 @@ mod tests {
         ]);
         assert_eq!(description, "Choose 0–2 target creature you control for this clause: For each chosen target: Untap target creature you control. You may pay {1}{W}. If paid: Draw 2 cards. Otherwise: Deal 1 damage to you");
     }
+
+    #[test]
+    fn reanimation_descriptions_name_the_power_bound_on_the_target() {
+        let catalog = default_content_pack();
+        for (name, target) in [
+            ("Fiendish Panda", "another target non-Bear creature card"),
+            ("Alesha, Who Laughs at Fate", "target creature card"),
+            ("Sandbender Scavengers", "target creature card"),
+        ] {
+            let face = &catalog
+                .definition(catalog.definition_id(name).unwrap())
+                .unwrap()
+                .printed;
+            let description = face
+                .abilities
+                .iter()
+                .map(|ability| trigger_description(face, "", ability.trigger_rule(), None, 0, 0))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let expected = format!(
+                "Put {target} in your graveyard with mana value at most this permanent's power onto the battlefield"
+            );
+            assert!(description.contains(&expected), "{name}: {description}");
+            assert!(!description.contains("Choose 1–1 target"), "{description}");
+        }
+    }
+
     #[test]
     fn object_counts_describe_the_filter_and_resolution_result() {
         let creatures = ObjectSelector::each_you_control(CardPredicate::creature()).count();

@@ -1584,7 +1584,10 @@ triggered abilities, which have a controller and no owner.
 clauses. A minimum of zero offers a decline. Alesha's reanimation trigger
 bounds mana value by her power. The engine checks the bound at announcement
 and resolution using live power, last known battlefield power for a departed
-source, or printed power for a pending spell.
+source, or printed power for a pending spell. An arithmetic expression in
+the bound uses the same property read. For a single target moved directly from
+a graveyard to the battlefield, the ability description includes the bound in
+the move instruction.
 
 ```rust
 let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
