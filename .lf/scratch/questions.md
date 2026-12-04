@@ -21,6 +21,11 @@ All three concept-review questions were answered headless with the review's reco
 - **Pass 4 receipt comparison.** Review the four suspension checkpoints and the lifetime of the ward copy record. The 174 Academy Commands and their events are identical to the frozen run. The terminal hash still differs because canonical state keeps the ward capture past stack release. Keep the recorded receipts for the review.
 - **Pass 4 Engine Budget.** The diagnostic reproduced every reference digest by restoring pre-existing mana retention and removing ward only while it resolved. Decide which departed spell choices future instructions can read before adopting a baseline.
 
+- **Concept review 3 Q1 → 1a: release a departed spell's copy data when the last waiting or stacked trigger naming it leaves, in `remove_stack_ability`/`exile_stack`.** Reversible; for `ship-review`. Passed over 1b (move it onto the trigger now — belongs in MTG-625) and 1c (keep it all game and re-record every receipt).
+- **Concept review 3 Q2 → 2a: re-record the frozen Academy authority and parity receipts in this PR once only the four suspended choices and two inventory rows differ, listing them.** Re-recording frozen evidence is for a person at `ship-review`; alternative 2b holds the PR.
+- **Concept review 3 Q3 → 3a: adopt a new Engine Budget baseline from one paired run if every moved game is attributed to the base's dead-receipt land splitting.** For `ship-review`; alternative 3b brings the run to a person first.
+- **MTG-625 brief addition (outward, not done headless):** move the retained copy data onto the trigger. Recorded in the plan's deferred findings for `ship-review` to add.
+
 ## MTG-683 sync
 
 Keep the MTG-683 assumptions first alongside the incoming notes from main.

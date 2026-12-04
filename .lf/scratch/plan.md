@@ -145,28 +145,43 @@ A diagnostic build excluded every matching ward trigger from copy capture. It mo
 
 A diagnostic that restored the reference's mana receipts and removed only the resolving ward trigger as its resolution began recovered all workload identities exactly, with 117,146 steps, step digest `14376018159429316568`, and the three committed search digests. Ward triggers still waiting on the stack could cause a capture as on the reference. The newly retained targets from ward counters and the mana previously retained when ward was still waiting account for the moved games. The patch and digest outputs are under `.cache/mtg683/receipts/resolving-ward-*`.
 
+### Pass 5 — Copy data ends with the last trigger that names the spell (next)
+
+Concept review 3 (`47afebcedb`, `.lf/scratch/concept-review.page.html`) found `SpellLki.copiable` is created when a waiting or stacked trigger names the departing spell (`flow/zones.rs`) and never removed, so it stays in canonical state and the payment census (`interchangeable.rs:359`) until game end. That is the cause of the Academy hash drift from command 112 and of moved workload digests. No "release at empty-stack priority" exists; review 2 was wrong about that.
+
+1. Lift the capture condition in `flow/zones.rs` into one predicate (`names_departed_spell` or similar) shared by capture and release.
+2. In `remove_stack_ability` (and per dropped trigger in `exile_stack`, `resolution.rs:1099`), when the removed object is a triggered ability whose `context` is `Target::StackSpell(object)` and no other waiting or stacked trigger names that spell, set that entry's `copiable = None`. `Effect::EndTheTurn` clears `pending_triggers` then `exile_stack`; there it may clear every entry's copy data once. No change to `state/hash.rs` (an empty field already drops from the canonical form).
+3. Add an assertion at the end of `ward_counter_preserves_the_copy_and_groups_later_forest_payments` that the countered spell's `copiable` is `None`; add a directed case where ward alone counters a spell and the state after ward's final step has no copy data. The interchangeable.rs:245 comment ("history except live `copiable`") then holds.
+4. Replay the two frozen Academy checks. Expected: from command 112 on, digests match the frozen receipt; only the four suspended choices (commands 52, 65, 70, 89) and the two program inventory rows (revisions 66, 71) differ. If so, re-record the Academy authority and parity receipts and list the differences (review Q2 → 2a, headless; marked for `ship-review`).
+5. One paired C/R/R/C release run of `bench_steps`/`bench_search` against `8936514ea`. Attribute every moved game: expected cause is a spell that left the stack under a waiting trigger, where the base kept its mana receipt forever and split equal Forests (step seed 30, It'll Quench Ya!). If every moved game has that cause, adopt the new baseline with that sentence beside it and judge worst reply from that run (Q3 → 3a, headless; marked for `ship-review`). If any game moves for another reason, name it before adopting. Do not quote Pass 1's +20.7%.
+
+Pass 5 teaches whether the residency change plus a bounded copy lifetime leaves only intended differences in every frozen receipt.
+
 ## Review targets
 
-For the next `concept-review` (after Pass 4):
-- `SpellLki.copiable` holds a spell with no mana in `spent`; a test with ward countering a spell above a waiting copy trigger shows the copy is still made and later Forest tap offers are grouped as on the base.
-- Decide the lifetime of copy data for the countered spell in `flow/zones.rs` and `state/hash.rs`. Treat the four suspended-choice checkpoint changes and two program inventory rows as part of the residency change when reviewing the Academy receipts.
-- Use the paired timings as descriptive results. The diagnostic accounted for every moved workload digest. Review the two capture behaviors before changing the Engine Budget baseline.
-- Prior six targets (finish-ability token, single exit verb, clone, comments, `resolving_state_trigger` gone, nested-cast targeting) stay met — concept review 2 confirmed all six at `72792831a8`.
+For the next `concept-review` (after Pass 5):
+- `SpellLki.copiable` is `None` once no waiting or stacked trigger names the departed spell; capture and release use one predicate; `remove_stack_ability` and `exile_stack` are the only release sites. The Pass 4 ward-plus-Teach test still copies and ends with no copy data; a ward-only counter leaves no copy data after ward's final step.
+- The frozen Academy authority/parity comparison differs from the base only at the four suspended choices and two inventory rows; the receipts are re-recorded with those differences listed (or held with the comparison if anything else differs).
+- One paired release run attributes every moved workload digest to the base's dead-receipt land splitting, and the Engine Budget baseline is updated from it with that cause recorded, with worst reply within 10% on that run.
+- Prior targets (finish-ability token, single exit verb, clone, comments, `resolving_state_trigger` gone, nested-cast targeting, mana-free copy) stay met.
 
 ## Shared mechanisms
 
 **Stack residency during resolution (CR 608.2m/n).** A spell or ability stays in `GameState::stack_objects` until its final step; the root frame's completion (`Spell { object }` / `Ability(id)`) removes exactly that object. Spells already did this; PR #724's `resolving_state_trigger` was the workaround for abilities not doing it, and this Task deletes it. MTG-625 (triggered-ability provenance) loses a second `TriggeredAbilityOnStack` copy to keep in step. Prior art read from source in concept review 2: Forge `MagicStack.resolveStack` peeks the top and removes it in `finishResolving`; XMage `SpellStack.resolve` peeks and `StackAbility.resolve` removes itself after resolving and on fizzle — both match this branch. Phase (`crates/engine/src/game/stack.rs`) pops into `resolving_stack_entry` with a family of side fields (`resolving_stack_object`, `resolving_trigger_firing`, …) cleared in `finish_resolving_stack_entry` — the shape `resolving_state_trigger` began, and a reason to prefer this one. Directed scenario: Pass 2 items 1–2.
 
-## Review notes (concept review 2, built code at `72792831a8`)
+## Review notes (concept review 3, built code at `3d94c7758f`)
 
-- All six prior targets were met. The retained `SpellLki.copiable` included the original mana receipt when ward countered a spell, changing payment offers through `interchangeable.rs`. Pass 4 removes that mana receipt.
-- The +20.7% worst reply compared different games. The borrow still ran the same candidate games more slowly. Pass 4 attributes the remaining digest differences to spell capture.
-- Scene finds the resolving ability with its own caller-chain walk, separate from v11's frame projection; reason recorded (an entry replacement or spell announcement can own the prompt). If a third reader appears, add one `Game` "resolving stack object" query.
-- After ward counters a spell, viewers can get extra copy facts while it is referenced. Pass 4 found the corresponding canonical record persists through terminal state.
-- Frame and stack object both hold the resolving ability's bindings; `selection_sampling::trigger_bindings_mut` updates both.
+- Residency concepts and all prior targets met; Pass 4's mana-free copy confirmed.
+- Finding 1 (copy data never released) → Pass 5 items 1–3. Passed over: excluding copy data from hash/census (hides rule-readable state), sweeping all entries at empty stack (hot-path walk), capture-only-for-copy-triggers (does not bound lifetime).
+- Finding 2: the four suspended-choice hash changes and two inventory rows are the residency change itself, same as the 64 accepted semantic checkpoints.
+- Finding 3: moved workload digests have two causes; Pass 5 removes (a) newly retained ward targets; (b) the base's dead mana receipt splitting equal lands is a base defect and stays fixed, so digests move once on purpose.
+- Scene and v11 still find the resolving ability by two walks; add one `Game` query if a third reader appears.
+- Speculative, no card known: a delayed trigger naming a departed spell is not counted by capture or release.
 
 ## Deferred findings
 
 - **Removing the existing spell clone in `resolve_top_of_stack`** — File Task (`engine-performance` graph): a speed change with its own before/after, not part of the CR 608.2 rules change.
 - **Converting the 62 `resolution_tests.rs` `EffectFrame::new` sites to back each frame with a real stack ability** — Drop: churn with no behavior behind it; the `Priority` comment rewrite covers the meaning.
-- **Capture `SpellLki.copiable` only for a trigger that can copy the spell (review option 1b)** — Reopen at review. The broader capture changed exact replays through terminal state.
+- **Capture `SpellLki.copiable` only for a trigger that can copy the spell (review 2 option 1b)** — Drop (concept review 3): a copy trigger's data would still need a release; with Pass 5's release the broader capture costs one `Arc` for a ward resolution.
+- **Move `Arc<CopiableSpell>` onto `TriggeredAbilityOnStack`/`PendingTrigger`** — File into MTG-625's brief (no new Task): the trigger's lifetime becomes the data's by construction, deleting Pass 5's release, the capture stack scan and `SpellLki.copiable`; needs both readers (`retarget.rs`, `effect_execution.rs`) moved and a canonical-form change, and touches the type MTG-625 reshapes.
+- **`spell_lki` grows one entry per departed spell and is in every clone and hash** — Drop here; an `engine-performance` question if a footprint run points at it.
