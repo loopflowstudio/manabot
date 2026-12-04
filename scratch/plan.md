@@ -295,3 +295,10 @@ run passed 106 tests across ten binaries, including conformance, Scryfall
 catalog checks, state edits, scoped effects, copy choices, heuristic decisions
 and structured Commands. The rebuilt CPython 3.13 development extension
 passed all 14 selected text-label and field checks and all 14 input-scale tests.
+
+## QA (2026-12-04, at `a91d2b8e3`)
+
+- The QA compared 1,000 paired release games with base `46012558b` (16,831 target decisions). Step counts and statuses were identical, with no errors. In 993 games, `toJSON()` trails were identical. Two games differed in the one-sentence Panda/Sandbender wording. Five differed in Olivia, Crimson Bride's granted condition program, which changed from 50 to 55 tokens under the `Whose` break with an unchanged description.
+- In 305 games on the debug extension, trails matched release. `record_coverage --games 40 --seed 501` admitted every id across 6,649 decisions.
+- Constructed stolen-permanent positions (Bite Down, Zombify, Macabre Waltz, Panda power cap) gave identical offers on both engines. Academy Play showed Bite Down limited to creatures I control and Waltz's graveyard targets with Decline. No console errors appeared.
+- Open nit, outside this Task: main's shared renderer says "this permanent's power", while the printed text says "this creature's".

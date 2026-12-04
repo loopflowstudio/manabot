@@ -113,6 +113,21 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   directly, so it does not race a concurrent `uv run` sync (about 3 min each
   under load 40). Paired release games run at about 0.15 s per game; 2,000
   per engine took about five minutes in parallel (MTG-685).
+  The checkout's `managym/*.so` is often a debug build left by a review or
+  compress step: `strings <so> | grep -c "assertion failed"` reads about 77
+  for debug and 44 for release. Pairing it against a release base looks like
+  a hang on layer-heavy boards (one seed took over two minutes against 0.1 s).
+  Build a release wheel of the branch into `.runs/<dir>` for the pairing, and
+  keep the debug games as `debug_assert!` coverage.
+- Owner versus controller without a steal card:
+  `GameStateEdit.move_to_battlefield(owner, name, controller=other)` places a
+  stolen permanent, and `move_permanent(id, "graveyard")` then puts it in its
+  owner's graveyard. Each named card must be in that owner's deck. Name
+  offered targets by joining `action.focus` to both seats' permanents
+  (`id` and `object_id`) and cards. `decision_context_json(viewer)["instruction"]`
+  holds the trigger text Academy shows. MTG-685 QA cast
+  Bite Down, Zombify and Macabre Waltz and killed Fiendish Panda with
+  `set_damage`. That ran in about 1 s per engine.
   Python action types print as `ActionEnum.PriorityPlayLand` (no int
   constructor); compare `str(a.action_type)`. When a change deliberately alters
   the default action space, play a canonical policy on both engines. That policy

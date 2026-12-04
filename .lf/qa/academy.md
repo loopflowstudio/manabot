@@ -57,7 +57,11 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   `node` invocations, launch Chromium once with `--remote-debugging-port` and
   attach each step with `chromium.connectOverCDP`; contexts from
   `chromium.connect` close when that client exits. Run the scripts from
-  `academy/ui` (for `playwright`) and move them out afterwards.
+  `academy/ui` (for `playwright`) and move them out afterwards. When
+  `academy/ui/node_modules` is absent, run `npm ci` there first (about a minute).
+  A heuristic opponent holding 16 Lightning Bolt aimed them at the player,
+  not at creatures, in two MTG-685 games. To test a dies trigger, use a
+  constructed engine position instead.
 - Turn steps in the table: to stop where skip_trivial would pass, press a
   `[data-testid=bar-stop-<my|opponent>-<step>]` cell until `data-state=every`.
   First-strike damage: `20 Mountain / 20 Mindsparker / 20 Lightning Bolt`
