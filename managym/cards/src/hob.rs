@@ -1315,6 +1315,11 @@ fn roads_go_ever_ever_on() -> CardDefinition {
 
 fn elven_passage() -> CardDefinition {
     let text_box = "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. You may behold an Elf. If you do, untap that land. (To behold an Elf, choose an Elf you control or reveal an Elf card from your hand.)";
+    let behold_elf = Effect::OptionalPayment {
+        cost: PaymentCost::Behold(CardPredicate::subtype("Elf")),
+        if_paid: vec![Effect::untap(ObjectSelector::Moved)],
+        if_declined: vec![],
+    };
     CardDefinition {
         key: "hob.elven_passage",
         scryfall_id: "dd1fd2ab-2565-4798-a832-fc849df82f74",
@@ -1328,9 +1333,8 @@ fn elven_passage() -> CardDefinition {
                     PaymentCost::Life(1),
                     PaymentCost::source(How::Sacrificed),
                 ],
-                // "That land" is the search's move, read in the selection's
-                // scope; the shuffle moves nothing. Beholding with no land
-                // found would untap nothing, so it is not offered.
+                // "That land" is the move in the search scope. Beholding
+                // is optional even when the search finds nothing.
                 effects: vec![Effect::select_cards(
                     ObjectSelector::Zone(ZoneType::Library),
                     CardPredicate::basic_land(),
@@ -1339,13 +1343,9 @@ fn elven_passage() -> CardDefinition {
                     vec![
                         Effect::put_onto_battlefield(ObjectSelector::Selected, true),
                         Effect::ShuffleLibrary,
-                        Effect::OptionalPayment {
-                            cost: PaymentCost::Behold(CardPredicate::subtype("Elf")),
-                            if_paid: vec![Effect::untap(ObjectSelector::Moved)],
-                            if_declined: vec![],
-                        },
+                        behold_elf.clone(),
                     ],
-                    vec![Effect::ShuffleLibrary],
+                    vec![Effect::ShuffleLibrary, behold_elf],
                 )],
                 ..Default::default()
             }],

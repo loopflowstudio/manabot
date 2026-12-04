@@ -1951,7 +1951,7 @@ fn elven_passage_fetches_a_tapped_basic_and_untaps_it_when_an_elf_is_beheld() {
         inspect::{card_of, offered_cards, permanent_of, tapped},
         play::{activate, choose, select_card},
     };
-    use managym::agent::action::Action;
+    use managym::{agent::action::Action, flow::event::GameEvent};
 
     for elf in ["battlefield", "hand", "none"] {
         let mut s = five_color_setup(&["Elven Passage", "Llanowar Elves"]);
@@ -1968,6 +1968,20 @@ fn elven_passage_fetches_a_tapped_basic_and_untaps_it_when_an_elf_is_beheld() {
         activate(&mut s, passage, 0);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         assert_eq!(s.life(0), life - 1);
+        if elf == "hand" {
+            let mut no_land = s.clone();
+            let object = beheld.expect("Elf in hand");
+            let definition = no_land.game().state[object].definition_id;
+            choose(&mut no_land, |a| matches!(a, Action::Decline { .. }));
+            choose(
+                &mut no_land,
+                |a| matches!(a, Action::SelectCard { object: chosen, .. } if *chosen == object),
+            );
+            assert!(no_land.drain_events().iter().any(|event| matches!(
+                event,
+                GameEvent::CardRevealed { definition: revealed, .. } if *revealed == definition
+            )));
+        }
         let forest = *offered_cards(&s)
             .iter()
             .find(|card| s.game().state[**card].name == "Forest")
