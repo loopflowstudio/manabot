@@ -403,6 +403,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::AllCreatureTypes",
             Seen::Via("its shared-effect row"),
         ),
+        Modification::MultiplyTokens(_) => (
+            "Modification::MultiplyTokens",
+            Seen::Via("its shared player-effect row with the multiplier as its amount"),
+        ),
         Modification::CantBeCountered => ("Modification::CantBeCountered", Seen::Via("its shared-effect row on the spell")),
         Modification::NextCreatureCastFlash => (
             "Modification::NextCreatureCastFlash",
@@ -526,6 +530,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::HasAbilitiesOfSource),
         permanent(Modification::SetName("Humble Merchant".into())),
         permanent(Modification::AllCreatureTypes),
+        (true, Modification::MultiplyTokens(2)),
     ]
 }
 
@@ -7471,6 +7476,11 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             "Wilt-Leaf Liege",
             &["ReplacementEffect::DiscardedInstead"][..],
         ),
+        (
+            "Eruth, Tormented Prophet",
+            &["ReplacementEffect::DrawInstead", "Effect::GrantPlay"][..],
+        ),
+        ("Kaya, Geist Hunter", &["Modification::MultiplyTokens"][..]),
         (
             "Myojin of Night's Reach",
             &["Condition::CastFrom", "Effect::DiscardHand"][..],

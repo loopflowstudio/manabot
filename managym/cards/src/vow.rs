@@ -211,6 +211,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         cemetery_gatekeeper(),
         cemetery_prowler(),
         jacob_hauken_inspector(),
+        eruth_tormented_prophet(),
+        kaya_geist_hunter(),
     ]
 }
 
@@ -7436,4 +7438,99 @@ fn jacob_hauken_inspector() -> CardDefinition {
             ..Default::default()
         })),
     }
+}
+
+// ---------------------------------------------------------------------------
+// Draw and token-creation replacements (CR 614.1a, 121.2)
+// ---------------------------------------------------------------------------
+
+fn eruth_tormented_prophet() -> CardDefinition {
+    let text_box = "If you would draw a card, exile the top two cards of your library instead. You may play those cards this turn.";
+    single_faced(
+        "vow.eruth_tormented_prophet",
+        "9f764077-df2d-4ac7-b507-2c8e08386d49",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            replacement_effects: vec![ReplacementEffect::DrawInstead {
+                who: Actor::You,
+                effects: Effect::exile_top_to_play(2, PlayWindow::ThisTurn),
+            }],
+            ..creature(
+                "Eruth, Tormented Prophet",
+                "{1}{U}{R}",
+                &["Human", "Wizard"],
+                2,
+                4,
+                text_box,
+            )
+        },
+    )
+}
+
+fn kaya_geist_hunter() -> CardDefinition {
+    let text_box = "+1: Creatures you control gain deathtouch until end of turn. Put a +1/+1 counter on up to one target creature token you control.\n−2: Until end of turn, if one or more tokens would be created under your control, twice that many of those tokens are created instead.\n−6: Exile all cards from all graveyards, then create a 1/1 white Spirit creature token with flying for each card exiled this way.";
+    let loyalty = ActivatedAbilityDefinition::loyalty;
+    let creature_token = TargetSpec::PermanentYouControl {
+        predicate: CardPredicate {
+            token: true,
+            ..CardPredicate::creature()
+        },
+    };
+    single_faced(
+        "vow.kaya_geist_hunter",
+        "a98a208c-ee2b-4672-a43b-f4a708585b1a",
+        PrintedCharacteristics {
+            name: "Kaya, Geist Hunter".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}{B}")),
+            types: CardTypes::new([CardType::Planeswalker]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Kaya".into()],
+            loyalty: Some(3),
+            activated_abilities: vec![
+                loyalty(
+                    1,
+                    vec![
+                        Effect::until_end_of_turn(
+                            ObjectSelector::each_you_control(CardPredicate::creature()),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch])),
+                        ),
+                        Effect::TargetClause {
+                            requirement: TargetRequirement::up_to(1, creature_token.clone()),
+                            effects: vec![Effect::put_counters(
+                                ObjectSelector::Target(creature_token),
+                                CounterKind::PlusOnePlusOne,
+                                1,
+                            )],
+                        },
+                    ],
+                ),
+                loyalty(
+                    -2,
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::You,
+                        Modification::MultiplyTokens(2),
+                    )],
+                ),
+                loyalty(
+                    -6,
+                    vec![
+                        Effect::exile(ObjectSelector::graveyard(
+                            Actor::AnyPlayer,
+                            CardPredicate::default(),
+                        )),
+                        Effect::create_tokens(
+                            "token.flying_spirit",
+                            EffectValue::Objects {
+                                of: Box::new(ObjectSelector::Moved),
+                                predicate: None,
+                                in_zone: None,
+                            },
+                        ),
+                    ],
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
 }

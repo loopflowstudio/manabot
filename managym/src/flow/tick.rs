@@ -414,7 +414,9 @@ impl Game {
                 let is_first_player_first_turn =
                     self.state.turn.turn_number == 1 && active == PlayerId(0);
                 if !is_first_player_first_turn {
-                    self.draw(active, 1, true);
+                    if let Some((replacement, _)) = self.draw(active, 1, true) {
+                        self.run_frame(replacement);
+                    }
                 }
                 None
             }

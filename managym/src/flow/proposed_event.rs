@@ -636,6 +636,7 @@ impl ReplacementCandidate {
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!("Discard into {to:?} instead")
             }
+            ReplacementEffect::DrawInstead { .. } => "Replace the draw".into(),
             ReplacementEffect::ExileIfWouldDie { .. } => "Exile instead of dying".into(),
             ReplacementEffect::AdventureExile => "Exile on Adventure".into(),
             ReplacementEffect::EntersPrepared => "Enter prepared".into(),
@@ -1128,6 +1129,20 @@ impl Game {
                 to: ZoneType::Graveyard,
                 entry: ZoneEntry::default(),
             };
+        }
+        // A resolved "twice that many of those tokens are created instead"
+        // on the creating player (CR 614.1a). Multiplying commutes with every
+        // token replacement, so the order the affected player would choose
+        // (CR 616.1) cannot change the result; each record applies once.
+        if let ProposedEvent::CreateTokens {
+            controller, count, ..
+        } = &mut event
+        {
+            for record in self.player_effects(*controller) {
+                if let Modification::MultiplyTokens(multiplier) = record.modification {
+                    *count = count.saturating_mul(multiplier).max(0);
+                }
+            }
         }
         Some(PendingEvent {
             event,

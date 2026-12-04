@@ -3051,11 +3051,30 @@ impl Game {
                 // loses via state-based actions (CR 704.5c), same as the draw step.
                 let count = self.effect_value(count, frame).max(0) as usize;
                 frame.cards_drawn = 0;
-                for player in self.selected_players(who, frame) {
+                let players = self.selected_players(who, frame);
+                for (index, &player) in players.iter().enumerate() {
                     let before = self.state.turn.history[player.0].cards_drawn;
-                    self.draw_cards(player, count);
+                    let replaced = self.draw(player, count, false);
                     frame.cards_drawn +=
                         (self.state.turn.history[player.0].cards_drawn - before) as i32;
+                    let Some((replacement, owed)) = replaced else {
+                        continue;
+                    };
+                    // CR 121.2, 614.6: the replacement's instructions run
+                    // in the draw's place, then this player's remaining
+                    // draws, then each later player's, then this frame's
+                    // next instruction.
+                    let draws = |player: PlayerId, count: usize| {
+                        EffectFrame::new(player, vec![Effect::draw_cards((count as i32).into())])
+                    };
+                    for &later in players[index + 1..].iter().rev() {
+                        frame.enter_child(draws(later, count));
+                    }
+                    if owed > 0 {
+                        frame.enter_child(draws(player, owed));
+                    }
+                    frame.enter_child(replacement);
+                    break;
                 }
                 None
             }

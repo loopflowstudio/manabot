@@ -693,7 +693,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 47] = [
+pub const MODIFICATION_NAMES: [&str; 48] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -741,6 +741,7 @@ pub const MODIFICATION_NAMES: [&str; 47] = [
     "CantBeCountered",
     "Copy",
     "StateBasedActionDoesntApply",
+    "MultiplyTokens",
 ];
 
 impl ContinuousEffectData {
@@ -890,6 +891,10 @@ impl ContinuousEffectData {
                 "ModeChosen"
             }
             Modification::HasAbilitiesOfSource => "HasAbilitiesOfSource",
+            Modification::MultiplyTokens(multiplier) => {
+                data.amount = Some(*multiplier);
+                "MultiplyTokens"
+            }
         };
         debug_assert!(
             MODIFICATION_NAMES.contains(&name),

@@ -2878,6 +2878,21 @@ fn continuous_description_in(
             format!("{subject} has all activated and triggered abilities of the chosen card")
         }
         Modification::AllCreatureTypes => format!("{subject} has all creature types{until}"),
+        Modification::MultiplyTokens(multiplier) => {
+            let times = match multiplier {
+                2 => "twice".to_string(),
+                n => format!("{n} times"),
+            };
+            let whose = match affected {
+                ObjectSelector::You => "your".to_string(),
+                _ => format!("{subject}'s"),
+            };
+            let rule = format!("one or more tokens would be created under {whose} control, {times} that many of those tokens are created instead");
+            match until.trim_start().split_at_checked(1) {
+                Some((first, rest)) => format!("{}{rest}, if {rule}", first.to_uppercase()),
+                None => format!("If {rule}"),
+            }
+        }
     }
 }
 

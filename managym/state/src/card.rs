@@ -709,6 +709,14 @@ pub enum ReplacementEffect {
         to: ZoneType,
     },
     EntersPrepared,
+    /// "If [who] would draw a card, [effects] instead" (CR 614.1a, 614.6):
+    /// each card drawn is its own event (CR 121.2), and a replaced draw is
+    /// no draw, so an empty library loses nothing (CR 121.4). The effects
+    /// run as the source's controller.
+    DrawInstead {
+        who: super::ability::Actor,
+        effects: Vec<Effect>,
+    },
     /// Combat damage that would be dealt to the protected permanent is
     /// prevented (CR 615.1a). Only a resolved `Modification::PreventCombatDamage`
     /// record offers it; no definition prints it.

@@ -225,6 +225,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Kaito", Planeswalker),
     ("Kangaroo", Creature),
     ("Kavu", Creature),
+    ("Kaya", Planeswalker),
     ("Kelpien", Creature),
     ("Kirin", Creature),
     ("Kithkin", Creature),

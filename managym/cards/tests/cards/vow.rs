@@ -8062,7 +8062,7 @@ fn jacob_hauken_face_down_exile_stays_private_and_playable_after_transform() {
     s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
     let jacob = s.force_permanent_on_battlefield(0, "Jacob Hauken, Inspector");
     clear_summoning_sickness(&mut s, jacob);
-    let mut inspect_exile = |s: &mut Scenario, name: &str, transform: bool| {
+    let inspect_exile = |s: &mut Scenario, name: &str, transform: bool| {
         let card = force_new_card_in_hand(s, 0, name);
         pin_top(s, &["Mountain"]);
         s.game_mut().state.permanents[jacob]
@@ -8118,4 +8118,131 @@ fn jacob_hauken_face_down_exile_stays_private_and_playable_after_transform() {
     settle(&mut s);
     s.assert_life(1, 17);
     assert!(!castable(&mut s, ogre), "once during each of your turns");
+}
+
+fn battlefield_named(s: &Scenario, player: usize, name: &str) -> usize {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Battlefield, PlayerId(player))
+        .iter()
+        .filter(|&&id| s.game().state[id].name == name)
+        .count()
+}
+
+/// Each card Divination would draw is its own replaced event (CR 121.2): the
+/// first exiles two cards, the second the last one. Nothing is drawn, so the
+/// empty library loses nothing (CR 121.4), and the exiled Bolt is playable.
+#[test]
+fn eruth_replaces_each_draw_and_an_empty_library_loses_nothing() {
+    let mut s = five_color_setup(&["Eruth, Tormented Prophet", "Divination", "Lightning Bolt"]);
+    play::enter_and_settle(&mut s, "Eruth, Tormented Prophet");
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    let bolt = pin_top(&mut s, &["Lightning Bolt"])[0];
+    let library = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(0))
+        .to_vec();
+    for &object in &library[..library.len() - 3] {
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+    }
+    let drawn = s.game().state.turn.history[0].cards_drawn;
+    let exiled = s.game().state.zones.size(ZoneType::Exile, PlayerId(0));
+    cast_card(&mut s, divination);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 0, "nothing was drawn");
+    assert_eq!(s.game().state.turn.history[0].cards_drawn, drawn);
+    assert_eq!(s.game().state.zones.size(ZoneType::Library, PlayerId(0)), 0);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Exile, PlayerId(0)),
+        exiled + 3
+    );
+    let bolt = now(&s, bolt);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    play::cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!s.game().is_game_over());
+}
+
+/// The draw step's draw is replaced too, and the cards are playable only
+/// that turn.
+#[test]
+fn eruth_replaces_the_draw_step() {
+    let mut s = five_color_setup(&["Eruth, Tormented Prophet", "Lightning Bolt"]);
+    play::enter_and_settle(&mut s, "Eruth, Tormented Prophet");
+    s.advance_to_active_step(1, StepKind::Main);
+    let top = pin_top(&mut s, &["Lightning Bolt", "Lightning Bolt"]);
+    let exiled = s.game().state.zones.size(ZoneType::Exile, PlayerId(0));
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(hand(&s, 0).len(), 0);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Exile, PlayerId(0)),
+        exiled + 2
+    );
+    s.set_player_mana_pool(0, "R");
+    let first = now(&s, top[0]);
+    assert!(castable(&mut s, first));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "R");
+    let second = now(&s, top[1]);
+    assert!(!castable(&mut s, second), "only that turn");
+}
+
+/// Kaya's −2 is a player record until end of turn: each record doubles a
+/// creation, so two make four of one token (CR 616.1). Next turn the −6
+/// exiles both graveyards and makes one Spirit per card, undoubled.
+#[test]
+fn kaya_doubles_tokens_this_turn_and_exiles_graveyards_for_spirits() {
+    let mut s = five_color_setup(&["Kaya, Geist Hunter", "Gray Ogre", "Lightning Bolt"]);
+    let kaya = s.force_permanent_on_battlefield(0, "Kaya, Geist Hunter");
+    game::set_counters(&mut s, kaya, CounterKind::Loyalty, 9);
+    activate(&mut s, kaya, 1);
+    settle(&mut s);
+    s.game_mut()
+        .create_token("token.flying_spirit", PlayerId(0));
+    assert_eq!(battlefield_named(&s, 0, "Spirit Token"), 2);
+    player_effect(
+        &mut s,
+        0,
+        Modification::MultiplyTokens(2),
+        EffectDuration::EndOfTurn,
+    );
+    s.game_mut()
+        .create_token("token.flying_spirit", PlayerId(0));
+    assert_eq!(
+        battlefield_named(&s, 0, "Spirit Token"),
+        6,
+        "two records make four"
+    );
+    s.game_mut()
+        .create_token("token.flying_spirit", PlayerId(1));
+    assert_eq!(
+        battlefield_named(&s, 1, "Spirit Token"),
+        1,
+        "only under your control"
+    );
+
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, kaya, 2);
+    settle(&mut s);
+    for seat in [0, 1] {
+        assert_eq!(
+            s.game()
+                .state
+                .zones
+                .size(ZoneType::Graveyard, PlayerId(seat)),
+            0
+        );
+    }
+    assert_eq!(battlefield_named(&s, 0, "Spirit Token"), 6 + 3);
 }

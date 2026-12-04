@@ -774,6 +774,7 @@ vow.dreamshackle_geist	dbl prm pvow
 vow.drogskol_infantry	dbl
 vow.dying_to_serve	dbl prm pvow
 vow.edgar_charmed_groom	dbl pvow
+vow.eruth_tormented_prophet	dbl pvow
 vow.estwald_shieldbasher	dbl
 vow.faithbound_judge	dbl prm pvow
 vow.falkenrath_celebrants	dbl j25 plst
@@ -813,6 +814,7 @@ vow.innocent_traveler	dbl
 vow.into_the_night	dbl
 vow.jacob_hauken_inspector	dbl pvow
 vow.katilda_dawnhart_martyr	dbl pvow
+vow.kaya_geist_hunter	dbl prm pvow tdc
 vow.kessig_wolfrider	dbl prm pvow
 vow.kindly_ancestor	dbl
 vow.lacerate_flesh	dbl

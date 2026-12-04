@@ -101,6 +101,7 @@ impl BoardArithmeticProfile {
             ReplacementEffect::AsEntersChoose { .. }
             | ReplacementEffect::AdventureExile
             | ReplacementEffect::DiscardedInstead { .. }
+            | ReplacementEffect::DrawInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::PreventCombatDamage
             | ReplacementEffect::EntersTapped

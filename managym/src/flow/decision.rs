@@ -472,7 +472,7 @@ impl EffectFrame {
     }
 
     /// Run `child` now; this frame continues when it completes.
-    fn enter_child(&mut self, child: Self) {
+    pub(crate) fn enter_child(&mut self, child: Self) {
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Frame(Box::new(parent));
     }

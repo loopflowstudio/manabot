@@ -169,6 +169,9 @@ pub enum Modification<N = i32> {
     /// A later type change that replaces its creature types or removes
     /// Creature ends it; losing abilities does not.
     AllCreatureTypes,
+    /// Replacement on a player: tokens that would be created under their
+    /// control are created this many times over instead (CR 614.1a).
+    MultiplyTokens(i32),
 }
 
 impl<N> Modification<N> {
@@ -259,6 +262,7 @@ impl<N> Modification<N> {
             Self::ModeChosen { mode } => Modification::ModeChosen { mode: *mode },
             Self::HasAbilitiesOfSource => Modification::HasAbilitiesOfSource,
             Self::AllCreatureTypes => Modification::AllCreatureTypes,
+            Self::MultiplyTokens(multiplier) => Modification::MultiplyTokens(*multiplier),
         }
     }
 }
