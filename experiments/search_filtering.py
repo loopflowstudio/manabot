@@ -455,9 +455,10 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     precision = "bf16" if checkpoint == CHAMPION_CHECKPOINT else "float32"
     arms = screen()
     selection = os.environ.get("MANABOT_FILTER_BUDGETS")
-    calibration = int(os.environ.get("MANABOT_FILTER_CALIBRATE", "0"))
-    if calibration not in (0, 1, 2) or (calibration and not selection):
-        raise ValueError("calibration requires finalist budgets and a pass of 1 or 2")
+    timing = os.environ.get("MANABOT_FILTER_CALIBRATE", "0")
+    if timing not in ("0", "initial", "1", "2") or (timing != "0" and not selection):
+        raise ValueError("timing requires finalist budgets and an initial, 1 or 2 pass")
+    calibration = 0 if timing == "initial" else int(timing)
     phase = "screen"
     indices = range(12, 16)
     pairs = [(name, "raw") for name in arms]
@@ -474,8 +475,8 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             if budget < 1:
                 raise ValueError(f"invalid allocation for {name}")
             arms[name] = arms[name].model_copy(update={"budget": budget})
-        if calibration:
-            phase = "calibration"
+        if timing != "0":
+            phase = "initial" if timing == "initial" else "calibration"
             pairs = [(name, "raw") for name in sorted(names | {"incumbent"})]
         else:
             phase = "confirmation"

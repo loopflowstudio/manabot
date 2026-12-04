@@ -55,6 +55,21 @@ All 28 blocks replayed in each timing pass (112 games each). Only the two depth-
 
 Fetch the run data with `uv run --extra artifacts python -m manabot.data fetch experiments/data/search_filtering`. Each ZIP contains the Etude schedule, recorded players, seats, match outcomes, game scores, decision measurements, blob index and native replays. The accompanying JSON summarizes each matchup, including per-deal skip rates, depth distributions and low-prior opportunities.
 
+### Width-64 confirmation
+
+The full tree beat each flat opponent on the 12 fresh deals, meeting the registered strength and latency criteria in both duels. All 108 blocks replayed (432 games), with zero invalid timing or probability readings across 76,716 decisions. Each row below covers 48 games. The interval resamples the 12 whole deals.
+
+| Candidate versus opponent | Score | Whole-deal 95% interval | Mean time ratio | p95 time ratio |
+| --- | ---: | ---: | ---: | ---: |
+| Full tree versus plain flat, depth 12 | 28/48 (58.3%) | 52.1–64.6% | 0.951 | 0.423 |
+| Full tree versus incumbent | 28/48 (58.3%) | 52.1–64.6% | 0.942 | 0.409 |
+| Plain flat, depth 12 versus incumbent | 24/48 (50.0%) | 50.0–50.0% | 0.991 | 1.033 |
+| Filtered tree versus full tree | 22/48 (45.8%) | 39.6–50.0% | 1.105 | 1.109 |
+
+Filtering reached a mean deepest ply of 7.36 versus 4.22 for the full tree. Mean leaf ply was 6.82 versus 3.77. The filtered tree took 10.47% longer per decision in this duel, just outside the registered band, so the matched-time depth prediction remains unresolved. For the plain flat arm versus the incumbent, every deal split two games each. The zero-width empirical bootstrap interval describes those 12 identical deal scores.
+
+2026-12-04 — The full tree qualifies for the conditional width-384 comparison. Its initial timing panel uses the same seven arms against raw on deals 12–15, with 32 flat rollouts or 128 tree Commands. It retains the width-64 finalists and measures allocations anew in bf16 on the owned mini.
+
 ## Etude declaration
 
 The default declaration screens width 64. For calibration and confirmation set `MANABOT_FILTER_BUDGETS` to a JSON object with `flat` (the winning full-root flat arm), `tree` (`mirror-full` or `mirror-top2`), `interior` (the selected flat filter), and `budgets` mapping every distinct comparison arm except raw and incumbent to its integer allocation. Flat keys are `flat-{plain,floor,top2,mass95,sharp}-{12,24}`. Set `MANABOT_FILTER_CALIBRATE` to 1 or 2 for the respective timing pass and unset it for fresh-deal confirmation. Each pass has its own match keys, including when a budget stays fixed. For conditional replication use `MANABOT_FILTER_CHECKPOINT=champion`. [Etude experiment](../search_filtering.py)
