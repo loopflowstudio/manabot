@@ -320,3 +320,34 @@ def test_logit_z_loss_penalizes_the_legal_shift_and_masks_padding() -> None:
     for invalid in (-1.0, float("inf"), float("nan")):
         with pytest.raises(ValueError, match="invalid damping coefficients"):
             damped_policy_loss(*args, **options, logit_z_loss=invalid)
+
+
+def test_advantage_scale_changes_only_the_surrogate_gradient() -> None:
+    logits = torch.tensor([[0.4, -0.6], [-0.2, 0.3]], requires_grad=True)
+    actions = torch.tensor([0, 1])
+    advantages = torch.tensor([0.8, -1.2])
+    behavior = torch.tensor([[0.6, 0.4], [0.5, 0.5]])
+    reference = torch.full_like(behavior, 0.5)
+    valid = torch.ones_like(behavior, dtype=torch.bool)
+    options = dict(clip=0.2, collection_kl=0.1, tau=0.05, logit_z_loss=1e-4)
+
+    def gradient(advantages: torch.Tensor, scale: float) -> torch.Tensor:
+        loss = damped_policy_loss(
+            rl,
+            logits,
+            actions,
+            advantages,
+            behavior.log(),
+            reference,
+            valid,
+            advantage_scale=scale,
+            **options,
+        )
+        return torch.autograd.grad(loss.sum(), logits)[0]
+
+    regularizers = gradient(torch.zeros_like(advantages), 1.0)
+    surrogate = gradient(advantages, 1.0) - regularizers
+    assert (surrogate != 0).any() and (regularizers != 0).any()
+    torch.testing.assert_close(
+        gradient(advantages, 0.35), regularizers + 0.35 * surrogate
+    )
