@@ -580,11 +580,16 @@ impl<A: Borrow<ActivatedAbilityDefinition>> ActivatedTargeting<A> {
         }
     }
 
+    /// Activations omit clause indices until a target belongs to a later clause.
+    pub(super) fn clause_indices(&self) -> impl Iterator<Item = usize> + Clone + '_ {
+        (0..self.chosen.len()).map(|slot| self.target_req_indices.get(slot).copied().unwrap_or(0))
+    }
+
     /// Indices into `chosen` belonging to clause `requirement`.
     pub fn clause_slots(&self, requirement: usize) -> impl Iterator<Item = usize> + Clone + '_ {
-        (0..self.chosen.len()).filter(move |slot| {
-            self.target_req_indices.get(*slot).copied().unwrap_or(0) == requirement
-        })
+        self.clause_indices()
+            .enumerate()
+            .filter_map(move |(slot, clause)| (clause == requirement).then_some(slot))
     }
 
     /// The targets already chosen for clause `requirement`.

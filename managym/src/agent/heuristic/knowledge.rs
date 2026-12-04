@@ -193,7 +193,7 @@ impl Effects {
             }
         }
         if result.clauses.is_empty() {
-            result.targeting = effect_target_requirements(effects.iter()).into_owned();
+            result.targeting = effect_target_requirements(effects).into_owned();
         }
         result
     }

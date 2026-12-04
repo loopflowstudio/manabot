@@ -1255,7 +1255,7 @@ impl ActivatedAbilityDefinition {
 
     /// The activation's targeting clauses (CR 602.2b, 601.2c), in order.
     pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
-        effect_target_requirements(self.effects.iter())
+        effect_target_requirements(&self.effects)
     }
 
     pub fn has_target_requirements(&self) -> bool {
@@ -2480,10 +2480,7 @@ impl PrintedCharacteristics {
     pub fn spell_effects_in_modes<'a, 'm>(
         &'a self,
         chosen: &'m [usize],
-    ) -> impl Iterator<Item = &'a Effect> + Clone + 'm
-    where
-        'a: 'm,
-    {
+    ) -> impl Iterator<Item = &'a Effect> + Clone + use<'a, 'm> {
         self.spell_effects.iter().flat_map(move |effect| {
             let (plain, modal) = match effect {
                 Effect::Modal(rule) => (None, Some(rule)),
@@ -2506,7 +2503,7 @@ impl PrintedCharacteristics {
     /// target share the inferred single clause.
     pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
         if self.targeting.is_empty() {
-            effect_target_requirements(self.spell_effects.iter())
+            effect_target_requirements(&self.spell_effects)
         } else {
             Cow::Borrowed(&self.targeting)
         }

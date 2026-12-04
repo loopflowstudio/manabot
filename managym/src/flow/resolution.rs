@@ -1404,9 +1404,7 @@ impl Game {
             StackObject::Spell(spell) => copy_face
                 .unwrap_or_else(|| &self.state[spell.object])
                 .target_requirements_for_modes(&spell.chosen_modes),
-            StackObject::ActivatedAbility(ability) => {
-                effect_target_requirements(ability.effects.iter())
-            }
+            StackObject::ActivatedAbility(ability) => effect_target_requirements(&ability.effects),
             StackObject::TriggeredAbility(trigger) => {
                 stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
             }

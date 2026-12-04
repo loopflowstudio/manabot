@@ -599,21 +599,21 @@ impl Game {
     /// relation reads this one keeps a candidate (`candidates`) relating to
     /// the choice. Lookahead is one clause deep, as relations name one
     /// earlier clause.
-    pub(crate) fn relations_admit(
+    pub(super) fn relations_admit<'a, I: Iterator<Item = Target>>(
         &self,
-        requirements: &[TargetRequirement],
+        requirements: &'a [TargetRequirement],
         clause: usize,
         target: Target,
-        chosen: &[(usize, Target)],
-        candidates: impl Fn(&TargetRequirement) -> Vec<Target>,
+        chosen: impl Iterator<Item = (usize, Target)> + Clone,
+        candidates: impl Fn(&'a TargetRequirement) -> I,
     ) -> bool {
         let Some(requirement) = requirements.get(clause) else {
             return true;
         };
-        if !self.relation_admits(requirement, clause, target, chosen.iter().copied()) {
+        if !self.relation_admits(requirement, clause, target, chosen.clone()) {
             return false;
         }
-        let with = chosen.iter().copied().chain([(clause, target)]);
+        let with = chosen.chain([(clause, target)]);
         requirements
             .iter()
             .enumerate()
@@ -633,7 +633,6 @@ impl Game {
             })
             .all(|(index, later)| {
                 candidates(later)
-                    .into_iter()
                     .any(|candidate| self.relation_admits(later, index, candidate, with.clone()))
             })
     }
@@ -677,21 +676,17 @@ impl Game {
         requirements: &[TargetRequirement],
         target: Target,
     ) -> bool {
-        let chosen: Vec<(usize, Target)> = trigger
+        let chosen = trigger
             .target_req_indices
             .iter()
             .copied()
-            .zip(trigger.targets.iter().copied())
-            .collect();
+            .zip(trigger.targets.iter().copied());
         self.relations_admit(
             requirements,
             trigger.requirement_index,
             target,
-            &chosen,
-            |later| {
-                self.legal_clause_targets(later, trigger.controller, trigger.source_identity)
-                    .collect()
-            },
+            chosen,
+            |later| self.legal_clause_targets(later, trigger.controller, trigger.source_identity),
         )
     }
 
@@ -862,7 +857,7 @@ impl Game {
             .unwrap_or_default();
         self.mode_selection(trigger.controller, rule, &trigger.chosen_modes, |index| {
             !chosen_before.contains(&index)
-                && effect_target_requirements(rule.modes[index].iter())
+                && effect_target_requirements(&rule.modes[index])
                     .iter()
                     .all(|requirement| {
                         requirement.min == 0

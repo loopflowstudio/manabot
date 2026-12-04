@@ -1464,14 +1464,17 @@ impl Game {
             return true;
         }
         let spell = cast.spell(&self.state[object]);
-        let candidates = |requirement: &TargetRequirement| {
-            self.legal_spell_targets(player, object, spell, requirement)
-                .collect::<Vec<_>>()
-        };
-        self.legal_spell_targets(player, object, spell, requirement)
+        let candidates = |clause| self.legal_spell_targets(player, object, spell, clause);
+        candidates(requirement)
             .filter(|&target| {
                 requirement.relation.is_some()
-                    || self.relations_admit(requirements, index, target, &[], candidates)
+                    || self.relations_admit(
+                        requirements,
+                        index,
+                        target,
+                        std::iter::empty(),
+                        candidates,
+                    )
             })
             .nth(minimum - 1)
             .is_some()
@@ -2058,7 +2061,6 @@ impl Game {
 
     /// Candidates for clause `clause` of a spell being cast, given every
     /// target chosen so far and the clause each went to.
-    #[allow(clippy::too_many_arguments)]
     fn remaining_legal_targets(
         &self,
         targeting: &SpellTargeting,
@@ -2068,23 +2070,21 @@ impl Game {
         let requirement = &requirements[clause];
         let x = i32::from(targeting.cast.x);
         let spell = targeting.cast.spell(&self.state[targeting.object]);
-        let pairs: Vec<(usize, Target)> = targeting
+        let pairs = targeting
             .chosen_req_indices
             .iter()
             .copied()
-            .zip(targeting.chosen.iter().copied())
-            .collect();
-        self.legal_spell_targets(targeting.player, targeting.object, spell, requirement)
+            .zip(targeting.chosen.iter().copied());
+        let candidates =
+            |clause| self.legal_spell_targets(targeting.player, targeting.object, spell, clause);
+        candidates(requirement)
             .filter(|target| {
                 self.can_add_clause_target(
                     requirement,
                     x,
                     targeting.clause_targets(clause),
                     *target,
-                ) && self.relations_admit(requirements, clause, *target, &pairs, |later| {
-                    self.legal_spell_targets(targeting.player, targeting.object, spell, later)
-                        .collect()
-                })
+                ) && self.relations_admit(requirements, clause, *target, pairs.clone(), candidates)
             })
             .collect()
     }
@@ -2940,24 +2940,24 @@ impl Game {
         let Some(ability_source) = self.activation_ability_source(source) else {
             return Vec::new();
         };
-        let pairs: Vec<(usize, Target)> = targeting
-            .target_req_indices
-            .iter()
-            .copied()
-            .zip(targeting.chosen.iter().copied())
-            .collect();
-        let chosen: Vec<Target> = targeting.clause_targets(requirement).collect();
+        let pairs = targeting
+            .clause_indices()
+            .zip(targeting.chosen.iter().copied());
+        let chosen = targeting.clause_targets(requirement);
         let ability = targeting.ability.borrow();
         let mana = ability.mana_cost.with_x(u8::try_from(x).unwrap_or(u8::MAX));
         let mut payable = BTreeMap::new();
-        let candidates: Vec<Target> = self
-            .legal_clause_targets(clause, player, ability_source)
+        let legal = |clause| self.legal_clause_targets(clause, player, ability_source);
+        let candidates: Vec<Target> = legal(clause)
             .filter(|target| {
-                self.can_add_clause_target(clause, x, chosen.iter().copied(), *target)
-                    && self.relations_admit(&requirements, requirement, *target, &pairs, |later| {
-                        self.legal_clause_targets(later, player, ability_source)
-                            .collect()
-                    })
+                self.can_add_clause_target(clause, x, chosen.clone(), *target)
+                    && self.relations_admit(
+                        &requirements,
+                        requirement,
+                        *target,
+                        pairs.clone(),
+                        legal,
+                    )
                     && ability
                         .target_cost_reduction
                         .as_ref()
@@ -2981,23 +2981,16 @@ impl Game {
                         })
             })
             .collect();
-        if !clause.shares_creature_type {
+        if !clause.shares_creature_type || chosen.clone().count() + 1 >= clause.min {
             return candidates;
         }
-        let needs_partner = chosen.len() + 1 < clause.min;
         candidates
             .iter()
             .copied()
             .filter(|target| {
-                !needs_partner
-                    || candidates.iter().any(|partner| {
-                        self.can_add_clause_target(
-                            clause,
-                            x,
-                            chosen.iter().chain([target]).copied(),
-                            *partner,
-                        )
-                    })
+                candidates.iter().any(|partner| {
+                    self.can_add_clause_target(clause, x, chosen.clone().chain([*target]), *partner)
+                })
             })
             .collect()
     }

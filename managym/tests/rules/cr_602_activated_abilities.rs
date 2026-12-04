@@ -258,6 +258,45 @@ fn activation_needs_as_many_legal_targets_as_its_clause_minimum() {
 }
 
 #[test]
+fn second_activation_clause_excludes_the_creature_chosen_first() {
+    use crate::support::{
+        inspect::{card_of, offered_targets},
+        play::activate,
+    };
+    use managym::state::{
+        ability::{Effect, TargetRelation, TargetRequirement, TargetSpec},
+        card::ActivatedAbilityDefinition,
+        game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let source = card_of(&s, ogre);
+    let creature = TargetRequirement::one(TargetSpec::creature());
+    s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
+        effects: [
+            creature.clone(),
+            TargetRequirement {
+                relation: Some(TargetRelation::DistinctFromEarlier),
+                ..creature
+            },
+        ]
+        .into_iter()
+        .map(|requirement| Effect::TargetClause {
+            requirement,
+            effects: vec![],
+        })
+        .collect(),
+        ..Default::default()
+    }];
+
+    activate(&mut s, ogre, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(offered_targets(&s), [Target::Permanent(giant)]);
+}
+
+#[test]
 fn hand_activation_can_discard_its_source_to_pay_a_matching_cost() {
     use crate::support::{
         inspect::{now, zone_of},

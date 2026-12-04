@@ -187,17 +187,10 @@ impl<'a> TriggerRule<'a> {
     }
 
     /// Keep the whole rule until modes are final, then run them in rules order (CR 700.2b).
-    pub fn effects_for_modes(
-        self,
-        chosen_modes: Option<&[usize]>,
-    ) -> std::borrow::Cow<'a, [Effect]> {
-        match (self.effects, chosen_modes) {
-            ([Effect::TriggerModes(rule)], Some(chosen_modes)) => rule
-                .selected(chosen_modes)
-                .cloned()
-                .collect::<Vec<_>>()
-                .into(),
-            _ => self.effects.into(),
+    pub fn effects_for_modes(self, chosen_modes: Option<&[usize]>) -> Cow<'a, [Effect]> {
+        match self.modes().zip(chosen_modes) {
+            Some((rule, chosen)) => Cow::Owned(rule.selected(chosen).cloned().collect()),
+            None => Cow::Borrowed(self.effects),
         }
     }
 
@@ -208,13 +201,13 @@ impl<'a> TriggerRule<'a> {
     ) -> Cow<'a, [TargetRequirement]> {
         match self.modes().zip(chosen_modes) {
             Some((rule, chosen)) => effect_target_requirements(rule.selected(chosen)),
-            None => effect_target_requirements(self.effects.iter()),
+            None => effect_target_requirements(self.effects),
         }
     }
 
     /// Show the intervening condition with the program in observation frames.
     /// Until modes are chosen, show the whole rule.
-    pub fn shown(self, chosen_modes: Option<&[usize]>) -> std::borrow::Cow<'a, [Effect]> {
+    pub fn shown(self, chosen_modes: Option<&[usize]>) -> Cow<'a, [Effect]> {
         let effects = self.effects_for_modes(chosen_modes);
         match self.intervening_if {
             Some(condition) => vec![Effect::If {
@@ -2305,10 +2298,7 @@ impl Modes {
     pub fn selected<'a, 'm>(
         &'a self,
         chosen: &'m [usize],
-    ) -> impl Iterator<Item = &'a Effect> + Clone + 'm
-    where
-        'a: 'm,
-    {
+    ) -> impl Iterator<Item = &'a Effect> + Clone + use<'a, 'm> {
         chosen.iter().flat_map(|&index| &self.modes[index])
     }
 }
@@ -5006,25 +4996,23 @@ impl From<i32> for EffectValue {
 /// Explicit clauses preserve independent targets, including repeated specs.
 /// Unwrapped effects retain the shared "that target" convention.
 pub fn effect_target_requirements<'a>(
-    mut effects: impl Iterator<Item = &'a Effect> + Clone,
+    effects: impl IntoIterator<Item = &'a Effect>,
 ) -> Cow<'a, [TargetRequirement]> {
-    let mut clauses = effects.clone().filter_map(|effect| match effect {
-        Effect::TargetClause { requirement, .. } => Some(requirement),
-        _ => None,
-    });
-    match (clauses.next(), clauses.next()) {
-        (Some(first), Some(second)) => Cow::Owned(
-            [first, second]
-                .into_iter()
-                .chain(clauses)
-                .cloned()
-                .collect(),
-        ),
-        (Some(clause), None) => Cow::Borrowed(std::slice::from_ref(clause)),
-        (None, _) => match effects.find_map(Effect::target_spec) {
-            Some(spec) => Cow::Owned(vec![TargetRequirement::one(spec.clone())]),
-            None => Cow::Borrowed(&[]),
-        },
+    let mut clauses: Cow<'_, [TargetRequirement]> = Cow::Borrowed(&[]);
+    let mut inferred = None;
+    for effect in effects {
+        match effect {
+            Effect::TargetClause { requirement, .. } if clauses.is_empty() => {
+                clauses = Cow::Borrowed(std::slice::from_ref(requirement));
+            }
+            Effect::TargetClause { requirement, .. } => clauses.to_mut().push(requirement.clone()),
+            _ if clauses.is_empty() && inferred.is_none() => inferred = effect.target_spec(),
+            _ => {}
+        }
+    }
+    match (clauses.is_empty(), inferred) {
+        (true, Some(spec)) => Cow::Owned(vec![TargetRequirement::one(spec.clone())]),
+        _ => clauses,
     }
 }
 
@@ -5243,6 +5231,28 @@ impl TriggerCondition {
 #[cfg(test)]
 mod tests {
     use super::TriggerCondition;
+
+    #[test]
+    fn explicit_target_clauses_override_inference_and_keep_repeated_specs() {
+        use super::{
+            effect_target_requirements, Effect, ObjectSelector, TargetRequirement, TargetSpec,
+        };
+        let inferred = Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::any_target()));
+        let creature = TargetRequirement::one(TargetSpec::creature());
+        let explicit = Effect::TargetClause {
+            requirement: creature.clone(),
+            effects: vec![],
+        };
+
+        assert_eq!(
+            effect_target_requirements([&inferred, &inferred]).as_ref(),
+            [TargetRequirement::one(TargetSpec::any_target())]
+        );
+        assert_eq!(
+            effect_target_requirements([&inferred, &explicit, &inferred, &explicit]).as_ref(),
+            [creature.clone(), creature]
+        );
+    }
 
     #[test]
     fn prepared_preserves_a_nested_once_each_turn_limit() {
