@@ -3,8 +3,10 @@
 - **Remove `manabot/eval/local.py --backend mlx` and keep MLX strictly behind `eval/agent_loader.py` (made for review, reversible).**
   The task brief flagged this as an open decision. Keeping CPU float32 scalar local eval on MLX would force retaining `configure_cpu_inference`, `seeded_inference` (currently importing `preserve_rng` from deleted `mlx/runtime.py`), `seed`, `PolicyInference`/`CollectionMemory`, scalar sampling (`sample*`, `win_probabilities`, `normalize_logits`), and `backend_name` threading through `eval/{local,evaluation,match}.py`, `sim/{match,native_game}.py`, and `backends/__init__.py` (`local_cpu_backend`). Fast Mac evals run through Metal `eval/agent_loader.py` (`mlx_logits` / `PolicyCache`), while `eval/local.py` already defaults to Torch CPU. Choosing Torch-only for `eval/local.py` makes `MLXActorCritic` and `MLXBackend` strictly single-purpose Metal inference.
 
-- **Keep `value_head`, `value_token`, and `value_readout` declarations in `MLXActorCritic` (and `evaluate()` alongside `evaluate_logits()`).**
-  `value_token` participates in object self-attention (`mlx/policy.py:_attend_objects`), so it directly affects policy logits; keeping `value_head` and `value_readout` in `__init__` preserves `mlx/checkpoint.py:assemble`'s strict 1-to-1 checkpoint parameter verification (`set(parameters) ^ set(expected) == set()`). Keeping a 5-line `evaluate()` (with WDL expectation inlined so `mlx/rl.py` can be deleted) also keeps forward value parity testable and stays compatible with open PR #736 (`MTG-693`), while `evaluate_logits()` skips dead `_value_from_objects` work.
+- **Keep the three critic parameter groups for checkpoint admission.**
+  The value token shapes object attention and therefore action logits.
+  `value_head` and `value_readout` retain the saved parameter keys and shapes.
+  The forward exposes `evaluate_logits` and skips critic evaluation.
 
 - **Keep `manabot/training/rollout/numerics.py` and `manabot/belief/protocol.py`.**
   `numerics.py` (78L) backs the published `open_collector(..., numerics=...)` contract and fake-scope unit tests without circular Torch imports; `belief/protocol.py` (47L) preserves the Torch-free `manabot/sim/search/` and `manabot/belief/` boundary enforced by `tests/test_package_boundaries.py`.
@@ -53,3 +55,12 @@ managed worker when reporting the selected device.
 
 - **Captured update stays a Torch tool (made for review, reversible).** `experiments/tla_compile.py` (`v3-parity-rerun`) checks compiled vs eager CUDA on a captured update. Headless choice: keep `torch/capture.py` with `minibatches`, `Targets`, `Settings` moved in; delete the rest of `parity.py`. Alternative: treat the check as a one-time gate, drop the job from the declaration and delete capture (freeze commit `4cd8e2b30fd3` keeps it).
 - **PR #736 now conflicts with `main`.** The review now also recommends this Task landing first; #736 rebases.
+
+## Pass A
+
+- The latest sync brought in the credit-assignment fork and probe. The fork
+  uses the default Torch learner and the probe uses Torch because it samples
+  trajectories and reads critic values. The published report retains the
+  original MLX commands and receipts from the measured runs.
+- The resolver owns missing-extra diagnostics. MLX uses a plain package
+  initializer, and the serving path casts weights when preparing inference.

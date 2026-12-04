@@ -67,26 +67,19 @@ Expected result:
 
 ## Affected surfaces and consumers
 
-### 1. `manabot/backends/mlx/` (trimmed to 7 forward-only Metal inference files)
-- `manabot/backends/mlx/__init__.py`: keep the `mlx.core` optional-extra import guard; narrow `_FILES` to `{"arrays", "checkpoint", "decision_memory", "gru", "object_attention", "policy"}`.
-- `manabot/backends/mlx/arrays.py`: keep `mlx_device`, `precision_dtype`, `default_precision`, `to_mlx`, `to_numpy`; drop `FLOAT`, `training_precision`, `from_numpy`, `all_flags`, `read_diagnostics`, `float32`, `all_finite`, `flat_numpy`.
-- `manabot/backends/mlx/gru.py`: keep `_gru_cell`, `_compiled_gru_cell`, `PackedGRU`, `final_rows`, and a simple forward-only `gru_recurrence` loop (~15 lines). Delete `_gru_cell_backward`, `_compiled_gru_cell_backward`, `previous_rows`, `@mx.custom_function`, and `@recurrence.vjp` (~90 lines). Forward arithmetic is bit-for-bit identical because the existing forward already ran `_compiled_gru_cell` per step.
-- `manabot/backends/mlx/object_attention.py`: keep `qk_rms_norm`, `exclusive_projection`, and dense `[B, N, D]` `attend_objects`. Remove `CompactAttention` import and branches.
-- `manabot/backends/mlx/decision_memory.py`: keep both `transformer` and `gru` encoders, **including the `fold` branch** (de-risk finding: `manabot/eval/agents.py:334` passes `memory_fold=model.decision_memory == "gru"` during managed evaluation). Drop `mx.stop_gradient` calls.
-- `manabot/backends/mlx/policy.py`: keep `MLXActorCritic` with all checkpoint-loadable v11 modules (`Projection`, `RecentEventEncoder`, `ObjectAttention`, `AttentionReadout`, `SemanticCards`, `Facts`, `RecordReducer`, `SharedEffects`, `NameCandidates`, `Continuation`, `DecisionMemory`, belief embeddings, `focus_film`, `policy_film`, `stream_norm`, `value_token`, `value_readout`, `value_head`).
-  - **De-risk finding (`value_token`)**: `MLXActorCritic._attend_objects` (`manabot/backends/mlx/policy.py:1260`) concatenates `self.value_token` into object self-attention, which changes `encoded_objects` and therefore policy logits. Keeping `value_token`, `value_readout`, and `value_head` in `__init__` preserves exact logit output AND keeps `assemble`'s strict 1-to-1 checkpoint parameter verification (`set(parameters) ^ set(expected) == set()`).
-  - **De-risk finding (`mlx.rl` removal)**: `manabot/backends/mlx/policy.py:45-48` currently imports `expected_outcome` and `outcome_probabilities` from `mlx.rl` (which is deleted). Inline the 2-line WDL expectation (`probs = mx.softmax(raw, axis=-1); probs[:, 2] - probs[:, 0]`) in `MLXActorCritic.__call__` / `evaluate`.
-  - **PR #736 compatibility (superseded by F1)**: #736's `load_evaluator` calls `resolve("mlx", precision=...)`, `backend.load_policy`, `model.to("gpu")`, `model.prepare_inference()`, `model.config` plus members this branch has no caller for (`belief_count_buckets`, `value_semantic`, `_admission_spec`, `host_forward`). Keep the first set and `attention_columns` handling; drop the rest and `evaluate()`; #736 restores what it needs on rebase.
-  - Remove `ObjectEncoder`, `PolicyInference`, `CollectionMemory`, `frozen_state`, `forward_precision` master-weight-swap / `_cast_state` / `_master_parameters` / `set_precision`, `prepare` / `prepare_admitted` / `_prepare_observation` / `check_observation` / `object_trimming`, `bucketed_shapes`, `live_tokens`, `PackedAttention` / `_attend_groups`, `CompactAttention`, `sample` / `sample_logits` / `sample_rows` / `normalize_logits` / `win_probabilities` / `evaluate_probabilities` / `inference_scope` / `buffers` / `memory_gates` / `resident_bytes` / `admit_belief`.
-  - Cast parameters once in `prepare_inference()` (and in `assemble()` when `precision` is explicit or width-resolved so a loaded policy always carries its target compute dtype without master-weight swapping).
-- `manabot/backends/mlx/checkpoint.py`: keep `gru_name`, `put_parameter`, `mlx_names`, `mlx_parameters`, `assemble` (for `MLXActorCritic` only), and `MLXBackend` with only `name`, `precision`, `gpu_available()`, `clear_allocator_cache()`, `load_policy(path)` (F1). Delete `canonical_groups`, `canonical_from_mlx`, `policy_arrays`, `policy_buffers`, `save_checkpoint`, and all training/belief/parity/CPU-inference properties and methods on `MLXBackend`.
+### 1. Metal inference and device selection
 
-### 2. `manabot/eval/`, `manabot/sim/`, and `manabot/backends/__init__.py`
-- `manabot/eval/agent_loader.py`, `agents.py`, `batch_play.py`, `vector.py`, `workers.py`, `experiments/eval_throughput.py`: MLX remains the default Metal accelerator on Apple Silicon (`CUDA -> MLX -> MPS -> CPU`, `bf16` for `hidden_dim >= 160`, 2 workers on MLX). Change (F3): `select_device` takes the checkpoint's MLX-scorability instead of `scene: bool`; Scene and unsupported-field checkpoints fall to MPS.
-- **Decision made for review — remove `--backend mlx` from `eval/local.py`**:
-  - Remove `local_cpu_backend` from `manabot/backends/__init__.py` (keep `resolve("torch")` and `resolve("mlx", precision=...)`).
-  - Remove `--backend` CLI flag and `backend_name` threading from `manabot/eval/local.py`, `manabot/eval/evaluation.py`, `manabot/eval/match.py`, `manabot/sim/match.py`, `manabot/sim/native_game.py`, and `manabot/recipes/baseline.py:evaluate`. Scalar CPU local eval configures Torch CPU (one thread) directly via `resolve("torch")`.
-  - *Passed over*: keeping `eval/local.py --backend mlx`, which would force retaining `configure_cpu_inference`, `seeded_inference` (currently depending on deleted `mlx/runtime.py`), `seed`, `PolicyInference`/`CollectionMemory`, scalar sampling (`sample*`, `win_probabilities`, `normalize_logits`), and `backend_name` plumbing across 6 files for slow CPU float32 scalar play.
+MLX loads fixed weights from portable v11 checkpoints, casts and encodes the
+catalog once, then scores host-prepared decisions. The forward keeps padded
+attention, column selection, GRU and transformer memory, and the critic
+parameters needed to bind existing checkpoints. The value token still enters
+object attention. The policy returns float32 logits without evaluating the critic.
+
+`select_device(checkpoints=...)` uses the seated checkpoint headers when
+considering MLX. Unsupported checkpoints fall through to MPS or CPU, and an
+explicit MLX selection gives the refusal reason. Scalar local evaluation and
+the credit-assignment probe use Torch. Managed evaluation retains Metal bf16
+and the two-worker default.
 
 ### 3. `manabot/training/`, `manabot/recipes/`, `manabot/backends/torch/`, `manabot/policy/protocol.py`
 - Delete `manabot/training/updates/backend.py` and `manabot/training/state/backend.py`.
@@ -226,25 +219,15 @@ The next concept-review passes when, on the built branch:
 - F3 checkpoint-aware device selection — `719285c340` (303 tests passed in 174.6 s from `e5fb897a72`, incl. Apple GPU float32/bf16; public API, Ruff clean).
 - Synced `main` 4c92fda1b4 (MTG-689 default Inductor `torch.compile`): pass B's `Learner` edits keep its compile cache and `eager_forward()` paths.
 
-### Pass A (next): Trim MLX to forward-only Metal inference, keep capture as a Torch tool, finish review-2 fixes
-*Proves fast Mac Metal eval (`float32` + `bf16`, with/without GRU memory) works with all MLX training/belief/VJP/master-weight code gone, and the compiled-vs-eager capture check still imports and runs its tests.*
-- R2-1 first: build `torch/capture.py` (`capture`, `minibatches`, `Targets`, `Settings`), repoint `tla_compile.py`, `test_backend_capture.py`, `test_torch_backend_protocol.py`; then delete `parity.py`. Do not change `tla_compile.py`'s run or receipt identities.
-- R2-2 `select_device(..., checkpoints=())` across its six callers; R2-3 two-answer classification test.
-- F1: narrow `MLXBackend` to `name`/`precision`/`gpu_available`/`clear_allocator_cache`/`load_policy`; drop `read_policy`, `metadata`, `evaluate()` and caller-less `MLXActorCritic` members.
-- Delete the 10 MLX training files, 3 MLX belief files, `scripts/profile_mlx_learner.py`.
-- Trim the 7 surviving MLX files (`__init__.py`, `arrays.py`, `checkpoint.py`, `gru.py`, `object_attention.py`, `decision_memory.py`, `policy.py`) to forward-only inference (keep `attention_columns`, `value_token`/`value_head`/`value_readout` parameters, `evaluate_logits`, `prepare_inference`).
-- Remove `--backend mlx` / `local_cpu_backend` / `backend_name` from `backends/__init__.py`, `eval/{local,evaluation,match}.py`, `sim/{match,native_game}.py`, `recipes/baseline.py:evaluate`.
-- Delete `test_mlx_collection_readback.py`, `test_mlx_compiled_adam.py`, `test_mlx_continuation.py`, `test_mlx_workflow.py`, `test_mlx_learner_profile.py`; replace `tests/model/test_mlx_backend.py` with a focused Metal inference & bf16 parity suite; drop MLX parametrization from belief tests and `test_local_evaluation.py`; remove `test_mlx_choice_inspection_without_torch` and `parity.py` from `tests/test_package_boundaries.py`.
-- MLX training still referenced by `self_play`/recipes until pass B: if a deleted MLX module is imported from training, cut that branch in this pass rather than keep the module.
-- **Check**: `uv run --extra dev --extra evaluation --extra mlx python -m pytest tests/model/test_mlx_backend.py tests/model/test_backend_capture.py tests/eval/test_etude_agents.py tests/eval/test_eval_throughput.py tests/eval/test_vector_eval.py tests/eval/test_eval_workers.py tests/eval/test_local_evaluation.py tests/belief/ tests/training/test_tla_trophy_recipe.py -q`, plus `uv run python -c "import experiments.tla_compile"`-equivalent discovery check.
+- Pass A removed MLX training and the cross-backend parity harness, kept Torch update capture, and consolidated checkpoint-aware selection in `9dd21d8a709788c1b198fe5bcc75536eff90014b`. The verifier passed from `aec3beea59` in 395.366 s (642 Python passes, 2 skips, 344 Rust passes). The vector and worker fixtures, public API check, Ruff, all three Etude compile declarations and a Torch-free Metal bf16 smoke check also passed.
 
-### Pass B: Make `manabot/training/` and `manabot/recipes/` Torch-native with real `torch.Tensor` types
-- `torch/capture.py` patches `PolicyInference.prepare`, `ActorCritic.forward_distribution`, `self_play.collect` and `MinibatchReadback.add`; keep those names or move the patches with them (the retained capture tests fail if one moves).
+### Pass B (next): Make `manabot/training/` and `manabot/recipes/` Torch-native with real `torch.Tensor` types
+- Keep the Torch capture reader and writer running through the update refactor. `torch/capture.py` patches `PolicyInference.prepare`, `ActorCritic.forward_distribution`, `self_play.collect` and `MinibatchReadback.add`. Its readback hook also reads the damped update’s frame locals, so update the instrumentation alongside any renamed values.
 - Make the retired `"mlx"` `sampling_domain` refusal say MLX training was removed and to warm-start from the policy checkpoint.
 - Delete `manabot/training/updates/backend.py` and `manabot/training/state/backend.py`; remove `BackendLearner` from `policy/protocol.py`, `Learner.{loss,gradients,parameters}`, and `TorchBackend.{load,parameter_layout,gradient_layout}`.
 - Convert `manabot/training/updates/*`, `manabot/training/state/*`, `manabot/training/loops/self_play.py`, `manabot/training/rollout/selection_data.py`, `manabot/training/learning.py`, and all recipes under `manabot/recipes/` to direct Torch types and calls (removing `Learner.loss(closure)`, `SelfPlayRecipe.backend`, `TrainingBackend`, `"mlx"` `sampling_domain`, and `adam_steps_aligned`).
 - Update `experiments/tla_aligned_bf16.py:349`, `scripts/{inspect_batch,measure_history_off}.py`, and the 4 `belief/demo` + `verify/*` local protocols.
-- Migrate Torch-only continuation tests from `test_cross_backend_continuation.py` to `tests/training/test_torch_continuation.py` (updating `.github/workflows/manabot-integration.yml`), rescue Torch prefetch tests from `test_update_backend_protocols.py` and Torch-unique update tests from `test_update_backends.py`, delete those 3 files + `backend_fixtures.py`, and update all remaining training/model/package-boundary tests.
+- Update the Torch continuation, prefetch and update-edge tests retained in Pass A in `tests/training/test_torch_continuation.py`, `test_learner_readback.py` and `test_learner.py`. Add the MLX sampling-domain refusal case. Adapt `legacy_capture` in `tests/fixtures/self_play.py` and the remaining training/model/package-boundary tests to direct Torch calls.
 - **Check**: `uv run python scripts/public_api.py check`, `uv run --extra dev --extra artifacts --extra evaluation --extra mlx python -m pytest tests/training/ tests/test_package_boundaries.py tests/test_public_api_contract.py tests/model/test_torch_backend_protocol.py tests/model/test_fdn_capacity.py tests/verify/ -q`, and `etude train manabot/recipes/local.py`.
 
 ### Pass C: Retire MLX-learner-only preparation layouts (`packed_groups`, `live_rows`, `CompactAttention`)

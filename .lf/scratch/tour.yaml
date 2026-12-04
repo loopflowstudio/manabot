@@ -1,19 +1,23 @@
-at: 719285c3403a693a76444eff4ef7e58b6579d038
+at: 9dd21d8a709788c1b198fe5bcc75536eff90014b
 first:
   - path: manabot/backends/mlx.md
-    why: Checkpoint support and device fallback on Apple Silicon
+    why: Metal evaluation and checkpoint support
   - path: manabot/eval/agent_loader.py
-    why: Header admission and framework selection
-  - path: manabot/eval/agents.py
-    why: Checkpoint support across both seats
-  - path: manabot/eval/batch_play.py
-    why: Group deals by their selected execution device
-  - path: experiments/eval_throughput.py
-    why: Choose precision and report the actual worker device
-  - path: tests/eval/test_etude_agents.py
-    why: Cover field classification and explicit MLX refusal
-  - path: tests/eval/test_eval_throughput.py
-    why: Check managed worker receipts after device fallback
+    why: Device selection from seated checkpoint headers
+  - path: manabot/backends/mlx/checkpoint.py
+    why: Strict checkpoint binding and the MLX backend surface
+  - path: manabot/backends/mlx/policy.py
+    why: Fixed weights, cached catalog and action logits
+  - path: manabot/backends/torch/capture.py
+    why: Captured updates for the Torch compile experiment
+  - path: experiments/tla_compile.py
+    why: Compiled and eager replay of the same inputs
+  - path: manabot/eval/local.py
+    why: Torch-only scalar admission and evaluation
+  - path: tests/model/test_mlx_backend.py
+    why: Metal logit parity with native decision rows
+  - path: tests/model/test_backend_capture.py
+    why: Real Torch capture and replay coverage
   - path: .lf/scratch/plan.md
-    why: Remaining deletion and CUDA experiment dependencies
+    why: Torch training and native layout work ahead
 hide: []
