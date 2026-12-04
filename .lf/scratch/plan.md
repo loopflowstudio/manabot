@@ -270,18 +270,7 @@ editing frozen snapshots.
 - Pass 3 — committed lists authoritative in both modes, sheet order derived
   from `SHEETS`, adjacent problems narrowed, authoring docs (`551ca358b`).
   Concept review 3 (`86ef2d647`) found all six Pass 3 targets met.
-- **Pass 4 (next, ~30 min)** — ask the Standard-coverage question of cards:
-  delete `ADJACENT` (`scripts/cards/coverage.py:38-56`), the Adjacent products
-  table and the `ADJACENT` branch of `--set`; add one bulk check over all
-  Standard targets, printed in every `--bulk` run regardless of `--set`,
-  grouped by set code (`standard_outside_targets: <set> — N cards (names…)`).
-  Update the fixture (new companion card flagged, old reprint quiet, plus a
-  legal set with no `targets.tsv` row reads as one grouped line), the README
-  `## Coverage` section (drop `## Adjacent products` block, the "adjacent
-  products" bulk-field mention and the `ADJACENT` new-release step) and the
-  guide line at README:132. Will teach whether the direct check stays at zero
-  lines on the 2026-12-04 snapshot (review predicts zero: all 1,642 outside
-  identities predate FDN 2024-11-15).
+- Pass 4 — bulk Standard gap check grouped by first paper set (`dd43bd84d`).
 
 ### Evidence (Passes 1–3, reuse; do not rerun)
 
@@ -306,10 +295,23 @@ editing frozen snapshots.
 - Conversion: 4,827 source rows → 3,007 unbuilt reviews; 128 overlaps take the
   earliest target's cohort and keep all obligations. All 121 unbuilt HOB
   obligations survive. 329 unbuilt identities lack judgment (294 TRK, 35 VOW).
-- Last verifier (Pass 3, `61601b381`): 22 Rust catalog tests + 241 Python
+- Pass 3 verifier (`61601b381`): 22 Rust catalog tests + 241 Python
   tests in 21.0 s; the 10 audit tests 0.06 s. Workflow validation, Ruff and
   diff check passed. Frozen December parity test passes; November ledgers and
   December snapshot match main byte for byte.
+
+### Evidence (Pass 4)
+
+- The December 4 snapshot had zero Standard gaps, matching the review's
+  prediction. Full bulk report took 3.27 s with 116 MiB peak RSS.
+- Bulk and offline agreed on membership, admission, index and verified counts
+  for all 30 committed set and sheet rows. Refresh in a temporary directory
+  reproduced all 33 membership files and `targets.tsv` byte for byte.
+  FDN's Demonic Pact and Maze's End were verified. The offline HOB missing
+  report still displayed the recorded cohort.
+- Pass verifier from `4f9f156f5` passed 22 Rust catalog and 241 Python tests
+  in 25.918 s. The 10 focused audit tests passed in 0.05 s, including frozen
+  ownership parity. Workflow validation, Ruff and diff checks passed.
 
 ## Review targets
 
