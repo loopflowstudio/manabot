@@ -422,9 +422,8 @@ impl Game {
                 }
                 spell.spent = spell.spent.without_mana();
                 // A stack copy was never cast using the original's permission.
-                spell.flashback = false;
                 spell.from_prepared = false;
-                spell.exile_instead_of_graveyard = false;
+                spell.leave_stack = crate::state::permission::LeaveStack::Normal;
                 spell.controller = controller;
             }
             StackObject::ActivatedAbility(ability) => ability.controller = controller,

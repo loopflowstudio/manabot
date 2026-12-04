@@ -562,7 +562,7 @@ token or record name, add its old spelling and optional live successor to
 
 ```rust
 (Field, "opponent_picks", Some("picks")),
-(Field, "exile_instants_and_sorceries", Some("exile_instead_of_graveyard")),
+(Variant, "PlayWindow::ThisTurn", Some("PlayDuration::ThisTurn")),
 (Structure, "ManaUse", None),
 ```
 
@@ -941,10 +941,12 @@ v11 checkpoint trained before them does not read them.
 When several permissions apply to one play, its action row gives the selected
 base mana value (`has_route_cost`, `route_mana_value`) and the permanent
 type it spends (`quota_type`, zero for none). `play_route` names the
-permission itself (`play_route_code`: 1 hand, 2 free from hand, 3 library
-top, 4 printed flashback, 5 granted flashback, 6 grant, 7 graveyard type,
-8 exile counter, 9 the card's own graveyard permission such as Quilled
-Greatwurm's; zero for an ordinary hand play), so two routes with the
+permission itself (`play_route_code`: 1 hand, 2 static hand, 3 unlimited library
+top, 4 printed flashback, 5 graveyard static that exiles on leaving the stack,
+6 exact grant, 7 other graveyard static such as Muldrotha's, 8 exile counter,
+9 self-card graveyard permission such as Quilled Greatwurm's, 10 disturb,
+11 once-per-turn library top, 12 exiled with source or other exile static;
+zero for an ordinary hand play), so two routes with the
 same cost, such as Tinybones's stash and an exact grant, stay distinct. A
 resolution cast is authorized by its resolving instruction and names no
 route, even when the card also holds a priority permission. The

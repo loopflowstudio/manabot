@@ -1,6 +1,10 @@
 //! Magic 2012.
+use std::sync::Arc;
+
+use managym_state::ability::Actor;
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
+use managym_state::permission::{PlayScope, PlayTerms, StaticPlay};
 use managym_state::{
     ability::{
         Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
@@ -322,10 +326,13 @@ fn garruks_horde() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             statics: vec![
                 StaticAbility::RevealLibraryTop,
-                StaticAbility::CastFromLibraryTop {
-                    predicate: CardPredicate::creature(),
-                    once_each_turn: false,
-                },
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::LibraryTop { owner: Actor::You },
+                    PlayTerms {
+                        predicate: CardPredicate::creature(),
+                        ..PlayTerms::default()
+                    },
+                ))),
             ],
             text_box: text_box.into(),
             ..Default::default()

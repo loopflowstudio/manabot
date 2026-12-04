@@ -1,4 +1,6 @@
 //! Foundations behavior through ordinary activation, payment and combat.
+use managym::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
+
 use crate::assert_raid;
 use crate::support::game::{five_color_setup, move_card, until_end_of_turn, Scenario};
 use crate::support::inspect::{card_of, keywords, observed, permanent_named, permanent_of};
@@ -576,6 +578,38 @@ fn creatures(s: &mut crate::support::game::Scenario, player: usize, count: usize
     for index in 0..count {
         s.force_permanent_on_battlefield(player, CREATURES[index / 4]);
     }
+}
+
+#[test]
+fn blasphemous_edict_can_pay_its_alternative_when_exiled_on_departure() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{top_spell, zone_of},
+        play::cast_card,
+    };
+    use managym::flow::cast_permission::PlayGrant;
+
+    let mut names = vec!["Blasphemous Edict"];
+    names.extend(CREATURES);
+    let mut s = five_color_unfunded_setup(&names);
+    creatures(&mut s, 0, 7);
+    creatures(&mut s, 1, 6);
+    let edict = plant_in_graveyard(&mut s, 0, "Blasphemous Edict");
+    s.set_player_mana_pool(0, "B");
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        edict,
+        PlayerId(0),
+        PlayDuration::ThisTurn,
+        PlayTerms {
+            leave_stack: LeaveStack::Exile,
+            ..PlayTerms::default()
+        },
+    ));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, edict);
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, edict), Some(ZoneType::Exile));
 }
 
 fn creature_count(s: &crate::support::game::Scenario, player: usize) -> usize {
@@ -3049,11 +3083,7 @@ fn niv_mizzet_draws_noncombat_damage_its_controllers_sources_deal_to_an_opponent
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(1, 8);
     assert_eq!(cards(&s), before, "combat damage");
-    assert!(s
-        .game()
-        .characteristics(niv)
-        .static_abilities
-        .contains(&managym::state::card::StaticAbility::NoMaximumHandSize));
+    assert_eq!(s.game().maximum_hand_size(PlayerId(0)), None);
 }
 
 #[test]
@@ -5604,9 +5634,17 @@ fn overlapping_grants_price_each_cast_in_both_orders() {
     for free_first in [false, true] {
         let mut s = five_color_unfunded_setup(&["Hungry Ghoul"]);
         let card = move_from_library(&mut s, 0, "Hungry Ghoul", ZoneType::Graveyard);
-        let grant = PlayGrant::new(card, PlayerId(0));
+        let grant = PlayGrant::new(
+            card,
+            PlayerId(0),
+            PlayDuration::WhileInZone,
+            PlayTerms::default(),
+        );
         let free = PlayGrant {
-            cost: Some(ManaCost::default()),
+            terms: PlayTerms {
+                cost: PlayCost::Mana(ManaCost::default()),
+                ..PlayTerms::default()
+            },
             ..grant.clone()
         };
         for terms in if free_first {
@@ -5748,7 +5786,7 @@ fn muldrotha_and_zul_offer_independent_casts() {
     for use_quota in [false, true] {
         let mut branch = fork_choosing(
             &s,
-            |a| matches!(a,Action::CastSpell {object,route:Some(route),..} if *object==zombie && matches!(route,PlayRoute::GraveyardType {..})==use_quota),
+            |a| matches!(a,Action::CastSpell {object,route:Some(route),..} if *object==zombie && matches!(route,PlayRoute::Static { kind: Some(_), .. })==use_quota),
         );
         let spell = now(&branch, zombie);
         branch.pass_priority();
@@ -5923,7 +5961,7 @@ fn muldrotha_spends_the_chosen_type_for_this_incarnation_and_turn() {
     for kind in [CardType::Artifact, CardType::Creature] {
         let mut branch = fork_choosing(&s, |action| {
             matches!(action,
-            Action::CastSpell {object, route:Some(PlayRoute::GraveyardType {kind:chosen,..}),..}
+            Action::CastSpell {object, route:Some(PlayRoute::Static {kind:Some(chosen),..}),..}
             if *object==dual && *chosen==kind)
         });
         settle(&mut branch);
@@ -5987,10 +6025,10 @@ fn omniscience_offers_paid_and_free_casts_with_optional_costs() {
         .filter_map(|offer| offer.route_mana_value)
         .collect();
     assert_eq!(prices, [1, 0]);
-    for (route, price) in [(PlayRoute::Hand, 1), (PlayRoute::FreeFromHand, 0)] {
+    for (is_hand, price) in [(true, 1), (false, 0)] {
         let root = fork_choosing(
             &s,
-            |a| matches!(a, Action::CastSpell { object, route: Some(chosen), .. } if *object == burst && *chosen == route),
+            |a| matches!(a, Action::CastSpell { object, route: Some(chosen), .. } if *object == burst && (*chosen == PlayRoute::Hand) == is_hand),
         );
         for kicked in [false, true] {
             let mut branch = fork_choosing(&root, |a| {
@@ -6018,7 +6056,7 @@ fn omniscience_offers_paid_and_free_casts_with_optional_costs() {
     s.game_mut().mana_payment[0] = ManaPayment::Manual;
     choose(
         &mut s,
-        |a| matches!(a, Action::CastSpell { object, route: Some(PlayRoute::FreeFromHand), .. } if *object == burst),
+        |a| matches!(a, Action::CastSpell { object, route: Some(PlayRoute::Static { kind: None, .. }), .. } if *object == burst),
     );
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert!(s.choose_target(Target::Player(PlayerId(1))));
@@ -6060,10 +6098,12 @@ fn high_fae_trickster_changes_timing_after_zone_permission() {
     let exile = move_card(&mut s, ogre, ZoneType::Exile);
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_cast(&s, exile));
-    s.game_mut()
-        .state
-        .cast_permissions
-        .grant(PlayGrant::new(exile, PlayerId(0)));
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        exile,
+        PlayerId(0),
+        PlayDuration::WhileInZone,
+        PlayTerms::default(),
+    ));
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, exile));
     s.force_permanent_on_battlefield(1, "Drannith Magistrate");
@@ -6093,7 +6133,7 @@ fn think_twice_draws_from_hand_then_graveyard() {
             |a| matches!(a, Action::CastSpell { object: legal, .. } if *legal == object),
         );
         let spell = top_spell(&s);
-        assert_eq!(spell.flashback, flashback);
+        assert_eq!((spell.leave_stack == LeaveStack::Exile), flashback);
         assert_eq!(spell.spent.mana().len(), price);
         let size = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
         settle(&mut s);
@@ -6210,10 +6250,15 @@ fn granted_foreign_land_enters_under_its_players_control() {
     use managym::{agent::action::Action, flow::cast_permission::PlayGrant};
     let mut s = five_color_setup(&[]);
     let land = move_from_library(&mut s, 1, "Swamp", ZoneType::Exile);
-    s.game_mut().state.cast_permissions.grant(PlayGrant {
-        play_lands: true,
-        ..PlayGrant::new(land, PlayerId(0))
-    });
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        land,
+        PlayerId(0),
+        PlayDuration::WhileInZone,
+        PlayTerms {
+            play_lands: true,
+            ..PlayTerms::default()
+        },
+    ));
     s.game_mut().scenario_refresh_priority().unwrap();
     choose(
         &mut s,
@@ -6264,7 +6309,7 @@ fn omniscience_preserves_sacrifices_and_fixes_printed_x_at_zero() {
         let mut branch = s.clone();
         choose(
             &mut branch,
-            |a| matches!(a, Action::CastSpell {object, route: Some(PlayRoute::FreeFromHand), ..} if *object == spell),
+            |a| matches!(a, Action::CastSpell {object, route: Some(PlayRoute::Static { kind: None, .. }), ..} if *object == spell),
         );
         if spell == glory {
             choose(&mut branch, |a| matches!(a, Action::PayCost { .. }));
@@ -6287,7 +6332,7 @@ fn omniscience_preserves_sacrifices_and_fixes_printed_x_at_zero() {
     s.game_mut().scenario_refresh_priority().unwrap();
     choose(
         &mut s,
-        |a| matches!(a, Action::CastSpell {object, route: Some(PlayRoute::FreeFromHand), profile: SpellProfile::Omen, ..} if *object == regent),
+        |a| matches!(a, Action::CastSpell {object, route: Some(PlayRoute::Static { kind: None, .. }), profile: SpellProfile::Omen, ..} if *object == regent),
     );
     let spell = top_spell(&s);
     assert_eq!(spell.x, 0);
@@ -6339,17 +6384,17 @@ fn sphinx_grants_its_target_flashback_alongside_the_printed_cost() {
             .count(),
         1
     );
-    for (route, price) in [(PlayRoute::PrintedFlashback, 3), (PlayRoute::Grant(0), 2)] {
+    for (printed, price) in [(true, 3), (false, 2)] {
         let mut branch = fork_choosing(
             &s,
-            |a| matches!(a,Action::CastSpell{object:id,route:Some(chosen),..} if *id==object && route==*chosen),
+            |a| matches!(a,Action::CastSpell{object:id,route:Some(chosen),..} if *id==object && matches!(chosen, PlayRoute::SelfCard(_)) == printed),
         );
         if branch.action_space().kind == ActionSpaceKind::PayOrNot {
             choose(&mut branch, |a| matches!(a, Action::PayCost { .. }));
         }
         let spell = top_spell(&branch);
         assert_eq!(spell.spent.total(), price);
-        assert!(spell.flashback);
+        assert!((spell.leave_stack == LeaveStack::Exile));
         settle(&mut branch);
         assert_eq!(zone_of(&branch, object), Some(ZoneType::Exile));
     }
@@ -6436,7 +6481,7 @@ fn harbinger_requires_its_surcharge_only_for_its_own_flash_permission() {
     root.force_permanent_on_battlefield(0, "Omniscience");
     root.set_player_mana_pool(0, "2");
     root.game_mut().scenario_refresh_priority().unwrap();
-    let free = |a: &Action| matches!(a,Action::CastSpell{object,route:Some(PlayRoute::FreeFromHand),..} if *object==card);
+    let free = |a: &Action| matches!(a,Action::CastSpell{object,route:Some(PlayRoute::Static { kind: None, .. }),..} if *object==card);
     let forced = fork_choosing(&root, free);
     assert_eq!(top_spell(&forced).spent.total(), 2);
 
@@ -6645,8 +6690,7 @@ fn a_later_tinybones_plays_an_earlier_stash_beside_an_exact_grant() {
             observation_layout::action as action_columns,
             observation_rows::InputRows,
         },
-        flow::cast_permission::{play_route_code, PlayGrant, PlayRoute},
-        state::permanent::CounterKind,
+        flow::cast_permission::{PlayGrant, PlayRoute},
     };
     let mut s = five_color_setup(&["Tinybones, Bauble Burglar"]);
     s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
@@ -6693,24 +6737,31 @@ fn a_later_tinybones_plays_an_earlier_stash_beside_an_exact_grant() {
 
     let exiled = now(&s, forest);
     // A cast-only grant never plays a land (CR 305.9): only the stash route.
-    s.game_mut()
-        .state
-        .cast_permissions
-        .grant(PlayGrant::new(exiled, PlayerId(0)));
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        exiled,
+        PlayerId(0),
+        PlayDuration::WhileInZone,
+        PlayTerms::default(),
+    ));
     assert_eq!(
         routes(&mut s),
         [None],
         "a cast-only grant adds no land play"
     );
-    s.game_mut().state.cast_permissions.grant(PlayGrant {
-        play_lands: true,
-        ..PlayGrant::new(exiled, PlayerId(0))
-    });
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        exiled,
+        PlayerId(0),
+        PlayDuration::WhileInZone,
+        PlayTerms {
+            play_lands: true,
+            ..PlayTerms::default()
+        },
+    ));
     let offered = routes(&mut s);
     assert_eq!(offered.len(), 2, "{offered:?}");
     assert!(matches!(offered[0], Some(PlayRoute::Grant(_))));
     assert!(
-        matches!(offered[1], Some(PlayRoute::ExileCounter(terms)) if terms.counter == CounterKind::Stash),
+        matches!(offered[1], Some(PlayRoute::Static { .. })),
         "{offered:?}"
     );
     let exile_offers = s
@@ -6736,13 +6787,7 @@ fn a_later_tinybones_plays_an_earlier_stash_beside_an_exact_grant() {
         .iter()
         .map(|&index| observation.action_space.actions[index].play_route)
         .collect();
-    assert_eq!(
-        codes,
-        [
-            Some(play_route_code(offered[0].unwrap())),
-            Some(play_route_code(offered[1].unwrap()))
-        ]
-    );
+    assert_eq!(codes, [Some(6), Some(8)]);
     assert_ne!(codes[0], codes[1]);
     let input = InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
     let rows: Vec<&[f32]> = indices
@@ -6991,7 +7036,7 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
     };
     use managym::{
         agent::{action::Action, observation::Observation},
-        flow::cast_permission::{play_route_code, PlayGrant, PlayRoute},
+        flow::cast_permission::{PlayGrant, PlayRoute},
         state::permanent::CounterKind,
     };
     let mut s =
@@ -7012,10 +7057,12 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
     add(&mut s, muldrotha, CounterKind::PlusOnePlusOne, 4);
     add(&mut s, muldrotha, CounterKind::Stun, 1);
     add(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
-    s.game_mut()
-        .state
-        .cast_permissions
-        .grant(PlayGrant::new(wurm, PlayerId(0)));
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        wurm,
+        PlayerId(0),
+        PlayDuration::WhileInZone,
+        PlayTerms::default(),
+    ));
     s.set_player_mana_pool(0, "4GG");
     s.game_mut().scenario_refresh_priority().unwrap();
 
@@ -7045,21 +7092,7 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
         .filter_map(|(option, _)| option.play_route)
         .collect();
     codes.sort_unstable();
-    assert_eq!(
-        codes,
-        vec![
-            play_route_code(PlayRoute::Grant(0)),
-            play_route_code(PlayRoute::GraveyardType {
-                source: s.game().state.permanents[muldrotha]
-                    .as_ref()
-                    .unwrap()
-                    .object,
-                permanent_id: s.game().state.permanents[muldrotha].as_ref().unwrap().id,
-                kind: managym::state::card::CardType::Creature,
-            }),
-            play_route_code(PlayRoute::PrintedGraveyard),
-        ]
-    );
+    assert_eq!(codes, vec![6, 7, 9]);
     assert!(obs
         .action_space
         .actions
@@ -7088,7 +7121,7 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
 
     // The Greatwurm's own route: one counter at a time, the kind asked of
     // the creature holding two kinds.
-    let mut own = cast_by(|r| *r == PlayRoute::PrintedGraveyard);
+    let mut own = cast_by(|r| matches!(r, PlayRoute::SelfCard(_)));
     // Progress is the count still owed, never a chosen mode.
     let owed = |s: &crate::support::game::Scenario, n: &str| {
         let context = s.game().decision_context(PlayerId(0)).unwrap();
@@ -7161,7 +7194,7 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
     // spends the creature quota.
     for (muldrothas, spent) in [(true, 1), (false, 0)] {
         let mut other = if muldrothas {
-            cast_by(|r| matches!(r, PlayRoute::GraveyardType { .. }))
+            cast_by(|r| matches!(r, PlayRoute::Static { kind: Some(_), .. }))
         } else {
             cast_by(|r| matches!(r, PlayRoute::Grant(_)))
         };
@@ -7182,7 +7215,9 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
     s.game_mut().scenario_refresh_priority().unwrap();
     let left = routes(&s);
     assert_eq!(left.len(), 2, "{left:?}");
-    assert!(!left.contains(&PlayRoute::PrintedGraveyard));
+    assert!(!left
+        .iter()
+        .any(|route| matches!(route, PlayRoute::SelfCard(_))));
     assert!(has_action(
         &s,
         |a| matches!(a, Action::CastSpell { object, .. } if *object == wurm)
@@ -10339,4 +10374,32 @@ fn crystal_barricade_allows_combat_damage_to_another_blocker() {
     s.declare_block();
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(permanent(&s, wurm).damage, 2);
+}
+
+#[test]
+fn muldrothas_spent_permission_survives_vizier_leaving() {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard},
+        inspect::card_of,
+        play::{cast_card, castable, settle},
+    };
+
+    let mut s = five_color_setup(&[
+        "Vizier of the Menagerie",
+        "Muldrotha, the Gravetide",
+        "Gray Ogre",
+        "Bear Cub",
+    ]);
+    let vizier = s.force_permanent_on_battlefield(0, "Vizier of the Menagerie");
+    let vizier = card_of(&s, vizier);
+    s.force_permanent_on_battlefield(0, "Muldrotha, the Gravetide");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let bear = plant_in_graveyard(&mut s, 0, "Bear Cub");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    assert!(!castable(&mut s, bear));
+    move_card(&mut s, vizier, ZoneType::Graveyard);
+    assert!(!castable(&mut s, bear));
 }

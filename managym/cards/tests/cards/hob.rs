@@ -1,4 +1,8 @@
 //! Beorn's real combat trigger composes with Kellan's independently resolved upgrades.
+use managym::state::permission::PlayCost;
+
+use managym::state::permission::{PlayDuration, PlayTerms};
+
 use crate::support::{
     game::five_color_setup,
     inspect::{offered_targets, permanent_named},
@@ -275,10 +279,15 @@ fn overlapping_grants_price_each_smaug_profile() {
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     let card = move_from_library(&mut s, 0, name, ZoneType::Exile);
     for cost in [None, Some(ManaCost::default())] {
-        s.game_mut().state.cast_permissions.grant(PlayGrant {
-            cost,
-            ..PlayGrant::new(card, PlayerId(0))
-        });
+        s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+            card,
+            PlayerId(0),
+            PlayDuration::WhileInZone,
+            PlayTerms {
+                cost: cost.map_or(PlayCost::Normal, PlayCost::Mana),
+                ..PlayTerms::default()
+            },
+        ));
     }
     s.set_player_mana_pool(0, "5RR");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -1097,7 +1106,7 @@ fn flameshape_and_foretold_slots_stay_disjoint_when_resampled() {
         assert_eq!(objects.len(), 3, "each hidden grant names its own card");
         for grant in hidden {
             assert!(exile.contains(&grant.object));
-            if grant.foretold {
+            if grant.keyword == Some(managym::state::permission::PlayKeyword::Foretold) {
                 assert!(game.state[grant.object].foretell().is_some());
             }
         }
@@ -1269,10 +1278,15 @@ fn a_grant_on_a_land_front_prices_its_spell_back() {
     settle(&mut s);
     let shaped = now(&s, top[0]);
     let airbent = move_from_library(&mut s, 0, "Kelp Hollow", ZoneType::Exile);
-    s.game_mut().state.cast_permissions.grant(PlayGrant {
-        cost: Some(ManaCost::parse("{2}")),
-        ..PlayGrant::new(airbent, PlayerId(0))
-    });
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        airbent,
+        PlayerId(0),
+        PlayDuration::WhileInZone,
+        PlayTerms {
+            cost: PlayCost::Mana(ManaCost::parse("{2}")),
+            ..PlayTerms::default()
+        },
+    ));
     let observation = Observation::for_player(s.game(), PlayerId(0));
     let cost_of = |object: managym::state::game_object::ObjectId| {
         let id = s.game().state[object].id.0 as i32;

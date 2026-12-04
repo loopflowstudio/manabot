@@ -1,4 +1,6 @@
 use super::groups::{PublicGroupHeader, PublicGroupKind, PublicGroupSlice};
+use crate::state::permission::{PlayDuration, PlayTerms};
+
 use super::*;
 use crate::{
     agent::action::{Action, ActionSpaceKind},
@@ -1575,10 +1577,12 @@ fn public_facts_does_not_cut_during_a_face_down_exile_move() {
         assert!(branch.is_face_down_in_exile(exiled));
         branch.change_life(player, -1);
         assert!(fact_log(&branch).boards.is_empty());
-        branch
-            .state
-            .cast_permissions
-            .grant(PlayGrant::new(exiled, player));
+        branch.state.cast_permissions.grant(PlayGrant::new(
+            exiled,
+            player,
+            PlayDuration::WhileInZone,
+            PlayTerms::default(),
+        ));
         branch.record_public_pass(player);
         let log = fact_log(&branch);
         assert_eq!(log.cursor(), 1);

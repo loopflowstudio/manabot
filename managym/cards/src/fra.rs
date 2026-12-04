@@ -1,16 +1,20 @@
 //! Reality Fracture.
+use std::sync::Arc;
+
 use super::enters_prepared;
 use managym_cards_shared::threshold;
 use managym_state::ability::Modes;
 use managym_state::ability::{CastFrom, CastManaValue, CastWindow, TurnCount};
+use managym_state::mana::ManaSpending;
+use managym_state::permission::{PlayCost, PlayDuration, PlayScope, PlayTerms, StaticPlay};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
         DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-        Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, LinkedGrant,
-        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity,
-        PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject, TurnStep, Whose,
+        Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
+        SpellTargetQuantifier, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+        TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -3523,7 +3527,7 @@ fn guiding_hydra() -> CardDefinition {
                 effects: vec![Effect::OptionalPayment {
                     cost: PaymentCost::RemoveCounters {
                         from: ObjectSelector::ExactSource,
-                        kind: counter,
+                        kind: Some(counter),
                         count: 1,
                     },
                     if_paid: vec![Effect::put_counters(
@@ -3764,9 +3768,7 @@ fn omnipresence() -> CardDefinition {
             name: "Omnipresence".into(),
             mana_cost: Some(ManaCost::parse("{5}{G}{G}{G}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::CastFromHandWithoutManaCost {
-                max_mv: Some(ObjectSelector::each_you_control(CardPredicate::creature()).count()),
-            }],
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::new(PlayScope::Zone { zone: ZoneType::Hand, owner: Actor::You }, PlayTerms { cost: PlayCost::WithoutPayingManaCost,max_mana_value: Some(ObjectSelector::each_you_control(CardPredicate::creature()).count()), ..PlayTerms::default() })))],
             text_box: "You may cast spells with mana value less than or equal to the number of creatures you control from your hand without paying their mana costs.".into(),
             ..Default::default()
         },
@@ -3966,12 +3968,10 @@ fn emrakul_the_exigent_doom() -> CardDefinition {
                     },
                     Effect::GrantPlay {
                         what: ObjectSelector::This,
-                        until: PlayWindow::WhileExiled,
-                        play_lands: false,
-                        flashback: false,
-                        spending: None,
-                        condition: None,
-                        spells: None,
+                        until: PlayDuration::WhileInZone,
+                        terms: Box::new(PlayTerms {
+                            ..PlayTerms::default()
+                        }),
                     },
                 ],
                 ..Default::default()
@@ -4005,9 +4005,8 @@ fn null_summoner() -> CardDefinition {
                     zone: ZoneType::Hand,
                     predicate: CardPredicate::nonland(),
                     up_to: false,
-                    grant: LinkedGrant::AnyMana {
-                        condition: Box::new(threshold()),
-                    },
+                    until: PlayDuration::WhileSourceFunctions,
+                    terms: Box::new(PlayTerms { condition: Some(threshold()), spending: Some(ManaSpending::AnyType), ..PlayTerms::default() }),
                 }],
             }],
             text_box: "When this creature enters, if you cast it, target opponent reveals their hand. You choose a nonland card from it. Exile that card.\nThreshold — As long as there are seven or more cards in your graveyard, you may cast the exiled card, and mana of any type can be spent to cast that spell.".into(),
@@ -5037,12 +5036,8 @@ fn stingcaster_mage() -> CardDefinition {
                 what: ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
                     CardPredicate::instant_or_sorcery(),
                 )),
-                until: PlayWindow::ThisTurn,
-                play_lands: false,
-                flashback: true,
-                spending: None,
-                condition: None,
-                spells: None,
+                until: PlayDuration::ThisTurn,
+                terms: Box::new(PlayTerms::flashback(PlayCost::OwnManaCost)),
             }])],
             ..Default::default()
         },

@@ -475,7 +475,7 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
 @pytest.mark.parametrize(
     ("kind", "before", "after"),
     [
-        ("field", "exile_instants_and_sorceries", "exile_instead_of_graveyard"),
+        ("variant", "PlayWindow::ThisTurn", "PlayDuration::ThisTurn"),
         ("text", "cascade mana value limit", "spell mana value limit"),
         ("variant", "EffectValue::CardsInHand", "PlayerQuantity::CardsInHand"),
         ("variant", "EffectValue::SpellsCastThisTurn", "EffectValue::TurnHistory"),
