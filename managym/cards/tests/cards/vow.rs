@@ -8747,14 +8747,14 @@ fn thalia_taxes_cleave_and_manaform_hellkite_counts_the_tax() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
-    let dragons = s.battlefield_permanents_named(0, "Dragon Illusion");
+    let dragons = s.battlefield_permanents_named(0, "Dragon Illusion Token");
     assert_eq!(dragons.len(), 1);
     assert_eq!(s.game().characteristics(dragons[0]).pt(), (7, 7));
     assert!(keywords(&s, dragons[0]).has(Keyword::Haste));
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
     assert!(s
-        .battlefield_permanents_named(0, "Dragon Illusion")
+        .battlefield_permanents_named(0, "Dragon Illusion Token")
         .is_empty());
 }
 
@@ -8767,7 +8767,7 @@ fn wedding_announcement_invites_then_becomes_wedding_festivity() {
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
     assert_eq!(counters_of(&s, announcement, CounterKind::Invitation), 1);
-    assert_eq!(s.battlefield_permanents_named(0, "Human").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Human Token").len(), 1);
 
     set_counters(&mut s, announcement, CounterKind::Invitation, 2);
     let ogres = [
@@ -8784,7 +8784,7 @@ fn wedding_announcement_invites_then_becomes_wedding_festivity() {
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), cards + 1, "two attackers draw");
-    assert_eq!(s.battlefield_permanents_named(0, "Human").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Human Token").len(), 1);
     assert_eq!(name(&s, announcement), "Wedding Festivity");
     let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
@@ -8831,14 +8831,15 @@ fn change_of_fortune_discards_edgars_awakening_and_counts_the_turns_discards() {
     force_new_card_in_hand(&mut s, 0, "Island");
     force_new_card_in_hand(&mut s, 0, "Island");
     cast(&mut s, "Change of Fortune");
+    play::spend_colorless(&mut s);
     resolve_top_and_settle(&mut s);
     assert_eq!(hand(&s, 0).len(), 2, "two discarded, two drawn");
     force_new_card_in_hand(&mut s, 0, "Edgar's Awakening");
     cast(&mut s, "Change of Fortune");
+    play::spend_colorless(&mut s);
     play::resolve_top(&mut s);
     assert_eq!(hand(&s, 0).len(), 5, "three discarded now and two before");
     play::resolve_top(&mut s);
-    eprintln!("{:?} {:?}", s.action_space().kind, offer_labels(&s));
     s.step_action(0);
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
@@ -8872,6 +8873,7 @@ fn witness_the_future_shuffles_the_target_players_cards_then_takes_one_of_four()
 fn sorin_the_mirthless_takes_the_top_card_for_its_mana_value() {
     let mut s = five_color_setup(&["Sorin the Mirthless", "Gray Ogre"]);
     let sorin = s.force_permanent_on_battlefield(0, "Sorin the Mirthless");
+    game::set_counters(&mut s, sorin, CounterKind::Loyalty, 4);
     let top = pin_top(&mut s, &["Gray Ogre"]);
     activate(&mut s, sorin, 0);
     play::resolve_top(&mut s);
@@ -8885,7 +8887,7 @@ fn sorin_the_mirthless_takes_the_top_card_for_its_mana_value() {
     s.advance_to_active_step(0, StepKind::Main);
     activate(&mut s, sorin, 1);
     settle(&mut s);
-    let vampires = s.battlefield_permanents_named(0, "Vampire");
+    let vampires = s.battlefield_permanents_named(0, "Vampire Token");
     assert_eq!(vampires.len(), 1);
     assert_eq!(s.game().characteristics(vampires[0]).pt(), (2, 3));
     assert!(keywords(&s, vampires[0]).has(Keyword::Lifelink));
@@ -8902,12 +8904,10 @@ fn stensia_uprising_deals_seven_at_exactly_thirteen_permanents() {
         force_lands(&mut s, 0, "Mountain", lands);
         s.advance_to_active_step(0, StepKind::End);
         play::pass_until(&mut s, ActionSpaceKind::Priority);
-        while s.game().state.stack_objects.len()
-            + usize::from(s.game().state.suspended_decision.is_some())
-            > 0
-        {
+        loop {
             match s.action_space().kind {
                 ActionSpaceKind::ChooseTarget => target_opponent(&mut s),
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => break,
                 ActionSpaceKind::Priority => s.pass_priority(),
                 _ => {
                     let accept = s
@@ -8920,7 +8920,7 @@ fn stensia_uprising_deals_seven_at_exactly_thirteen_permanents() {
                 }
             }
         }
-        assert_eq!(s.battlefield_permanents_named(0, "Human").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Human Token").len(), 1);
         if fires {
             assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
             s.assert_life(1, 13);
@@ -8943,8 +8943,11 @@ fn glorious_sunrise_grants_a_land_three_green_until_end_of_turn() {
     choose_mode(&mut s, 1);
     assert!(s.choose_target(Target::Permanent(plains)));
     settle(&mut s);
-    assert!(can_activate(&s, plains));
+    let abilities = |s: &Scenario| s.game().characteristics(plains).activated_abilities.len();
+    // A basic land's {T}: Add {W} is intrinsic (CR 305.6), not a listed ability.
+    assert_eq!(abilities(&s), 1, "the granted {{G}}{{G}}{{G}}");
     s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(abilities(&s), 0, "the grant ends with the turn");
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
     let cards = hand(&s, 0).len();
     choose_mode(&mut s, 2);
@@ -8969,6 +8972,7 @@ fn consuming_tide_keeps_one_permanent_each_and_draws_when_behind() {
     let their_cards = theirs.map(|id| card_of(&s, id));
     force_lands(&mut s, 0, "Island", 1);
     cast(&mut s, "Consuming Tide");
+    play::spend_colorless(&mut s);
     play::resolve_top(&mut s);
     for _ in 0..2 {
         assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
@@ -9033,8 +9037,9 @@ fn demonic_bargain_and_wandering_mind_dig_their_libraries() {
         "Lightning Bolt",
         "Gray Ogre",
     ]);
-    let library = inspect::library(&s, 0).len();
     cast(&mut s, "Demonic Bargain");
+    play::spend_colorless(&mut s);
+    let library = inspect::library(&s, 0).len();
     play::resolve_top(&mut s);
     let offered = offered_cards(&s);
     assert_eq!(offered.len(), library - 13);

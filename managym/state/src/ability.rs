@@ -3543,6 +3543,10 @@ impl Effect {
                 true
             }
             Self::Repeat { count, .. } if count.reads(read) => true,
+            // "an X/X token, where X is the mana spent to cast that spell"
+            Self::CreateToken {
+                base_pt: Some(pt), ..
+            } if pt.0.reads(read) || pt.1.reads(read) => true,
             Self::SelectCards {
                 max,
                 max_mana_value,

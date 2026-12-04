@@ -435,6 +435,7 @@ fn splendid_reclamation_returns_all_your_lands_tapped() {
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     let theirs = plant_in_graveyard(&mut s, 1, "Island");
     crate::support::play::cast(&mut s, "Splendid Reclamation");
+    crate::support::play::spend_colorless(&mut s);
     crate::support::play::resolve_top(&mut s);
     crate::support::play::settle(&mut s);
     for forest in forests {
