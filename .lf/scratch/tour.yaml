@@ -1,0 +1,16 @@
+at: f006ecb84e97ecf109ac7baac2e65e26b8892d9a
+first:
+  - path: managym/README.md
+    why: How Delve affects mana feasibility
+  - path: managym/src/flow/layers.rs
+    why: Graveyard and exile reads across payment and layers
+  - path: managym/src/flow/mana/profile.rs
+    why: Shared classification of what statics change during payment
+  - path: managym/src/flow/mana/coupled.rs
+    why: Both independent tap checks use the classifier
+  - path: managym/src/flow/game.rs
+    why: Zone changes advance the read revision
+  - path: managym/src/flow/statics.rs
+    why: The cached board checks the read revision
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+    why: Teval castability and exile invalidation regressions
