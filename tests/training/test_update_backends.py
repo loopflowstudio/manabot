@@ -29,6 +29,7 @@ from manabot.backends.parity import (
     TOLERANCES,
     ParityBackend,
     Report,
+    gradient_error,
 )
 from manabot.infra.profiler import Profiler
 from manabot.policy.checkpoint import (
@@ -276,6 +277,27 @@ def test_float32_parity_requires_every_tensor_gradient_to_agree() -> None:
     assert report.failures() == []
 
 
+def test_half_gradient_error_is_relative_to_signal_or_the_median_step() -> None:
+    def row(index: int, reference: float, error: float) -> dict[str, float]:
+        return {
+            "index": index,
+            "gradient_reference_norm": reference,
+            "gradient_error_norm": error,
+        }
+
+    # A near-zero reference gradient is judged against the median step, a
+    # large one against itself.
+    worst, index, median = gradient_error(
+        [row(0, 1.0, 0.05), row(1, 0.02, 0.04), row(2, 4.0, 0.4), row(3, 1.0, 0.0)]
+    )
+    assert median == 1.0
+    assert (worst, index) == (0.1, 2)
+    # An error the size of a typical step fails wherever it lands.
+    assert gradient_error([row(0, 1.0, 0.0), row(1, 0.02, 1.0), row(2, 1.0, 0.0)])[
+        :2
+    ] == (1.0, 1)
+
+
 def test_half_damped_update_after_cached_inference(
     captured: tuple[PolicyCheckpoint, RolloutBatch],
 ) -> None:
@@ -321,8 +343,10 @@ def test_half_parity_uses_measured_dtype_tolerances() -> None:
         measured_report(precision),
         step_checked=True,
         step_parameter_max_abs=0.00017,
+        # A low-signal minibatch's cosines are diagnostic.
         gradient_min_cosine=-1,
-        gradient_cosine=tolerance.cosine + 0.0001,
+        gradient_cosine=0.2,
+        gradient_error=0.05,
         forward_logits=tolerance.logits / 2,
         forward_values=tolerance.values / 2,
         loss_arithmetic=tolerance.arithmetic / 2,
@@ -333,7 +357,8 @@ def test_half_parity_uses_measured_dtype_tolerances() -> None:
     assert report.failures() == []
     report.forward_logits = tolerance.logits * 2
     report.loss_arithmetic = tolerance.arithmetic * 2
-    report.gradient_cosine = tolerance.cosine - 0.01
+    assert tolerance.gradient_error is not None
+    report.gradient_error = tolerance.gradient_error * 2
     assert set(report.failures()) == {
         "forward logits",
         "learner loss arithmetic",

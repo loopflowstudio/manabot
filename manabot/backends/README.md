@@ -653,8 +653,10 @@ both sides count as zero. A constant shift of all softmax inputs leaves its
 output unchanged, so policy-score and attention-key biases can have only
 rounding noise in their gradients. Loss arithmetic compares the backend's loss with
 the reference objective applied to the backend's own forward outputs.
-Bfloat16 uses a full-gradient cosine, calibrated forward limits and the
-float32 loss-arithmetic limit; its end-to-end loss difference is a diagnostic. [Compute precision guide](mlx.md#compute-precision)
+Bfloat16 gates the full gradient's error norm at 0.15 of the larger of the
+minibatch's reference norm and the median reference norm over the checked
+minibatches, with calibrated forward limits and the float32 loss-arithmetic
+limit; its end-to-end loss difference and gradient cosines are diagnostics. [Compute precision guide](mlx.md#compute-precision)
 
 To check a bucketed Torch MPS candidate in bfloat16, run
 

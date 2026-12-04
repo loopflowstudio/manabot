@@ -506,9 +506,15 @@ uses the same half-precision gates, see [parity check](README.md#parity-check)):
 uv run --extra mlx python -m manabot.backends.parity capture/initial.pt --capture capture --backend mlx --precision bfloat16 --bucketed
 ```
 
-| Precision | Legal logits, max absolute | Values, max absolute | Loss arithmetic | Full-gradient cosine |
+| Precision | Legal logits, max absolute | Values, max absolute | Loss arithmetic | Full-gradient error |
 |---|---:|---:|---:|---:|
-| bfloat16 | 0.001 | 0.01 | 0.1% | ≥ 0.99 |
+| bfloat16 | 0.001 | 0.01 | 0.1% | ≤ 0.15 |
+
+The gradient error is the full gradient's error norm divided by the larger of
+the minibatch's reference norm and the median reference norm over the checked
+minibatches. A minibatch whose reference gradient nearly cancels has an
+unstable direction, so its cosine is reported rather than gated; its error is
+judged against a typical step instead.
 
 Loss differences are relative to the reference's policy plus critic term
 magnitudes. Loss arithmetic feeds the backend's own forward outputs through

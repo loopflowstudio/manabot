@@ -135,6 +135,12 @@ MTG-689 (PR #738, open) compiles `ActorCritic._forward_distribution_body` with I
 
 **Built · `aab60a701`.** Verifier from `2c4666368`: 242 passed in 33.7 s. The gap was not a bug. Over 48 w160 minibatches the bf16 padded layout misses the old 0.01 gate by more (0.154) than the batched entry does (0.052). All of the difference is in the critic term (bf16 outputs within the value gate); the policy term agrees to 1e-4. Loss arithmetic (MLX's loss against the float32 objective on MLX's own outputs) is ≤1.8e-5. Parity now divides loss differences by |policy|+|critic| and gates loss arithmetic at 0.1% in both dtypes. Bf16 reports the end-to-end loss. Finding outside this pass: the bf16 full-gradient cosine fails on near-zero-gradient minibatches for every layout (see questions). Report: `eval_throughput.md#mlx-bfloat16-learner-loss-mtg-693`; receipts `.runs/mtg693/mlx-bf16-loss/`.
 
+## Pass 7: gradient gate, then deliver (direction 2026-12-04)
+
+1. Replace the bf16 full-gradient cosine gate in `manabot/backends/parity.py`, which fails on near-zero-gradient minibatches for every layout. Gate each minibatch's gradient error norm against the capture's median reference gradient norm (keep the cosine as a reported number). Show that it passes on the w160 minibatch 44 capture and still fails on an injected bug, for example a gradient leak through masked padding.
+2. Compiled Torch is on by default for CUDA evaluation, now that MTG-689 shares the compile cache. MTG-689's helper is not on this branch: leave a `compiled` bit on `load_evaluator`/`InferenceExecution` only if that is trivial here, and otherwise #738 wires it at `load_evaluator`, defaulting to on for CUDA, after #736 lands.
+3. Then deliver.
+
 ## Delete — do not maintain
 
 - The arena-only padded projection in `manabot/eval/agents.py` and per-caller reconstruction of an already admitted policy's execution settings.

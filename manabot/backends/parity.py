@@ -12,7 +12,12 @@ after one clipped Adam step. Each minibatch starts at the checkpoint weights.
 
 `TOLERANCES` sets the gates for each precision. Float32 checks individual
 gradient cosines above the rounding-noise floor. Bfloat16 checks the full
-gradient cosine and records the per-tensor cosines and Adam difference as
+gradient's error norm against the larger of the minibatch's reference norm and
+the median reference norm over the checked minibatches. A cosine cannot gate
+bfloat16: on a low-signal minibatch (a reference norm a few percent of the
+median) the reference gradient is itself mostly cancellation, and ordinary
+rounding turns its direction around while moving the weights far less than a
+typical step. The full and per-tensor cosines and the Adam difference remain
 diagnostics. Use `--precision bfloat16` with MLX or Torch MPS/CUDA.
 
 Loss differences are relative to the reference's policy and critic term
@@ -37,7 +42,7 @@ import json
 import os
 from pathlib import Path
 import sys
-from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import numpy as np
 import torch
@@ -123,13 +128,17 @@ class Tolerances:
     values: float
     loss: float | None  # end-to-end; None reports it as a diagnostic
     arithmetic: float  # loss on the backend's own forward outputs
-    cosine: float
-    cosine_scope: Literal["per_tensor", "full_gradient"]
+    cosine: float | None  # every tensor's gradient cosine; None reports it
+    # Full-gradient error norm over max(own, median) reference norm; None reports it.
+    gradient_error: float | None
     step: float | None
 
 
-# Half bars cover the retained w384/w768 real-input checks at 140eec28d.
-# Where half has no gate (tensor cosines, Adam deltas) the value is still reported.
+# Half bars cover the retained w384/w768 real-input checks at 140eec28d. The
+# half gradient bar matches the previous full-gradient cosine bar of 0.99 on
+# equal norms (sqrt(2 * 0.01) ~ 0.14); the w160 MLX capture's worst of 48
+# minibatches is 0.118. Where half has no gate (tensor cosines, Adam deltas)
+# the value is still reported.
 TOLERANCES: dict[Precision, Tolerances] = {
     "float32": Tolerances(
         LOGIT_TOLERANCE,
@@ -137,12 +146,10 @@ TOLERANCES: dict[Precision, Tolerances] = {
         LOSS_TOLERANCE,
         LOSS_TOLERANCE,
         COSINE_TOLERANCE,
-        "per_tensor",
+        None,
         STEP_PARAMETER_TOLERANCE,
     ),
-    "bfloat16": Tolerances(
-        1e-3, 1e-2, None, LOSS_TOLERANCE, 0.99, "full_gradient", None
-    ),
+    "bfloat16": Tolerances(1e-3, 1e-2, None, LOSS_TOLERANCE, None, 0.15, None),
 }
 
 
@@ -306,6 +313,11 @@ class Report:
     loss_arithmetic: float = 0.0
     gradient_min_cosine: float = 1.0
     gradient_worst: str = ""
+    # Worst minibatch's full-gradient error norm over max(its reference norm,
+    # the median reference norm over the checked minibatches).
+    gradient_error: float = 0.0
+    gradient_error_index: int = -1
+    gradient_reference_median: float = 0.0
     gradient_tensors: int = 0
     gradient_both_zero: int = 0
     collection_logits: float = 0.0
@@ -406,7 +418,7 @@ class Report:
                 tolerance.loss is None or self.loss_relative <= tolerance.loss,
             )
         )
-        if tolerance.cosine_scope == "per_tensor":
+        if tolerance.cosine is not None:
             checks.append(
                 (
                     f"gradient {self.gradient_worst}",
@@ -415,14 +427,17 @@ class Report:
                     self.gradient_min_cosine >= tolerance.cosine,
                 )
             )
-        else:
+        if tolerance.gradient_error is not None:
             checks.append(
                 (
                     "full gradient",
-                    f"cosine {self.gradient_cosine:.6f} "
-                    f"(tol {tolerance.cosine:g}); tensor minimum "
+                    f"error {self.gradient_error:.3g} of max(own, median "
+                    f"{self.gradient_reference_median:.3g}) reference norm on "
+                    f"minibatch {self.gradient_error_index} "
+                    f"(tol {tolerance.gradient_error:g}); cosine "
+                    f"{self.gradient_cosine:.6f}, tensor minimum "
                     f"{self.gradient_min_cosine:.6f} ({self.gradient_worst}, diagnostic)",
-                    self.gradient_cosine >= tolerance.cosine,
+                    self.gradient_error <= tolerance.gradient_error,
                 )
             )
         return checks
@@ -476,9 +491,11 @@ def _cosine(a: np.ndarray, b: np.ndarray, floor: float = 0.0) -> float | None:
 
 @dataclass(frozen=True)
 class GradientAgreement:
-    """Cosines between a backend's gradients and the reference's."""
+    """How far a backend's gradients are from the reference's."""
 
     cosine: float  # all parameters as one vector
+    error_norm: float  # |actual - expected| over all parameters
+    reference_norm: float  # |expected| over all parameters
     tensors: dict[str, float]  # each tensor above the zero-gradient floor
     both_zero: int  # tensors below the floor on both sides, never compared
 
@@ -513,6 +530,7 @@ def gradient_agreement(
         if a.shape != b.shape or not np.isfinite(a).all() or not np.isfinite(b).all():
             raise ParityMismatch(f"invalid gradient: {name}")
     dot = sum(float(a @ b) for a, b in flat.values())
+    error_square = sum(float((a - b) @ (a - b)) for a, b in flat.values())
     actual_square = sum(float(a @ a) for a, _ in flat.values())
     expected_square = sum(float(b @ b) for _, b in flat.values())
     floor = ZERO_GRADIENT * float(np.sqrt(expected_square))
@@ -521,9 +539,32 @@ def gradient_agreement(
         float(dot / np.sqrt(actual_square * expected_square))
         if actual_square * expected_square
         else float(actual_square == expected_square == 0),
+        float(np.sqrt(error_square)),
+        float(np.sqrt(expected_square)),
         {name: cosine for name, cosine in cosines.items() if cosine is not None},
         sum(cosine is None for cosine in cosines.values()),
     )
+
+
+def gradient_error(rows: list[dict[str, Any]]) -> tuple[float, int, float]:
+    """(worst relative error, its minibatch index, median reference norm).
+
+    Each minibatch's full-gradient error norm is divided by the larger of its
+    own reference norm and the median over `rows`: relative error where the
+    minibatch carries signal, and an absolute bar at a typical step's scale
+    where its reference gradient is near zero.
+    """
+    if not rows:
+        return 0.0, -1, 0.0
+    median = float(np.median([row["gradient_reference_norm"] for row in rows]))
+    worst, index = 0.0, -1
+    for row in rows:
+        scale = max(row["gradient_reference_norm"], median)
+        error = row["gradient_error_norm"]
+        relative = error / scale if scale else (0.0 if error == 0 else np.inf)
+        if relative > worst or index < 0:
+            worst, index = float(relative), int(row["index"])
+    return worst, index, median
 
 
 def _legal_difference(
@@ -736,6 +777,7 @@ def compare(
                 loss_arithmetic,
                 agreement.cosine,
                 agreement.min_cosine,
+                agreement.error_norm,
             ]
         ).all():
             raise ParityMismatch(
@@ -756,6 +798,8 @@ def compare(
             "gradient_cosine": agreement.cosine,
             "gradient_min_cosine": agreement.min_cosine,
             "gradient_worst": agreement.worst,
+            "gradient_reference_norm": agreement.reference_norm,
+            "gradient_error_norm": agreement.error_norm,
         }
         report.minibatches.append(row)
         report.forward_logits = max(report.forward_logits, absolute)
@@ -763,6 +807,11 @@ def compare(
         report.forward_values = max(report.forward_values, value_difference)
         report.loss_relative = max(report.loss_relative, loss_relative)
         report.loss_arithmetic = max(report.loss_arithmetic, loss_arithmetic)
+        (
+            report.gradient_error,
+            report.gradient_error_index,
+            report.gradient_reference_median,
+        ) = gradient_error(report.minibatches)
         report.gradient_tensors = len(grads)
         report.gradient_both_zero = max(report.gradient_both_zero, agreement.both_zero)
         report.gradient_cosine = min(report.gradient_cosine, agreement.cosine)
