@@ -85,3 +85,4 @@ retain their recorded revision.
 ## 6. Ship-review dispositions (Jack Heart, 2026-12-04)
 
 Findings answered on the ship-review page: (1) pass 5 one spelling of "whose" — Fix here; (2) pass 6 Academy one-step cast gate — Fix here; (3) pass 7 source power in target bounds, now after MTG-622 merged — Fix here; (4) five open Tasks using the retired enum spelling — Drop. Questions 1 (pass order) and 2 (draft PR timing) not yet answered.
+Answered 2026-12-04 ("a a"): (1a) sync main first, then passes 7, 5, 6; (2a) publish a draft PR now so CI timing covers passes 1–4.
