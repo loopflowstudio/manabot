@@ -26,6 +26,7 @@ import torch
 import torch.nn as nn
 
 from manabot.backends.torch.arrays import device_of, on_device, to_numpy, transfer
+from manabot.backends.torch.compile import compilation_allowed, run_compiled_forward
 from manabot.backends.torch.continuation import ContinuationEncoder
 from manabot.backends.torch.decision_memory import DecisionMemory
 from manabot.backends.torch.facts import FactEncoder, RecordVocabulary
@@ -436,6 +437,9 @@ class ActorCritic(nn.Module):
         self._spec_cache: tuple[object, admission.Spec] | None = None
         self._program_cache: torch.Tensor | None = None
         self._cache_versions: tuple[tuple[int, int], ...] = ()
+        # Enabled by CUDA training (`Learner`); compiled handles live outside
+        # `__dict__` so `state_dict()`, `deepcopy`, and checkpoints stay eager-clean.
+        self._compile_forward = False
 
     def admit_belief(self, belief_schema: "BeliefEncodingSchema") -> None:
         """Admit a host belief vocabulary against this policy's input embeddings."""
@@ -753,7 +757,21 @@ class ActorCritic(nn.Module):
         critic and shared encoder directly without passing through its mean.
         A distributional head alone does not select a categorical loss.
         """
-        return self._forward_distribution_body(obs, self._prepared_programs(obs))
+        programs = self._prepared_programs(obs)
+        if (
+            self._compile_forward
+            and not self.debug
+            and obs.legal.device.type == "cuda"
+            and compilation_allowed()
+        ):
+            return run_compiled_forward(
+                self,
+                type(self)._forward_distribution_body,
+                obs,
+                programs,
+                grad_enabled=torch.is_grad_enabled(),
+            )
+        return self._forward_distribution_body(obs, programs)
 
     def _forward_distribution_body(
         self,

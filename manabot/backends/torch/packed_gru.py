@@ -27,7 +27,7 @@ Packed layout (PyTorch's): sequences sorted by descending length; step t holds
 """
 
 from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import torch
@@ -35,7 +35,11 @@ from torch import nn
 import torch.nn.functional as F
 from torch.nn.utils.rnn import PackedSequence
 
+if TYPE_CHECKING:
+    from manabot.policy.prepare import Packed
 
+
+@torch.compiler.disable
 def packed_gru(
     gru: nn.GRU,
     data: torch.Tensor,
@@ -59,6 +63,21 @@ def packed_gru(
             None if initial is None else initial.to(dtype).unsqueeze(0),
         )
     return output.data.to(dtype), hidden[0].to(dtype)
+
+
+@torch.compiler.disable
+def packed_gru_schedule(
+    gru: nn.GRU,
+    tokens: torch.Tensor,
+    schedule: "Packed[torch.Tensor]",
+    initial: torch.Tensor | None = None,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Run `packed_gru` over `tokens` using a host `Packed` schedule.
+
+    Unpacking `schedule.sizes` outside Dynamo keeps variable-length host tuples
+    from triggering repeated recompiles on cuDNN packed GRU calls.
+    """
+    return packed_gru(gru, tokens[schedule.gather], schedule.sizes, initial)
 
 
 def hand_packed_gru(
