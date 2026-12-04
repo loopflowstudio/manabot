@@ -43,13 +43,14 @@ The earlier December 4 attempt ended before submission at zero games and USD 0.0
 
 The screen delivered all 60 blocks (240 games) on Apple M1, MLX float32. Against raw, the full tree scored 10/16 and the filtered tree 8/16. Six full-root flat arms tied at 8/16. Plain depth 12 was fastest (86.52 ms/decision), while the 95%-mass prefix at depth 12 was the fastest tied filtered arm (86.89 ms). The incumbent averaged 92.44 ms. These four deals select candidates only.
 
-| Calibration pass 1 | Plain depth 12 | Plain depth 24 | Mass 95% depth 12 | Mass 95% depth 24 | Full tree | Filtered tree |
+| Width-64 calibration | Plain depth 12 | Plain depth 24 | Mass 95% depth 12 | Mass 95% depth 24 | Full tree | Filtered tree |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Allocated rollouts (flat) or Commands (tree) | 34 | 18 | 34 | 18 | 114 | 107 |
 | Pass 1 mean time / incumbent | 0.974 | 1.361 | 0.978 | 1.380 | 1.019 | 1.036 |
 | Pass 2 allocation | 34 | 13 | 34 | 13 | 114 | 107 |
+| Pass 2 mean time / incumbent | 1.151 | 1.189 | 0.847 | 1.327 | 0.820 | 1.269 |
 
-All 28 first-pass blocks replayed (112 games). Only the two depth-24 flat arms missed the registered timing band. The second pass reduces both rollout targets to 13.
+All 28 blocks replayed in each timing pass (112 games each). Only the two depth-24 flat arms missed the registered timing band in pass 1. Pass 2 reduced both rollout targets to 13. On remeasurement, all six contenders missed the timing band against raw relative to the incumbent against raw. Confirmation uses the pass 2 allocations above, with the incumbent fixed at 32 rollouts. Eligibility for a matched-time finding depends on the mean times measured in each direct duel.
 
 Fetch the run data with `uv run --extra artifacts python -m manabot.data fetch experiments/data/search_filtering`. Each ZIP contains the Etude schedule, recorded players, seats, match outcomes, game scores, decision measurements, blob index and native replays. The accompanying JSON summarizes each matchup, including per-deal skip rates, depth distributions and low-prior opportunities.
 
