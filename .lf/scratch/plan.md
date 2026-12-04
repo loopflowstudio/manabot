@@ -1,343 +1,396 @@
-# MTG-725: Raise `tla-v3` schedule and screen/champion update horizons
+# MTG-597: Repeatable per-set card coverage and release audit
+
+Brief: "repeatable set audit; report Special Guests and bonus sheets separately
+for Limited (FRA SPG and FCA were missed by Standard-only counts)."
 
 ## User-visible outcome
 
-Standing `tla-v3` self-play runs (`w384l8`, `epochs=1`, `minibatch_rows=256`,
-`lr_max=1e-4`, ~40–45 Adam steps/update) use horizons sized for 1-epoch packed
-updates:
+Card authors and the coverage operator run one CLI,
+`scripts/cards/coverage.py` (`report`, `refresh`), over three versioned records
+in `.lf/wave/coverage/`: `targets.tsv`, `targets/<list>.tsv` and `review.jsonl`.
+`report` joins released Scryfall printings, Oracle identities, faces, reprints,
+Play Booster Special Guests and bonus sheets to eligible
+`managym` definition keys, to the card's set test file and to defects linked in
+`review.jsonl`. Nobody writes whether a card is built or tested: `report`
+derives both. `review.jsonl` holds only judgment about unbuilt cards (cohort,
+dependencies, obligation, uncertainty, defects). The November set ledgers and
+the December snapshot become frozen history.
 
-- `manabot.recipes.tla_trophy.settings()` uses
-  `IterationSchedule(steps=4000, reference_steps=REFERENCE_UPDATES)` (up from
-  `steps=2000`), keeping LR at `1e-4` through `u800` (`tau=0.01023`) instead of
-  decaying below `1e-4` after `u460`, and reaching the same terminal rate
-  (`lr=1.99e-5`, `tau=0.00631`) at `u4000` (~160–180k Adam steps) instead of
-  `u2000` (~90k Adam steps).
-- `MEDIUM` runs 800 updates (`checkpoint_every=100`, `44 h`, `$6.00`, `8`
-  attempts per seed) so a 2-seed screen gets ~32–36k Adam steps and fits
-  cleanly on 2-slot Colab L4 (~26 h, ~$3.50/seed) and 4–6-slot RunPod L40S
-  (~16–23 h, ~$4.20–$4.50/seed).
-- `LARGE` runs 4,000 updates (`checkpoint_every=200`, `140 h`, `$18.00`, `16`
-  attempts) for full champion training.
-- Trials built from `experiments/tla_trial_template.py` against frozen `tla-v2`
-  (or `tla-v1`) cohorts continue to schedule and score both equal-time and
-  equal-updates comparisons without breaking archived pins or crashing in
-  `endpoint_results`.
-- Docs and `.lf/skills/experiment-design.md` document the raised horizons and
-  note that short screens can alternatively warm-Adam fork from a mature
-  champion's `out/policies/NNNNNNNN-learner.safetensors` milestone.
+Each set report separates **Standard** from **Limited**, and within Limited
+shows **main boosters**, **Special Guests (`spg`)** and **bonus sheets**
+(`fra-spg`, `fin-fca`, `tla-tle`, `eoe-eos`, `spm-mar`, `msh-mar`, `sos-soa`,
+`tmt-pza`, `trk-sds`, …) on separate rows with `new`, `reprinted`,
+`admitted`, `indexed`, `verified` and `missing` counts. A problems section
+follows: admitted but untested, missing reprint or booster index, open or stale
+defect, admitted cards whose review row is still open.
 
-**Done when** `uv run etude check experiments/tla_trial_template.py` prints two
-`u800` / `44 h` / `$6.00` runs, `tla_trophy.settings(Config())` resolves
-`IterationSchedule(steps=4000, reference_steps=10_000)`, offline Etude
-scheduling, endpoint readout and report page builds pass for both `MEDIUM`
-(`u800`) and `LARGE` (`u4000`) against frozen `tla-v2`/`tla-v1` cohorts and
-synthetic full-grid cohorts, frozen `tla_frontier` tests stay on their recorded
-`u400`/`50` schedule, and `public_api.py check` plus workflow/doc checks pass.
+**Done when:**
+- `coverage.py report --bulk <default-cards>` against current main prints, per
+  set, Standard and Limited tables with Special Guests and bonus sheets on their
+  own rows (FRA SPG 10/10 admitted; FIN FCA's 64 identities beside FIN's
+  Standard and Limited-main rows), verified beside admitted, a Standard
+  outside-targets check (Standard-legal identities first printed on or after
+  the earliest Standard target and in no Standard list; revised from the
+  per-product "adjacent-product" table by concept review 3), ordered-target ownership starting with VOW ahead of
+  Standard, cubes and paper Arena, per-cube net additions, Arena bucket gaps and
+  the problems section.
+- The first-owner function, called with December's target order and the frozen
+  ledgers' fields, reproduces the frozen December cube metrics in a test;
+  `.lf/wave/coverage/research/coverage-2026-12/` is untouched.
+- `targets.tsv` (19 hand-written rows: VOW, the 14 Standard sets, the three
+  cubes, Arena; sheets follow their host from `SHEETS`), `targets/<list>.tsv`
+  (VOW, the 14 Standard sets, the main-booster list of each flagged set,
+  every Standard-era SPG and bonus-sheet list, Elemental/Crucible/Gaelaria) and
+  `review.jsonl` (retained judgment for unbuilt VOW, Standard-set and cube
+  identities) are committed and checked offline in CI. Arena has a row in
+  `targets.tsv` and no membership file. Review for the 329 VOW and TRK
+  identities with no retained judgment is deferred.
+- `card-implement.md` and `card-batch.md` read judgment from `report --missing`
+  and use the Oracle ID to edit or remove a row in `review.jsonl`. The
+  November ledgers are frozen.
+- A one-time comparison of `report` against the FDN (closed) and HOB (open)
+  November ledgers shows the conversion lost no judgment, and `report --set fdn`
+  shows Demonic Pact (`ori.demonic_pact`) and Maze's End (`dgm.mazes_end`)
+  admitted and verified. The problems it surfaces are genuine (expected:
+  Kaito, Cunning Infiltrator untested in `fdn.rs`; Large Bear untested in
+  `hob.rs`).
 
 ## Demo and acceptance check
 
-Demo command:
-
-```sh
-uv run etude check experiments/tla_trial_template.py
+```bash
+uv run python scripts/cards/coverage.py report \
+  --bulk .cache/scryfall/default-cards.jsonl.gz \
+  --set fdn --set fra --set fin --set hob --set vow
+uv run python scripts/cards/coverage.py report --set hob --missing   # offline
+uv run --no-sync pytest tests/infra/test_card_coverage_audit.py tests/infra/test_ci_selection.py -q
 ```
 
-Expected output:
-
-```text
-experiments/tla_trial_template.py: ok, as a first launch sees it (no stored runs)
-training  2 runs, up to 88 machine-hours, $12.00
-  tla_trial_template/epochs-2@40901  max_hours 44  max_usd 6.00
-  tla_trial_template/epochs-2@40902  max_hours 44  max_usd 6.00
-next: etude launch experiments/tla_trial_template.py --quote
-```
-
-Headless acceptance check covering the recipe, cohorts, cross-horizon
-evaluation/endpoints/reports, frozen experiments, docs, workflows, and
-patch-clean API:
-
-```sh
-uv run --extra dev --extra artifacts --extra evaluation python -m pytest \
-  tests/training/test_tla_trophy_recipe.py \
-  tests/training/test_tla_trophy_cohort.py \
-  tests/eval/test_tla_control.py \
-  tests/eval/test_tla_endpoints.py \
-  tests/eval/test_tla_report.py \
-  tests/eval/test_tla_trophy_deals.py \
-  tests/eval/test_experiment_files.py \
-  tests/infra/test_context_docs.py -q
-uv run python scripts/public_api.py check
-uv run python scripts/check_loopflow_workflows.py
-```
+Expected: separate rows for `Standard`, `Limited (main)` (or
+`booster_flags_unpopulated` for `fra`, `hob`), `Limited (Special Guests)`
+(`fdn-spg`, `fra-spg`) and `Limited (bonus sheet)` (`fin-fca`), then
+ownership and problems (no Adjacent products table). The offline `--missing` call lists unbuilt HOB
+cards with cohort and obligation and needs no download. Pytest passes in < 2 s
+with no network and no Rust build.
 
 ## Source of truth
 
-- Schedule and standing `tla-v3` hyperparameters: `manabot/recipes/tla_trophy.py`
-  (`RECIPE_VERSION = "tla-v3"`, `settings()`).
-- Standing launch presets and frozen control cohorts:
-  `manabot/recipes/tla_trophy_cohort.py` (`SMALL`, `MEDIUM`, `LARGE`,
-  `COHORTS`).
-- Cross-horizon checkpoint pairing and endpoint readout:
-  `manabot/eval/tla_control.py` (`time_comparisons`, `comparison_jobs`,
-  `endpoint_results`).
+1. **Playable catalog and indexes:** live `managym.content_pool("world")`
+   (eligible), `managym.set_cards([code])`, `managym/cards/src/boosters.tsv`, or
+   a `--catalog-json` snapshot. Never derive support from ledgers or tests.
+2. **Scryfall:** `default-cards.jsonl.gz` (as `refresh_printings.py` uses),
+   streamed; optional `oracle-cards.jsonl.gz`.
+3. **Special Guests and bonus sheets:** new `scripts/cards/limited_sheets.py`,
+   read by `refresh_printings.py` and `coverage.py`. Probe facts:
+   - No `spg`, `mar`, `fca`, `eos`, `soa`, `pza`, `sds` or `tle` printing has
+     `booster: true`.
+   - `spg` groups by host `released_at`: `fdn` 2024-11-15 cn 74–83; `dft`
+     2025-02-14 cn 84–103; `tdm` 2025-04-11 cn 104–118; `eoe` 2025-08-01 cn
+     119–128; `ecl` 2026-01-23 cn 129–148; `sos` 2026-04-24 cn 149–158a; `fra`
+     2026-10-02 cn 159–168. Dedupe by `oracle_id`.
+   - `mar` groups by `released_at`: `spm` 2025-09-26 cn 1–40 (40), `msh`
+     2026-06-26 cn 41–100 (58).
+   - Whole-set sheets (`parent_set_code` = host): `fin`→`fca` (64), `eoe`→`eos`
+     (45), `tmt`→`pza` (20), `sos`→`soa`, `trk`→`sds` (30); historical
+     `bro`→`brr`, `mom`→`mul`, `stx`→`sta`, `woe`→`wot`.
+   - Printing-subset sheets pinned by fixture: `tla`→`tle`
+     (`managym/cards/tests/fixtures/tle-bonus-sheet.jsonl`, 61) and `fdn`→`spg`
+     (`fdn-spg-bonus-sheet.jsonl`, 10).
+   - Main-set booster flags populated on `vow`, `fdn`, `tla`, `spm`, `ecl`,
+     `eoe`, `dft`, `fin`, `tdm`; unpopulated on `fra`, `hob`, `msh`, `sos`,
+     `tmt`, `trk`.
+4. **Records under `.lf/wave/coverage/`:**
+   - `targets.tsv`: columns `list`, `kind`, `label` in work order, written
+     only by people: `vow`; the 14 Standard sets in roadmap order (`fdn`,
+     `tla`, `fra`, `hob`, `msh`, `sos`, `spm`, `tmt`, `ecl`, `trk`, `eoe`,
+     `dft`, `fin`, `tdm`); `elemental`, `crucible`, `gaelaria`; `arena`.
+     Each host's main-booster file supplies its first Limited target. Its
+     sheets follow in `SHEETS` order in every mode.
+   - `targets/<list>.tsv`: `oracle_id`, `copies`, `name`, sorted by
+     `(name.casefold(), oracle_id)`, written only by `refresh`; `report` always
+     counts membership from these files (with or without `--bulk`). None for
+     `arena`. A `SHEETS` entry without its file fails with "run refresh".
+     `<set>-boosters.tsv` exists only for hosts with populated booster flags;
+     its absence means `booster_flags_unpopulated`.
+   - `review.jsonl`: one line per `oracle_id`, sorted by it. `oracle_id`,
+     `cohort` (unprefixed), `tier`, `dependencies` (primary family first),
+     optional `obligation`, `uncertainty`, `defects` (`MTG-<n>`). Rows exist for
+     unbuilt cards with judgment; the PR that builds a card and witnesses its
+     obligation removes its row. A leftover row for an admitted card is a
+     problem line, not a CI failure.
+5. **Tests and defects:**
+   - "Tested" means the card's name is a string literal in
+     `managym/cards/tests/cards/<definition_set>.rs` (comments stripped), where
+     `definition_set = key.partition(".")[0]`. This finds helper-built tests
+     (Spinner of Souls in `fdn.rs`, Part in Friendship in `hob.rs`) and ignores
+     quotes in doc comments (`fdn.rs:261`). A filler mention counts; the column
+     help says so. Other-set mentions are a hint, never verified.
+   - `verified = admitted and tested and no open defect`.
+   - Defects live only in `review.jsonl`. `--tasks-json <path>` flags a linked
+     Task that is no longer open as `stale_defect`.
 
-## De-risked findings and design decisions
+## Choices taken headless (for ship-review)
 
-### 1. Frozen controls end at `u400` / `u2000` while standing presets run to `u800` / `u4000`
+- **Standard judgment moves into `review.jsonl`; ledgers freeze; no
+  `reconcile` verb** (concept review finding 1, question 1a). Widens conversion
+  from 875 rows to about 3,700 and edits `card-implement.md` and
+  `card-batch.md`. *Alternative:* convert cubes and VOW only and ship
+  `reconcile` — passed over because it keeps two records for one idea on the
+  stage being worked, plus a verb that audits hand edits the tool makes
+  unnecessary. The roadmap sketched `review.jsonl` without saying whether
+  Standard joins it; this reads it widely.
+- **No `convert-december` verb or `--standard-only-stages` flag.** The
+  conversion runs once in this Task (a throwaway script, not committed); the
+  parity test calls the owner function directly.
+- **One defect home: `review.jsonl`** (question 2a). *Alternative:* also join
+  `#[ignore = "MTG-n"]` — passed over: no card test carries one, and it would
+  mark every card an ignored test names.
+- **Name `scripts/cards/coverage.py` with `report` and `refresh`** (question
+  3a), replacing the deleted `managym/cards/tests/cards/coverage.py`.
+  *Alternative:* `audit_coverage.py` with `report`/`sync` — `sync` collides
+  with `lf sync`, and `refresh` matches `refresh_printings.py`.
+- **No committed Arena membership.** `report --bulk` computes Arena total and
+  buckets. *Revisit* when Stage 3 is worked and needs offline ownership.
+- **`boosters.tsv` unchanged.** `limited_sheets.py` carries
+  `indexed_in_boosters` per pairing so `refresh_printings.py` output stays
+  byte-identical; the report's `indexed` column shows the gap.
+- **`fdn.jsonl` is not edited.** The report row confirms MTG-428's two cards.
+- **Committed membership always; sheets derived from `SHEETS`** (concept
+  review 2, questions 1a and 2a). `report --bulk` adds only Scryfall-only
+  columns; `refresh` is the one way lists change, so a membership change
+  arrives as a reviewable diff. `targets.tsv` drops its 15 sheet rows and
+  `host` column; `ADJACENT` drops the sheet codes. This revises the earlier
+  done-when that put sheet rows in `targets.tsv`; sheet membership files stay.
+  *Alternatives:* keep the bulk override (1b) or add a stale-list problem (1c);
+  keep 34 rows (2b) — passed over because each leaves one fact with two
+  writers. Reversible: no batch has edited the records yet.
+- **Older bulk snapshots may lack dates for committed members.** Keep the
+  identity counts and show `dates unavailable` in New and Reprinted when
+  classification is incomplete. Only `refresh` resolves pinned sheet
+  printing IDs.
+- **Companion-product Standard cards: table count, problem only for new
+  cards** (question 3a). `standard_outside_targets` fires only when the
+  identity's `first_paper` is not earlier than the host's release.
+  *Alternative:* keep all 84 lines (3c) — passed over: they are pre-rotation
+  reprints nobody can act on.
+- **Standard coverage asked of cards, not products** (concept review 3,
+  question 1a). Delete `ADJACENT` and the Adjacent products table; one bulk
+  check flags Standard-legal identities first printed in paper on or after the
+  earliest Standard target's release that no Standard list holds, grouped by
+  set code. Revises the done-when's "adjacent-product Standard-legality
+  checks": the check widens (catches unlisted products and a new set with no
+  `targets.tsv` row), the table goes. *Alternatives:* add the direct check and
+  keep the table (1b), or as built (1c) — passed over: a hand edit per release
+  and 36 rows per run with no action. Reversible.
+- **A set closes for Limited as well as Standard; main-booster lists are
+  committed** (concept review 4, questions 1a and 2a). Banned cards still in
+  a set's boosters (today Vivi Ornitier `fin`, Cori-Steel Cutter `tdm`, both
+  unbuilt; Gran-Gran and Badgermole Cub `tla`, built) move from Stage 2
+  (Gaelaria) to their set's Stage 1 work. The Standard list keeps its
+  legal-today meaning. *Alternatives:* drop `& self.legal` so the set list is
+  the whole paper set (contradicts the roadmap's legal-list Standard); name
+  extras only under `--bulk` (offline card Tasks still miss them); as built
+  (1c/2b, closure reports quote the bulk row). The roadmap does not say
+  whether banned booster cards are Stage 1 work — for ship-review. Reversible.
+- **Records live in `.lf/wave/coverage/`** beside `GOAL.md`, not in
+  `managym/cards/` and not over the December snapshot.
 
-Verified by reading `manabot/eval/tla_control.py` and probing `time_comparisons`
-against `tla-v1` and `tla-v2`:
+## Affected surfaces
 
-- **Equal active time (`time_comparisons`) already works across horizons.**
-  Probed at speeds `0.95×`, `1.0×`, `1.5×`, `2.0×`:
-  - `MEDIUM` (`u100..u800`) vs `tla-v2` (`u50..u400`, `control_end = 31,872 s`):
-    stops once past `control_end`, pairing `u400` at `1.0×`, `u600` at `1.5×`,
-    and `u800` at `2.0×` against `V2_MEDIUM@u400`.
-  - `LARGE` (`u200..u4000`) vs `LARGE_40902` (`u100..u2000`, `206,866 s`):
-    pairs `u2000` at `1.0×`, `u3000` at `1.5×`, and `u3800` at `2.0×` against
-    `LARGE_40902@u2000`.
-- **Equal updates (`comparison_jobs` and `endpoint_results`) would break without
-  an explicit overlap target.** Currently `tla_control.py` hardcodes
-  `by_update[preset.updates] = endpoints` (L390) and
-  `updates = (preset.updates,) * len(controls)` followed by
-  `control.player(update)` (L595–597). Against frozen `tla-v1`/`tla-v2`
-  controls, `control.player(800)` and `control.player(4000)` raise `ValueError`.
-- **Chosen mechanism (`equal_update_target`):** Add a pure helper in
-  `manabot/eval/tla_control.py`:
-  ```python
-  def equal_update_target(preset: Preset, control: ControlRun) -> int | None:
-      return max(
-          (
-              pin.updates
-              for pin in control.checkpoints
-              if 0 < pin.updates <= preset.updates
-              and pin.updates % preset.checkpoint_every == 0
-          ),
-          default=None,
-      )
-  ```
-  - For frozen `tla-v1`/`tla-v2`, `equal_update_target` resolves to `u400`
-    (`MEDIUM`) and `u2000` (`LARGE`). For a future `tla-v3` cohort covering the
-    full grid, it resolves to `preset.updates` (`u800` / `u4000`).
-  - `comparison_jobs` schedules 160 deals (`full_deals`) for the last save at
-    `target` against `control.player(target)`, and 32 deals (`base_deals`) at
-    other shared updates divisible by `stride = 2 * preset.checkpoint_every`.
-  - `endpoint_results(..., family="equal-updates")` resolves each
-    `(seed, control)` row against `last_save_at(candidate.saved, target)` and
-    `control.player(target)` (returning `missing="no-final-update"` when `target`
-    is absent or the candidate has not reached `target` yet).
-  - Heuristic endpoint top-up (`deals 33–160`) and anchors (`deals 161–192`)
-    continue to use `candidate.final` (the last save at `preset.updates`:
-    `u800` / `u4000`).
-  - *Passed over (marked for review):* omitting equal-updates endpoints when a
-    frozen cohort ends before `preset.updates`. That would leave every `tla-v3`
-    trial against `tla-v2` without a 160-deal equal-update endpoint readout and
-    break the `tla_trial_template` endpoint contract.
+- **New:** `scripts/cards/limited_sheets.py`, `scripts/cards/coverage.py`
+  (library + CLI, comment-aware literal scan inside), the three records,
+  `tests/infra/test_card_coverage_audit.py` (distinct basename from
+  `tests/model/test_record_coverage.py`).
+- **Modified:** `scripts/cards/refresh_printings.py` (reads
+  `limited_sheets.py`, same output); `.lf/skills/card-implement.md` (line 36:
+  stop updating the set ledger; remove the built card's `review.jsonl` row) and
+  `.lf/skills/card-batch.md` (step 1: read `report --missing`);
+  `.github/ci/select-tests.sh` and
+  `tests/infra/test_ci_selection.py` (route `scripts/cards/*` and the records
+  to `python_unit`); `managym/cards/tests/cards/README.md` Coverage section
+  (lines ~100–101) points at `scripts/cards/coverage.py`; a frozen-history
+  note in `.lf/wave/coverage/research/standard-2026-11/`.
+- **Deleted:** `managym/cards/tests/cards/coverage.py` (only the README
+  references it).
+- **Unchanged:** `research/coverage-2026-12/` and its `verify_roadmap.py`;
+  `scripts/check_tle_coverage.py` and `tests/infra/test_tle_allocation.py`;
+  managym's public API; `managym/cards/tests/cards/scryfall.rs`.
 
-### 2. `MEDIUM` budget and attempt caps (choice made for review)
+## User docs written before implementation
 
-- **Chosen:** `MEDIUM = Preset("medium", 800, 100, (40901, 40902), 44, Decimal("6.00"), 8)`
-  (exact 2× scaling of `(400, 50, 22, $3.00, 4)`).
-  - Verified against `experiments/reports/gpu_packing_bench.md` and
-    `experiments/ledger.tsv`: 800 updates of `tla-v3` take ~25.9 h / ~$3.50 on
-    2-slot Colab L4 (`116.7 s/upd`), ~16.2 h / ~$4.48 on 4-slot RunPod L40S
-    (`72.8 s/upd`), and ~23.0 h / ~$4.18 on 6-slot RunPod L40S (`103.3 s/upd`).
-  - Verified evaluation fan-out against `tla-v1` (probed directly): 13 eval
-    jobs (`$12.35`) at `1.0×` speed (total `$24.35` with 2 seeds, still under
-    the `$25` unapproved experiment cap) and 16 eval jobs (`$14.30`) at `1.5×`
-    speed (`$26.30` total).
-  - `LARGE = Preset("large", 4000, 200, (40902,), 140, Decimal("18.00"), 16)`
-    per the task brief (14 eval jobs / `$11.70` at `1.0×` speed vs `tla-v2`,
-    `$29.70` total with training).
-- *Passed over (marked for review):* `40 h / $5.50 / 6 attempts` (~1.8× scaling
-  matching `LARGE`'s 1.75×–1.80× ratio). It leaves tighter margin on slower
-  RunPod L40S hosts and fewer preemption retries on Colab L4, while saving only
-  `$1.00` in declared cap.
+Edited in place (read before Pass 1 so the CLI and record schema match):
+- `managym/cards/tests/cards/README.md` (`## Coverage`)
+- `.lf/wave/coverage/research/standard-2026-11/README.md` (frozen-history note)
 
-### 3. Frozen `experiments/tla_frontier.py` imported `MEDIUM` from `tla_trophy_cohort.py`
-
-- `experiments/tla_frontier.py` (L102–139) imported `MEDIUM as MEDIUM_PRESET`
-  for the frozen MTG-609 `mtg-609-scene-v11-medium` and
-  `mtg-609-scene-v11-medium-rerun` declarations, asserted at `updates=400`,
-  `checkpoint_every=50` by `tests/eval/test_experiment_files.py` (L752–890).
-- **Fix:** Pin `MEDIUM_PRESET = Preset("medium", 400, 50, (40901, 40902), 22, Decimal("3.00"), 4)`
-  directly in `experiments/tla_frontier.py` so frozen MTG-609 declarations do
-  not drift when standing `tla-v3` presets move.
-
-### 4. `test_tla_trophy_cohort.py` pin-grid invariant
-
-- `assert_cohort_pins` (L41–47) previously required every frozen cohort's
-  `control.checkpoints` to equal `range(preset.checkpoint_every, preset.updates + 1, preset.checkpoint_every)`.
-- **Fix:** Keep all archived `tla-v1` and `tla-v2` control pins byte-for-byte
-  unchanged; assert each control has a regular chronological grid whose overlap
-  with the standing preset is non-empty (`equal_update_target(preset, control) is not None`),
-  plus explicit assertions preserving the frozen `tla-v1`/`tla-v2` pin grids
-  (`50..400` medium, `100..2000` large).
-
-### 5. Scorer identity and public API contract
-
-- `tests/eval/test_tla_trophy_deals.py::test_evaluation_environment_hashes_playing_code`
-  confirms `manabot/recipes/tla_trophy_cohort.py` and `manabot/eval/tla_control.py`
-  are outside `trophy_environment`, so scorer digests do not move.
-- None of the modified modules are in `PUBLIC_MODULES` (`scripts/public_api.py`).
-  `uv run python scripts/public_api.py check` already passes and will be
-  re-verified after changes.
-
-### 6. Concept review (c80605995): what a longer screen is judged on
-
-Measured by the review with the plan's `u100..u800` grid against the real
-`tla-v2` pins (`control_end` 31,286–32,458 s):
-
-| s/update | host | equal-time endpoint |
-| --- | --- | --- |
-| 116.7 | 2-slot Colab L4 | candidate `u300` vs control `u400` |
-| 72.8 | 4-slot RunPod L40S | candidate `u400` vs control `u350` |
-| 103.3 | 6-slot RunPod L40S | candidate `u300` vs control `u400` |
-
-So against `tla-v2` a `MEDIUM` screen's readings use: equal time `u300`–`u400`
-(the promotion objective, 160 deals), equal updates `u400` (160), heuristic
-top-up `u800` (160), anchor `u800` (32). Only the heuristic and the anchor see
-updates 400–800 until a `tla-v3` control cohort exists (deferred, below).
-
-Decisions taken from the review (headless; recommended directions):
-
-- **Endpoint released once the comparison ends (review finding 1, question 2a; marked for review).**
-  One rule: a comparison ends where the shorter side ends and is read as soon as
-  the candidate is past it. In `time_comparisons` (`tla_control.py` L132) mark
-  the endpoint when `ended or passed_control_end` (a saved checkpoint lies past
-  the control end and is no nearer than the one before it — the existing break);
-  in `seed_endpoint` (L509–510) return the marked endpoint pair whenever one
-  exists, else `"no-comparable-time"` if the line ended, else
-  `"training-in-progress"`. Heuristic top-up and anchors keep run end
-  (`candidate.final`). Archived trials are unaffected (their candidates ended at
-  or before the control end). *Passed over:* keep waiting for run end and
-  document the ~13 h delay; the trial-freeze rule makes this harder to change
-  after the first `tla-v3` screen launches.
-- **Schedule horizon follows `LARGE` (review finding 4).**
-  `IterationSchedule(steps=LARGE.updates, reference_steps=REFERENCE_UPDATES)`;
-  `tla_trophy.py` already imports from `tla_trophy_cohort.py`. The recipe test
-  still asserts the resolved value `4000`. *Passed over:* two literals tied by a test.
-- **One save lookup (review finding 5).** `CandidateCheckpoints.final` (L230) is
-  built with the new `last_save_at` helper.
-- **`no-final-update` keeps its literal** with a docstring defining it as "has
-  not reached the comparison's last update" (review finding 2).
-- **Keep `RECIPE_VERSION = "tla-v3"` (review question 1a; marked for review).**
-  No `tla-v3` control, cohort or full-run guard reading exists yet; the only
-  receipts with the name are per-update timings in `gpu_packing_bench`. The
-  ledger row gets a dated amendment (2026-12-04) recording the 2,000→4,000-step
-  schedule. *Passed over:* bump to `tla-v4`. This becomes hard to undo once
-  `tla-v3` control pins exist.
-- `Cohort.controls` matching on `preset.name` (now `medium` = 800/100 candidate
-  vs 400/50 controls) is harmless because pins own each control's horizon. No change.
-
-## Affected surfaces and consumers
-
-- `manabot/recipes/tla_trophy.py` — `IterationSchedule(steps=LARGE.updates, reference_steps=REFERENCE_UPDATES)`; `Config` defaults automatically follow `MEDIUM` (`updates=800`, `checkpoint_every=100`). `RECIPE_VERSION` stays `"tla-v3"`.
-- `manabot/recipes/tla_trophy_cohort.py` — `MEDIUM` and `LARGE` presets updated; `SMALL` and all frozen `ControlRun` / `ControlCheckpoint` / `Cohort` pins stay intact.
-- `manabot/eval/tla_control.py` — `equal_update_target` and `last_save_at` helpers so `comparison_jobs` and `endpoint_results` handle controls ending at `u400`/`u2000` alongside `u800`/`u4000` candidates; equal-time endpoint released once the candidate is past the control end.
-- `experiments/tla_frontier.py` — locally pin `MEDIUM_PRESET` to the historical `400/50` preset.
-- `experiments/tla_trial_template.py` — no code change needed; inherits `MEDIUM` and `tla_trophy.settings()` directly.
-- `manabot/recipes/tla_trophy.md`, `docs/experiments.md`, `.lf/skills/experiment-design.md` — document the raised `tla-v3` horizons (`MEDIUM=800`, `LARGE=4000`, `IterationSchedule(steps=4000)`), cross-horizon equal-updates endpoint behavior, updated eval job/USD figures, and warm-Adam forking from `out/policies/NNNNNNNN-learner.safetensors` (`docs/training.md#reuse-a-published-policy`).
-- Tests: `tests/training/test_tla_trophy_recipe.py`, `tests/training/test_tla_trophy_cohort.py`, `tests/eval/tla_trial_fixture.py`, `tests/eval/test_tla_control.py`, `tests/eval/test_tla_endpoints.py`, `tests/eval/test_tla_report.py`.
+Design questions surfaced while writing the docs:
+1. **Defect-only rows for admitted cards in `review.jsonl`.** Since `review.jsonl`
+   is the sole home for `defects` and `verified = admitted and tested and no
+   open defect`, an admitted card with an open bug Task must remain in
+   `review.jsonl` with `oracle_id` and `defects` (omitting `cohort`, `tier`,
+   `dependencies`). Only an admitted card whose row still carries planning
+   judgment (`cohort`/`obligation`) or has no `defects` should emit the
+   leftover-review problem line. Should record validation allow defect-only rows
+   (`oracle_id` + `defects`)?
+2. **`refresh` CLI for cubes and future releases.** The docs specify
+   `coverage.py refresh --bulk <path>` (preserving existing cube TSVs and
+   `targets.tsv` ordering while syncing sheet rows from `limited_sheets.py`
+   under their host sets) with optional repeatable `--cube <list>=<path>` for
+   plain-text cube exports. Confirm that `targets.tsv` owns the work order (so
+   future releases need only a `targets.tsv` row + `refresh`) and that `--cube`
+   uses `<list>=<path>`.
+3. **`report --set` on sets outside `targets.tsv` (for example `lea`).**
+   Deleting `managym/cards/tests/cards/coverage.py` removes `--set lea
+   --untested`. Should `report --set <code>` reject non-target sets, or fall
+   back to reporting authored-set admission and `admitted_untested` problems
+   from `managym.content_pool("world")`?
 
 ## Absent and error states
 
-- `tla_trophy.training_job` continues to raise `ValueError` when
-  `(config.updates, config.checkpoint_every)` disagrees with the preset (now
-  `medium requires updates=800, checkpoint_every=100`,
-  `large requires updates=4000, checkpoint_every=200`).
-- `endpoint_results(..., family="equal-updates")` returns `missing="no-final-update"`
-  when a candidate has not saved a checkpoint at `equal_update_target(preset, control)`
-  (or if a synthetic control has no update on the preset grid), instead of
-  raising `ValueError` in `ControlRun.player(...)`.
-- `SMALL` continues to raise `ValueError("... small has no controls ...")` in
-  `Cohort.controls`, `control_evaluations`, and `control_report`.
+- Unpopulated booster flags: `Limited (main)` shows `booster_flags_unpopulated`
+  alongside the committed host list's count. SPG and bonus rows still report.
+- No `--bulk`: membership, ownership, cube additions, admission, tested,
+  defects and `--missing` work from committed records; Scryfall-only fields
+  print `requires --bulk`.
+- `import managym` fails without `--catalog-json`: fail fast naming
+  `managym/AGENTS.md#rust-commands-and-bindings`.
+- An eligible card with no Oracle join (by `scryfall_id`, then exact name or
+  unambiguous face) or a duplicate Oracle ID is a hard error naming the key.
+- Duplicate `oracle_id`, unknown list, orphan `targets/*.tsv` or bad UUID fails
+  record validation.
 
-## Exclusions and what goes
+## Operational boundary
 
-- **Exclusions:** No `RECIPE_VERSION` bump (still `"tla-v3"`), no new control
-  cohort pins (the `tla-v3` cohort is deferred) (frozen `tla-v1` and `tla-v2` remain immutable), no GPU training
-  runs, no changes to `SMALL`, `TEACHER`, `DampedPolicyLearning` defaults, or
-  any published library module.
-- **What goes:** The hardcoded assumption in `manabot/eval/tla_control.py` and
-  `tests/training/test_tla_trophy_cohort.py` that every frozen cohort's control
-  grid equals the current standing preset's `updates`/`checkpoint_every`, and
-  `experiments/tla_frontier.py`'s live import of mutable `MEDIUM`.
+Offline test < 2 s, no network, no Rust build. Full `report --bulk` streams
+~110k printings: < 15 s, < 512 MiB RSS. Standard library only; 3.12-compatible.
+Scryfall downloads are explicit `curl` into gitignored `.cache/scryfall/`.
 
-## Written docs
+## Security
 
-Drafted ahead of implementation (verify numbers and behavior match when Pass 1 lands):
+Reads public Scryfall bulk data, repository files and an optional local Task
+JSON. No credentials or uploads; no security review needed.
 
-- `docs/experiments.md`
-- `manabot/recipes/tla_trophy.md`
-- `.lf/skills/experiment-design.md`
+## Exclusions
 
-## Completed passes
+MTG-49 kernel gate; MTG-230 drafting; new card definitions or rules; managym
+API changes; adding unflagged sets or missing SPG pairings to `boosters.tsv`;
+editing frozen snapshots.
 
-1. `27ad0c76f` sets the standing recipe, pins the MTG-609 declaration, and verifies cross-horizon Etude scheduling and endpoint readout.
-2. `1b212d17c` drafts the docs and ledger amendment. `27ad0c76f` aligns them with the endpoint tests and completes local acceptance.
+## Passes
 
-## Verification
+- Pass 1 — CLI, generated records, shared sheet selectors, frozen ownership
+  parity (`5039459c4`).
+- Pass 2 — both card skills and CI moved to the audit, guide updated, old
+  scanner deleted (`9ae9adbce`).
+- Pass 3 — committed lists authoritative in both modes, sheet order derived
+  from `SHEETS`, adjacent problems narrowed, authoring docs (`551ca358b`).
+  Concept review 3 (`86ef2d647`) found all six Pass 3 targets met.
+- Pass 4 — bulk Standard gap check grouped by first paper set (`dd43bd84d`).
+  Concept review 4 (`8bd8fd837`) found all five Pass 4 targets met; zero
+  Standard gaps on the 2026-12-04 snapshot, 3.27 s / 116 MiB full run.
+- Pass 5 — nine committed main-booster lists drive offline and bulk Limited
+  coverage, missing cards and first ownership (`2783012b3`). Concept review 5
+  met all targets; seven stale review rows removed in realign.
 
-- `uv run --no-sync etude check experiments/tla_trial_template.py` declared seeds
-  40901 and 40902 at 44 hours and USD 6.00 each. The recipe test confirms `u800`
-  and a 4,000-step schedule with the 10,000-step reference.
-- The eight acceptance test files passed 136 tests in 26.05 seconds, including
-  offline endpoint scoring and page builds for both horizons against both frozen
-  cohorts and a synthetic full-grid cohort. The MTG-609 declarations retain
-  their `u400` / 50 grid. A 116.7 s/update live-line fixture reads its `u300`
-  equal-time endpoint once the `u400` save arrives.
-- `uv run --no-sync python scripts/verify_plan.py run --base 502f355956d9b97a68e5445134c111b99ed55928`
-  passed 297 checks in 90.177 seconds, including a dev extension rebuild. The
-  receipt at `.cache/verify-plan.json` covers the implementation and docs before
-  their commit.
-- The public API snapshot, Loopflow workflow checks, Ruff lint and format, and
-  `git diff --check` passed.
-- The publication check after syncing main at `39e657c92` passed all 136
-  acceptance tests, the public API snapshot and the Loopflow workflow check.
-  Main's workflow update resolved the `pr-publish` graph compilation error
-  recorded in the earlier QA report.
+### Evidence (Pass 5)
 
-The equal-update family schedules only the latest save at each control's target,
-matching the historical last-save rule. The equal-time endpoint can occur past
-`u400` or `u2000` if the candidate saves more updates in the same active time.
+- The December 4 snapshot reproduced all 42 membership lists byte for byte
+  in a temporary directory (3.32 s, 75 MiB peak RSS). The full bulk report
+  took 3.46 s and 116 MiB peak RSS and found zero Standard gaps. All 45 set
+  and Limited rows agreed with the offline counts.
+- Offline TDM shows 271 main-booster identities and 245 missing. Cori-Steel
+  Cutter and Vivi Ornitier appear in offline `--missing` with Stage 1 owners
+  `tdm-boosters` and `fin-boosters`. TLA's Gran-Gran and Badgermole Cub are
+  admitted and verified. FDN's Demonic Pact and Maze's End are verified,
+  FRA SPG is 10/10 verified, and FIN FCA has 64 identities.
+- Pass verifier from `0c0a150a5` passed 22 Rust catalog tests and 241 Python
+  tests in 139.799 s including the dev build. Frozen December parity,
+  workflow validation, Ruff and Git diff checks passed.
+
+### Evidence (Passes 1–3, reuse; do not rerun)
+
+- Scryfall Default Cards snapshot 2026-12-04 10:06:28 UTC cached at
+  `.cache/scryfall/default-cards.jsonl.gz`. Full report 3.05–3.30 s, ~111 MiB
+  peak RSS. Old and new printing refreshers produce byte-identical
+  `reprints.tsv`/`boosters.tsv`; `refresh` reproduces every membership file
+  byte for byte and leaves `targets.tsv` unchanged.
+- FRA 280/280 Standard admitted, SPG 10/10 admitted and verified, 0 indexed
+  in boosters, main row `booster_flags_unpopulated`. FIN 305 Standard, 294
+  Limited main, FCA 64 (7 admitted, 6 verified). Offline and bulk agree on all
+  30 set and sheet rows.
+- FDN 512/512 admitted, 484 verified; Demonic Pact and Maze's End admitted and
+  verified. Of FDN's 28 untested lines, 27 are tested in another set's file;
+  only Kaito, Cunning Infiltrator has no mention anywhere. Across all 1,680
+  admitted: 85 `admitted_untested`, 59 of them named in another card test
+  file (corrects review 2's "no test mention"). Closure reports quote the
+  count with the "also named in" hint.
+- Full run problems: 119 lines (85 `admitted_untested`, 32
+  `missing_booster_index`, 2 `missing_set_index`), zero
+  `standard_outside_targets`.
+- Conversion: 4,827 source rows → 3,007 unbuilt reviews; 128 overlaps take the
+  earliest target's cohort and keep all obligations. All 121 unbuilt HOB
+  obligations survive. 329 unbuilt identities lack judgment (294 TRK, 35 VOW).
+- Pass 3 verifier (`61601b381`): 22 Rust catalog tests + 241 Python
+  tests in 21.0 s; the 10 audit tests 0.06 s. Workflow validation, Ruff and
+  diff check passed. Frozen December parity test passes; November ledgers and
+  December snapshot match main byte for byte.
+
+### Compression checks
+
+At `83d03ddc3`, the audit and CI-selection fixtures passed all 108 tests.
+The full offline and bulk reports matched the pre-compression output byte for
+byte. A temporary CLI refresh preserved all 42 membership files and the target
+order. Both versions of the printing refresher produced identical
+`reprints.tsv` and `boosters.tsv` with the live catalog and December 4 bulk
+snapshot. A separate fixture covers an authored set with a linked defect
+outside the selected membership lists.
 
 ## Review targets
 
-Concept review `564b349e1` re-ran the acceptance check and found all six
-targets met as built: schedule `steps=LARGE.updates` (4000) with frozen
-`tla_frontier` at `400/50`; running candidates release the equal-time endpoint
-past the control end; equal updates resolve `u400`/`u2000`/full grid;
-`last_save_at` shared; docs table and ledger amendment present; acceptance
-passes. No `Fix here` findings. Remaining work is `ship-review`.
+Concept review 5 (`b00f03575`) found all five Pass 5 targets met and no
+further membership gap; the concept loop stops. Its one Fix-here finding
+(seven planning rows for cards main built after the conversion: Syncopate and
+six VOW commons) was applied in realign: `review.jsonl` 3,007 → 3,000 rows,
+offline `report` prints zero `admitted_review` lines, audit tests pass.
 
-## Open choices for `ship-review`
-
-1. **Keep `tla-v3` for the 4,000-step schedule** (taken; alternative bump to
-   `tla-v4` before MTG-662 pins controls). New fact from review finding 2:
-   MTG-655 (active) trained a 2,000-update w384l8 champion titled `tla-v3` on
-   its own explicit `IterationSchedule(steps=2000)` and a TLA+FDN deck mix; it
-   never calls the standing `settings()`. Its report should name its schedule.
-2. **Early equal-time release** (taken; alternative wait for run end, ~13 h later on L4).
-3. **Steer MTG-662 to also pin the `tla-v3` `MEDIUM` cohort** (recommended)
-   rather than filing a separate cohort Task. Outward action on another Task;
-   left for a person.
+Before landing (after the last sync): run `coverage.py report` and delete the
+`review.jsonl` row of every `admitted_review` line it prints; any card PR
+merged to main meanwhile repeats this seam.
 
 ## Deferred findings
 
-- **File Task → steer MTG-662: `tla-v3` control cohort at `MEDIUM` (review
-  finding 1).** Train the standing recipe at `MEDIUM` on seeds 40901/40902
-  (~USD 7 on 2-slot L4, USD 12 cap), score it against `tla-v2` through the trial
-  path this Task repairs, transcribe its pins as comparison `tla-v3`. Until it
-  lands every `tla-v3` screen's promotion objective reads `u300`–`u400`. Needs
-  rented GPU runs this Task excludes.
-- **Drop: `tla-v3` name already on MTG-655's 2,000-step run (finding 2).**
-  Folded into open choice 1.
-- **Drop: MTG-643, MTG-532, MTG-538 titled for a 400-update screen (finding 3).**
-  Retitle when picked up; MTG-538's noise-floor question belongs at 800.
-- **Drop: a control with no pin on the candidate grid reads `no-final-update`
-  (finding 4).** Only synthetic cohorts; slower-than-~375 s/update candidates
-  wait for run end. Measured 73–117 s/update.
-- **Drop: candidates faster than ~1.5× the controls push declared eval past
-  USD 25** (USD 26.30 at 1.5×). Measured `tla-v3` speeds are 0.68×–1.1× of
-  `tla-v2`, so the common case stays ≤ USD 24.35.
+- **Notes from concept review 5, no fix asked:** six newest sets (fra, hob,
+  msh, sos, tmt, trk) have no Scryfall booster flags, so their Limited (main)
+  row stands in with the Standard list; if one gets a ban, decide whether to
+  pin its boosters by fixture like `tla-tle`. `refresh` deleting a boosters
+  file when flags depopulate is a drop candidate. `--members` prints a booster
+  card under both set and boosters list (documented).
+- **Notes from concept review 4, no fix asked:** Arena buckets prints ~200
+  rows per full run (revisit when Stage 3 starts); a set with no
+  `targets.tsv` row prints all ~280 names on one gap line (count would do;
+  speculative); rotation empties a Standard list and `refresh` then fails
+  "No released members" (fair prompt; first exercised at next rotation).
+
+- **File Task — tests filed under the batch's set, not the card's** (review 3
+  finding 2). 59 admitted cards' only test mentions live in another set's
+  file (e.g. Chandra, Torch of Defiance in `fra.rs`; Jazal Goldmane, Prayer of
+  Binding in `fdn.rs`). Move each directed test to its definition set's file
+  and write a test where the mention was only a prop. The audit keeps the
+  filing rule (README:70-71); edits Rust tests across 42 set files.
+- **File Task — booster pairings for flagged hosts** (review 3 finding 3).
+  32 `missing_booster_index` lines: all 10 `fra-spg`, plus admitted cards on
+  `msh-mar`, `sos-soa`, `spm-mar`, `trk-sds`, `tmt-pza`; also DFT/TDM/EOE/ECL
+  SPG and EOS unpaired in `refresh_printings.py`. Closing it changes
+  `Limited.of_boosters`; add the pairings and delete `indexed_in_boosters`.
+  Engine pool change, outside this Task.
+- **File Task (TRK/VOW card review) — 329 identities without judgment**
+  (294 TRK, 35 VOW). `--missing` shows blank cohorts and `card-batch.md`
+  tells authors to review first; the TRK batch plans absorb it.
+- **Drop — fold `check_tle_coverage.py --bonus-sheet`** into the `tla-tle`
+  row: `test_tle_allocation.py` still imports it; revisit when TLE allocation
+  fixtures retire.
+- **Drop — ignored tests still count as mentions.** None exist in card tests.
+- **Drop — `off-standard` stage labels itself "VOW".** Fix with the list's
+  code when a second off-Standard list is requested.
+- **Drop — defect fields have no data yet.** The roadmap's verified definition
+  needs the field; reshape on the first real defect.
+- **Drop — `copies` stored, never reported.** Keeps what the cube export said;
+  ownership counts identities.
