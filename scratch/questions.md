@@ -1,0 +1,21 @@
+# Open questions & reversible assumptions (MTG-582)
+
+1. **Four cards needing small extensions to existing rules types (`Boarded Window`, `Screaming Swarm`, `Cartographer's Survey`, `Syncopate`)**:
+   - The MTG-582 task description noted "Composes existing engine features only ... stop and split if a card needs a new rules type."
+   - Direct inspection of `managym/state/src/` and `managym/src/flow/` found that 38 of the 42 missing cards (plus all 8 already-defined cards) compose cleanly from today's types, while 4 cards hit small gaps in existing enums/structs (none requiring a new major rules authority):
+     - `Boarded Window`: `PlayerTurnHistory::damage_taken` / `TurnCount::DamageTaken` (to distinguish damage dealt from life lost under CR 120.3 / 119.7) and `StaticScope::AttackingYou` (to exclude creatures attacking a planeswalker under CR 506.3 / 508.5).
+     - `Screaming Swarm` + `Cartographer's Survey`: `LibraryEnd::{FromTop(u8), BottomRandom}` (which also unifies and deletes `Effect::PlaceTargetInLibrary` and `EventBinding::PlaceInLibrary`) plus 1-line `TriggerMember::AttackBatch` handling in `triggers.rs::event_amount`.
+     - `Syncopate`: `{X}` mana-cost substitution from `frame.x` and `exile: bool` on `Effect::CounterUnlessPays`.
+   - **Assumption taken**: Planned all 4 as isolated Slices 1–3 ahead of the 38 composing cards (Slices 4–6) so MTG-582 delivers the entire 50-card cohort faithfully with zero one-off shortcuts. Because Slices 1–3 are completely isolated, any of them can still be split into a separate PR cleanly if preferred at `ship-review`.
+
+2. **First-printing set placement for 4 reprints (`Syncopate`, `Bramble Armor`, `Crushing Canopy`, `Mulch`)**:
+   - The task description says "Each VOW PR adds definitions to `managym/cards/src/vow.rs`", while the catalog invariant (`managym/cards/tests/cards/scryfall.rs`) requires every card to live in the set file of its first printing (`ody.rs`, `mid.rs`, `xln.rs`, `sth.rs`), with `vow` in `reprints.tsv` and `boosters.tsv` (matching `akh.doomed_dissenter` in MTG-580).
+   - **Assumption taken**: Authored those 4 in their first-printing set files (`ody.rs`, `mid.rs`, `xln.rs`, `sth.rs`) with `vow` printing rows so `scryfall::` conformance passes.
+
+3. **Slice 1 stores `combat_damage_taken`, not a total `damage_taken`**:
+   - `PlayerTurnHistory` already records `noncombat_damage_taken`. A total `damage_taken` beside it would store the same noncombat damage twice in one turn-state row.
+   - **Assumption taken**: added the orthogonal `combat_damage_taken` (v11 `player_turn_state` column 28) and made `TurnCount::DamageTaken` read `combat_damage_taken + noncombat_damage_taken`. Both count damage dealt while a life total can't change and skip prevented damage, so the sum is CR 120.3's damage dealt. Renaming later is a one-column change.
+
+4. **Concept review at e07b11726 — `SelectCards` selection domain**: took the recommended single `SelectionDomain { Zone, LibraryTop }` over renaming `inspected` (keeps a duplicate predicate and reader fallback). Reversible until main records snapshots with it.
+
+5. **N1 (open, separate Task)**: rename `ActionSpaceKind::LookAndSelect` / `PromptKind::LookAndSelect` to a generic selection name (keep integer 6), or keep the historical name? Touches Academy's prompt string; not done here.
