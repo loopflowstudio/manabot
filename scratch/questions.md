@@ -69,3 +69,5 @@
 - Pass 11 uses a Mountain in place of one Swamp as the control for a short first payment witness. The two-Swamp fixture remains the comparison for any change to search because both arms must produce the same ordered witness.
 
 - Slice 21 also measures the four-decision seed-1 prefix separately from the full release search. This is the workload with matching trajectories against the stack parent.
+
+- Pass 12 uses the same two-Swamp board with trailing Clones tapped to vary the number of eligible producers while retaining the first sources in native order. The control keeps the ordered witness for that many ready Clones.

@@ -1007,6 +1007,43 @@ The retained code passed 55 directed debug payment, memoization, snapshot and la
 
 The last two-Swamp doubling still costs 2.73× instructions (2.81× on this pass's base, 2.77× in the preceding review). Performance review owns the remaining scaling in `managym/examples/bench_states.rs` and the separate stack-parent comparison in `managym/examples/bench_search.rs`. The +1.73–1.91% parent-relative result and the 761 matched-rollout attribution come from the preceding review. This pass did not rerun them.
 
+#### Performance review after Slice 21 — decision pass 12
+
+Pass 11 proposed reusing the producing activation's fork for the first output. Against its pass base, the retained version saved 7.06%, 10.86% and 13.25% of cold Wolfrider priority instructions at 8, 16 and 32 Clones. It kept all three ordered witnesses, including the final retry for red. Extending the change to every coupled payment regressed both curated controls and was discarded. The retained implementation's full 512-game and 120-decision comparisons in Slice 21 support a local payment gain only.
+
+**Curated workloads.** This review compared clean archives of stack parent `fe619c490` and engine `699797e8c` on the same M4 Max with rustc 1.98.1. The candidate's engine tree `a07b952be` matches review HEAD `45cae7d54`. The matched drivers and Cargo.lock were byte-identical across the two separate, default-feature release builds. With the one-minute load average above 35, the comparison uses process retired instructions.
+
+| Workload | Parent / candidate, billion instructions | Change | Parent / candidate wall, seconds |
+|---|---:|---:|---:|
+| 499 matched games | 35.247 / 35.099 | −0.42% | 11.30 / 7.24 |
+| Four search decisions, parent first | 29.908 / 30.486 | +1.93% | 4.30 / 4.71 |
+| Same prefix, candidate first | 29.974 / 30.483 | +1.70% | 14.55 / 10.00 |
+
+The games reproduced 114,052 steps, zero caps and digest `13008220047611024992`. Both search orders reproduced offers 2/2/6/2, 768 simulations, zero caps and score digest `1444c945…4eda4d`. Separate CPU profiles reproduced that score. Board construction appeared in 254/1,547 parent and 282/1,716 candidate samples. Spell affordability appeared in 76 and 109 respectively. Neither profile sampled coupled upfront funding.
+
+The preceding implementation pass lacked a fresh stack-parent trajectory comparison. A separate driver read instructions around each native post-root random playout, then replayed it on a sibling, hashing each complete offer and chosen index. The 768-trace lists reproduced SHA-256 `55d56d58…0285` and `8b5df520…7fe4`. With benchmark counters off, the 761 pairs with matching trace, length and winner retired 29.511B / 29.988B instructions across 180,587 steps (+1.62%). In reverse order they retired 29.512B / 30.038B (+1.78%). The other seven followed different trajectories, totaling 1,428 / 1,429 steps. The benchmark-feature build reproduced those same traces but measured +4.28% on the 761 pairs. The two uninstrumented comparisons establish a per-playout excess on unchanged behavior. The CPU profiles have yet to isolate its cause.
+
+**Wolfrider.** To distinguish witness length from board size, the new control tapped the trailing Clones on the two-Swamp board. Each row averaged 80 cold action enumerations after forking and clearing the payment cache. A separate call measured allocation traffic. Every row offered two actions and requested one plan.
+
+| Total Clones | Ready | Instructions per call | Allocated bytes | Boards built | Ordered witness digest |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 8 | 1,352,300 | 611,004 | 9 | 6703639578269800360 |
+| 16 | 8 | 1,664,852 | 723,172 | 9 | 6703639578269800360 |
+| 32 | 8 | 2,357,169 | 941,748 | 9 | 6703639578269800360 |
+| 16 | 16 | 3,125,968 | 1,443,140 | 17 | 9567212435667959152 |
+| 32 | 16 | 4,190,456 | 1,821,908 | 17 | 9567212435667959152 |
+| 32 | 32 | 8,572,399 | 3,934,596 | 33 | 5339893095597248240 |
+
+The stock 16→32 doubling still cost 2.74×. Adding 16 tapped Clones raised instructions 34% with the same 16-source witness and 17 rebuilds. Untapping them on that same board then cost another 2.05× and added 16 rebuilds. Both the size of the state at each sacrifice and the length of the first successful path contribute.
+
+A Mach CPU profile of cold priority on 32 ready Clones found source construction in 82/429 samples. Within those 82, 38 were building, deduplicating or storing mana output choices. The full game clone appeared in 49/429 samples, including 40 directly from `ManaProducer::begin`. On the 32-Clone control with 16 ready, source construction appeared in 49/257 samples and output construction in five. These are sample counts from separate profiled runs.
+
+A live payment probe opened Wolfrider on the 32-ready board, forked before each native action, and chose the first available producing Clone and white whenever offered. Across 32 sacrifices, every one of the 496 surviving Clone comparisons retained the same effective `Arc<Characteristics>` and activation list. Distinct sources retained their own identities. This tests whether previously computed output choices could be reused along the long payment path. It does not measure a saving.
+
+**Next pass — iterate.** Test reuse of the existing ordered `ManaChoices` inside one coupled graveyard-shortfall proof in `managym/src/flow/mana/coupled.rs` and `managym/src/flow/mana.rs`. Look up only the modes of the same effective ability at the same slot while its immutable view is retained. Begin with fixed outputs on the effective ability and no tap bonuses. Preserve restricted mana and the first occurrence of each distinct output. Recheck source eligibility, costs, reservations and tap bonuses on the current game. Rebuild the modes on an effective ability change or when a trigger modifies production. Count repeated output constructions in the cold proof itself before and after. The 496 live comparisons give a reference for that count. Compare the ready/tapped controls, the Mountain control, all five colors, red fallback, ordered witnesses and restored receipts in `managym/examples/bench_states.rs` and `managym/cards/tests/cards/vow.rs`. Retain the change only with a measured cold instruction saving and matching curated controls. The remaining cost of cloning each producing game and the separate matched-search excess remain open.
+
+**Behavior.** All 60 payment, eight night-entry, 20 Feed and 15 Wolfrider benchmark rows reproduced their combined digests (`f67f90ca…`, `676a0ed5…`, `3f64fdb0…`, `43c5610d…`). The 51 observation, continuation and capture records matched SHA-256 `bce8f560…d13628`, and the nine stock Wolfrider records matched `ba687ce4…e0bdb`. Feed selection allocated 334,450 / 665,404 bytes and rebuilt once at 32 / 64 Foods. Its last measured instruction ratio remains 2.22×. Directed debug checks passed for 32 coupled-payment, memoization and snapshot tests, 24 Wolfrider/daybound/night tests, 11 spell-payment tests and four benchmark self-tests. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI. General priority enumeration, layer evaluation and game-history cloning remain engine-performance follow-ups.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
