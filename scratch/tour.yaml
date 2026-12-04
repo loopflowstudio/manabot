@@ -1,4 +1,4 @@
-at: 25f1c26f513f2f0b688a126167325a81aac36ebe
+at: 3bafa31cbf39998fe7517352ab3f6beb00a617dd
 first:
   - path: experiments/reports/tla_scene_throughput.md
     why: Matched L4 results, strength sizing, and scoring protocol
