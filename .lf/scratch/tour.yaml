@@ -1,11 +1,17 @@
-at: dfe93abc1f4a28bb347f079c1e36959028ebf588
+at: 2e30ffbf11e377a442e2d026776017ee35cb3a4c
 first:
   - path: experiments/reports/tla_scene_encoder_2x2.md
     why: Frozen predictions, decision rule, and smoke evidence
   - path: experiments/tla_scene_encoder_2x2.py
     why: Matched training arms and paired scoring schedules
+  - path: manabot/eval/tla_trophy_deals.py
+    why: Shared standing pairings determine TLA player seeds
+  - path: experiments/tla_scene_object_stats.py
+    why: Digest-verified FDN pools shared with the historical study
+  - path: manabot/eval/batch_play.py
+    why: Explicit CPU selection and execution receipts
   - path: tests/eval/test_tla_scene_encoder_2x2.py
-    why: Resolved recipe, deck separation, and shared time budget
+    why: Recipe controls, common checkpoint budget, and arena admission
   - path: manabot/README.md
     why: Scene encoder choices and checkpoint behavior
   - path: manabot/scene/input.py
