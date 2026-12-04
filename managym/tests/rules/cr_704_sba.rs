@@ -9,7 +9,8 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Effect, ObjectSelector, PlayerSelector, TriggerCondition, TriggerSubject,
+            Ability, Condition, Effect, EffectValue, ObjectSelector, PlayerQuantity,
+            PlayerSelector, TriggerCondition, TriggerSubject,
         },
         card::{Keyword, Keywords},
         effect::Modification,
@@ -543,9 +544,10 @@ fn maro_discard_then_draw() -> (Scenario, ObjectId) {
         &mut s,
         watcher_card,
         Ability::Triggered {
-            condition: TriggerCondition::State(managym::state::ability::Condition::not(
-                managym::state::ability::Condition::CardsInHandAtLeast { count: 1 },
-            )),
+            condition: TriggerCondition::State(Condition::not(Condition::at_least(
+                EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
+                1,
+            ))),
             intervening_if: None,
             effects: vec![Effect::gain_life(1)],
         },

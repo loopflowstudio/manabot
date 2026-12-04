@@ -1,8 +1,9 @@
 //! Core Set 2021.
 use managym_state::ability::Modes;
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+    Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+    PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    TurnCount,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
@@ -152,10 +153,11 @@ fn mazemind_tome() -> CardDefinition {
             ],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::State(Condition::SourceCountersAtLeast {
-                    kind: CounterKind::Page,
-                    count: 4,
-                }),
+                condition: TriggerCondition::State(Condition::at_least(
+                    ObjectSelector::This
+                        .property(ObjectProperty::Counters(CounterKind::Page), Aggregate::Sum),
+                    4,
+                )),
                 effects: vec![
                     Effect::exile(ObjectSelector::This),
                     Effect::if_you_do(vec![Effect::gain_life(4)]),
@@ -256,7 +258,7 @@ fn heartfire_immolator() -> CardDefinition {
                 mana_cost: ManaCost::parse("{R}"),
                 costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::deal_damage(
-                    EffectValue::SourcePower,
+                    ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
                     ObjectSelector::Target(TargetSpec::Permanent {
                         predicate: CardPredicate {
                             card_types_any: vec![CardType::Creature, CardType::Planeswalker],
@@ -292,11 +294,10 @@ fn garruks_uprising() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    intervening_if: Some(Condition::ControlsAtLeast {
-                        count: 1,
-                        predicate: powerful.clone(),
-                        distinct_names: false,
-                    }),
+                    intervening_if: Some(Condition::at_least(
+                        ObjectSelector::each_you_control(powerful.clone()).count(),
+                        1,
+                    )),
                     effects: vec![draw.clone()],
                 },
                 Ability::when_enters(TriggerSubject::you_control(powerful), vec![draw]),

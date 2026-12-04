@@ -6,12 +6,13 @@ use crate::cards::content_pack::default_content_pack;
 use crate::state::ability::Modes;
 use crate::state::{
     ability::{
-        Ability, Actor, Aggregate, AttackSize, CastFrom, CastManaValue, CastWindow, CompareOp,
-        Condition, CopyTargets, DamageKind, DamageRecipientFilter, DayNight, DelayedEvent,
-        DelayedExpiry, DelayedFrequency, Effect, EffectValue, EntryCounters, Except, HistoryTurn,
-        KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector, PaymentCost, Per,
-        PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier, TargetSpec,
-        TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnStep,
+        Ability, Actor, Aggregate, ArithmeticOp, AttackSize, CastFrom, CastManaValue, CastWindow,
+        CompareOp, Condition, CopyTargets, DamageKind, DamageRecipientFilter, DayNight,
+        DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, EntryCounters, Except,
+        HistoryTurn, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
+        SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerRule, TriggerSubject,
+        TurnCount, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -676,7 +677,7 @@ fn ordinal(n: u32) -> String {
 /// A this-turn count threshold in printed form ("2 or more creatures died
 /// this turn"): one clause per `TurnCount`, with an integer `> k` read as
 /// `>= k + 1`. Thresholds that always hold, and readers without a plain
-/// subject (a chosen target), keep the symbolic comparison.
+/// subject (a chosen target), keep the general comparison.
 fn this_turn_at_least_text(
     left: &EffectValue,
     op: CompareOp,
@@ -717,11 +718,10 @@ fn this_turn_at_least_text(
             format!("{n} or more {many}")
         }
     };
-    let life = amount("life", "life");
     let clause = match count {
         TurnCount::SpellsCast => return None,
-        TurnCount::LifeGained => format!("{subject} gained {life}"),
-        TurnCount::LifeLost => format!("{subject} lost {life}"),
+        TurnCount::LifeGained => format!("{subject} gained {}", amount("life", "life")),
+        TurnCount::LifeLost => format!("{subject} lost {}", amount("life", "life")),
         TurnCount::LoyaltyActivations => format!(
             "{subject} activated {}",
             amount("a loyalty ability", "loyalty abilities")
@@ -776,48 +776,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::AnyGraveyardAtLeast { count } => {
             format!("a graveyard has {count} or more cards in it")
         }
-        Condition::GraveyardAtLeast { count, predicate } => format!(
-            "your graveyard has at least {count} {} cards",
-            predicate_description(predicate, "matching")
-        ),
-        Condition::ControlsAtLeast {
-            distinct_names: false,
-            count: 1,
-            predicate,
-        } => format!(
-            "you control a {}",
+        Condition::ControlsDistinctNamesAtLeast { count, predicate } => format!(
+            "you control {count} or more {}s with different names",
             predicate_description(predicate, "permanent")
         ),
-        Condition::ControlsAtLeast {
-            count,
-            predicate,
-            distinct_names,
-        } => format!(
-            "you control {count} or more {}s{}",
-            predicate_description(predicate, "permanent"),
-            if *distinct_names {
-                " with different names"
-            } else {
-                ""
-            }
-        ),
-        Condition::OpponentControlsMoreCreatures => {
-            "an opponent controls more creatures than you".into()
-        }
-        Condition::BattlefieldAtLeast { count, predicate } => format!(
-            "there are {count} or more {}s on the battlefield",
-            predicate_description(predicate, "permanent")
-        ),
-        Condition::ControlsUnownedAtLeast { count } => {
-            format!("you control {count} or more permanents you don't own")
-        }
-        Condition::OpponentHasMoreCardsInHand => {
-            "an opponent has more cards in hand than you".into()
-        }
-        Condition::CardsInHandAtLeast { count } => {
-            format!("you have {count} or more cards in hand")
-        }
-        Condition::LifeAtLeast { amount } => format!("you have {amount} or more life"),
         Condition::UnspentManaAtLeast { count } => {
             format!("you have {count} or more unspent mana")
         }
@@ -868,25 +830,66 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                     .collect::<Vec<_>>()
             )
         ),
+        Condition::Compare { .. }
+            if let Some((predicate, count)) = condition.control_count_threshold()
+                && count > 0 =>
+        {
+            if count == 1 {
+                format!(
+                    "you control a {}",
+                    predicate_description(predicate, "permanent")
+                )
+            } else {
+                format!(
+                    "you control {count} or more {}",
+                    predicate_description(predicate, "permanents")
+                )
+            }
+        }
+        Condition::Compare {
+            left,
+            op: CompareOp::Ge,
+            right,
+        } if let (
+            EffectValue::Property {
+                of,
+                property: ObjectProperty::Counters(kind),
+                aggregate: Aggregate::Sum,
+            },
+            EffectValue::Fixed(count),
+        ) = (left.as_ref(), right.as_ref())
+            && matches!(of.as_ref(), ObjectSelector::This | ObjectSelector::Attached) =>
+        {
+            format!(
+                "{} has {count} or more {} counters",
+                selector_description(triggering, of),
+                counter_description(*kind)
+            )
+        }
+        Condition::Compare { left, op, right }
+            if let Some(text) = this_turn_at_least_text(left, *op, right) =>
+        {
+            text
+        }
+        Condition::Compare { left, op, right } => format!(
+            "{} {} {}",
+            value_description(triggering, left),
+            match op {
+                CompareOp::Eq => "is",
+                CompareOp::Ge => "is at least",
+                CompareOp::Le => "is at most",
+                CompareOp::Gt => "is greater than",
+                CompareOp::Lt => "is less than",
+            },
+            value_description(triggering, right)
+        ),
         Condition::DealtNoncombatDamage { who, turn } => format!(
             "{} {} dealt noncombat damage {}",
             actor_noun(*who),
             agree(*who, "were", "was"),
-            match turn {
-                HistoryTurn::ThisTurn => "this turn",
-                HistoryTurn::LastTurn => "last turn",
-            }
+            history_turn_text(*turn)
         ),
         Condition::SourceDealtCombatDamage => "this permanent has dealt combat damage".into(),
-        Condition::Compare { left, op, right } => this_turn_at_least_text(left, *op, right)
-            .unwrap_or_else(|| {
-                format!(
-                    "{} {} {}",
-                    value_description(triggering, left),
-                    op.symbol(),
-                    value_description(triggering, right)
-                )
-            }),
         Condition::AllOf(conditions) => conditions
             .iter()
             .map(|condition| condition_text_in(triggering, condition))
@@ -929,9 +932,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::OwnsMeldPair { partner } => {
             format!("you own and control this and a creature named {partner}")
         }
-        Condition::AtMostHalfStartingLife => {
-            "your life total is half your starting life total or less".into()
-        }
         Condition::TargetDealtDamageThisTurn => "that target was dealt damage this turn".into(),
         Condition::AttachedMatches(predicate) => format!(
             "the attached permanent is {}",
@@ -963,14 +963,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::TargetCardExiled(predicate) => format!(
             "a {} was exiled this way",
             predicate_description(predicate, "card")
-        ),
-        Condition::SourceCountersAtLeast { kind, count } => format!(
-            "this has {count} or more {} counters",
-            kind.name().replace('_', " ")
-        ),
-        Condition::AttachedCountersAtLeast { kind, count } => format!(
-            "the permanent this is attached to has {count} or more {} counters",
-            kind.name().replace('_', " ")
         ),
         Condition::Moved => "you do".into(),
         Condition::TargetControlledByYou => "you controlled that target".into(),
@@ -1076,7 +1068,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     // A noun naming the same card type replaces it ("one or more creatures").
     if let Some(t) = kind.filter(|t| noun.strip_suffix('s').unwrap_or(noun) != card_type(*t)) {
-        terms.push(card_type(t).into());
+        let name = card_type(t);
+        terms.push(match (noun, t) {
+            ("permanents", CardType::Sorcery) => "sorceries".into(),
+            ("permanents", _) => format!("{name}s"),
+            _ => name.into(),
+        });
     }
     if !any_of.is_empty() {
         terms.push(format!(
@@ -1099,7 +1096,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 .join(" or ")
         ));
     }
-    if !noun.is_empty() && (kind.is_none() || noun != "permanent") {
+    if !noun.is_empty() && (kind.is_none() || !matches!(noun, "permanent" | "permanents")) {
         terms.push(noun.into());
     }
     if let Some(relation) = source_relation {
@@ -1339,12 +1336,21 @@ fn player_description(player: &PlayerSelector) -> String {
 }
 
 fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> String {
+    describe_selector(triggering, selector, false)
+}
+
+fn describe_selector(
+    triggering: TriggerText,
+    selector: &ObjectSelector,
+    collection: bool,
+) -> String {
+    let each = if collection { "" } else { "each " };
     match selector {
         ObjectSelector::AllTargets => "all targets".into(),
         ObjectSelector::ClauseTarget(index) => format!("the targets of clause {}", index + 1),
         ObjectSelector::ExactSource => "this object".into(),
-        ObjectSelector::Affected => "it".into(),
         ObjectSelector::This => "this".into(),
+        ObjectSelector::Affected => "the affected object".into(),
         ObjectSelector::Target(target) => target_description(target),
         ObjectSelector::Targets(target) => format!("each chosen {}", target_description(target)),
         ObjectSelector::TargetAndSameName(target) => format!(
@@ -1372,10 +1378,14 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
         }
         ObjectSelector::OutsideGame => "cards you own outside the game".into(),
         ObjectSelector::Matching { of, predicate } => format!(
-            "all {} among {}",
-            predicate_description(predicate, "card"),
-            selector_description(triggering, of)
+            "{}{} among {}",
+            if collection { "" } else { "all " },
+            predicate_description(predicate, if collection { "cards" } else { "card" }),
+            describe_selector(triggering, of, collection)
         ),
+        ObjectSelector::Zone(zone) if collection => {
+            format!("cards in your {}", format!("{zone:?}").to_lowercase())
+        }
         ObjectSelector::Zone(zone) => format!("your {}", format!("{zone:?}").to_lowercase()),
         ObjectSelector::TargetPlayersZone { spec, zone } => format!(
             "{}'s {}",
@@ -1396,9 +1406,16 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
             max_mana_value,
             exact_mana_value,
         } => format!(
-            "each {}{}{}{}",
+            "{each}{}{}{}{}",
             if except.is_some() { "other " } else { "" },
-            predicate_description(predicate, "permanent"),
+            predicate_description(
+                predicate,
+                if collection {
+                    "permanents"
+                } else {
+                    "permanent"
+                }
+            ),
             match max_mana_value {
                 Some(value) => format!(
                     " with mana value {} or less",
@@ -1415,6 +1432,8 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
             match of {
                 Scope::YouControl => " you control",
                 Scope::OpponentsControl => " your opponents control",
+                Scope::YouControlOpponentsOwn => " you control that your opponents own",
+                Scope::YouOwnOpponentsControl => " you own that your opponents control",
                 Scope::Battlefield => "",
                 Scope::DamagedBySourceInCombat =>
                     " controlled by a player dealt combat damage by this source this turn",
@@ -1430,8 +1449,8 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
         } => {
             let zone = format!("{zone:?}").to_lowercase();
             format!(
-                "each {} in {}{}",
-                predicate_description(predicate, "card"),
+                "{each}{} in {}{}",
+                predicate_description(predicate, if collection { "cards" } else { "card" }),
                 match owner {
                     Actor::You => format!("your {zone}"),
                     Actor::Opponent => format!("your opponents' {zone}s"),
@@ -1543,20 +1562,42 @@ fn move_description(
     }
 }
 
+pub(crate) fn describe_value(value: &EffectValue) -> String {
+    value_description(TriggerText::symbolic("permanent"), value)
+}
+
 fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
-    let each = |values: &[EffectValue]| {
-        values
-            .iter()
-            .map(|value| value_description(triggering, value))
-            .collect::<Vec<_>>()
-    };
     match value {
         EffectValue::Fixed(value) => value.to_string(),
-        EffectValue::Sum(values) => each(values).join(" plus "),
-        EffectValue::Min(values) => format!("the least of {}", each(values).join(" and ")),
-        EffectValue::NegativeX => {
-            format!("minus {}", value_description(triggering, &EffectValue::X))
+        EffectValue::Arithmetic { op, left, right } => {
+            let operand = |value: &EffectValue| {
+                let text = value_description(triggering, value);
+                if matches!(value, EffectValue::Arithmetic { .. }) {
+                    format!("({text})")
+                } else {
+                    text
+                }
+            };
+            let l = operand(left);
+            let r = operand(right);
+            match op {
+                ArithmeticOp::Add => format!("{l} plus {r}"),
+                ArithmeticOp::Sub if **left == EffectValue::Fixed(0) => format!("minus {r}"),
+                ArithmeticOp::Sub => format!("{l} minus {r}"),
+                ArithmeticOp::Mul => format!("{l} times {r}"),
+                ArithmeticOp::DivDown if **right == EffectValue::Fixed(2) => {
+                    format!("half of {l}, rounded down")
+                }
+                ArithmeticOp::DivUp if **right == EffectValue::Fixed(2) => {
+                    format!("half of {l}, rounded up")
+                }
+                ArithmeticOp::DivDown => format!("{l} divided by {r}, rounded down"),
+                ArithmeticOp::DivUp => format!("{l} divided by {r}, rounded up"),
+                ArithmeticOp::Min => format!("{l}, to a maximum of {r}"),
+                ArithmeticOp::Max => format!("{l}, to a minimum of {r}"),
+            }
         }
+        EffectValue::Player { who, quantity } => player_value_description(who, *quantity),
         EffectValue::X => match triggering.x {
             Some((label, x)) => format!("{label} ({x})"),
             None => "the announced value of X".into(),
@@ -1566,162 +1607,141 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             property,
             aggregate,
         } => {
-            use crate::state::ability::{Aggregate, ObjectProperty};
+            let objects = describe_selector(triggering, of, true);
+            if let (ObjectProperty::Keywords(Some(listed)), Aggregate::Distinct) =
+                (property, aggregate)
+            {
+                return format!(
+                    "the number of abilities from among {} found among {objects}",
+                    keywords_description(listed),
+                );
+            }
             let noun = match property {
                 ObjectProperty::Power => "power".into(),
                 ObjectProperty::Toughness => "toughness".into(),
                 ObjectProperty::ManaValue => "mana value".into(),
-                ObjectProperty::Colors => "number of colors".into(),
+                ObjectProperty::ManaSpent => "mana spent to cast".into(),
+                ObjectProperty::Keywords(_) => "keywords".into(),
+                ObjectProperty::Colors => "colors".into(),
                 ObjectProperty::BasicLandTypes => "basic land types".into(),
-                ObjectProperty::Subtypes(category) => format!("{category:?} types"),
+                ObjectProperty::Subtypes(category) => format!("{category:?} types").to_lowercase(),
                 ObjectProperty::Counters(kind) => {
                     format!("number of {} counters", counter_description(*kind))
                 }
                 ObjectProperty::CardTypes => "card types".into(),
             };
-            if *aggregate == Aggregate::Distinct {
-                let property = match property {
-                    ObjectProperty::Colors => "colors".into(),
-                    ObjectProperty::CardTypes => "card types".into(),
-                    _ => format!("different {noun} values"),
-                };
-                return format!(
-                    "the number of {property} among {}",
-                    selector_description(triggering, of)
-                );
-            }
-            let how = match of.as_ref() {
-                ObjectSelector::This | ObjectSelector::Target(_) | ObjectSelector::Triggering => "",
-                _ if *aggregate == Aggregate::Sum => "total ",
-                _ => "greatest ",
-            };
-            format!(
-                "the {how}{noun} of {}",
-                selector_description(triggering, of)
-            )
-        }
-        EffectValue::DistinctKeywords { of, listed } => format!(
-            "the number of abilities from among {} found among {}",
-            keywords_description(listed),
-            selector_description(triggering, of)
-        ),
-        EffectValue::Objects {
-            of,
-            predicate,
-            in_zone,
-        } if matches!(
-            (of.as_ref(), in_zone),
-            (ObjectSelector::Moved, _) | (ObjectSelector::CardsThisWay, Some(_))
-        ) =>
-        {
-            let objects = match predicate {
-                None if in_zone.is_some() => "cards".into(),
-                None => "objects".into(),
-                Some(predicate) => predicate_description(predicate, "cards"),
-            };
-            match in_zone {
-                None => format!("the number of {objects} moved this way"),
-                Some(zone) => format!(
-                    "the number of {objects} put into {} this way",
-                    zone_phrase(*zone)
-                ),
-            }
-        }
-        EffectValue::Objects {
-            of,
-            predicate,
-            in_zone,
-        } => {
-            let objects = match in_zone {
-                Some(zone) => format!(
-                    "{} now in {}",
-                    selector_description(triggering, of),
-                    zone_phrase(*zone)
-                ),
-                None => selector_description(triggering, of),
-            };
-            match predicate {
-                None => format!("the number of {objects}"),
-                Some(predicate) => format!(
-                    "the number of {} among {objects}",
-                    predicate_description(predicate, "cards"),
-                ),
-            }
-        }
-        EffectValue::Scaled {
-            factor,
-            divisor,
-            value,
-        } => {
-            let value = value_description(triggering, value);
-            match (*factor, divisor.map(std::num::NonZeroU16::get)) {
-                (1, Some(2)) => format!("half of {value}, rounded down"),
-                (1, Some(divisor)) => format!("{value} divided by {divisor}, rounded down"),
-                (factor, Some(divisor)) => {
-                    format!("{factor} times {value} divided by {divisor}, rounded down")
+            let is_set = matches!(
+                property,
+                ObjectProperty::Colors
+                    | ObjectProperty::BasicLandTypes
+                    | ObjectProperty::CardTypes
+                    | ObjectProperty::Keywords(_)
+                    | ObjectProperty::Subtypes(_)
+            );
+            let count = if is_set { "number of " } else { "" };
+            match aggregate {
+                Aggregate::Distinct => {
+                    let property = match property {
+                        ObjectProperty::Colors => "colors".into(),
+                        ObjectProperty::ManaValue => "different mana values".into(),
+                        _ if is_set => format!("different {noun}"),
+                        _ => format!("different {noun} values"),
+                    };
+                    format!("the number of {property} among {objects}")
                 }
-                (factor, None) => format!("{factor} times {value}"),
+                Aggregate::MostCommon => {
+                    let common = match property {
+                        ObjectProperty::Colors => "a color".into(),
+                        ObjectProperty::BasicLandTypes => "a basic land type".into(),
+                        ObjectProperty::CardTypes => "a card type".into(),
+                        ObjectProperty::Subtypes(category) => {
+                            format!("the same {category:?} type").to_lowercase()
+                        }
+                        ObjectProperty::Keywords(_) => "a keyword".into(),
+                        _ => format!("the same {noun}"),
+                    };
+                    format!("the largest number of {objects} sharing {common}")
+                }
+                Aggregate::Max => format!("the greatest {count}{noun} of {objects}"),
+                Aggregate::Min => format!("the least {count}{noun} among {objects}"),
+                Aggregate::Sum if *property == ObjectProperty::ManaSpent => {
+                    format!("the mana spent to cast {objects}")
+                }
+                // "this permanent's power": power and toughness belong to one
+                // creature, so the single-object reads take a possessive.
+                Aggregate::Sum
+                    if matches!(property, ObjectProperty::Power | ObjectProperty::Toughness)
+                        && matches!(
+                            of.as_ref(),
+                            ObjectSelector::This
+                                | ObjectSelector::Target(_)
+                                | ObjectSelector::Triggering
+                                | ObjectSelector::Attached
+                        ) =>
+                {
+                    let owner = match of.as_ref() {
+                        ObjectSelector::This => "this permanent".into(),
+                        ObjectSelector::Triggering => "that creature".into(),
+                        _ => objects,
+                    };
+                    format!("{owner}'s {noun}")
+                }
+                Aggregate::Sum
+                    if matches!(
+                        of.as_ref(),
+                        ObjectSelector::This
+                            | ObjectSelector::Affected
+                            | ObjectSelector::Target(_)
+                            | ObjectSelector::Triggering
+                            | ObjectSelector::Attached
+                    ) =>
+                {
+                    format!("the {count}{noun} of {objects}")
+                }
+                Aggregate::Sum => format!("the total {count}{noun} of {objects}"),
             }
         }
-        EffectValue::OwnedPermanentsOpponentsControl => {
-            "the number of permanents you own that your opponents control".into()
+        EffectValue::Objects { of, in_zone } => {
+            let (base, predicate) = match of.as_ref() {
+                ObjectSelector::Matching { of, predicate } => (of.as_ref(), Some(predicate)),
+                selector => (selector, None),
+            };
+            if matches!(base, ObjectSelector::Moved)
+                || matches!(base, ObjectSelector::CardsThisWay) && in_zone.is_some()
+            {
+                let noun = if in_zone.is_some() {
+                    "cards"
+                } else {
+                    "objects"
+                };
+                let objects = predicate.map_or_else(
+                    || noun.into(),
+                    |predicate| predicate_description(predicate, "cards"),
+                );
+                return match in_zone {
+                    None => format!("the number of {objects} moved this way"),
+                    Some(zone) => format!(
+                        "the number of {objects} put into {} this way",
+                        zone_phrase(*zone)
+                    ),
+                };
+            }
+            let objects = describe_selector(triggering, of, true);
+            match in_zone {
+                Some(zone) => format!("the number of {objects} now in {}", zone_phrase(*zone)),
+                None => format!("the number of {objects}"),
+            }
         }
-        EffectValue::CreaturesWithCounters => {
-            "the number of creatures you control with +1/+1 counters".into()
-        }
-        EffectValue::BattlefieldMatching { predicate } => format!(
-            "the number of {} you control",
-            predicate_description(predicate, "permanents")
-        ),
-        EffectValue::GraveyardMatching { base, predicate } => format!(
-            "{base} plus the number of {} in your graveyard",
-            predicate_description(predicate, "cards")
-        ),
-        EffectValue::GreatestSharedCreatureType => {
-            "the greatest number of creatures you control that share a creature type".into()
-        }
-        EffectValue::GreatestPowerYouControl { predicate } => format!(
-            "the greatest power among {} you control",
-            predicate_description(predicate, "creatures")
-        ),
-        EffectValue::CreaturesAttackedThisTurn => {
-            "the number of creatures you attacked with this turn".into()
-        }
-        EffectValue::CardsInHand => "the number of cards in your hand".into(),
         EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
-        EffectValue::CardsDrawnMinus { subtract } => {
-            format!("the number of cards you have drawn this turn minus {subtract} (minimum zero)")
-        }
         EffectValue::TargetShare => "the share assigned to that target".into(),
-        EffectValue::TriggerDamage => "the damage dealt".into(),
         EffectValue::ExcessDamage => "the excess damage dealt this way".into(),
-        EffectValue::DeathCountersMinus { kind, subtract } => format!(
-            "the number of {} counters it had as it died minus {subtract}",
-            counter_description(*kind)
-        ),
         EffectValue::TriggeringAmount if triggering.amount > 0 => {
             format!("that many ({})", triggering.amount)
         }
         EffectValue::TriggeringAmount => {
             "the amount of the triggering event (damage dealt or life lost)".into()
         }
-        EffectValue::LifeTotal(who) => format!("life total of {}", player_description(who)),
-        EffectValue::LifeAboveStarting(who) => format!(
-            "how much more life {} has than their starting life total",
-            player_description(who)
-        ),
-        EffectValue::SpellManaValue(of) => {
-            format!("mana value of {}", selector_description(triggering, of))
-        }
-        EffectValue::SpellManaSpent(of) => {
-            format!(
-                "mana spent to cast {}",
-                selector_description(triggering, of)
-            )
-        }
         EffectValue::LifeLostThisWay => "the life lost this way".into(),
-        EffectValue::SourcePower => "this permanent's power".into(),
-        EffectValue::AttachedCreaturePower => "equipped creature's power".into(),
         EffectValue::ManaSpentToCast { color: None } => {
             "the amount of mana spent to cast it".into()
         }
@@ -1729,110 +1749,110 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             format!("the amount of {{{}}} spent to cast it", color.symbol())
         }
         EffectValue::ColorsSpentToCast => "the number of colors of mana spent to cast it".into(),
-        EffectValue::TriggeringPower => "that creature's power".into(),
-        EffectValue::StationAmount => {
-            "the tapped creature’s power for station, or its toughness if a rule uses it".into()
-        }
-        EffectValue::TriggeringManaValue => "that spell's mana value".into(),
-        EffectValue::TargetPower => "its power".into(),
-        EffectValue::TargetToughness => "its toughness".into(),
-        EffectValue::AttackingMatching { predicate } => format!(
-            "the number of attacking {} you control",
-            predicate_description(predicate, "creatures")
-        ),
+        EffectValue::StationAmount => "the tapped creature’s contribution to station".into(),
         EffectValue::SpellsCastBeforeTriggering(predicate) => format!(
             "the number of {} you cast before the triggering spell this turn",
             predicate_description(predicate, "spells")
         ),
         EffectValue::TurnHistory {
             who,
-            count: TurnCount::SpellsCast,
-            turn,
-            aggregate,
-        } => {
-            let turn = match turn {
-                HistoryTurn::ThisTurn => "this turn",
-                HistoryTurn::LastTurn => "last turn",
-            };
-            match (who, aggregate) {
-                (PlayerSelector::You, Aggregate::Sum) => {
-                    format!("the number of spells you've cast {turn}")
-                }
-                (PlayerSelector::EachPlayer, Aggregate::Sum) => {
-                    format!("the number of spells cast {turn}")
-                }
-                (PlayerSelector::EachPlayer, Aggregate::Max) => {
-                    format!("the most spells one player cast {turn}")
-                }
-                (who, Aggregate::Sum) => format!(
-                    "the number of spells cast by {} {turn}",
-                    player_description(who)
-                ),
-                (who, Aggregate::Max) => format!(
-                    "the most spells cast by any of {} {turn}",
-                    player_description(who)
-                ),
-                (who, Aggregate::Distinct) => format!(
-                    "the number of distinct spell counts for {} {turn}",
-                    player_description(who)
-                ),
-            }
-        }
-        EffectValue::TurnHistory {
-            who: PlayerSelector::EachPlayer,
-            count: TurnCount::CreaturesDied,
-            turn: HistoryTurn::ThisTurn,
-            aggregate: Aggregate::Sum,
-        } => "the number of creatures that died this turn".into(),
-        EffectValue::TurnHistory {
-            who: PlayerSelector::You,
-            count: TurnCount::PermanentsSacrificed,
-            turn: HistoryTurn::ThisTurn,
-            aggregate: Aggregate::Sum,
-        } => "the number of permanents you have sacrificed this turn".into(),
-        EffectValue::TurnHistory {
-            who,
             count,
             turn,
             aggregate,
-        } => {
-            let turn = match turn {
-                HistoryTurn::ThisTurn => "this turn",
-                HistoryTurn::LastTurn => "last turn",
-            };
-            let who = player_description(who);
-            let prefix = match aggregate {
-                Aggregate::Sum => String::new(),
-                Aggregate::Max => "the greatest count for one of ".into(),
-                Aggregate::Distinct => "the distinct counts for ".into(),
-            };
-            let who = format!("{prefix}{who}");
-            match count {
-                TurnCount::SpellsCast => format!("the number of spells cast {turn} by {who}"),
-                TurnCount::LifeGained => format!("life gained {turn} by {who}"),
-                TurnCount::LifeLost => format!("life lost {turn} by {who}"),
-                TurnCount::LoyaltyActivations => {
-                    format!("loyalty abilities activated {turn} by {who}")
-                }
-                TurnCount::CardsDiscarded => {
-                    format!("the number of cards discarded {turn} by {who}")
-                }
-                TurnCount::CardsFromLibraryToGraveyard => format!(
-                    "the number of cards put into the graveyard from the library of {who} {turn}"
-                ),
-                TurnCount::CreaturesDied => {
-                    format!("the number of creatures that died under the control of {who} {turn}")
-                }
-                TurnCount::CardsDrawn => format!("the number of cards drawn {turn} by {who}"),
-                TurnCount::PermanentsSacrificed => {
-                    format!("the number of permanents sacrificed {turn} by {who}")
-                }
-                TurnCount::PlusOneCountersPutOnCreatures => {
-                    format!("the number of +1/+1 counters put on creatures {turn} by {who}")
-                }
-            }
-        }
+        } => turn_history_description(who, *count, *turn, *aggregate),
         EffectValue::TargetDivision => "the divided amount".into(),
+    }
+}
+
+fn history_turn_text(turn: HistoryTurn) -> &'static str {
+    match turn {
+        HistoryTurn::ThisTurn => "this turn",
+        HistoryTurn::LastTurn => "last turn",
+    }
+}
+
+fn turn_history_description(
+    who: &PlayerSelector,
+    count: TurnCount,
+    turn: HistoryTurn,
+    aggregate: Aggregate,
+) -> String {
+    let when = history_turn_text(turn);
+    let player = player_description(who);
+    let prefix = match aggregate {
+        Aggregate::Sum => "",
+        Aggregate::Max => "the greatest count for one of ",
+        Aggregate::Min => "the least count for one of ",
+        Aggregate::MostCommon => "the most common count for ",
+        Aggregate::Distinct => "the distinct counts for ",
+    };
+    let by_player = |quantity| format!("{quantity} {when} by {prefix}{player}");
+    let this_turn_sum = turn == HistoryTurn::ThisTurn && aggregate == Aggregate::Sum;
+    match count {
+        TurnCount::SpellsCast => match (who, aggregate) {
+            (PlayerSelector::You, Aggregate::Sum) => {
+                format!("the number of spells you've cast {when}")
+            }
+            (PlayerSelector::EachPlayer, Aggregate::Sum) => {
+                format!("the number of spells cast {when}")
+            }
+            (PlayerSelector::EachPlayer, Aggregate::Max) => {
+                format!("the most spells one player cast {when}")
+            }
+            (_, Aggregate::Sum) => format!("the number of spells cast by {player} {when}"),
+            (_, Aggregate::Max) => format!("the most spells cast by any of {player} {when}"),
+            (_, Aggregate::Min) => format!("the fewest spells cast by any of {player} {when}"),
+            (_, Aggregate::MostCommon) => format!(
+                "the number of players with the most common spell count among {player} {when}"
+            ),
+            (_, Aggregate::Distinct) => {
+                format!("the number of distinct spell counts for {player} {when}")
+            }
+        },
+        TurnCount::CreaturesDied if this_turn_sum && *who == PlayerSelector::EachPlayer => {
+            "the number of creatures that died this turn".into()
+        }
+        TurnCount::CreaturesDied => format!(
+            "the number of creatures that died under the control of {prefix}{player} {when}"
+        ),
+        TurnCount::CardsFromLibraryToGraveyard => format!(
+            "the number of cards put into the graveyard from the library of {prefix}{player} {when}"
+        ),
+        TurnCount::CardsDrawn if *who == PlayerSelector::You && aggregate == Aggregate::Sum => {
+            format!("the number of cards you drew {when}")
+        }
+        TurnCount::PermanentsSacrificed if this_turn_sum && *who == PlayerSelector::You => {
+            "the number of permanents you have sacrificed this turn".into()
+        }
+        TurnCount::LifeGained => by_player("life gained"),
+        TurnCount::LifeLost => by_player("life lost"),
+        TurnCount::LoyaltyActivations => by_player("loyalty abilities activated"),
+        TurnCount::CardsDiscarded => by_player("the number of cards discarded"),
+        TurnCount::PlusOneCountersPutOnCreatures => {
+            by_player("the number of +1/+1 counters put on creatures")
+        }
+        TurnCount::CardsDrawn => by_player("the number of cards drawn"),
+        TurnCount::PermanentsSacrificed => by_player("the number of permanents sacrificed"),
+    }
+}
+
+fn player_value_description(who: &PlayerSelector, quantity: PlayerQuantity) -> String {
+    let player = player_description(who);
+    let possessive = || match who {
+        PlayerSelector::You => "your".into(),
+        _ if player.ends_with('s') => format!("{player}'"),
+        _ => format!("{player}'s"),
+    };
+    match quantity {
+        PlayerQuantity::LifeTotal => format!("{} life total", possessive()),
+        PlayerQuantity::StartingLife => format!("{} starting life total", possessive()),
+        PlayerQuantity::CardsInHand => format!("the number of cards in {} hand", possessive()),
+        PlayerQuantity::CreaturesAttackedThisTurn if *who == PlayerSelector::You => {
+            "the number of creatures you attacked with this turn".into()
+        }
+        PlayerQuantity::CreaturesAttackedThisTurn => {
+            format!("the number of creatures attacked with this turn by {player}")
+        }
     }
 }
 
@@ -2855,6 +2875,9 @@ fn roman(chapter: u8) -> &'static str {
 }
 
 #[cfg(test)]
+pub(crate) mod value_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::state::ability::TargetRequirement;
@@ -2917,17 +2940,14 @@ mod tests {
                 base_pt: None,
             }])
         };
-        let counted = || EffectValue::GraveyardMatching {
-            base: 0,
-            predicate: CardPredicate::creature(),
-        };
+        let counted = || ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count();
         assert_eq!(
             create(counted(), true, false),
-            "Create X tapped Rat tokens, where X is 0 plus the number of creature cards in your graveyard"
+            "Create X tapped Rat tokens, where X is the number of creature cards in your graveyard"
         );
         assert_eq!(
             create(counted(), false, true),
-            "Create X Rat tokens tapped and attacking, where X is 0 plus the number of creature cards in your graveyard"
+            "Create X Rat tokens tapped and attacking, where X is the number of creature cards in your graveyard"
         );
         assert_eq!(
             create(EffectValue::Fixed(1), true, false),
@@ -2941,15 +2961,46 @@ mod tests {
 
     #[test]
     fn distinct_name_threshold_describes_the_required_permanents() {
-        let condition = Condition::ControlsAtLeast {
+        let condition = Condition::ControlsDistinctNamesAtLeast {
             count: 10,
             predicate: CardPredicate::subtype("Gate"),
-            distinct_names: true,
         };
         assert_eq!(
             condition_text("permanent", &condition),
             "you control 10 or more Gate permanents with different names"
         );
+    }
+
+    #[test]
+    fn comparisons_read_as_prose() {
+        let lands =
+            ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land)).count();
+        let life = EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal);
+        let drawn = EffectValue::this_turn_count(PlayerSelector::You, TurnCount::CardsDrawn);
+        let cases = [
+            (Condition::at_least(lands, 4), "you control 4 or more lands"),
+            (
+                Condition::at_least(life, 40),
+                "your life total is at least 40",
+            ),
+            (
+                Condition::at_least(
+                    ObjectSelector::This.property(
+                        crate::state::ability::ObjectProperty::Counters(CounterKind::Quest),
+                        crate::state::ability::Aggregate::Sum,
+                    ),
+                    4,
+                ),
+                "this has 4 or more quest counters",
+            ),
+            (
+                Condition::compare(drawn, CompareOp::Gt, 1),
+                "you drew 2 or more cards this turn",
+            ),
+        ];
+        for (condition, text) in cases {
+            assert_eq!(condition_text("permanent", &condition), text);
+        }
     }
 
     #[test]
@@ -3021,7 +3072,7 @@ mod tests {
                 PlayerSelector::TargetClause(0),
                 TurnCount::CardsDrawn,
                 2,
-                "the number of cards drawn this turn by target player ≥ 2",
+                "the number of cards drawn this turn by target player is at least 2",
             ),
         ];
         for (who, count, at_least, text) in cases {
@@ -3158,7 +3209,7 @@ mod tests {
                     TriggerSubject::you_control(CardPredicate::creature()),
                     Per::Batch,
                 ),
-                "Whenever one or more creature permanents you control attack",
+                "Whenever one or more creatures you control attack",
             ),
             (
                 TriggerCondition::Attacks {
@@ -3229,11 +3280,14 @@ mod tests {
     }
     #[test]
     fn object_counts_describe_the_filter_and_resolution_result() {
-        let count = EffectValue::Objects {
-            of: Box::new(ObjectSelector::Moved),
-            predicate: Some(CardPredicate::creature()),
-            in_zone: None,
-        };
+        let creatures = ObjectSelector::each_you_control(CardPredicate::creature()).count();
+        assert_eq!(
+            describe_value(&creatures),
+            "the number of creatures you control"
+        );
+        let count = ObjectSelector::Moved
+            .matching(CardPredicate::creature())
+            .count();
         assert_eq!(
             value_description(TriggerText::symbolic("permanent"), &count),
             "the number of creature cards moved this way"

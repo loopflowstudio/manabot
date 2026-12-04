@@ -1,4 +1,5 @@
 //! Worldwake.
+use managym_state::ability::ObjectSelector;
 use managym_state::ability::{
     Ability, Actor, Condition, Effect, EffectValue, PaymentCost, Per, PlayerSelector,
     TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
@@ -76,14 +77,11 @@ fn dragonmaster_outcast() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
-                intervening_if: Some(Condition::ControlsAtLeast {
-                    count: 6,
-                    predicate: CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    },
-                    distinct_names: false,
-                }),
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                        .count(),
+                    6,
+                )),
                 effects: vec![Effect::create_tokens("token.dragon_5_5_r_flying", 1)],
             }],
             text_box: text_box.into(),

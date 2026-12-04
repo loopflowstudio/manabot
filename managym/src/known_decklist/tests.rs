@@ -1,4 +1,6 @@
 use super::*;
+use crate::state::ability::{PlayerQuantity, PlayerSelector};
+use crate::state::zone::ZoneType;
 use crate::{
     agent::action::Action,
     cards::{deck_admission::deck_definition, world_pool},
@@ -442,7 +444,10 @@ fn known_decklist_keeps_a_printing_after_a_face_down_grant_stops_showing_it() {
     );
     game.state.cast_permissions.grants.push(PlayGrant {
         face_down: true,
-        condition: Some(Condition::LifeAtLeast { amount: 20 }),
+        condition: Some(Condition::at_least(
+            EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
+            20,
+        )),
         ..PlayGrant::new(exiled, VIEWER)
     });
     game.refresh_priority_actions(VIEWER);
