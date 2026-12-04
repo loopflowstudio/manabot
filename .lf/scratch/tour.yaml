@@ -1,4 +1,4 @@
-at: 9e6b6707096c242d58dea6d6cf28e395f43fa1b3
+at: 3dbcafa3aa10ca7bd3fd084f17f2630c9afd2c4c
 first:
   - path: managym/cards/src/hob.rs
     why: Bard, Goblin Plate Mail and Gandalf use the rules
@@ -29,6 +29,13 @@ first:
   - path: managym/src/agent/effect_execution.rs
     why: Exposes pending draws and the chosen Army
   - path: managym/src/agent/record_vocabulary.rs
+  - path: managym/src/agent/observation_layout.rs
+    why: Extends effect duration category for source-bound prevention
+  - path: academy/ui/src/lib/board/badges.ts
+    why: Renders source-bound damage prevention and duration in Academy
+  - path: academy/ui/src/lib/board/inspect.ts
+  - path: manabot/semantic/text_observation.py
+    why: Renders source-bound damage prevention in LLM text
   - path: managym/cards/src/tokens.rs
     why: Army, Axe, Bird Soldier, Dwarf, Dragon and Boulder
   - path: managym/cards/tests/cards/hob.rs
@@ -38,6 +45,7 @@ first:
   - path: managym/src/flow/statics.rs
     why: Draw history and layer cache regression
   - path: managym/cards/tests/cards/observability.rs
+  - path: academy/ui/src/lib/board/badges.test.ts
   - path: managym/examples/bench_states/hob.rs
     why: Six HOB measurement scenarios
   - path: managym/examples/bench_states.rs

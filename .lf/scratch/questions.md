@@ -228,3 +228,15 @@ hand the remaining draws directly to its successor.
 
 Use `gh pr create --draft` after `lf sync`. The installed Loopflow publisher
 creates ready PRs and the older `lf pr publish` promotes drafts.
+
+## MTG-706 ship-review (headless)
+
+- Advanced to delivery as built (PR #757). Filed follow-up Task `733c11`
+  (`task_733c11bb70094bb0a28e1c5104824783`, `engine` wave, pending Linear sync
+  via `lf task sync 733c11`) to retire `PrintedCharacteristics.division` and
+  `target_shares`.
+- Open questions Q1–Q3 remain on `.lf/scratch/ship-review.page.html`:
+  (1) keeping the in-layer `CardPredicate.equipped` guard,
+  (2) Dáin Ironfoot + Bard using one reflexive trigger per CR 603.12, and
+  (3) leaving the five untested composing HOB 2 cards tracked in `review.jsonl`
+  for `MTG-727`.
