@@ -1,26 +1,24 @@
-at: 79eadadf9c23a6028331bfe3eaa8551077fbfeac
+at: 0df454d4f688b0a15af14b6121a776334d6a1a3f
 first:
   - path: experiments/reports/tla_scene_throughput.md
-    why: Sealed strength, six L4 workloads, and promotion decision
-  - path: manabot/README.md
-    why: Shared Scene preparation and checkpoint behavior
-  - path: manabot/scene/input.py
-    why: Apply numeric readings after packing rows in selection order
-  - path: tests/model/test_scene_vector.py
-    why: Exact prepared arrays, native slots, scores, and gradients
-  - path: tests/training/test_scene_self_play.py
-    why: Collection and learner parity through fused Adam and checkpoints
+    why: Sealed strength, L4 timing, and BF16 follow-up
   - path: experiments/ledger.tsv
-    why: Preparation promotion and rejected kernel candidates
-  - path: experiments/tla_scene_timing.py
-    why: Same-host timing, retained traces, and compiler diagnostics
+    why: Current preparation result and rejected kernel trials
+  - path: scratch/plan.md
+    why: Open numerical acceptance criterion and review decision
+  - path: docs/experiment-metrics.md
+    why: Preparation rates and missing timer display
+  - path: manabot/scene/input.py
+    why: Chunk-wide numeric readings in selection order
   - path: manabot/training/updates/damped_policy.py
-    why: Preparation and transfer timing within learner forward
-  - path: scripts/bench_training_update.py
-    why: Isolated Etude runs and collected-row measurements
+    why: Learner execution chunks and preparation timer
+  - path: experiments/tla_scene_timing.py
+    why: Same-host timings and first-chunk diagnostics
   - path: experiments/tla_scene_throughput.py
-    why: Etude jobs, sealed pairings, and replay-backed scores
-  - path: manabot/eval/tla_control.py
-    why: Delivery selection and four-leg deal scoring
+    why: Etude jobs and sealed strength pairings
+  - path: tests/training/test_scene_self_play.py
+    why: Fixed-row parity and filtered-window trace coverage
+  - path: tests/model/test_scene_vector.py
+    why: Prepared arrays, native slots, scores, and gradients
   - path: tests/eval/test_tla_scene_throughput.py
-    why: Workload receipts, frozen deals, and superseding deliveries
+    why: Timing receipts, frozen deals, and superseding deliveries
