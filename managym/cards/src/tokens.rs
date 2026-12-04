@@ -925,7 +925,11 @@ fn dragon_illusion_x_r_flying_haste() -> TokenDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Haste]),
             ..creature(
-                face([CardType::Creature], &["Dragon", "Illusion"], "Flying, haste"),
+                face(
+                    [CardType::Creature],
+                    &["Dragon", "Illusion"],
+                    "Flying, haste",
+                ),
                 0,
                 0,
                 [Color::Red],

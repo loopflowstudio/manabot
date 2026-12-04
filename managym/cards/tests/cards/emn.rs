@@ -441,6 +441,12 @@ fn splendid_reclamation_returns_all_your_lands_tapped() {
         let land = permanent_of(&s, forest).expect("returned");
         assert!(tapped(&s, land));
     }
-    assert_eq!(zone_of(&s, ogre), Some(managym::state::zone::ZoneType::Graveyard));
-    assert_eq!(zone_of(&s, theirs), Some(managym::state::zone::ZoneType::Graveyard));
+    assert_eq!(
+        zone_of(&s, ogre),
+        Some(managym::state::zone::ZoneType::Graveyard)
+    );
+    assert_eq!(
+        zone_of(&s, theirs),
+        Some(managym::state::zone::ZoneType::Graveyard)
+    );
 }

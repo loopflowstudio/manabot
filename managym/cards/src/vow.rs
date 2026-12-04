@@ -8206,7 +8206,12 @@ fn you_may(then: Vec<Effect>) -> Effect {
     }
 }
 
-fn sorcery(name: &str, mana_cost: &str, spell_effects: Vec<Effect>, text_box: &str) -> PrintedCharacteristics {
+fn sorcery(
+    name: &str,
+    mana_cost: &str,
+    spell_effects: Vec<Effect>,
+    text_box: &str,
+) -> PrintedCharacteristics {
     PrintedCharacteristics {
         name: name.into(),
         mana_cost: Some(ManaCost::parse(mana_cost)),
@@ -8434,7 +8439,9 @@ fn dreadfeast_demon() -> CardDefinition {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                 intervening_if: None,
                 effects: vec![
-                    Effect::sacrifice(CardPredicate::creature().and_not(CardPredicate::subtype("Demon"))),
+                    Effect::sacrifice(
+                        CardPredicate::creature().and_not(CardPredicate::subtype("Demon")),
+                    ),
                     Effect::if_you_do(vec![Effect::create_token_copies(ObjectSelector::This, 1)]),
                 ],
             }],
@@ -8522,7 +8529,10 @@ fn sorin_the_mirthless() -> CardDefinition {
                 loyalty(1, vec![look]),
                 loyalty(
                     -2,
-                    vec![Effect::create_tokens("token.vampire_2_3_b_flying_lifelink", 1)],
+                    vec![Effect::create_tokens(
+                        "token.vampire_2_3_b_flying_lifelink",
+                        1,
+                    )],
                 ),
                 loyalty(
                     -7,
@@ -8610,7 +8620,14 @@ fn manaform_hellkite() -> CardDefinition {
                     ),
                 ],
             }],
-            ..creature("Manaform Hellkite", "{2}{R}{R}", &["Dragon"], 4, 4, text_box)
+            ..creature(
+                "Manaform Hellkite",
+                "{2}{R}{R}",
+                &["Dragon"],
+                4,
+                4,
+                text_box,
+            )
         },
     )
 }
@@ -8721,7 +8738,14 @@ fn ancient_lumberknot() -> CardDefinition {
                 rule: CombatRule::AssignDamageWithToughnessWhenGreater,
                 condition: None,
             }],
-            ..creature("Ancient Lumberknot", "{2}{B}{G}", &["Treefolk"], 1, 4, text_box)
+            ..creature(
+                "Ancient Lumberknot",
+                "{2}{B}{G}",
+                &["Treefolk"],
+                1,
+                4,
+                text_box,
+            )
         },
     )
 }
@@ -8740,7 +8764,8 @@ fn wandering_mind() -> CardDefinition {
                 look: EffectValue::Fixed(6),
                 min_select: 0,
                 max_select: 1,
-                predicate: CardPredicate::noncreature().and_not(CardPredicate::card_type(CardType::Land)),
+                predicate: CardPredicate::noncreature()
+                    .and_not(CardPredicate::card_type(CardType::Land)),
                 max_mana_value: None,
             }])],
             ..creature("Wandering Mind", "{1}{U}{R}", &["Horror"], 2, 1, text_box)

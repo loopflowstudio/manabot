@@ -8738,7 +8738,10 @@ fn thalia_taxes_cleave_and_manaform_hellkite_counts_the_tax() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let spell = force_new_card_in_hand(&mut s, 0, "Fierce Retribution");
     s.set_player_mana_pool(0, "5W");
-    assert!(cast_profiles(&mut s, spell).is_empty(), "{{5}}{{W}} plus {{1}}");
+    assert!(
+        cast_profiles(&mut s, spell).is_empty(),
+        "{{5}}{{W}} plus {{1}}"
+    );
     s.set_player_mana_pool(0, "6W");
     play::cast_profile(&mut s, spell, SpellProfile::Cleaved);
     assert!(s.choose_target(Target::Permanent(ogre)));
@@ -8750,7 +8753,9 @@ fn thalia_taxes_cleave_and_manaform_hellkite_counts_the_tax() {
     assert!(keywords(&s, dragons[0]).has(Keyword::Haste));
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Dragon Illusion").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Dragon Illusion")
+        .is_empty());
 }
 
 /// Wedding Announcement makes a Human without two attackers, draws with
@@ -8797,10 +8802,14 @@ fn biolume_egg_fed_to_dreadfeast_demon_returns_as_biolume_serpent() {
         let card = card_of(&s, egg);
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Dreadfeast Demon").len(), 2);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Dreadfeast Demon").len(),
+            2
+        );
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
         if exiled_first {
-            move_card(&mut s, now(&s, card), ZoneType::Exile);
+            let card = now(&s, card);
+            move_card(&mut s, card, ZoneType::Exile);
         }
         s.advance_to_active_step(1, StepKind::End);
         settle(&mut s);
@@ -8846,8 +8855,11 @@ fn witness_the_future_shuffles_the_target_players_cards_then_takes_one_of_four()
     cast(&mut s, "Witness the Future");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     let offered = offered_targets(&s);
-    assert!(!offered.contains(&Target::Card(now(&s, ours))), "{offered:?}");
-    assert!(s.choose_target(Target::Card(now(&s, theirs))));
+    assert!(
+        !offered.contains(&Target::GraveyardCard(now(&s, ours))),
+        "{offered:?}"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, theirs))));
     settle(&mut s);
     assert_eq!(zone_of(&s, theirs), Some(ZoneType::Library));
     assert_eq!(zone_of(&s, ours), Some(ZoneType::Graveyard));
@@ -8863,7 +8875,8 @@ fn sorin_the_mirthless_takes_the_top_card_for_its_mana_value() {
     let top = pin_top(&mut s, &["Gray Ogre"]);
     activate(&mut s, sorin, 0);
     play::resolve_top(&mut s);
-    select_card(&mut s, now(&s, top[0]));
+    let chosen = now(&s, top[0]);
+    select_card(&mut s, chosen);
     settle(&mut s);
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
     s.assert_life(0, 17);
@@ -8889,7 +8902,10 @@ fn stensia_uprising_deals_seven_at_exactly_thirteen_permanents() {
         force_lands(&mut s, 0, "Mountain", lands);
         s.advance_to_active_step(0, StepKind::End);
         play::pass_until(&mut s, ActionSpaceKind::Priority);
-        while s.game().state.stack_objects.len() + usize::from(s.game().state.suspended_decision.is_some()) > 0 {
+        while s.game().state.stack_objects.len()
+            + usize::from(s.game().state.suspended_decision.is_some())
+            > 0
+        {
             match s.action_space().kind {
                 ActionSpaceKind::ChooseTarget => target_opponent(&mut s),
                 ActionSpaceKind::Priority => s.pass_priority(),
@@ -8923,13 +8939,13 @@ fn glorious_sunrise_grants_a_land_three_green_until_end_of_turn() {
     s.force_permanent_on_battlefield(0, "Glorious Sunrise");
     force_lands(&mut s, 0, "Plains", 1);
     let plains = s.battlefield_permanents_named(0, "Plains")[0];
-    s.advance_to_active_step(0, StepKind::Combat);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
     choose_mode(&mut s, 1);
     assert!(s.choose_target(Target::Permanent(plains)));
     settle(&mut s);
     assert!(can_activate(&s, plains));
     s.advance_to_active_step(1, StepKind::Upkeep);
-    s.advance_to_active_step(0, StepKind::Combat);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
     let cards = hand(&s, 0).len();
     choose_mode(&mut s, 2);
     settle(&mut s);
@@ -8957,8 +8973,13 @@ fn consuming_tide_keeps_one_permanent_each_and_draws_when_behind() {
     for _ in 0..2 {
         assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
         let player = s.action_space().player.unwrap();
-        let keep = if player == PlayerId(0) { cards[1] } else { their_cards[0] };
-        select_card(&mut s, now(&s, keep));
+        let keep = if player == PlayerId(0) {
+            cards[1]
+        } else {
+            their_cards[0]
+        };
+        let chosen = now(&s, keep);
+        select_card(&mut s, chosen);
     }
     settle(&mut s);
     assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Hand));
@@ -9006,7 +9027,12 @@ fn honeymoon_hearse_animates_by_tapping_two_creatures() {
 /// Mind takes only a noncreature, nonland card from six.
 #[test]
 fn demonic_bargain_and_wandering_mind_dig_their_libraries() {
-    let mut s = five_color_setup(&["Demonic Bargain", "Wandering Mind", "Lightning Bolt", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Demonic Bargain",
+        "Wandering Mind",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
     let library = inspect::library(&s, 0).len();
     cast(&mut s, "Demonic Bargain");
     play::resolve_top(&mut s);
@@ -9023,7 +9049,8 @@ fn demonic_bargain_and_wandering_mind_dig_their_libraries() {
     let offered = offered_cards(&s);
     assert!(offered.contains(&now(&s, top[2])), "{offered:?}");
     assert!(!offered.contains(&now(&s, top[0])) && !offered.contains(&now(&s, top[1])));
-    select_card(&mut s, now(&s, top[2]));
+    let chosen = now(&s, top[2]);
+    select_card(&mut s, chosen);
     settle(&mut s);
     assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
