@@ -1,238 +1,223 @@
-<h1>MTG-726 concept review: the play-permission plan, before anything is built</h1>
+<h1>MTG-726 concept review 2: which casts are the same offer, and what "flashback" names</h1>
 
 <p><strong>Area taken.</strong> Everything that lets a card be played from somewhere other than an ordinary hand
-play: the static abilities and effects a card author writes, the runtime grants and layer-board rules the engine
-keeps, the route an action names, and the projections of all of that (offer labels, <code>play_route</code> codes,
-<code>CastPermissionData</code>, learning tokens). The use is the card-coverage swarm authoring HOB 4 and FIN 6 on
-top of it, and self-play and Academy games reading the offers. Only the plan exists
-(<code data-no-check>0ea7f24d8</code>), so this reviews the plan against the code on its base.</p>
+play: what an author writes, what the engine keeps, the route an action names, and what a player or policy is
+offered. The use is the card-coverage swarm authoring HOB 4 and FIN 6 on top of it, and self-play and Academy
+reading the offers. The branch at <code data-no-check>7abe279b0</code> has the revised plan, the docs, one built
+slice (the shared linked-exile query) and one pinning test. Pass 1 is not built. The plan stopped on two design
+questions; this page answers them.</p>
 
-<p><strong>Verdict.</strong> The direction is right: one evaluator over one description of terms is smaller and
-truer than twelve routes and twenty booleans. Four things in the planned shape should change before the build,
-because each is cheap now and expensive after cards and tokens are recorded: the struct carries two "not
-applicable" sentinels (finding 1); keyword names are dissolved and then recovered by matching field shapes in five
-places (finding 2); a static route names its rule by position in a derived list that moves (finding 3); and the
-hand-size change leaves three spellings where one would do (finding 4).</p>
+<p><strong>Verdict.</strong> Both open questions are the same question: <em>when are two permissions the same
+offer?</em> The base answers it three times by hand (free-from-hand union, library-top union, the
+granted-versus-printed flashback skip). One rule covers all three and needs no new route shape: <strong>for one
+face, unlimited permissions that would produce the same cast are one offer, named by the first of them.</strong>
+The flashback question then gets the small answer: outside a keyword static, the wire's <code>flashback</code>
+already means "exiled when it leaves the stack", and that is what it should read.</p>
 
-<p>No <code>## Review targets</code> section exists in the plan; this is the first review.</p>
+<h2>Review targets from the plan</h2>
+
+<table>
+<thead><tr><th>#</th><th>Target</th><th>Status</th><th>What I saw</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>No static without a scope, no grant without a duration</td><td>not built</td>
+<td><code>managym/state/src/permission.rs</code> does not exist. Plan §1 has the right shape.</td></tr>
+<tr><td>2</td><td>Keyword statics stay; codes, labels, wire booleans and the flashback dedupe read
+<code>PlayKeyword</code>, never shapes</td><td>not built, and <strong>contradicts §2</strong></td>
+<td>§2's own table reads <code>leave_stack == Exile</code> for code 5, and no keyword exists on an authored
+grant. Reword per finding 2 below.</td></tr>
+<tr><td>3</td><td>Spent record and pending cast survive another source leaving</td><td>not built</td>
+<td>Still the right test. Finding 1 adds one sentence to it.</td></tr>
+<tr><td>4</td><td>One max-hand-size spelling</td><td>not built</td><td>Plan §3 is right; nothing to add.</td></tr>
+<tr><td>5</td><td><code>play_route_code</code> table with a catalog-wide test</td><td>not built</td>
+<td>Table is in §2. Code 4 versus 5 is route kind (self-card versus static) once finding 2 lands.</td></tr>
+</tbody>
+</table>
+
+<p>Built and checked: the linked-exile query (<code data-no-check>8d193b85d</code>). The relation and the value
+read one <code>linked_exiled_card_types</code>; tokens are skipped in one iterator. Concepts line up; nothing to
+change.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a player or card author knows</th><th>Planned code concept</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a player or author knows</th><th>Code concept (plan + base)</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>"You may play / cast X from Z, for cost C, with these conditions"</td>
-<td><code>PlayPermission</code> terms (predicate, cost, extra costs, flash, spending, condition, face, leave-stack)</td>
-<td>yes</td><td>One evaluator replaces twelve route arms. Keep.</td></tr>
-<tr><td>Where the cards are: "the top of your library", "exiled with this", "those cards"</td>
-<td><code>PlayScope</code>, with <code>Exact</code> for effect grants</td>
-<td>no</td><td><code>Exact</code> is the default and means "the effect already said which cards". It is meaningless
-on a static ability, and a static written with <code>..Default::default()</code> gets it silently.</td></tr>
-<tr><td>How long: "this turn", "until the end of your next turn", "for as long as it remains exiled"</td>
-<td><code>PlayDuration</code>, with <code>WhileActive</code> for statics</td>
-<td>no</td><td><code>WhileActive</code> is the default and is meaningless on an effect grant. Every other variant is
-meaningless on a static.</td></tr>
-<tr><td>Keywords: flashback, disturb, foretell, adventure, prepared</td>
-<td>Flashback and disturb become field combinations; foretell stays <code>StaticAbility::Foretell</code>; foretold,
-adventure and prepared grants keep a <code>GrantKind</code> tag</td>
-<td>no</td><td>One idea under three treatments. The names are then re-derived from shapes for the route code, the
-offer label, four wire booleans and a dedupe rule.</td></tr>
-<tr><td>"Once each turn" per permanent (Muldrotha, Cemetery Illuminator, Hauken's Insight)</td>
-<td><code>PlayLimit</code> + <code>spent_types: Vec&lt;(PlayerId, PlayRoute)&gt;</code>, route carrying
-<code>index</code> into <code>play_permissions</code></td>
-<td>no</td><td>The spent record and the pending cast hold a position in a list rebuilt from the board.</td></tr>
-<tr><td>"Which way am I casting this?" when two rules overlap</td>
-<td><code>PlayRoute</code> (4 variants) and <code>play_route_code</code> 1..12</td>
-<td>partly</td><td>Four variants is right. The twelve codes survive as an unstated classifier over field shapes with
-no answer for a new shape.</td></tr>
-<tr><td>Casting during resolution ("you may cast it without paying its mana cost")</td>
-<td><code>CastWindow</code>, sharing only <code>LeaveStack</code></td>
-<td>partly</td><td>Kept separate for good reasons (cascade, budgets). "Free" stays a bool there and a
-<code>PlayCost</code> here. Note 6.</td></tr>
-<tr><td>Maximum hand size: "is five", "reduced by three", "no maximum"</td>
-<td><code>Modification::MaxHandSize(Set | Adjust)</code>, plus <code>StaticAbility::NoMaximumHandSize</code>, plus
-<code>Modification::NoMaximumHandSize</code></td>
-<td>no</td><td>Three spellings of one rule after the change, where the base has four.</td></tr>
-<tr><td>Types shared with cards exiled with this</td>
-<td>One linked-exile query read by the relation and the value</td>
-<td>yes</td><td>Nothing to change.</td></tr>
-<tr><td>Who may look at a face-down exiled card</td>
-<td><code>FaceDownExile</code>, untouched</td>
-<td>yes</td><td>The plan keeps visibility off the permission. Correct.</td></tr>
+<tr><td>"Which way am I casting this?" A choice between different prices or consequences</td>
+<td><code>PlayRoute</code>, one per offered way</td><td>no</td>
+<td>The plan dedupes by <code>StaticPlay</code> equality, which compares <em>who is let in</em> (predicate,
+mana-value cap). Omnipresence and Omniscience differ there and would give two identical free casts.</td></tr>
+<tr><td>Whether a permission lets this card in right now</td>
+<td><code>PlayTerms.{predicate, max_mana_value, play_lands, face, own_turn_only, flash, condition}</code></td>
+<td>yes</td><td>Admission. It decides if the offer exists, never which offer it is.</td></tr>
+<tr><td>What the cast pays and where the card goes after</td>
+<td><code>PlayTerms.{cost, additional_costs, spending, leave_stack}</code></td>
+<td>yes</td><td>This is the offer's identity. The pinning test already reads it as a price.</td></tr>
+<tr><td>"Once each turn" from this permanent</td>
+<td><code>PlayLimit</code> + spent record keyed by source and slot</td><td>yes</td>
+<td>A limited permission is always its own offer, because choosing it spends something.</td></tr>
+<tr><td>"Flashback" printed on the card</td><td><code>StaticAbility::Flashback</code>, expanded</td><td>yes</td><td></td></tr>
+<tr><td>"Gains flashback" (Recoup, Sphinx, Stingcaster) and "have flashback" (Iroh)</td>
+<td>A grant or static with <code>FrontOnly</code> + <code>LeaveStack::Exile</code>; the name has no home</td>
+<td>partly</td><td>The plan asks whether to add a keyword tag. Finding 2: no; say what the wire field means.</td></tr>
+<tr><td>A cost is locked in once announced (CR 601.2f)</td>
+<td>Pending cast keeps a route and re-resolves terms through the board</td><td>partly</td>
+<td>The base copies <code>free</code> and <code>flashback</code> into <code>CastChoices</code> at announcement and
+never rereads the source. The plan must keep that property. Note 4.</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: one struct for two different sentences</h2>
+<h2>The biggest mismatch: an offer is a cast, not a permission</h2>
 
-<p>A static ability says <em>where</em> the cards are and <em>who</em> benefits; the ability lasts while it
-functions. An effect grant already names the exact cards through <code>what</code> and says <em>how long</em>.
-The terms in between (what may be cast, at what cost, when) are the shared part. The plan puts all three in one
-struct, so each container must ignore fields, and the defaults pick the ignored value.</p>
-
-<p>The front door is a card author with this struct and <code>..Default::default()</code>. Walk Cemetery
-Illuminator: forget <code>scope</code> and the static has <code>PlayScope::Exact</code>, which no evaluator arm
-reads, so the card compiles and does nothing. Walk Impulse-style exile: forget <code>duration</code> and the grant
-is <code>WhileActive</code>, which has no meaning for a resolved effect. Both need a catalog guard that the split
-makes unnecessary.</p>
+<p>The base encodes the union three separate ways. Free-from-hand asks whether <em>any</em> source admits the
+face:</p>
+<lf-file path="managym/src/flow/play.rs" lines="526-538"></lf-file>
+<p>Granted flashback is dropped when it would cost the same as the printed one:</p>
+<lf-file path="managym/src/flow/play.rs" lines="372-383"></lf-file>
+<p>Both are the same sentence: two ways that pay the same and end the same are not a choice. The pinning test
+states it from the player's side, as prices:</p>
+<lf-diff path="managym/cards/tests/cards/fra.rs" lines="4223-4248"></lf-diff>
 
 <lf-component name="before-after">
 <div slot="before">
-<p><strong>Planned.</strong> One struct, fifteen fields, two sentinels.</p>
-<pre><code>pub struct PlayPermission {
-    pub who: Actor,              // statics only
-    pub scope: PlayScope,        // Exact = "not a static"
-    pub duration: PlayDuration,  // WhileActive = "not a grant"
-    pub limit: PlayLimit,        // statics only
-    pub predicate, max_mana_value, play_lands, face,
-        own_turn_only, flash, condition, cost,
-        additional_costs, spending, leave_stack,
-}
-
-StaticAbility::PlayPermission(Box&lt;PlayPermission&gt;)
-Effect::GrantPlay { what, permission: Box&lt;PlayPermission&gt; }
-PlayGrant { object, player, permission, kind: GrantKind, .. }</code></pre>
+<p><strong>Plan as written.</strong> Dedupe by authored value; one special case kept by name.</p>
+<pre><code>// play_permissions: deduplicated by StaticPlay ==
+// Omnipresence (cap = creatures) != Omniscience (no cap)
+//   -> Lightning Bolt offered free twice
+// Vizier (creature) != Hakoda (Ally)
+//   -> creature Ally offered from library twice
+// granted flashback skipped when it "equals a SelfCard
+//   flashback, read from PlayKeyword::Flashback"</code></pre>
 </div>
 <div slot="after">
-<p><strong>Proposed.</strong> The shared part is the value; each container owns its own binding.</p>
-<pre><code>/// What may be played and how. Read by the one evaluator.
-pub struct PlayTerms {
-    pub predicate, max_mana_value, play_lands, face,
-        own_turn_only, flash, condition, cost,
-        additional_costs, spending, leave_stack,
+<p><strong>Proposed.</strong> One rule in <code>permitted_priority_casts</code>, per face.</p>
+<pre><code>/// What a route would make this face pay and do. Two unlimited
+/// routes with equal casts are one offer (the first in emission
+/// order keeps it).
+struct RouteCast&lt;'a&gt; {
+    mana: Option&lt;ManaCost&gt;,        // resolved: Normal on a {1}{R}
+                                    // card == Mana({1}{R})
+    additional: &amp;'a [PaymentCost],
+    spending: Option&lt;ManaSpending&gt;,
+    leave_stack: LeaveStack,
 }
 
-StaticAbility::PlayPermission(Box&lt;StaticPlay&gt;)
-pub struct StaticPlay {
-    pub from: PlayScope,   // required, no Exact
-    pub who: Actor,
-    pub limit: PlayLimit,
-    pub terms: PlayTerms,
-}
-
-Effect::GrantPlay { what, until: PlayDuration, terms: Box&lt;PlayTerms&gt; }
-Effect::ExileLinked { .., until: PlayDuration, terms: Box&lt;PlayTerms&gt; }
-PlayGrant { object, player, until, terms, .. }</code></pre>
+// PlayRoute::Static { source, slot, kind } is unchanged.
+// A route is dropped when an earlier admitted route with
+// PlayLimit::Unlimited (or SelfCard) has the same RouteCast.
+// Limited routes and grants are never dropped.</code></pre>
 </div>
 </lf-component>
 
-<p>What survives: every card the plan lists is still expressible, and <code>resolve_play_permission</code> still
-hands one <code>&amp;PlayTerms</code> to face admission, cost, timing, spending and stack departure. What changes on
-purpose: <code>PlayScope::Exact</code> and <code>PlayDuration::WhileActive</code> are deleted, and
-<code>PlayGrant</code> stops carrying a scope it never reads. Counterexample tried: Hauken's Insight needs scope,
-limit and free cost together, which <code>StaticPlay</code> holds. Prepared and Null Summoner need a source-bound
-lifetime on an exact grant, which <code>until</code> holds. None found that needs a static with a duration.</p>
+<p><strong>Normal path.</strong> Omnipresence then Omniscience, one creature, Lightning Bolt in hand: both admit,
+both resolve to (free, no extras, normal departure); the offer is <code>Hand</code> at 1 and
+<code>Static{Omnipresence}</code> at 0. Prices <code>[1, 0]</code>, as pinned. A seven-drop is admitted only by
+Omniscience, so its free offer names Omniscience. Vizier and Hakoda both resolve a creature Ally to its own mana
+cost: one library offer. Vizier and Cemetery Illuminator: the Illuminator route is limited, so both stay, as on the
+base (codes 3 and 11). A flashback card under Iroh whose flashback cost equals its mana cost: the self-card route
+comes first and Iroh's equal cast is dropped; with a different cost or an extra cost both stay. That is the base
+rule at <code>play.rs:372</code>, without reading a keyword.</p>
 
-<p>Today's grant, for scale. Its sixteen term fields become <code>PlayTerms</code> either way:</p>
-<lf-file path="managym/src/flow/cast_permission.rs" lines="98-112"></lf-file>
+<p><strong>Likely failure.</strong> The route names the first admitting source. If that source leaves between
+decisions, offers are recomputed and the next source takes over; nothing is stored. If it leaves <em>while
+paying</em>, see note 4.</p>
+
+<p><strong>Counterexamples tried.</strong> (a) Two unlimited permissions with different conditions on spending,
+for example a FIN 6 "spend mana as though any type" hand permission beside Omniscience: different
+<code>RouteCast</code>, two offers, correct. (b) Iroh's two statics on a Lesson that is also an instant: the Lesson
+permission gives {1} and the other gives its mana cost, so a Lesson costing {1} collapses and any other shows both
+unless the second predicate excludes Lessons. The base offers only {1}; the author writes "non-Lesson" on the
+second, which is what the card says ("other"). (c) Two Muldrothas: limited, untouched.</p>
+
+<p><strong>Precedent, from memory and not re-read for this page.</strong> Forge builds one castable option per
+static "MayPlay" and shows each with its host card; XMage collects approving objects and asks only when they
+differ in effect. Neither merges by authored equality. Treat this as unverified; the build should open
+<code>forge-game/.../staticability/StaticAbilityContinuous.java</code> (MayPlay) and XMage's
+<code>ContinuousEffects.asThough</code> before settling the docs paragraph.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Split the binding from the terms" recommendation="Fix here">
-<p>As above. This work, in pass 1, before any card is migrated. It removes two enum variants and one class of
-silently inert card. Passed over: keeping one struct and adding a debug guard that rejects
-<code>Exact</code> on statics and <code>WhileActive</code> on grants; that is a precondition added where a type
-could remove it.</p>
+<lf-component name="decision" id="f1" title="1. Collapse offers by the cast they produce, not by the permission's value" recommendation="Fix here">
+<p>This work, Pass 1. Replace "deduplicated by <code>StaticPlay</code> equality" in §2 and in
+<code>docs/engine.md</code> with the rule above. It deletes three things the plan would otherwise carry: the
+equality dedupe on <code>play_permissions</code>, the special "skipped when it equals a <code>SelfCard</code>
+flashback" clause, and the question of a combined-route variant (there is none; <code>PlayRoute</code> stays at
+four). <code>play_permissions</code> becomes a plain list in board order with no dedupe at collection.</p>
+<p>Passed over: a fifth route, <code>PlayRoute::Unlimited(scope)</code>, resolved to "the first permission that
+admits". It restores the position lookup that review 1 removed and cannot tell Omniscience from a hand permission
+with a different cost. Also passed over: splitting <code>PlayTerms</code> into admission and cast sub-structs so
+the comparison is a derived <code>==</code>. The comparison must be on the <em>resolved</em> cost anyway
+(<code>Normal</code> on a {1}{R} card equals <code>Mana({1}{R})</code>), so the split buys nesting for authors
+and nothing for the evaluator.</p>
+<p>Add to the pinned test set: Vizier + Hakoda with a creature Ally on top (one offer), and a flashback sorcery
+under Iroh at equal and at unequal cost (one offer, then two).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. A keyword keeps its name; the evaluator reads its expansion" recommendation="Fix here">
-<p>The plan deletes <code>StaticAbility::Flashback</code> and <code>Disturb</code> and has 20 card definitions write
-the field combination instead, while keeping <code>StaticAbility::Foretell</code> and a runtime
-<code>GrantKind { Foretold, OnAdventure, Prepared }</code>. The names are still needed afterwards, so they are
-recovered by shape:</p>
+<lf-component name="decision" id="f2" title="2. Granted flashback: the wire field reads stack departure (Option A)" recommendation="Fix here">
+<p>The base already defines the name by its consequence, on both sides of the cast:</p>
+<lf-file path="managym/src/flow/cast_permission.rs" lines="153-155"></lf-file>
+<lf-file path="managym/src/agent/observation.rs" lines="566-568"></lf-file>
+<p>The plan replaces the stack-side boolean with <code>leave_stack</code>, so <code>StackObjectData.flashback</code>
+will read <code>LeaveStack::Exile</code> whatever is decided here. The grant side should read the same thing:
+<code>CastPermissionData.flashback</code> and v11 <code>PlayGrantTerms.flashback</code> are
+<code>terms.leave_stack == LeaveStack::Exile</code>. One meaning for one wire name.</p>
+<p>Authors keep writing the word. A constructor, <code>PlayTerms::flashback(cost: PlayCost)</code>, returns
+<code>FrontOnly</code> + <code>LeaveStack::Exile</code> + the cost, and is used by the keyword expansion, by
+Recoup, Sphinx of Forgotten Lore and Stingcaster Mage, and by Iroh's two statics. Nobody spells the two fields by
+hand, and no stored tag can disagree with them.</p>
+<p>Reword review target 2: keyword <em>statics</em> are read through <code>PlayKeyword</code> (codes 4, 9, 10, the
+printed labels); engine-made grants carry <code>Foretold | Adventure | Prepared</code>; "flashback" on a grant or
+a non-keyword static is <code>LeaveStack::Exile</code>. Code 4 versus 5 is then self-card versus static route,
+which the §2 table already says.</p>
+<p>Passed over, Option B: <code>keyword: Option&lt;PlayKeyword&gt;</code> on <code>Effect::GrantPlay</code>. It adds
+a field an author can contradict (flashback that does not exile), for a name only one label reads. It earns its
+place when a card asks "does this card have flashback", or when jump-start lands and shares the departure rule
+under another name. Neither is in HOB 4 or FIN 6 as listed. Reversible: wire, labels and codes are identical
+under both options.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Fix the plan's stale lines before Pass 1" recommendation="Fix here">
 <ul>
-<li><code>play_route_code</code> 4, 5, 9, 10 (printed flashback, granted flashback, printed graveyard, disturb);</li>
-<li>offer labels "with printed flashback", "with disturb for …", "using foretell", "from exile on an adventure";</li>
-<li><code>CastPermissionData.flashback / foretold / on_adventure / prepared</code>;</li>
-<li>the rule that skips a granted flashback identical to the printed one.</li>
+<li>§1 says <code>PlayKeyword { Flashback, Disturb, Foretold, Adventure, Prepared }</code> feeds
+<code>CastPermissionData</code> booleans; after finding 2 only three of the four do.</li>
+<li>"Security and privacy" still says determinization reads <code>GrantKind::Foretold</code>; "What goes" deletes
+<code>GrantKind</code>. It reads <code>PlayKeyword::Foretold</code>.</li>
+<li>"Absent and error states" still says "an adjustment after <code>NoMaximumHandSize</code>"; that is
+<code>Unlimited</code>.</li>
+<li>"Deferred findings" and the "Open design question" section close with findings 1 and 2.</li>
 </ul>
-<lf-file path="managym/src/flow/action.rs" lines="137-155"></lf-file>
-<p>The engine already has the pattern for a keyword that is shorthand for a general mechanism: Ward and Vanishing
-stay authored by name and expand at registration.</p>
-<lf-file path="managym/state/src/card.rs" lines="1787-1793"></lf-file>
-<p><strong>Recommendation.</strong> Keep <code>StaticAbility::Flashback { mana, extra }</code> and
-<code>StaticAbility::Disturb(cost)</code> as authored keywords beside <code>Foretell</code>. One accessor,
-<code>StaticAbility::play_permission()</code>, returns their expansion, and it is the only thing the evaluator reads;
-<code>card.flashback()</code>, <code>card.disturb()</code>, <code>card.graveyard_counter_cast()</code> and their six
-call sites in <code>play.rs</code> go as planned. Quilled Greatwurm has no keyword and is written as a permission
-directly. Twenty definitions and their learning tokens stay as they are, which shrinks the pinned-pilot break to
-the eight non-keyword statics and the grants. The keyword of a self-card route and the kind of a grant become the
-same small enum, read by the code table and the labels.</p>
-<p>Passed over: dissolving all keywords including Foretell (the plan's own finding shows hidden-slot sampling asks
-"does this card have foretell", a question about the name, not the shape). Also passed over: a
-<code>keyword</code> field on the permission, which lets an author write a flashback that does not exile.</p>
-<p>This reads the Task's "runs through <code>PlayPermission</code>" as about evaluation. If the intent was that the
-keyword variants themselves disappear from definitions, that is question 1.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. A static route names its source and ability, never a list position" recommendation="Fix here">
-<p>Planned: <code>PlayRoute::Static { source: Option&lt;ObjectId&gt;, permanent_id, index, kind }</code>, where
-<code>index</code> is a position in the layer board's deduplicated <code>play_permissions</code>. Routes outlive the
-board they were read from in two places on the base:</p>
-<lf-file path="managym/src/flow/play.rs" lines="677-696"></lf-file>
-<p>Likely failure, in the permission-heavy decks the plan itself tests: Muldrotha and Vizier of the Menagerie, Vizier
-earlier on the battlefield. Play a creature from the graveyard through Muldrotha; the spent record holds Muldrotha's
-index 1. Vizier dies. Muldrotha is now index 0, the spent record no longer equals the offered route, and a second
-creature is offered from the graveyard that turn. The same shift during payment (a cost that sacrifices a source,
-the case the existing <code>permanent_id</code> comment is about) would resolve the pending cast to a different
-permission's cost and stack departure.</p>
-<p><strong>Recommendation.</strong> <code>PlayRoute::Static { source, slot, kind }</code>: the exact source object
-and the ability's position on that source, both stable while the source stays. Offer scanning still emits one route
-per distinct unlimited permission, so two Omnisciences give one offer. <code>interchangeable.rs</code> already
-canonicalises source objects when it walks routes. The paired-game parity check in pass 4 is the proof for offer
-order. Passed over: keeping <code>index</code> and stripping it when comparing spent records, which leaves the
-pending-cast case open.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Maximum hand size is one value with three cases" recommendation="Fix here">
-<p>After the plan there are three spellings: <code>ControllerHas(MaxHandSize(Set | Adjust))</code>,
-<code>StaticAbility::NoMaximumHandSize</code> and <code>Modification::NoMaximumHandSize</code>. The reason given for
-stopping there is the pinned <code>player::NO_MAXIMUM_HAND_SIZE</code> column, but that column reads a game query,
-not the authored variant:</p>
-<lf-file path="managym/src/agent/observation.rs" lines="1696-1696"></lf-file>
-<p><strong>Recommendation.</strong> <code>MaxHandSize { Set(u8), Adjust(i32), Unlimited }</code>, authored only as
-<code>Modification::MaxHandSize</code> (through <code>ControllerHas</code> on a permanent). Four cards move
-(<code>mkm</code>, <code>fdn</code>, <code>war</code>, <code>tla</code>), the fold in
-<code>maximum_hand_size</code> loses its special arms, and the token change rides the break already declared.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Write the route-code table down, and make it total" recommendation="Fix here">
-<p>The plan says codes 1..12 are preserved and that HOB 4 and FIN 6 add no variants, but not what code a new shape
-gets. FIN 6's graveyard artifact play with a life cost is a static over a graveyard with no flashback and no
-per-type limit: none of 5, 7 or 9 describes it. State the function in the plan as a table over (route kind, scope,
-keyword) with a named fallback per scope, and test it over the whole catalog so a new card cannot land on a code by
-accident. No new machinery; it is the classifier the build will write anyway, made explicit.</p>
 </lf-component>
 
 <h2>Notes (not fixes)</h2>
 
 <ul>
-<li><strong>6. <code>CastWindow.free: bool</code> beside <code>PlayCost</code>.</strong> Two spellings of "without
-paying its mana cost" remain. Keeping <code>CastWindow</code> separate is right. Changing <code>free</code> to a
-<code>PlayCost</code> earns its place only when a resolution-time cast needs a cost other than free or normal; no
-existing card does. See question 2.</li>
-<li><strong>7. Iroh as two static permissions</strong> is the right call and matches the base's
-<code>granted_flashback_cost</code> exactly (Lesson for {1}, other instants and sorceries for their mana cost).
-Flashback at the card's own mana cost is still an alternative cost (CR 118.9); the planned
-<code>face: FrontOnly</code> already keeps cleave out, so nothing to add.</li>
-<li><strong>8. Bench digests.</strong> <code>bench_steps</code> and <code>bench_search</code> fold action counts,
-choices and results, not serialized state, so the "bit for bit" target is reachable even though
-<code>PlayGrant</code> and <code>PlayRoute</code> change their serialized form. Snapshot and conformance state
-digests will move; the plan already records fresh receipts.</li>
+<li><strong>4. A cast's terms are fixed at announcement.</strong> On the base the pending cast never rereads its
+source: <code>CastChoices</code> carries <code>free</code> and <code>flashback</code> from the moment the route is
+chosen. With <code>resolve_play_permission(route)</code>, a payment that sacrifices the route's own source (not
+"an earlier source", as target 3 has it) must still find the terms. Target 3 should name that case: Omniscience
+sacrificed as an additional cost of the spell it is making free. Whether that is a copy on the pending cast or a
+last-known read of the source is the build's call; the property is the requirement.</li>
+<li><strong>5. Two surviving routes can share a code.</strong> Offers name overlapping routes by
+<code>play_route_code</code>, and the code is a function of scope. A second unlimited hand permission with a
+different cost would be code 2 beside Omniscience. No card in the catalog or in the listed HOB 4 / FIN 6 work does
+this; the catalog-wide code test (target 5) is the place to assert it if one arrives. Speculative.</li>
+<li><strong>6. <code>CastWindow</code>.</strong> <code>RouteCast</code> is also what a resolution-time cast fixes
+(<code>free</code>, <code>leave_stack</code>). If question 2 of review 1 is ever reopened, that is the shared
+value. Nothing to do now.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Keyword variants">
-<p>1. Should <code>StaticAbility::Flashback</code> and <code>Disturb</code> stay as authored keywords that expand to
-a permission (finding 2, recommended), or disappear from card definitions as the plan has it?</p>
-<button data-value="a">1a. Keep the keywords, expand them</button>
-<button data-value="b">1b. Delete them, authors write the permission</button>
+<div data-choice="q1" data-label="1. Same-cast rule">
+<p>1. Should unlimited permissions collapse into one offer whenever they produce the same cast for the face
+(finding 1, recommended), or only where the base unions today (free-from-hand, library top, printed-versus-granted
+flashback), listed by hand?</p>
+<button data-value="a">1a. One rule: same cast, one offer</button>
+<button data-value="b">1b. Only the three existing unions</button>
 </div>
 
-<div data-choice="q2" data-label="2. Resolution-time casts in HOB 4">
-<p>2. Does any HOB 4 resolution-time cast need a cost other than free or the card's own (for example life equal to
-mana value inside a <code>CastWindow</code>)? If yes, <code>CastWindow.free</code> becomes
-<code>cost: PlayCost</code> in this Task; if no, it stays a note.</p>
-<button data-value="a">2a. Yes, fold it in</button>
-<button data-value="b">2b. No, leave the bool</button>
+<div data-choice="q2" data-label="2. Granted flashback">
+<p>2. Does "flashback" on a grant or on Iroh's static read the stack-departure rule (finding 2, recommended), or
+does the grant carry an explicit keyword?</p>
+<button data-value="a">2a. Reads <code>LeaveStack::Exile</code>; authors use <code>PlayTerms::flashback</code></button>
+<button data-value="b">2b. Explicit <code>PlayKeyword::Flashback</code> on grants</button>
 </div>
