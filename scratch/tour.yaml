@@ -1,9 +1,9 @@
-at: 3bafa31cbf39998fe7517352ab3f6beb00a617dd
+at: e4dad1580693ceccf2fad4b338aa965d85ebbab7
 first:
   - path: experiments/reports/tla_scene_throughput.md
-    why: Matched L4 results, strength sizing, and scoring protocol
+    why: Matched L4 results, strength scores, and replay receipts
   - path: scratch/plan.md
-    why: Revised priorities after measuring the eager scorer
+    why: Review decision on the incomplete equal-update point
   - path: experiments/tla_scene_throughput.py
     why: Training ceilings, fixed seatings, and missing-anchor reasons
   - path: tests/eval/test_tla_scene_throughput.py

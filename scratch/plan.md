@@ -3,7 +3,7 @@
 ## Outcome
 
 - **Matched L4 throughput (met, `01c7b73f35`):** on one L4, serial and alternating, warm median active ms per collected row at the 16-stream TLA recipe: pre-R14 Scene **4.431**, post-R14 eager Scene **3.202**, v11 **3.824** (ratio **0.837×**; 0.809/0.860 by block order). The `≤ 1.15×` target is met by the scorer inherited from main. The old `2.18×`/`1.84×` rental figures are historical, cross-host. Wide probes (64/128/256 execution rows, logical minibatch 256) are throughput-only. Receipts: `timing.json`, three CUDA traces, L4 fused-Adam parity (max value error `0.001953125`), launcher spend ≈ USD 0.20, all in `experiments/reports/tla_scene_throughput.md`.
-- **Equal-time playing-strength readout (pending):** fresh paired L4 runs (2 Scene + 2 v11 seeds `60903`/`60904`, smoke `60901`, unchanged 16-stream recipe, raw milestones every 5 updates) scored at equal active training time (v11 `u200`/`u400` anchors), equal updates (`u400`) and against `native-v4` on the 64 frozen deck-disjoint held-out TLA deals, Command-replayed, published in the report.
+- **Playing-strength readout:** on the frozen 64-deal schedule, all three admitted time anchors, seed 60904 at equal updates, and all 19 `native-v4` points have full scores and whole-deal intervals. Seed 60903 lacks a u400 time partner and its equal-update panel lacks one valid leg. The report records the two distinct causes, checkpoints, and replay receipts.
 - **No compatibility or API regressions:** no runtime, representation, checkpoint or update-rule change ships. Public API and package-boundary checks stay green.
 
 ## Direction recorded for review (headless choices)
@@ -32,16 +32,19 @@ From the concept review at `99edbc42a` (`scratch/concept-review.html`). The next
 
 - **2** `25f1c26f5` fixes the Scene ceiling at u500, shares identical matches across fixed-seating curves, and writes every equal-time anchor's admission row. The synced L4 smoke and all four strength runs delivered, and RunPod confirmed rental deletion. The two u200 anchors and seed 60904's u400 anchor admitted partners. Seed 60903's u400 anchor is missing a partner because Scene u500 reached 93.5% of its budget. Training receipts and active clocks are in the report.
 
-### Pass 3: score and publish
+- **3** `e4dad1580` records scoring. Etude sealed 1,536 deals in `tla-scene-throughput-agents-v1-72817fda9529`. The report gives 6,143 valid outcomes and 6,144 Command replays, three admitted time scores, one complete equal-update score, and all 19 `native-v4` scores.
 
-Score the delivered raw milestones from `r2://manabot/jobs` at `25f1c26f5`
-on Torch CPU float32. Use the frozen scoring source after any graph sync.
-Fill `experiments/reports/tla_scene_throughput.md` with the equal-time,
-equal-update and `native-v4` scores and each matchup's receipts. The admission
-table and launcher spend after training are already in the report.
-Resample complete four-leg deal means with `bootstrap_mean_interval` from
-`manabot/eval/results.py` and report each seed separately. Seed 60903's u400
-time anchor remains missing under the frozen rule.
+### Review decision
+
+The 64-deal requirement for seed 60903's equal-update point conflicts with the
+frozen v11 observation contract. Deal 39 leg 2 hit the 120-second deadline
+in the original run and in isolated recovery. A second recovery on the same
+source with a release build reached 113 opponent permanent rows against
+capacity 96. The report keeps all 64 deals in the denominator, records 63
+complete deals and the three other valid legs, and leaves the panel score
+and interval unavailable. Review can accept the partial comparison or scope
+an observation-capacity change with new evaluation evidence. No additional
+scoring pass on the frozen settings is planned.
 
 ## Equal-time comparison design (`experiments/tla_scene_throughput.py`)
 
@@ -57,15 +60,15 @@ time anchor remains missing under the frozen rule.
 
 ## Budget
 
-Whole Task `≤ USD 18`; spent ≈ USD 0.20 (timing). Remaining training cap USD 10 (smoke + 4 runs, Scene sized to its ceiling); evaluation local CPU float32 (or `≤ USD 2` `cpu32`).
+Whole Task `≤ USD 18`. The launcher estimate for timing and training is in the report. Evaluation and both retries ran locally on Torch CPU float32.
 
 ## Done when
 
 1. Matched single-L4 timings for pre-R14 Scene, post-R14 Scene and v11 plus wide probes, with CUDA receipts — **met** (`01c7b73f35`).
 2. Scene `≤ 1.15×` v11 warm median ms/row at 16 streams on the same L4 — **met** (0.837×).
 3. Parity: CUDA BF16 collection-vs-learner `≤ 2e-3` before and after fused Adam, zero nonfinite steps — **met**; no runtime change, so checkpoints are unchanged.
-4. Equal-time (v11 `u200`/`u400`, one-sided 5%), equal-update (`u400`) and `native-v4` scores on the 64 frozen deck-disjoint deals, 100% valid Command replays, per-seed whole-deal 95% intervals, missing anchors reported — **pending**.
-5. Public API, package boundaries and Scene suites pass; spend recorded once within USD 18 — pending final check.
+4. Score the frozen 64-deal comparisons with complete valid Command replays and per-seed whole-deal 95% intervals — **partially met**. The 23 complete points meet the requirement. Seed 60903 has an explicit missing time anchor and an incomplete equal-update point due to v11 observation capacity.
+5. Public API, package boundaries and focused Scene checks pass, and spend is recorded in the report within USD 18 — **met**. The L4 smoke supplies the CUDA parity check.
 
 ## Deferred findings
 
