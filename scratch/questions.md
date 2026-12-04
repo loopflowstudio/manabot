@@ -200,3 +200,14 @@ training settings and the L4-derived per-process memory guards. The packing
 bench's throughput is for v11 and does not predict a guaranteed Scene finish.
 The remaining study budget for Pass 3 is the lower of USD 9 and the original
 USD 24 study ceiling less settled spend.
+
+## Pass 2e verification
+
+Started at `ee5189bdbda70e3b4f870af5c9a4bebd9409c451`. The scoped verifier
+ran 238 passing tests and eight CUDA skips in 1083.79 seconds. It declined
+the receipt because the commit changed during the run. The rerun at
+`64af06f80` timed out reading source bytes during the CPU smoke. The stable
+scoped receipt is deferred to CI. The standalone rendezvous test passed in
+9.68 seconds. The public API matched, package boundaries passed
+(51 passed, one skipped in 254.50 seconds), and Etude's offline check
+validated all four capped jobs.

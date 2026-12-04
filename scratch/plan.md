@@ -413,22 +413,18 @@ this allocation open (its question 2); `ship-review` surfaces it.
 
 - Pass 2d `0bd3912a7` repaired flashback and exile-from-hand Scene reads, removed the v11 model companion, verified all 26 prefixes and both CPU policies, and closed the frozen trial in the report.
 
-### Pass 2e: fresh synchronized comparison to u300, scoring
+### Pass 2e: packed comparison stopped at CUDA parity
 
-- `aab088c24` added fresh jobs and CUDA gates. `ee5189bdb` recorded three L4
-  admission refusals, zero starts and zero new spend.
-- Submit both seeds and encoders together on `rp-pro6000-s4`, with
-  `rp-l40s-s6` as the fallback. The four USD 5 job caps buy one shared
-  seven-hour window with startup. The authorized comparison cap is USD 20
-  beyond USD 1.30 already committed. Keep Pass 3 within its original cap
-  and the remaining study budget.
-- `04b6fe460` enabled four-slot Blackwell and four-run L40S placement. Etude
-  admitted all four jobs on `rp-pro6000-s4-4185bf5438f8` as `6890f1ef6208`.
-- Verify CUDA BF16 parity on the assigned hardware and all four writer starts
-  before any u0. The equal-time window ends at the first u300 save of any run.
-  Score the u300 grid on `held_out_deal(0..63)` and apply the frozen switch bar.
-  An ineligible equal-time endpoint still uses the prior GRU fallback after a
-  complete equal-update grid and passing guards.
+- `04b6fe460` moved the four writers to one GPU. Submission `6890f1ef6208`
+  reached Blackwell on that revision. Packed GRU 40902 exceeded the 0.002
+  critic tolerance before its first optimizer step. The other three jobs
+  were cancelled at startup. Etude confirmed rental deletion. R2 retained no
+  checkpoints, and RunPod reported no L40S availability.
+- Review the divergent GRU forwards on the fixed fixture before spending on
+  a fresh comparison. One GRU replica passed on the same pod, so this trial
+  does not establish a hardware-wide failure. The SDPA dispatch and stage
+  deltas are in `experiments/reports/tla_scene_scale.md` under “Blackwell
+  CUDA BF16 gate.” Pass 3 and endpoint scoring require a passing cohort.
 
 ### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless the bar switches)
 

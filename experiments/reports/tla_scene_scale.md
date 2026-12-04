@@ -781,6 +781,37 @@ It acquired no machine and added USD 0.00. Freezing the shared revision before
 starting the reservation let submission `6890f1ef6208` admit all four runs
 on `rp-pro6000-s4-4185bf5438f8`. The frozen revision is `04b6fe460e74`.
 
+#### Blackwell CUDA BF16 gate
+
+All four jobs ran the same 16-decision fixture on Torch 2.15.0+cu132,
+with a fixed initialization seed and a 0.002 absolute tolerance for legal
+log-probabilities and critic values. GRU dispatched flash attention.
+Transformer dispatched flash and memory-efficient attention.
+
+| Job | Max legal log-probability difference | Max critic difference | Gate |
+| --- | ---: | ---: | --- |
+| Packed GRU, 40901 | `4.08e-5` | `0.0017392` | Passed before and after fused Adam |
+| Packed GRU, 40902 | `4.08e-5` | `0.0021746` | Failed before fused Adam |
+| Transformer, 40901 | `7.87e-5` | `0.0014044` | Passed before and after fused Adam |
+| Transformer, 40902 | `8.86e-5` | `0.0010611` | Passed before and after fused Adam |
+
+The failing GRU test first exceeded tolerance in the no-grad forward with
+the same prepared input. Cold collection exceeded it by a similar amount.
+The follow-up probe measured a program-vector delta of `1.19e-7` across
+grad modes and zero trunk difference with fixed program vectors. A separate
+warm/cold probe measured a `2.03e-5` program-vector difference, rising to
+`0.00877` in block 1 and `0.02295` in block 7 before pooling. Running only
+the critic node projection in float32 left that warm/cold difference at the
+final value near `0.00147` (compared with `0.00144`). The two GRU replicas
+disagreed despite using the same fixture initialization. The source of the intermittent difference remains open.
+
+GRU 40902 failed in setup before opening a writer. The other three opened
+writers and were cancelled at the four-writer rendezvous. R2 retained zero
+checkpoints across all four runs. Etude confirmed the rental was deleted
+at 13:20 UTC and reported USD 0.38 estimated for the rental. RunPod reported
+no L40S available at 13:18 UTC. The trial produced no equal-time or
+equal-update scores. Pass 3 awaits a comparison that clears the CUDA gate.
+
 ### Wide critic diagnostic
 
 With a fixed forward mode at w384l4, both printings paths use the same
