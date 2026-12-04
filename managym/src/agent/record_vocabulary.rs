@@ -228,6 +228,8 @@ macro_rules! witnesses {
         $(; omit $($omitted:pat),+ $(,)?)?
     }) => {{
         use $ty::*;
+        // A stale bare variant name would bind every remaining value.
+        #[deny(unused_variables, unreachable_patterns)]
         let _exhaustive = |value: &$ty| match value {
             $($pattern => (),)*
             $($($omitted => (),)+)?
@@ -531,24 +533,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         MinusX => MinusX,
     });
 
-    witnesses!(out, GameEvent {
-        Scried { .. } => Scried { player },
-        Proliferated { .. } => Proliferated { player },
-        Surveilled { .. } => Surveilled { player },
-        LibrarySearched { .. } => LibrarySearched { player },
-        // The serialized frame completion only carries these four operations.
-        ; omit PermanentSacrificed { .. }, CardRevealed { .. }, CardMoved { .. }, DamageDealt { .. },
-            LifeChanged { .. }, SpellCast { .. }, SpellResolved { .. }, SpellCountered { .. },
-            AbilityCountered { .. }, AbilityTriggered { .. }, LoyaltyAbilityActivated { .. },
-            CardDrawn { .. }, PermanentTapped { .. }, PermanentUntapped { .. }, DayNightChanged { .. },
-            PermanentTargeted { .. }, AttackersDeclared { .. }, CombatAttackersDeclared { .. },
-            BlocksAssigned { .. }, BlockersDeclared { .. }, CombatDamageDealt { .. },
-            CountersPut { .. }, LastCounterRemoved { .. }, Bent { .. }, CombatDamageToPlayers { .. },
-            CardsLeftGraveyard { .. }, SourceDealtDamage { .. }, PermanentDealtDamage { .. },
-            ExiledCardPlayed { .. }, LandPlayed { .. }, CombatDamageTotals { .. },
-            PermanentsDied { .. }, Crews { .. }, PermanentTransformed { .. }, TurnStarted { .. },
-            StepStarted { .. }, CardsDiscarded { .. }, CardCycled { .. },
-    });
     witnesses!(out, EventBinding {
         None => None,
         ThisWay => ThisWay,
@@ -767,6 +751,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             exceptions: vec![CopyException::Nonlegendary],
         },
     );
+    // Frame completion projects only these operation events.
+    register_rules(out, &GameEvent::Scried { player });
+    register_rules(out, &GameEvent::Proliferated { player });
+    register_rules(out, &GameEvent::Surveilled { player });
+    register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &TriggerCondition::YouCycleThis);
     register_rules(
@@ -789,6 +778,28 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             kind: counter,
         },
     );
+
+    // The cards crate covers Effect with its exhaustive observability witnesses.
+    for field in ["definition", "index", "name"] {
+        out.push(runtime_token(TokenKind::Field, field));
+    }
+    for variant in [
+        "RestoreController",
+        "SelectTargetRequirement",
+        "HaveAbilitiesOf",
+        "ExileNamed",
+        "GrantPlay",
+    ] {
+        out.push(runtime_token(
+            TokenKind::Variant,
+            &format!("Effect::{variant}"),
+        ));
+        out.push(runtime_token(
+            TokenKind::Structure,
+            &format!("/Effect::{variant}"),
+        ));
+    }
+
     register_retained_tokens(out);
 }
 
@@ -796,9 +807,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
 fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
     let mut add = |kind, name: &str| out.push(runtime_token(kind, name));
     add(TokenKind::Variant, "EventBinding::SacrificedBy");
-    for name in ["index", "mode"] {
-        add(TokenKind::Field, name);
-    }
+    add(TokenKind::Field, "mode");
     add(TokenKind::Structure, "/Modification::ModeChosen");
     // Older catalogs included closing keys even for unit variants.
     for (owner, variants) in [
@@ -860,21 +869,6 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
         for variant in variants {
             add(TokenKind::Structure, &format!("/{owner}::{variant}"));
         }
-    }
-
-    // The cards crate covers Effect with its exhaustive observability witnesses.
-    for field in ["definition", "name"] {
-        add(TokenKind::Field, field);
-    }
-    for variant in [
-        "RestoreController",
-        "SelectTargetRequirement",
-        "HaveAbilitiesOf",
-        "ExileNamed",
-        "GrantPlay",
-    ] {
-        add(TokenKind::Variant, &format!("Effect::{variant}"));
-        add(TokenKind::Structure, &format!("/Effect::{variant}"));
     }
 }
 
