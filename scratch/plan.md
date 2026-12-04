@@ -116,6 +116,14 @@ rollout profiler. Benchmark receipts bind the actual session layout and use
 the same evaluator as regular Academy search. The parent report retains
 search evidence and the parent's scratch plan remains at that revision.
 
+## Pass 5: one table, no model flags, MLX compaction (direction 2026-12-04)
+
+Jack Heart: "do mlx and everything else here".
+
+1–2. **Built · `ab087a7ae`.** One table, `InferenceLayout.fastest(device, attention_on, rows=...)` (CUDA: bucketed + live tokens at every size; elsewhere bucketed iff `rows > 1`). `self_play_shapes`, `InferenceLayout.self_play` and the model flags are gone: `prepare`/`prepare_admitted`/`check_observation`/inference scopes take a layout (default: the device's one-row entry); the collection session carries the batched entry, `RolloutBatch.layout` records it, and learners, bootstrap and the combat probe prepare under it. `ActorCritic`/`load_checkpoint` keep deprecated, ignored keywords until 0.4.0. Parity takes the tested layout against an explicit PADDED reference. Evaluators still bind the one-row entry (no CPU batched-eval measurement; see questions). The 24-iteration CPU trajectory matched a same-extension `HEAD` archive byte for byte (24 saves, 768 commands, trace `b852096a0cc5`; `.runs/mtg693/deterministic/trajectory/parity-d.json`, `compare_d.py`, arms H/D). The pass-4 arm C no longer matches initial weights: the Crimson Vow merge grew the catalog. Focused checks passed (≈190 tests across layout table, live tokens, buckets, decision memory, combat probe, MLX, boundaries); `test_policy_architecture_matches_torch_forward_gradients_and_step[attention-off]` fails at fixture `ModelConfig` validation (qk-norm requires attention), before any preparation.
+3. **MLX compaction.** Implement live-token attention and bucketed shapes on MLX. Gate them on captured-row parity against PADDED using `manabot.backends.parity` on small local fixtures, under the laptop memory rules (measure peak RSS at a small size first). Time padded against compact at a reduced recipe shape. If parity passes and compact is faster, make it the MLX entry in the table; otherwise record the numbers and keep the current entry.
+4. **PR #736 body and docs:** fixed weights use `PolicyEvaluator`, live collection uses `CollectionScope`, both share `forward_inference` and the one layout table, and PADDED is only for parity.
+
 ## Delete — do not maintain
 
 - The arena-only padded projection in `manabot/eval/agents.py` and per-caller reconstruction of an already admitted policy's execution settings.

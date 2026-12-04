@@ -45,3 +45,12 @@ reading order here. Search notes have dedicated `scratch/search-sweep-*`
 paths, and the Crimson Vow notes remain at the incoming revision. The CPU
 parity test uses MTG-677's prior and seed through the shared evaluator to
 keep its distinct argmax and sampled action across platforms.
+
+Pass 5 (`ab087a7ae`): the table keys bucketing by expected rows per forward,
+but evaluators (`load_evaluator`, Academy's runner identity) still bind the
+one-row entry, so batched CPU, MPS and MLX vector evaluation stays unbucketed
+as before. No recorded measurement favors bucketed rows there; switching them
+needs a matched local timing. A prepare call without a layout uses the
+model device's one-row entry, which on CUDA now means bucketed live tokens
+(fast by default) where an unflagged model used to pad. A v11 layout passed
+to a Scene policy is ignored; Scene rows have one layout.
