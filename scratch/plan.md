@@ -129,20 +129,8 @@ Cohort: 51 Innistrad: Crimson Vow cards (49 first-printed in `managym/cards/src/
 - Eruth and Kaya. `ReplacementEffect::DrawInstead { who, effects }`: `Game::draw` stops before a replaced draw and returns the replacement's frame plus the draws still owed; resolution enters child frames (replacement, then the remaining draws, then later players'), the draw step and `draw_cards` run the frame. `Modification::MultiplyTokens(i32)` is a player record applied as a creation is proposed (`pending_event`), not a replacement choice (see `scratch/questions.md`). No `ProposedEvent::Draw`, no fast-path flag: `functioning_replacements` already skips sourceless boards.
 - Later slices: continuation draw frames do not add to the parent frame's `cards_drawn`; a "for each card drawn this way" card meeting Eruth would need that carried.
 
-### Slice 5 — Scoped Extra Turns, Damage Can't Be Prevented, Max Hand Size Delta, Number Choice, & Repeat Loop (M6) — 4 cards
-- **Engine/state changes:**
-  - `managym/state/src/{ability.rs, effect.rs}`: `Effect::TakeExtraTurn { damage_cant_be_prevented, lose_at_end_step }`, `Modification::DamageCantBePrevented`, `Modification::ModifyMaxHandSize(i32)`, `Effect::ChooseNumber { min, max, effects }`, `EffectValue::ChosenNumber`, `Effect::EachPlayerChooses { min: EffectValue, max: Option<EffectValue>, .. }` (update 2 callers in `tla.rs`).
-  - `managym/src/flow/{turn.rs, damage.rs, proposed_event.rs, tick.rs, resolution.rs, decision.rs}`: `TurnState::extra_turns: Vec<ExtraTurn>`, prevention suppression (CR 615.12), cleanup max-hand-size arithmetic (CR 402.2), `ChooseNumber` modal handler, `SelectCards` `moved` propagation to enclosing `RepeatWhile`.
-  - `managym/src/agent/{decision_surface.rs, ability_description.rs, record_vocabulary.rs, shared_effects.rs}`, `managym/cards/tests/cards/observability.rs`.
-- **Cards (4 — `managym/cards/src/vow.rs`):** `Alchemist's Gambit`, `Inspired Idea`, `By Invitation Only`, `Cultivator Colossus`.
-- **Obsolete symbols deleted:** None (reshapes `TurnState::extra_turns` element type and `EachPlayerChooses` bound types in place).
-- **Interactions checked:**
-  - `Alchemist's Gambit` uncleaved vs cleaved, LIFO stacking of two extra turns, `Fog` fails during the extra turn, `Inspired Idea` uncleaved stacks `-3` max hand size across turns vs cleaved leaves max hand size at 7.
-  - `By Invitation Only` choosing 0 (nobody sacrifices), choosing 13 with fewer creatures (each sacrifices all), choosing 2 (APNAP choices, simultaneous sacrifice).
-  - `Cultivator Colossus` CDA updates live as lands enter tapped during `RepeatWhile`, draws cards, and stops cleanly when declining or out of lands; interacts with `Eruth` (replaces the draw inside the loop!).
-- **Test roots & filters:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test vow --test tla --test observability`
-  - `CARGO_BUILD_JOBS=2 cargo test --test rules_tests extra_turn` (and `damage`, `cleanup`)
+### Slice 5 — Scoped Extra Turns, Damage Can't Be Prevented, Max Hand Size Delta, Number Choice, & Repeat Loop (M6) — DONE `5f48bcbfe`
+- 4 cards. `TakeExtraTurn { during }` runs its program as that turn begins (no rider flags); `DamageCantBePrevented` and `ModifyMaxHandSize` are player records; number choice is `EntryChoiceKind::Number` on `ChooseValue` + `EffectValue::ChosenNumber`; `EachPlayerChooses` bounds are `EffectValue`; `RepeatWhile` passes are scopes and a selection reports movement only to a pass (see `scratch/questions.md`). Not covered: Eruth replacing a draw inside Cultivator's loop.
 
 ### Slice 6 — Counter Predicate Unification, Exile-Counter Unification, Paid-Exile Copy, & Remaining Primitives (M7) — 9 cards
 - **Engine/state changes:**

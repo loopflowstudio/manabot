@@ -85,3 +85,35 @@
   candidate needs a source object a player record lacks, and multiplying
   commutes with every token replacement in the engine, so the CR 616.1 order
   cannot change the result.
+- **Extra-turn riders are a `during` program (Slice 5, reversible).** The
+  plan's `ExtraTurn { damage_cant_be_prevented, lose_at_end_step }` flags
+  became `Effect::TakeExtraTurn { during: Vec<Effect> }`: the instructions run
+  from the spell's source as that turn's untap step begins
+  (`TurnState::beginning`, consumed in `on_step_start`), so an end-of-turn
+  record and a this-turn delayed trigger belong to that turn alone. Plain
+  `TakeExtraTurn` callers use `Effect::take_extra_turn()`. Token streams of
+  existing extra-turn cards gain the struct closer; the pinned pilot is the
+  check. The pending turn's program is visible through the scheduled-turn
+  continuation frame. State digests of games with pending extra turns move
+  (`ExtraTurn` serializes as a struct).
+- **"Damage can't be prevented" is a player record (Slice 5).**
+  `Modification::DamageCantBePrevented` sits on its creator's player row
+  (so it reaches shared effects) but means the whole game: prevention
+  replacement candidates (`ReplacementEffect::prevents_damage`) and
+  protection-from-everything are skipped while either player has it.
+- **Number choice reuses `ChooseValue` (Slice 5).** No `Effect::ChooseNumber`
+  or new decision: `EntryChoiceKind::Number { min, max }` rides
+  `Decision::ChooseEntryValue`, the answer is `EntryChoice::Number`, read by
+  `EffectValue::ChosenNumber`. A permanent never records a number, so the
+  observation encoder writes no fact for one. `EachPlayerChooses` min/max are
+  `EffectValue`s (token stream change for its two TLA cards).
+- **Repeat passes are scopes (Slice 5).** Propagating every selection
+  child's movement broke `destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures`
+  (a caller keeps its own "moved"). Instead `RepeatWhile` runs each pass as a
+  child scope (`FrameCompletion::Pass`) and only a selection returning to a
+  pass reports its movement (`FrameCompletion::Selection`).
+- **Max hand size with no-maximum effects.** Any no-maximum effect or static
+  wins over deltas regardless of timestamp (CR 402.2 has no ordering case in
+  the catalog).
+- **Slice 3 ABI pin.** `named_layout_matches_every_encoder_width` pinned
+  `agent_permanents` at 64; Slice 3's appended columns make 66. Updated.
