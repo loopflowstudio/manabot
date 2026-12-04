@@ -1306,7 +1306,6 @@ impl Decision {
     }
 }
 
-/// Front-face resolution casts use the published card-selection action.
 /// Where "the rest on the bottom of your library" goes: in a random order or
 /// in the order its owner chooses.
 fn bottom_end(random_order: bool) -> LibraryEnd {
@@ -1317,6 +1316,7 @@ fn bottom_end(random_order: bool) -> LibraryEnd {
     }
 }
 
+/// Front-face resolution casts use the published card-selection action.
 fn resolution_cast_action(player: PlayerId, object: ObjectId, cast: CastChoices) -> Action {
     if cast.profile.is_front() {
         Action::SelectCard { player, object }
