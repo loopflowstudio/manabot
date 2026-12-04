@@ -1,47 +1,50 @@
-<h1>MTG-725 concept review: the raised horizons, as built</h1>
+<h1>MTG-597 concept review 5: the coverage audit after committed main-booster lists</h1>
 
-<p><strong>Area taken.</strong> A standing TLA trial from the front door to its verdict, with the whole
-branch in it against <code>origin/main</code>: the recipe and its learning schedule
-(<code>tla_trophy.settings</code>), the budget tier (<code>Preset</code>), the comparison
-(<code>Cohort</code> and its frozen <code>ControlRun</code> pins) and the four readouts in
-<code>tla_control.py</code>. The use is one person copying <code>experiments/tla_trial_template.py</code>,
-launching a two-seed <code>MEDIUM</code> screen on a two-slot Colab L4 or a packed RunPod L40S, and reading
-whether the change joins the next recipe; a <code>LARGE</code> champion run now and then.</p>
+<p><strong>Area taken.</strong> How the coverage Wave knows where a card list stands, with the whole branch in
+it against <code>main</code>: the ordered targets, the committed membership lists (set, main-booster, sheet,
+cube), the per-card judgment in <code>review.jsonl</code>, the <code>report</code> and <code>refresh</code>
+verbs, and the two card skills that read them. The use is two card Tasks of about fifty cards at once, each in
+its own worktree with a built extension and usually no Scryfall download, plus one operator who has the bulk
+file, reports set closures and adds each new release.</p>
 
-<p><strong>Verdict.</strong> All six review targets hold. The code's concepts now match what a person
-works with, with one exception this Task cannot close: an 800-update screen is still judged head-to-head no
-later than <code>u400</code>, because the only controls are <code>tla-v2</code>'s. The Task that closes it
-already exists (MTG-662) and should carry the cohort pinning instead of a new Task (finding 1). Nothing
-to change in this branch. Two choices taken headless still need a person before the first
-<code>tla-v3</code> screen launches (questions 1 and 2), and one fact the plan's version rationale did not
-weigh is on the page (finding 2).</p>
+<p><strong>Verdict.</strong> The five targets hold, and this review found no further membership gap. Every
+list a person can name now has one committed file, one writer (<code>refresh</code>) and one reader path in
+both report modes. What is left is one small record cleanup that belongs to this branch (finding 1: seven
+cards that <code>main</code> built while this branch was open still carry planning rows) and the deferred
+findings already in the plan. The concept loop can stop here.</p>
 
 <h2>Review targets</h2>
 
 <table>
-<thead><tr><th>#</th><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
+<thead><tr><th>#</th><th>Target</th><th>Met</th><th>What was seen</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>Schedule 4,000 written as <code>LARGE.updates</code>; presets; frozen frontier at 400/50</td><td>yes</td>
-<td><code>tla_trophy.py</code> line 105; <code>test_standing_trial_horizons_and_caps</code> asserts both
-presets and the resolved <code>IterationSchedule(steps=4000, reference_steps=10_000)</code>;
-<code>tla_frontier.py</code> pins its own <code>MEDIUM_PRESET</code>.</td></tr>
-<tr><td>2</td><td>Running candidate past the control end reads its equal-time endpoint</td><td>yes</td>
-<td><code>test_running_candidate_releases_equal_time_after_passing_control_end</code>: at 116.7 s/update,
-saves through <code>u200</code> give <code>training-in-progress</code>; the <code>u400</code> save marks
-<code>u300</code> against control <code>u400</code>, schedules 160 deals per control and returns a score.
-Archived-trial tests run on a local 400/50 preset, unchanged in behavior.</td></tr>
-<tr><td>3</td><td>Equal updates resolves <code>u400</code> / <code>u2000</code> / full grid</td><td>yes</td>
-<td><code>test_equal_update_endpoint_uses_the_shared_grid</code>, both presets × <code>tla-v1</code>,
-<code>tla-v2</code> and a synthetic full-grid cohort.</td></tr>
-<tr><td>4</td><td>One save lookup</td><td>yes</td>
-<td><code>final = last_save_at(saved, preset.updates)</code>; the equal-updates paths use the same helper.</td></tr>
-<tr><td>5</td><td>Docs show which checkpoint each reading uses; ledger amendment</td><td>yes</td>
-<td>Four-row table at <code>docs/experiments.md</code> line 471 with a "released when" column; the
-recipe ledger carries the dated 2026-12-04 note. Remaining <code>u351–400</code> and
-<code>steps=2000</code> mentions are the frozen <code>tla-v1</code>/<code>tla-v2</code> rows and ceilings,
-correctly historical.</td></tr>
-<tr><td>6</td><td>Acceptance check</td><td>yes</td>
-<td>Re-run here: the eight files pass.</td></tr>
+<tr><td>1</td><td><code>refresh</code> writes <code>&lt;set&gt;-boosters.tsv</code> for the nine flagged hosts,
+none for the six unflagged; a temporary-directory refresh reproduces every file</td><td>yes</td>
+<td>Refreshed into an empty directory from the 2026-12-04 snapshot: the same 42 files, none differing by a
+byte (5.7 s, 75 MiB peak). Booster files: vow, fdn, tla, spm, ecl, eoe, dft, fin, tdm. The snapshot has zero
+flagged printings for fra, hob, msh, sos, tmt and trk.</td></tr>
+<tr><td>2</td><td>Offline <code>Limited (main)</code> has numbers; unflagged hosts keep the marker; offline and
+bulk agree; the bulk-only branch is gone</td><td>yes</td>
+<td>Offline <code>report --set tdm</code>: <code>Limited (main) | tdm-boosters | 271 | … | 26 | 26 | 26 | 245</code>.
+<code>fra</code> prints <code>280 (booster_flags_unpopulated)</code>. All 45 set and Limited rows agree between
+the offline and bulk runs on Total, Admitted, Indexed, Verified and Missing. <code>report</code> has no
+<code>inventory.booster</code> read left; only <code>refresh</code> touches it.</td></tr>
+<tr><td>3</td><td>Cori-Steel Cutter and Vivi Ornitier are in offline <code>--missing</code>, owned by their
+sets; Gran-Gran and Badgermole Cub read admitted</td><td>yes</td>
+<td><code>report --set tdm --set fin --missing</code> prints a one-row <code>Missing: tdm-boosters</code> and
+<code>Missing: fin-boosters</code> section naming each card with its Gaelaria judgment and owner
+<code>tdm-boosters</code> / <code>fin-boosters</code>. Ownership shows one net addition on each.
+<code>report --set tla-boosters --members</code> shows both TLA cards with a definition, tested and
+verified.</td></tr>
+<tr><td>4</td><td>A fixture covers a banned booster card; the committed-records test pins the file set</td>
+<td>yes</td>
+<td>The fixture's Banned Hero is on <code>fin-boosters</code>, off <code>fin</code>, and in the offline
+<code>--missing</code> output. <code>test_committed_coverage_records_validate</code> compares the
+<code>-boosters</code> lists with the nine flagged hosts, so a deleted file fails.</td></tr>
+<tr><td>5</td><td>The guide describes the boosters list beside sheets; earlier behavior holds</td><td>yes</td>
+<td>The guide's Coverage section covers the list in the <code>--missing</code> paragraph, the sample tables and
+the records list. Frozen December parity passes (10 audit tests, 0.05 s). FDN is 512/512 admitted, FRA SPG
+10/10 verified, FIN FCA 64 identities, zero <code>standard_outside_targets</code> lines.</td></tr>
 </tbody>
 </table>
 
@@ -50,142 +53,174 @@ correctly historical.</td></tr>
 <table>
 <thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>The learning schedule: one curve the champion run walks, a screen walks its start</td>
-<td><code>IterationSchedule(steps=LARGE.updates, …)</code></td><td>yes</td><td>One owner now.</td></tr>
-<tr><td>A budget tier</td><td><code>Preset</code></td><td>yes</td><td>—</td></tr>
-<tr><td>The controls I am compared with, and how far they trained</td>
-<td><code>ControlRun.checkpoints</code>; <code>equal_update_target(preset, control)</code> reads the
-horizon from the pins</td><td>yes</td>
-<td>The pins are the only record of a control's horizon. The pin test no longer assumes the standing grid.</td></tr>
-<tr><td>A frozen experiment keeps its numbers</td>
-<td><code>tla_frontier.MEDIUM_PRESET</code> literal</td><td>yes</td>
-<td>The one other live reader of the recipe, <code>gpu_packing_bench.py</code>, times 2–4 updates of
-whatever the standing recipe is; following the change is what it is for.</td></tr>
-<tr><td>Where the comparison ends, and when I can read it</td>
-<td><code>TimeComparison.endpoint</code> marked on <code>ended or passed_control_end</code>;
-<code>equal_update_target</code></td><td>yes</td>
-<td>One rule for both head-to-head families: the shorter side ends the comparison, and the reading is
-released once the candidate is past it.</td></tr>
-<tr><td>Where my run ends</td>
-<td><code>CandidateCheckpoints.final</code> (heuristic top-up, anchors)</td><td>yes</td>
-<td>Note: <code>missing="no-final-update"</code> means "has not reached the comparison's last update",
-not <code>final</code>. The docstring and docs say so; no consumer outside this module reads the literal.</td></tr>
-<tr><td>The standing recipe, by version</td>
-<td><code>RECIPE_VERSION = "tla-v3"</code>, ledger row plus dated amendment</td><td>partly</td>
-<td><code>tla-v3</code> names two schedules, recorded honestly. Question 1 and finding 2.</td></tr>
-<tr><td><strong>The screen horizon is what the screen is judged at</strong></td>
-<td><code>MEDIUM.updates = 800</code>; controls end at <code>u400</code></td><td><strong>no</strong></td>
-<td>Head-to-head readings stop at <code>u300</code>–<code>u400</code>. Documented, not closed. Finding 1.</td></tr>
+<tr><td>The order of the work: VOW, Standard sets, cubes, Arena</td>
+<td><code>targets.tsv</code>, 19 rows, written only by people</td><td>yes</td><td></td></tr>
+<tr><td>Which sheets ride in a set's Play Boosters</td>
+<td><code>SHEETS</code> in <code>limited_sheets.py</code>, read by the audit and by
+<code>refresh_printings.py</code></td><td>yes</td><td></td></tr>
+<tr><td>A set's Standard cards; a sheet's cards; a cube's cards</td>
+<td><code>targets/&lt;list&gt;.tsv</code>, written only by <code>refresh</code>, read in both report modes</td>
+<td>yes</td><td></td></tr>
+<tr><td>The cards in a set's main boosters</td>
+<td><code>targets/&lt;set&gt;-boosters.tsv</code>, same writer and reader; derived as a target after its host
+when the file exists</td><td>yes</td>
+<td>This was the last review's mismatch. It is a real list, not a copy: FDN's boosters hold 271 of the set's
+512 Standard cards and FIN's 294 of 305.</td></tr>
+<tr><td>The main boosters of the six newest sets (fra, hob, msh, sos, tmt, trk)</td>
+<td>No file; the row repeats the Standard list with <code>booster_flags_unpopulated</code></td><td>partly</td>
+<td>Scryfall has no booster flags for any set released since March 2026, so there is nothing to commit. The
+row says so. Today each of those sets' paper cards equals its Standard list, so no card hides (note 1).</td></tr>
+<tr><td>What we judged about an unbuilt card</td>
+<td><code>review.jsonl</code>, keyed by Oracle ID; <code>--missing</code> prints all of it</td>
+<td>yes, with seven stale rows</td>
+<td>Seven cards built on <code>main</code> since the conversion still have planning rows (finding 1).</td></tr>
+<tr><td>Is this card built? Tested? Verified?</td>
+<td>Derived from the catalog, the definition set's test file and <code>defects</code></td><td>mostly</td>
+<td>A test filed with another set's file does not count; 59 of the 85 untested lines are that case (deferred
+finding 2, unchanged).</td></tr>
+<tr><td>"Did the per-set lists miss a Standard card?"</td>
+<td><code>standard_target_problems</code>: one pass over the bulk file</td><td>yes</td><td></td></tr>
+<tr><td>A new set released</td>
+<td>A <code>targets.tsv</code> row, <code>SHEETS</code> if it has sheets, then <code>refresh</code>; a boosters
+file appears on the first refresh after Scryfall flags the set</td><td>yes</td><td></td></tr>
+<tr><td>The engine's booster index</td>
+<td><code>managym/cards/src/boosters.tsv</code>, written by <code>refresh_printings.py</code> with the same
+<code>main_booster</code> rule</td><td>yes</td>
+<td>Two files are now called "boosters". They answer different questions (what the engine can open; what the
+set's boosters contain) and the Indexed column compares them. No change asked.</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: 800 updates trained, 400 judged</h2>
+<h2>The biggest mismatch: the record already disagrees with <code>main</code> on seven cards</h2>
 
-<p>The branch now says this plainly where a person will read it:</p>
+<p>This is small, and it is data, not design. <code>review.jsonl</code> was converted before the Crimson Vow
+commons batch landed on <code>main</code>. That batch could not remove its rows because the file exists only on
+this branch. After the merge at <code>0c0a150a5</code> the full report prints seven
+<code>admitted_review</code> lines, so the audit would land already reporting problems of its own making:</p>
 
-<lf-diff path="docs/experiments.md" lines="467-480"></lf-diff>
+<pre>- admitted_review: ody.syncopate (Syncopate) — planning judgment still present
+- admitted_review: vow.ancestral_anger (Ancestral Anger) — planning judgment still present
+- admitted_review: vow.deathcap_glade (Deathcap Glade) — planning judgment still present
+- admitted_review: vow.dreamroot_cascade (Dreamroot Cascade) — planning judgment still present
+- admitted_review: vow.shattered_sanctum (Shattered Sanctum) — planning judgment still present
+- admitted_review: vow.stormcarved_coast (Stormcarved Coast) — planning judgment still present
+- admitted_review: vow.sundown_pass (Sundown Pass) — planning judgment still present</pre>
 
-<p>and releases the reading as soon as it is settled, which was the last review's main ask:</p>
-
-<lf-diff path="manabot/eval/tla_control.py" lines="113-143"></lf-diff>
-<lf-diff path="manabot/eval/tla_control.py" lines="530-546"></lf-diff>
-
-<p>What remains is not code. Only an 800-update run of the standing recipe can be the control that makes
-updates 400–800 count toward a verdict. The plan defers that as "File Task". The Task is already filed:
-<strong>MTG-662, "Measure the promoted tla-v3 recipe against the frozen tla-v2 controls"</strong>
-(unstarted, under MTG-636). It is the same two-seed run.</p>
+<p><code>report --set vow --members</code> shows all seven with a definition, tested and verified. The rule in
+the guide ("remove the row in the PR that admits the card and tests its obligation") is the one this branch
+wrote; here this branch is the only PR that can apply it.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Plan's deferred finding.</strong> File a new Task: train the recipe at <code>MEDIUM</code> on
-40901/40902, score against <code>tla-v2</code>, transcribe pins as comparison <code>tla-v3</code>.</p>
-<p>MTG-662 would then run the same two seeds for the direct reading, and a third Task's worth of
-coordination decides whose runs become the pins.</p>
+<p><strong>Built</strong> (<code>report --bulk</code>, problems by kind)</p>
+<pre> 85 admitted_untested
+ 32 missing_booster_index
+  7 admitted_review
+  2 missing_set_index
+126 lines
+
+review.jsonl: 3,007 rows</pre>
 </slot>
 <slot name="after">
-<p><strong>Proposed.</strong> One run, one Task. Steer MTG-662 after this PR merges:</p>
-<pre># proposed, not run
-lf steer MTG-662 'Run at the raised MEDIUM (800 updates,
-checkpoint_every=100, 4,000-step schedule) from the merged
-MTG-725 revision. After scoring against tla-v2, transcribe
-the two runs as comparison tla-v3 in tla_trophy_cohort.py,
-fill the pending tla-v3 guard readings at u751-800, and
-point tla_trial_template.COMPARISON at tla-v3.'</pre>
-<p>About USD 7 of training on a two-slot L4 (USD 12 cap), USD 24.35 declared with evaluation.</p>
+<p><strong>Recommended</strong> (proposed, not built)</p>
+<pre> 85 admitted_untested
+ 32 missing_booster_index
+  2 missing_set_index
+119 lines
+
+review.jsonl: 3,000 rows
+(lines 592, 860, 1089, 2330, 2602, 2642, 2900 removed)</pre>
 </slot>
 </lf-component>
 
-<p><strong>Tested on the normal path.</strong> MTG-662's run is exactly the trial template with its
-candidate override removed, so it exercises the cross-horizon path this branch repaired and yields pins on
-the <code>u100..u800</code> grid; <code>equal_update_target</code> then returns <code>u800</code> for later
-screens with no further code change (the synthetic full-grid tests cover it).
-<strong>On a likely failure.</strong> A seed that dies with attempts left still has its equal-time reading
-from about hour 13, so MTG-662's own answer does not depend on finishing; the pins do, and wait for the
-rerun. <strong>What must survive.</strong> <code>tla-v2</code> pins stay as they are; the new cohort is an
-addition.</p>
+<p><strong>Normal path.</strong> A card Task that starts after this lands removes its own rows, and the
+problem line is how it notices a forgotten one. That part works as designed.</p>
+<p><strong>Likely failure.</strong> Any card PR that merges to <code>main</code> between now and this branch
+landing repeats the seam. The fix is the same: after the last sync before landing, run the report and delete
+the rows it names. No tool change is needed and none is asked; a leftover row is a problem line, never a CI
+failure, so a late miss costs one line in the next report.</p>
+<p><strong>What must survive.</strong> The other 3,000 rows, byte for byte. Each of the seven obligations is
+witnessed in the card's own test file, so no judgment is lost.</p>
+
+<h2>What Pass 5 built, read fresh</h2>
+
+<p>The derived target is the whole mechanism. A set row gets a <code>-boosters</code> target when the file
+exists (or, inside <code>refresh</code>, when the snapshot flags the host), then its sheets:</p>
+
+<lf-file path="scripts/cards/coverage.py" lines="104-126"></lf-file>
+
+<p>The report has one branch for the set row and one for every Limited list. The only special case left is the
+stand-in row for a host with no boosters list:</p>
+
+<lf-file path="scripts/cards/coverage.py" lines="895-920"></lf-file>
+
+<p><strong>Counterexample tried.</strong> A card that is Standard-banned and in a set whose flags are
+unpopulated would sit on no list of its set. I compared paper cards with the Standard list for all fifteen
+hosts: the only differences are the four known cards (Gran-Gran and Badgermole Cub in tla, Vivi Ornitier in
+fin, Cori-Steel Cutter in tdm), all in flagged sets and all on a boosters list. No card is in that position
+today, so it stays a note.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Fold the tla-v3 control cohort into MTG-662" recommendation="File Task">
-<p>A separate outcome (rented GPU runs), but an existing one: steer MTG-662 as above rather than filing a
-second Task for the same two seeds. Replace the plan's deferred-finding wording with a pointer to MTG-662.
-Until it lands, every <code>tla-v3</code> screen's promotion objective reads <code>u300</code>–<code>u400</code>.</p>
-<p>Passed over: a new Task. Same cost, two owners of one run.</p>
+<lf-component name="decision" id="f1" title="1. Remove the seven planning rows for cards main already built" recommendation="Fix here">
+<p><strong>This work.</strong> Delete the <code>review.jsonl</code> rows for Syncopate, Ancestral Anger,
+Deathcap Glade, Dreamroot Cascade, Shattered Sanctum, Stormcarved Coast and Sundown Pass, and rerun the report
+after the last sync before landing. It is a record edit under the branch's own rule, not a membership or
+ownership change, so it does not reopen the loop the plan asked to stop.</p>
+<p><strong>Passed over: leave them for the next VOW Task.</strong> They would be seven standing problem lines
+on the day the audit lands, in the set the Wave is reporting closed.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. A 2,000-step run already carries the tla-v3 name" recommendation="Drop">
-<p>Note for question 1, no change here. The plan kept <code>tla-v3</code> because "no <code>tla-v3</code>
-control, cohort or full-run guard reading exists yet". MTG-655 (active, at experiment review) trained a
-2,000-update stabilized <code>w384l8</code> champion titled <code>tla-v3</code> on its own explicit
-<code>IterationSchedule(steps=2000)</code>. It is a TLA+FDN deck mix in its own experiment file and does
-not import the recipe, so it is not a reading of the standing recipe and nothing breaks. But it is the
-"mature champion" the new warm-Adam paragraph points people at, and its report should name its schedule
-rather than lean on the version label.</p>
+<lf-component name="decision" id="f2" title="2. 59 cards are tested in another set's file" recommendation="File Task">
+<p><strong>Separate outcome, unchanged from the plan.</strong> Move each directed test to its definition set's
+file and write one where the mention was only a prop. It edits Rust card tests across about 42 set files and
+adds no audit concept. Until then a closure report quotes the count with the "also named in" hint.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Open Tasks still titled for a 400-update screen" recommendation="Drop">
-<p>Note. MTG-643, MTG-532 and MTG-538 (all unstarted) describe "a 400-update screen". After this merges a
-<code>MEDIUM</code> screen is 800 updates. Retitle when one of them is picked up; the noise-floor question
-in MTG-538 should be asked at the horizon screens now run.</p>
+<lf-component name="decision" id="f3" title="3. The engine's boosters do not open the sheets the audit counts" recommendation="File Task">
+<p><strong>Separate outcome, unchanged.</strong> 32 <code>missing_booster_index</code> lines, all on sheets
+(none on a <code>-boosters</code> list). Pairing those sheets in <code>refresh_printings.py</code> changes what
+<code>Limited.of_boosters</code> opens, an engine pool change outside this Task.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. A control with no pin on the candidate's grid reads as no-final-update" recommendation="Drop">
-<p>Speculative, no fix. <code>equal_update_target</code> returns <code>None</code> only for a synthetic
-cohort; every real pin grid divides the standing grids. Likewise a candidate slower than roughly 375
-s/update has no comparable checkpoint before the control end and waits for run end to report
-<code>no-comparable-time</code>; measured speeds are 73–117 s/update.</p>
-</lf-component>
+<h2>Notes (no fix asked)</h2>
+<ul>
+<li><strong>1. Six sets have no main-booster list and may not get one soon.</strong> Secrets of Strixhaven
+(April 2026) is eight months old and still unflagged, so the stand-in row is the usual case for the sets being
+worked now, not a short wait. It is honest and costs nothing today. If one of those sets gets a ban, its
+banned card leaves the set's lists; decide then whether to pin that set's boosters by fixture the way
+<code>tla-tle</code> is pinned.</li>
+<li><strong>2. <code>refresh</code> deletes a boosters file when the snapshot no longer flags its host.</strong>
+About six lines and one assertion for flags that depopulate, which has not happened. Without it the same run
+would stop with "unknown membership lists", which is also a fair answer. Harmless; a candidate to drop if the
+function is touched again.</li>
+<li><strong>3. Ownership grew to 42 rows, and seven of the nine boosters rows read 0 net additions.</strong>
+That is correct (the set list comes first) and matches how sheets read. Nobody acts on the zero rows.</li>
+<li><strong>4. <code>--members</code> for a set prints a booster card twice</strong>, once under the set and
+once under its boosters list, where <code>--missing</code> prints it once. Both are documented and the audit
+view is meant to be complete per list.</li>
+<li><strong>5. Carried from review 4:</strong> Arena buckets is about 200 rows of every full run; a set with no
+<code>targets.tsv</code> row prints every name on one gap line; no row carries a defect yet; 329 unbuilt
+identities have no judgment (294 TRK, 35 VOW); rotation empties a Standard list on the next
+<code>refresh</code>.</li>
+</ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Recipe version for the 4,000-step schedule">
-<p><strong>1. Does the 4,000-step schedule stay <code>tla-v3</code>?</strong> Taken: keep the name, with
-the dated ledger amendment. This cannot be undone cleanly once MTG-662 pins <code>tla-v3</code> controls.
-Finding 2 is the one new fact: a 2,000-step champion labelled <code>tla-v3</code> exists, on a different
-deck mix. I still recommend <strong>a</strong>: that run never used the standing recipe's settings
-function, and the pinned cohort will be the first thing the name binds.</p>
-<button data-value="a">a. Keep tla-v3 (recommended, as built)</button>
-<button data-value="b">b. Bump to tla-v4 before MTG-662 runs</button>
+<div data-choice="q1" data-label="1. Stale planning rows">
+<p>1. Remove the seven planning rows for cards <code>main</code> already built before this lands (finding
+1)?</p>
+<button data-value="1a">1a. Remove them here and rerun the report after the last sync</button>
+<button data-value="1b">1b. Leave them as problem lines for the next VOW Task</button>
 </div>
 
-<div data-choice="q2" data-label="2. Equal-time endpoint release">
-<p><strong>2. The equal-time endpoint is now read once the candidate passes the control end</strong>,
-about 13 hours before an L4 screen finishes. It changes a documented rule for future trials; archived
-trials are unaffected. The trial-freeze rule makes this hard to change after the first screen launches.</p>
-<button data-value="a">a. Keep the early release (recommended, as built)</button>
-<button data-value="b">b. Go back to waiting for run end</button>
+<div data-choice="q2" data-label="2. Banned booster cards and Stage 1">
+<p>2. Still open from review 4 and taken headless as 2a: does closing a Standard set include the banned cards
+still in its boosters? Vivi Ornitier and Cori-Steel Cutter are now Stage 1 work for fin and tdm.</p>
+<button data-value="2a">2a. Yes, a set closes for Limited as well as Standard (as built)</button>
+<button data-value="2b">2b. No, they wait for the cube or Arena stage that holds them</button>
 </div>
 
-<div data-choice="q3" data-label="3. Cohort pinning owner">
-<p><strong>3. Finding 1.</strong></p>
-<button data-value="a">a. Steer MTG-662 to also pin the tla-v3 cohort (recommended)</button>
-<button data-value="b">b. File a separate cohort Task</button>
+<div data-question="q3" data-label="3. Anything this review read wrongly">
+<textarea></textarea>
 </div>
-
-<h2>Notes</h2>
-<ul>
-<li>The two reversible choices in <code>questions.md</code> (<code>MEDIUM</code> caps at exactly 2×; the
-equal-updates endpoint at the highest shared update) are fine as built.</li>
-<li>Declared cost at control speed is USD 24.35 for a two-seed screen, just under the USD 25 line; a
-candidate 1.5× faster than the controls declares USD 26.30. Measured speeds are 0.68×–1.1×.</li>
-</ul>
