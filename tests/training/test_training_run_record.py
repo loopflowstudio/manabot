@@ -316,9 +316,11 @@ def test_run_record_recovers_after_each_admission_write(
     }
 
 
-@pytest.mark.parametrize("move_save", [False, True])
+@pytest.mark.parametrize("surviving_milestone", [None, "raw", "learner"])
 def test_missing_pointer_refuses_restarting_trained_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, move_save: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    surviving_milestone: Literal["raw", "learner"] | None,
 ) -> None:
     settings = gray_ogre_self_play(horizon=2).model_copy(
         update={"batch_closure": "exact-quota", "transitions": 4}
@@ -346,17 +348,21 @@ def test_missing_pointer_refuses_restarting_trained_run(
     pointer = out / "state/current.json"
     pointer_bytes = pointer.read_bytes()
     pointer.unlink()
-    if move_save:
+    evidence = selected.path
+    if surviving_milestone is not None:
         selected.path.rename(tmp_path / selected.path.name)
+        sibling = "learner" if surviving_milestone == "raw" else "raw"
+        (out / policy_sources.policy_path(1, sibling)).unlink()
+        evidence = out / policy_sources.policy_path(1, surviving_milestone)
     with pytest.raises(ValueError, match="requires .*current.json") as error:
         train(resume=True, updates=2)
-    assert str(policy if move_save else selected.path) in str(error.value)
+    assert str(evidence) in str(error.value)
     assert attempt.read_bytes() == first
     assert not (attempt.parent / "1.json").exists()
     assert not policy.with_name("00000002-raw.safetensors").exists()
     assert not pointer.exists()
 
-    if move_save:
+    if surviving_milestone is not None:
         (tmp_path / selected.path.name).rename(selected.path)
     pointer.write_bytes(pointer_bytes)
     assert train(resume=True, updates=2).name == "00000002-raw.safetensors"
