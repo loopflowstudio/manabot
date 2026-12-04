@@ -230,3 +230,9 @@ Five native Scene tests and 19 focused Python tests passed with the rebuilt
 extension. The vector checks covered an unsupported v1 deal beside a valid
 deal, a checkpoint failure shared by matches, and draining failures before
 backfill. All three passed again after preserving held-match error order.
+
+## card_frames toggle (realign, 2026-12-04, headless)
+
+- Pre-field checkpoints infer `card_frames` from their recorded `ObjectNode` columns rather than adding a Scene layout version; the column list already names the layout. For ship-review.
+- The evaluator-local v1 column rebuild is deleted in favor of `card_frames=False`; the scoring job keeps a fail-closed graph guard so the frozen u400 comparison stays writer-exact.
+- FDN zero-shot depends on the TLA checkpoints admitting FDN program words; if they don't, record the missing-word count and stop that half rather than inventing an unknown-word path inside this Task.
