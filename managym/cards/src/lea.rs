@@ -12,6 +12,7 @@ use managym_state::{
     effect::{CopyException, Modification},
     mana::{Color, Mana, ManaCost},
     predicate::CardPredicate,
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -56,10 +57,13 @@ fn mind_twist() -> CardDefinition {
             name: "Mind Twist".into(),
             mana_cost: Some(ManaCost::parse("{X}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::DiscardAtRandom {
-                who: PlayerSelector::Target(Box::new(TargetSpec::player())),
-                count: EffectValue::X,
-            }],
+            spell_effects: vec![Effect::discard_at_random(
+                ObjectSelector::TargetPlayersZone {
+                    spec: Box::new(TargetSpec::player()),
+                    zone: ZoneType::Hand,
+                },
+                EffectValue::X,
+            )],
             text_box: "Target player discards X cards at random.".into(),
             ..Default::default()
         },

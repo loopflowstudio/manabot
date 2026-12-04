@@ -190,17 +190,14 @@ fn midnight_scavengers() -> CardDefinition {
             toughness: Some(3),
             abilities: vec![Ability::enters(vec![Effect::TargetClause {
                 requirement: TargetRequirement::one(creature.clone()),
-                effects: vec![Effect::SelectCards {
-                    from: ObjectSelector::Target(creature),
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: 1.into(),
-                    distinct_names: false,
-                    may: false,
-                    effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                    if_declined: vec![],
-                }],
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::Target(creature),
+                    CardPredicate::default(),
+                    0,
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![],
+                )],
             }])],
             text_box: text_box.into(),
             ..Default::default()

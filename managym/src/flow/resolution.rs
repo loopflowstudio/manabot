@@ -319,7 +319,7 @@ impl<'a> GameValueEnv<'a> {
         for lki in frame
             .moved_from
             .iter()
-            .filter_map(|id| self.game.object_lki(*id))
+            .filter_map(|departure| self.game.object_lki(departure.object))
         {
             departed_slots.insert(lki.object.slot());
             if let Some(partner) = lki.meld_partner {
@@ -1900,7 +1900,7 @@ impl Game {
                     .collect();
                 if matches!(effect, Effect::Sacrifice { .. } | Effect::Move { .. }) {
                     frame.moved.clear();
-                    frame.moved_from.clear();
+                    frame.moved_from = Default::default();
                 }
                 let decision = Decision::ChooseObject {
                     player: frame.controller,
@@ -2083,7 +2083,7 @@ impl Game {
                 // the previous instruction moved (flicker's return).
                 let selected = self.select(what, frame);
                 frame.moved.clear();
-                frame.moved_from.clear();
+                frame.moved_from = Default::default();
                 let source = frame.source_ref();
                 // The owner still shuffles when the specific object
                 // to be shuffled has left its original zone.
@@ -2135,6 +2135,7 @@ impl Game {
                 });
                 let library_top_departure = matches!(what, ObjectSelector::LibraryTop(_));
                 let mut events = Vec::new();
+                let mut random_bottom = Vec::new();
                 for object in selected {
                     let from = self.state.zones.zone_of(object);
                     // "Put that card on top" of the library it is already in
@@ -2142,6 +2143,10 @@ impl Game {
                     if let (Some(ZoneType::Library), ZoneType::Library, Some(end)) =
                         (from, *to, library_end)
                     {
+                        if *end == crate::state::ability::LibraryEnd::BottomRandom {
+                            random_bottom.push(object);
+                            continue;
+                        }
                         let renewed = self.reorder_in_library(object, *end);
                         if *end == crate::state::ability::LibraryEnd::Top {
                             self.remember_placed_top(renewed, object, frame);
@@ -2189,6 +2194,11 @@ impl Game {
                         }
                     };
                     events.push(self.zone_move_proposal(object, *to, entry));
+                }
+                // "The rest on the bottom of your library in a random order"
+                // reorders cards already there, each library on its own.
+                for (owner, mut mine) in self.by_library_owner(random_bottom) {
+                    self.place_library_order(owner, &mut mine, LibraryEnd::BottomRandom);
                 }
                 frame.batch = Some(self.event_batch(
                     EventBinding::Moved {
@@ -2396,6 +2406,7 @@ impl Game {
                 max,
                 may,
                 distinct_names,
+                random,
                 effects,
                 if_declined,
             } => {
@@ -2472,6 +2483,19 @@ impl Game {
                 if !can_select {
                     frame.select_scope(Vec::new(), pool, None, if_declined.clone());
                     None
+                } else if *random {
+                    // Nobody chooses (CR 701.9a): draw the cards from the
+                    // game's own generator, so clones of one state agree.
+                    let chosen: Vec<ObjectId> = candidates
+                        .choose_multiple(self.state.rng_mut(), max.min(candidates.len()))
+                        .copied()
+                        .collect();
+                    let unchosen = pool
+                        .into_iter()
+                        .filter(|object| !chosen.contains(object))
+                        .collect();
+                    frame.select_scope(chosen, unchosen, None, effects.clone());
+                    None
                 } else {
                     Some(Decision::SelectCards {
                         origin: match from {
@@ -2529,24 +2553,6 @@ impl Game {
             }
             Effect::TargetClause { .. } => unreachable!("clauses are bound before resolution"),
 
-            Effect::DiscardAtRandom { who, count } => {
-                let count = usize::try_from(self.effect_value(count, frame)).unwrap_or(0);
-                let mut chosen = Vec::new();
-                for player in self.selected_players(who, frame) {
-                    let hand: Vec<_> = self
-                        .state
-                        .zone_cards(ZoneType::Hand, player)
-                        .map(|card| self.state.object_of(card))
-                        .collect();
-                    chosen.extend(hand.choose_multiple(self.state.rng_mut(), count).copied());
-                }
-                frame.batch = Some(self.discard_batch(
-                    EventBinding::ThisWay,
-                    DiscardCause::effect(frame),
-                    chosen,
-                ));
-                None
-            }
             Effect::DiscardHand { who } => {
                 let players = self.selected_players(who, frame);
                 let hands = players.flat_map(|player| {
@@ -2944,12 +2950,10 @@ impl Game {
                 frame.this_way = objects;
                 None
             }
-            Effect::RevealUntil { predicate, to } => {
-                if let Some(event) =
-                    self.reveal_until(frame.controller, predicate, *to, Asker::Frame(frame))
-                {
-                    frame.batch = Some(self.event_batch(EventBinding::None, [event]));
-                }
+            Effect::RevealUntil { predicate, effects } => {
+                let (found, passed) =
+                    self.reveal_until(frame.controller, predicate, Asker::Frame(frame));
+                frame.select_scope(found.into_iter().collect(), passed, None, effects.clone());
                 None
             }
             Effect::RevealHandDiscardChosen {
@@ -2958,7 +2962,7 @@ impl Game {
                 ..
             } => {
                 frame.moved.clear();
-                frame.moved_from.clear();
+                frame.moved_from = Default::default();
                 let Some(Target::Player(owner)) = self.present_primary_target(frame) else {
                     return None;
                 };

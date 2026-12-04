@@ -365,15 +365,12 @@ fn delver_of_secrets() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::SelectCards {
-                    from: top.clone(),
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: 1.into(),
-                    distinct_names: false,
-                    may: false,
-                    effects: vec![
+                effects: vec![Effect::select_cards(
+                    top.clone(),
+                    CardPredicate::default(),
+                    0,
+                    1.into(),
+                    vec![
                         Effect::Reveal { what: top },
                         Effect::If {
                             condition: Condition::compare(
@@ -387,8 +384,8 @@ fn delver_of_secrets() -> CardDefinition {
                             otherwise: vec![],
                         },
                     ],
-                    if_declined: vec![],
-                }],
+                    vec![],
+                )],
             }],
             text_box: "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.".into(),
             ..Default::default()

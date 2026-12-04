@@ -1331,8 +1331,8 @@ impl<'a> ReferenceCensus<'a> {
         for &object in moved {
             self.mark_object(object);
         }
-        for &object in moved_from {
-            self.mark_object(object);
+        for departure in moved_from.iter() {
+            self.mark_object(departure.object);
         }
         self.mark_opt_object(*chosen);
         for &object in created {

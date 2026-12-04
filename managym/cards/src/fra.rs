@@ -2769,28 +2769,25 @@ fn break_under_pressure() -> CardDefinition {
             spell_effects: vec![
                 Effect::ForPlayer {
                     player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
-                    effects: vec![Effect::SelectCards {
-                        may: false,
-                        distinct_names: false,
-                        from: ObjectSelector::Each {
+                    effects: vec![Effect::select_cards(
+                        ObjectSelector::Each {
                             of: Scope::controlled_by(Actor::You),
                             predicate: CardPredicate::creature_or_planeswalker(),
                             except: None,
                             max_mana_value: None,
                             exact_mana_value: Some(Box::new(max_mv)),
                         },
-                        predicate: CardPredicate::default(),
-                        max_mana_value: None,
-                        min: 1,
-                        max: 1.into(),
-                        effects: vec![Effect::Sacrifice {
+                        CardPredicate::default(),
+                        1,
+                        1.into(),
+                        vec![Effect::Sacrifice {
                             who: PlayerSelector::You,
                             what: ObjectSelector::Selected,
                             optional: false,
                             exploit: false,
                         }],
-                        if_declined: Vec::new(),
-                    }],
+                        Vec::new(),
+                    )],
                 },
                 Effect::gain_life(2),
             ],
@@ -3218,10 +3215,10 @@ fn identity_echo() -> CardDefinition {
                     Effect::exile(ObjectSelector::Target(TargetSpec::permanent_you_control(
                         CardPredicate::creature_or_planeswalker(),
                     ))),
-                    Effect::RevealUntil {
-                        predicate: CardPredicate::creature_or_planeswalker(),
-                        to: ZoneType::Battlefield,
-                    },
+                    Effect::reveal_until_to(
+                        CardPredicate::creature_or_planeswalker(),
+                        ZoneType::Battlefield,
+                    ),
                 ],
                 ..Default::default()
             }],
@@ -3308,23 +3305,20 @@ fn loyal_tutor() -> CardDefinition {
             name: "Loyal Tutor".into(),
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::SelectCards {
-                may: false,
-                distinct_names: false,
-                from: ObjectSelector::Zone(ZoneType::Library),
-                predicate: CardPredicate::card_type(CardType::Planeswalker),
-                max_mana_value: None,
-                min: 0,
-                max: 1.into(),
-                effects: vec![
+            spell_effects: vec![Effect::select_cards(
+                ObjectSelector::Zone(ZoneType::Library),
+                CardPredicate::card_type(CardType::Planeswalker),
+                0,
+                1.into(),
+                vec![
                     Effect::Reveal {
                         what: ObjectSelector::Selected,
                     },
                     Effect::ShuffleLibrary,
                     Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top),
                 ],
-                if_declined: vec![Effect::ShuffleLibrary],
-            }],
+                vec![Effect::ShuffleLibrary],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4206,6 +4200,7 @@ fn enlightened_confidant() -> CardDefinition {
                     Effect::SelectCards {
                         may: false,
                         distinct_names: false,
+                        random: false,
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate::default(),
                         max_mana_value: Some(Box::new(gained)),
@@ -4240,15 +4235,12 @@ fn seasoned_cryomancer() -> CardDefinition {
             text_box: "When this creature enters, draw two cards, then discard two cards. When you discard one or more nonland cards this way, tap up to that many target creatures and put a stun counter on each of them.\n{3}{U}{U}, Exile this card from your graveyard: Draw two cards.".into(),
             abilities: vec![Ability::enters(vec![
                 Effect::draw_cards(2.into()),
-                Effect::SelectCards {
-                    from: ObjectSelector::Zone(ZoneType::Hand),
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                    min: 2,
-                    max: 2.into(),
-                    may: false,
-                    distinct_names: false,
-                    effects: vec![
+                Effect::select_cards(
+                    ObjectSelector::Zone(ZoneType::Hand),
+                    CardPredicate::default(),
+                    2,
+                    2.into(),
+                    vec![
                         Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard),
                         Effect::If {
                             condition: Condition::Compare {
@@ -4272,8 +4264,8 @@ fn seasoned_cryomancer() -> CardDefinition {
                             otherwise: Vec::new(),
                         },
                     ],
-                    if_declined: Vec::new(),
-                },
+                    Vec::new(),
+                ),
             ])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Graveyard,
@@ -4457,6 +4449,7 @@ fn extrapolate_the_impossible() -> CardDefinition {
                 max: 2.into(),
                 may: true,
                 distinct_names: true,
+                random: false,
                 effects: vec![Effect::OpponentChoosesRevealed {
                     from: ObjectSelector::Selected,
                     count: 1,
@@ -4519,10 +4512,7 @@ fn curse_marred_demon() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Trample]),
             abilities: vec![Ability::enters(vec![
                 Effect::search_for_card(ZoneType::Hand),
-                Effect::DiscardAtRandom {
-                    who: PlayerSelector::You,
-                    count: EffectValue::Fixed(1),
-                },
+                Effect::discard_at_random(ObjectSelector::Zone(ZoneType::Hand), 1),
             ])],
             ..Default::default()
         },
@@ -5081,6 +5071,7 @@ fn sphinxs_approach() -> CardDefinition {
                     max_mana_value: None,
                     may: true,
                     distinct_names: false,
+                    random: false,
                     effects: vec![
                         Effect::Remember {
                             what: ObjectSelector::ExactSource,
@@ -5417,17 +5408,14 @@ fn something_worth_saving() -> CardDefinition {
                     target: None,
                     player: None,
                 },
-                Effect::SelectCards {
-                    from: ObjectSelector::CardsThisWay,
-                    predicate: CardPredicate::permanent(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: 1.into(),
-                    may: false,
-                    distinct_names: false,
-                    effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                    if_declined: vec![],
-                },
+                Effect::select_cards(
+                    ObjectSelector::CardsThisWay,
+                    CardPredicate::permanent(),
+                    0,
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![],
+                ),
                 Effect::gain_life(1),
             ],
             ..Default::default()
@@ -7791,18 +7779,7 @@ fn when_you_scry_or_surveil() -> TriggerCondition {
 }
 
 fn basic_landcycling_two() -> ActivatedAbilityDefinition {
-    ActivatedAbilityDefinition {
-        zone: ActivationZone::Hand,
-        costs: vec![PaymentCost::source(How::Discarded)],
-        cycling: true,
-        mana_cost: ManaCost::parse("{2}"),
-        effects: vec![Effect::search_library(
-            CardPredicate::basic_land(),
-            1.into(),
-            vec![Effect::return_to_hand(ObjectSelector::Selected)],
-        )],
-        ..Default::default()
-    }
+    ActivatedAbilityDefinition::typecycling(ManaCost::parse("{2}"), CardPredicate::basic_land())
 }
 
 /// "Creatures you control get +X/+0 until end of turn, where X is the number

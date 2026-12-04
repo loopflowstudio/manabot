@@ -188,20 +188,17 @@ fn affectionate_indrik() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::SelectCards {
-                    may: false,
-                    distinct_names: false,
-                    from: ObjectSelector::ExactSource,
-                    predicate: CardPredicate::creature(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: 1.into(),
-                    effects: vec![Effect::Fight {
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::ExactSource,
+                    CardPredicate::creature(),
+                    0,
+                    1.into(),
+                    vec![Effect::Fight {
                         first: ObjectSelector::Selected,
                         second: ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
                     }],
-                    if_declined: vec![],
-                }],
+                    vec![],
+                )],
             }],
             text_box: text_box.into(),
             ..Default::default()
