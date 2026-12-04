@@ -312,6 +312,7 @@ def test_encoder_grid_scores_complete_deals(
     }
     environment = evals[0].tournament.environment
     missing = next(iter(scheduled.values()))
+    cpu = {"backend": "torch", "device": "cpu", "precision": "float32"}
     with evaluating(
         environment,
         experiment=experiment,
@@ -323,7 +324,7 @@ def test_encoder_grid_scores_complete_deals(
             # Distinct deal means exercise resampling across deals.
             score = (match.config["seed"] - 40900) % 3 / 2
             legs = (score, score, score, None) if match == missing else (score,) * 4
-            active.store(match, endpoint_deal_result(legs))
+            active.store(match, replace(endpoint_deal_result(legs), execution=cpu))
 
     scores = study.endpoint_scores(state, directory, grid)
     missing_evidence, timing = grid.missing, grid.timing
@@ -350,7 +351,7 @@ def test_encoder_grid_scores_complete_deals(
         == hashlib.sha256(f"{transformer_job}@40901-u200".encode()).hexdigest()
     )
     assert all("paired" not in cp.line for score in scores for cp in score.checkpoints)
-    assert pair.execution == ({"backend": "torch", "device": "cpu"},)
+    assert pair.execution == (cpu,)
 
     listing = RunListing.read(as_storage(directory), experiments={experiment})
     guards, diagnostics = study.training_readings(grid.arms, experiment, listing)
@@ -373,7 +374,7 @@ def test_encoder_grid_scores_complete_deals(
     pending = study.wide_encoder(partial, guards, grid, provisional)
     assert pending.state == "pending" and pending.encoder is None
     assert pending.missing_deliveries == (
-        f"{missing_archive}: 2/3 replay-complete deals",
+        f"{missing_archive}: 2/3 admitted deals",
         f"{missing_heuristic}: awaiting u300 checkpoint pairing",
     )
     failed = study.wide_encoder(
@@ -401,6 +402,28 @@ def test_encoder_grid_scores_complete_deals(
         opponent.checkpoint.artifact.size_bytes,
     )
     assert pin.training_seconds == study.EP1[0].checkpoints[0].training_seconds
+
+    endpoint = next(job for job in evals if job.name == "encoder-u300-40901-vs-40901")
+    endpoint_matches = sorted(
+        (item.match for item in schedule(endpoint, state)),
+        key=lambda match: study.held_out_index(match.config),
+    )
+    rejected_receipts = (
+        {"backend": "torch", "device": "cpu"},
+        {**cpu, "device": "mps"},
+        {**cpu, "precision": "bf16"},
+    )
+    with evaluating(
+        environment,
+        experiment=experiment,
+        matches=endpoint_matches,
+        directory=directory,
+        run="rejected-execution",
+    ) as active:
+        for match, execution in zip(endpoint_matches, rejected_receipts, strict=True):
+            active.store(
+                match, replace(endpoint_deal_result((1,) * 4), execution=execution)
+            )
 
     # The CLI reuses the observation for scoring and reads metrics only for
     # admitted writers, including when other experiments share the store.
@@ -459,22 +482,53 @@ def test_encoder_grid_scores_complete_deals(
     assert len(readout["training_checkpoints"]) == 28
     assert len([label for label in published if label.startswith("encoder-u300-")]) == 4
     assert all(not label.startswith("encoder-equal-time") for label in published)
-    assert published["encoder-u300"]["rate"] == {"mean": 0.5, "lower": 0, "upper": 1}
+    assert published["encoder-u300"]["rate"] is None
     assert published["encoder-u100"]["rate"] is None
     assert published["encoder-u300"]["configured_precision"] == ["float32"]
     assert published["encoder-u300"]["missing_readings"] == ["execution/precision"]
+    rejected = published[endpoint.name]
+    assert (rejected["scheduled"], rejected["delivered"], rejected["complete"]) == (
+        3,
+        3,
+        0,
+    )
+    assert rejected["incomplete_deals"] == [0, 1, 2]
+    assert rejected["rejected_deals"] == [
+        {
+            "index": index,
+            "match": match.key,
+            "run": "rejected-execution",
+            "score": 1.0,
+            "execution": execution,
+        }
+        for index, (match, execution) in enumerate(
+            zip(endpoint_matches, rejected_receipts, strict=True)
+        )
+    ]
     row = readout["training_diagnostics"][0]
     assert row["all_action_log_ratio_max"] == 0.01
     assert row["mean_update_all_action_log_ratio"] == pytest.approx(0.002)
     assert row["configured_execution"]["precision"] == "bf16"
     assert row["execution"]["precision"] == ["bf16"]
     assert "combat/block/saturated" in row["missing_readings"]
-    assert readout["encoder_for_wide_run"] == {
-        "state": "selected",
-        "encoder": "gru",
-        "reasons": ["u300 score did not clear the switch bar"],
-        "missing_deliveries": [],
-    }
+    assert readout["encoder_choice"]["encoder"] is None
+    assert readout["encoder_for_wide_run"]["encoder"] is None
+    assert readout["encoder_for_wide_run"]["state"] == "pending"
+    assert readout["encoder_for_wide_run"]["missing_deliveries"] == [
+        f"{endpoint.name}: 0/3 admitted deals"
+    ]
+
+    with evaluating(
+        environment,
+        experiment=experiment,
+        matches=endpoint_matches,
+        directory=directory,
+        run="replacement-cpu",
+    ) as active:
+        for index, match in enumerate(endpoint_matches):
+            active.store(
+                match, replace(endpoint_deal_result((index / 2,) * 4), execution=cpu)
+            )
 
     def restored(name: str) -> tuple[Standing, ...]:
         assert name == experiment
@@ -492,6 +546,11 @@ def test_encoder_grid_scores_complete_deals(
     assert readout["equal_time_reasons"] == [
         "encoder writers did not share one GPU allocation"
     ]
+    published = {score["label"]: score for score in readout["scores"]}
+    assert published["encoder-u300"]["rate"] == {"mean": 0.5, "lower": 0, "upper": 1}
+    assert published[endpoint.name]["rejected_deals"] == []
+    assert published["encoder-u300"]["execution"] == [cpu]
+    assert published["encoder-u300"]["missing_readings"] == []
     assert readout["encoder_choice"]["encoder"] == "gru"
     assert readout["encoder_for_wide_run"] == {
         "state": "selected",
@@ -591,7 +650,10 @@ def test_encoder_scorer_marks_incomplete_deals_retryable(
     deal = study.held_out_deal(0)
     player = study.trophy_heuristic("native-v4")
     match = Match[study.Deal](players=(player, player), config=deal)
-    complete = endpoint_deal_result((1, 0, 0.5, 1))
+    complete = replace(
+        endpoint_deal_result((1, 0, 0.5, 1), device="mps"),
+        execution={"backend": "torch", "device": "mps", "precision": "bf16"},
+    )
     partial = endpoint_deal_result((1, 0, 0.5, None))
 
     def play(_matches: list[Match[study.Deal]], emit: Emit[study.Deal]) -> None:
@@ -607,10 +669,4 @@ def test_encoder_scorer_marks_incomplete_deals_retryable(
     study.play_complete_deals([match], retain)
     failure, delivered = results
     assert isinstance(failure, ValueError)
-    assert isinstance(delivered, Result)
-    assert delivered.tables == complete.tables
-    assert delivered.execution == {
-        "backend": "torch",
-        "device": "cpu",
-        "precision": "float32",
-    }
+    assert delivered is complete

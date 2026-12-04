@@ -705,6 +705,12 @@ def test_tla_scene_scale_pace_uses_endpoint_recipe() -> None:
     for probe, endpoint in zip(pace, endpoints, strict=True):
         assert probe.name != endpoint.name
         assert probe.seeds == endpoint.seeds == (40901, 40902)
+        assert (endpoint.config.updates, endpoint.config.checkpoint_every) == (300, 50)
+        learning = tla_scene_scale.settings(endpoint.config).learning
+        assert isinstance(learning, DampedPolicyLearning)
+        schedule = learning.iteration_schedule
+        assert schedule is not None
+        assert (schedule.steps, schedule.reference_steps) == (2000, 10_000)
         assert probe.config == endpoint.config.model_copy(
             update={"updates": 4, "checkpoint_every": 4}
         )

@@ -52,10 +52,11 @@ from etude.spec import Input
 from etude.train.read import RunData, read_all
 from etude.train.tracking import track
 import numpy as np
-from pydantic import TypeAdapter
+from pydantic import Field, TypeAdapter
 
 from manabot.eval.results import RateInterval, bootstrap_mean_interval
 from manabot.eval.tla_control import (
+    EndpointDeal,
     comparable_time,
     read_endpoint_deals,
     recorded_training_config,
@@ -74,11 +75,11 @@ from manabot.infra.config import validate_training_head_width
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import (
     LARGE_40902,
-    MEDIUM,
     V2_MEDIUM_40901,
     V2_MEDIUM_40902,
     ControlCheckpoint,
     ControlRun,
+    Preset,
 )
 from manabot.recipes.tla_trophy_pools import corpus_input
 from manabot.scene.config import SceneConfig
@@ -86,20 +87,24 @@ from manabot.training.learning import recommended_training_precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.panels import ML, PERF
 
+ENCODERS = ("gru", "transformer")
+ENDPOINT = Preset(
+    "medium",
+    updates=300,
+    checkpoint_every=50,
+    seeds=(40901, 40902),
+    max_hours=7.0,
+    max_usd=Decimal("5"),
+    max_attempts=1,
+)
+SCHEDULE_STEPS = 2000
 BENCH = replace(
-    MEDIUM,
+    ENDPOINT,
     updates=8,
     checkpoint_every=8,
     seeds=(40901,),
     max_hours=0.8,
     max_usd=Decimal("0.375"),
-    max_attempts=1,
-)
-
-
-ENCODERS = ("gru", "transformer")
-ENDPOINT = replace(
-    MEDIUM, updates=300, max_hours=7.0, max_usd=Decimal("5"), max_attempts=1
 )
 ENCODER_PACE = replace(
     ENDPOINT, updates=4, checkpoint_every=4, max_hours=0.40, max_usd=Decimal("0.45")
@@ -191,6 +196,8 @@ ARCHIVES = (*EP1, V2_MEDIUM_40901, V2_MEDIUM_40902)
 class Config(tla_trophy.Config):
     backend: Literal["torch"] = "torch"
     device: Literal["cpu", "cuda"] = "cuda"
+    updates: int = Field(default=ENDPOINT.updates, ge=1)
+    checkpoint_every: int = Field(default=ENDPOINT.checkpoint_every, ge=1)
     scene: SceneConfig
     rows: int = 64
     combat_probe_every: Literal[0] = 0
@@ -198,7 +205,9 @@ class Config(tla_trophy.Config):
 
 def settings(config: Config) -> SelfPlay:
     validate_training_head_width(config.scene.width, config.scene.heads)
-    return tla_trophy.settings(config, scene=config.scene)
+    return tla_trophy.settings(
+        config, scene=config.scene, schedule_steps=SCHEDULE_STEPS
+    )
 
 
 def train(config: Config) -> None:
@@ -857,10 +866,6 @@ def play_complete_deals(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> Non
                     match, ValueError("deal requires four valid Command-replayed legs")
                 )
                 return
-            precision = Deal.model_validate(match.config).precision
-            result = replace(
-                result, execution={**result.execution, "precision": precision}
-            )
         emit(match, result)
 
     play_batch(matches, complete)
@@ -1084,6 +1089,15 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 
 @dataclass(frozen=True)
+class RejectedDeal:
+    index: int
+    match: str
+    run: str
+    score: float
+    execution: EvalConfig | None
+
+
+@dataclass(frozen=True)
 class DealScore:
     label: str
     scheduled: int
@@ -1095,6 +1109,18 @@ class DealScore:
     incomplete_deals: tuple[int, ...] = ()
     configured_precision: tuple[str, ...] = ()
     missing_readings: tuple[str, ...] = ()
+    rejected_deals: tuple[RejectedDeal, ...] = ()
+
+
+SCORING_EXECUTION = {"backend": "torch", "device": "cpu", "precision": "float32"}
+
+
+def admitted_score(deal: EndpointDeal) -> float | None:
+    if deal.execution is not None and all(
+        deal.execution.get(field) == value for field, value in SCORING_EXECUTION.items()
+    ):
+        return deal.score
+    return None
 
 
 def deal_interval(scores: Sequence[Sequence[float | None]]) -> RateInterval | None:
@@ -1161,7 +1187,7 @@ def endpoint_scores(
     pooled: dict[str, list[list[float | None]]] = {}
     for comparison in matchups:
         deals = [deliveries[match.key] for match in scheduled[comparison.label]]
-        scores = [deal.score for deal in deals]
+        scores = [admitted_score(deal) for deal in deals]
         checkpoints = (ScoredCheckpoint.from_record(comparison.first),)
         if isinstance(comparison.second, CheckpointRecord):
             checkpoints += (ScoredCheckpoint.from_record(comparison.second),)
@@ -1178,8 +1204,8 @@ def endpoint_scores(
                 execution_receipts(deal.execution for deal in deals),
                 tuple(
                     held_out_index(deal.match.config)
-                    for deal in deals
-                    if deal.score is None
+                    for deal, score in zip(deals, scores, strict=True)
+                    if score is None
                 ),
                 tuple(
                     sorted(
@@ -1191,12 +1217,23 @@ def endpoint_scores(
                 ),
                 tuple(
                     f"execution/{field}"
-                    for field in ("backend", "device", "precision")
+                    for field in SCORING_EXECUTION
                     if not deals
                     or any(
                         deal.execution is None or field not in deal.execution
                         for deal in deals
                     )
+                ),
+                tuple(
+                    RejectedDeal(
+                        held_out_index(deal.match.config),
+                        deal.match.key,
+                        deal.run,
+                        deal.score,
+                        deal.execution,
+                    )
+                    for deal, score in zip(deals, scores, strict=True)
+                    if score is None and deal.score is not None and deal.run is not None
                 ),
             )
         )
@@ -1425,7 +1462,7 @@ class EncoderChoice:
 def encoder_choice(scores: Sequence[DealScore]) -> EncoderChoice:
     rate = next((score.rate for score in scores if score.label == "encoder-u300"), None)
     if rate is None:
-        return EncoderChoice(None, ("awaiting replay-complete encoder-u300 grid",))
+        return EncoderChoice(None, ("awaiting Torch CPU float32 encoder-u300 grid",))
     if rate.mean >= 0.55 and rate.lower > 0.5:
         return EncoderChoice("transformer", ("u300 score cleared the switch bar",))
     return EncoderChoice("gru", ("u300 score did not clear the switch bar",))
@@ -1454,7 +1491,7 @@ def wide_encoder(
             missing.append(f"{label}: awaiting u{ENDPOINT.updates} checkpoint pairing")
         elif scored.rate is None:
             missing.append(
-                f"{label}: {scored.complete}/{scored.scheduled} replay-complete deals"
+                f"{label}: {scored.complete}/{scored.scheduled} admitted deals"
             )
     pending_deliveries = tuple(missing)
     if grid.timing.launch_failed:
@@ -1484,7 +1521,7 @@ def wide_encoder(
         return WideEncoder(
             "pending",
             None,
-            (f"awaiting replay-complete u{ENDPOINT.updates} grid",),
+            (f"awaiting Torch CPU float32 u{ENDPOINT.updates} grid",),
             pending_deliveries,
         )
     if choice.encoder is None:

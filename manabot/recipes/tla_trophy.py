@@ -84,7 +84,12 @@ def teacher_input(*, name: str = "teacher") -> Input:
     )
 
 
-def settings(config: Config, *, scene: SceneConfig | None = None) -> SelfPlay:
+def settings(
+    config: Config,
+    *,
+    scene: SceneConfig | None = None,
+    schedule_steps: int = LARGE.updates,
+) -> SelfPlay:
     pools = playable("train")
     local = config.device == "cpu"
     model = None
@@ -105,7 +110,7 @@ def settings(config: Config, *, scene: SceneConfig | None = None) -> SelfPlay:
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         iteration_schedule=IterationSchedule(
-            steps=LARGE.updates, reference_steps=REFERENCE_UPDATES
+            steps=schedule_steps, reference_steps=REFERENCE_UPDATES
         ),
         tau_scale=0.1,
         advantage_quantile=0.75,

@@ -121,6 +121,7 @@ def play_resolved[C: MatchConfig](
     """Play a resolved wave whose match keys have been checked."""
     started = perf_counter()
     load_start = policies.load_seconds
+    precisions = {match.key: spec.precision for match, spec in batch}
 
     timing = ForwardTiming()
     with closing(
@@ -135,7 +136,14 @@ def play_resolved[C: MatchConfig](
     ) as results:
         for match, result in results:
             if execution is not None and isinstance(result, Result):
-                result = replace(result, execution={**result.execution, **execution})
+                result = replace(
+                    result,
+                    execution={
+                        **result.execution,
+                        **execution,
+                        "precision": precisions[match.key],
+                    },
+                )
             emit(match, result)
 
     seconds = perf_counter() - started

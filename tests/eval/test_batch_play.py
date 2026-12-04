@@ -69,11 +69,13 @@ def assert_same_games(expected_dir: Path, actual_dir: Path, match: Match) -> Non
             assert actual_record[field] == expected_record[field]
 
 
+@pytest.mark.parametrize("injected", [False, True], ids=["runtime", "injected-cache"])
 def test_batch_emits_replay_checked_games_and_reports_forward_rows(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, injected: bool
 ) -> None:
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
-    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "invalid-without-injected-cache")
+    if injected:
+        monkeypatch.setenv("MANABOT_EVAL_DEVICE", "invalid-without-injected-cache")
     checkpoint = _fixture_checkpoint(
         tmp_path, 19, ObservationSpace(ObservationConfig())
     )
@@ -83,10 +85,14 @@ def test_batch_emits_replay_checked_games_and_reports_forward_rows(
         [match],
         lambda _, result: outcomes.append(result),
         lambda _: spec(),
-        policies=PolicyCache(lambda ref, precision: uniform),
+        policies=PolicyCache(lambda ref, precision: uniform) if injected else None,
     )
     [outcome] = outcomes
-    assert_replay(tmp_path, match, outcome)
+    delivered = assert_replay(tmp_path, match, outcome)
+    if not injected:
+        assert delivered.execution["backend"] == "torch"
+        assert delivered.execution["device"] == "cpu"
+        assert delivered.execution["precision"] == "float32"
     assert report.matches == 1
     assert max(report.forward_rows) == 4
     assert 0 < report.forward_seconds <= report.play_seconds < report.seconds
