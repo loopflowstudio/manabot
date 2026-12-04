@@ -16,3 +16,8 @@
   cheaper search can pass. Its payable and unpayable controls cover legality.
 - The classifier returns `None` for settled statics. A retained static may
   have an empty read set, so the catalog guard still checks it.
+
+## MTG-669 execution choices
+
+- Compare decision throughput within each training seed. Seed 66901 uses Colab L4, and the requested seed 66902 placement uses the existing shared RTX PRO 6000 Blackwell rental. Record the actual concurrent load and launcher cost for each.
+- On the shared 16 GiB Mini, use one Etude evaluation worker, one four-leg deal per assignment, and a 128 MiB MLX buffer cache. Keep the declared deals, opponents, replay checks, and calibration precision.

@@ -25,7 +25,9 @@ Each seat independently draws Foundations (FDN) or Avatar (TLA) with equal proba
 - **Critic calibration:** A separate policy-only diagnostic plays each update-200 and update-400 checkpoint against `native-v4` on the same 32 crossed deals per set (2,048 scheduled games across 8 checkpoints × 2 sets × 128 games). At each acting decision, it compares the expected game score—scalar `(1 + V)/2` clipped to `[0, 1]`, or WDL `P(win) + P(draw)/2`—against the realized game score (`1` win, `½` draw, `0` loss), reporting Brier score and 20-bin equal-width ECE separately for Foundations and Avatar on each policy's own play.
 - **Replication, uncertainty, and missing games:** Independent training seeds (`66901` and `66902`) are the unit of replication. Within each seed, whole-deal paired bootstrap resampling (carrying all four legs, decision rows, and both arms together) produces 95% intervals averaged equally over Foundations and Avatar. Missing games remain in the denominator as missing—never zero, never dropped.
 
-## Results
+## Interim results through 15:11 UTC on December 4
+
+Training and scoring resumed after this snapshot. The dated log below records subsequent activity. The final comparison is pending.
 
 ### Playing strength and critic calibration (policy-only)
 
@@ -100,6 +102,9 @@ Etude's Colab provider confirmed at 15:11 UTC on December 4 that neither trainin
 - **2026-12-04 12:56 UTC.** Queue admission `924d97f82c79` put `scalar@66902` in the third slot alongside seed 66901. Colab refused both attempts to allocate `wdl@66902` a separate L4. Requested a stop for `scalar@66902` and cancelled the `wdl@66902` queue so the replicate can use a shared L4 after seed 66901. The brief third-slot allocation affects both seed 66901 arms.
 - **2026-12-04 14:05 UTC.** Both u200 raw checkpoint records were available for seed 66901. The owned evaluator started `value-head-fdn-66901-u200` and `value-head-tla-66901-u200` (320 deal matches, 1,280 games). Its SSH connection dropped after reporting 2/160 FDN deal matches, and both its LAN address and the Etude server on the same machine became unreachable. R2 still showed the Colab trainers advancing.
 - **2026-12-04 15:11 UTC.** Colab confirmed both rentals had ended. R2 held the seed 66901 rolling saves at u233 and u225 and zero evaluation runs. Both LAN and Tailscale access to the Etude server and owned evaluator remained unavailable.
+- **2026-12-04 18:46 UTC.** Etude again showed seed 66901 on shared L4 `colab-l4-4x-s3-09a2e876db02`, at u350 for scalar and u354 for WDL. R2 held both raw u300 checkpoints. The $6 experiment ceiling and $1.50 cumulative allowance per run still apply to seed 66902 on the existing RunPod Blackwell rental.
+- **2026-12-04 18:50 UTC.** On `mini-r2`, Etude recovered two FDN u200 deal records, synced them to R2, and scheduled the remaining 318 of 320 deal matches across the two sets. The resumed scoring pass uses one worker and one four-leg deal per assignment on the shared 16 GiB host.
+- **2026-12-04 18:55 UTC.** After direct admission on Blackwell encountered a missing launcher credential, a busy supply lock, and a refusal to fund the full 5.9-hour window, Etude's queue placed `scalar@66902` and `wdl@66902` together on the existing `rp-pro6000-s8-5c12f36fe9e7` rental. Both were setting up on the frozen revision, sharing the machine with five other runs.
 
 ### Training ledgers, numerical health, failed-game replays, and action cutoffs
 
