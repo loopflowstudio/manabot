@@ -25,7 +25,7 @@ use crate::{
     flow::{
         decision::{
             pile_members, Decision, DecisionBranch, EffectFrame, FrameCompletion, ResolutionRef,
-            SpendCompletion,
+            RetainedDeparture, SpendCompletion,
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, DivisionParent, Game, PendingChoice},
@@ -351,6 +351,73 @@ struct Text {
     summary: Vec<String>,
 }
 
+#[derive(Debug)]
+pub(crate) struct EncodedCharacteristics {
+    source: ObjectLki,
+    tokens: Box<[(u16, i32)]>,
+}
+
+fn characteristic_values(lki: &ObjectLki) -> impl Serialize + std::fmt::Debug + '_ {
+    let ObjectLki {
+        copiable: _,
+        transforms,
+        inherited_from,
+        granted_abilities,
+        keywords,
+        permanent: _,
+        creature_types,
+        battlefield,
+        attached_to: _,
+        meld_partner: _, // Physical components have their own viewer references on arrival.
+        abilities_lost,
+        dealt_damage_this_turn,
+        power,
+        toughness,
+        counters,
+        object: _,
+        from_zone,
+        owner,
+        controller,
+        definition_id: _,
+        presentation_id: _,
+    } = lki;
+    let counter_values: Vec<_> = counters.iter().collect();
+    (
+        (
+            transforms,
+            inherited_from,
+            granted_abilities,
+            keywords,
+            creature_types,
+        ),
+        (
+            // A tuple, not the struct: field names would be
+            // unregistered execution tokens.
+            (
+                &battlefield.types,
+                &battlefield.subtypes,
+                &battlefield.supertypes,
+                &battlefield.colors,
+                &battlefield.name,
+                battlefield.mana_value,
+                battlefield.is_legendary,
+                battlefield.token,
+                battlefield.attacking,
+                battlefield.in_combat,
+                battlefield.tapped,
+            ),
+            abilities_lost,
+            dealt_damage_this_turn,
+            power,
+            toughness,
+            counter_values,
+            from_zone,
+            owner,
+            controller,
+        ),
+    )
+}
+
 struct Projection<'a> {
     visible: &'a VisibleObjects<'a>,
     game: &'a Game,
@@ -400,6 +467,13 @@ impl<'a> Projection<'a> {
     }
 
     fn field_tokens<T: Serialize>(&mut self, name: &str, value: &T) {
+        self.field_name(name);
+        self.tokens
+            .append_rules(value)
+            .expect("projected rules tokens");
+    }
+
+    fn field_name(&mut self, name: &str) {
         debug_assert!(
             EXECUTION_TEXT.contains(&name),
             "unregistered execution field: {name}"
@@ -410,7 +484,6 @@ impl<'a> Projection<'a> {
         }
         self.tokens
             .append_rules(&name)
-            .and_then(|_| self.tokens.append_rules(value))
             .expect("projected rules tokens");
     }
 
@@ -459,7 +532,7 @@ impl<'a> Projection<'a> {
 
     fn retained_object(&mut self, object: ObjectId) {
         if let Some(lki) = self.game.object_lki(object) {
-            self.lki(lki);
+            self.lki(lki, None);
         }
     }
 
@@ -467,7 +540,7 @@ impl<'a> Projection<'a> {
         match target {
             Target::Permanent(id) => {
                 if let Some(lki) = self.game.departed_permanent_lki(id) {
-                    self.lki(lki);
+                    self.lki(lki, None);
                 }
             }
             // A live spell's stack row already carries these facts.
@@ -972,7 +1045,7 @@ impl<'a> Projection<'a> {
         });
     }
 
-    fn lki(&mut self, lki: &ObjectLki) {
+    fn lki(&mut self, lki: &ObjectLki, departure: Option<&RetainedDeparture>) {
         if !self.first_object_read(lki.object) {
             return;
         }
@@ -1001,93 +1074,60 @@ impl<'a> Projection<'a> {
                 lki.counters
             )
         });
-        let ObjectLki {
-            copiable,
-            transforms,
-            inherited_from,
-            granted_abilities,
-            keywords,
-            permanent: _,
-            creature_types,
-            battlefield,
-            attached_to,
-            meld_partner: _, // Physical components have their own viewer references on arrival.
-            abilities_lost,
-            dealt_damage_this_turn,
-            power,
-            toughness,
-            counters,
-            object: _,
-            from_zone,
-            owner,
-            controller,
-            definition_id,
-            presentation_id: _,
-        } = lki;
         if lki.was_land() {
             self.field("last known land", &true);
         }
         if lki.was_creature() {
             self.field("last known creature", &true);
         }
-        if battlefield.attacking {
+        if lki.battlefield.attacking {
             self.field("last known attacking", &true);
         }
-        if battlefield.in_combat {
+        if lki.battlefield.in_combat {
             self.field("last known in combat", &true);
         }
-        if battlefield.tapped {
+        if lki.battlefield.tapped {
             self.field("last known tapped", &true);
         }
-        if battlefield.entered_this_turn(self.game.state.turn.turn_number) {
+        if lki
+            .battlefield
+            .entered_this_turn(self.game.state.turn.turn_number)
+        {
             self.field("last known entered this turn", &true);
         }
-        if let Some(attached) = attached_to {
-            self.attachment_reference("last known attachment", *attached);
+        if let Some(attached) = lki.attached_to {
+            self.attachment_reference("last known attachment", attached);
         }
-        self.field("last known definition", definition_id);
-        if let Some(values) = copiable {
+        self.field("last known definition", &lki.definition_id);
+        if let Some(values) = &lki.copiable {
             self.copiable_values(values, &[], reference.definition.map(CardDefId));
             self.note(|| format!("Last copiable form: {}.", values.definition.name));
         }
-        let counter_values: Vec<_> = counters.iter().collect();
-        self.field(
-            "last known characteristics",
-            &(
-                (
-                    transforms,
-                    inherited_from,
-                    granted_abilities,
-                    keywords,
-                    creature_types,
-                ),
-                (
-                    // A tuple, not the struct: field names would be
-                    // unregistered execution tokens.
-                    (
-                        &battlefield.types,
-                        &battlefield.subtypes,
-                        &battlefield.supertypes,
-                        &battlefield.colors,
-                        &battlefield.name,
-                        battlefield.mana_value,
-                        battlefield.is_legendary,
-                        battlefield.token,
-                        battlefield.attacking,
-                        battlefield.in_combat,
-                        battlefield.tapped,
-                    ),
-                    abilities_lost,
-                    dealt_damage_this_turn,
-                    power,
-                    toughness,
-                    counter_values,
-                    from_zone,
-                    owner,
-                    controller,
-                ),
-            ),
-        );
+        const FIELD: &str = "last known characteristics";
+        if let Some(departure) = departure {
+            let encode = || {
+                crate::cards::tokens::rules_tokens(
+                    &characteristic_values(lki),
+                    default_content_pack(),
+                )
+                .expect("last known characteristic tokens")
+                .into_boxed_slice()
+            };
+            let cached = departure.characteristics.get_or_init(|| {
+                Box::new(EncodedCharacteristics {
+                    source: lki.clone(),
+                    tokens: encode(),
+                })
+            });
+            if cached.source == *lki {
+                debug_assert_eq!(cached.tokens, encode());
+                self.field_name(FIELD);
+                self.tokens.append_rules_tokens(&cached.tokens);
+                self.note(|| format!("{FIELD}: {:?}", characteristic_values(lki)));
+                return;
+            }
+        }
+        self.field(FIELD, &characteristic_values(lki));
     }
 
     fn copiable_values(
@@ -1815,8 +1855,10 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[Re
     }
     out.objects("selected", &effect.selected);
     out.objects("moved", &effect.moved);
-    for &object in &effect.moved_from {
-        out.retained_object(object);
+    for departure in effect.moved_from.iter() {
+        if let Some(lki) = out.game.object_lki(departure.object) {
+            out.lki(lki, Some(departure));
+        }
     }
     out.objects("this way", &effect.this_way);
     out.objects("damaged", &effect.damaged);
@@ -2492,7 +2534,52 @@ mod tests {
         game.move_object(object, ZoneType::Graveyard);
         let lki = game.object_lki(object).expect("departed permanent");
         assert!(lki.copiable.is_some());
-        projected_frame(game, |out| out.lki(lki))
+        projected_frame(game, |out| out.lki(lki, None))
+    }
+
+    #[test]
+    fn last_known_characteristics_match_a_fresh_projection_in_both_forks() {
+        let mut game = mountain_game(554);
+        let owner = PlayerId(0);
+        let source = default_content_pack()
+            .instantiate("Gray Ogre", owner, PublicId(0))
+            .unwrap();
+        let batch = token_copy_batch(
+            &game,
+            &source,
+            vec![CopyException::SetBasePt {
+                power: Some(7),
+                toughness: None,
+            }],
+        );
+        let token = game.complete_immediate_batch(batch)[0]
+            .arrivals()
+            .next()
+            .unwrap();
+        game.move_object(token, ZoneType::Exile);
+        let departure = RetainedDeparture::new(token);
+        let check = |game: &Game, viewer| {
+            let visible = game.visible_objects(viewer);
+            let project = |cache| {
+                let mut out = Projection::new(&visible, true);
+                out.lki(game.object_lki(token).unwrap(), cache);
+                let mut frame = ContinuationFrame::default();
+                out.finish(&mut frame);
+                frame
+            };
+            let fresh = project(None);
+            assert_eq!(project(Some(&departure)), fresh);
+            fresh.effect_execution
+        };
+        let before = check(&game, owner);
+        let mut fork = game.clone();
+        let mut lki = fork.object_lki(token).unwrap().clone();
+        lki.counters.change(CounterKind::PlusOnePlusOne, 3);
+        fork.record_object_lki(lki);
+        for viewer in [owner, PlayerId(1)] {
+            assert_ne!(check(&fork, viewer), before);
+            assert_eq!(check(&game, viewer), before);
+        }
     }
 
     #[test]
@@ -2715,7 +2802,7 @@ mod tests {
         game.scenario_refresh_priority().unwrap();
         *game.state.cast_caller_mut() = Some(Box::new(SuspendedResolution {
             frame: EffectFrame {
-                moved_from: departed.to_vec(),
+                moved_from: departed.into_iter().map(RetainedDeparture::new).collect(),
                 ..EffectFrame::new(viewer, Vec::new())
             },
             decision: Decision::Surveil {

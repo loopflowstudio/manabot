@@ -319,7 +319,7 @@ impl<'a> GameValueEnv<'a> {
         for lki in frame
             .moved_from
             .iter()
-            .filter_map(|id| self.game.object_lki(*id))
+            .filter_map(|departure| self.game.object_lki(departure.object))
         {
             departed_slots.insert(lki.object.slot());
             if let Some(partner) = lki.meld_partner {
@@ -1904,7 +1904,7 @@ impl Game {
                     .collect();
                 if matches!(effect, Effect::Sacrifice { .. } | Effect::Move { .. }) {
                     frame.moved.clear();
-                    frame.moved_from.clear();
+                    frame.moved_from = Default::default();
                 }
                 let decision = Decision::ChooseObject {
                     player: frame.controller,
@@ -2087,7 +2087,7 @@ impl Game {
                 // the previous instruction moved (flicker's return).
                 let selected = self.select(what, frame);
                 frame.moved.clear();
-                frame.moved_from.clear();
+                frame.moved_from = Default::default();
                 let source = frame.source_ref();
                 // The owner still shuffles when the specific object
                 // to be shuffled has left its original zone.
@@ -2966,7 +2966,7 @@ impl Game {
                 ..
             } => {
                 frame.moved.clear();
-                frame.moved_from.clear();
+                frame.moved_from = Default::default();
                 let Some(Target::Player(owner)) = self.present_primary_target(frame) else {
                     return None;
                 };

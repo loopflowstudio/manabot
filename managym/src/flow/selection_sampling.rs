@@ -1504,7 +1504,21 @@ impl Game {
             objects,
         );
         rebind(frame.moved.iter_mut(), objects);
-        rebind(frame.moved_from.iter_mut(), objects);
+        if frame
+            .moved_from
+            .iter()
+            .any(|d| objects.get(&d.object).is_some_and(|&id| id != d.object))
+        {
+            frame.moved_from = frame
+                .moved_from
+                .iter()
+                .map(|departure| {
+                    super::decision::RetainedDeparture::new(
+                        *objects.get(&departure.object).unwrap_or(&departure.object),
+                    )
+                })
+                .collect();
+        }
         rebind(frame.this_way.iter_mut(), objects);
         rebind(frame.damaged.iter_mut(), objects);
         rebind(frame.created.iter_mut(), objects);

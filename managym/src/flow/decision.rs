@@ -7,7 +7,10 @@
 use crate::state::card::SpellProfile;
 #[cfg(test)]
 use crate::state::player::ManaFloats;
-use std::{collections::VecDeque, sync::Arc};
+use std::{
+    collections::VecDeque,
+    sync::{Arc, OnceLock},
+};
 
 use rand::seq::SliceRandom;
 
@@ -15,7 +18,10 @@ use crate::cards::names::NameOption;
 use crate::state::binding::{ObjectBinding, ZoneSelection};
 
 use crate::{
-    agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
+    agent::{
+        action::{Action, ActionSpace, ActionSpaceKind, AgentError},
+        effect_execution::EncodedCharacteristics,
+    },
     flow::{
         event::GameEvent,
         game::{CastChoices, Game},
@@ -193,6 +199,34 @@ pub struct ResolutionTarget {
     pub division: i32,
 }
 
+/// Exact battlefield appearance retained by a Move. Frames and their forks
+/// share the batch until another instruction replaces it.
+#[derive(Debug, serde::Serialize)]
+#[serde(transparent)]
+pub(crate) struct RetainedDeparture {
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub object: ObjectId,
+    #[serde(skip)]
+    pub characteristics: OnceLock<Box<EncodedCharacteristics>>,
+}
+
+impl RetainedDeparture {
+    pub fn new(object: ObjectId) -> Self {
+        Self {
+            object,
+            characteristics: Default::default(),
+        }
+    }
+}
+
+impl PartialEq for RetainedDeparture {
+    fn eq(&self, other: &Self) -> bool {
+        self.object == other.object
+    }
+}
+
+impl Eq for RetainedDeparture {}
+
 /// Everything a resolving spell/ability needs while its effects execute,
 /// including what's left to do if it suspends for a decision.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -281,11 +315,8 @@ pub struct EffectFrame {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub moved: Vec<ObjectId>,
     /// One pre-move battlefield appearance per committed departure, including melds.
-    #[serde(
-        skip_serializing_if = "Vec::is_empty",
-        serialize_with = "crate::state::game_object::exact"
-    )]
-    pub moved_from: Vec<ObjectId>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) moved_from: Arc<[RetainedDeparture]>,
     /// Whether `Effect::Reveal` revealed the `selected` objects; a later
     /// placement of one on top of its library keeps it public ("reveal it,
     /// then shuffle and put that card on top"). Inline as a flag: the frame
@@ -416,7 +447,7 @@ impl EffectFrame {
             selected_library_top: false,
             selected_from: None,
             moved: Vec::new(),
-            moved_from: Vec::new(),
+            moved_from: Arc::default(),
             chosen: None,
             created: Vec::new(),
             targets: Vec::new(),
@@ -2005,7 +2036,7 @@ impl Game {
                 | EventBinding::Destroyed
         ) {
             frame.moved.clear();
-            frame.moved_from.clear();
+            let mut departures = Vec::new();
             for (pending, result) in batch.events.iter().zip(results) {
                 if !result.committed
                     || (batch.binding == EventBinding::OwnSacrifices
@@ -2022,9 +2053,10 @@ impl Game {
                     ..
                 } = pending.event
                 {
-                    frame.moved_from.push(object_id);
+                    departures.push(RetainedDeparture::new(object_id));
                 }
             }
+            frame.moved_from = departures.into();
         }
         match batch.binding {
             EventBinding::None
