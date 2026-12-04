@@ -1,226 +1,198 @@
-<h1>MTG-597 concept review 5: the coverage audit after committed main-booster lists</h1>
+<h1>MTG-733 concept review: what a "backend" is once Torch is the only one that trains</h1>
 
-<p><strong>Area taken.</strong> How the coverage Wave knows where a card list stands, with the whole branch in
-it against <code>main</code>: the ordered targets, the committed membership lists (set, main-booster, sheet,
-cube), the per-card judgment in <code>review.jsonl</code>, the <code>report</code> and <code>refresh</code>
-verbs, and the two card skills that read them. The use is two card Tasks of about fifty cards at once, each in
-its own worktree with a built extension and usually no Scryfall download, plus one operator who has the bulk
-file, reports set closures and adds each new release.</p>
+<p><strong>Area taken.</strong> How a policy gets run by a framework, as it would stand with this plan built:
+<code>manabot/backends/</code>, the <code>resolve</code> selector, the protocols in
+<code>manabot/policy/protocol.py</code>, the boundary tests that enforce who may choose a backend, and the
+evaluation front door in <code>manabot/eval/agent_loader.py</code>. Nothing is built yet (the branch holds the
+plan only), so this reviews the whole plan and its first pass. The use it serves: one person training on Torch
+(rented CUDA, MPS on the laptop) and evaluating checkpoints on an M4 Max, where the Metal forward through MLX is
+the fast path.</p>
 
-<p><strong>Verdict.</strong> The five targets hold, and this review found no further membership gap. Every
-list a person can name now has one committed file, one writer (<code>refresh</code>) and one reader path in
-both report modes. What is left is one small record cleanup that belongs to this branch (finding 1: seven
-cards that <code>main</code> built while this branch was open still carry planning rows) and the deferred
-findings already in the plan. The concept loop can stop here.</p>
+<p><strong>Verdict.</strong> The direction and the deletions are right, and passes 1 to 3 are in the right order.
+The plan stops half way through its own rule, though. It removes the backend indirection from training and keeps
+it, and in four places rebuilds it, everywhere else, so "backend" ends up naming two different things. It also
+promises that a model change lands once, which the retained MLX forward makes untrue, and it leaves the likely
+failure of that (a Mac evaluation of a checkpoint MLX cannot score) as a crash in the default path. Three
+findings belong to this Task; two questions need a person.</p>
 
-<h2>Review targets</h2>
-
-<table>
-<thead><tr><th>#</th><th>Target</th><th>Met</th><th>What was seen</th></tr></thead>
-<tbody>
-<tr><td>1</td><td><code>refresh</code> writes <code>&lt;set&gt;-boosters.tsv</code> for the nine flagged hosts,
-none for the six unflagged; a temporary-directory refresh reproduces every file</td><td>yes</td>
-<td>Refreshed into an empty directory from the 2026-12-04 snapshot: the same 42 files, none differing by a
-byte (5.7 s, 75 MiB peak). Booster files: vow, fdn, tla, spm, ecl, eoe, dft, fin, tdm. The snapshot has zero
-flagged printings for fra, hob, msh, sos, tmt and trk.</td></tr>
-<tr><td>2</td><td>Offline <code>Limited (main)</code> has numbers; unflagged hosts keep the marker; offline and
-bulk agree; the bulk-only branch is gone</td><td>yes</td>
-<td>Offline <code>report --set tdm</code>: <code>Limited (main) | tdm-boosters | 271 | … | 26 | 26 | 26 | 245</code>.
-<code>fra</code> prints <code>280 (booster_flags_unpopulated)</code>. All 45 set and Limited rows agree between
-the offline and bulk runs on Total, Admitted, Indexed, Verified and Missing. <code>report</code> has no
-<code>inventory.booster</code> read left; only <code>refresh</code> touches it.</td></tr>
-<tr><td>3</td><td>Cori-Steel Cutter and Vivi Ornitier are in offline <code>--missing</code>, owned by their
-sets; Gran-Gran and Badgermole Cub read admitted</td><td>yes</td>
-<td><code>report --set tdm --set fin --missing</code> prints a one-row <code>Missing: tdm-boosters</code> and
-<code>Missing: fin-boosters</code> section naming each card with its Gaelaria judgment and owner
-<code>tdm-boosters</code> / <code>fin-boosters</code>. Ownership shows one net addition on each.
-<code>report --set tla-boosters --members</code> shows both TLA cards with a definition, tested and
-verified.</td></tr>
-<tr><td>4</td><td>A fixture covers a banned booster card; the committed-records test pins the file set</td>
-<td>yes</td>
-<td>The fixture's Banned Hero is on <code>fin-boosters</code>, off <code>fin</code>, and in the offline
-<code>--missing</code> output. <code>test_committed_coverage_records_validate</code> compares the
-<code>-boosters</code> lists with the nine flagged hosts, so a deleted file fails.</td></tr>
-<tr><td>5</td><td>The guide describes the boosters list beside sheets; earlier behavior holds</td><td>yes</td>
-<td>The guide's Coverage section covers the list in the <code>--missing</code> paragraph, the sample tables and
-the records list. Frozen December parity passes (10 audit tests, 0.05 s). FDN is 512/512 admitted, FRA SPG
-10/10 verified, FIN FCA 64 identities, zero <code>standard_outside_targets</code> lines.</td></tr>
-</tbody>
-</table>
+<p>The plan has no <code>## Review targets</code> section, so there were none to check.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a person knows</th><th>What the code has after the plan</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>The order of the work: VOW, Standard sets, cubes, Arena</td>
-<td><code>targets.tsv</code>, 19 rows, written only by people</td><td>yes</td><td></td></tr>
-<tr><td>Which sheets ride in a set's Play Boosters</td>
-<td><code>SHEETS</code> in <code>limited_sheets.py</code>, read by the audit and by
-<code>refresh_printings.py</code></td><td>yes</td><td></td></tr>
-<tr><td>A set's Standard cards; a sheet's cards; a cube's cards</td>
-<td><code>targets/&lt;list&gt;.tsv</code>, written only by <code>refresh</code>, read in both report modes</td>
+<tr><td>I train a manabot with Torch, on CUDA, MPS or CPU</td>
+<td><code>manabot/training/</code> and <code>manabot/recipes/</code> call <code>manabot.backends.torch.*</code>
+directly with <code>torch.Tensor</code> types; no <code>backend</code> field on recipes</td>
 <td>yes</td><td></td></tr>
-<tr><td>The cards in a set's main boosters</td>
-<td><code>targets/&lt;set&gt;-boosters.tsv</code>, same writer and reader; derived as a target after its host
-when the file exists</td><td>yes</td>
-<td>This was the last review's mismatch. It is a real list, not a copy: FDN's boosters hold 271 of the set's
-512 Standard cards and FIN's 294 of 305.</td></tr>
-<tr><td>The main boosters of the six newest sets (fra, hob, msh, sos, tmt, trk)</td>
-<td>No file; the row repeats the Standard list with <code>booster_flags_unpopulated</code></td><td>partly</td>
-<td>Scryfall has no booster flags for any set released since March 2026, so there is nothing to commit. The
-row says so. Today each of those sets' paper cards equals its Standard list, so no card hides (note 1).</td></tr>
-<tr><td>What we judged about an unbuilt card</td>
-<td><code>review.jsonl</code>, keyed by Oracle ID; <code>--missing</code> prints all of it</td>
-<td>yes, with seven stale rows</td>
-<td>Seven cards built on <code>main</code> since the conversion still have planning rows (finding 1).</td></tr>
-<tr><td>Is this card built? Tested? Verified?</td>
-<td>Derived from the catalog, the definition set's test file and <code>defects</code></td><td>mostly</td>
-<td>A test filed with another set's file does not count; 59 of the 85 untested lines are that case (deferred
-finding 2, unchanged).</td></tr>
-<tr><td>"Did the per-set lists miss a Standard card?"</td>
-<td><code>standard_target_problems</code>: one pass over the bulk file</td><td>yes</td><td></td></tr>
-<tr><td>A new set released</td>
-<td>A <code>targets.tsv</code> row, <code>SHEETS</code> if it has sheets, then <code>refresh</code>; a boosters
-file appears on the first refresh after Scryfall flags the set</td><td>yes</td><td></td></tr>
-<tr><td>The engine's booster index</td>
-<td><code>managym/cards/src/boosters.tsv</code>, written by <code>refresh_printings.py</code> with the same
-<code>main_booster</code> rule</td><td>yes</td>
-<td>Two files are now called "boosters". They answer different questions (what the engine can open; what the
-set's boosters contain) and the Indexed column compares them. No change asked.</td></tr>
+<tr><td>I evaluate on my Mac and it uses Metal when it can</td>
+<td><code>select_device()</code> order CUDA, MLX, MPS, CPU; <code>mlx_logits(path, precision)</code> returns a
+<code>Logits</code> forward</td>
+<td>yes</td><td>The front door is right: <code>mlx</code> is now only an evaluation device.</td></tr>
+<tr><td>MLX is a faster way to run the same checkpoint's forward</td>
+<td><code>MLXBackend</code> class behind <code>resolve("mlx")</code>, with <code>load_policy</code>,
+<code>read_policy</code>, <code>metadata</code>, <code>.to("gpu")</code>, in a package laid out to mirror the
+Torch one</td>
+<td>no</td><td>One idea under a bigger name. It is called a backend and shaped like one, and it can no longer do
+what a backend does (prepare, sample, train). Finding 1.</td></tr>
+<tr><td>Nothing: a person never chooses a framework for training, verification or simulation any more</td>
+<td><code>resolve("torch")</code> at about 25 call sites, <code>PolicyLoader</code>, <code>BackendPolicy</code>,
+<code>SimulationBackend</code>, <code>SeededPolicyLoader</code>, <code>_BACKEND_ENTRYPOINTS</code>, and four new
+local Protocols the plan adds</td>
+<td>no</td><td>A concept the code has and the person never sees. Every one of these has a single implementor
+after this change. Finding 2.</td></tr>
+<tr><td>I change the model once</td>
+<td>A second, hand-written forward in <code>manabot/backends/mlx/policy.py</code> that must match the checkpoint's
+parameters exactly</td>
+<td>no</td><td>The plan's outcome says "every future training, model, or Scene change lands once in Torch". True
+for training; not for the model. Finding 3.</td></tr>
+<tr><td>If Metal can't run this checkpoint, evaluation still runs</td>
+<td>Scene: auto-selection skips MLX. Any other unsupported checkpoint: <code>KeyError</code> from
+<code>assemble</code> in the worker</td>
+<td>no</td><td>One rule (MLX cannot score this checkpoint) implemented for one case. Finding 3.</td></tr>
+<tr><td>Evaluation children start fast and Academy never loads Torch</td>
+<td><code>_TORCH_FREE_MODULES</code> and the import-blocking tests</td>
+<td>yes</td><td>This boundary is about import cost, not about choosing a framework. It stays.</td></tr>
+<tr><td>One checkpoint file, one prepared input</td>
+<td><code>manabot/policy/checkpoint.py</code>, <code>Prepared</code>, with the two MLX-learner layouts removed in
+pass 3</td>
+<td>yes</td><td></td></tr>
+<tr><td>Local scalar evaluation runs on Torch CPU</td>
+<td><code>eval/local.py</code> without <code>--backend</code></td>
+<td>yes</td><td>The decision recorded in <code>questions.md</code> is the right one.</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: the record already disagrees with <code>main</code> on seven cards</h2>
+<h2>The biggest mismatch: "backend" names two ideas</h2>
 
-<p>This is small, and it is data, not design. <code>review.jsonl</code> was converted before the Crimson Vow
-commons batch landed on <code>main</code>. That batch could not remove its rows because the file exists only on
-this branch. After the merge at <code>0c0a150a5</code> the full report prints seven
-<code>admitted_review</code> lines, so the audit would land already reporting problems of its own making:</p>
+<p>The backend seam was built so an update could be written once and run in several frameworks. This plan removes
+the reason for it. After the change there is one framework that everything runs in, and one extra forward used
+by one caller. The plan keeps the selector for both and keeps the MLX side dressed as a peer.</p>
 
-<pre>- admitted_review: ody.syncopate (Syncopate) — planning judgment still present
-- admitted_review: vow.ancestral_anger (Ancestral Anger) — planning judgment still present
-- admitted_review: vow.deathcap_glade (Deathcap Glade) — planning judgment still present
-- admitted_review: vow.dreamroot_cascade (Dreamroot Cascade) — planning judgment still present
-- admitted_review: vow.shattered_sanctum (Shattered Sanctum) — planning judgment still present
-- admitted_review: vow.stormcarved_coast (Stormcarved Coast) — planning judgment still present
-- admitted_review: vow.sundown_pass (Sundown Pass) — planning judgment still present</pre>
+<lf-file path="manabot/backends/__init__.py" lines="31-61"></lf-file>
 
-<p><code>report --set vow --members</code> shows all seven with a definition, tested and verified. The rule in
-the guide ("remove the row in the PR that admits the card and tests its obligation") is the one this branch
-wrote; here this branch is the only PR that can apply it.</p>
+<p>The only production caller of the MLX side is nine lines:</p>
+
+<lf-file path="manabot/eval/agent_loader.py" lines="183-191"></lf-file>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Built</strong> (<code>report --bulk</code>, problems by kind)</p>
-<pre> 85 admitted_untested
- 32 missing_booster_index
-  7 admitted_review
-  2 missing_set_index
-126 lines
-
-review.jsonl: 3,007 rows</pre>
+<p><strong>Plan as written.</strong> <code>resolve("mlx", precision=...)</code> returns an
+<code>MLXBackend</code> with <code>name</code>, <code>precision</code>, <code>gpu_available()</code>,
+<code>clear_allocator_cache()</code>, <code>load_policy(path)</code>, <code>read_policy</code> and
+<code>metadata</code>. The loaded policy keeps <code>evaluate()</code>, <code>_admission_spec()</code>,
+<code>belief_count_buckets</code>, <code>value_semantic</code> and column handling because open PR #736 reads
+them. <code>Backend</code>, <code>PolicyLoader</code> and <code>CheckpointReader</code> stay in
+<code>policy/protocol.py</code>, though <code>MLXActorCritic</code> stops satisfying
+<code>BackendPolicy</code>.</p>
 </slot>
 <slot name="after">
-<p><strong>Recommended</strong> (proposed, not built)</p>
-<pre> 85 admitted_untested
- 32 missing_booster_index
-  2 missing_set_index
-119 lines
-
-review.jsonl: 3,000 rows
-(lines 592, 860, 1089, 2330, 2602, 2642, 2900 removed)</pre>
+<p><strong>Proposed.</strong> The Metal forward is three functions with one caller, and
+<code>resolve</code> has no MLX branch.</p>
+<pre><code># manabot/backends/mlx/checkpoint.py  (proposed)
+def available() -> bool: ...
+def load_logits(path: Path, precision: Precision) -> Logits: ...
+def clear_cache() -> None: ...</code></pre>
+<p><code>agent_loader.mlx_logits</code> becomes a guarded import and one call. No <code>MLXBackend</code>, no
+<code>.to("gpu")</code>, no tuple return whose second element every caller discards, no
+<code>read_policy</code>/<code>metadata</code> duplicate of the framework-free reader in
+<code>manabot/policy/checkpoint.py</code>.</p>
 </slot>
 </lf-component>
 
-<p><strong>Normal path.</strong> A card Task that starts after this lands removes its own rows, and the
-problem line is how it notices a forgotten one. That part works as designed.</p>
-<p><strong>Likely failure.</strong> Any card PR that merges to <code>main</code> between now and this branch
-landing repeats the seam. The fix is the same: after the last sync before landing, run the report and delete
-the rows it names. No tool change is needed and none is asked; a leftover row is a problem line, never a CI
-failure, so a late miss costs one line in the next report.</p>
-<p><strong>What must survive.</strong> The other 3,000 rows, byte for byte. Each of the seven obligations is
-witnessed in the card's own test file, so no judgment is lost.</p>
-
-<h2>What Pass 5 built, read fresh</h2>
-
-<p>The derived target is the whole mechanism. A set row gets a <code>-boosters</code> target when the file
-exists (or, inside <code>refresh</code>, when the snapshot flags the host), then its sheets:</p>
-
-<lf-file path="scripts/cards/coverage.py" lines="104-126"></lf-file>
-
-<p>The report has one branch for the set row and one for every Limited list. The only special case left is the
-stand-in row for a host with no boosters list:</p>
-
-<lf-file path="scripts/cards/coverage.py" lines="895-920"></lf-file>
-
-<p><strong>Counterexample tried.</strong> A card that is Standard-banned and in a set whose flags are
-unpopulated would sit on no list of its set. I compared paper cards with the Standard list for all fifteen
-hosts: the only differences are the four known cards (Gran-Gran and Badgermole Cub in tla, Vivi Ornitier in
-fin, Cori-Steel Cutter in tdm), all in flagged sets and all on a boosters list. No card is in that position
-today, so it stays a note.</p>
+<p><strong>Normal path.</strong> A worker on the Mac selects <code>mlx</code>, calls <code>load_logits</code>,
+gets a forward. Same behaviour, same speed. <strong>Likely failure.</strong> The <code>mlx</code> extra is
+missing: the guarded import raises, <code>available()</code> is false, selection falls to MPS, as today.
+<strong>Counterexample.</strong> PR #736 (<code>MTG-693</code>, open, mergeable, updated today) calls
+<code>resolve("mlx")</code>, <code>backend.load_policy(checkpoint)</code> and <code>model.host_forward(profiler)</code>
+from its <code>load_evaluator</code>, and <code>host_forward</code> is not on this branch. That does not break
+the proposal; it decides its exact shape, which is question 1.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Remove the seven planning rows for cards main already built" recommendation="Fix here">
-<p><strong>This work.</strong> Delete the <code>review.jsonl</code> rows for Syncopate, Ancestral Anger,
-Deathcap Glade, Dreamroot Cascade, Shattered Sanctum, Stormcarved Coast and Sundown Pass, and rerun the report
-after the last sync before landing. It is a record edit under the branch's own rule, not a membership or
-ownership change, so it does not reopen the loop the plan asked to stop.</p>
-<p><strong>Passed over: leave them for the next VOW Task.</strong> They would be seven standing problem lines
-on the day the audit lands, in the set the Wave is reporting closed.</p>
+<lf-component name="decision" id="f1" title="1. Make the MLX surface what its one caller uses" recommendation="Fix here">
+<p>Replace <code>MLXBackend</code> and the <code>"mlx"</code> branch of <code>resolve</code> with the functions
+above. Drop <code>evaluate()</code>, <code>read_policy</code>, <code>metadata</code> and the read-only properties
+that have no caller on this branch. Keep <code>value_token</code>, <code>value_readout</code> and
+<code>value_head</code> as parameters: the token changes the logits and the strict load needs all three.</p>
+<p><em>Passed over:</em> keeping the surface PR #736 "expects". That shapes this code around an unmerged diff and
+keeps methods with no caller. Syncing onto #736 gives the same compatibility with real callers (question 1).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. 59 cards are tested in another set's file" recommendation="File Task">
-<p><strong>Separate outcome, unchanged from the plan.</strong> Move each directed test to its definition set's
-file and write one where the mention was only a prop. It edits Rust card tests across about 42 set files and
-adds no audit concept. Until then a closure report quotes the count with the "also named in" hint.</p>
+<lf-component name="decision" id="f2" title="2. Retire the choose-a-backend rule; do not rebuild it in four places" recommendation="Fix here">
+<p>The plan replaces <code>FreshPolicies</code> and <code>VerificationBackend</code> with new local Protocols in
+<code>belief/demo.py</code> and three <code>verify/</code> modules so that
+<code>test_only_composition_roots_choose_a_backend</code> keeps passing. That test's premise is gone: there is
+nothing left to choose.</p>
+<lf-file path="tests/test_package_boundaries.py" lines="562-579"></lf-file>
+<p>In this Task: delete that test, <code>_BACKEND_ENTRYPOINTS</code>, the mixed-CLI test and the resolver test;
+let those four modules name the Torch types they use; and replace the rule in <code>manabot/AGENTS.md</code>
+("Library code receives a framework backend ... never imports <code>manabot.backends.*</code>") with the one that
+is still true: the listed child modules import without Torch. Keep every import-blocking test.</p>
+<p><em>Separate outcome:</em> converting the remaining <code>backend: PolicyLoader</code> parameters and
+<code>BackendPolicy</code> annotations in <code>verify/</code>, <code>sim/</code> and <code>eval/</code> to
+concrete Torch types, and deleting <code>resolve</code>. Deferred because PR #736 (<code>MTG-693</code>) rewrites
+<code>BackendPolicy</code> and adds <code>PolicyEvaluator[BackendPolicy]</code> in the same files. It would take
+one pass over about 25 call sites after that PR lands.</p>
+<p>This reverses the multi-backend layout (Torch, MLX and JAX behind matched packages) rather than pausing it.
+That is question 2.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. The engine's boosters do not open the sheets the audit counts" recommendation="File Task">
-<p><strong>Separate outcome, unchanged.</strong> 32 <code>missing_booster_index</code> lines, all on sheets
-(none on a <code>-boosters</code> list). Pairing those sheets in <code>refresh_printings.py</code> changes what
-<code>Limited.of_boosters</code> opens, an engine pool change outside this Task.</p>
+<lf-component name="decision" id="f3" title="3. Say what happens when MLX cannot score a checkpoint, in one place" recommendation="Fix here">
+<p>Until now a model feature had to exist in MLX to train there, and the parity harness forced the mirror. Both
+go away. The next Torch feature with parameters will make the default Mac evaluation of its checkpoints raise
+<code>KeyError</code> inside a worker, because auto-selection prefers MLX and nothing falls back. A feature
+without parameters (a new switch on <code>ModelConfig</code>) loads cleanly and scores differently, with no
+error.</p>
+<p>Scene already has the right behaviour, as a special case:</p>
+<lf-file path="manabot/eval/agents.py" lines="307-319"></lf-file>
+<p>Generalise it. The MLX forward declares the <code>ModelConfig</code> fields it implements; one predicate
+("MLX can score this checkpoint": not Scene, and no field outside that set away from its default) replaces the
+<code>scene: bool</code> argument of <code>select_device</code>. Auto-selection then falls back to MPS, and an
+explicit <code>--device mlx</code> names the unsupported field. One test asserts every <code>ModelConfig</code>
+field is classified, so a new field fails until someone decides. That test is the forcing function the deleted
+parity harness used to be.</p>
+<p>Also correct the outcome line in the plan: training changes land once; a model change lands in Torch and,
+if it should evaluate on Metal, in the MLX forward.</p>
+<p><em>Passed over:</em> leaving the crash and documenting <code>--device mps</code>. Cheaper, but the silent
+case stays, and that one produces wrong tournament results.</p>
 </lf-component>
 
-<h2>Notes (no fix asked)</h2>
-<ul>
-<li><strong>1. Six sets have no main-booster list and may not get one soon.</strong> Secrets of Strixhaven
-(April 2026) is eight months old and still unflagged, so the stand-in row is the usual case for the sets being
-worked now, not a short wait. It is honest and costs nothing today. If one of those sets gets a ban, its
-banned card leaves the set's lists; decide then whether to pin that set's boosters by fixture the way
-<code>tla-tle</code> is pinned.</li>
-<li><strong>2. <code>refresh</code> deletes a boosters file when the snapshot no longer flags its host.</strong>
-About six lines and one assertion for flags that depopulate, which has not happened. Without it the same run
-would stop with "unknown membership lists", which is also a fair answer. Harmless; a candidate to drop if the
-function is touched again.</li>
-<li><strong>3. Ownership grew to 42 rows, and seven of the nine boosters rows read 0 net additions.</strong>
-That is correct (the set list comes first) and matches how sheets read. Nobody acts on the zero rows.</li>
-<li><strong>4. <code>--members</code> for a set prints a booster card twice</strong>, once under the set and
-once under its boosters list, where <code>--missing</code> prints it once. Both are documented and the audit
-view is meant to be complete per list.</li>
-<li><strong>5. Carried from review 4:</strong> Arena buckets is about 200 rows of every full run; a set with no
-<code>targets.tsv</code> row prints every name on one gap line; no row carries a defect yet; 329 unbuilt
-identities have no judgment (294 TRK, 35 VOW); rotation empties a Standard list on the next
-<code>refresh</code>.</li>
-</ul>
+<lf-component name="decision" id="f4" title="4. Split delivery at the pass boundary" recommendation="Drop">
+<p>Note, not a fix. The plan projects about 13,000 net deleted lines in one PR. Passes 1 and 3 (MLX trim,
+preparation layouts) and pass 2 (training made Torch-native) are independent and could ship separately. Almost
+all of it is deletion, which reads faster than its size, so one PR is defensible.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Refusal message for an MLX training save" recommendation="Drop">
+<p>Speculative note. A save written by MLX training is refused with
+<code>invalid sampling_domain 'mlx'</code>. Nobody is known to hold one they want to continue. If one turns up,
+the message should say MLX training was removed and to warm-start from the policy checkpoint.</p>
+</lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Stale planning rows">
-<p>1. Remove the seven planning rows for cards <code>main</code> already built before this lands (finding
-1)?</p>
-<button data-value="1a">1a. Remove them here and rerun the report after the last sync</button>
-<button data-value="1b">1b. Leave them as problem lines for the next VOW Task</button>
+<div data-choice="q1" data-label="1. Order against PR #736">
+<p>1. PR #736 (<code>MTG-693</code>) and this plan both rewrite <code>manabot/backends/mlx/policy.py</code>,
+<code>eval/agent_loader.py</code>, <code>tests/model/test_mlx_backend.py</code> and several tests this plan
+deletes. Which goes first?</p>
+<button data-value="a">a. #736 lands first; this Task syncs onto it and keeps exactly what <code>load_evaluator</code> calls (recommended: #736 is ready, this is plan-only)</button>
+<button data-value="b">b. This Task first; #736 rebases onto the trimmed MLX package</button>
 </div>
 
-<div data-choice="q2" data-label="2. Banned booster cards and Stage 1">
-<p>2. Still open from review 4 and taken headless as 2a: does closing a Standard set include the banned cards
-still in its boosters? Vivi Ornitier and Cori-Steel Cutter are now Stage 1 work for fin and tdm.</p>
-<button data-value="2a">2a. Yes, a set closes for Limited as well as Standard (as built)</button>
-<button data-value="2b">2b. No, they wait for the cube or Arena stage that holds them</button>
+<div data-choice="q2" data-label="2. Multi-backend layout">
+<p>2. The earlier direction was several frameworks behind matched <code>backends/&lt;name&gt;/</code> packages with
+algorithms written once. Finding 2 treats that as retired. This is the choice that is expensive to undo: once
+training code names <code>torch.Tensor</code>, a second training framework means writing the seam again.</p>
+<button data-value="a">a. Retired: remove the seam wherever one implementor remains (recommended; it is what "no protocol indirection" already means for training)</button>
+<button data-value="b">b. Paused: keep the selector and protocols outside training, and accept the new local Protocols</button>
 </div>
 
-<div data-question="q3" data-label="3. Anything this review read wrongly">
+<div data-question="q3" data-label="3. How long the v11 MLX forward earns its place">
+<p>3. Scene checkpoints already cannot use MLX, and Scene is where the observation work is heading. The retained
+forward is about 1,600 lines that serve v11 checkpoints only. Is the intent to write a Scene forward for MLX when
+Scene becomes the working family, or to let Metal evaluation fall to MPS then? The answer does not change this
+Task; it decides whether finding 3's fallback is the long-term path or a stopgap.</p>
 <textarea></textarea>
 </div>
