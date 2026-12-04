@@ -82,3 +82,10 @@ first two updates at 256 physical rows put peak reserved VRAM below 4 GiB and
 showed enough speedup to measure the `w160l8` pair at that limit. Try a
 two-slot Colab L4 for the encoder pair to price the archive-compatible
 placement directly. Use the paired RunPod template if Colab refuses.
+
+Chose `w160l4` as the depth contrast because it holds width fixed against
+`w160l8` and passed parity. The tested GRU settings put the provisional
+Pass 3 pair at 64 physical rows for `w160l4` and 256 for `w384l8`. The
+timings come from separate colocations. The wide Transformer stopped
+progressing in native collection, so cancelled its rental after the
+watchdog evidence reached R2.

@@ -1,17 +1,17 @@
-at: 2f1316248410fa29c108b7f3f253c2b05fb0ec4a
+at: cc994277ae7253acf88aa89e338653f9f2cd9c20
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: CUDA parity, paired throughput and the training budget
+    why: L4 timings, parity failure and production budget
+  - path: experiments/tla_scene_scale.py
+    why: Scene jobs, including the 256-row encoder pair
+  - path: tests/training/test_scene_self_play.py
+    why: Paired job settings, parity gates and recipe smoke
   - path: manabot/backends/torch/scene_policy.py
     why: Float32 final critic MLP for stable rollout values
-  - path: experiments/tla_scene_scale.py
-    why: Scene training jobs and checkpoint evaluation
-  - path: tests/training/test_scene_self_play.py
-    why: On-policy parity, CUDA diagnostics and recipe smoke
   - path: tests/model/test_scene_checkpoint.py
     why: Exact persisted scores for both encoders
   - path: scratch/plan.md
-    why: Remaining Stage B arms and production budget gate
+    why: Depth contrast, budget realignment and stalled run evidence
 hide:
   - path: scratch/concept-review.html
     why: Compiled copy of the concept review source

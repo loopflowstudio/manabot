@@ -365,29 +365,25 @@ Expected result:
 
 - `2f1316248` records both encoders passing CUDA BF16 parity with the float32 critic MLP, finishing eight updates on one L4, and reopening their checkpoints. The shared-window measurement projects USD 22.15 for Pass 2 at 64 physical rows on RunPod, above the USD 12 cap.
 
-### Pass 1d: Stage B L4 scaling and physical rows
+### Pass 1d: Stage B L4 scaling and physical rows (measurements returned)
 
-- Run the six `bench-b` arms in `experiments/tla_scene_scale.py` within the
-  existing USD 3 bench ceiling. Prioritize the wide GRU `r64` and `r256`
-  comparison at 256 streams on the same placement, then complete the
-  remaining shape and encoder gates. Compare shared training windows and
-  report any solo tail. Use the launcher commitment while billing settles.
-- Use the measured timings and memory to choose the physical row limits and
-  depth contrast. Price Passes 2 and 3 at a verified eligible placement.
-  Check the pace of the `w160l8` pair at its selected chunk before pricing it.
-  On the quoted RunPod L4, Pass 2 needs at most 76 seconds per update for the
-  slower arm. If revised chunks or eligible placement still leave 400
-  updates unaffordable, record the broken budget assumption for realignment
-  before full training launches. Keep the experience budget at 256 streams.
+- `cc994277a` records all six Stage B attempts and the extra `w160l8`
+  encoder row-limit check. Use 256 rows for the `w160l8` pair and
+  `w384l8` GRU, and choose `w160l4` as the depth contrast. Etude confirmed
+  rental deletion.
 
-The wide GRU row comparison (`ca93b4060`) selected 256 rows for its measured
-32% reduction in active time per rollout row within the VRAM limit. The
-encoder retest (`4ca7fd57f`) still projects USD 15.22 for two RunPod seed
-pairs at 400 updates, above the USD 12.00 cap. Even its first four shared
-updates project USD 13.41. Colab refused the paired allocation. This breaks
-the Pass 2 budget assumption at the verified placement. Review and realign
-the endpoints, spending split or eligible placement before launching full
-training.
+Pass 2's 400-update budget assumption broke. The 256-row pair projects
+USD 15.22 on RunPod against USD 12.00, and Colab refused allocation. Even
+the first four shared updates alone project USD 13.41. Reconcile the
+endpoint, spending split or eligible placement before launching full
+training. The provisional one-seed GRU Pass 3 pair projects USD 7.01
+from separate shared windows. Keep 256 streams for both passes.
+
+The `w384l4` GRU had no training measurements after a warm-printing critic
+parity failure. The `w384l8` Transformer passed parity and logged six solo
+updates before a native collection stall. Etude retained the stack,
+256-slot snapshot, and update-6 rolling save. The stall and any wide
+Transformer timing at production row limits remain open for realignment.
 
 ### Pass 2: Frozen finding paragraph, `w160l8` encoder pair (400 updates, 2 seeds), scoring
 
