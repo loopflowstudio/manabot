@@ -549,8 +549,10 @@ def test_scene_and_v11_share_paired_tla_games(
         monkeypatch.setattr(
             agent_loader,
             "load_evaluator",
-            lambda path, precision, *, device: inference.load_evaluator(
-                path, precision, device="cpu"
+            lambda path, precision, *, device, compile_forward: (
+                inference.load_evaluator(
+                    path, precision, device="cpu", compile_forward=compile_forward
+                )
             ),
         )
     available = {"cpu": True, "mps": False, "mlx": True, "cuda": False}
