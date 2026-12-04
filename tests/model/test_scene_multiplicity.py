@@ -93,7 +93,11 @@ def test_telepathy_reduces_scene_pool_and_preserves_v11_unseen_counts() -> None:
 
 
 @pytest.mark.parametrize("source", ["battlefield", "sideboard"])
-def test_native_stacks_expand_to_same_logits_value_and_gradients(source: str) -> None:
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_native_stacks_expand_to_same_logits_value_and_gradients(
+    source: str,
+    card_frames: bool,
+) -> None:
     if source == "battlefield":
         env = priority_root(
             ("Opt",), ("Island", "Island", "Island", "Hill Giant", "Hare Apparent")
@@ -118,7 +122,7 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(source: str) ->
         for _ in range(3):
             env.scenario_force_battlefield(actor, "Island", ready=True)
         env.scenario_refresh()
-    scene = observe(env)
+    scene = observe(env, card_frames=card_frames)
     packed = PackedScenes.from_scenes([scene])
     definition = next(
         key for key, name in definition_names(env).items() if name == printing_name
@@ -157,13 +161,15 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(source: str) ->
     )
 
     torch.manual_seed(609)
-    policy = ScenePolicy(32, 4, depth=2).eval()
+    policy = ScenePolicy(32, 4, depth=2, card_frames=card_frames).eval()
     enable_messages(policy)
     stacked, separate = policy.prepare_many([packed.row(0), expanded.row(0)])
     scores = policy.forward_many([stacked, separate])
     torch.testing.assert_close(*scores, atol=2e-6, rtol=1e-5)
     torch.testing.assert_close(policy(stacked), scores[0], atol=2e-6, rtol=1e-5)
-    object_kind = list(dict(scene.columns())).index(word("NodeKind", "Object"))
+    object_kind = list(dict(scene.columns(card_frames))).index(
+        word("NodeKind", "Object")
+    )
     weights = (
         policy.blocks[0].qkv.weight,
         policy.blocks[0].forward_message.weight,

@@ -17,8 +17,9 @@ from manabot.policy.checkpoint import (
     read_safetensors,
 )
 from manabot.scene.config import SceneConfig
-from manabot.scene.input import Vocabulary, Word, program_vocabulary
+from manabot.scene.input import Vocabulary, Word
 from manabot.scene.rows import SceneSpace
+from managym._managym import _Scene
 
 type SceneColumns = tuple[
     tuple[Word, tuple[tuple[str, str, int | None, int | None], ...]], ...
@@ -96,15 +97,11 @@ def scene_family(record: Mapping[str, Any]) -> bool:
     return True
 
 
+def scene_columns(card_frames: bool) -> SceneColumns:
+    return tuple((kind, tuple(fields)) for kind, fields in _Scene.columns(card_frames))
+
+
 def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpoint:
-    return bind_scene_checkpoint(
-        path, record, SceneVocabulary.from_vocabulary(program_vocabulary()).columns
-    )
-
-
-def bind_scene_checkpoint(
-    path: Path, record: Mapping[str, Any], columns: SceneColumns
-) -> SceneCheckpoint:
     if not scene_family(record):
         raise UnsupportedPolicy("checkpoint does not name the Scene input")
     architecture = record["architecture"]
@@ -115,13 +112,23 @@ def bind_scene_checkpoint(
     hypers = record["hypers"]
     if record.keys() & {"belief_schema_identity", "belief_content_manifest_identity"}:
         raise UnsupportedPolicy("this Scene checkpoint requires belief input")
-    model = TypeAdapter(SceneConfig).validate_python(hypers["agent_hypers"])
+    vocabulary = SceneVocabulary.model_validate(record["writer_catalog"])
+    model_hypers = hypers["agent_hypers"]
+    # Earlier writers declared their layout through the column names alone.
+    if (
+        isinstance(architecture, Mapping)
+        and "card_frames" not in architecture
+        and "card_frames" not in model_hypers
+    ):
+        card_frames = vocabulary.columns == scene_columns(True)
+        model_hypers = {**model_hypers, "card_frames": card_frames}
+        architecture = {**architecture, "card_frames": card_frames}
+    model = TypeAdapter(SceneConfig).validate_python(model_hypers)
     if architecture != scene_architecture(model):
         raise ValueError(
             "Scene architecture receipt differs from its model configuration"
         )
-    vocabulary = SceneVocabulary.model_validate(record["writer_catalog"])
-    if vocabulary.columns != columns:
+    if vocabulary.columns != scene_columns(model.card_frames):
         raise UnsupportedPolicy(
             f"Scene checkpoint uses a different node layout; {written_at(record)}"
         )
@@ -141,7 +148,9 @@ def bind_scene_checkpoint(
                 f"parameter {name}: expected float32, got {parameter.dtype}"
             )
     settings = DecisionSettings.model_validate(hypers["observation_hypers"])
-    return SceneCheckpoint(model, SceneSpace(settings), vocabulary, parameters, binding)
+    return SceneCheckpoint(
+        model, SceneSpace(settings, model.card_frames), vocabulary, parameters, binding
+    )
 
 
 def rebind_embeddings[K](

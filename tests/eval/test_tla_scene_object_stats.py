@@ -22,8 +22,8 @@ from manabot.eval.agents import UnadmittedPolicyRows, read_checkpoint_inputs
 from manabot.eval.pairing import PairingSpec, play_pairing
 from manabot.eval.tla_trophy_deals import Deal, held_out_deal, trophy_heuristic
 from manabot.infra.identity import file_sha256
+from manabot.infra.provenance import runtime_fingerprints
 from manabot.policy.checkpoint import (
-    UnsupportedPolicy,
     read_safetensors,
     write_safetensors,
 )
@@ -112,11 +112,10 @@ def test_tla_schedule_preserves_deal_seeds_and_uses_earlier_checkpoint() -> None
 
 
 def v1_checkpoint(path: Path) -> CheckpointRef:
-    _, vocabulary = scorer.v1_vocabulary()
     space = SceneSpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
     with torch.random.fork_rng():
         torch.manual_seed(609)
-        policy = ScenePolicy(16, 2, depth=1, vocabulary=vocabulary, space=space)
+        policy = ScenePolicy(16, 2, depth=1, space=space)
     BACKEND.save_policy(policy, space, path, player_configs=None)
     arrays, metadata = read_safetensors(path)
     source = json.loads(metadata["source"])
@@ -143,14 +142,10 @@ def test_tla_scorer_isolates_unsupported_v1_match(
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
     ref = v1_checkpoint(tmp_path / "v1.safetensors")
-    with pytest.raises(
-        UnsupportedPolicy, match=f"different node layout.*{scorer.V1_REVISION}"
-    ):
-        read_checkpoint_inputs(ref)
-    with pytest.raises(
-        UnsupportedPolicy, match=f"different node layout.*{scorer.V1_REVISION}"
-    ):
-        BACKEND.load_policy(ref.path)
+    inputs = read_checkpoint_inputs(ref)
+    assert isinstance(inputs.space, SceneSpace) and not inputs.space.card_frames
+    _, space = BACKEND.load_policy(ref.path)
+    assert space == inputs.space
 
     combat = managym.Deck({"Mountain": 17, "Gray Ogre": 23})
     learn = managym.Deck({"Island": 17, "Pop Quiz": 23}, {"It'll Quench Ya!": 1})
@@ -200,6 +195,16 @@ def test_tla_scorer_isolates_unsupported_v1_match(
     assert all(row["valid"] for row in vector.tables["plays"])
     assert scalar.tables["plays"] == vector.tables["plays"]
     assert len(scalar.blobs) == len(vector.blobs) == 4
+
+
+def test_tla_scoring_keeps_frozen_scene_registration_abi() -> None:
+    # The opponent registration enters the arena key used for policy seeds.
+    frozen = "55a0852ec9fb1d2c50a27bbd1b89b25a31ae2cf4ad72e254cd1e61be2582b928"
+    for card_frames in (False, True):
+        runtime = runtime_fingerprints(
+            observation_space=SceneSpace(card_frames=card_frames)
+        )
+        assert runtime["observation_abi_sha256"] == frozen
 
 
 def test_remembered_library_rank_preserves_unrelated_stacking() -> None:

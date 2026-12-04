@@ -257,7 +257,7 @@ def test_pending_copy_reads_the_face_after_the_original_leaves() -> None:
     resolve(env)
     assert not env.observation_for_player(actor).stack_objects
 
-    pending = observe(env)
+    pending = observe(env, card_frames=True)
     copy = about(pending)
     assert printing(definition_names(env), pending, copy) == "Lightning Bolt"
     frame = columns(pending, copy)

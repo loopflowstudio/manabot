@@ -51,13 +51,14 @@ WORD = "(1, 1234567)"
 ERROR = f"unadmitted Scene program word {WORD}"
 
 
+@pytest.mark.parametrize("card_frames", [False, True])
 def test_scene_publishes_and_resumes_without_learner_milestones(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, card_frames: bool
 ) -> None:
     base = gray_ogre_self_play(horizon=4)
     assert base.checkpoint_learner is True
     values = base.model_dump(exclude={"checkpoint_learner"}) | {
-        "scene": SceneConfig(16, 2, depth=1),
+        "scene": SceneConfig(16, 2, depth=1, card_frames=card_frames),
         "learning": DampedPolicyLearning(gradient="damped_policy", ema=0.999),
         "transitions": 4,
         "checkpoint_every": 1,
@@ -80,7 +81,10 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         with record(resume=update > 1) as run:
             policy = self_play(settings, run, updates=update)
         assert policy.name == f"{update:08d}-ema.safetensors" and policy.is_file()
-        assert policy.with_name(f"{update:08d}-raw.safetensors").is_file()
+        raw = policy.with_name(f"{update:08d}-raw.safetensors")
+        restored, space = TorchBackend().load_policy(raw)
+        assert isinstance(restored, ScenePolicy)
+        assert isinstance(space, SceneSpace) and space.card_frames is card_frames
         assert not list(policy.parent.glob("*-learner.safetensors"))
         saved = read_state(out / "state")
         assert saved is not None and saved.record.at["updates"] == update
@@ -101,21 +105,27 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         ),
     ],
 )
+@pytest.mark.parametrize("card_frames", [False, True])
 def test_train_mode_collection_and_learner_agree_before_and_after_update(
-    device: str, precision: Precision, atol: float, monkeypatch: pytest.MonkeyPatch
+    device: str,
+    precision: Precision,
+    atol: float,
+    monkeypatch: pytest.MonkeyPatch,
+    card_frames: bool,
 ) -> None:
     if device == "cpu":
         monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
-    warm = SceneRows.from_scene(_scene(priority_root((), ("Island",))), 64)
+    observe = partial(_scene, card_frames=card_frames)
+    warm = SceneRows.from_scene(observe(priority_root((), ("Island",))), 64)
     env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
-    before = _scene(env)
+    before = observe(env)
     choose(env, "(Opt)")
     pay(env)
-    packed = PackedScenes.from_scenes([before, _scene(env)])
+    packed = PackedScenes.from_scenes([before, observe(env)])
     rows = SceneRows((packed.row(0), packed.row(1)) * 8, 64)
     with TorchBackend().runtime.scoped(1, precision, device):
         torch.manual_seed(609)
-        model = ScenePolicy(64, 4, depth=2)
+        model = ScenePolicy(64, 4, depth=2, card_frames=card_frames)
         learner = Learner(
             model, device, minibatch_rows=16, execution_rows=16, precision=precision
         )
@@ -253,7 +263,7 @@ def test_scene_trains_on_complete_tla_games(
         }
         assert collector.game_error_state.unreadable_counts == {WORD: 1}
 
-        def reject_word(env: managym.Env, count: int) -> None:
+        def reject_word(env: managym.Env, count: int, *, card_frames: bool) -> None:
             raise managym.AgentError(ERROR)
 
         monkeypatch.setattr(scene_rows, "_scene", reject_word)
@@ -275,17 +285,19 @@ def unreadable_slots(
             return getattr(native, name)
 
         def _scene_rows(
-            self, mask: list[bool], capacity: int, overflow: str
+            self, mask: list[bool], capacity: int, overflow: str, card_frames: bool
         ) -> tuple[dict[str, bytes], list[tuple[int, str, str]]]:
             nonlocal calls
             calls += 1
             slot = reads.get(calls)
             if slot is None:
-                return native._scene_rows(mask, capacity, overflow)
+                return native._scene_rows(mask, capacity, overflow, card_frames)
             assert mask[slot]
             readable = mask.copy()
             readable[slot] = False
-            tables, failures = native._scene_rows(readable, capacity, overflow)
+            tables, failures = native._scene_rows(
+                readable, capacity, overflow, card_frames
+            )
             return tables, [*failures, (slot, WORD, ERROR)]
 
     monkeypatch.setattr(env, "native", FailingProjection())

@@ -9,7 +9,6 @@ use std::{collections::HashMap, mem::size_of_val};
 
 #[derive(Default)]
 pub struct PackedScenes {
-    // compatibility: remove in 0.4.0 (scene-v1-layout)
     scenes: Vec<[i32; 10]>,
     nodes: Vec<[i32; 8]>,
     values: Vec<[i32; 1]>,
@@ -52,9 +51,7 @@ impl PackedScenes {
                     batch.node_programs.push([index]);
                 }
                 let value_start = coordinate(batch.values.len());
-                batch
-                    .values
-                    .extend(node.data.values().into_iter().map(|value| [value]));
+                node.data.write_values(|value| batch.values.push([value]));
                 let (kind, value) = node.data.kind().word();
                 batch.nodes.push([
                     i32::from(kind),
@@ -114,7 +111,7 @@ impl PackedScenes {
                 coordinate(scene.turn),
                 coordinate(scene.ask.holder),
                 coordinate(scene.viewer.0),
-                i32::from(scene.joins_remembered_library),
+                i32::from(scene.card_frames) | (i32::from(scene.writer_graph_changed) << 1),
             ]);
         }
         batch

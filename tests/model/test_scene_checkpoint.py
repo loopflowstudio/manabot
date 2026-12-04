@@ -16,13 +16,16 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
-from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
+from manabot.scene.rows import SceneRows, SceneSpace
 import managym
 from managym._managym import _scene
 
 
 @torch.no_grad()
-def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> None:
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
+    tmp_path: Path, card_frames: bool
+) -> None:
     players = [
         managym.PlayerConfig("p0", {"Island": 12, "Octopus Form": 12}),
         managym.PlayerConfig("p1", {"Mountain": 12, "Firebending Lesson": 12}),
@@ -30,11 +33,13 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
     env = managym.Env(seed=609)
     env.reset(players)
     space = SceneSpace.from_config(
-        ObservationConfig(max_actions=64, action_overflow="first-legal")
+        ObservationConfig(max_actions=64, action_overflow="first-legal"),
+        card_frames=card_frames,
     )
-    policy = ScenePolicy(16, 2, depth=1, space=space).eval()
-    rows = SceneRows(
-        (PackedScenes.from_scenes([_scene(env)]).row(0),), space.settings.max_actions
+    policy = ScenePolicy(16, 2, depth=1, space=space, card_frames=card_frames).eval()
+    rows = SceneRows.from_scene(
+        _scene(env, card_frames=card_frames),
+        space.settings.max_actions,
     )
     assert (rows.scenes[0].nodes["count"] > 1).any()
 
@@ -47,6 +52,8 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
     BACKEND.save_policy(policy, space, path, player_configs=players)
     meta = read_metadata(path)
     assert meta["policy_input"] == "scene"
+    assert meta["architecture"]["card_frames"] is card_frames
+    assert meta["hypers"]["agent_hypers"]["card_frames"] is card_frames
     assert "cards" not in meta["writer_catalog"]
     assert "cards.weight" not in read_safetensors(path)[0]
     assert "policy_input_version" not in meta["hypers"]["observation_hypers"]
@@ -59,13 +66,20 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
     torch.testing.assert_close(scores(restored), expected, atol=0, rtol=0)
 
     arrays, metadata = read_safetensors(path)
+    legacy = json.loads(metadata["hypers"])
+    del legacy["agent_hypers"]["card_frames"]
+    metadata["hypers"] = json.dumps(legacy)
+    architecture = dict(meta["architecture"])
+    del architecture["card_frames"]
+    metadata["architecture"] = json.dumps(architecture)
     catalog = json.loads(metadata["writer_catalog"])
     catalog["words"].reverse()
     arrays["words.weight"] = arrays["words.weight"][::-1].copy()
     metadata["writer_catalog"] = json.dumps(catalog)
     write_safetensors(path, arrays, metadata)
-    rebound, _ = BACKEND.load_policy(path)
+    rebound, rebound_space = BACKEND.load_policy(path)
     assert isinstance(rebound, ScenePolicy)
+    assert rebound_space == space
     torch.testing.assert_close(scores(rebound), expected, atol=0, rtol=0)
 
     columns = catalog["columns"]
@@ -89,7 +103,6 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
 
     catalog["columns"] = columns
     metadata["writer_catalog"] = json.dumps(catalog)
-    architecture = dict(meta["architecture"])
     del architecture["card_content"]
     legacy = json.loads(metadata["hypers"])
     legacy["agent_hypers"]["identity_dropout"] = 0.5

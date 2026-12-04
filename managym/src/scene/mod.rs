@@ -22,7 +22,7 @@ use nodes::Column;
 pub(crate) use nodes::EventWord;
 #[cfg(not(test))]
 use nodes::EventWord;
-use nodes::{EffectNode, ObjectNode, Player, Turn};
+use nodes::{CardFrame, EffectNode, ObjectNode, Player, Turn};
 use nodes::{Node, NodeData};
 
 use self::instructions::Instructions;
@@ -239,8 +239,8 @@ pub struct Scene {
     pub turn: usize,
     pub(crate) ask: Ask,
     action_metadata: Vec<(i32, bool)>,
-    // compatibility: remove in 0.4.0 (scene-v1-layout)
-    joins_remembered_library: bool,
+    writer_graph_changed: bool,
+    card_frames: bool,
 }
 
 #[cfg(feature = "python")]
@@ -260,8 +260,14 @@ impl Scene {
     }
 
     #[staticmethod]
-    fn columns() -> Vec<(Word, Vec<Column>)> {
-        nodes::columns()
+    #[pyo3(signature = (card_frames=false))]
+    fn columns(card_frames: bool) -> Vec<(Word, Vec<Column>)> {
+        nodes::columns(card_frames)
+    }
+
+    #[getter]
+    fn card_frames(&self) -> bool {
+        self.card_frames
     }
 
     #[getter]
@@ -407,6 +413,8 @@ fn inset_word(profile: SpellProfile) -> Option<Word> {
 struct Projection<'a> {
     game: &'a Game,
     viewer: PlayerId,
+    card_frames: bool,
+    has_outside_game: bool,
     targets: HashMap<Target, usize>,
     cards: HashMap<ObjectId, usize>,
     remembered_library: Vec<usize>,
@@ -424,8 +432,18 @@ struct Projection<'a> {
 }
 
 impl Projection<'_> {
-    fn node(&mut self, data: NodeData, definition: Option<CardDefId>, program: Program) -> usize {
+    fn node(
+        &mut self,
+        mut data: NodeData,
+        definition: Option<CardDefId>,
+        program: Program,
+    ) -> usize {
         let index = self.nodes.len();
+        if self.card_frames {
+            if let NodeData::Object(object) = &mut data {
+                object.frame.get_or_insert_default();
+            }
+        }
         self.nodes.push(Node {
             data,
             programs: if program.is_empty() {
@@ -555,10 +573,22 @@ impl Projection<'_> {
         for (id, view) in game.characteristics_many(permanents) {
             let perm = game.state.permanents[id].as_ref().unwrap();
             let object = &game.state[perm.object];
+            let (power, toughness) = view.pt();
+            let frame = self.card_frames.then(|| CardFrame {
+                plus_one_counters: perm.counter_count(CounterKind::PlusOnePlusOne),
+                ..CardFrame::new(
+                    &view.types,
+                    view.is_legendary,
+                    view.keywords,
+                    game.object_mana_value(perm.object),
+                )
+            });
             let node = self.node(
                 NodeData::Object(ObjectNode {
                     zone: ZoneType::Battlefield as i32 + 1,
-                    plus_one_counters: perm.counter_count(CounterKind::PlusOnePlusOne),
+                    power,
+                    toughness,
+                    frame,
                     damage: perm.damage,
                     tapped: perm.tapped.into(),
                     attacking: perm.attacking.into(),
@@ -572,13 +602,7 @@ impl Projection<'_> {
                     .into(),
                     is_token: (object.kind() == ObjectKind::Token).into(),
                     exhausted_abilities: view.exhausted_abilities(perm),
-                    ..ObjectNode::frame(
-                        &view.types,
-                        view.is_legendary,
-                        view.keywords,
-                        view.pt(),
-                        game.object_mana_value(perm.object),
-                    )
+                    ..ObjectNode::default()
                 }),
                 game.observed_permanent_definition(self.viewer, perm),
                 vec![],
@@ -680,12 +704,16 @@ impl Projection<'_> {
                 let (card, frame) = match copy_face {
                     Some(face) => (
                         face,
-                        self.printed_frame(face, s.controller, face.mana_value_with_x(s.x)),
+                        self.printed_frame(face, s.controller, || face.mana_value_with_x(s.x)),
                     ),
                     None => {
                         let card = &self.game.state[s.object];
-                        let keywords = self.game.spell_keywords(s.object, s.controller);
-                        (card, self.live_frame(s.object, card, keywords))
+                        (
+                            card,
+                            self.live_frame(s.object, card, || {
+                                self.game.spell_keywords(s.object, s.controller)
+                            }),
+                        )
                     }
                 };
                 self.spell_node(
@@ -808,10 +836,13 @@ impl Projection<'_> {
         // A reference can outlast the appearance it names.
         let reference = self.game.target_reference(target, self.viewer);
         let data = match target {
-            Target::Permanent(id) if self.game.permanent_object(id).is_none() => self
-                .game
-                .departed_permanent_lki(id)
-                .map(Self::departed_frame),
+            Target::Permanent(id)
+                if self.card_frames && self.game.permanent_object(id).is_none() =>
+            {
+                self.game
+                    .departed_permanent_lki(id)
+                    .map(Self::departed_frame)
+            }
             Target::StackSpell(object) | Target::GraveyardCard(object) => {
                 Some(self.reference_frame(object, reference))
             }
@@ -835,7 +866,7 @@ impl Projection<'_> {
     }
 
     fn reference_frame(&self, object: ObjectId, reference: VisibleReference) -> ObjectNode {
-        if reference == VisibleReference::default() {
+        if !self.card_frames || reference == VisibleReference::default() {
             return ObjectNode::default();
         }
         if let Some(lki) = self.game.object_lki(object) {
@@ -844,28 +875,33 @@ impl Projection<'_> {
         if reference.definition.is_some() {
             if let Some(spell) = self.game.state.spell_lki.get(&object) {
                 return ObjectNode {
-                    mana_value: spell.mana_value.into(),
+                    frame: Some(CardFrame {
+                        mana_value: spell.mana_value.into(),
+                        ..CardFrame::default()
+                    }),
                     ..ObjectNode::default()
                 };
             }
             if let Ok(card) = self.game.state.object(object) {
-                return self.live_frame(object, card, card.keywords);
+                return self.live_frame(object, card, || card.keywords);
             }
         }
         ObjectNode::default()
     }
 
     fn departed_frame(lki: &ObjectLki) -> ObjectNode {
-        ObjectNode {
-            plus_one_counters: lki.counters.get(CounterKind::PlusOnePlusOne),
-            ..ObjectNode::frame(
-                &lki.battlefield.types,
-                lki.battlefield.is_legendary,
-                lki.keywords,
-                (lki.power, lki.toughness),
-                lki.battlefield.mana_value,
-            )
-        }
+        ObjectNode::with_frame(
+            (lki.power, lki.toughness),
+            CardFrame {
+                plus_one_counters: lki.counters.get(CounterKind::PlusOnePlusOne),
+                ..CardFrame::new(
+                    &lki.battlefield.types,
+                    lki.battlefield.is_legendary,
+                    lki.keywords,
+                    lki.battlefield.mana_value,
+                )
+            },
+        )
     }
 
     fn edge(&mut self, source: usize, target: usize, (kind, label): Relation) -> &mut Edge {
@@ -971,10 +1007,14 @@ impl Projection<'_> {
 /// can request a first-legal prefix after enforcing its own action capacity.
 #[cfg(test)]
 pub(crate) fn project(game: &Game) -> Result<Scene, SceneReadError> {
-    project_with_offer_limit(game, usize::MAX)
+    project_with_offer_limit(game, usize::MAX, true)
 }
 
-pub(crate) fn project_with_offer_limit(game: &Game, limit: usize) -> Result<Scene, SceneReadError> {
+pub(crate) fn project_with_offer_limit(
+    game: &Game,
+    limit: usize,
+    card_frames: bool,
+) -> Result<Scene, SceneReadError> {
     let space = game
         .action_space()
         .ok_or_else(|| SceneReadError::projection("Scene requires a decision"))?;
@@ -985,6 +1025,8 @@ pub(crate) fn project_with_offer_limit(game: &Game, limit: usize) -> Result<Scen
     let mut view = Projection {
         game,
         viewer,
+        card_frames,
+        has_outside_game: false,
         targets: HashMap::new(),
         cards: HashMap::new(),
         remembered_library: Vec::new(),
@@ -1093,7 +1135,8 @@ pub(crate) fn project_with_offer_limit(game: &Game, limit: usize) -> Result<Scen
                 )
             })
             .collect(),
-        joins_remembered_library: false,
+        writer_graph_changed: view.has_outside_game,
+        card_frames,
     };
     stack_objects(game, &mut scene, view.cards, &view.remembered_library);
     Ok(scene)
@@ -1115,8 +1158,7 @@ fn stack_objects(
     }
     // A remembered rank fixes a card's position even when no edge names it.
     for &row in remembered_library {
-        // compatibility: remove in 0.4.0 (scene-v1-layout)
-        view.joins_remembered_library |= bound[row];
+        view.writer_graph_changed |= bound[row];
         bound[row] = true;
     }
     let mut candidates: Vec<_> = objects

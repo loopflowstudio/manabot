@@ -28,7 +28,6 @@ from manabot.scene.input import (
     SceneBatch,
     SceneGraph,
     SceneInput,
-    Vocabulary,
     pack_nodes,
     prepare,
     prepare_card_batch,
@@ -171,18 +170,20 @@ class ScenePolicy(nn.Module):
         *,
         depth: int = 8,
         encoder: Encoder = "gru",
+        card_frames: bool = False,
         space: SceneSpace | None = None,
-        vocabulary: Vocabulary | None = None,
     ) -> None:
         super().__init__()
         if heads is None:
             head_width = next(d for d in (64, 32, 16, 8, 4, 1) if width % d == 0)
             heads = width // head_width
-        self.config = SceneConfig(width, heads, depth, encoder)
-        self.observation_space = space or SceneSpace()
+        self.config = SceneConfig(width, heads, depth, encoder, card_frames)
+        self.observation_space = space or SceneSpace(card_frames=card_frames)
+        if self.observation_space.card_frames != card_frames:
+            raise ValueError("Scene space and policy have different card frame layouts")
         self.world_binding: dict | None = None
         self.value_semantic = "signed_outcome"
-        self.vocabulary = program_vocabulary() if vocabulary is None else vocabulary
+        self.vocabulary = program_vocabulary(card_frames)
         self.words = nn.Embedding(len(self.vocabulary.words), width)
         self.number = nn.Linear(1, width, bias=False)
         self.gru = (

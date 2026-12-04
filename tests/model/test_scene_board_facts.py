@@ -61,7 +61,7 @@ def test_card_frame_follows_cda_from_scry_through_casting() -> None:
         assert frame["is_creature"] == frame["is_legendary"] == 1
 
     hand_zone = int(managym.ZoneEnum.HAND) + 1
-    priority = observe(env)
+    priority = observe(env, card_frames=True)
     (vehicle,) = [
         i
         for i, node in enumerate(priority.nodes)
@@ -71,6 +71,13 @@ def test_card_frame_follows_cda_from_scry_through_casting() -> None:
     frame = columns(priority, vehicle)
     assert (frame["power"], frame["toughness"], frame["mana_value"]) == (4, 4, 3)
     assert frame["is_artifact"] == frame["reach"] == 1 and frame["is_creature"] == 0
+    base = observe(env)
+    assert len(base.nodes) == len(priority.nodes)
+    old_row = columns(base, vehicle)
+    assert len(old_row) == 20
+    assert (old_row["power"], old_row["toughness"]) == (0, 0)
+    ogres = battlefield(env, base, "Gray Ogre")
+    assert {columns(base, ogre)["power"] for ogre in ogres} == {2}
     (pool,) = [
         i
         for i, node in enumerate(priority.nodes)
@@ -82,11 +89,11 @@ def test_card_frame_follows_cda_from_scry_through_casting() -> None:
 
     choose(env, tome)
     resolve(env)
-    scry = observe(env)
+    scry = observe(env, card_frames=True)
     (looked,) = [edge.target for edge in scry.edges if answer(edge, "looked")]
     check_suki(scry, looked)
     choose(env, "on top")
-    remembered = observe(env)
+    remembered = observe(env, card_frames=True)
     (top,) = [
         i
         for i, node in enumerate(remembered.nodes)
@@ -97,11 +104,11 @@ def test_card_frame_follows_cda_from_scry_through_casting() -> None:
     for land in mana:
         choose(env, f"({land})")
     choose(env, suki)
-    announced = observe(env)
+    announced = observe(env, card_frames=True)
     check_suki(announced, about(announced))
     for _ in range(2):
         choose(env, "Spend {W}")
-    stacked = observe(env)
+    stacked = observe(env, card_frames=True)
     check_suki(stacked, about(stacked))
     assert columns(stacked, about(stacked))["stack_depth"] == 1
 

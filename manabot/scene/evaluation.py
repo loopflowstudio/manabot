@@ -52,7 +52,7 @@ class SceneSpec:
     def prepare(self, rows: SceneRows) -> Prepared[np.ndarray]:
         return prepare_rows(
             rows,
-            program_vocabulary(),
+            program_vocabulary(self.model.card_frames),
             encoder=self.model.encoder,
             prepare_cards=False,
         )

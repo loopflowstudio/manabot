@@ -28,16 +28,19 @@ class SceneSpace:
     """Native match and offer settings for Scene collection."""
 
     settings: DecisionSettings = DecisionSettings()
+    card_frames: bool = False
 
     @classmethod
-    def from_config(cls, config: "ObservationConfig") -> "SceneSpace":
+    def from_config(
+        cls, config: "ObservationConfig", *, card_frames: bool = False
+    ) -> "SceneSpace":
         if (
             config.max_decision_records
             or config.decision_memory_include_own
             or config.policy_history_version
         ):
             raise ValueError("Scene does not support observation history")
-        return cls(DecisionSettings.from_config(config))
+        return cls(DecisionSettings.from_config(config), card_frames)
 
     def decision_rows(
         self,
@@ -55,7 +58,10 @@ class SceneSpace:
             self.settings.max_actions,
             self.settings.action_overflow,
         )
-        return SceneRows.from_scene(_scene(engine, count), self.settings.max_actions)
+        return SceneRows.from_scene(
+            _scene(engine, count, card_frames=self.card_frames),
+            self.settings.max_actions,
+        )
 
     def live_rows(self, scene: _Scene, count: int) -> "SceneRows":
         """Academy supplies the complete live offer set."""
@@ -87,7 +93,10 @@ class SceneSpace:
 
         with env.guard_decision_rows(slots, mask):
             tables, errors = env.native._scene_rows(
-                mask, self.settings.max_actions, self.settings.action_overflow
+                mask,
+                self.settings.max_actions,
+                self.settings.action_overflow,
+                self.card_frames,
             )
         failures = {
             slot: SceneReadFailure(site, message) for slot, site, message in errors
@@ -130,8 +139,7 @@ class PackedScenes:
             scene_table(
                 tables["scenes"],
                 "node_start node_end edge_start edge_end action_start action_end "
-                # compatibility: remove in 0.4.0 (scene-v1-layout)
-                "turn holder viewer joins_remembered_library",
+                "turn holder viewer flags",
             ),
             scene_table(
                 tables["nodes"],
@@ -161,6 +169,15 @@ class PackedScenes:
 class SceneRow:
     batch: PackedScenes
     bounds: np.void
+
+    @property
+    def card_frames(self) -> bool:
+        return bool(self.bounds["flags"] & 1)
+
+    @property
+    def writer_graph_changed(self) -> bool:
+        """The graph has outside-game cards or joins through remembered library rows."""
+        return bool(self.bounds["flags"] & 2)
 
     @property
     def viewer(self) -> int:

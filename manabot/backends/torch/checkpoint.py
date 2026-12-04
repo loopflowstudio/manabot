@@ -69,7 +69,6 @@ from manabot.scene.checkpoint import (
     scene_architecture,
     scene_family,
 )
-from manabot.scene.input import Vocabulary
 from manabot.scene.rows import SceneSpace
 import managym
 
@@ -359,12 +358,8 @@ def save_scene_policy(
     write_safetensors(target, parameters, checkpoint_metadata(record))
 
 
-def restore_scene_policy(
-    checkpoint: SceneCheckpoint, *, vocabulary: Vocabulary | None = None
-) -> ScenePolicy:
-    agent = ScenePolicy(
-        **asdict(checkpoint.model), space=checkpoint.space, vocabulary=vocabulary
-    )
+def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:
+    agent = ScenePolicy(**asdict(checkpoint.model), space=checkpoint.space)
     saved = checkpoint.vocabulary
     current = SceneVocabulary.from_vocabulary(agent.vocabulary)
     parameters = dict(checkpoint.parameters)

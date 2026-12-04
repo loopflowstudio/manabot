@@ -81,13 +81,14 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
             unreachable!()
         };
         assert_eq!((data.power, data.toughness), (3, 3));
-        assert_eq!(data.plus_one_counters, 1);
-        assert_eq!(data.mana_value, 0);
-        assert_eq!(data.is_creature, 1);
+        let frame = data.frame.as_ref().unwrap();
+        assert_eq!(frame.plus_one_counters, 1);
+        assert_eq!(frame.mana_value, 0);
+        assert_eq!(frame.is_creature, 1);
         assert!(scene
             .nodes
             .iter()
-            .all(|node| { !matches!(&node.data, NodeData::Object(data) if data.outside == 1) }));
+            .all(|node| { !matches!(&node.data, NodeData::Object(data) if data.frame.as_ref().unwrap().outside == 1) }));
         let characteristics = face.programs.last().unwrap();
         assert!(characteristics.contains(&variant("CardType::Creature")));
         assert!(!characteristics.contains(&variant("CardType::Land")));
@@ -100,15 +101,22 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
 #[test]
 fn object_keyword_columns_follow_the_observation_flags() {
     use crate::agent::observation::KEYWORD_COUNT;
-    let columns = nodes::NodeKind::Object.columns();
+    let columns = |card_frames| {
+        nodes::columns(card_frames)
+            .into_iter()
+            .find(|(kind, _)| *kind == nodes::NodeKind::Object.word())
+            .unwrap()
+            .1
+    };
+    let base = columns(false);
+    let columns = columns(true);
+    assert_eq!(base.len(), 20);
     assert_eq!(columns.len(), 47);
+    assert_eq!(base, columns[..20]);
     for (index, keyword) in Keyword::ALL[..KEYWORD_COUNT].iter().enumerate() {
-        let node = NodeData::Object(ObjectNode::frame(
-            &CardTypes::default(),
-            false,
-            Keywords::of(&[*keyword]),
+        let node = NodeData::Object(ObjectNode::with_frame(
             (0, 0),
-            0,
+            CardFrame::new(&CardTypes::default(), false, Keywords::of(&[*keyword]), 0),
         ));
         let start = columns.len() - KEYWORD_COUNT;
         assert_eq!(columns[start + index].0, keyword.name());
@@ -380,7 +388,7 @@ pub(crate) fn check_execution_choice(
     let holder = scene.ask.holder;
     let viewer = game.action_space().unwrap().player.unwrap();
     let words = vocabulary_words();
-    let columns: std::collections::HashMap<_, _> = nodes::columns().into_iter().collect();
+    let columns: std::collections::HashMap<_, _> = nodes::columns(true).into_iter().collect();
     for node in &scene.nodes {
         let kind = node.data.kind().word();
         assert!(words.contains(&kind));

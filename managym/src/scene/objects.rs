@@ -1,7 +1,7 @@
 //! Visible cards, remembered zone facts and the remaining disclosed deck pool.
 use super::{
-    answer, nodes::POOL_ZONE, program, AnswerLabel, EdgeKind, NodeData, ObjectNode, Projection,
-    SceneReadError,
+    answer, nodes::POOL_ZONE, program, AnswerLabel, CardFrame, EdgeKind, NodeData, ObjectNode,
+    Projection, SceneReadError,
 };
 use crate::{
     agent::{action::Action, observation::visit_visible_cards},
@@ -132,12 +132,15 @@ impl Projection<'_> {
             return node;
         }
         let record = self.game.state.entry_object(object);
+        let mut data = self.live_frame(object, record, || record.keywords);
+        if let Some(frame) = &mut data.frame {
+            frame.outside = zone.is_none().into();
+        }
         let node = self.node(
             NodeData::Object(ObjectNode {
                 zone: zone.map_or(0, |zone| zone as i32 + 1),
-                outside: zone.is_none().into(),
                 viewer_owns: (record.owner == self.viewer).into(),
-                ..self.live_frame(object, record, record.keywords)
+                ..data
             }),
             Some(record.definition_id),
             Vec::new(),
@@ -150,37 +153,47 @@ impl Projection<'_> {
         &self,
         object: ObjectId,
         record: &Object,
-        keywords: Keywords,
+        keywords: impl FnOnce() -> Keywords,
     ) -> ObjectNode {
-        let game = self.game;
-        ObjectNode {
-            plus_one_counters: game
-                .state
-                .object_counters
-                .get(&object)
-                .map_or(0, |counters| counters.get(CounterKind::PlusOnePlusOne)),
-            ..ObjectNode::frame(
-                &record.types,
-                record.is_legendary(),
-                keywords,
-                game.object_pt(object),
-                game.object_mana_value(object),
-            )
+        if !self.card_frames {
+            return ObjectNode::default();
         }
+        let game = self.game;
+        ObjectNode::with_frame(
+            game.object_pt(object),
+            CardFrame {
+                plus_one_counters: game
+                    .state
+                    .object_counters
+                    .get(&object)
+                    .map_or(0, |counters| counters.get(CounterKind::PlusOnePlusOne)),
+                ..CardFrame::new(
+                    &record.types,
+                    record.is_legendary(),
+                    keywords(),
+                    game.object_mana_value(object),
+                )
+            },
+        )
     }
 
     pub(super) fn printed_frame(
         &self,
         face: &PrintedCharacteristics,
         player: PlayerId,
-        mana_value: u8,
+        mana_value: impl FnOnce() -> u8,
     ) -> ObjectNode {
-        ObjectNode::frame(
-            &face.types,
-            face.is_legendary(),
-            face.keywords,
+        if !self.card_frames {
+            return ObjectNode::default();
+        }
+        ObjectNode::with_frame(
             self.game.printed_pt(face, player),
-            mana_value,
+            CardFrame::new(
+                &face.types,
+                face.is_legendary(),
+                face.keywords,
+                mana_value(),
+            ),
         )
     }
 
@@ -191,19 +204,21 @@ impl Projection<'_> {
         definition: Option<CardDefId>,
         count: u32,
     ) -> usize {
-        let frame = definition
-            .and_then(|id| default_content_pack().definition(id))
-            .map_or_else(ObjectNode::default, |card| {
+        let mut data = ObjectNode::default();
+        if self.card_frames {
+            if let Some(card) = definition.and_then(|id| default_content_pack().definition(id)) {
                 let face = &card.printed;
-                let mana_value = face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
-                self.printed_frame(face, seat, mana_value)
-            });
+                data = self.printed_frame(face, seat, || {
+                    face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value)
+                });
+                data.frame.as_mut().unwrap().outside = (zone == 0).into();
+            }
+        }
         let node = self.node(
             NodeData::Object(ObjectNode {
                 zone,
-                outside: (zone == 0).into(),
                 viewer_owns: (seat == self.viewer).into(),
-                ..frame
+                ..data
             }),
             definition,
             Vec::new(),
@@ -214,6 +229,7 @@ impl Projection<'_> {
 
     pub(super) fn sideboard(&mut self, seats: [PlayerId; 2], actions: &[Action]) {
         let game = self.game;
+        let in_game = self.nodes.len();
         for object in game.revealed_outside_game() {
             self.live_card(object, None);
         }
@@ -244,8 +260,8 @@ impl Projection<'_> {
                 _ => {}
             }
         }
-        let visible_access = self.nodes.iter().any(|node| {
-            matches!(&node.data, NodeData::Object(data) if data.zone != POOL_ZONE && data.outside == 0)
+        let visible_access = self.nodes[..in_game].iter().any(|node| {
+            matches!(&node.data, NodeData::Object(data) if data.zone != POOL_ZONE)
                 && node
                     .definition
                     .is_some_and(|id| accesses_outside_game(CardDefId(id)))
@@ -274,5 +290,6 @@ impl Projection<'_> {
                 self.card_count(0, seat, Some(definition), count);
             }
         }
+        self.has_outside_game = self.nodes.len() > in_game;
     }
 }

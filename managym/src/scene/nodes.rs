@@ -67,11 +67,12 @@ pub(crate) type Column = (&'static str, &'static str, Option<u16>, Option<u16>);
 
 // Named construction, Python node order and column readings come from the same fields.
 macro_rules! columns {
-    ($name:ident { $($field:ident : $kind:ident),+ $(,)? } $(+ $keywords:ident)?) => {
+    ($name:ident { $($field:ident : $kind:ident),+ $(,)? } $(+ $keywords:ident)? $(; $extra:ident : $extra_type:ty)?) => {
         #[derive(Clone, Debug, Default, PartialEq, Eq)]
         pub(crate) struct $name {
             $(pub(crate) $field: i32,)+
             $(pub(crate) $keywords: [i32; KEYWORD_COUNT],)?
+            $(pub(crate) $extra: Option<$extra_type>,)?
         }
         impl $name {
             fn columns() -> Vec<Column> {
@@ -79,10 +80,11 @@ macro_rules! columns {
                 $(let columns = columns.into_iter().chain(Self::$keywords());)?
                 columns.into_iter().collect()
             }
-            fn values(&self) -> Vec<i32> {
-                let values = [$(self.$field),+];
-                $(let values = values.into_iter().chain(self.$keywords);)?
-                values.into_iter().collect()
+            fn values(&self) -> impl Iterator<Item = i32> + '_ {
+                let values = [$(self.$field),+].into_iter();
+                $(let values = values.chain(self.$keywords);)?
+                $(let values = values.chain(self.$extra.iter().flat_map(<$extra_type>::values));)?
+                values
             }
         }
     };
@@ -120,6 +122,10 @@ columns!(
         summoning_sick: FLAG,
         is_token: FLAG,
         exhausted_abilities: COUNT,
+    }; frame: CardFrame
+);
+columns!(
+    CardFrame {
         mana_value: COUNT,
         plus_one_counters: COUNT,
         outside: FLAG,
@@ -136,24 +142,21 @@ columns!(
     } + keywords
 );
 
-impl ObjectNode {
+impl CardFrame {
     fn keywords() -> impl Iterator<Item = Column> {
         Keyword::ALL[..KEYWORD_COUNT]
             .iter()
             .map(|keyword| (keyword.name(), FLAG.name(), FLAG.scale(), FLAG.size()))
     }
 
-    pub(super) fn frame(
+    pub(super) fn new(
         types: &CardTypes,
         is_legendary: bool,
         keywords: Keywords,
-        (power, toughness): (i32, i32),
         mana_value: u8,
     ) -> Self {
         let has = |kind| i32::from(types.types.contains(&kind));
         Self {
-            power,
-            toughness,
             mana_value: mana_value.into(),
             is_creature: has(CardType::Creature),
             is_instant: has(CardType::Instant),
@@ -166,6 +169,17 @@ impl ObjectNode {
             is_battle: has(CardType::Battle),
             is_legendary: is_legendary.into(),
             keywords: KeywordData(keywords).flags().map(i32::from),
+            ..Self::default()
+        }
+    }
+}
+
+impl ObjectNode {
+    pub(super) fn with_frame((power, toughness): (i32, i32), frame: CardFrame) -> Self {
+        Self {
+            power,
+            toughness,
+            frame: Some(frame),
             ..Self::default()
         }
     }
@@ -190,7 +204,16 @@ macro_rules! node_types {
         pub(crate) enum NodeData { $($kind($fields)),+ }
         impl NodeData {
             pub(crate) fn kind(&self) -> NodeKind { match self { $(Self::$kind(_) => NodeKind::$kind),+ } }
-            pub(crate) fn values(&self) -> Vec<i32> { match self { $(Self::$kind(node) => node.values()),+ } }
+            pub(crate) fn write_values(&self, write: impl FnMut(i32)) {
+                match self { $(Self::$kind(node) => node.values().for_each(write)),+ }
+            }
+
+            #[cfg(any(feature = "python", test))]
+            pub(crate) fn values(&self) -> Vec<i32> {
+                let mut values = Vec::new();
+                self.write_values(|value| values.push(value));
+                values
+            }
         }
         impl NodeKind {
             pub(super) fn columns(self) -> Vec<Column> { match self { $(Self::$kind => $fields::columns()),+ } }
@@ -247,9 +270,15 @@ pub(crate) fn words() -> Vec<Word> {
         .collect()
 }
 
-pub(super) fn columns() -> Vec<(Word, Vec<Column>)> {
+pub(super) fn columns(card_frames: bool) -> Vec<(Word, Vec<Column>)> {
     NodeKind::ALL
         .iter()
-        .map(|kind| (kind.word(), kind.columns()))
+        .map(|kind| {
+            let mut fields = kind.columns();
+            if card_frames && matches!(kind, NodeKind::Object) {
+                fields.extend(CardFrame::columns());
+            }
+            (kind.word(), fields)
+        })
         .collect()
 }

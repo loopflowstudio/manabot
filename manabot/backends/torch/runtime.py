@@ -91,6 +91,7 @@ def create_scene_policy(space: SceneSpace, config: SceneConfig) -> ScenePolicy:
         config.heads,
         depth=config.depth,
         encoder=config.encoder,
+        card_frames=config.card_frames,
         space=space,
     )
 

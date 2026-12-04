@@ -357,6 +357,7 @@ class FrontierConfig(BaseModel):
     workers: Literal[1, 2, 4] = 4
     streams: int = Field(default=256, ge=2)
     policy_input: Literal["v11", "scene"] = "v11"
+    card_frames: bool = Field(default=False, exclude_if=lambda value: not value)
     checkpoint_every: int | None = Field(
         default=None, ge=1, exclude_if=lambda value: value is None
     )
@@ -388,6 +389,7 @@ def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPla
             network.num_attention_heads,
             network.attention_layers,
             encoder="gru",
+            card_frames=config.card_frames,
         )
         if config.policy_input == "scene"
         else None

@@ -56,12 +56,12 @@ def test_disturb_mana_value_at_target_payment_and_stack() -> None:
     for land in ("Plains", "Plains", "Island", "Island", "Island"):
         choose(env, f"({land})")
     choose(env, "Drogskol Armaments")
-    targeting = observe(env)
+    targeting = observe(env, card_frames=True)
     choose(env, "Gray Ogre")
-    payment = observe(env)
+    payment = observe(env, card_frames=True)
     for _ in range(3):
         choose(env, "Spend {U}")
-    stacked = observe(env)
+    stacked = observe(env, card_frames=True)
 
     names = definition_names(env)
     for scene, depth in ((targeting, 0), (payment, 0), (stacked, 1)):
@@ -582,13 +582,13 @@ def test_paid_omen_announces_x_and_applies_it_on_resolution(
     logits, _ = policy(position)
     assert logits.unique().numel() == len(amounts)
     env.step(position.actions[amounts[2]])
-    paying = observe(env)
+    paying = observe(env, card_frames=True)
     assert ask_text(paying)[0] == word("variant", "CostComponent::Mana")
     assert programs_about(paying)[: len(texts)] == texts
     assert columns(paying, about(paying))["x"] == 2
     assert columns(paying, about(paying))["mana_value"] == 4
     pay(env)
-    stacked = observe(env)
+    stacked = observe(env, card_frames=True)
     assert programs_about(stacked) == texts
     assert columns(stacked, about(stacked))["x"] == 2
     assert columns(stacked, about(stacked))["mana_value"] == 4
@@ -710,11 +710,11 @@ def test_modal_creature_faces_with_empty_spell_text_score_differently(
     (gradient,) = torch.autograd.grad(difference, numbers)
     assert gradient[tokens[start : start + len(words)]].count_nonzero()
     env.step(position.actions[back.offered])
-    paying = observe(env)
+    paying = observe(env, card_frames=True)
     assert paying.nodes[about(paying)].definition == back_id
     assert columns(paying, about(paying))["mana_value"] == 5
     pay(env)
-    stacked = observe(env)
+    stacked = observe(env, card_frames=True)
     assert stacked.nodes[about(stacked)].definition == back_id
     assert columns(stacked, about(stacked))["mana_value"] == 5
     resolve(env)

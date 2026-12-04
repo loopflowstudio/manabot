@@ -1,6 +1,7 @@
 """Score Pop Quiz's native choices and check the sideboard visibility boundary."""
 
 from dataclasses import fields
+from functools import partial
 
 import pytest
 import torch
@@ -11,7 +12,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import reset_to_first_main
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _Scene, _scene
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
@@ -34,12 +35,13 @@ def sideboard(env: managym.Env, scene: _Scene) -> dict[str, float]:
     for index, node in enumerate(scene.nodes):
         if (
             node.kind != word("NodeKind", "Object")
-            or not columns(scene, index)["outside"]
+            or columns(scene, index)["zone"] != 0
         ):
             continue
         assert node.definition is not None
         name = names[node.definition]
-        assert columns(scene, index)["zone"] == 0
+        if scene.card_frames:
+            assert columns(scene, index)["outside"] == 1
         counts[name] = counts.get(name, 0) + node.count
     return counts
 
@@ -77,7 +79,7 @@ def test_sideboard_card_alone_does_not_enable_inventory(sideboard_card: str) -> 
         ({"Island": 2, sideboard_card: 1}, {"Forest": 1}),
         deck={"Plains": 17, "Savannah Lions": 23},
     )
-    assert sideboard(env, observe(env)) == {}
+    assert sideboard(env, _scene(env)) == {}
 
 
 def cast_pop_quiz(env: managym.Env, player: int) -> None:
@@ -95,7 +97,11 @@ def cast_pop_quiz(env: managym.Env, player: int) -> None:
 
 
 @torch.no_grad()
-def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline(
+    card_frames: bool,
+) -> None:
+    observe = partial(_scene, card_frames=card_frames)
     lessons = {"Combustion Technique", "It'll Quench Ya!"}
     env, seat = first_main(
         (
@@ -113,8 +119,9 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
         if names.get(node.definition) == "Combustion Technique"
     ]
     assert priority.nodes[combustion].count == 2
-    assert columns(priority, combustion)["is_instant"] == 1
-    assert columns(priority, combustion)["mana_value"] == 2
+    if card_frames:
+        assert columns(priority, combustion)["is_instant"] == 1
+        assert columns(priority, combustion)["mana_value"] == 2
     cast_pop_quiz(env, seat)
     scene = observe(env)
     assert sideboard(env, scene) == inventory
@@ -129,7 +136,7 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
 
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        policy = ScenePolicy(32, 4, depth=1).eval()
+        policy = ScenePolicy(32, 4, depth=1, card_frames=card_frames).eval()
     position = policy.prepare(scene)
     logits, value = policy(position)
     assert logits.shape == (len(raw.action_space.actions),)
@@ -162,7 +169,7 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
                 lesson = outside[candidate]
                 focus = focused_target(offer)
                 assert printing(names, scene, focus) == lesson.name
-                assert columns(scene, focus)["outside"] == 1
+                assert columns(scene, focus)["zone"] == 0
                 assert columns(scene, focus)["viewer_owns"] == 1
                 assert scene.nodes[focus].count == 1
                 assert operand.word == word("variant", "Action::LearnTakeLesson")
@@ -227,8 +234,11 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
 
 
 @torch.no_grad()
-def test_bloodbending_learn_can_read_the_hand_but_neither_sideboard() -> None:
-    policy = ScenePolicy(32, 4, depth=1).eval()
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_bloodbending_learn_can_read_the_hand_but_neither_sideboard(
+    card_frames: bool,
+) -> None:
+    policy = ScenePolicy(32, 4, depth=1, card_frames=card_frames).eval()
     inputs = []
     for hidden in ("Accumulate Wisdom", "Firebending Lesson"):
         env, caster = first_main(({"It'll Quench Ya!": 1}, {hidden: 1}))
@@ -258,7 +268,7 @@ def test_bloodbending_learn_can_read_the_hand_but_neither_sideboard() -> None:
         raw = env.decision_observation()
         assert raw.agent.player_index == caster
         assert raw.opponent.sideboard_counts is None
-        scene = observe(env)
+        scene = _scene(env, card_frames=card_frames)
         assert ask_text(scene)[0] == word("variant", "Effect::Learn")
         names = definition_names(env)
         assert hidden not in (
@@ -292,7 +302,10 @@ def test_bloodbending_learn_can_read_the_hand_but_neither_sideboard() -> None:
         )
 
 
-def test_extrapolate_reveals_only_the_two_committed_outside_game_choices() -> None:
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_extrapolate_reveals_only_the_two_committed_outside_game_choices(
+    card_frames: bool,
+) -> None:
     spell = "Extrapolate the Impossible"
     env, owner = first_main(
         ({"Gray Ogre": 2, "Bear Cub": 1, "Opt": 1}, {"Forest": 1}),
@@ -303,11 +316,15 @@ def test_extrapolate_reveals_only_the_two_committed_outside_game_choices() -> No
     for _ in range(2):
         env.scenario_force_battlefield(owner, "Swamp", ready=True)
     env.scenario_refresh()
-    assert sideboard(env, observe(env)) == {"Gray Ogre": 2, "Bear Cub": 1, "Opt": 1}
+    assert sideboard(env, _scene(env, card_frames=card_frames)) == {
+        "Gray Ogre": 2,
+        "Bear Cub": 1,
+        "Opt": 1,
+    }
     choose(env, spell)
     resolve(env)
     choose(env, "Select Gray Ogre")
-    partial = observe(env)
+    partial = _scene(env, card_frames=card_frames)
     assert sideboard(env, partial) == {"Gray Ogre": 2, "Bear Cub": 1, "Opt": 1}
     assert {
         card.name for card in env.observation_for_player(1 - owner).agent_sideboard
@@ -319,7 +336,7 @@ def test_extrapolate_reveals_only_the_two_committed_outside_game_choices() -> No
     choose(env, "Bear Cub")
 
     assert env.current_agent_index() == 1 - owner
-    public = observe(env)
+    public = _scene(env, card_frames=card_frames)
     revealed = {"Gray Ogre": 1, "Bear Cub": 1}
     # The publicly visible Wish also makes the viewer's own Forest relevant.
     assert sideboard(env, public) == {**revealed, "Forest": 1}
@@ -327,7 +344,7 @@ def test_extrapolate_reveals_only_the_two_committed_outside_game_choices() -> No
         printing(names, public, focused_target(offer)) for offer in offer_edges(public)
     } == revealed.keys()
     choose(env, "Bear Cub")
-    after = observe(env)
+    after = _scene(env, card_frames=card_frames)
     assert sideboard(env, after) == {"Gray Ogre": 2, "Opt": 1}
     (bear,) = [
         i

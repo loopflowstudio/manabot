@@ -47,6 +47,7 @@ class Vocabulary:
     printed: tuple[tuple[Program, ...], ...]
     column_kinds: dict[Word, tuple[ColumnKind, ...]]
     columns: dict[Word, tuple[ColumnReading, ...]]
+    card_frames: bool = False
 
     @cached_property
     def card_bank(self) -> tuple[tuple[Program, ...], ...]:
@@ -138,7 +139,7 @@ class Vocabulary:
 
 
 @cache
-def program_vocabulary() -> Vocabulary:
+def program_catalog() -> tuple[dict[Word, int], tuple[tuple[Program, ...], ...]]:
     catalog = managym.catalog_tokens()
     tokens = tuple(zip(catalog["token_kind"], catalog["token_value"], strict=True))
     words = set(tokens)
@@ -156,11 +157,7 @@ def program_vocabulary() -> Vocabulary:
     abilities = spans(catalog["program_offsets"])
     offsets = catalog["definition_program_offsets"]
     abilities_by_card = catalog["definition_program_rows"]
-    columns = {
-        kind: tuple(ColumnKind(*field) for field in fields)
-        for kind, fields in _Scene.columns()
-    }
-    return Vocabulary(
+    return (
         {word: row for row, word in enumerate(sorted(categories))},
         tuple(
             (
@@ -172,8 +169,22 @@ def program_vocabulary() -> Vocabulary:
             )
             for row, text in enumerate(characteristics)
         ),
+    )
+
+
+@cache
+def program_vocabulary(card_frames: bool = False) -> Vocabulary:
+    words, card_bank = program_catalog()
+    columns = {
+        kind: tuple(ColumnKind(*field) for field in fields)
+        for kind, fields in _Scene.columns(card_frames)
+    }
+    return Vocabulary(
+        words,
+        card_bank,
         columns,
         {kind: tuple(map(kind_reading, fields)) for kind, fields in columns.items()},
+        card_frames,
     )
 
 
@@ -604,6 +615,8 @@ def bind_rows[A](
     encoder: Encoder,
     prepare_cards: bool,
 ) -> tuple[tuple[SceneNodes[A], ...], ProgramTable[A]]:
+    if any(scene.card_frames != vocabulary.card_frames for scene in scenes):
+        raise ValueError("Scene rows and vocabulary have different card frame layouts")
     ranges = ProgramRanges(encoder, vocabulary)
     nodes = tuple(prepare_nodes(scene, vocabulary, ranges, array) for scene in scenes)
     return nodes, ranges.table(array, prepare_cards=prepare_cards)
