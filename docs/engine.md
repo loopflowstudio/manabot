@@ -2422,18 +2422,21 @@ chooser's player node and the turn node, and maps that through a hidden ReLU
 layer to a scalar value. Both the 20-column (`card_frames=False`) and
 47-column (`card_frames=True`) layouts load through the Scene checkpoint
 reader; checkpoints written before `card_frames` was recorded infer it from
-their saved object-node columns. Private Scene checkpoints with any other
-architecture or node layout report their writing revision on load.
+their saved object-node columns. Serving gives installed words absent from the
+checkpoint's learned keys a zero embedding. Private Scene checkpoints with any
+other architecture or node layout report their writing revision on load.
 
 Printings have no learned card-ID embedding and no identity dropout: every
 card is encoded from its public printed program and rules-derived object
 columns. When a printed or runtime instruction references another definition, host preparation expands
 the reference transitively to that definition's public printed content,
 falling back to the generic reference marker on a cycle (such as Hare
-Apparent). Card-naming prompts and committed name choices keep a public name
-literal so printings with identical rules text (such as Bear Cub and Runeclaw
-Bear) stay distinguishable when named. Vector self-play retains the chooser's
-native decision with the sampled action and its behavior probability. Flat
+Apparent). Both layouts share the expanded printing programs and their bound
+integer rows in the process's host catalog. Card-naming prompts and committed
+name choices keep a public name literal so printings with identical rules text
+(such as Bear Cub and Runeclaw Bear) stay distinguishable when named. Vector
+self-play retains the chooser's native decision with the sampled action and its
+behavior probability. Flat
 tables hold nodes, answer edges, native action metadata, and interned
 programs. Because no stochastic identity dropout runs during forward passes,
 a saved Scene policy reproduces its collection log-probabilities and value in

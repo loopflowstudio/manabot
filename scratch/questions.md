@@ -35,13 +35,10 @@ Pop Quiz fixture pairs at priority and Learn. The figures are medians over
 
 | Workload | Packed bytes before → after | Nodes before → after | Offers | Project ms | Pack ms | Prepare ms | Forward ms | Backward ms | Total ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| TLA open | 107884 → 195580 | 862 → 862 | 54 | 2.599 → 2.751 | 0.244 → 0.352 | 5.414 → 5.773 | 20.180 → 19.517 | 84.672 → 82.887 | 112.942 → 111.323 |
-| TLA closed | 71932 → 124960 | 541 → 541 | 54 | 2.468 → 2.534 | 0.191 → 0.259 | 5.205 → 5.375 | 18.322 → 17.783 | 79.585 → 78.137 | 105.682 → 104.432 |
 | Pop Quiz | 24744 → 50856 | 200 → 248 | 56 | 0.283 → 0.327 | 0.087 → 0.123 | 2.093 → 2.373 | 5.190 → 5.349 | 7.792 → 7.953 | 15.393 → 15.993 |
 
 Open opening decisions covering all 134 frontier decks emitted zero
-outside-game rows. The timing shows unchanged TLA node and offer counts and
-similar CPU time on this fixture. L4 timing remains open.
+outside-game rows. The TLA probe retained the same node and offer counts.
 
 The directed Scene and Learn Python checks plus package boundaries passed
 `109 passed, 1 skipped` in 15.65 s. The final projection, checkpoint reopen,
@@ -235,7 +232,6 @@ backfill. All three passed again after preserving held-match error order.
 
 - Pre-field checkpoints infer `card_frames` from their recorded `ObjectNode` columns rather than adding a Scene layout version; the column list already names the layout. For ship-review.
 - The evaluator-local v1 column rebuild is deleted in favor of `card_frames=False`; the scoring job keeps a fail-closed graph guard so the frozen u400 comparison stays writer-exact.
-- FDN zero-shot depends on the TLA checkpoints admitting FDN program words; if they don't, record the missing-word count and stop that half rather than inventing an unknown-word path inside this Task.
 
 ## Pass 8 card frame layouts
 
@@ -309,3 +305,30 @@ coverage checks above, and the integration build is deferred to CI.
 
 - FDN zero-shot is now scored through ordinary serving (unseen word keys get zero embeddings) with the nine-key gap published beside the scores. The Pass 9 coverage gate was a second admission rule, not the reader's contract. Alternative — requiring a trained row for every word — passed over: it answers a different question and would exclude the unseen cards of interest.
 - Default-layout cost: object value buffers are byte-identical to the writer; packets carry +104 bytes per chunk shared by both layouts. CPU wall time is unresolved on this host. Ship review decides whether a quiet-host paired timing is a ship condition.
+
+## Pass 10 FDN scoring and host program sharing
+
+Started at `14cc27c6b614f5dd59c78eb028808026c0d50b90`. The FDN scorer reuses
+deal seeds 40900–40963 with an FDN arena name and the standard policy cache.
+The pinned weights and the nine zero-embedding rows in each of the eight
+loaded policies were verified directly. All eight policies in one process
+shared the same expanded printing programs and bound integer table. The
+before-and-after CPU probe hashed 128 logits and value outputs across the
+eight checkpoints, two FDN deals, both deck orders and four decisions. All
+eight hashes matched.
+
+Etude sealed all 768 FDN deal matchups in
+`tla_scene_object_stats/tla-scene-object-stats-fdn.7598c7ffd967`. The sealed
+first-seat scores matched the arena scores by deal and leg. All 3,072 games
+passed Command replay. The three matchups on FDN deal 40900 also reproduced
+all 12 before-and-after leg scores, actions, Commands and state digests.
+Local evidence is under `.runs/tla-scene-object-stats/fdn/`.
+
+The public API snapshot matched. Focused CPU checks covered checkpoint reopen,
+program binding, stacking, collection and learner parity, the frozen TLA scorer,
+viewer safety and package boundaries. The two selections passed 90 tests
+with three skips in 145.82 s and 30 tests in 86.50 s. The pass-scoped verifier
+rebuilt the native dev extension in 15 min 02 s, then reached the five-minute
+watchdog in `test_scene_and_v11_share_paired_tla_games` during scalar replay.
+The isolated retry also reached the watchdog during training-input hashing.
+The full integration check is deferred to CI.

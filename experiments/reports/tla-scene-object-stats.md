@@ -204,21 +204,50 @@ Local Etude run `tla-scene-object-stats-u200.98709883e49e` used the scorer at
 were zero invalid games, failed replays, unattempted games, or draws. The
 evaluation cost USD 0.
 
-## FDN zero-shot vocabulary coverage at u200 and u400
+## FDN zero-shot at u200 and u400
 
-The FDN coverage check used the first 128 playable held-out pools in
+The FDN readout used the first 128 playable held-out pools in
 `experiments/data/mtg540/pools-v1/corpus.json`, paired in corpus order for
-64 deals. The corpus SHA-256 is
+64 deals with both deck assignments and both seats. The corpus SHA-256 is
 `e82e522fcfb7f11a05d121905b6a578a069e97badf091056ce189d2855748cb2`.
-Across 262 distinct main-deck card names, the expanded Scene printing programs
-required the same nine normalized word keys absent from all eight saved
-vocabularies. The affected main-deck printings were Ajani, Caller of the Pride,
-Elenda, Saint of Dusk, and Nine-Lives Familiar. Including the sideboards added
-Hidetsugu's Second Rite to the affected printings, with the same nine keys. The
-check used both seeds and both layouts at each update, with the SHA-256 pins in
-the checkpoint tables above.
+Of the 262 distinct FDN main-deck card names, 257 were absent from the TLA
+training main decks.
 
-The FDN readout required coverage by stored word keys. Ordinary checkpoint
-loading gives new word keys zero embeddings. The coverage check withheld both
-FDN comparisons before play, so there are no FDN scores or Command replays at
-either update. The check used local CPU and cost USD 0.
+The expanded Scene printing programs required nine normalized word keys absent
+from all eight saved vocabularies. The affected main-deck printings were Ajani,
+Caller of the Pride, Elenda, Saint of Dusk, and Nine-Lives Familiar. Including
+the sideboards added Hidetsugu's Second Rite to the affected printings, with the
+same nine keys. The ordinary checkpoint reader bound those keys to zero
+embeddings in each policy. The SHA-256 pins for both seeds and both layouts at
+each update are in the checkpoint tables above.
+
+V2 scored 48.8% against v1 at u200 and 49.0% at u400. Both pooled intervals
+include 50%. The native heuristic remained ahead of both layouts at both
+updates.
+
+Each cell gives the first policy's score and its 95% interval over 256 games
+per seed. The analysis counts draws as half a point and resamples whole deals
+2,000 times with seed 60992001 and shared deal indices across the two seeds.
+
+| First policy vs opponent | Seed 60903 | Seed 60904 | Pooled |
+| --- | ---: | ---: | ---: |
+| v2 u200 vs v1 u200 | 51.6% (46.9–56.2) | 46.1% (41.4–50.4) | 48.8% (45.3–52.3) |
+| v2 u200 vs native-v4 | 17.6% (13.3–21.9) | 21.1% (16.8–25.8) | 19.3% (15.6–23.2) |
+| v1 u200 vs native-v4 | 21.5% (17.2–26.2) | 19.9% (15.6–24.2) | 20.7% (17.0–24.4) |
+| v2 u400 vs v1 u400 | 51.2% (47.3–55.5) | 46.9% (42.2–51.6) | 49.0% (45.5–52.1) |
+| v2 u400 vs native-v4 | 22.7% (17.2–27.7) | 22.3% (17.6–27.3) | 22.5% (17.8–27.1) |
+| v1 u400 vs native-v4 | 23.8% (18.8–28.9) | 23.8% (18.8–28.9) | 23.8% (19.7–28.1) |
+
+Local Etude run `tla-scene-object-stats-fdn.7598c7ffd967` used scorer
+`367315d0e` on four Torch CPU workers in float32. It completed 768 crossed
+matchups in 3,731 seconds and cost USD 0. All 3,072 games passed Command
+replay, covering 213,604 decisions. There were zero unreadable games, failed
+replays, unattempted legs, or draws.
+
+## Default-layout cost
+
+With `card_frames=False`, the object value buffers matched writer `50dd3c8fa9`
+byte for byte on the open and closed TLA probes. Each 16-decision packet grew by
+104 bytes, comprising 64 bytes of decision metadata and 40 bytes of program
+tokens. Open packets grew from 104,160 to 104,264 bytes, and closed packets grew
+from 69,216 to 69,320 bytes. CPU wall time remains unresolved on this host.
