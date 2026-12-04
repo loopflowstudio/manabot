@@ -252,6 +252,13 @@ Keep both vector readers during the credit-assignment sync. Search reads
 terminal winners through `winner_indices`, and credit assignment reads live
 decision counters through `_acting_player_clocks`.
 
+## MTG-706 integration repair
+
+Use six fixed card programs ending around the GRU's 64-step boundaries for
+gradient parity. The live catalog binding has its own test. The former
+full-catalog width-64 case took 54.98 seconds locally and hit CI's five-minute
+limit in backward on `e294a60cff`.
+
 ## MTG-741 assumptions and choices
 
 - **`WHOLE_SET_BOOSTERS = {"fra"}` in `scripts/cards/limited_sheets.py::main_booster`, no promo clause (concept review 1a, taken headless; for ship-review).** Passed over: the planned `UNFLAGGED_BOOSTER_SETS` with a `not promo` clause, whose name collides with "unflagged means no index" and whose clause selects nothing.
