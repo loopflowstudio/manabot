@@ -22,13 +22,7 @@ Derived from `.lf/wave/infra/GOAL.md` and the brief, as amended by the concept r
 
 ## Review targets
 
-Pass 1–3 targets all held in the 2026-12-03 concept review (`scratch/concept-review.html`). Pass 4 must make true:
-
-1. `managym/AGENTS.md` holds the base engine text verbatim (only `b7da0ae8b`'s link fixes kept); the comparison script reports 1,134 of 1,134 base nonblank lines present exactly once at HEAD, apart from link-target edits.
-2. `tests/infra/test_context_docs.py` fails a root `AGENTS.md` over 18,000 B and a scoped guide over 23,000 B; `.lf/skills/reflect.md` and `docs/development.md` state those two numbers and say a scoped guide near its limit splits by directory.
-3. No `promoted` ledger row is a measurement or milestone (the ~12 the review named: e.g. decisions-per-game, rules stages, `w2-179-content-pack`, `w2-215-semantic-projection`, `w2-223-typed-ir`, `structured-policy-decoder`, `w2-208-shared-content-pack`, `int-4-visit-teacher-smoke`, `tla-trophy-corpus`, `tla-colab-packed-training`); `docs/experiments.md` states the row test "could someone propose doing the opposite?"; the remaining `platform` rows move to their closest existing areas if ≤3 remain.
-4. The `<sha>:path` report form is gone from the test regex and `docs/experiments.md`; `experiment-report` says the PR that lands a report replaces `PR #n` with its path.
-5. Editing `manabot/RESEARCH.md` selects `python_unit` in `select-tests.sh` and routes to `tests/infra/test_context_docs.py` in `verify_plan.py` (with `test_ci_selection.py`/`test_verify_plan.py` cases); `docs/development.md`'s CI table moves it off the no-op row.
+The post-pass-4 concept review (`scratch/concept-review.html`, 2026-12-03) found all five pass-4 targets met: 1,134/1,134 base lines once at HEAD (five link-target edits), 18,000 B / 23,000 B limits enforced and documented, 83 ledger rows with no measurement or milestone promoted, `<sha>:path` gone, `manabot/RESEARCH.md` routed. Its one Fix-here finding (a promoted lever with a measured cost must say what it bought) is applied in the realign step: `etude-execution` and `eval-etude-workers` effect cells now lead with the adoption reason from their reports (durable resume under `etude train`; every evaluation in Etude's worker pool, per `docs/evaluation.md#etude-evaluation`), and `docs/experiments.md` states the rule. No open targets remain; the next step is release.
 
 ## Design decisions
 
@@ -130,6 +124,10 @@ invalid and missing report paths, and a renamed research heading. The research
 page's 23 ledger IDs and 20 local links resolved. Review order is in
 `scratch/tour.yaml`. Full CI and live harness discovery remain deferred.
 
+### Realign after pass 4
+
+Applied concept-review finding 1 (questions 2a) to `experiments/ledger.tsv` rows 40 and 57 and the effect rule in `docs/experiments.md`. Accepted question 1a: Claude Code holds a scoped guide twice once it follows the routing line (~5,000 tokens for the engine guide); the root keeps one harness-neutral instruction.
+
 ## Acceptance check and demo
 
 ```bash
@@ -148,5 +146,9 @@ rg -n "\t(rejected|deferred)\t" experiments/ledger.tsv | head -n 15
 - Review note C (Drop): three skills writing the ledger follows the Graphs.
 - Review note E (deferred check, not blocking): start Codex and Antigravity at the branch root and ask which guides they received — five minutes before merge; needs a person's harness (question 5).
 
+- Post-pass-4 note B (publish check, not blocking): five ledger rows cite open PRs #691, #692 and #693. At publish, if any has merged, swap its `PR #n` for the report path; the test checks only reference shape.
+- Post-pass-4 note A (Drop, question 1a): double-loading of guides under Claude Code is accepted.
+- Post-pass-4 note C (Drop): promoted rows from retired worlds keep their old-task wording.
+- Post-pass-4 note E (Drop): "set ledger" in card skills and "experiment ledger" do not collide.
 - Concept-review note 5 (Drop): `managym/academy/AGENTS.md` pointer and one test file holding both guide budgets and ledger schema are fine at this size.
 - Codex started inside `managym/cards/` exceeds its 32 KB combined cap (Drop: not the served use; revisit only if such sessions become common — open question 4).

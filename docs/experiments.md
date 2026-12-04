@@ -224,7 +224,8 @@ Each tab-separated row has seven columns: `date`, `id`, `area`, `verdict`,
 - **Name the regime on `rejected` and `inconclusive` rows.** State the model
   width, precision, hardware, or training stage in `effect` so a later change in
   regime makes it obvious whether a lever is worth retesting. Fold cost into
-  `effect` where it matters.
+  `effect` where it matters. When a lever is promoted at a measured cost,
+  open `effect` with what the adoption bought.
 - **`report`** points to a repository path (`experiments/reports/...`) or to
   an open pull request (`PR #<n>`).
 
