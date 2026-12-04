@@ -14,7 +14,8 @@ from manabot.semantic.learning import TOKEN_KINDS, token_value
 import managym
 
 VARIANTS = [
-    ("Iroh, Grand Lotus", "StaticAbility::GraveyardSpellsHaveFlashback"),
+    ("Iroh, Grand Lotus", "StaticAbility::PlayPermission"),
+    ("Iroh, Grand Lotus", "LeaveStack::Exile"),
     ("Great Divide Guide", "StaticAbility::GrantsAnyColorManaAbility"),
     ("June, Bounty Hunter", "StaticAbility::CantBeBlockedIf"),
     ("Giant Cindermaw", "StaticAbility::PlayersCantGainLife"),
@@ -25,7 +26,9 @@ VARIANTS = [
     ("Juggernaut", "Restriction::AttacksEachCombat"),
     ("Gran-Gran", "StaticAbility::SpellsCostLess"),
     ("Allies at Last", "StaticAbility::CostsLess"),
-    ("Proft's Eidetic Memory", "StaticAbility::NoMaximumHandSize"),
+    ("Proft's Eidetic Memory", "StaticAbility::ControllerHas"),
+    ("Proft's Eidetic Memory", "MaxHandSize::Unlimited"),
+    ("Necrodominance", "MaxHandSize::Set"),
     ("First-Time Flyer", "StaticAbility::Continuous"),
     ("Suki, Kyoshi Warrior", "Modification::SetBasePt"),
     ("Waterfall Aerialist", "StaticAbility::Ward"),

@@ -1,6 +1,7 @@
 // zones.rs
 // Zone management, card movement, and utility methods on Game.
 
+use crate::state::permission::{PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 use crate::{
     cards::content_pack::default_content_pack,
     experience::PresentationRule,
@@ -710,7 +711,7 @@ impl Game {
             .grants
             .iter()
             .find(|grant| {
-                grant.prepared
+                grant.is_keyword(PlayKeyword::Prepared)
                     && grant.source == Some(source)
                     && self.state.zones.zone_of(grant.object) == Some(ZoneType::Exile)
             })
@@ -724,10 +725,9 @@ impl Game {
         let owner = self.state[copy].owner;
         self.state.zones.remove_object(copy);
         self.capture_object_move(copy, Some(ZoneType::Exile), None, owner);
-        self.state
-            .cast_permissions
-            .grants
-            .retain(|grant| !(grant.prepared && grant.source == Some(source)));
+        self.state.cast_permissions.grants.retain(|grant| {
+            !(grant.is_keyword(PlayKeyword::Prepared) && grant.source == Some(source))
+        });
     }
 
     pub(super) fn prepare_inset(&mut self, source: ObjectId) {
@@ -759,9 +759,13 @@ impl Game {
         self.capture_object_move(object, None, Some(ZoneType::Exile), controller);
         self.state.cast_permissions.grant(PlayGrant {
             source: Some(source),
-            prepared: true,
-            follows_source_controller: true,
-            ..PlayGrant::new(object, controller)
+            keyword: Some(PlayKeyword::Prepared),
+            ..PlayGrant::new(
+                object,
+                controller,
+                PlayDuration::WhileSourceOnBattlefield,
+                PlayTerms::default(),
+            )
         });
     }
 
@@ -862,7 +866,7 @@ impl Game {
         target_req_indices: Vec<usize>,
         cast: CastChoices,
     ) -> ObjectId {
-        self.spend_play_route(controller, cast.route);
+        self.spend_play_route(controller, cast);
         let cast_from = self.state.zones.zone_of(object).expect("cast source zone");
         // CR 400.7g, h: the spell is the object the card became on the stack.
         let object = self.move_object_with_entry(
@@ -883,10 +887,9 @@ impl Game {
                 object,
                 controller,
                 cast_from,
-                flashback: cast.flashback,
                 from_prepared: cast.from_prepared,
                 profile: cast.profile,
-                exile_instead_of_graveyard: cast.exile_instead_of_graveyard,
+                leave_stack: cast.leave_stack,
                 source_definition_id,
                 targets,
                 target_shares: Vec::new(),
@@ -1296,8 +1299,16 @@ impl Game {
                 self.state
                     .cast_permissions
                     .grant(crate::flow::cast_permission::PlayGrant {
-                        on_adventure: true,
-                        ..crate::flow::cast_permission::PlayGrant::new(object_id, player)
+                        keyword: Some(PlayKeyword::Adventure),
+                        ..crate::flow::cast_permission::PlayGrant::new(
+                            object_id,
+                            player,
+                            PlayDuration::WhileInZone,
+                            PlayTerms {
+                                face: PlayFace::FrontOnly,
+                                ..PlayTerms::default()
+                            },
+                        )
                     });
             }
         }

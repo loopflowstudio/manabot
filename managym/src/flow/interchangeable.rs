@@ -549,23 +549,12 @@ impl<'a> ReferenceCensus<'a> {
                 origin: _,
                 object,
                 player: _,
-                play_lands: _,
-                cost: _,
-                this_turn: _,
-                through_next_turn: _,
+                until: _,
+                terms: _,
                 source,
-                own_turn_only: _,
-                waterbend: _,
-                flash: _,
-                spending: _,
-                spells: _,
-                after_turn: _,
-                foretold: _,
-                on_adventure: _,
-                follows_source_controller: _,
-                flashback: _,
-                prepared: _,
-                condition: _,
+                granted_turn: _,
+                fixed_cost: _,
+                keyword: _,
             } = grant;
             self.mark_object(*object);
             self.mark_opt_object(*source);
@@ -576,33 +565,17 @@ impl<'a> ReferenceCensus<'a> {
     }
 
     fn walk_play_route(&mut self, route: PlayRoute) {
-        match route {
-            PlayRoute::Hand
-            | PlayRoute::FreeFromHand
-            | PlayRoute::LibraryTop
-            | PlayRoute::PrintedFlashback
-            | PlayRoute::GrantedFlashback
-            | PlayRoute::Grant(_)
-            | PlayRoute::ExileCounter(_)
-            | PlayRoute::PrintedGraveyard
-            | PlayRoute::Disturb => {}
-            PlayRoute::GraveyardType {
-                source,
-                permanent_id: _,
-                kind: _,
-            } => self.mark_object(source),
-            PlayRoute::LibraryTopOnce(source) | PlayRoute::ExiledWithSource(source) => {
-                self.mark_object(source)
-            }
+        if let PlayRoute::Static { source, .. } = route {
+            self.mark_object(source);
         }
     }
 
     fn walk_cast_choices(&mut self, cast: &CastChoices) {
         let CastChoices {
-            exile_instead_of_graveyard: _,
+            leave_stack: _,
             profile: _,
             route,
-            flashback: _,
+            limited_route: _,
             from_prepared: _,
             flash_surcharge: _,
             kicked: _,
@@ -665,9 +638,8 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_spell_on_stack(&mut self, spell: &SpellOnStack) {
         let SpellOnStack {
-            exile_instead_of_graveyard: _,
+            leave_stack: _,
             cast_from: _,
-            flashback: _,
             from_prepared: _,
             profile: _,
             id: _,
@@ -1486,7 +1458,8 @@ impl<'a> ReferenceCensus<'a> {
                 actor: _,
                 grantee: _,
                 source,
-                grant: _,
+                until: _,
+                terms: _,
             } => self.mark_opt_object(*source),
         }
     }
@@ -1823,7 +1796,7 @@ impl<'a> ReferenceCensus<'a> {
                         budget: _,
                         remaining: _,
                         free: _,
-                        exile_instead_of_graveyard: _,
+                        leave_stack: _,
                         if_none_cast: _,
                         leftover,
                     },
@@ -1857,7 +1830,8 @@ impl<'a> ReferenceCensus<'a> {
                 zone: _,
                 predicate: _,
                 up_to: _,
-                grant: _,
+                until: _,
+                terms: _,
                 grantee: _,
                 source,
             } => self.mark_opt_object(*source),

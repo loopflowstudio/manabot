@@ -5,6 +5,7 @@ use managym_state::{
         TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics, StaticAbility},
+    effect::{MaxHandSize, Modification},
     mana::ManaCost,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -25,7 +26,9 @@ fn proft_s_eidetic_memory() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
             supertypes: vec!["Legendary".into()],
-            statics: vec![StaticAbility::NoMaximumHandSize],
+            statics: vec![StaticAbility::ControllerHas(Box::new(
+                Modification::MaxHandSize(MaxHandSize::Unlimited),
+            ))],
             abilities: vec![
                 Ability::Triggered {
                     intervening_if: None,

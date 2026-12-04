@@ -1,29 +1,59 @@
-at: 60e9acdd20dcbe5d2a41c80e530959ab4711abc9
+at: 1fce560f96e9cd5de8012d3447cabd69ec3d2f17
 first:
-  - path: docs/deck-building.md
-    why: Select a Limited format by host set
   - path: docs/engine.md
-    why: Document FRA Constructed vs Limited Special Guests
-  - path: scripts/cards/limited_sheets.py
-    why: Whole-set FRA rule and Special Guests release date
-  - path: scripts/cards/refresh_printings.py
-    why: Build boosters.tsv from the shared sheet rules
-  - path: managym/cards/tests/cards/scryfall.rs
-    why: Exact union of 285 FRA printings and ten guests
-  - path: tests/training/test_format_legality.py
-    why: Validate a pool-backed FRA deck in Python
-  - path: tests/infra/test_card_coverage_audit.py
-    why: Check FRA booster target and unflagged-set fallback
-  - path: managym/cards/src/boosters.tsv
-    why: Generated catalog memberships (+295 fra entries)
-  - path: .lf/wave/coverage/targets/fra-boosters.tsv
-    why: Generated coverage targets for 280 non-basic FRA cards
+    why: How card authors express permissions and hand-size changes
+  - path: managym/state/src/permission.rs
+    why: Shared terms, static scopes and grant durations
+  - path: managym/state/src/card.rs
+    why: Printed flashback and disturb expand into static permissions
+  - path: managym/src/flow/functioning_abilities.rs
+    why: Where each ability functions
+  - path: managym/src/flow/cast_permission.rs
+    why: Exact grants, source lifetimes and permission lookup
+  - path: managym/src/flow/play.rs
+    why: Priority routes, overlapping permissions and resolution-time casts
+  - path: managym/src/flow/mana/preview.rs
+    why: Preview uses the cast selected for payment
+  - path: managym/src/flow/payment.rs
+    why: Announced obligations survive loss of the permission source
+  - path: managym/state/src/effect.rs
+    why: Shared maximum hand size modifier
+  - path: managym/src/flow/effects.rs
+    why: Hand-size changes apply in timestamp order
+  - path: docs/observation-and-model.md
+    why: Published play route codes
+  - path: managym/src/agent/observation.rs
+    why: Route, cost and quota for each observed action
+  - path: managym/src/agent/play_grant.rs
+    why: Exact grants projected for policy inputs
+  - path: managym/src/cards/token_renames.rs
+    why: Vocabulary migration for saved policies
+  - path: managym/src/state/hash.rs
+    why: Canonical state hash version
+  - path: managym/cards/tests/cards/fra.rs
+    why: Overlapping permissions and sacrificing a permission source
+  - path: managym/cards/tests/cards/tla.rs
+    why: Printed and granted flashback at different costs
+  - path: managym/cards/tests/cards/vow.rs
+    why: Cleave with an exile replacement
+  - path: managym/cards/tests/cards/fdn.rs
+    why: Alternative costs and per-type quotas
+  - path: managym/cards/tests/cards/mh3.rs
+    why: Cleanup after earlier and later hand-size changes
+  - path: tests/model/test_scene_linked_exile.py
+    why: Link duration, costs and spending permissions in Scene
+  - path: .lf/scratch/plan.md
+    why: Acceptance results, paired games and performance measurements
+  - path: managym/examples/bench_states.rs
+    why: Benchmark position with overlapping routes across zones
+  - path: .lf/scratch/mtg-726-parity/README.md
+    why: Reproduce the paired game traces
+  - path: conformance/README.md
+    why: Active replay receipts
 hide:
-  - path: .lf/scratch/concept-review.page.html
-    why: Archived concept review
-  - path: .lf/scratch/qa.page.html
-    why: Archived QA report source
-  - path: .lf/scratch/qa.html
-    why: Compiled QA report
-  - path: .lf/scratch/ship-review.page.html
-    why: Ship-review page source
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-play-permissions.json
+    why: Generated authority for the existing Command tape
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-play-permissions.json
+    why: Generated comparison of three replay surfaces
+  - path: conformance/semantic-kernel-w17-v6/evidence-play-permissions.json
+    why: Generated state digests for existing cases

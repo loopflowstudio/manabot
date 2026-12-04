@@ -1,25 +1,28 @@
 //! Foundations cards, expressed in the engine's shared rules vocabulary.
+use std::sync::Arc;
+
 use managym_cards_shared::threshold;
 use managym_state::ability::Modes;
 use managym_state::ability::{
     Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
     Effect, EffectValue, EntryCounters, Except, KeywordAction, LibraryEnd, ObjectProperty,
-    ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope,
-    TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
-    TurnStep,
+    ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, TargetRelation,
+    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-    CardDefinition, CardType, CardTypes, CounterExilePlay, DamageRecipient, DamageSource,
-    DamageTransform, EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility,
-    PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SourceQuality,
-    SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
-    TargetCostReduction,
+    CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
+    EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+    ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
+    StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TargetCostReduction,
 };
-use managym_state::effect::{CopyException, Modification};
+use managym_state::effect::{CopyException, MaxHandSize, Modification};
 use managym_state::mana::{Color, Mana, ManaCost, ManaSpending};
 use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
+use managym_state::permission::{
+    PlayCost, PlayDuration, PlayFace, PlayScope, PlayTerms, StaticPlay,
+};
 use managym_state::predicate::{CardPredicate, SourceRelation};
 use managym_state::zone::ZoneType;
 
@@ -474,7 +477,7 @@ fn kellan_planar_trailblazer() -> CardDefinition {
                                         per: Per::Object,
                                     },
                                     intervening_if: None,
-                                    effects: Effect::exile_top_to_play(1, PlayWindow::ThisTurn),
+                                    effects: Effect::exile_top_to_play(1, PlayDuration::ThisTurn),
                                 })),
                             ),
                         ],
@@ -591,12 +594,11 @@ fn chandra_flameshaper() -> CardDefinition {
                             1.into(),
                             vec![Effect::GrantPlay {
                                 what: ObjectSelector::Selected,
-                                until: PlayWindow::ThisTurn,
-                                play_lands: true,
-                                flashback: false,
-                                spending: None,
-                                condition: None,
-                                spells: None,
+                                until: PlayDuration::ThisTurn,
+                                terms: Box::new(PlayTerms {
+                                    play_lands: true,
+                                    ..PlayTerms::default()
+                                }),
                             }],
                             Vec::new(),
                         ),
@@ -1970,7 +1972,9 @@ fn niv_mizzet_visionary() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::NoMaximumHandSize],
+            statics: vec![StaticAbility::ControllerHas(Box::new(
+                Modification::MaxHandSize(MaxHandSize::Unlimited),
+            ))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::DealsDamage {
                     kind: DamageKind::Noncombat,
@@ -3429,12 +3433,10 @@ fn zul_ashur_lich_lord() -> CardDefinition {
                             ..CardPredicate::creature()
                         },
                     )),
-                    until: PlayWindow::ThisTurn,
-                    play_lands: false,
-                    flashback: false,
-                    spending: None,
-                    condition: None,
-                    spells: None,
+                    until: PlayDuration::ThisTurn,
+                    terms: Box::new(PlayTerms {
+                        ..PlayTerms::default()
+                    }),
                 }],
                 ..Default::default()
             }],
@@ -3524,7 +3526,18 @@ fn quilled_greatwurm() -> CardDefinition {
                     EffectValue::TriggeringAmount,
                 )],
             }],
-            statics: vec![StaticAbility::CastFromGraveyardRemovingCounters(6)],
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                PlayScope::ThisCard(ZoneType::Graveyard),
+                PlayTerms {
+                    face: PlayFace::FrontOnly,
+                    additional_costs: vec![PaymentCost::RemoveCounters {
+                        from: ObjectSelector::each_you_control(CardPredicate::creature()),
+                        kind: None,
+                        count: 6,
+                    }],
+                    ..PlayTerms::default()
+                },
+            )))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -3564,7 +3577,7 @@ fn redcap_gutter_dweller() -> CardDefinition {
                                 CounterKind::PlusOnePlusOne,
                                 1,
                             )];
-                            effects.extend(Effect::exile_top_to_play(1, PlayWindow::ThisTurn));
+                            effects.extend(Effect::exile_top_to_play(1, PlayDuration::ThisTurn));
                             effects
                         }),
                     ],
@@ -3673,12 +3686,18 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                     otherwise: vec![],
                 }],
             }],
-            statics: vec![StaticAbility::PlayExiledWithCounter(CounterExilePlay {
-                counter: CounterKind::Stash,
-                owner: Actor::Opponent,
-                own_turn_only: true,
-                spending: Some(ManaSpending::AnyType),
-            })],
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                PlayScope::ExiledWithCounter {
+                    counter: CounterKind::Stash,
+                    owner: Actor::Opponent,
+                },
+                PlayTerms {
+                    play_lands: true,
+                    own_turn_only: true,
+                    spending: Some(ManaSpending::AnyType),
+                    ..PlayTerms::default()
+                },
+            )))],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{B}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -3720,12 +3739,8 @@ fn sphinx_of_forgotten_lore() -> CardDefinition {
                             ..Default::default()
                         },
                     )),
-                    until: PlayWindow::ThisTurn,
-                    play_lands: false,
-                    flashback: true,
-                    spending: None,
-                    condition: None,
-                    spells: None,
+                    until: PlayDuration::ThisTurn,
+                    terms: Box::new(PlayTerms::flashback(PlayCost::OwnManaCost)),
                 }],
             }],
             ..Default::default()
@@ -4463,12 +4478,11 @@ fn strongbox_raider() -> CardDefinition {
                         EffectValue::Fixed(1),
                         vec![Effect::GrantPlay {
                             what: ObjectSelector::Selected,
-                            until: PlayWindow::ThroughYourNextTurn,
-                            play_lands: true,
-                            flashback: false,
-                            spending: None,
-                            condition: None,
-                            spells: None,
+                            until: PlayDuration::ThroughYourNextTurn,
+                            terms: Box::new(PlayTerms {
+                                play_lands: true,
+                                ..PlayTerms::default()
+                            }),
                         }],
                         Vec::new(),
                     ),

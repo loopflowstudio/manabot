@@ -1,24 +1,28 @@
 //! Innistrad: Crimson Vow.
+use std::sync::Arc;
+
 use managym_cards_shared::slow_land;
+use managym_state::permission::{
+    PlayCost, PlayDuration, PlayLimit, PlayScope, PlayTerms, StaticPlay,
+};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
         DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
         EffectValue, Except, LibraryEnd, LinkedExile, Modes, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
-        TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
-        TurnStep, Whose,
+        PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+        Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        BlockRestriction, CardDefinition, CardType, CardTypes, CombatRule, CounterExilePlay,
-        DamageRecipient, DamageSource, DamageTransform, EntersUnder, EntryChoiceKind,
-        EntryCopyScope, EntryScope, GraveyardMover, InsetSpell, Keyword, Keywords, ManaAbility,
-        PrintedCharacteristics, Redirect, ReplacementEffect, Restriction, SacrificeCost,
-        SourceQuality, SpellCostReduction, StaticAbility, StaticContinuous, StaticKeywordGrant,
-        StaticRestriction, StaticScope,
+        BlockRestriction, CardDefinition, CardType, CardTypes, CombatRule, DamageRecipient,
+        DamageSource, DamageTransform, EntersUnder, EntryChoiceKind, EntryCopyScope, EntryScope,
+        GraveyardMover, InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        Redirect, ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
+        StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
-    effect::{CopyException, EffectDuration, Modification},
+    effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction, ManaSpending},
     payment::How,
     permanent::CounterKind,
@@ -1276,12 +1280,11 @@ fn voltaic_visionary() -> CardDefinition {
                     ),
                     Effect::GrantPlay {
                         what: ObjectSelector::Moved,
-                        until: PlayWindow::ThisTurn,
-                        play_lands: true,
-                        flashback: false,
-                        spending: None,
-                        condition: None,
-                        spells: None,
+                        until: PlayDuration::ThisTurn,
+                        terms: Box::new(PlayTerms {
+                            play_lands: true,
+                            ..PlayTerms::default()
+                        }),
                     },
                 ],
                 ..Default::default()
@@ -2088,7 +2091,7 @@ fn hopeful_initiate() -> CardDefinition {
                 mana_cost: ManaCost::parse("{2}{W}"),
                 costs: vec![PaymentCost::RemoveCounters {
                     from: ObjectSelector::each_you_control(CardPredicate::creature()),
-                    kind: CounterKind::PlusOnePlusOne,
+                    kind: Some(CounterKind::PlusOnePlusOne),
                     count: 2,
                 }],
                 effects: vec![Effect::destroy(ObjectSelector::Target(target))],
@@ -5907,12 +5910,12 @@ fn curse_of_hospitality() -> CardDefinition {
                         player: PlayerSelector::TriggeringController,
                         effects: vec![Effect::GrantPlay {
                             what: ObjectSelector::Moved,
-                            until: PlayWindow::ThisTurn,
-                            play_lands: true,
-                            flashback: false,
-                            spending: Some(ManaSpending::AnyColor),
-                            condition: None,
-                            spells: None,
+                            until: PlayDuration::ThisTurn,
+                            terms: Box::new(PlayTerms {
+                                play_lands: true,
+                                spending: Some(ManaSpending::AnyColor),
+                                ..PlayTerms::default()
+                            }),
                         }],
                     },
                 ],
@@ -7110,7 +7113,7 @@ fn reckless_impulse() -> CardDefinition {
             name: "Reckless Impulse".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: Effect::exile_top_to_play(2, PlayWindow::ThroughYourNextTurn),
+            spell_effects: Effect::exile_top_to_play(2, PlayDuration::ThroughYourNextTurn),
             text_box: "Exile the top two cards of your library. Until the end of your next turn, you may play those cards.".into(),
             ..Default::default()
         },
@@ -7210,11 +7213,8 @@ fn cemetery_illuminator() -> CardDefinition {
             abilities: vec![enters_or_attacks(vec![exile_from_a_graveyard(None, Vec::new())])],
             statics: vec![
                 StaticAbility::LookAtLibraryTop,
-                StaticAbility::CastFromLibraryTop {
-                    predicate: CardPredicate::default()
-                        .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
-                    once_each_turn: true,
-                },
+                StaticAbility::PlayPermission(Arc::new(StaticPlay { limit: PlayLimit::OnceEachTurn, ..StaticPlay::new(PlayScope::LibraryTop { owner: Actor::You }, PlayTerms { predicate: CardPredicate::default()
+                        .with_source(SourceRelation::SharesCardTypeWithExiledWithSource), ..PlayTerms::default() }) })),
             ],
             ..creature(
                 "Cemetery Illuminator",
@@ -7419,7 +7419,18 @@ fn jacob_hauken_inspector() -> CardDefinition {
                     EffectValue::Fixed(1),
                 ))),
             }],
-            statics: vec![StaticAbility::PlayExiledWithSource],
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay {
+                limit: PlayLimit::OnceEachTurn,
+                ..StaticPlay::new(
+                    PlayScope::ExiledWithSource,
+                    PlayTerms {
+                        play_lands: true,
+                        own_turn_only: true,
+                        cost: PlayCost::WithoutPayingManaCost,
+                        ..PlayTerms::default()
+                    },
+                )
+            }))],
             text_box: insight.into(),
             ..Default::default()
         })),
@@ -7439,7 +7450,7 @@ fn eruth_tormented_prophet() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             replacement_effects: vec![ReplacementEffect::DrawInstead {
                 who: Actor::You,
-                effects: Effect::exile_top_to_play(2, PlayWindow::ThisTurn),
+                effects: Effect::exile_top_to_play(2, PlayDuration::ThisTurn),
             }],
             ..creature(
                 "Eruth, Tormented Prophet",
@@ -7561,7 +7572,10 @@ fn inspired_idea() -> CardDefinition {
         "Draw three cards. [Your maximum hand size is reduced by three for the rest of the game.]",
         vec![
             draw(),
-            Effect::indefinitely(ObjectSelector::You, Modification::ModifyMaxHandSize(-3)),
+            Effect::indefinitely(
+                ObjectSelector::You,
+                Modification::MaxHandSize(MaxHandSize::Adjust(-3)),
+            ),
         ],
         vec![draw()],
     )
@@ -7754,12 +7768,18 @@ fn grolnok_the_omnivore() -> CardDefinition {
                     }],
                 },
             ],
-            statics: vec![StaticAbility::PlayExiledWithCounter(CounterExilePlay {
-                counter: CounterKind::Croak,
-                owner: Actor::You,
-                own_turn_only: false,
-                spending: None,
-            })],
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                PlayScope::ExiledWithCounter {
+                    counter: CounterKind::Croak,
+                    owner: Actor::You,
+                },
+                PlayTerms {
+                    play_lands: true,
+                    own_turn_only: false,
+                    spending: None,
+                    ..PlayTerms::default()
+                },
+            )))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7916,14 +7936,13 @@ fn chandra_dressed_to_kill() -> CardDefinition {
         ..Default::default()
     };
     let top = |count| ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(count)));
-    let cast_this_turn = |what, spells| Effect::GrantPlay {
+    let cast_this_turn = |what, spells: Option<CardPredicate>| Effect::GrantPlay {
         what,
-        until: PlayWindow::ThisTurn,
-        play_lands: false,
-        flashback: false,
-        spending: None,
-        condition: None,
-        spells,
+        until: PlayDuration::ThisTurn,
+        terms: Box::new(PlayTerms {
+            predicate: spells.unwrap_or_default(),
+            ..PlayTerms::default()
+        }),
     };
     single_faced(
         "vow.chandra_dressed_to_kill",
