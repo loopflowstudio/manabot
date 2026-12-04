@@ -89,15 +89,14 @@ fn mystic_remora() -> CardDefinition {
 
 fn lost_order_of_jarkeld() -> CardDefinition {
     use managym_state::{
-        ability::{EffectValue, ObjectSelector, Scope},
+        ability::{ObjectSelector, Scope},
         card::{EntryChoiceKind, ReplacementEffect, StaticAbility, StaticContinuous, StaticScope},
         effect::Modification,
     };
 
-    let size = EffectValue::Sum(vec![
-        1.into(),
-        ObjectSelector::each(Scope::ChosenPlayerControls, CardPredicate::creature()).count(),
-    ]);
+    let size = ObjectSelector::each(Scope::ChosenPlayerControls, CardPredicate::creature())
+        .count()
+        .plus(1);
     let text_box = "As this creature enters, choose an opponent.\nLost Order of Jarkeld's power and toughness are each equal to 1 plus the number of creatures the chosen player controls.";
     CardDefinition {
         key: "ice.lost_order_of_jarkeld",

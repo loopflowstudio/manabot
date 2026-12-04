@@ -114,11 +114,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Flashback { .. }
         | StaticAbility::CastFromGraveyardRemovingCounters(_)
         | StaticAbility::Disturb(_) => FunctionZones::Graveyard,
-        StaticAbility::CostsLessPerPermanent(_)
-        | StaticAbility::CostsLessPerPermanentOnBattlefield(_)
-        | StaticAbility::CostsLessPerGraveyardCard(_)
-        | StaticAbility::CostsLessByGreatestPower(_)
-        | StaticAbility::CostsLess { .. }
+        StaticAbility::CostsLess { .. }
         | StaticAbility::CostsLessIfTargets(_)
         | StaticAbility::FlashIf(_)
         | StaticAbility::Prohibit {
@@ -154,10 +150,11 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CantCast { .. }
         | StaticAbility::LoyaltyAbilitiesCostAdditional(_)
         | StaticAbility::LookAtLibraryTop
-        | StaticAbility::CastFromLibraryTop(_)
+        | StaticAbility::CastFromLibraryTop { .. }
+        | StaticAbility::PlayExiledWithSource
         | StaticAbility::SpendAnyManaToCast(_)
         | StaticAbility::PlayGraveyardByPermanentType
-        | StaticAbility::PlayUnownedExiledWithCounter(_)
+        | StaticAbility::PlayExiledWithCounter(_)
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)
@@ -241,7 +238,8 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::SourceDealsCombatDamage
         | TriggerCondition::DealsDamage { .. }
         | TriggerCondition::IsDealtDamage { .. }
-        | TriggerCondition::PlaysExiledWithThis { .. } => FunctionZones::Default,
+        | TriggerCondition::PlaysExiledWithThis { .. }
+        | TriggerCondition::PlaysLand { .. } => FunctionZones::Default,
     }
 }
 
@@ -254,6 +252,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             ..
         } => FunctionZones::AllZones,
         ReplacementEffect::DiscardedInstead { .. } => FunctionZones::Hand,
+        ReplacementEffect::DrawInstead { .. } => FunctionZones::Default,
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
         | ReplacementEffect::EntersTapped

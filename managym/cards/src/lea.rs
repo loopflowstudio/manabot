@@ -56,9 +56,7 @@ fn fork() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{R}{R}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::CopySpell {
-                what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                    predicate: CardPredicate::instant_or_sorcery(),
-                }),
+                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate::instant_or_sorcery())),
                 exceptions: vec![CopyException::SetColors([Color::Red].into_iter().collect())],
                 targets: CopyTargets::MayChooseNew,
             }],

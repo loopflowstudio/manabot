@@ -730,6 +730,18 @@ impl SpendingContext {
     }
 }
 
+/// How freely a permission lets mana be spent on a cost (CR 609.4b).
+/// Ordered by freedom: any type also lets every color through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+pub enum ManaSpending {
+    /// "As though it were mana of any color": colored symbols take any mana;
+    /// {C} still takes only colorless.
+    AnyColor,
+    /// "As though it were mana of any type" / "mana of any type can be
+    /// spent": every symbol takes any mana.
+    AnyType,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct ManaCost {
     /// The payment's purpose, which decides the restricted mana it may use:
@@ -1015,6 +1027,39 @@ impl ManaCost {
             purpose: self.purpose,
             x: self.x,
             ..Self::default().with_generic(self.mana_value)
+        }
+    }
+
+    /// This cost when mana may be spent as though it were mana of any color
+    /// (CR 609.4b): every colored or hybrid symbol becomes one generic, while
+    /// {C} still needs colorless mana, which no color can pay. Keeps the
+    /// spending restriction and X.
+    pub fn pay_with_any_color(self) -> Self {
+        let colored = Color::COLORS
+            .iter()
+            .map(|&color| self.cost[color as usize])
+            .chain([
+                u8::try_from(self.hybrid.len()).unwrap_or(u8::MAX),
+                self.monocolored_hybrid
+                    .as_ref()
+                    .map_or(0, |pips| u8::try_from(pips.len()).unwrap_or(u8::MAX)),
+            ])
+            .fold(self.generic(), u8::saturating_add);
+        let mut out = Self {
+            purpose: self.purpose,
+            x: self.x,
+            ..Self::default().with_generic(colored)
+        };
+        out.cost[Color::Colorless as usize] = self.cost[Color::Colorless as usize];
+        out.update_mana_value();
+        out
+    }
+
+    /// This cost spent under `spending`.
+    pub fn spent_as(self, spending: ManaSpending) -> Self {
+        match spending {
+            ManaSpending::AnyColor => self.pay_with_any_color(),
+            ManaSpending::AnyType => self.pay_with_any_mana(),
         }
     }
 
@@ -1848,6 +1893,26 @@ impl From<Mana> for ManaPool {
 mod tests {
     use super::{Mana, ManaCost, ManaRestriction, SpendingContext};
     use crate::card::CardType;
+
+    /// CR 609.4b: "as though it were mana of any color" lets any mana pay a
+    /// colored or hybrid symbol, while {C} still takes colorless mana; "any
+    /// type" lets any mana pay every symbol. X and the purpose survive.
+    #[test]
+    fn any_color_spending_keeps_colorless_symbols() {
+        use super::ManaSpending;
+        let cost = ManaCost::parse("{X}{1}{C}{U}{R/G}");
+        let any_color = cost.clone().spent_as(ManaSpending::AnyColor);
+        assert_eq!(any_color, {
+            let mut expected = ManaCost::parse("{X}{3}{C}");
+            expected.purpose = cost.purpose.clone();
+            expected
+        });
+        let red = Mana::parse("RRRR");
+        assert!(!red.can_pay(&any_color.with_x(0)));
+        assert!(Mana::parse("RRRC").can_pay(&any_color.with_x(0)));
+        let any_type = cost.spent_as(ManaSpending::AnyType);
+        assert!(red.can_pay(&any_type.with_x(0)));
+    }
 
     /// A color holds at most 255 mana. Joining two pools or turning a pool
     /// red past that keeps one origin entry per unit of mana that remains.

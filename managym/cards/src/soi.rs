@@ -1,4 +1,5 @@
 //! Shadows over Innistrad.
+use managym_state::ability::PlayerQuantity;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
@@ -118,7 +119,13 @@ fn fevered_visions() -> CardDefinition {
                         condition: Condition::YourTurn,
                         then: vec![],
                         otherwise: vec![that_player(vec![Effect::If {
-                            condition: Condition::CardsInHandAtLeast { count: 4 },
+                            condition: Condition::at_least(
+                                EffectValue::player(
+                                    PlayerSelector::You,
+                                    PlayerQuantity::CardsInHand,
+                                ),
+                                4,
+                            ),
                             then: vec![Effect::DealDamageToPlayer {
                                 by: None,
                                 player: PlayerSelector::You,

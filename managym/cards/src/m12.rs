@@ -3,8 +3,8 @@ use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -120,7 +120,8 @@ fn warstorm_surge() -> CardDefinition {
                 },
                 // The creature is the source of the damage, not this enchantment.
                 effects: vec![Effect::DealDamage {
-                    amount: EffectValue::TriggeringPower,
+                    amount: ObjectSelector::Triggering
+                        .property(ObjectProperty::Power, Aggregate::Sum),
                     what: ObjectSelector::Target(TargetSpec::AnyTarget),
                     by: Some(ObjectSelector::Triggering),
                 }],
@@ -323,7 +324,10 @@ fn garruks_horde() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             statics: vec![
                 StaticAbility::RevealLibraryTop,
-                StaticAbility::CastFromLibraryTop(CardPredicate::creature()),
+                StaticAbility::CastFromLibraryTop {
+                    predicate: CardPredicate::creature(),
+                    once_each_turn: false,
+                },
             ],
             text_box: text_box.into(),
             ..Default::default()

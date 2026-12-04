@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 import json
 import math
+from typing import Literal
 
 import numpy as np
 import pytest
@@ -111,18 +112,26 @@ def _root_after_reveal(main: dict[str, int]) -> managym.Env:
     raise AssertionError("viewer never acted after seeing an opponent land")
 
 
+def _deck_belief(
+    kind: Literal["uniform", "mixture"],
+    fmt: managym.format.Limited,
+    mains: Sequence[dict[str, int]],
+) -> DeckBelief:
+    if kind == "uniform":
+        return UniformDeckBelief(fmt)
+    counts, keys = deck_counts(mains, fmt)
+    mixture = fit_archetype_mixture(counts, keys, components=2, alpha=0.0001)
+    return MixtureDeckBelief(mixture, fmt)
+
+
 @pytest.fixture(params=["uniform", "mixture"])
 def deck_belief(request: pytest.FixtureRequest) -> DeckBelief:
     fmt = managym.format.Limited.of_boosters(["tla"])
-    if request.param == "uniform":
-        return UniformDeckBelief(fmt)
     mains = [
         managym.authored_deck_setup("ur-lessons-vs-gw-allies", key).deck.main
         for key in ("ur_lessons", "gw_allies")
     ]
-    counts, keys = deck_counts(mains, fmt)
-    mixture = fit_archetype_mixture(counts, keys, components=2, alpha=0.0001)
-    return MixtureDeckBelief(mixture, fmt)
+    return _deck_belief(request.param, fmt, mains)
 
 
 def test_closed_tla_search_repeats_without_mutating_root(
@@ -182,17 +191,31 @@ def test_learned_proposals_open_closed_search_worlds() -> None:
     assert worlds.infeasible == worlds.exhausted == 0
 
 
+@pytest.mark.parametrize("kind", ["uniform", "mixture"])
 def test_different_true_decks_produce_same_evidence_and_search_after_a_reveal(
-    deck_belief: DeckBelief,
+    kind: Literal["uniform", "mixture"],
 ) -> None:
+    # Keep rollout payment to basic taps and give sampled worlds a lethal threat.
+    fmt = managym.format.Limited(cards=["Mountain", "Swamp", "Lightning Bolt"])
+    belief = _deck_belief(
+        kind,
+        fmt,
+        [
+            {"Mountain": 32, "Lightning Bolt": 8},
+            {"Mountain": 16, "Swamp": 16, "Lightning Bolt": 8},
+        ],
+    )
     first = _root_after_reveal({"Mountain": 40})
     second = _root_after_reveal({"Mountain": 24, "Swamp": 16})
+    for env in (first, second):
+        env.scenario_set_life(0, 1)
+        env.scenario_refresh()
     assert first.state_digest() != second.state_digest()
     assert first.semantic_observation_json(0) == second.semantic_observation_json(0)
 
     left = closed_flat_mc_scores(
         first,
-        deck_belief,
+        belief,
         _history(first, 0),
         decks=4,
         rollouts=2,
@@ -201,7 +224,7 @@ def test_different_true_decks_produce_same_evidence_and_search_after_a_reveal(
     )
     right = closed_flat_mc_scores(
         second,
-        deck_belief,
+        belief,
         _history(second, 0),
         decks=4,
         rollouts=2,
@@ -212,6 +235,7 @@ def test_different_true_decks_produce_same_evidence_and_search_after_a_reveal(
     assert left.batch.evidence.digest == right.batch.evidence.digest
     assert left.batch == right.batch
     assert left.scores == right.scores
+    assert min(left.scores) < 0.5
 
 
 def test_deck_world_keeps_closed_observation_and_enables_hand_constraints() -> None:
