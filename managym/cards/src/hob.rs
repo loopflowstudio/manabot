@@ -8,9 +8,9 @@ use managym_state::{
         TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes,
-        EntryChoiceKind, InsetSpell, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
-        StaticAbility, StaticContinuous, StaticScope, TargetCostReduction,
+        ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
+        CardTypes, EntryChoiceKind, InsetSpell, Keyword, Keywords, PrintedCharacteristics,
+        ReplacementEffect, StaticAbility, StaticContinuous, StaticScope, TargetCostReduction,
     },
     effect::{EffectDuration, Modification},
     mana::{Mana, ManaCost},
@@ -23,6 +23,9 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         dain_ironfoot(),
+        the_eagles_are_coming(),
+        gandalf_wandering_wizard(),
+        gandalf_spark_starter(),
         most_decrepit_old_bird(),
         my_precious(),
         thranduil_sindarin_liege(),
@@ -1305,6 +1308,7 @@ fn roads_go_ever_ever_on() -> CardDefinition {
                 Ability::chapter(
                     4,
                     vec![Effect::CreateDelayedTrigger {
+                        x: None,
                         event: DelayedEvent::Whenever(Box::new(TriggerCondition::attacks(
                             TriggerSubject::you_control(CardPredicate::creature()),
                             Per::Batch,
@@ -2950,6 +2954,109 @@ fn dain_ironfoot() -> CardDefinition {
                     )],
                 },
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_eagles_are_coming() -> CardDefinition {
+    let text_box = "Kicker {2}{W}{W} (You may pay an additional {2}{W}{W} as you cast this spell.)\nChoose target creature you own. If this spell was kicked, instead choose any number of target creatures you own. Return each chosen creature to your hand. At the beginning of the next upkeep, create a 4/4 white Bird Soldier creature token with flying for each creature returned to your hand this way.";
+    let creature_you_own = TargetSpec::permanent_you_own(CardPredicate::creature());
+    CardDefinition {
+        key: "hob.the_eagles_are_coming",
+        scryfall_id: "0bda1b62-47fc-42c2-a841-ccad8ea0db48",
+        printed: PrintedCharacteristics {
+            name: "The Eagles Are Coming!".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{2}{W}{W}"))],
+            targeting: vec![TargetRequirement {
+                up_to_if_kicked: Some(TargetRequirement::ANY_NUMBER),
+                ..TargetRequirement::one(creature_you_own.clone())
+            }],
+            spell_effects: vec![
+                Effect::return_to_hand(ObjectSelector::Targets(creature_you_own)),
+                // CR 603.7c: the count is fixed now; returned tokens count
+                // even after they cease to exist.
+                Effect::CreateDelayedTrigger {
+                    event: DelayedEvent::Upkeep,
+                    frequency: DelayedFrequency::Once,
+                    expiry: DelayedExpiry::Never,
+                    remember: None,
+                    x: Some(Box::new(EffectValue::Objects {
+                        of: Box::new(ObjectSelector::Moved),
+                        in_zone: Some(ZoneType::Hand),
+                    })),
+                    effects: vec![Effect::create_tokens(
+                        "token.bird_soldier_4_4_w_flying",
+                        EffectValue::X,
+                    )],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gandalf_wandering_wizard() -> CardDefinition {
+    let text_box = "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)\n{6}: Gandalf's owner shuffles him into their library and draws three cards.";
+    hob_creature(
+        "hob.gandalf_wandering_wizard",
+        "1f8403a2-849c-4a59-b0ed-c8803995028d",
+        "Gandalf, Wandering Wizard",
+        "{4}{U}",
+        &["Avatar", "Wizard"],
+        (4, 5),
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
+                "{3}",
+            )))],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{6}"),
+                effects: vec![
+                    Effect::move_to(ObjectSelector::ExactSource, ZoneType::Library),
+                    Effect::DrawCards {
+                        who: PlayerSelector::SourceOwner,
+                        count: 3.into(),
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn gandalf_spark_starter() -> CardDefinition {
+    let text_box = "Reach\nWhen Gandalf enters, he deals 3 damage divided as you choose among one, two, or three targets.";
+    let any_target = TargetSpec::any_target();
+    hob_creature(
+        "hob.gandalf_spark_starter",
+        "7c5c6f1c-35cf-4172-b5a1-b73222b0723b",
+        "Gandalf, Spark Starter",
+        "{4}{R}{R}",
+        &["Avatar", "Wizard"],
+        (4, 3),
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            keywords: Keywords::of(&[Keyword::Reach]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    min: 1,
+                    max: 3,
+                    division: Some(EffectValue::Fixed(3)),
+                    ..TargetRequirement::one(any_target.clone())
+                },
+                effects: vec![Effect::deal_damage(
+                    EffectValue::TargetDivision,
+                    ObjectSelector::Targets(any_target),
+                )],
+            }])],
             text_box: text_box.into(),
             ..Default::default()
         },

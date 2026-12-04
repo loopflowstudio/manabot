@@ -714,6 +714,7 @@ impl<'a> ReferenceCensus<'a> {
             ability_index: _,
             targets,
             target_req_indices: _,
+            target_divisions: _,
             context,
             player: _,
             kicked: _,
@@ -781,6 +782,7 @@ impl<'a> ReferenceCensus<'a> {
             source_identity,
             targets,
             target_req_indices: _,
+            target_divisions: _,
             requirement_index: _,
             source_lki,
             ability_index: _,
@@ -824,6 +826,7 @@ impl<'a> ReferenceCensus<'a> {
             effects: _,
             frequency: _,
             expiry: _,
+            x: _,
         } = delayed;
         for binding in remembered {
             self.walk_object_binding(binding);
@@ -1117,6 +1120,11 @@ impl<'a> ReferenceCensus<'a> {
             } => match parent.as_ref() {
                 DivisionParent::Spell(targeting) => self.walk_spell_targeting(targeting),
                 DivisionParent::Activation(targeting) => self.walk_activated_targeting(targeting),
+                DivisionParent::Trigger { chosen, .. } => {
+                    for &target in chosen {
+                        self.mark_target(target);
+                    }
+                }
             },
         }
     }

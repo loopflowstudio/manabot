@@ -352,6 +352,7 @@ fn aang_at_the_crossroads() -> CardDefinition {
                         subject: TriggerSubject::another_you_control(CardPredicate::creature()),
                     },
                     effects: vec![Effect::CreateDelayedTrigger {
+                        x: None,
                         remember: None,
                         event: DelayedEvent::Upkeep,
                         frequency: DelayedFrequency::Once,
@@ -3486,6 +3487,7 @@ fn fatal_fissure() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![Effect::CreateDelayedTrigger {
+                x: None,
                 remember: Some(ObjectSelector::Target(TargetSpec::creature())),
                 event: DelayedEvent::Dies,
                 frequency: DelayedFrequency::Once,
@@ -3884,6 +3886,7 @@ fn fire_navy_trebuchet() -> CardDefinition {
                         base_pt: None,
                     },
                     Effect::CreateDelayedTrigger {
+                        x: None,
                         remember: Some(ObjectSelector::CreatedThisWay),
                         event: DelayedEvent::EndStep { your_turn: false },
                         frequency: DelayedFrequency::Once,
@@ -4313,6 +4316,7 @@ fn foggy_swamp_visions() -> CardDefinition {
                     Effect::exile(ObjectSelector::Target(creature_card())),
                     Effect::create_token_copies(ObjectSelector::Target(creature_card()), 1),
                     Effect::CreateDelayedTrigger {
+                        x: None,
                         remember: Some(ObjectSelector::CreatedThisWay),
                         event: DelayedEvent::EndStep { your_turn: true },
                         frequency: DelayedFrequency::Once,
@@ -7828,6 +7832,7 @@ fn ruinous_waterbending() -> CardDefinition {
                 Effect::If {
                     condition: Condition::Kicked,
                     then: vec![Effect::CreateDelayedTrigger {
+                        x: None,
                         remember: None,
                         event: DelayedEvent::CreatureDies,
                         frequency: DelayedFrequency::EachMatch,

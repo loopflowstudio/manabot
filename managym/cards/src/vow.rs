@@ -5541,6 +5541,7 @@ fn mischievous_catgeist() -> CardDefinition {
 /// of this turn's end of combat step (CR 511.2) for the remembered object.
 fn sacrifice_at_end_of_combat(remember: ObjectSelector) -> Effect {
     Effect::CreateDelayedTrigger {
+        x: None,
         remember: Some(remember),
         event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
             TurnStep::EndOfCombat,
@@ -7525,6 +7526,7 @@ fn alchemists_gambit() -> CardDefinition {
         )];
         if lose {
             during.push(Effect::CreateDelayedTrigger {
+                x: None,
                 event: DelayedEvent::EndStep { your_turn: true },
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::ThisTurn,

@@ -2915,6 +2915,7 @@ mod tests {
                 source_transforms: 0,
                 targets: Vec::new(),
                 target_req_indices: Vec::new(),
+                target_divisions: Vec::new(),
                 context: None,
                 player: None,
                 kicked: false,

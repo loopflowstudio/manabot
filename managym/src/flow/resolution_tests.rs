@@ -143,6 +143,7 @@ fn stack(
             ability_index: 0,
             targets,
             target_req_indices: indices,
+            target_divisions: Vec::new(),
             context: None,
             player: None,
             chosen_modes: Vec::new(),
@@ -714,6 +715,7 @@ fn counter_spell_cannot_affect_an_ability() {
         ability_index: 0,
         targets: Vec::new(),
         target_req_indices: Vec::new(),
+        target_divisions: Vec::new(),
         context: Some(Target::StackAbility(ability)),
         player: None,
         chosen_modes: Vec::new(),
@@ -850,6 +852,7 @@ fn delayed_capture_survives_placement_and_choice_forks_without_following_reentry
                 Entry::Triggered,
                 controller,
                 vec![Effect::CreateDelayedTrigger {
+                    x: None,
                     event: DelayedEvent::EndStep { your_turn: false },
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
@@ -955,6 +958,7 @@ fn delayed_capture_keeps_event_context_and_original_controller_after_source_chan
             Entry::Triggered,
             controller,
             vec![Effect::CreateDelayedTrigger {
+                x: None,
                 event: DelayedEvent::YouCastSpell(Box::default()),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::ThisTurn,
@@ -1036,6 +1040,7 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
         vec![
             Effect::return_to_hand(ObjectSelector::Target(TargetSpec::creature())),
             Effect::CreateDelayedTrigger {
+                x: None,
                 event: DelayedEvent::EndStep { your_turn: false },
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
@@ -1074,6 +1079,7 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
 fn completed_private_capture(player: PlayerId) -> Game {
     let (mut root, _, _) = fixture(player);
     let capture = Effect::CreateDelayedTrigger {
+        x: None,
         event: DelayedEvent::EndStep { your_turn: false },
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
@@ -1245,6 +1251,7 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
             effects: vec![
                 Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Bottom),
                 Effect::CreateDelayedTrigger {
+                    x: None,
                     event: DelayedEvent::EndStep { your_turn: false },
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
@@ -1455,6 +1462,7 @@ fn delay_life_gain(
         Entry::Triggered,
         PlayerId(0),
         vec![Effect::CreateDelayedTrigger {
+            x: None,
             event,
             frequency,
             expiry,
@@ -1674,6 +1682,7 @@ fn delayed_lifetime_death_watchers_retire_on_exact_object_departure() {
                 Entry::Triggered,
                 PlayerId(0),
                 vec![Effect::CreateDelayedTrigger {
+                    x: None,
                     event: DelayedEvent::Dies,
                     frequency,
                     expiry: DelayedExpiry::Never,
@@ -8257,6 +8266,7 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
             Entry::Triggered,
             controller,
             vec![Effect::CreateDelayedTrigger {
+                x: None,
                 event: DelayedEvent::EndStep { your_turn: false },
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,

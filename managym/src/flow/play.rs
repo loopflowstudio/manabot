@@ -1875,7 +1875,7 @@ impl Game {
     /// Begin sequential amount assignment for `slots` summing to `total`,
     /// auto-assigning when no real choice exists (0 targets, 1 target, or
     /// every target forced to 1).
-    fn begin_division(
+    pub(super) fn begin_division(
         &mut self,
         slots: Vec<usize>,
         total: i32,
@@ -1963,6 +1963,15 @@ impl Game {
                 self.advance_target_selection(targeting)
             }
             DivisionParent::Activation(targeting) => self.next_activation_clause(targeting),
+            DivisionParent::Trigger {
+                requirement,
+                chosen,
+                divisions,
+                ..
+            } => {
+                self.next_trigger_division(Some(requirement), chosen, divisions);
+                Ok(())
+            }
         }
     }
 

@@ -1704,6 +1704,7 @@ impl Game {
                 })
             }
             PlayerSelector::EnchantedPlayer => self.frame_enchanted_player(frame?),
+            PlayerSelector::SourceOwner => self.object_owner(frame?.source()?),
             PlayerSelector::TargetOwner => {
                 frame?.primary_target().and_then(|target| match target {
                     Target::Permanent(id) => self.with_permanent_or_lki(
@@ -1727,6 +1728,14 @@ impl Game {
             }
         };
         Some([player, None].into_iter().flatten())
+    }
+
+    /// The owner of `object` as it is or last existed (CR 108.3).
+    fn object_owner(&self, object: ObjectId) -> Option<PlayerId> {
+        self.state
+            .live(object)
+            .map(|object| self.state[object].owner)
+            .or_else(|| self.object_lki(object).map(|lki| lki.owner))
     }
 
     /// A spell or permanent's controller, using last known information after it leaves.
@@ -2094,13 +2103,7 @@ impl Game {
                     && library_end.is_none()
                     && *what == ObjectSelector::ExactSource
                 {
-                    let owner = source.and_then(|object| {
-                        self.state
-                            .live(object)
-                            .map(|object| self.state[object].owner)
-                            .or_else(|| self.object_lki(object).map(|lki| lki.owner))
-                    });
-                    if let Some(owner) = owner {
+                    if let Some(owner) = source.and_then(|object| self.object_owner(object)) {
                         self.shuffle_library(owner);
                     }
                 }
@@ -3770,8 +3773,10 @@ impl Game {
                 frequency,
                 expiry,
                 remember,
+                x,
                 effects,
             } => {
+                let x = x.as_ref().map_or(0, |x| self.effect_value(x, frame));
                 let remembered = remember
                     .as_ref()
                     .map_or_else(Vec::new, |what| self.capture_bindings(what, frame));
@@ -3826,6 +3831,7 @@ impl Game {
                         effects: program.clone(),
                         frequency: *frequency,
                         expiry: *expiry,
+                        x,
                     });
                 }
                 None
@@ -4114,6 +4120,7 @@ impl Game {
                         }]),
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
+                        x: 0,
                     });
                 }
                 let binding = if bent {

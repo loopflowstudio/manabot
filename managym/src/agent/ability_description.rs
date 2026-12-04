@@ -1479,6 +1479,7 @@ fn player_description(player: &PlayerSelector) -> String {
         PlayerSelector::Target(target) => target_description(target),
         PlayerSelector::Owner => "its owner".into(),
         PlayerSelector::EnchantedPlayer => "enchanted player".into(),
+        PlayerSelector::SourceOwner => "this object's owner".into(),
     }
 }
 
@@ -2633,9 +2634,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
         },
         WhenYouDo { effects, .. } => format!("When you do: {}", effects_description_in(triggering, effects)),
-        CreateDelayedTrigger { event, frequency, expiry, remember, effects } => format!(
-            "{}{}{}{} ({}), {}",
+        CreateDelayedTrigger { event, frequency, expiry, remember, x, effects } => format!(
+            "{}{}{}{}{} ({}), {}",
             remember.as_ref().map_or_else(String::new, |what| format!("Remember {}. ", selector_description(triggering, what))),
+            x.as_ref().map_or_else(String::new, |x| format!("X is {}. ", value_description(triggering, x))),
             if matches!(event, DelayedEvent::Whenever(_)) { "" } else { "When " },
             match event {
                 DelayedEvent::Dies => "that creature dies".into(),

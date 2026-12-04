@@ -237,6 +237,34 @@ impl<'game> Projection<'game> {
         Ok(text)
     }
 
+    /// The placing trigger whose announced amounts are being divided.
+    fn trigger_targeting(
+        &mut self,
+        divisions: &[i32],
+    ) -> Result<Instructions<'game>, SceneReadError> {
+        let game = self.game;
+        let trigger = game
+            .state
+            .trigger_placement
+            .as_ref()
+            .and_then(|placement| placement.placing.as_ref())
+            .ok_or_else(|| SceneReadError::projection("division without a placing trigger"))?;
+        let rule = game
+            .pending_trigger_rule(trigger)
+            .ok_or_else(|| SceneReadError::projection("missing trigger rule"))?;
+        let node = self.pending_trigger(trigger, rule)?;
+        self.ask_on(node);
+        let text = Instructions::new(rule.effects, &trigger.chosen_modes);
+        self.bind(
+            node,
+            &text,
+            &trigger.targets,
+            &trigger.target_req_indices,
+            TargetAmounts::divisions(divisions),
+        )?;
+        Ok(text)
+    }
+
     fn play_offer(
         &self,
         object: ObjectId,
@@ -1932,6 +1960,11 @@ impl<'game> Projection<'game> {
                 let (text, requirement) = match parent.as_ref() {
                     DivisionParent::Spell(t) => (self.spell_targeting(t)?, t.requirement_index),
                     DivisionParent::Activation(t) => (self.activation_targeting(t)?, t.requirement),
+                    DivisionParent::Trigger {
+                        requirement,
+                        divisions,
+                        ..
+                    } => (self.trigger_targeting(divisions)?, *requirement),
                 };
                 self.divide_targets(
                     actions,

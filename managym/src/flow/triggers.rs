@@ -511,8 +511,71 @@ impl Game {
         for requirement in &mut requirements {
             requirement.min = requirement.min_for(trigger.x, trigger.kicked);
             requirement.max = requirement.max_for(trigger.x, trigger.kicked);
+            // CR 603.3d, 601.2d: each target of a divided clause gets at least one.
+            if let Some(total) = self.trigger_division_total(trigger, requirement) {
+                requirement.max = requirement.max.min(usize::try_from(total).unwrap_or(0));
+            }
         }
         Some(requirements)
+    }
+
+    fn trigger_division_total(
+        &self,
+        trigger: &PendingTrigger,
+        requirement: &TargetRequirement,
+    ) -> Option<i32> {
+        let value = requirement.division.as_ref()?;
+        Some(
+            self.announcement_division_total(
+                value,
+                trigger.controller,
+                Some(trigger.source_object()),
+                trigger.x,
+            )
+            .max(0),
+        )
+    }
+
+    /// Begin dividing the placing trigger's first divided clause after
+    /// `after` (CR 603.3d); with none left, write the shares to the trigger.
+    pub(super) fn next_trigger_division(
+        &mut self,
+        after: Option<usize>,
+        chosen: Vec<Target>,
+        divisions: Vec<i32>,
+    ) {
+        let trigger = self.placing_trigger().expect("dividing a placing trigger");
+        let requirements = self
+            .trigger_requirements(trigger)
+            .expect("placing trigger has a rule");
+        let next = requirements
+            .iter()
+            .enumerate()
+            .skip(after.map_or(0, |index| index + 1))
+            .find_map(|(index, requirement)| {
+                let slots: Vec<usize> = trigger
+                    .target_req_indices
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(slot, &clause)| (clause == index).then_some(slot))
+                    .collect();
+                let total = self.trigger_division_total(trigger, requirement)?;
+                (!slots.is_empty()).then_some((index, slots, total))
+            });
+        let Some((requirement, slots, total)) = next else {
+            self.placing_trigger_mut()
+                .expect("dividing a placing trigger")
+                .target_divisions = divisions;
+            return;
+        };
+        let parent = crate::flow::game::DivisionParent::Trigger {
+            player: trigger.controller,
+            requirement,
+            chosen,
+            divisions,
+        };
+        self.begin_division(slots, total, parent)
+            .expect("a trigger division begins without validation");
     }
 
     /// Distinctness, the announced X budget and "that share a creature
@@ -839,6 +902,19 @@ impl Game {
                     focus: Vec::new(),
                 });
             }
+            // CR 603.3d: divide announced amounts once the targets are chosen.
+            if trigger.target_divisions.len() < trigger.targets.len()
+                && requirements.iter().any(|req| req.division.is_some())
+            {
+                let chosen = trigger.targets.clone();
+                let divisions = vec![0; chosen.len()];
+                self.state.trigger_placement_mut().as_mut().unwrap().placing = Some(trigger);
+                self.next_trigger_division(None, chosen, divisions);
+                if let Some(space) = self.pending_choice_action_space() {
+                    return Some(space);
+                }
+                continue;
+            }
             self.place_triggered_ability_on_stack(trigger);
         }
     }
@@ -1002,6 +1078,7 @@ impl Game {
             ability_index: trigger.ability_index,
             targets,
             target_req_indices: trigger.target_req_indices,
+            target_divisions: trigger.target_divisions,
             context: trigger.context,
             player: trigger.player,
             kicked: trigger.kicked,
@@ -2194,6 +2271,7 @@ impl Game {
         );
         pending.player = player;
         pending.remembered = trigger.remembered.clone();
+        pending.x = trigger.x;
         pending.program = true;
         pending
     }

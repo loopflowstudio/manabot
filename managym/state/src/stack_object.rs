@@ -186,6 +186,10 @@ pub struct TriggeredAbilityOnStack {
     pub ability_index: usize,
     pub targets: Vec<Target>,
     pub target_req_indices: Vec<usize>,
+    /// Divided amounts announced as the ability was put on the stack
+    /// (CR 603.3d); empty while undivided.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub target_divisions: Vec<i32>,
     /// Object from the triggering event that the ability's effects
     /// reference (e.g. the spell that targeted a warded permanent).
     pub context: Option<Target>,
@@ -340,7 +344,7 @@ impl StackObject {
         match self {
             Self::Spell(spell) => &spell.target_divisions,
             Self::ActivatedAbility(ability) => &ability.target_divisions,
-            Self::TriggeredAbility(_) => &[],
+            Self::TriggeredAbility(ability) => &ability.target_divisions,
         }
     }
 

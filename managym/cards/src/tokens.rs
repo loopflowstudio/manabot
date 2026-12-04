@@ -24,6 +24,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
     vec![
         ally(),
         axe(),
+        bird_soldier_4_4_w_flying(),
         ballistic_boulder(),
         bat(),
         bear(),
@@ -798,6 +799,22 @@ fn axe() -> TokenDefinition {
                 [CardType::Artifact],
                 &["Equipment"],
                 "Equipped creature gets +1/+0.\nEquip {2}",
+            )
+        },
+    )
+}
+
+fn bird_soldier_4_4_w_flying() -> TokenDefinition {
+    token(
+        "token.bird_soldier_4_4_w_flying",
+        "9ed2d2f3-e1b0-41e0-a29d-31624e5e9004",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                face([CardType::Creature], &["Bird", "Soldier"], "Flying"),
+                4,
+                4,
+                [Color::White],
             )
         },
     )

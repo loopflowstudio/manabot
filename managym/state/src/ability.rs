@@ -1319,6 +1319,9 @@ pub enum PlayerSelector {
     /// The player the source Aura enchants, as it is or last existed
     /// ("enchanted player", CR 303.4, 702.5d).
     EnchantedPlayer,
+    /// The owner of the resolving ability's source, as it is or last existed
+    /// ("Gandalf's owner", CR 108.3).
+    SourceOwner,
 }
 
 impl PlayerSelector {
@@ -1340,7 +1343,8 @@ impl PlayerSelector {
             | Self::TargetOwner
             | Self::Accepting
             | Self::Owner
-            | Self::EnchantedPlayer => None,
+            | Self::EnchantedPlayer
+            | Self::SourceOwner => None,
         }
     }
 }
@@ -3084,6 +3088,10 @@ pub enum Effect {
         /// Its exact objects become `ObjectSelector::Remembered` there.
         #[serde(skip_serializing_if = "Option::is_none")]
         remember: Option<ObjectSelector>,
+        /// A value read now that the delayed ability uses as its X ("for
+        /// each creature returned to your hand this way", CR 603.7c).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        x: Option<Box<EffectValue>>,
         effects: Vec<Effect>,
     },
     /// Resolving player gains `amount` life, read as the instruction
@@ -4570,6 +4578,7 @@ impl Effect {
     pub fn copy_next_spell_this_turn(predicate: CardPredicate) -> Self {
         Self::CreateDelayedTrigger {
             remember: None,
+            x: None,
             event: DelayedEvent::YouCastSpell(Box::new(predicate)),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
@@ -4975,6 +4984,7 @@ impl Effect {
         Self::CreateDelayedTrigger {
             event,
             remember: Some(remember),
+            x: None,
             effects,
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
@@ -5162,7 +5172,8 @@ impl EffectValue {
                 | PlayerSelector::TargetOwner
                 | PlayerSelector::Accepting
                 | PlayerSelector::Owner
-                | PlayerSelector::EnchantedPlayer => Needs::FRAME,
+                | PlayerSelector::EnchantedPlayer
+                | PlayerSelector::SourceOwner => Needs::FRAME,
             },
             Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
             Self::SpellsCastBeforeTriggering(predicate) => Needs::FRAME

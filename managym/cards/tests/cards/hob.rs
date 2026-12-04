@@ -3623,3 +3623,191 @@ fn dain_ironfoot_bard_double_axe_and_equipped_vs_aura() {
     assert!(!double_strike(enchanted), "an Aura does not equip");
     assert!(!double_strike(dain), "Dáin is not equipped");
 }
+
+/// CR 603.7c: kicked, The Eagles Are Coming! counts the creatures that
+/// actually reached its controller's hand, tokens included; a target that
+/// left in response is not returned. The count is fixed when the delayed
+/// trigger is created, so a returned card leaving the hand changes nothing,
+/// and the next upkeep creates that many Birds once.
+#[test]
+fn the_eagles_are_coming_kicked_captures_actual_returned_count() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, zone_of},
+        play::{cast, choose},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = five_color_setup(&["The Eagles Are Coming!", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let leaves = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let token = s
+        .game_mut()
+        .create_token("token.knight_3_3_w", PlayerId(0))
+        .unwrap();
+    let first_card = card_of(&s, first);
+    let leaves_card = card_of(&s, leaves);
+    s.set_player_mana_pool(0, "WWWWWW");
+    cast(&mut s, "The Eagles Are Coming!");
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    for target in [first, second, leaves, token] {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "every legal target chosen"
+    );
+    move_card(&mut s, leaves_card, ZoneType::Graveyard);
+    settle(&mut s);
+    let delayed = &s.game().state.delayed_triggers;
+    assert_eq!(delayed.len(), 1);
+    assert_eq!(delayed[0].x, 3, "two Ogres and the token reached the hand");
+    assert_eq!(zone_of(&s, first_card), Some(ZoneType::Hand));
+    move_card(&mut s, first_card, ZoneType::Graveyard);
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    let birds = |s: &crate::support::game::Scenario| {
+        s.battlefield_permanents_named(0, "Bird Soldier Token")
+            .len()
+    };
+    assert_eq!(birds(&s), 3);
+    assert!(s.game().state.delayed_triggers.is_empty());
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(birds(&s), 3, "the next upkeep only");
+}
+
+/// CR 108.3: a stolen Gandalf, Wandering Wizard goes into its owner's
+/// library and its owner draws. If Gandalf left in response, it stays where
+/// it went and its owner still draws.
+#[test]
+fn gandalf_wandering_wizard_owner_library_when_stolen() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, zone_of},
+    };
+    use managym::state::{
+        effect::{EffectDuration, Modification},
+        zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Gandalf, Wandering Wizard"]);
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    let gandalf = s.force_permanent_on_battlefield(0, "Gandalf, Wandering Wizard");
+    let card = card_of(&s, gandalf);
+    let affected = s.game().affected_permanent(gandalf).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+    s.set_player_mana_pool(1, "UUUUUU");
+    let hands = |s: &crate::support::game::Scenario| {
+        (
+            s.zone_size(0, ZoneType::Hand),
+            s.zone_size(1, ZoneType::Hand),
+        )
+    };
+    let libraries = |s: &crate::support::game::Scenario| {
+        (
+            s.zone_size(0, ZoneType::Library),
+            s.zone_size(1, ZoneType::Library),
+        )
+    };
+    let (hand0, hand1) = hands(&s);
+    let (library0, library1) = libraries(&s);
+    activate(&mut s, gandalf, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let root = s.snapshot();
+
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+    assert_eq!(hands(&s), (hand0 + 3, hand1), "the owner draws");
+    assert_eq!(libraries(&s), (library0 + 1 - 3, library1));
+
+    s.restore(&root);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(hands(&s), (hand0 + 3, hand1));
+}
+
+/// CR 603.3d: Gandalf, Spark Starter's shares are fixed as the trigger is
+/// put on the stack. A target that becomes illegal loses its share; the
+/// others are dealt exactly theirs.
+#[test]
+fn gandalf_spark_starter_divided_damage_and_illegal_target() {
+    use crate::support::{
+        game::move_card,
+        inspect::card_of,
+        play::{choose, choose_mode},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{stack_object::StackObject, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Gandalf, Spark Starter", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_decision(&mut s, "Gandalf, Spark Starter");
+    let root = s.snapshot();
+    let divisions = |s: &crate::support::game::Scenario| match s.game().state.stack_objects.last() {
+        Some(StackObject::TriggeredAbility(trigger)) => trigger.target_divisions.clone(),
+        other => panic!("expected Gandalf's trigger, found {other:?}"),
+    };
+
+    // One target takes all three; three targets take one each. Neither asks.
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert_eq!(divisions(&s), vec![3]);
+    s.restore(&root);
+    for target in [
+        Target::Permanent(ogre),
+        Target::Permanent(other),
+        Target::Player(PlayerId(1)),
+    ] {
+        assert!(s.choose_target(target));
+    }
+    assert_eq!(divisions(&s), vec![1, 1, 1]);
+
+    // Two targets: 2 to the Ogre, the remaining 1 to the player.
+    s.restore(&root);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().actions.len(), 2, "shares 1 or 2");
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let frame = obs.continuation.iter().find(|f| f.kind == 4).unwrap();
+    assert_eq!(frame.division_remaining, 3);
+    assert!(obs
+        .action_space
+        .actions
+        .iter()
+        .enumerate()
+        .all(|(i, a)| a.division_amount == Some((i + 1) as i32)));
+    let stage = s.game().semantic_decision_frame().unwrap();
+    assert!(
+        stage
+            .offers
+            .iter()
+            .all(|offer| offer.label.contains("Gray Ogre")),
+        "{:?}",
+        stage.offers.iter().map(|o| &o.label).collect::<Vec<_>>()
+    );
+    choose_mode(&mut s, 2);
+    assert_eq!(divisions(&s), vec![2, 1]);
+    let divided = s.snapshot();
+    settle(&mut s);
+    assert_eq!(s.life(1), 19);
+    assert_eq!(s.zone_size(1, ZoneType::Battlefield), 1, "the Ogre died");
+
+    s.restore(&divided);
+    let ogre_card = card_of(&s, ogre);
+    move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.life(1), 19, "the player still takes exactly 1");
+}

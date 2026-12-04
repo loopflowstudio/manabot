@@ -716,6 +716,7 @@ impl Game {
             }),
             this_turn: trigger.expiry == DelayedExpiry::ThisTurn,
             until_next_turn: trigger.expiry == DelayedExpiry::UntilYourNextTurn,
+            x: trigger.x,
             ..ContinuationFrame::default()
         };
         let program = trigger.effects.projection();
@@ -1035,6 +1036,18 @@ impl Game {
                     }
                     crate::flow::game::DivisionParent::Activation(targeting) => {
                         self.fill_activated_targeting(targeting, viewer, &mut frame);
+                    }
+                    // The placement frame shows the trigger; this frame shows its shares.
+                    crate::flow::game::DivisionParent::Trigger {
+                        chosen, divisions, ..
+                    } => {
+                        let clauses = self
+                            .state
+                            .trigger_placement
+                            .as_ref()
+                            .and_then(|placement| placement.placing.as_ref())
+                            .map_or(&[][..], |trigger| &trigger.target_req_indices);
+                        frame.targets = self.clause_targets(chosen, clauses, divisions, viewer);
                     }
                 }
             }

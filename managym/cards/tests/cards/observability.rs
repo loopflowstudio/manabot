@@ -696,10 +696,11 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::Accepting => "PlayerSelector::Accepting",
         PlayerSelector::Owner => "PlayerSelector::Owner",
         PlayerSelector::EnchantedPlayer => "PlayerSelector::EnchantedPlayer",
+        PlayerSelector::SourceOwner => "PlayerSelector::SourceOwner",
     }
 }
 
-fn player_selector_witnesses() -> [PlayerSelector; 13] {
+fn player_selector_witnesses() -> [PlayerSelector; 14] {
     [
         PlayerSelector::You,
         PlayerSelector::EachOpponent,
@@ -714,6 +715,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 13] {
         PlayerSelector::Accepting,
         PlayerSelector::Owner,
         PlayerSelector::EnchantedPlayer,
+        PlayerSelector::SourceOwner,
     ]
 }
 
@@ -1372,6 +1374,7 @@ fn effect_witnesses() -> Vec<Effect> {
             count: 3,
         },
         Effect::CreateDelayedTrigger {
+            x: None,
             remember: None,
             event: DelayedEvent::CreatureDies,
             frequency: DelayedFrequency::EachMatch,
@@ -6978,6 +6981,7 @@ fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
             DelayedExpiry::Never,
         ] {
             let tokens = tokens_of(&spell(vec![Effect::CreateDelayedTrigger {
+                x: None,
                 event: DelayedEvent::Upkeep,
                 frequency,
                 expiry,
