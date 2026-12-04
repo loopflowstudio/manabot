@@ -292,6 +292,9 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Trains { .. }
         | TriggerCondition::Chapter { .. } => EventKinds::of(EventKind::CountersPut),
+        TriggerCondition::LastCounterRemoved { .. } => {
+            EventKinds::of(EventKind::LastCounterRemoved)
+        }
         condition if condition.is_state() => EventKinds::STATE_TRIGGER,
         wrapper => unreachable!("TriggerCondition::leaf left wrapper {wrapper:?}"),
     }
@@ -3101,6 +3104,22 @@ impl Game {
                 self.state.permanent_of(source_object) == Some(*permanent)
                     && total - count < threshold
                     && threshold <= *total
+            }
+            (
+                TriggerCondition::LastCounterRemoved { subject, kind },
+                GameEvent::LastCounterRemoved {
+                    permanent,
+                    kind: removed,
+                },
+            ) => {
+                kind == removed
+                    && self.state.permanents[*permanent].is_some()
+                    && self.subject_matches_permanent(
+                        subject,
+                        source_object,
+                        source_controller,
+                        *permanent,
+                    )
             }
             (
                 TriggerCondition::Chapter { chapter },

@@ -1515,6 +1515,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
             "TriggerCondition::YourAttackingCreatureTriggers"
         }
         TriggerCondition::NthCounter { .. } => "TriggerCondition::NthCounter",
+        TriggerCondition::LastCounterRemoved { .. } => "TriggerCondition::LastCounterRemoved",
         TriggerCondition::Chapter { .. } => "TriggerCondition::Chapter",
         TriggerCondition::Casts { .. } => "TriggerCondition::Casts",
         TriggerCondition::Draws { .. } => "TriggerCondition::Draws",
@@ -1754,6 +1755,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::NthCounter {
             kind: CounterKind::Plan,
             nth: 7,
+        },
+        TriggerCondition::LastCounterRemoved {
+            subject: TriggerSubject::This,
+            kind: CounterKind::Time,
         },
         TriggerCondition::Chapter { chapter: 2 },
         TriggerCondition::YouCastThis,
@@ -2127,6 +2132,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "mh3",
             "necrodominance_skips_its_controllers_draw_step_while_on_the_battlefield",
         ),
+        StaticAbility::Vanishing(_) => witnessed(
+            "StaticAbility::Vanishing",
+            Seen::Fact(FactKind::Counter),
+            "Flesh Duplicate",
+            "who",
+            "flesh_duplicate_vanishes_after_three_of_its_controllers_upkeeps",
+        ),
         StaticAbility::Ward(_) => witnessed(
             "StaticAbility::Ward",
             Seen::Permanent(permanent::WARD_COST),
@@ -2472,6 +2484,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::OpponentsCastOnlyFromHand,
         StaticAbility::Ward(PaymentCost::waterbend(4)),
+        StaticAbility::Vanishing(3),
         StaticAbility::LookAtLibraryTop,
         StaticAbility::RevealLibraryTop,
         StaticAbility::OpponentsRevealHands,
@@ -3544,15 +3557,38 @@ fn granted_cost(ability: &StaticAbility) -> Option<&AdditionalCost> {
     }
 }
 
+/// The statics an entry copy grants through its exceptions (CR 707.9b).
+fn copy_exception_statics(
+    effect: &managym::state::card::ReplacementEffect,
+) -> impl Iterator<Item = &StaticAbility> {
+    let exceptions = match effect {
+        managym::state::card::ReplacementEffect::EntersAsCopy { exceptions, .. } => &exceptions[..],
+        _ => &[],
+    };
+    exceptions.iter().filter_map(|exception| match exception {
+        CopyException::GrantStatic(granted) | CopyException::GrantStaticIfAbsent(granted) => {
+            Some(&**granted)
+        }
+        _ => None,
+    })
+}
+
 /// Every variant is witnessed by a real card that prints it, and that card's
 /// named directed test exists in its card test file and names the card.
 #[test]
 fn every_static_and_cost_variant_names_a_real_card_and_its_behavior_test() {
     let statics = static_witnesses().into_iter().map(|ability| {
         let row = static_seen(&ability);
-        let printed = card_definition(row.card)
+        let card = card_definition(row.card);
+        // A copy exception's grant (Flesh Duplicate's vanishing) prints it too.
+        let printed = card
             .statics
             .iter()
+            .chain(
+                card.replacement_effects
+                    .iter()
+                    .flat_map(copy_exception_statics),
+            )
             .any(|candidate| std::mem::discriminant(candidate) == std::mem::discriminant(&ability));
         (row, printed)
     });
@@ -3624,6 +3660,7 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
             {
                 exceptions.retain(|exception| {
                     !matches!(exception, CopyException::GrantStatic(granted)
+                        | CopyException::GrantStaticIfAbsent(granted)
                         if std::mem::discriminant(&**granted) == std::mem::discriminant(&ability))
                 });
             }

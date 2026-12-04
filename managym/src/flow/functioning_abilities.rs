@@ -147,6 +147,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CantLoseAndOpponentsCantWin
         | StaticAbility::ActivatedAbilitiesCostLess { .. }
         | StaticAbility::Ward(_)
+        | StaticAbility::Vanishing(_)
         | StaticAbility::RevealLibraryTop
         | StaticAbility::OpponentsRevealHands
         | StaticAbility::CantCast { .. }
@@ -223,6 +224,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::YourAttackingCreatureTriggers
         | TriggerCondition::Chapter { .. }
         | TriggerCondition::NthCounter { .. }
+        | TriggerCondition::LastCounterRemoved { .. }
         | TriggerCondition::PutsCounters { .. }
         | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Casts { .. }

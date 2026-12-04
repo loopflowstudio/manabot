@@ -73,6 +73,8 @@ pub enum CounterKind {
     Suspect,
     /// No rules meaning of its own; Wedding Announcement counts it.
     Invitation,
+    /// Vanishing (CR 702.63a) puts, removes and counts these.
+    Time,
 }
 
 impl CounterKind {
@@ -113,6 +115,7 @@ impl CounterKind {
             CounterKind::Croak => "croak",
             CounterKind::Suspect => "suspect",
             CounterKind::Invitation => "invitation",
+            CounterKind::Time => "time",
         }
     }
 
@@ -124,7 +127,7 @@ impl CounterKind {
         }
     }
 
-    pub const ALL: [CounterKind; 34] = [
+    pub const ALL: [CounterKind; 35] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -159,6 +162,7 @@ impl CounterKind {
         CounterKind::Croak,
         CounterKind::Suspect,
         CounterKind::Invitation,
+        CounterKind::Time,
     ];
 }
 

@@ -1765,6 +1765,10 @@ pub enum StaticAbility {
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
     Ward(PaymentCost),
+    /// Vanishing N (CR 702.63a): the permanent enters with N time counters
+    /// (none for bare vanishing, N = 0), and registration or a grant expands
+    /// it into its upkeep and last-counter triggers.
+    Vanishing(u8),
     /// "You may look at the top card of your library any time" (CR 401.2).
     LookAtLibraryTop,
     /// Both players see the top card of this permanent's controller's library.
@@ -1904,6 +1908,18 @@ impl StateBasedActions {
 }
 
 impl StaticAbility {
+    /// The triggered abilities a keyword static stands for: Ward's "becomes
+    /// the target" trigger (CR 702.21a) and Vanishing's upkeep and
+    /// last-counter triggers (CR 702.63a). Registration, copy exceptions and
+    /// layer grants all add them beside the static.
+    pub fn keyword_triggers(&self) -> Vec<Ability> {
+        match self {
+            Self::Ward(cost) => vec![Ability::ward(cost.clone())],
+            Self::Vanishing(_) => Ability::vanishing().into(),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn costs_less(amount: impl Into<EffectValue>) -> Self {
         Self::CostsLess {
             amount: amount.into(),
@@ -2308,6 +2324,12 @@ struct DefinitionWire<'a> {
 }
 
 impl PrintedCharacteristics {
+    /// Give this object `ability` with the triggered abilities it stands for.
+    pub fn add_static(&mut self, ability: StaticAbility) {
+        self.abilities.extend(ability.keyword_triggers());
+        self.statics.push(ability);
+    }
+
     /// CR 702.73a: changeling defines the creature types of this face in every zone.
     #[inline]
     pub fn has_all_creature_types(&self) -> bool {

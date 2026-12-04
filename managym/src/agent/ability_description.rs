@@ -321,6 +321,11 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             "{} while this is attacking",
             condition_description(condition, attached)
         ),
+        TriggerCondition::LastCounterRemoved { subject, kind } => format!(
+            "When the last {} counter is removed from {}",
+            kind.name(),
+            subject_description(subject, attached)
+        ),
         TriggerCondition::NthCounter { kind, nth } => format!("When the number of {} counters on this reaches {}", kind.name(), nth),
         TriggerCondition::Chapter { chapter } => format!("Chapter {}", roman(*chapter)),
         TriggerCondition::LeavesTheBattlefield { subject } => {
@@ -2671,6 +2676,9 @@ fn copy_exceptions_description(
         text.push_str(if index == 0 { ", except " } else { " and " });
         text.push_str(&phrase[..1].to_lowercase());
         text.push_str(&phrase[1..]);
+        if matches!(exception, CopyException::GrantStaticIfAbsent(_)) {
+            text.push_str(" if the copied object has no such ability");
+        }
     }
     text
 }

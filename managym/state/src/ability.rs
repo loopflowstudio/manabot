@@ -66,6 +66,35 @@ impl Ability {
         }
     }
 
+    /// Vanishing's two triggered abilities (CR 702.63a): "At the beginning of
+    /// your upkeep, if this permanent has a time counter on it, remove a time
+    /// counter from it" and "When the last time counter is removed from this
+    /// permanent, sacrifice it." Its entry counters are an entry replacement.
+    pub fn vanishing() -> [Self; 2] {
+        [
+            Self::Triggered {
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::This
+                        .property(ObjectProperty::Counters(CounterKind::Time), Aggregate::Sum),
+                    1,
+                )),
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                effects: vec![Effect::remove_counter(
+                    ObjectSelector::This,
+                    CounterKind::Time,
+                )],
+            },
+            Self::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::LastCounterRemoved {
+                    subject: TriggerSubject::This,
+                    kind: CounterKind::Time,
+                },
+                effects: vec![Effect::sacrifice_this()],
+            },
+        ]
+    }
+
     /// Prowess (CR 702.108) is the same triggered ability on a card, token or grant.
     pub fn prowess() -> Self {
         Self::Triggered {
@@ -416,6 +445,12 @@ pub enum TriggerCondition {
     NthCounter {
         kind: CounterKind,
         nth: u8,
+    },
+    /// "When the last [kind] counter is removed from [subject]": a removal
+    /// that leaves none of a kind that had some (CR 702.63a).
+    LastCounterRemoved {
+        subject: TriggerSubject,
+        kind: CounterKind,
     },
     /// "Whenever [who] puts one or more [kind] counters on a [on]
     /// permanent": once per permanent an instruction that player controls
@@ -4937,6 +4972,7 @@ impl TriggerCondition {
             | Self::YourAttackingCreatureTriggers
             | Self::Chapter { .. }
             | Self::NthCounter { .. }
+            | Self::LastCounterRemoved { .. }
             | Self::PutsCounters { .. }
             | Self::PutsCountersOn { .. }
             | Self::Casts { .. }

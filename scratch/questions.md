@@ -23,3 +23,26 @@
 - **The observed `no_maximum_hand_size` flag** stays a records-only flag, now
   false when a later "maximum hand size is N" overrides the record. The
   policy reads Necrodominance's five through its static token.
+- **`StaticAbility::Vanishing(u8)` (Slice 2).** The plan's `Option<u8>` is a
+  `u8`: bare vanishing is `Vanishing(0)`, which puts no entry counters on.
+  Entry counters come from the entering face beside loyalty and lore in
+  `battlefield_entry_replacements` (one set per instance, CR 702.63b), not a
+  registered replacement, so a copy that gained vanishing enters with them.
+- **One static-to-trigger expansion (Slice 2).** `StaticAbility::keyword_triggers`
+  gives Ward's and Vanishing's triggers; `PrintedCharacteristics::add_static`,
+  content-pack registration and layer `GrantStatic` all use it. Copy
+  exception `GrantStatic` now adds Ward's trigger too (no catalog card grants
+  Ward through a copy). Registration now adds one Ward trigger per Ward
+  instance rather than the first only.
+- **`GameEvent::LastCounterRemoved` covers every kind (Slice 2).** Emitted by
+  `Game::change_counter_total` (effects, costs, counter replacements, damage
+  to planeswalkers and battles). The SBA paths that annihilate +1/+1 and
+  -1/-1 counters and empty a 0-loyalty walker still write counters directly
+  and emit nothing; no card triggers on those kinds. Existing games now record
+  this event when stun, loyalty or other counters run out, which can move the
+  Engine Budget digest.
+- **Copy exception observation (Slice 2).** `GrantStaticIfAbsent` projects as
+  `Modification::GrantStatic` in fact rows, so a duplicate of a creature that
+  already has vanishing still shows the exception's vanishing 3 while its
+  copiable values keep the original's. Its LLM text adds "if the copied
+  object has no such ability".

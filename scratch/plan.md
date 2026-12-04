@@ -84,6 +84,7 @@ Ledger note: `fra.jsonl` covers the 285 main-set FRA cards only (not SPG). Two c
 - **Directed Rust test:** `cards::mh3::necrodominance_end_step_pay_life_draws_and_respects_life_limits` — (a) at 20 life, end-step trigger offers 0..=20; paying 5 drops life to 15, increments `LifeLost` by 5, triggers a "whenever you lose life" watcher, and draws 5 cards; (b) paying 0 loses no life and draws 0 cards; (c) under `LifeTotalCantChange` (`Platinum Emperion`-style effect), no positive payment is offered and 0 cards are drawn; (d) at 100 life, `NameScope` groups offers into ≤ 64 actions per step and lets the player choose e.g. 75 life cleanly; (e) paying exact life total (20 at 20 life) draws 20 cards and then loses the game to 0-life SBA.
 
 ### M5. Vanishing keyword, `CounterKind::Time`, `LastCounterRemoved` trigger, & conditional copy exception (`CR 702.63a–b`, `CR 707.9b`, `CR 614.12`)
+- **As built (Slice 2):** `StaticAbility::Vanishing(u8)`; entry time counters added from the entering face in `battlefield_entry_replacements` (no registered replacement); triggers from `StaticAbility::keyword_triggers` via `PrintedCharacteristics::add_static`; event emitted by `Game::change_counter_total`. Below is the original design.
 - **Single engine owner:**
   - `CounterKind::Time` (`"time"`) in `managym/state/src/permanent.rs` (plus `state_edit.rs`, `ability_description.rs`, `record_vocabulary.rs`).
   - `GameEvent::LastCounterRemoved { permanent: PermanentId, object: ObjectId, kind: CounterKind }` in `managym/src/flow/event.rs`, emitted in `Game::commit_counter_change` (`managym/src/flow/proposed_event.rs:3196`) whenever `delta < 0`, pre-removal count > 0, and post-removal count == 0; matched by `TriggerCondition::LastCounterRemoved { subject: TriggerSubject, kind: CounterKind }` in `managym/state/src/ability.rs` / `managym/src/flow/triggers.rs`.
@@ -143,20 +144,7 @@ Ledger note: `fra.jsonl` covers the 285 main-set FRA cards only (not SPG). Two c
 
 ### Slice 1 — Necrodominance (M1–M4): built in `70d1980cd`. 5 directed tests in `cards/tests/cards/mh3.rs`; observability + catalog roots, `rules_tests` (296), `card_tests.py` pass. M3 shipped as `GraveyardMover::OwnedBy(Actor)`; M4 shipped as `EntryChoiceKind::LifeToPay` on the existing `ChooseEntryValue` number choice (no new Effect/Decision; payments cap at 255). See `scratch/questions.md`. Deferred to CI/handoff: Python suites (no built extension in this checkout), full card roots, reprints/boosters/Scryfall rows (Slice 4).
 
-### Slice 2 — Flesh Duplicate: Vanishing N, `CounterKind::Time`, `LastCounterRemoved`, & Conditional Copy Exception (M5)
-- **Cards (1):** `who.flesh_duplicate` (creates `managym/cards/src/who.rs` mounted in `managym/cards/sets/s_z/src/lib.rs`, and `managym/cards/tests/cards/who.rs` mounted in `managym/cards/tests/s_z.rs`).
-- **Engine & state changes:**
-  - `managym/state/src/permanent.rs`: `CounterKind::Time`.
-  - `managym/state/src/card.rs`: `StaticAbility::Vanishing(Option<u8>)`.
-  - `managym/state/src/ability.rs`: `TriggerCondition::LastCounterRemoved { subject, kind }` + `Ability::vanishing_triggers()`.
-  - `managym/state/src/effect.rs`: `CopyException::GrantStaticIfAbsent(Box<StaticAbility>)` + shared static-trigger expansion in `CopyException::apply`.
-  - `managym/src/flow/{event.rs, proposed_event.rs, triggers.rs, layers.rs, functioning_abilities.rs, state_edit.rs}` & `managym/src/cards/content_pack.rs`: `GameEvent::LastCounterRemoved`, vanishing entry counters in `battlefield_entry_replacements`, catalog/layer vanishing trigger expansion.
-  - Observation / text / token / Scene surfaces: `agent/{ability_description.rs, record_vocabulary.rs}`, `scene/`, `cards/tests/cards/observability.rs`. (No new v11 columns.)
-- **Obsolete symbols deleted:** None (pure addition).
-- **Test roots & focused filters:**
-  - Card roots: `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test s_z who:: --test observability`
-  - Engine/rules filters: `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib state_edit`, `cargo test --test rules_tests copy`, `uv run --no-project python scripts/card_tests.py`
-- **Key interactions verified:** enters with 3 time counters; upkeep removes 1 only on controller's upkeep; last counter removal (by upkeep or external `RemoveAllCounters`) sacrifices it; entering with 0 counters never triggers sacrifice; Flesh Duplicate copying Flesh Duplicate keeps single vanishing 3 (enters with 3 counters, not 6); declining copy enters as 0/0 and dies to SBA; `LoseAllAbilities` suppresses vanishing triggers.
+### Slice 2 — Flesh Duplicate (M5): built in `SLICE2`. 4 directed tests in `cards/tests/cards/who.rs`; observability (99), catalog (22), s_z (156), `rules_tests` (296), engine lib `state_edit|counter|ward|copy` (74), `card_tests.py` pass. Vanishing is `StaticAbility::Vanishing(u8)` (0 = bare); entry counters read the entering face like loyalty/lore; `StaticAbility::keyword_triggers` is the one Ward/Vanishing trigger expansion; `GameEvent::LastCounterRemoved` comes from `Game::change_counter_total`. See `scratch/questions.md`. Deferred: Python suites (no built extension), stress recipe `fra-spg-flesh-duplicate-vanishing` (Slice 4), possible Engine Budget digest move from the new event.
 
 ### Slice 3 — Consign to Memory & Mind Twist: Stack Targeting & Multi-Card Random Discard (M6–M7)
 - **Cards (2):** `mh3.consign_to_memory` (`managym/cards/src/mh3.rs` + `tests/cards/mh3.rs`, bucket `m`), `lea.mind_twist` (`managym/cards/src/lea.rs` + `tests/cards/lea.rs`, bucket `h_l`).

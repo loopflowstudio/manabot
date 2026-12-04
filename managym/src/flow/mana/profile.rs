@@ -79,6 +79,7 @@ impl BoardArithmeticProfile {
                 self.reads.tapped |= crate::flow::layers::payment_predicate_reads(predicate).tapped;
             }
             StaticAbility::Ward(_)
+            | StaticAbility::Vanishing(_)
             | StaticAbility::HexproofFrom(_)
             | StaticAbility::Protection(_)
             | StaticAbility::CostsLess { .. }
