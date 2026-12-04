@@ -46,7 +46,8 @@ For standing `tla-v3` trials (`w384l8`, 1 epoch, `minibatch_rows=256`,
 updates (`checkpoint_every=100`, 44 h / $6.00 / 8 attempts per seed) and `LARGE`
 runs 4,000 updates (`checkpoint_every=200`, 140 h / $18.00 / 16 attempts).
 Against frozen `tla-v2` controls (`u400` / `u2000`), equal-time endpoints are
-released once the candidate passes the controls' mean final active time and
+released once a save beyond the controls' mean final active time cannot
+improve the pairing, or the candidate line ends, and
 equal-update endpoints score at the highest shared grid update (`u400` /
 `u2000`), while heuristic top-ups and anchors score at `preset.updates`. When a
 question does not require training from scratch, a shorter screen can warm-Adam

@@ -39,6 +39,7 @@ from tests.eval.tla_trial_fixture import (
     NAME,
     PREFIX,
     candidate,
+    control_on_grid,
     family_jobs,
     record_candidate,
     recorded_state,
@@ -379,10 +380,9 @@ def test_medium_report_keeps_played_comparisons_when_fresh_large_starts(
 ) -> None:
     selected = cohort(tla_trial_template.COMPARISON)
     first, second = selected.medium
-    record_candidate(trial_records, candidate(first), MEDIUM, (100, 200, 300, 400))
-    record_candidate(
-        trial_records, candidate(second, speed=1.5), MEDIUM, (100, 200, 300, 400)
-    )
+    for control, speed in ((first, 1.0), (second, 1.5)):
+        run = candidate(control, speed=speed, preset=MEDIUM)
+        record_candidate(trial_records, run, MEDIUM, (100, 200, 300, 400, 800))
     before = recorded_state(trial_records)
     jobs = tla_trial_template.eval_jobs(before)
     coverage = store_results(trial_records, before, jobs)
@@ -458,7 +458,9 @@ def test_heuristic_context_draws_extra_seed_and_names_colliding_source(
         controls = (first, other)
         selected = replace(selected, medium=controls)
         monkeypatch.setitem(tla_trophy_cohort.COHORTS, COMPARISON, selected)
-    record_candidate(trial_records, candidate(first), MEDIUM, (100, 400))
+    record_candidate(
+        trial_records, candidate(first, preset=MEDIUM), MEDIUM, (100, 200, 400, 800)
+    )
     state = recorded_state(trial_records)
     jobs = tla_trial_template.eval_jobs(state)
     for family in ("equal-updates", "equal-time"):
@@ -466,7 +468,7 @@ def test_heuristic_context_draws_extra_seed_and_names_colliding_source(
             called.match.players[1].key
             for job in family_jobs(jobs, family)
             for called in schedule(job, state)
-        } == {run.player(update).key for run in controls for update in (100, 400)}
+        } == {run.player(update).key for run in controls for update in (200, 400)}
     page = trial_page(trial_records, store_results(trial_records, state, jobs))
 
     title = page.report.evals[0].title
@@ -483,7 +485,9 @@ def test_heuristic_context_draws_extra_seed_and_names_colliding_source(
     assert heuristic_scores(page) == pytest.approx(
         {
             (f"{NAME}@{first.seed}", 100): 0.8,
+            (f"{NAME}@{first.seed}", 200): 0.8,
             (f"{NAME}@{first.seed}", 400): 0.8,
+            (f"{NAME}@{first.seed}", 800): 0.8,
             (first.run, 100): 0.8,
             (second.run, 100): 0.8,
             (f"{source_job}@40903", 100): 0.8,
@@ -540,8 +544,8 @@ def test_archive_only_source_includes_its_scored_job(
     monkeypatch.setitem(
         tla_trophy_cohort.COHORTS, COMPARISON, replace(selected, medium=(first, second))
     )
-    trial = candidate(first)
-    record_candidate(trial_records, trial, MEDIUM, (100, 400))
+    trial = candidate(first, preset=MEDIUM)
+    record_candidate(trial_records, trial, MEDIUM, (100, 400, 800))
     state = recorded_state(trial_records)
     coverage.update(
         store_results(trial_records, state, tla_trial_template.eval_jobs(state))
@@ -558,24 +562,31 @@ def test_archive_only_source_includes_its_scored_job(
         in page.report.include
     )
     assert heuristic_scores(page) == pytest.approx(
-        {(trial.line, 100): 0.8, (trial.line, 400): 0.8, (scored.line, 100): 0.8}
+        {
+            (trial.line, 100): 0.8,
+            (trial.line, 400): 0.8,
+            (trial.line, 800): 0.8,
+            (scored.line, 100): 0.8,
+        }
     )
 
 
 def test_candidate_heuristic_tournaments_name_colliding_control_archive(
     trial_records: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    preset = replace(MEDIUM, updates=400, checkpoint_every=50)
+    monkeypatch.setattr(tla_trial_template, "PRESET", preset)
     selected = cohort(COMPARISON)
     first, second = selected.medium
     source_job = first.run.split("@", 1)[0]
     archived_run = candidate(first, job=source_job, experiment=first.experiment)
-    record_candidate(trial_records, archived_run, MEDIUM, (100, 400))
+    record_candidate(trial_records, archived_run, preset, (100, 400))
     archived = recorded_state(trial_records, first.experiment)
     archived_jobs = family_jobs(
         tla_control.control_evaluations(
             archived,
-            training=trial_training(name=source_job),
-            preset=MEDIUM,
+            training=trial_training(preset, name=source_job),
+            preset=preset,
             version=COMPARISON,
         ),
         "heuristic",
@@ -615,7 +626,7 @@ def test_candidate_heuristic_tournaments_name_colliding_control_archive(
     )
 
     run = candidate(first)
-    record_candidate(trial_records, run, MEDIUM, (100, 400))
+    record_candidate(trial_records, run, preset, (100, 400))
     state = recorded_state(trial_records)
     jobs = tla_trial_template.eval_jobs(state)
     for family in ("equal-updates", "equal-time"):
@@ -628,7 +639,9 @@ def test_candidate_heuristic_tournaments_name_colliding_control_archive(
             for control in (first, second)
             for update in (100, 400)
         }
-    page = trial_page(trial_records, store_results(trial_records, state, jobs))
+    page = trial_page(
+        trial_records, store_results(trial_records, state, jobs), preset=preset
+    )
 
     assert all(not included.tournaments for included in page.report.include)
     title = page.report.evals[0].title
@@ -649,33 +662,38 @@ def test_candidate_heuristic_tournaments_name_colliding_control_archive(
 
 
 @pytest.mark.parametrize("preset", [MEDIUM, LARGE], ids=["medium", "large"])
+@pytest.mark.parametrize("comparison", ["tla-v1", "tla-v2", "full-grid"])
 def test_page_pools_paired_controls_and_places_only_candidates(
     trial_records: Path,
     monkeypatch: pytest.MonkeyPatch,
     preset: Preset,
+    comparison: str,
 ) -> None:
     directory = trial_records
     monkeypatch.setattr(tla_trial_template, "PRESET", preset)
+    monkeypatch.setattr(tla_trial_template, "COMPARISON", comparison)
 
-    selected = cohort(tla_trial_template.COMPARISON)
+    selected = cohort(COMPARISON if comparison == "full-grid" else comparison)
     controls = selected.controls(preset)
+    if comparison == "full-grid":
+        controls = tuple(control_on_grid(control, preset) for control in controls)
+        selected = replace(selected, version=comparison, **{preset.name: controls})
+        monkeypatch.setitem(tla_trophy_cohort.COHORTS, comparison, selected)
     first_update = 2 * preset.checkpoint_every
-    for index, control in enumerate(controls):
-        run = candidate(control, end=preset.updates, speed=2.0 if index == 1 else 1.0)
+    target = controls[0].checkpoints[-1].updates
+    for control in controls:
+        run = candidate(control, preset=preset)
         record_candidate(
-            directory, run, preset, (first_update, 2 * first_update, preset.updates)
+            directory,
+            run,
+            preset,
+            (first_update, 2 * first_update, target, preset.updates),
         )
 
     state = recorded_state(directory)
     runs = state.runs
     jobs = tla_trial_template.eval_jobs(state)
     assert jobs
-    if preset == MEDIUM:
-        prefix = f"{selected.version}-{preset.name}-{NAME}"
-        assert any(
-            {record.at["updates"] for record in job.checkpoints} == {100, 200}
-            for job in family_jobs(jobs, "equal-time", prefix=prefix)
-        )
     checkpoints = {c.key: c for run in runs for c in run.checkpoints}
     expected_coverage = store_results(directory, state, jobs)
     if preset == LARGE:
@@ -711,6 +729,7 @@ def test_page_pools_paired_controls_and_places_only_candidates(
             (run.line, checkpoint.at["updates"]): 0.7 if preset == MEDIUM else 0.6
             for run in runs
             for checkpoint in run.checkpoints
+            if checkpoint.at["updates"] <= target
         }
         assert points == pytest.approx(expected)
 

@@ -456,8 +456,7 @@ its pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
    save at the highest update shared on the preset's checkpoint grid
    (`equal_update_target(preset, control)` — `u400` for `MEDIUM` and `u2000`
    for `LARGE` against `tla-v2`/`tla-v1`, or `preset.updates` for a full-grid
-   cohort) plays 160 deals. Earlier saves at that update stay on the progress
-   grid.
+   cohort) plays 160 deals.
 4. **Anchors.** Candidate run endpoint (the last save at `preset.updates`:
    `u800` for `MEDIUM`, `u4000` for `LARGE`) against each anchor checkpoint in
    the cohort (deals 161–192). These deals keep the anchor tournament distinct
@@ -471,14 +470,14 @@ trial inspects its own comparison endpoint rather than one shared update:
 
 | Reading | Deals | `MEDIUM` (`u800`) vs `tla-v2` | `LARGE` (`u4000`) vs `tla-v2` | Released when |
 | --- | ---: | --- | --- | --- |
-| **Equal active time** (objective) | 160 | Candidate checkpoint nearest 8.85 h (`u300` vs control `u400` at 116.7 s/upd on 2-slot L4; `u400` vs control `u350` at 72.8 s/upd on 4-slot L40S) | Candidate checkpoint nearest 57.5 h (`u2000` vs control `u2000` at 1.0× control pace) | Candidate passes control end (or run ends earlier) |
+| **Equal active time** (objective) | 160 | Candidate checkpoint nearest 8.85 h (`u300` vs control `u400` at 116.7 s/upd on 2-slot L4; `u400` vs control `u350` at 72.8 s/upd on 4-slot L40S) | Candidate checkpoint nearest 57.5 h (`u2000` vs control `u2000` at 1.0× control pace) | A save beyond the control end cannot improve the pairing, or the candidate line ends |
 | **Equal updates** | 160 | Candidate `u400` vs control `u400` | Candidate `u2000` vs control `u2000` | Candidate saves `equal_update_target` |
 | **Heuristic top-up** | 160 | Candidate `u800` vs `native-v4` | Candidate `u4000` vs `native-v4` | Candidate saves `preset.updates` |
 | **Anchors** | 32 | Candidate `u800` vs `w160l8@u2000` | Candidate `u4000` vs `w160l8@u2000` | Candidate saves `preset.updates` |
 
-Against `tla-v2`, only the heuristic and anchor readings see updates past
-`u400` (`MEDIUM`) or `u2000` (`LARGE`) until a `tla-v3` control cohort covers
-the full grid.
+The heuristic and anchors always read the candidate's final update. The
+equal-update endpoint stays on the shared grid, and a faster candidate can
+reach a later update within the equal-time window.
 
 Each declared seed plays every scheduled deal when it has one learner root
 with the declared job name and recorded training config. The launch preset
@@ -562,10 +561,8 @@ starts at the first checkpoint on the `LARGE` grid, and a failed run can still
 have an equal-time overlap endpoint.
 
 Use `etude continue` to carry an interrupted run to its preset's endpoint.
-Checkpoints along that learner line remain eligible, and equal-time endpoint
-deals are added once the line passes the controls' mean final active time or
-ends earlier. Each evaluation call takes checkpoints from one Etude job and
-policy role.
+Checkpoints along that learner line remain eligible for evaluation. Each
+evaluation call takes checkpoints from one Etude job and policy role.
 
 ### Objective and guards
 
@@ -593,8 +590,9 @@ policy role.
   `equal_update_target(preset, control)` (the highest update shared by the
   control and the preset's checkpoint grid — `u400` for `MEDIUM` and `u2000`
   for `LARGE` against `tla-v2`/`tla-v1`, or `preset.updates` for a full-grid
-  cohort). For `equal-time`, the endpoint is released as soon as the candidate
-  passes the controls' mean final active time or ends earlier.
+  cohort). For `equal-time`, the endpoint is released once a later save passes
+  the controls' mean final active time and can no longer improve the pairing,
+  or when the candidate line ends.
   Continuing a run can fill its existing rows with eligible candidate and
   control checkpoints. The row keeps the same control run as its identity.
   If a line saved several checkpoints at its equal-update target, the row uses

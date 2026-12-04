@@ -114,11 +114,13 @@ def time_comparisons(
         control.checkpoints[-1].training_seconds for control in controls
     )
     comparisons: list[TimeComparison] = []
+    passed_control_end = False
     for record in timed:
         seconds = record.at["training_seconds"]
         if seconds > control_end and comparisons:
             previous = comparisons[-1].candidate.at["training_seconds"]
             if abs(previous - control_end) <= seconds - control_end:
+                passed_control_end = True
                 break
         pins = tuple(
             # Pins are chronological, so min chooses the earlier pin on a tie.
@@ -129,7 +131,7 @@ def time_comparisons(
         )
         if all(comparable_time(seconds, pin.training_seconds) for pin in pins):
             comparisons.append(TimeComparison(record, pins))
-    if ended and comparisons:
+    if (ended or passed_control_end) and comparisons:
         overlap = min(timed[-1].at["training_seconds"], control_end)
         endpoint = min(
             range(len(comparisons)),
@@ -151,6 +153,27 @@ def deal_name(tag: str, index: int) -> str:
 
 def endpoint_tournament(tag: str) -> str:
     return f"{tag}-endpoint"
+
+
+def equal_update_target(preset: Preset, control: ControlRun) -> int | None:
+    """Find the last control pin on the candidate's checkpoint grid."""
+    return max(
+        (
+            pin.updates
+            for pin in control.checkpoints
+            if 0 < pin.updates <= preset.updates
+            and pin.updates % preset.checkpoint_every == 0
+        ),
+        default=None,
+    )
+
+
+def last_save_at(
+    saved: Sequence[CheckpointRecord], update: int | None
+) -> CheckpointRecord | None:
+    if update is None:
+        return None
+    return next((c for c in reversed(saved) if c.at.get("updates") == update), None)
 
 
 @dataclass(frozen=True)
@@ -227,9 +250,7 @@ def candidate_roster[C: BaseModel](
         if line.name.removesuffix(in_role("", line.role)) not in admitted:
             continue
         saved = tuple(records[ref.key] for ref in line.checkpoints)
-        final = next(
-            (c for c in reversed(saved) if c.at.get("updates") == preset.updates), None
-        )
+        final = last_save_at(saved, preset.updates)
         timed = (
             ()
             if endpoint == "equal-updates"
@@ -386,12 +407,20 @@ def comparison_jobs(
                 update = c.at.get("updates")
                 if update is not None and update % stride == 0:
                     by_update[update].append(c)
-        # Only the last save per candidate plays the full final-update grid.
-        by_update[preset.updates] = endpoints
         for control in controls:
+            target = equal_update_target(preset, control)
             for pin in control.checkpoints:
-                if held := by_update.get(pin.updates):
-                    deals = full_deals if pin.updates == preset.updates else base_deals
+                if pin.updates == target:
+                    held = [
+                        save
+                        for candidate in candidates
+                        if (save := last_save_at(candidate.saved, target)) is not None
+                    ]
+                    deals = full_deals
+                else:
+                    held = by_update.get(pin.updates, [])
+                    deals = base_deals
+                if held:
                     jobs.append(
                         job("equal-updates", control.player(pin.updates), held, deals)
                     )
@@ -499,20 +528,22 @@ def read_endpoint_deals(
 
 
 def seed_endpoint(
-    candidate: CandidateCheckpoints | None, family: EndpointFamily
+    candidate: CandidateCheckpoints | None,
+    family: EndpointFamily,
+    *,
+    target: int | None,
 ) -> CheckpointRecord | TimeComparison | EndpointMissing:
+    """Report no-final-update until the comparison's last update has a save."""
     if candidate is None:
         return "no-training-line"
     if not candidate.saved:
         return "no-saved-checkpoint"
     if family == "equal-updates":
-        return candidate.final if candidate.final is not None else "no-final-update"
-    if not candidate.line.ended:
-        return "training-in-progress"
+        return last_save_at(candidate.saved, target) or "no-final-update"
     for pair in candidate.timed:
         if pair.endpoint:
             return pair
-    return "no-comparable-time"
+    return "no-comparable-time" if candidate.line.ended else "training-in-progress"
 
 
 def endpoint_results[C: BaseModel](
@@ -573,28 +604,28 @@ def endpoint_results[C: BaseModel](
         )
         by_pair[candidate.checkpoint.key, control.key].append(deal)
 
+    targets = tuple(equal_update_target(preset, control) for control in controls)
     results = []
     for seed in training.seeds:
         competing_lines = roster.competing_lines.get(seed, ())
-        endpoint = (
-            "ambiguous-training-line"
-            if competing_lines
-            else seed_endpoint(by_seed.get(seed), family)
-        )
-        missing: EndpointMissing | None = None
-        updates: tuple[int | None, ...]
-        if isinstance(endpoint, str):
-            missing = endpoint
+        for index, (control, target) in enumerate(zip(controls, targets, strict=True)):
+            endpoint = (
+                "ambiguous-training-line"
+                if competing_lines
+                else seed_endpoint(by_seed.get(seed), family, target=target)
+            )
+            missing: EndpointMissing | None = None
+            pin = None
             checkpoint = None
-            updates = (None,) * len(controls)
-        elif isinstance(endpoint, TimeComparison):
-            checkpoint = endpoint.candidate.ref
-            updates = tuple(pin.updates for pin in endpoint.pins)
-        else:
-            checkpoint = endpoint.ref
-            updates = (preset.updates,) * len(controls)
-        for control, update in zip(controls, updates, strict=True):
-            pin = control.player(update) if update is not None else None
+            if isinstance(endpoint, str):
+                missing = endpoint
+            elif isinstance(endpoint, TimeComparison):
+                checkpoint = endpoint.candidate.ref
+                pin = control.player(endpoint.pins[index].updates)
+            else:
+                assert target is not None
+                checkpoint = endpoint.ref
+                pin = control.player(target)
             deals = (
                 tuple(by_pair[checkpoint.key, pin.key])
                 if checkpoint is not None and pin is not None

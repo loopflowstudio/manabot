@@ -56,8 +56,9 @@ Full-run `tla-v3` guard readings on a two-slot Colab L4 are pending.
 - **Endpoint coverage.** Each declared candidate seed and frozen control run
   has a row in both endpoint families. The row keeps its control run identity
   through continuation and shows the selected checkpoint once an endpoint is
-  eligible (for equal active time, as soon as the candidate passes the
-  controls' mean final active time or ends earlier). The candidate's root must
+  eligible. For equal active time, that happens when a later save passes the
+  controls' mean final active time and can no longer improve the pairing, or
+  when the candidate line ends. The candidate's root must
   have the declared launch config. The last save at
   `equal_update_target(preset, control)` (`u400` for `MEDIUM` and `u2000` for
   `LARGE` against `tla-v2`, or `preset.updates` for a full-grid cohort)

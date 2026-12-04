@@ -56,12 +56,15 @@ def candidate(
     control: ControlRun,
     *,
     speed: float = 1.0,
-    end: int = 400,
+    end: int | None = None,
+    preset: Preset | None = None,
     seed: int | None = None,
     state: RunState = "finished",
     job: str = NAME,
     experiment: str = EXPERIMENT,
 ) -> TrainingRunSummary:
+    if preset is not None:
+        control = control_on_grid(control, preset)
     seed = control.seed if seed is None else seed
     name = f"{job}@{seed}"
     return TrainingRunSummary(
@@ -90,7 +93,27 @@ def candidate(
                 },
             )
             for ordinal, pin in enumerate(control.checkpoints, start=2)
-            if pin.updates <= end
+            if end is None or pin.updates <= end
+        ),
+    )
+
+
+def control_on_grid(control: ControlRun, preset: Preset) -> ControlRun:
+    """Keep shared times and extrapolate the synthetic line past the last pin."""
+    pins = {pin.updates: pin for pin in control.checkpoints}
+    last = control.checkpoints[-1]
+    seconds_per_update = last.training_seconds / last.updates
+    return replace(
+        control,
+        checkpoints=tuple(
+            pins[update]
+            if update in pins
+            else replace(
+                last, updates=update, training_seconds=update * seconds_per_update
+            )
+            for update in range(
+                preset.checkpoint_every, preset.updates + 1, preset.checkpoint_every
+            )
         ),
     )
 

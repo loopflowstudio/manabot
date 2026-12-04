@@ -115,28 +115,37 @@ def test_equal_time_pairs_are_stable_across_running_prefixes(preset: Preset) -> 
                 running = tla_control.time_comparisons(
                     records[:size], controls, ended=False
                 )
-                assert running == [
+                assert [replace(pair, endpoint=False) for pair in running] == [
                     pair
                     for pair in final_pairs
                     if pair.candidate.at["updates"] <= records[size - 1].at["updates"]
                 ]
+                assert [pair for pair in running if pair.endpoint] in ([], [endpoint])
+                if records[size - 1].at["training_seconds"] <= overlap_end:
+                    assert not any(pair.endpoint for pair in running)
 
 
-@pytest.mark.parametrize(("speed", "total_caps"), [(1.0, "23.55"), (1.5, "24.20")])
-def test_medium_trial_budget_and_fanout(speed: float, total_caps: str) -> None:
+@pytest.mark.parametrize(
+    ("speed", "count", "total_caps"), [(1.0, 13, "24.35"), (1.5, 16, "26.30")]
+)
+def test_medium_trial_budget_and_fanout(
+    speed: float, count: int, total_caps: str
+) -> None:
     first, second = cohort("tla-v1").medium
-    runs = (candidate(first, speed=speed), candidate(second, speed=speed))
+    runs = tuple(
+        candidate(control, speed=speed, preset=MEDIUM) for control in (first, second)
+    )
     training = tla_trial_template.training_jobs()[0]
     jobs = tla_control.control_evaluations(
         trial_state(*runs), training=training, preset=MEDIUM, version="tla-v1"
     )
-    assert len(jobs) == 21
+    assert len(jobs) == count
     assert training.max_usd is not None
     assert sum(job.max_usd for job in jobs) + len(runs) * training.max_usd == Decimal(
         total_caps
     )
 
-    third_seed = candidate(first, speed=speed, seed=40903)
+    third_seed = candidate(first, speed=speed, seed=40903, preset=MEDIUM)
     with_third_seed = tla_control.control_evaluations(
         trial_state(*runs, third_seed),
         training=trial_training(seeds=(*training.seeds, 40903)),
@@ -158,7 +167,7 @@ def test_queued_seed_counts_toward_the_slot_game_quota() -> None:
     assert isinstance(heuristic.tournament, Benchmark)
     assert all(seat.games == 2 for seat in heuristic.tournament.seatings)
     assert Counter(c.checkpoint for c in schedule(heuristic, state)) == {
-        checkpoint.key: 32 for checkpoint in run.checkpoints
+        run.checkpoints[-1].key: 32
     }
 
 
@@ -180,7 +189,9 @@ def test_trial_uses_its_comparison_for_evaluations_and_report(
 
 
 def test_equal_time_claims_shared_matches_before_equal_updates() -> None:
-    runs = tuple(candidate(control) for control in cohort(COMPARISON).medium)
+    runs = tuple(
+        candidate(control, preset=MEDIUM) for control in cohort(COMPARISON).medium
+    )
     state = trial_state(*runs)
     jobs = tla_control.control_evaluations(
         state, training=trial_training(), preset=MEDIUM, version=COMPARISON
@@ -197,15 +208,13 @@ def test_equal_time_claims_shared_matches_before_equal_updates() -> None:
 
 def test_presets_use_disjoint_tournament_names_and_tags() -> None:
     medium = tla_control.control_evaluations(
-        trial_state(candidate(cohort(COMPARISON).medium[0])),
+        trial_state(candidate(cohort(COMPARISON).medium[0], preset=MEDIUM)),
         training=trial_training(MEDIUM),
         preset=MEDIUM,
         version=COMPARISON,
     )
     large = tla_control.control_evaluations(
-        trial_state(
-            candidate(cohort(COMPARISON).large[0], end=LARGE.updates), preset=LARGE
-        ),
+        trial_state(candidate(cohort(COMPARISON).large[0], preset=LARGE), preset=LARGE),
         training=trial_training(LARGE),
         preset=LARGE,
         version=COMPARISON,
@@ -232,17 +241,26 @@ def test_presets_use_disjoint_tournament_names_and_tags() -> None:
 
 
 @pytest.mark.parametrize(
-    ("run_state", "end"), [("running", 200), ("failed", 1400), ("finished", 2000)]
+    ("run_state", "end"), [("running", 400), ("failed", 1400), ("finished", 4000)]
 )
 def test_fresh_large_run_schedules_deals_on_its_own_grid(
     run_state: RunState, end: int
 ) -> None:
     source = cohort(COMPARISON).large[0]
     initial = replace(source.checkpoints[0], updates=0, training_seconds=0)
-    run = candidate(
-        replace(source, checkpoints=(initial, *source.checkpoints)),
-        end=end,
-        state=run_state,
+    run = candidate(source, preset=LARGE, end=end, state=run_state)
+    (start,) = candidate(replace(source, checkpoints=(initial,)), end=0).checkpoints
+    run = replace(
+        run,
+        checkpoints=Checkpoints(
+            (
+                start,
+                *(
+                    c.model_copy(update={"ordinal": c.ordinal + 1})
+                    for c in run.checkpoints
+                ),
+            )
+        ),
     )
     state = trial_state(run, preset=LARGE)
     prefix = f"{COMPARISON}-large-{NAME}"
@@ -259,7 +277,7 @@ def test_fresh_large_run_schedules_deals_on_its_own_grid(
     by_name = {job.name: job for job in jobs}
     heuristic = by_name[f"{prefix}-heuristic"]
     assert [c.at["updates"] for c in heuristic.checkpoints] == list(
-        range(0, end + 1, 100)
+        range(0, end + 1, 200)
     )
     time_jobs = {name for name in by_name if name.startswith(f"{prefix}-equal-time-")}
     assert time_jobs
@@ -267,10 +285,11 @@ def test_fresh_large_run_schedules_deals_on_its_own_grid(
     if run_state == "running":
         assert not time_endpoints
     else:
-        pin = source.player(end).name.replace("/", "-")
+        target = min(end, 2000)
+        pin = source.player(target).name.replace("/", "-")
         assert time_endpoints == {f"{prefix}-equal-time-{pin}-endpoint"}
         endpoint = by_name[next(iter(time_endpoints))]
-        assert tuple(endpoint.checkpoints) == (run.checkpoints[-1],)
+        assert [c.at["updates"] for c in endpoint.checkpoints] == [target]
         assert len(schedule(endpoint, state)) == 128
 
     heuristic_endpoint = by_name.get(f"{prefix}-heuristic-endpoint")
@@ -292,8 +311,8 @@ def test_fresh_large_run_schedules_deals_on_its_own_grid(
         }
         assert len(anchor_matches) == 32
         assert anchor_matches.isdisjoint(control_matches)
-        assert len(jobs) == 24
-        assert sum(job.max_usd for job in jobs) + LARGE.max_usd == Decimal("28.20")
+        assert len(jobs) == 14
+        assert sum(job.max_usd for job in jobs) + LARGE.max_usd == Decimal("29.70")
     else:
         assert heuristic_endpoint is None
         assert not anchors
@@ -360,13 +379,14 @@ def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
     v1_prefix = f"tla-v1-medium-{NAME}"
     selected = cohort("tla-v1")
     first, second = selected.medium
+    preset = replace(MEDIUM, updates=400, checkpoint_every=50)
     third_seed = candidate(first, speed=1.8, seed=40903)
     runs = (candidate(first), candidate(second), third_seed)
-    state = trial_state(*runs)
+    state = trial_state(*runs, preset=preset)
     jobs = tla_control.control_evaluations(
         state,
-        training=trial_training(seeds=(first.seed, second.seed, 40903)),
-        preset=MEDIUM,
+        training=trial_training(preset, seeds=(first.seed, second.seed, 40903)),
+        preset=preset,
         version="tla-v1",
     )
     by_name = {job.name: job for job in jobs}
@@ -502,30 +522,31 @@ def test_failed_run_densifies_only_its_overlapping_endpoint() -> None:
 def test_terminal_time_pairs_extend_the_running_tournaments() -> None:
     v1_prefix = f"tla-v1-medium-{NAME}"
     first, second = cohort("tla-v1").medium
+    preset = replace(MEDIUM, updates=400, checkpoint_every=50)
     runs = (
-        candidate(first, speed=0.95, state="running"),
-        candidate(second, state="running"),
+        candidate(first, speed=0.95, end=350, state="running"),
+        candidate(second, end=350, state="running"),
     )
     running = {
         job.name: job
         for job in family_jobs(
             tla_control.control_evaluations(
-                trial_state(*runs),
-                training=trial_training(),
-                preset=MEDIUM,
+                trial_state(*runs, preset=preset),
+                training=trial_training(preset),
+                preset=preset,
                 version="tla-v1",
             ),
             "equal-time",
             prefix=v1_prefix,
         )
     }
-    finished = tuple(replace(run, state="finished") for run in runs)
-    state = trial_state(*finished)
+    finished = (candidate(first, speed=0.95), candidate(second))
+    state = trial_state(*finished, preset=preset)
     final = {
         job.name: job
         for job in family_jobs(
             tla_control.control_evaluations(
-                state, training=trial_training(), preset=MEDIUM, version="tla-v1"
+                state, training=trial_training(preset), preset=preset, version="tla-v1"
             ),
             "equal-time",
             prefix=v1_prefix,
