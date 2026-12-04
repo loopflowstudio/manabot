@@ -209,8 +209,8 @@ trunk timings were unavailable. The raw update-8 checkpoint SHA-256 is
 It reopened through the Torch backend on CPU and produced finite legal
 logits and critic values on a native Scene decision.
 
-Etude confirmed the rental's deletion and reported an estimated machine cost
-of **USD 0.21** as of 05:02 UTC. The final RunPod bill is pending.
+Etude confirmed the rental's deletion and recorded a final machine bill of
+**USD 0.0868**.
 
 At the measured solo pace, 400 updates would take about 12 active hours.
 Two seed-pair rentals at the quoted RunPod price would cost about USD 16.55
@@ -238,6 +238,82 @@ after fused Adam. The fixture asserts float32 critic output and retains the
 The bench job names include `fp32-critic` so Etude starts both arms at fresh
 addresses within the existing experiment spending limit. The earlier Stage A
 addresses still identify the original runs.
+
+On revision `46b3dcad00d2`, the scoped verifier passed 233 tests and skipped
+seven CUDA cases in 33.72 seconds. Both scene checkpoint tests passed, the
+public API snapshot matched, and the package-boundary suite passed 51 tests
+with one skip. Both CPU training smokes reopened their raw checkpoints and
+passed four Command-replayed legs per encoder against `screen-ep2@40901`.
+Both bench declarations passed offline validation.
+
+Colab launch `b2a1b6033a09` acquired no machine. RunPod launch `c1f5c022cea2`
+placed both arms on `rp-l4-s2-9db18e63e675` at seed 40901. Etude quoted
+USD 0.72 for the shared rental window at USD 0.69/hour.
+
+Both encoders passed CUDA BF16 parity on that L4 in train mode before and
+after fused Adam, including cold and warm printing batches.
+
+| Encoder | SDPA dispatch in the fixture | Max legal log-probability error | Max critic value error |
+| --- | --- | ---: | ---: |
+| Packed GRU | Flash attention | `5.08e-5` | `1.9904e-3` |
+| Transformer | Flash and memory-efficient attention | `1.22e-4` | `7.7868e-4` |
+
+The largest GRU error was in the same-preparation no-grad forward before
+Adam, close to the `0.002` tolerance. GRU cold and warm collection both
+stayed within `3.53e-4` of the learner's values.
+
+#### Throughput while both jobs were active
+
+The first five updates of each arm fell within the shared training window.
+GRU retained 259,137 rows and Transformer retained 274,422. Phase times
+divide total seconds by five updates or by each arm's retained rows.
+
+| Phase | GRU s/update | Transformer s/update | GRU ms/row | Transformer ms/row |
+| --- | ---: | ---: | ---: | ---: |
+| Active training | 110.22 | 142.21 | 2.127 | 2.591 |
+| Collection | 77.50 | 99.83 | 1.495 | 1.819 |
+| Observation preparation | 27.40 | 29.21 | 0.529 | 0.532 |
+| Policy inference and sampling | 42.14 | 60.48 | 0.813 | 1.102 |
+| Learning | 32.73 | 42.38 | 0.631 | 0.772 |
+| Forward and loss | 18.43 | 22.01 | 0.356 | 0.401 |
+
+In the shared window, Transformer took about 22% more active time per row,
+with the largest difference in collection inference and sampling. At the
+paired Transformer's early rate, 400 updates would take 15.8 active hours.
+At the quoted RunPod rate, two seed-pair rentals with the 15-minute startup
+allowance each project to USD 22.15. The USD 12 Pass 2 cap would require
+at most 76 seconds per update on that template. This projection uses five
+early updates and prices the slower arm for the full shared window. Keep 256
+streams and test larger physical chunks before setting the production update
+target.
+
+#### Complete eight-update runs
+
+GRU finished while Transformer was in update 6. Transformer's last two
+updates ran solo. Both runs reached update 8 with zero rejected optimizer
+steps and zero nonfinite values.
+
+| Metric | GRU | Transformer |
+| --- | ---: | ---: |
+| Active seconds per update | 101.57 | 145.06 |
+| Active milliseconds per retained row | 2.117 | 2.729 |
+| Retained rows | 383,785 | 425,303 |
+| Completed games | 2,073 | 2,059 |
+| Optimizer steps | 378 | 420 |
+| Peak reserved VRAM (GiB) | 0.680 | 1.291 |
+| Peak sampled RSS (GiB) | 2.761 | 2.867 |
+| Max selected-action absolute log-ratio | 0.006510 | 0.001802 |
+| Max all-action absolute log-ratio | 0.006926 | 0.001802 |
+| Largest per-update all-action p99 | 0.003200 | 0.001281 |
+| Largest per-update all-action mean | 0.0003561 | 0.0001568 |
+
+The raw update-8 checkpoint digests are
+`2ad67247c3ef581e02e38c0dcea8b3ba8529c3ab69f98fbc3020576cb60ed640` (GRU)
+and `cd49542a8c76da4abbf6a93ca8ab540de1d2708edfa7ec17a5e29f43b8e7548a`
+(Transformer). Both verified against their Etude receipts, reopened on CPU,
+and produced finite legal scores and critic values on a native decision.
+Etude confirmed rental deletion and recorded an estimated machine cost of
+**USD 0.27** at 06:21 UTC.
 
 ## Scoring & guards
 
