@@ -535,13 +535,57 @@ Python tests in 337.798 s including builds. Format and whitespace checks
 passed. Pass 4 owns release benchmarks and paired-game parity against
 `b394e5e27`.
 
-### Pass 4 — Seeded-game parity and release engine budget verification
+### Pass 4 — Seeded-game parity and release engine budget evidence
 
-Run release `bench_steps` and `bench_search` against `managym/perf/baseline.json`
-and run a paired release seeded-game parity check comparing base `b394e5e27`
-against HEAD over 500 curated seeds plus a permission-heavy deck exercising
-every migrated permission route (Flashback, Iroh, Disturb, Quilled Greatwurm,
-Foretell, Adventure, Prepared, Airbend, Impulse/Chandra/Flameshape,
-Hama/Azula/Null Summoner, Vizier/Cemetery Illuminator, Hauken's Insight,
-Tinybones/Grolnok, Muldrotha, Omniscience/Omnipresence). Confirm 0 behavioral
-diffs and clean CI-profile Rust + Python checks.
+The pass started and measured the candidate at `9f412cd1d`. The
+[paired driver and reproduction commands](mtg-726-parity/README.md) compare
+500 curated games and 100 games with a permission-heavy deck. All 600 pairs
+finished without reaching the step cap. Across 128,479 decisions, the original
+base `b394e5e27` matched every chooser, action count, selected index and
+winner. Offer labels differed in 393 curated games and 31 permission games.
+Every differing label replaced `SelectCard` with `Select <card name>`
+(5,121 curated labels and 225 permission labels). Seed 0, decision 73,
+illustrates the change with `Select It'll Quench Ya!`.
+
+The two traces against the synced base `cae2b0cf2` are byte-identical.
+That commit migrated the private library-prefix choice from `LookAndSelect`
+to `SelectCards`, which names the cards in its offers. The plan's exact
+original-base label criterion therefore fails on an incoming change. The
+synced control isolates the permission change without masking labels. The
+permission games offered all 12 observed route codes on all three builds.
+The exact-grant code aggregates individual grant sources. The directed card
+and observability tests from Pass 3 supply source-specific witnesses.
+
+The uninstrumented release builds matched all four committed digests and
+each full BLAKE3 search score digest. They completed 117,146 steps across
+512 games with zero caps. The candidate and budget reference `7b6a7834c`
+built in 92.59 s and 76.38 s. The original and synced parity controls built in
+121.12 s and 104.05 s. The two-order local budget sample took 207.51 s
+on the Apple M4 Max. The dedicated Engine Budget runner owns the gate.
+
+| Local wall-clock check | Reference | Candidate | Change |
+|---|---:|---:|---:|
+| Step throughput | 50,845.4/s | 43,340.7/s | −14.8% |
+| Worst search reply | 1.032 s | 1.241 s | +20.3% |
+| Total search time | 47.224 s | 50.341 s | +6.6% |
+
+The wall-clock comparison exceeded the 10% tolerance on throughput and
+worst reply. One-minute host load ranged from 115 to 182, and the step sample
+at 38,812/s had 985 involuntary context switches versus 79 at 49,066/s.
+One subsequent uninstrumented invocation per workload and build under
+`/usr/bin/time -l` reproduced the full digests, action counts, simulations
+and zero caps. Peak RSS was under 36 MiB.
+
+| Retired instructions | Budget reference | Synced base | Candidate | Candidate vs. synced |
+|---|---:|---:|---:|---:|
+| Steps | 35,983,653,272 | 36,864,871,369 | 37,062,752,638 | +0.54% |
+| Search | 647,525,801,141 | 652,951,880,266 | 666,973,469,401 | +2.15% |
+
+Both workloads retired 3.00% more instructions against the budget reference.
+The parity traces and benchmark outputs are in `.cache/mtg-726/`. Review
+owns the original-base label criterion and the Engine Budget result from CI.
+
+The Pass 3 verifier covers the measured engine and Python code with 2,724
+Rust and 307 Python tests. The Pass 4 verifier selected no local checks
+in 0.20 s for the scratch-only diff. Driver formatting and diff whitespace
+checks passed.

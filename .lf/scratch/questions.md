@@ -143,3 +143,11 @@ the incoming additions alongside the permission definitions and regression.
   suffix.
 - The pinned pilot replayed before recording. The declared vocabulary update
   changes only the recording's reason and revision.
+
+## MTG-726 Pass 4 decisions
+
+- The permission-heavy run uses 100 seeds and one basic land of each color
+  after the opening decisions, so expensive permission sources enter play.
+  All 12 route codes occurred in the resulting offers.
+- Keep the exact label comparison to the original base. Use the synced
+  base as a second control to attribute label changes from the VOW sync.
