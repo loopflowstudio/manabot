@@ -230,3 +230,10 @@ and seed labels, with its own probe ledger and the study's R2 store.
 
 The corrected probe used its own Etude experiment address to preserve the
 original trace and retain both seed labels.
+
+## Realign after Review 5 (2026-12-04)
+
+- Assumed headless: fresh u300 job names inside `tla_scene_scale` (not a new
+  experiment address, which would split the spending ledger).
+- Assumed headless: show the equal-time encoder statistic immediately; release
+  the wide run only after the u300 grid completes.

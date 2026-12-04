@@ -392,43 +392,70 @@ this allocation open (its question 2); `ship-review` surfaces it.
 
 - Pass 2e `04b6fe460`..`511e390fa`: four writers packed on one Blackwell; GRU 40902 failed CUDA critic parity pre-Adam, three peers cancelled, zero checkpoints, rental deleted.
 
-### Review 4 (`scratch/concept-review.html` at `b39b08117`)
+- Pass 2f `106ea580e`..`e66e064b3`: traced the original forwards; first
+  variation was runtime program pooling (atomic span sums). Ordered pooling
+  (`ScenePolicy.pool_programs`) fixed it: Blackwell probes `516e95df5ae9`,
+  `40b1fd6a2e7c` (four writers, both encoders, pre/post Adam) peaked at
+  2.38e-7 same-input and 0.00177 warm-printing, within 0.002. ≈USD 0.27,
+  rentals deleted. Setup-failure/queued readout fixtures added. Synced
+  catalog moved the replay next-state digest `b60121ffc859` → `b7601f713389`;
+  all 26 frames and 132/90 branches still pass. No u300 checkpoint exists yet.
 
-Targets 1–5 (replay, flashback, Force of Negation, v11-free Scene recipe,
-dated freeze) met. Blackwell submission `6890f1ef6208` (Torch 2.15.0+cu132,
-fixture init 609; the seed labels do not vary fixture init) produced zero
-checkpoints: GRU 40902 reached 0.0021746 vs the frozen 0.002 critic
-tolerance before Adam (no-grad same prep 0.00217456; cold collection
-0.00217444; warm collection 0.00158083 passed); GRU 40901 peaked 0.0017392;
-both Transformers passed. Max legal log-prob delta 4.08e-5. Etude deleted the
-rental at 13:20 UTC, ≈USD 0.38. Follow-up probe: program grad-mode delta
-1.19e-7, zero trunk delta at fixed programs, cache-grouping 2.03e-5 in
-programs and up to 0.02295 at block 7; float32 node projection moved the
-warm/cold final delta 0.00144 → 0.00147. So no speculative critic-head patch:
-the failing operation is not yet identified, and the existing diagnostic
-recomputes rather than tracing the original pair of forwards.
+### Review 5 (`scratch/concept-review.html` at `ca7de917d`)
 
-### Pass 2f: localize the CUDA critic gap and make failed launches legible
+Targets 1, 2, 3, 5, 6 met; target 4 (live R2 report read) failed only because
+the shared launcher timed out over SSH and the report aborted. Findings, all
+`Fix here` before another allocation (scheduled in Pass 2g):
 
-- `106ea580e`, `6e97d308e`, `6bc44f390`: trace the real forwards, replace
-  atomic span sums with ordered pooling, diagnose queued and failed launches,
-  share one scoped listing, and use the dated four-writer placement rule.
-- Blackwell submissions `516e95df5ae9` and `40b1fd6a2e7c` localized the first
-  variation to program pooling and verified the fix with four writers. The
-  corrected same-input critic gap peaked at `2.38e-7` and the warm-printing
-  gap at `0.00177455`, within 0.002 before and after Adam for each encoder.
-  Etude deleted both rentals. The study still needs its u300 comparison.
-- The synced catalog invalidates cross-revision digest equality. All 26
-  Scene frames, 132 native branches, 90 Command branches and three directed
-  tests passed their structural checks. The frozen replay assertion fails
-  at the final hash because it binds the earlier catalog. The report keeps
-  both digests. Re-freeze the catalog before training and review replay
-  evidence against the revision that produced it.
-- Verification from pass start `5dfee00ce` passed 339 Rust and 271 Python
-  tests in 402.739 s. The three directed native Scene tests took 84.39 s
-  including the build. Fourteen focused CPU tests passed in 68.01 s, and
-  the public API, package boundaries and MPS forward/gradient checks passed.
-  The scoped R2 read took 35.49 s with the shared launcher offline.
+1. **Cohort identity.** The default declaration still names the same four
+   addresses (`scene-w160l8-paired-{gru,transformer}` @ 40901/40902) as the
+   failed `04b6fe460` allocation; failure discovery (`tla_scene_scale.py:440`)
+   matches job+seed+config across the study, so old failures would leak into
+   the new selection.
+2. **Launcher outage.** `tla_scene_scale.py:1287` lets a launcher SSH timeout
+   suppress the whole report.
+3. **Replay digest per catalog.** `replay_scene_scale_failures.py:27` hard-codes
+   one expected digest for two catalogs.
+4. **Wide release before scoring.** `wide_encoder` (`tla_scene_scale.py:1219`)
+   returned `selected · transformer` from equal-time scores alone with the
+   u300 grid absent.
+5. Front-door launch text (report ~lines 145–147) still says one seed per L4;
+   mark historical and point at the four-writer rule.
+
+Separate outcomes stay deferred (matched v11 arm, Scene combat probe).
+MTG-701 owns the wide-Transformer stall; recheck its retained action on
+current main (`469207c16` changed coupled Delve search) before a wide
+Transformer arm.
+
+### Decision taken headless 2026-12-04 (for review)
+
+- **Fresh job names inside the existing `tla_scene_scale` study** (review
+  question 1). Passed over: a new experiment address — isolates evidence but
+  splits the spending ledger and needs the hard-coded study reader changed.
+- **Show the equal-time encoder statistic as soon as it exists, release the
+  wide run only after the required u300 grid completes** (review question 2).
+  Passed over: gating the statistic itself, which hides evidence.
+
+### Pass 2g: fresh cohort, outage-tolerant readout, then the u300 pair
+
+Delivers: the four corrected writers under fresh names, launched on one
+four-slot Blackwell at the corrected revision (quote under the remaining
+USD 12 cap), with a report that reads without the launcher. Teaches: the
+encoder answer at w160l8 (equal-time + u300 grid) — Done-when 2 and 3.
+
+1. Fresh u300 job names; derive launch, smoke selection, failure lookup,
+   metric reads and checkpoint discovery from the same two declarations;
+   record the four addresses and the source revision before training. Old
+   records stay readable at their addresses.
+2. Fetch launcher standings once; on unavailability use the stored-state
+   reader with the same scoped listing and say placement/terminal cause are
+   unavailable, keeping scores, diagnostics and verified checkpoints.
+3. Bind each expected replay digest to its catalog identity.
+4. Split `wide_encoder`: encoder choice from equal-time; wide readiness only
+   when the u300 grid (H2H, `native-v4`, archives) is complete; list what
+   remains.
+5. Fix the front-door launch instructions; re-freeze the catalog; launch;
+   score on 64 deals at USD 0 after review.
 
 ### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless the bar switches)
 
@@ -449,23 +476,23 @@ recomputes rather than tracing the original pair of forwards.
 
 The next concept review passes when:
 
-1. A test or script reproduces the >0.002 GRU critic gap (or shows it gone)
-   by tracing the original no-grad and learner forwards on the same prepared
-   rows, naming the worst row, weight/input digests, within-mode variation and
-   the first differing stage, with an identical-program-vector control.
-2. Any numerical correction sits in the shared policy operation the trace
-   implicated, and both encoders pass 0.002 critic parity before and after
-   fused Adam on repeated CUDA BF16 runs under four-writer packing — or the
-   report closes the study as a feasibility result with that evidence.
-3. The timing/eligibility readout for a finished allocation with one setup
-   failure and three cancelled peers says ineligible with the failure cause;
-   a genuinely queued job still reads pending (fixtures for both).
-4. The documented report command reads only `tla_scene_scale` records through
-   one listing and finishes on the live R2 store.
-5. The report has one current placement rule for scoring.
-6. After sync, review the directed Scene flashback and payment tests and
-   the 26-prefix replay receipt. The two next-state digests bind different
-   catalogs. Exact frame and branch coverage is retained after the sync.
+1. With the failed `04b6fe460` cohort and a fresh cohort both present in R2,
+   the readout takes failures, clocks, guards and players only from the fresh
+   cohort's four writers (fixture), and the default declaration yields four
+   addresses distinct from the failed ones.
+2. A fixture injecting the real launcher exception still renders the report
+   from stored records, stating placement and terminal cause unavailable;
+   with standings restored it reports them.
+3. The replay verifier passes on the current catalog with `b7601f713389…`,
+   fails on a wrong digest for that catalog, and keeps `b60121ffc859…` bound
+   to the original catalog.
+4. A fixture with eligible equal-time scores but an incomplete u300 grid
+   shows the provisional encoder and names the missing deliveries, and does
+   not release the wide run; a completed grid with ineligible timing keeps
+   the dated GRU fallback.
+5. The report has one current launch/placement rule, and the fresh u300 pair
+   is launched (or its refusal recorded) at the recorded revision within the
+   USD 12 cap, with guards readable.
 
 ## Docs written
 
