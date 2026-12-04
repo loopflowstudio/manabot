@@ -5,23 +5,29 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import platform
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 from manabot.backends import resolve
 from manabot.infra.config import BF16_MIN_HIDDEN_DIM, cuda_bf16_model_supported
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.policy.inference import (
     EvalTarget as EvalTarget,
-    InferenceProfile,
-    Logits as Logits,
+    InferenceExecution,
+    InferenceLayout,
     PolicyEvaluator,
+    PolicyRows,
     checkpoint_projection,
-    inference_execution,
 )
+from manabot.policy.protocol import BackendPolicy
+from manabot.scene.rows import SceneRows
 from manabot.sim.registration import EvalPrecision, etude_compute_class
 
 if TYPE_CHECKING:
+    import numpy as np
+
+    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.infra.config import ModelConfig
+    from manabot.policy.prepare import Prepared
 
 EVAL_DEVICES: tuple[EvalTarget, ...] = ("cuda", "mlx", "mps", "cpu")
 
@@ -169,10 +175,10 @@ def load_evaluator(
     precision: EvalPrecision | None,
     *,
     device: EvalTarget,
-    profile: InferenceProfile,
+    layout: InferenceLayout | None = None,
     profiler: Profiler | None = None,
     metrics: ForwardMetrics | None = None,
-) -> PolicyEvaluator:
+) -> PolicyEvaluator[BackendPolicy]:
     """Place an admitted policy and bind the execution choices for its lifetime."""
     if precision is None:
         checkpoint = resolve("torch").read_policy(str(path))
@@ -180,8 +186,6 @@ def load_evaluator(
     else:
         checkpoint = path
     validate_eval_precision(device, precision)
-    if (profile.bucketed or profile.live_tokens) and device != "cuda":
-        raise ValueError(f"inference profile {profile} requires CUDA")
     profiler = profiler if profiler is not None else Profiler(enabled=False)
 
     if device == "mlx":
@@ -199,22 +203,54 @@ def load_evaluator(
             checkpoint,
             precision,
             device,
-            profile=profile,
             profiler=profiler,
             metrics=metrics,
         )
 
-    execution = inference_execution(
-        profile,
-        "mlx" if device == "mlx" else "torch",
-        device,
-        precision,
-        attention_on=model.config.attention_on,
+    if layout is None:
+        layout = InferenceLayout.fastest(device, model.config.attention_on)
+    execution = InferenceExecution(
+        "mlx" if device == "mlx" else "torch", device, precision, layout
     )
-    project = checkpoint_projection(
-        model._admission_spec(),
-        bucketed=execution.bucketed_shapes,
-        attention=execution.attention,
-        facts=execution.facts,
+    project = checkpoint_projection(model._admission_spec(), layout=layout)
+    return PolicyEvaluator(
+        model,
+        execution,
+        project,
+        run,
+        profiler,
+        metrics,
+        model.belief_count_buckets == 0 and model.value_semantic == "signed_outcome",
     )
-    return PolicyEvaluator(model, execution, project, run, profiler, metrics)
+
+
+def load_scene_evaluator(
+    path: Path,
+    precision: EvalPrecision,
+    *,
+    device: Literal["cpu", "cuda", "mps"],
+    profiler: Profiler | None,
+    metrics: ForwardMetrics | None,
+) -> PolicyEvaluator[ScenePolicy]:
+    from manabot.backends.torch import placement
+
+    validate_eval_precision(device, precision)
+    profiler = profiler if profiler is not None else Profiler(enabled=False)
+    model, run = placement.load_forward(
+        path, precision, device, scene=True, profiler=profiler, metrics=metrics
+    )
+
+    def project(rows: PolicyRows) -> Prepared[np.ndarray]:
+        if not isinstance(rows, SceneRows):
+            raise TypeError("Scene checkpoint requires Scene rows")
+        return model.prepare(rows, inference=True)
+
+    return PolicyEvaluator(
+        model,
+        InferenceExecution("torch", device, precision, None),
+        project,
+        run,
+        profiler,
+        metrics,
+        supports_search=False,
+    )

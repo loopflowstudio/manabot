@@ -56,7 +56,7 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.infra.provenance import REPO_ROOT, source_bundle_sha256
-from manabot.policy.inference import InferenceProfile, checkpoint_projection
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.matchup import selected_match
@@ -156,11 +156,20 @@ class BenchConfig(BaseModel):
     )
 
     @property
-    def profile(self) -> InferenceProfile:
-        return InferenceProfile.for_academy(
-            self.device,
-            bucketed=self.bucketed_shapes,
-            live_tokens=self.live_tokens,
+    def layout(self) -> InferenceLayout | None:
+        if self.bucketed_shapes is None and self.live_tokens is None:
+            return None
+        default = InferenceLayout.fastest(self.device, attention_on=True)
+        return InferenceLayout(
+            default.bucketed_shapes
+            if self.bucketed_shapes is None
+            else self.bucketed_shapes,
+            default.attention
+            if self.live_tokens is None
+            else "live_tokens"
+            if self.live_tokens
+            else "padded",
+            default.facts,
         )
 
 
@@ -172,14 +181,14 @@ class TimedSession(BaselineSession):
         spec: PolicySpec,
         *,
         seed: int,
-        profile: InferenceProfile | None = None,
+        layout: InferenceLayout | None = None,
     ) -> None:
         self.profiler = Profiler(enabled=True)
         self.forward_metrics = ForwardMetrics()
         super().__init__(
             spec,
             seed=seed,
-            profile=profile,
+            layout=layout,
             profiler=self.profiler,
             metrics=self.forward_metrics,
         )
@@ -247,7 +256,7 @@ class Recording:
 def open_session(
     checkpoint: Path,
     *,
-    profile: InferenceProfile | None = None,
+    layout: InferenceLayout | None = None,
 ) -> Iterator[tuple[PolicyDescriptor, TimedSession]]:
     spec = PolicySpec("manabot", str(checkpoint))
     factory = BaselineFactory(spec)
@@ -258,7 +267,7 @@ def open_session(
         raise ValueError(
             descriptor.search_reason or "Checkpoint does not support search."
         )
-    with closing(TimedSession(spec, seed=0, profile=profile)) as session:
+    with closing(TimedSession(spec, seed=0, layout=layout)) as session:
         yield descriptor, session
 
 
@@ -1069,26 +1078,17 @@ def profile_cuda_forward(
     def run_variant(
         name: str,
         *,
-        profile: InferenceProfile = InferenceProfile.DEVICE_DEFAULT,
+        layout: InferenceLayout = InferenceLayout.PADDED,
         precision: EvalPrecision = GPU_PRECISION,
-        used_columns: bool = False,
     ) -> None:
         try:
             evaluator = load_evaluator(
-                checkpoint, precision, device="cuda", profile=profile
+                checkpoint, precision, device="cuda", layout=layout
             )
             variant = evaluator.policy
             assert isinstance(variant, ActorCritic)
-            project = evaluator.project
-            if used_columns:
-                # This ablation trims columns on CUDA independently of its usual layout.
-                project = checkpoint_projection(
-                    variant._admission_spec(),
-                    attention="used_columns",
-                    facts="used_columns",
-                )
             t0 = perf_counter()
-            v_prep = project(batch)
+            v_prep = evaluator.prepare(batch)
             v_prep_ms = (perf_counter() - t0) * 1000.0
             v_dev, v_bytes, v_copies = transfer(v_prep, device)
             torch.cuda.synchronize(device)
@@ -1116,14 +1116,19 @@ def profile_cuda_forward(
         except Exception as exc:
             ablations[name] = {"error": f"{type(exc).__name__}: {exc}"}
 
-    run_variant("live_tokens", profile=InferenceProfile.LIVE_TOKENS)
-    run_variant("bucketed_shapes", profile=InferenceProfile.BUCKETED)
-    run_variant("bucketed_and_live_tokens", profile=InferenceProfile.COMPACT)
-    run_variant("used_columns", used_columns=True)
+    run_variant("live_tokens", layout=InferenceLayout(False, "live_tokens", "padded"))
+    run_variant("bucketed_shapes", layout=InferenceLayout(True, "padded", "padded"))
+    run_variant(
+        "bucketed_and_live_tokens",
+        layout=InferenceLayout(True, "live_tokens", "padded"),
+    )
+    run_variant(
+        "used_columns", layout=InferenceLayout(False, "used_columns", "used_columns")
+    )
     run_variant("tf32_padded", precision="tf32")
     run_variant(
         "tf32_bucketed_and_live_tokens",
-        profile=InferenceProfile.COMPACT,
+        layout=InferenceLayout(True, "live_tokens", "padded"),
         precision="tf32",
     )
 
@@ -1215,11 +1220,11 @@ def run_matched_comparison(
     pairs: list[dict[str, object]] = []
     parity: list[dict[str, object]] = []
     with (
-        open_session(checkpoint, profile=InferenceProfile.DEVICE_DEFAULT) as (
+        open_session(checkpoint, layout=InferenceLayout.PADDED) as (
             _,
             baseline,
         ),
-        open_session(checkpoint, profile=config.profile) as (_, candidate),
+        open_session(checkpoint, layout=config.layout) as (_, candidate),
     ):
         arms = (("baseline", baseline), ("candidate", candidate))
         receipt = {
@@ -1289,7 +1294,7 @@ def bench(config: BenchConfig) -> None:
         with track(clocks=["decisions"], config=config) as run:
             checkpoint = run.input("policy")
             decisions: list[dict[str, object]] = []
-            with open_session(checkpoint, profile=config.profile) as (
+            with open_session(checkpoint, layout=config.layout) as (
                 descriptor,
                 session,
             ):

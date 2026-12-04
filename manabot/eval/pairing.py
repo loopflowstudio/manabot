@@ -232,10 +232,9 @@ def play_pairing(
         )
     )
     inference = {
-        seat: profile
+        seat: player.policy.execution
         for seat, player in players.items()
         if isinstance(player, Sampler)
-        and (profile := player.policy.execution) is not None
     }
     with pairing_attempt(admitted.retained) as (out, cards):
         result = evaluate(

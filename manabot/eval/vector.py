@@ -241,8 +241,7 @@ def admit_active_match[M: Match](
         )
     for name, player in checkpoints.items():
         forward = policies.forward(player.checkpoint, spec.precision, active=active)
-        if forward.execution is not None:
-            active_match.inference[name] = forward.execution
+        active_match.inference[name] = forward.execution
         registration = (
             admitted.request.candidate
             if name == "candidate"

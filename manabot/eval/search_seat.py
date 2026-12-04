@@ -86,7 +86,7 @@ def search_actions(
         try:
             prepared = policy.prepare(batch)
             started = monotonic()
-            logits, values = policy.evaluator().forward(prepared)
+            logits, values = policy.active.forward(prepared)
             logits = checked_logits(logits, prepared)
         except RetryRequested:
             raise

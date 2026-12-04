@@ -7,7 +7,7 @@ keeps its own sampling options and uses the seed supplied by the arena.
 from collections import OrderedDict
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
-from functools import cached_property, lru_cache, partial
+from functools import lru_cache, partial
 import json
 from pathlib import Path
 from time import perf_counter
@@ -21,7 +21,6 @@ from manabot.env.env import Env
 from manabot.env.match import Match
 from manabot.eval.agent_loader import (
     EvalTarget,
-    Logits,
     checkpoint_uses_scene,
     clear_backend_cache,
     load_with_precision,
@@ -32,21 +31,17 @@ from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.infra.provenance import arena_source_sha256, runtime_fingerprints
 from manabot.model.world import validate_setup_binding
-from manabot.policy.admission import Spec
 from manabot.policy.checkpoint import read_container, read_metadata
 from manabot.policy.game_input import PolicySpace, v11_decision_rows
 from manabot.policy.inference import (
-    CheckpointProjection,
+    Evaluator,
     InferenceExecution,
-    InferenceProfile,
-    PolicyEvaluator,
-    checkpoint_projection,
+    InferenceLayout,
+    PolicyRows,
 )
-from manabot.policy.prepare import Layout, Prepared, Tables
-from manabot.policy.spans import PolicyObservation
+from manabot.policy.prepare import Prepared
 from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
-from manabot.scene.evaluation import SceneSpec
-from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.scene.rows import SceneSpace
 from manabot.sim.agent import GameChoice, GamePlayer
 from manabot.sim.heuristic import HeuristicPlayer, require_heuristic_version
 from manabot.sim.players import CodePlayer, build_code_player
@@ -65,17 +60,13 @@ import managym
 class CheckpointInputs:
     """Admitted host metadata for a checkpoint, without its weights."""
 
-    input: Spec | SceneSpec
+    space: PolicySpace
     world_binding: Mapping[str, Any]
     sha256: str
     size_bytes: int
     writer_revision: str | None
     stored_programs: int
     parameter_count: int
-
-    @property
-    def space(self) -> PolicySpace:
-        return self.input.space
 
     def admit(self, match: MatchConfig, *, allow_deck_repetition: bool) -> None:
         validate_setup_binding(
@@ -95,7 +86,7 @@ def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
     if scene_family(record):
         scene = read_scene_checkpoint(path, record)
         return CheckpointInputs(
-            input=SceneSpec(scene.model, scene.space),
+            space=scene.space,
             world_binding=scene.world_binding,
             sha256=digest,
             size_bytes=size_bytes,
@@ -104,21 +95,8 @@ def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
             parameter_count=sum(int(p.size) for p in scene.parameters.values()),
         )
     checkpoint = read_container(path)
-    # NumPy views of these buffers otherwise keep the checkpoint's weights alive.
-    tables = Tables.from_buffers(
-        {key: value.copy() for key, value in checkpoint.buffers.items()},
-        Layout(checkpoint.readings),
-        fact_kinds=checkpoint.fact_kinds,
-    )
     return CheckpointInputs(
-        input=Spec(
-            checkpoint.model,
-            checkpoint.space,
-            tables,
-            checkpoint.parameters["card_definitions.weight"].shape[0]
-            if "card_definitions.weight" in checkpoint.parameters
-            else 0,
-        ),
+        space=checkpoint.space,
         world_binding=json.loads(checkpoint.metadata["world_binding"]),
         sha256=digest,
         size_bytes=size_bytes,
@@ -129,7 +107,7 @@ def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
 
 
 type CheckpointReader = Callable[[CheckpointRef], CheckpointInputs]
-type LoadPolicy = Callable[[CheckpointRef, EvalPrecision], Logits]
+type LoadPolicy = Callable[[CheckpointRef, EvalPrecision], Evaluator]
 type PolicyKey = tuple[str, EvalPrecision]
 
 
@@ -159,43 +137,24 @@ class VerifiedCheckpoint:
 class ResidentPolicy:
     """A seat's binding to weights whose lifetime belongs to the cache."""
 
-    forward: Logits | None
+    evaluator: Evaluator | None
     inputs: CheckpointInputs
     key: PolicyKey
 
-    def __call__(self, inputs: Prepared[np.ndarray]) -> np.ndarray:
-        assert self.forward is not None, "an active policy was evicted"
-        return self.forward(inputs)
+    @property
+    def active(self) -> Evaluator:
+        assert self.evaluator is not None, "an active policy was evicted"
+        return self.evaluator
 
-    def evaluator(self) -> PolicyEvaluator:
-        if not isinstance(self.forward, PolicyEvaluator):
-            raise ValueError("local-update seats require a policy with critic values")
-        return self.forward
+    def __call__(self, inputs: Prepared[np.ndarray]) -> np.ndarray:
+        return self.active(inputs)
 
     @property
-    def execution(self) -> InferenceExecution | None:
-        return (
-            self.forward.execution
-            if isinstance(self.forward, PolicyEvaluator)
-            else None
-        )
+    def execution(self) -> InferenceExecution:
+        return self.active.execution
 
-    @cached_property
-    def _padded_projection(self) -> CheckpointProjection:
-        """Caller-supplied logits functions consume fully padded rows."""
-        spec = self.inputs.input
-        assert isinstance(spec, Spec)
-        return checkpoint_projection(spec)
-
-    def prepare(self, batch: PolicyObservation | SceneRows) -> Prepared[np.ndarray]:
-        assert self.forward is not None, "an active policy was evicted"
-        if isinstance(batch, SceneRows):
-            spec = self.inputs.input
-            assert isinstance(spec, SceneSpec)
-            return spec.prepare(batch)
-        if isinstance(self.forward, PolicyEvaluator):
-            return self.forward.prepare(batch)
-        return self._padded_projection(batch)
+    def prepare(self, batch: PolicyRows) -> Prepared[np.ndarray]:
+        return self.active.prepare(batch)
 
 
 class PolicyCache:
@@ -290,7 +249,7 @@ class PolicyCache:
                 if idle is None:
                     raise ValueError("all resident policies are active")
                 # Settled seats and their tracebacks can outlive the cache entry.
-                self._forwards.pop(idle).forward = None
+                self._forwards.pop(idle).evaluator = None
                 if self._on_evict is not None:
                     self._on_evict()
             resident = ResidentPolicy(self._load(ref, precision), inputs, key)
@@ -305,7 +264,7 @@ def policy_cache(
     device: EvalTarget,
     capacity: int = 4,
     *,
-    profile: InferenceProfile = InferenceProfile.PADDED,
+    layout: InferenceLayout | None = None,
     profile_inference: bool = False,
 ) -> PolicyCache:
     profiler = Profiler() if profile_inference else None
@@ -314,7 +273,7 @@ def policy_cache(
         partial(
             load_with_precision,
             device=device,
-            profile=profile,
+            layout=layout,
             profiler=profiler,
             metrics=metrics,
         ),
@@ -469,15 +428,11 @@ def checkpoint_sampler(
 ) -> Sampler:
     spec = checkpoint_player_spec(player)
     blank = blank_decision_memory(player)
-    if blank and isinstance(forward.inputs.input, SceneSpec):
+    if blank and isinstance(forward.inputs.space, SceneSpace):
         raise ValueError("Scene does not support decision-memory ablation")
     search = None
     if registration is not None and registration.player_spec["kind"] == "local_update":
-        evaluator = forward.evaluator()
-        if evaluator.policy.belief_count_buckets or (
-            evaluator.policy.value_semantic != "signed_outcome"
-            and evaluator.policy.config.value_kind != "categorical_wdl"
-        ):
+        if not forward.active.supports_search:
             raise ValueError(
                 "local-update seats require observation-only signed values"
             )
@@ -567,10 +522,10 @@ def registration(
     search_semantics = None
     search_seed = None
     blank = blank_decision_memory(player)
-    if blank and isinstance(checkpoint.input, SceneSpec):
+    if blank and isinstance(checkpoint.space, SceneSpace):
         raise ValueError("Scene does not support decision-memory ablation")
     if "local_update" in player.config:
-        if isinstance(checkpoint.input, SceneSpec):
+        if isinstance(checkpoint.space, SceneSpace):
             raise ValueError("Search does not support Scene checkpoints.")
         config = LocalSearchConfig.model_validate(player.config["local_update"])
         if blank:

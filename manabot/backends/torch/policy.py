@@ -6,12 +6,9 @@ forward_distribution when it needs loss/draw/win logits rather than their mean.
 Both consume device Prepared rows produced by host preparation and admission;
 the forward does no validation host reads.
 
-Object attention runs over the fixed object tables. With `bucketed_shapes=True`
-(`manabot.policy.buckets`), host preparation trims the variable axes to
-power-of-two buckets; the forward returns logits at full capacity.
-With `live_tokens=True` (`manabot.backends.torch.live_tokens`), table attention runs
-over the batch's valid objects packed into one sequence; either setting
-composes with the other and neither changes the model.
+Host preparation can trim variable axes to power-of-two buckets and pack
+valid objects for attention. The forward dispatches from the prepared rows
+and returns logits at full action capacity. Both layouts use the same weights.
 """
 
 from collections.abc import Callable, Iterator, Mapping
@@ -391,7 +388,6 @@ class ActorCritic(nn.Module):
                 tables.program_rows,
                 onto_definitions=config.definition_names,
             )
-            self.name_candidates.bucketed = bucketed_shapes
 
         # An execution choice of the training stage, never model state: no
         # parameter, buffer or configuration field records it.
@@ -842,7 +838,9 @@ class ActorCritic(nn.Module):
             summaries = self.decision_memory(
                 obs.memory,
                 self.semantic_cards.token_embedding,
-                self.name_candidates.public_definitions(state.programs),
+                self.name_candidates.public_definitions(
+                    state.programs, bucketed=obs.bucket_needs is not None
+                ),
                 self.name_candidates.embedding,
             )
         encoded = self._attend_objects(
@@ -877,7 +875,8 @@ class ActorCritic(nn.Module):
             obs.memory,
             self.semantic_cards.token_embedding,
             self.name_candidates.public_definitions(
-                self.semantic_cards.definitions(obs.programs)
+                self.semantic_cards.definitions(obs.programs),
+                bucketed=obs.bucket_needs is not None,
             ),
             self.name_candidates.embedding,
         )
@@ -919,8 +918,7 @@ class ActorCritic(nn.Module):
         summaries: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Attend using host-prepared columns or live-token coordinates."""
-        if self.live_tokens and self.config.attention_on:
-            assert live is not None
+        if live is not None and self.config.attention_on:
             return self._attend_live(objects, is_agent, live, summaries)
         original_slots = objects.shape[1]
         if not self.config.attention_on:
@@ -1097,7 +1095,9 @@ class ActorCritic(nn.Module):
             # Every object reader sees the normalized table; the raw
             # `programs` keep scoring naming candidates and decision memory.
             definitions = self._definition_table(
-                self.name_candidates.public_definitions(programs)
+                self.name_candidates.public_definitions(
+                    programs, bucketed=obs.bucket_needs is not None
+                )
                 if self.name_candidates is not None
                 else programs
             )

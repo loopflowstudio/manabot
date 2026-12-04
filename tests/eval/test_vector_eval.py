@@ -50,7 +50,7 @@ from manabot.eval import (
     vector as vector_runner,
 )
 from manabot.eval.admission import register_anchor, register_checkpoint
-from manabot.eval.agent_loader import Logits, load_with_precision
+from manabot.eval.agent_loader import load_with_precision
 from manabot.eval.agents import ForwardError, PolicyCache, code_seat, policy_cache
 from manabot.eval.batch_play import play_batch
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
@@ -60,7 +60,7 @@ from manabot.eval.pairing import PairingSpec, admit_pairing, play_pairing
 from manabot.eval.vector import play_pairings
 from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
-from manabot.policy.inference import PolicyEvaluator
+from manabot.policy.inference import CriticPolicy, Evaluator, PolicyEvaluator
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
 from manabot.scene.checkpoint import training_input
@@ -89,6 +89,7 @@ from managym.policy import PolicyDescriptor, PolicyRunner, PolicySpec
 from managym.recording import GameRecord, RecordedVectorEnv, read_record
 from managym.replay import RecordedDecision, replay_failure_inputs, walk
 from managym.search import Evaluate, RolloutValues, Root
+from tests.eval.policy_fixture import StubEvaluator, stub_evaluator
 
 
 @pytest.fixture
@@ -146,12 +147,12 @@ def _fixture_checkpoint(
     )
 
 
-def observed_forward(forward: Logits, batch_sizes: list[int]) -> Logits:
+def observed_forward(forward: Evaluator, batch_sizes: list[int]) -> Evaluator:
     def observe(batch: Prepared[np.ndarray]) -> np.ndarray:
         batch_sizes.append(batch.batch)
         return forward(batch)
 
-    return observe
+    return StubEvaluator(forward.prepare, observe, forward.execution)
 
 
 def uniform_logits(batch: Prepared[np.ndarray]) -> np.ndarray:
@@ -169,7 +170,10 @@ def play_local(
     return list(
         play_pairings(
             [(match, spec_for(match)) for match in matches],
-            policies=policies or PolicyCache(lambda ref, precision: uniform_logits),
+            policies=policies
+            or PolicyCache(
+                lambda ref, precision: stub_evaluator(ref, precision, uniform_logits)
+            ),
             slots=slots,
             output_dir=output_dir,
         )
@@ -292,13 +296,14 @@ def test_vector_benchmark_records_resident_forward_phases(
     assert all(row["valid"] for row in result.tables["plays"])
     assert result.execution["inference"] == {
         "candidate": {
-            "profile": "padded",
             "backend": "torch",
             "device": "cpu",
             "precision": "float32",
-            "bucketed_shapes": False,
-            "attention": "padded",
-            "facts": "padded",
+            "layout": {
+                "bucketed_shapes": False,
+                "attention": "used_columns",
+                "facts": "used_columns",
+            },
         }
     }
     [timing] = report.inference
@@ -485,7 +490,10 @@ def test_quick_search_matches_academy_on_cpu(
         original_forward = PolicyEvaluator._forward
 
         def fix_root_prior(
-            self: PolicyEvaluator, batch: Prepared[np.ndarray], *, values: bool
+            self: PolicyEvaluator[CriticPolicy],
+            batch: Prepared[np.ndarray],
+            *,
+            values: bool,
         ) -> tuple[np.ndarray, np.ndarray | None]:
             logits, critic = original_forward(self, batch, values=values)
             if batch.batch == 1 and batch.legal[0].sum() == 3:
@@ -1535,8 +1543,8 @@ def test_vector_runner_isolates_admission_and_checkpoint_failures(
         (retry_checkpoint, str(retry), RetryRequested),
     ):
         policies = PolicyCache(
-            lambda ref, precision: (
-                forward if ref.key == failed_ref.key else uniform_logits
+            lambda ref, precision: stub_evaluator(
+                ref, precision, forward if ref.key == failed_ref.key else uniform_logits
             )
         )
         settled = play_local(
@@ -1618,7 +1626,11 @@ def test_vector_runner_yields_replay_error_and_joins_running_replay_on_close(
         with closing(
             play_pairings(
                 [(match, spec_for(match)) for match in matches],
-                policies=PolicyCache(lambda ref, precision: uniform_logits),
+                policies=PolicyCache(
+                    lambda ref, precision: stub_evaluator(
+                        ref, precision, uniform_logits
+                    )
+                ),
                 slots=8,
                 output_dir=tmp_path,
             )
@@ -1728,7 +1740,9 @@ def test_vector_runner_bounds_deferred_layouts_before_play(
     settled = []
     for match, outcome in play_pairings(
         [(match, spec_for(match)) for match in matches],
-        policies=PolicyCache(lambda ref, precision: uniform_logits),
+        policies=PolicyCache(
+            lambda ref, precision: stub_evaluator(ref, precision, uniform_logits)
+        ),
         slots=5,
         replay_workers=1,
         output_dir=tmp_path,
@@ -1974,7 +1988,9 @@ def test_vector_runner_drains_checkpoint_failures_before_backfill(
 
     monkeypatch.setattr(vector_runner, "admit_active_match", observe_admission)
     policies = PolicyCache(
-        lambda ref, precision: broken if ref.key == broken_ref.key else uniform_logits
+        lambda ref, precision: stub_evaluator(
+            ref, precision, broken if ref.key == broken_ref.key else uniform_logits
+        )
     )
     matchup = _allies_lessons_matchup()
 

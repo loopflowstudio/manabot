@@ -31,6 +31,7 @@ from manabot.training.loops.self_play import (
 from manabot.training.state.game_errors import GameAttempt, replay_attempt
 from manabot.verify.text_observation import keep_opening_hands
 import managym
+from tests.eval.policy_fixture import stub_evaluator
 from tests.training.backend_fixtures import installed_backend
 
 MODEL = ModelConfig(world=managym.WORLD_SETUP, hidden_dim=16, num_attention_heads=2)
@@ -233,7 +234,9 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
         return teacher.evaluate(inputs)[0]
 
     teacher.cache_programs()
-    policies = PolicyCache(lambda _ref, _precision: forward)
+    policies = PolicyCache(
+        lambda ref, precision: stub_evaluator(ref, precision, forward)
+    )
     scalar = Sampler(ref.key, policies.forward(ref, "float32"))
     deal_space = shared_space(saved_space, space, seat_mana=False)
     with closing(

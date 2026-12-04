@@ -1,110 +1,59 @@
-"""Execution profiles and host inputs for fixed-weight policy inference."""
+"""Device layouts and host inputs for fixed-weight policy inference."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from enum import StrEnum
 from time import perf_counter
-from typing import Literal
+from typing import ClassVar, Literal, Protocol
 
 import numpy as np
 
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.policy.admission import Spec, native_rows
 from manabot.policy.prepare import AttentionLayout, FactLayout, Prepared, prepare
-from manabot.policy.protocol import BackendName, BackendPolicy
+from manabot.policy.protocol import BackendName
 from manabot.policy.spans import PolicyObservation
+from manabot.scene.rows import SceneRows
 from manabot.sim.registration import EvalPrecision
 
 EvalTarget = Literal["cuda", "mlx", "mps", "cpu"]
-Logits = Callable[[Prepared[np.ndarray]], np.ndarray]
-type CheckpointProjection = Callable[[PolicyObservation], Prepared[np.ndarray]]
+type PolicyRows = PolicyObservation | SceneRows
+type CheckpointProjection = Callable[[PolicyRows], Prepared[np.ndarray]]
 type HostForward = Callable[
     [Prepared[np.ndarray], bool], tuple[np.ndarray, np.ndarray | None]
 ]
 
 
-class InferenceProfile(StrEnum):
-    """Host row layouts shared by checkpoint and collection forwards."""
+@dataclass(frozen=True)
+class InferenceLayout:
+    """The host row extents and device routes used by a v11 forward."""
 
-    PADDED = "padded"
-    DEVICE_DEFAULT = "device_default"
-    BUCKETED = "bucketed"
-    LIVE_TOKENS = "live_tokens"
-    COMPACT = "compact"
-
-    @classmethod
-    def from_shapes(cls, *, bucketed: bool, live_tokens: bool) -> "InferenceProfile":
-        if live_tokens:
-            return cls.COMPACT if bucketed else cls.LIVE_TOKENS
-        return cls.BUCKETED if bucketed else cls.DEVICE_DEFAULT
+    bucketed_shapes: bool
+    attention: AttentionLayout
+    facts: FactLayout
+    PADDED: ClassVar["InferenceLayout"]
 
     @classmethod
-    def for_academy(
-        cls,
-        device: EvalTarget,
-        *,
-        bucketed: bool | None = None,
-        live_tokens: bool | None = None,
-    ) -> "InferenceProfile":
-        """Academy uses compact CUDA inputs for play and search."""
-        compact = device == "cuda"
-        return cls.from_shapes(
-            bucketed=compact if bucketed is None else bucketed,
-            live_tokens=compact if live_tokens is None else live_tokens,
+    def fastest(cls, device: EvalTarget, attention_on: bool) -> "InferenceLayout":
+        bucketed = device == "cuda"
+        attention, facts = device_layout(
+            "mlx" if device == "mlx" else "torch",
+            device,
+            attention_on=attention_on,
+            bucketed=bucketed,
+            live_tokens=bucketed,
         )
+        return cls(bucketed, attention, facts)
 
-    @classmethod
-    def _missing_(cls, value: object) -> "InferenceProfile | None":
-        # Accept the original benchmark CLI and recorded execution labels.
-        if value == "arena":
-            return cls.PADDED
-        if value == "interactive":
-            return cls.DEVICE_DEFAULT
-        return None
 
-    @property
-    def bucketed(self) -> bool:
-        return self in (self.BUCKETED, self.COMPACT)
-
-    @property
-    def live_tokens(self) -> bool:
-        return self in (self.LIVE_TOKENS, self.COMPACT)
+InferenceLayout.PADDED = InferenceLayout(False, "padded", "padded")
 
 
 @dataclass(frozen=True)
 class InferenceExecution:
-    profile: InferenceProfile
     backend: BackendName
     device: EvalTarget
     precision: EvalPrecision
-    bucketed_shapes: bool
-    attention: AttentionLayout
-    facts: FactLayout
-
-
-def inference_execution(
-    profile: InferenceProfile,
-    backend: BackendName,
-    device: EvalTarget,
-    precision: EvalPrecision,
-    *,
-    attention_on: bool,
-) -> InferenceExecution:
-    attention: AttentionLayout
-    facts: FactLayout
-    if profile == InferenceProfile.PADDED:
-        attention, facts = "padded", "padded"
-    else:
-        attention, facts = device_layout(
-            backend,
-            device,
-            attention_on=attention_on,
-            bucketed=profile.bucketed,
-            live_tokens=profile.live_tokens,
-        )
-    return InferenceExecution(
-        profile, backend, device, precision, profile.bucketed, attention, facts
-    )
+    layout: InferenceLayout | None
 
 
 def device_layout(
@@ -140,21 +89,21 @@ def device_layout(
 def checkpoint_projection(
     spec: Spec,
     *,
-    bucketed: bool = False,
-    attention: AttentionLayout = "padded",
-    facts: FactLayout = "padded",
+    layout: InferenceLayout = InferenceLayout.PADDED,
 ) -> CheckpointProjection:
     """Bind the host layout once. The placed checkpoint already owns its catalog."""
     binding = spec.binding
     model = spec.model
 
-    def project(batch: PolicyObservation) -> Prepared[np.ndarray]:
+    def project(batch: PolicyRows) -> Prepared[np.ndarray]:
+        if isinstance(batch, SceneRows):
+            raise TypeError("v11 checkpoint requires v11 rows")
         return prepare(
-            native_rows(batch, spec, bucketed=bucketed),
+            native_rows(batch, spec, bucketed=layout.bucketed_shapes),
             spec.packed_input,
             binding=binding,
-            attention=attention,
-            facts=facts,
+            attention=layout.attention,
+            facts=layout.facts,
             include_programs=False,
             value_token=model.value_aggregation == "value_token",
             memory_summaries=model.decision_memory_summaries
@@ -166,18 +115,40 @@ def checkpoint_projection(
     return project
 
 
+class Evaluator(Protocol):
+    """A fixed policy that projects its own rows and serves host predictions."""
+
+    @property
+    def execution(self) -> InferenceExecution: ...
+
+    @property
+    def supports_search(self) -> bool: ...
+
+    def prepare(self, batch: PolicyRows) -> Prepared[np.ndarray]: ...
+
+    def __call__(self, batch: Prepared[np.ndarray]) -> np.ndarray: ...
+
+    def forward(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]: ...
+
+
+class CriticPolicy(Protocol):
+    @property
+    def value_semantic(self) -> str | None: ...
+
+
 @dataclass(frozen=True)
-class PolicyEvaluator:
+class PolicyEvaluator[P: CriticPolicy]:
     """A resident checkpoint, its input layout and its synchronous host forward."""
 
-    policy: BackendPolicy
+    policy: P
     execution: InferenceExecution
     project: CheckpointProjection
     run: HostForward
     profiler: Profiler
     metrics: ForwardMetrics | None
+    supports_search: bool
 
-    def prepare(self, batch: PolicyObservation) -> Prepared[np.ndarray]:
+    def prepare(self, batch: PolicyRows) -> Prepared[np.ndarray]:
         with self.profiler.track("prepare"):
             return self.project(batch)
 
@@ -201,4 +172,8 @@ class PolicyEvaluator:
     def forward(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
         logits, critic = self._forward(batch, values=True)
         assert critic is not None
+        if self.policy.value_semantic == "signed_outcome":
+            if not np.isfinite(critic).all():
+                raise ValueError("Policy returned a nonfinite value estimate.")
+            critic = critic.clip(-1, 1)
         return logits, critic

@@ -61,7 +61,7 @@ from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import ForwardMetrics
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.policy.checkpoint import read_container
-from manabot.policy.inference import InferenceProfile
+from manabot.policy.inference import InferenceLayout
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path, read_pools
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
@@ -301,7 +301,7 @@ def run_vector(
     workers: int,
     slots: int,
     replay_workers: int,
-    profile: InferenceProfile = InferenceProfile.PADDED,
+    layout: InferenceLayout | None = None,
     profile_inference: bool = False,
 ) -> tuple[float, list[BatchReport]]:
     specs = local_pairings(matches)
@@ -327,7 +327,7 @@ def run_vector(
         slots=slots,
         output_dir=out,
         replay_workers=replay_workers,
-        profile=profile,
+        layout=layout,
         profile_inference=profile_inference,
     ) as play:
         reports = play(matches, emit, lambda match: specs[match.key])
@@ -449,11 +449,9 @@ def main() -> None:
     parser.add_argument("--slots", type=int, help="slots per vector")
     parser.add_argument("--replay-workers", type=int)
     parser.add_argument(
-        "--inference-profile",
-        type=InferenceProfile,
-        choices=(InferenceProfile.PADDED, InferenceProfile.COMPACT),
-        default=InferenceProfile.PADDED,
-        help="padded uses full observation capacities, compact buckets shapes and packs live tokens on CUDA",
+        "--layout",
+        choices=("padded",),
+        help="use full observation capacities as a reference for vector evaluation",
     )
     parser.add_argument(
         "--profile-inference",
@@ -504,11 +502,7 @@ def main() -> None:
             validate_eval_precision(device, args.precision)
     except ValueError as error:
         parser.error(str(error))
-    if args.inference_profile == InferenceProfile.COMPACT and device != "cuda":
-        parser.error("--inference-profile compact requires --device cuda")
-    if args.runner != "vector" and (
-        args.inference_profile != InferenceProfile.PADDED or args.profile_inference
-    ):
+    if args.runner != "vector" and (args.layout is not None or args.profile_inference):
         parser.error("inference comparisons and profiling require --runner vector")
     if args.checkpoint is not None and not args.checkpoint.is_file():
         parser.error(f"--checkpoint {args.checkpoint} is not a file")
@@ -595,7 +589,7 @@ def main() -> None:
             workers=workers,
             slots=slots,
             replay_workers=replay_workers,
-            profile=args.inference_profile,
+            layout=InferenceLayout.PADDED if args.layout else None,
             profile_inference=args.profile_inference,
         )
         load_after = os.getloadavg()
@@ -617,7 +611,11 @@ def main() -> None:
         "torch_threads": torch.get_num_threads(),
         "device": device,
         "precision": precision,
-        "inference_profile": args.inference_profile,
+        "layout": asdict(
+            InferenceLayout.PADDED
+            if args.layout
+            else InferenceLayout.fastest(device, config.attention_on)
+        ),
         "runner": args.runner,
         "slots": 1 if args.runner == "scalar" else slots,
         "replay_workers": None if args.runner == "scalar" else replay_workers,

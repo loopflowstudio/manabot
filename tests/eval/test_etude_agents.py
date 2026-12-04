@@ -32,8 +32,8 @@ from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.batching import concatenate
 from manabot.policy.decision_memory import MemoryFold
-from manabot.policy.inference import InferenceProfile
-from manabot.policy.prepare import Prepared
+from manabot.policy.inference import InferenceLayout
+from manabot.policy.prepare import Prepared, V11Prepared
 from manabot.sim.card_evidence import EvidenceRef
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.matchup import DeckMatchup
@@ -133,6 +133,78 @@ def test_loader_batches_prepared_rows_without_sampling(
         env.close()
 
 
+@pytest.mark.parametrize(
+    ("device", "expected"),
+    (
+        ("cuda", InferenceLayout(True, "live_tokens", "padded")),
+        ("cpu", InferenceLayout(False, "used_columns", "used_columns")),
+        ("mlx", InferenceLayout(False, "used_columns", "used_columns")),
+        ("mps", InferenceLayout(False, "bucketed_columns", "bucketed_live_rows")),
+    ),
+)
+def test_checkpoint_layout_defaults(
+    device: EvalTarget, expected: InferenceLayout
+) -> None:
+    assert InferenceLayout.fastest(device, attention_on=True) == expected
+
+
+def test_evaluator_projects_layout_and_clips_signed_critic(
+    tmp_path: Path,
+) -> None:
+    space = ObservationSpace()
+    match = Match()
+    model = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
+    model.value_semantic = "signed_outcome"
+    with torch.no_grad():
+        model.value_head[-1].weight.zero_()
+        model.value_head[-1].bias.fill_(2.0)
+
+    checkpoint = tmp_path / "policy.safetensors"
+    save_checkpoint(
+        model,
+        space,
+        checkpoint,
+        player_configs=match.to_rust(),
+        extra={"value_semantic": "signed_outcome"},
+    )
+    fast = inference.load_evaluator(checkpoint, "float32", device="cpu")
+    reference = inference.load_evaluator(
+        checkpoint, "float32", device="cpu", layout=InferenceLayout.PADDED
+    )
+    # Torch can exercise CUDA's host layout and jagged dispatch on CPU.
+    compact = inference.load_evaluator(
+        checkpoint,
+        "float32",
+        device="cpu",
+        layout=InferenceLayout.fastest("cuda", attention_on=True),
+    )
+    env = Env(match, space, Reward(RewardConfig()), seed=71)
+    try:
+        obs, _ = env.reset()
+        batch = encode_policy_batch(space, [obs])
+        fast_rows = fast.prepare(batch)
+        full_rows = reference.prepare(batch)
+        compact_rows = compact.prepare(batch)
+        assert isinstance(compact_rows, V11Prepared)
+        assert (
+            compact_rows.live_index is not None
+            and compact_rows.bucket_needs is not None
+        )
+        assert fast.execution.layout == InferenceLayout.fastest(
+            "cpu", attention_on=True
+        )
+        assert reference.execution.layout == InferenceLayout.PADDED
+        assert isinstance(fast_rows, V11Prepared) and isinstance(full_rows, V11Prepared)
+        assert fast_rows.attention_columns is not None
+        assert full_rows.attention_columns is None
+        logits, values = fast.forward(fast_rows)
+        np.testing.assert_allclose(logits, reference(full_rows), atol=1e-6, rtol=1e-5)
+        np.testing.assert_allclose(compact(compact_rows), logits, atol=1e-6, rtol=1e-5)
+        np.testing.assert_array_equal(values, [1.0])
+    finally:
+        env.close()
+
+
 @pytest.mark.parametrize("case", ["agent", "panic", "timeout", "commands", "retry"])
 def test_native_failures_remain_rows_across_etudes_game_process(
     tmp_path: Path,
@@ -223,7 +295,7 @@ def test_loader_keeps_effect_and_program_routes_across_distinct_rows(
             uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
         ),
     )
-    forward = load_with_precision(ref, "float32")
+    forward = load_with_precision(ref, "float32", layout=InferenceLayout.PADDED)
     rows = []
     for env in (shared_effect_root(1), kellan_upgrade_root()):
         batch = encode_policy_batch(
@@ -402,7 +474,7 @@ def test_mlx_rejects_unknown_precision_before_loading(tmp_path: Path) -> None:
             tmp_path / "missing.safetensors",
             "fp16",  # type: ignore[arg-type]
             device="mlx",
-            profile=InferenceProfile.PADDED,
+            layout=InferenceLayout.PADDED,
         )
 
 
@@ -513,7 +585,7 @@ def test_concatenate_joins_decision_memory_rows_and_rejects_folds(
             uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
         ),
     )
-    forward = load_with_precision(ref, "float32")
+    forward = load_with_precision(ref, "float32", layout=InferenceLayout.PADDED)
 
     # Collect one empty-memory turn-0 row and two distinct nonempty histories.
     rows: list[Prepared[np.ndarray]] = []
@@ -610,7 +682,9 @@ def test_loader_apple_gpu_matches_cpu_logits_and_supports_bf16(
         ),
     )
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
-    cpu_forward = load_with_precision(ref, "float32", device="cpu")
+    cpu_forward = load_with_precision(
+        ref, "float32", device="cpu", layout=InferenceLayout.PADDED
+    )
 
     env = Env(match, space, Reward(RewardConfig()), seed=74)
     rows: list[Prepared[np.ndarray]] = []

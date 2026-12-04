@@ -26,7 +26,6 @@ Review the evidence for throughput and playing strength.
    equal-wall-time results side by side. Identify missing evidence and
    leave the trade-off to the reviewer. Keep frozen worlds, observation
    versions and recipes fixed. Don't edit code here.
-5. Where else does this cost occur, and does the win reach those paths?
 
 When deciding whether to continue:
 

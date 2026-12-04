@@ -52,6 +52,7 @@ from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 from manabot.policy.admission import Spec, binding
 from manabot.policy.batching import concatenate
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import Readings
 from manabot.policy.spans import ObservationSelection
@@ -175,7 +176,7 @@ def capture(
         with closing(
             play_pairings(
                 [(match, specs[match.key]) for match in matches],
-                policies=policy_cache(device),
+                policies=policy_cache(device, layout=InferenceLayout.PADDED),
                 slots=slots,
                 output_dir=out,
                 observe_forward=record,
