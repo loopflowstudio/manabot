@@ -10,3 +10,4 @@
 - Open for a person before any ship: whether `native-v4` stays selectable beside v5 in one build or is reproduced from its commit; whether the final speed bar may be restated in selector time.
 - Pass 5 interprets “near +3” as at least +2.5 percentage points for opening held-out. The final +3-point shipping bar stays in force.
 - A future lethal declaration must survive the opponent holding possible blockers back. The v4 reply still prices incoming damage using the same block search.
+- Pass 6 (headless realign) takes the review's recommended option 1a: run the declaration-only, ablation and all-off arms on the large screen before the report, then build the checked-outcome candidate only if declaration-only reads a gain. It keeps the +3 bar and the noncombat requirement (options 2a, 3a as a reported finding); lowering either is a person's call.

@@ -10,15 +10,39 @@ Work from native-v4 at `88a57c219`. All trial source, scripts, decisions and rec
 - Pass 4 verified the full-swing and bite-spell reversals and reproduced the pass 2 and 3 controls. Declaration alone gained +2.60 points in 384 screen games and +1.04 in 192 disjoint confirmation games. The combined arm gained +2.08 and +1.04 points. Base `88a57c219`, manifest `30ed7bf2`, source and receipts in `.runs/mtg687/pass4/`.
 - Pass 5 passed all reversal fixtures and changed 82/7,999 first-main views (1.03%) versus v4. Over 2,304 crossed games it lost 0.95 points (paired 95% interval −1.78 to −0.13), with zero invalids. Held-out stays closed. Rules base `88a57c219`, manifest `bdb665e2`, evidence and source in `.runs/mtg687/pass5/`.
 
-## Concept review (pass 4 state, `scratch/concept-review.html`)
+## Pass 5 result and review (`scratch/concept-review.html`, pass 5 state)
 
-The shared two-swing forecast (`Clocks`, `Race::new`) is right, but it is spent as small additive bonuses behind five entry points (`development`, `can_allow`, `winning_threat`, `attack_line`, `declaration_rank`), each re-deriving "am I ahead" with its own inequality and constants. Only `declaration_rank` returns an ordered verdict (tier, then material), and only it moved games: 196 of 2,345 matched TLA declarations, versus 13 of 4,376 first-main and 14 of 8,605 other views for every noncombat mechanism together (`pass4/tla-matched.json`). The earlier Python search changed 723/4,246 declarations and 1,249/2,779 precombat views. Explanation, not proof: a 0.3-per-turn bonus cannot overturn v4 impact scores that run to 100; a tier can. The engine profile reads rules types and is sound but inert.
+Pass 5 replaced the five additive bonuses with one ordered `Verdict` (tier, then v4 material) and priced the reply once with v4's block search; it lost 0.95 points over 2,304 crossed games (interval −1.78 to −0.13). Matched-view mean/p99 2.11/80.46 µs on TLA; +0.131 ms of 5.41 ms per TLA game. Games/s ratios ran 0.34 to 20.96 across repetitions, so laptop games/s cannot carry a 95% bar. Full receipts in `.runs/mtg687/pass5/report.md`.
 
-## Pass 5 review
+What the review established (by substance):
+- The tier is sound only where every competing play is projected by the same search (the declaration loop). In first main, unprojected plays inherit the position's tier, so any projectable creature outranks v4's whole score. TLA deal 38: Earth Kingdom Soldier beat Allies at Last every turn until turn 27, where casting it won and passing lost (`pass5/tla-deal-38-1-0.trace`).
+- `LethalNext` mixes a checked block-search result with a clock-inequality estimate (`race.rs:229-238`); estimate tiers (`Behind`, `Even`, `Ahead`) veto a better v4 score.
+- Pass 5 also removed v4's own multi-source `bite`/`bite_sources`/`bite_gain` scoring and replaced it with single-source `power_damage_removal`, with no flag: an incumbent change outside every arm.
+- Of 82 first-main changes vs v4, only 27 (0.34%) move with any consumer flag; 36 TLA and 19 FDN survive every single ablation (unflagged edits: power-damage rewrite, 10,000 unblockable-lethal score, `impact >= 100` promoted to `LethalNow`). The 1% reach gate passed on changes the forecast did not make.
+- The screen played one arm, so −0.95 cannot be split between the declaration rewrite (99 TLA declarations changed, down from pass 4's 196) and the noncombat tiers.
+- `DeadToReply` checks visible creatures, not activations (TLA deal 16: animated Forest line).
+- Noncombat reach of a two-swing visible-board forecast is 13–27 of ~8,000 first-main views across both shapes, versus 1,249/2,779 for the earlier Python search: the decisions exist; this forecast does not find them at this cost.
 
-The trial used one ordered verdict and priced the reply once per mask with v4's block search. It kept the full swing and hold in the mask loop and folded computed power-scaled damage into ordinary removal. Casting, protection and countering reused the same forecast. On matched views, noncombat ablations accounted for 26/7,999 first-main changes. The counter reversals passed in fixtures and had no eligible matched views. TLA matched mean/p99 was 2.11/80.46 µs against pass 4's 7.17/154.83. Added selector time per game was 0.131 ms of 5.41 ms on TLA and 0.110 ms of 3.89 ms on FDN. Interleaved games/s medians were 104.2% and 99.7% of v4, with wide spread across repetitions.
+## Pass 6 (next): attribute the loss, then build the checked-outcome candidate or report
 
-The ordered verdict reached some noncombat choices, but the combined candidate lost on both sets. In the TLA deal 38 replay, the candidate repeatedly postponed Allies at Last. From the turn 27 position, casting it won immediately and passing lost in the reply. The limited projection also allowed lethal return damage on deal 16. The pass is complete and ready for review. No further implementation pass is planned. See `.runs/mtg687/pass5/report.md` for the full screen, timing and replay forks.
+One 30–50 minute pass in the ignored copies (`.runs/mtg687/trial/` holds the restored pass 4 build; `.runs/mtg687/pass5/source/` the pass 5 source). Reuse the pass 5 screen harness, deals and seeds (96 deals × 3 seeds × 4 legs per set, pooled paired interval).
+
+1. Restore v4's `bite`/`bite_sources`/`bite_gain` in the pass 5 source, or put `power_damage_removal` behind its own flag (review finding 3).
+2. Add an all-off arm and check it chooses exactly as v4 on the matched views; every residual difference names an unflagged edit to remove or flag (finding 2).
+3. Play on the 2,304-leg screen: pass 4's declaration-only arm, pass 5 no-declaration and no-development arms, and the all-off arm (findings 1–2).
+4. State reach as changes attributable to the consumers under test (finding 4).
+5. If declaration-only reads a gain with interval above even: build the checked-outcome candidate (finding 5) — `enum Outcome { DeadToReply, Open, LethalNext, LethalNow }`, applied only where every competing play is projected by the same search; delete `Behind`/`Even`/`Ahead` and the development, counter and protection consumers, `Change::Add`, `resolving_body`, `printed_creature`. Keep the declaration rerank and removal that clears the last blocker for lethal. Score it on the same screen, then a fresh disjoint development confirmation. Held-out stays closed unless it reaches the +3 bar (or a person lowers it).
+6. Otherwise, or after step 5: write the final report (finding 6) in `.runs/mtg687/` and the plan, with the regime (v4 at `88a57c219` as incumbent and opponent, train-split trophy deals, forecast limited to visible creatures and two swings, no trained opponent played), the noncombat null as a finding, and the 25-rule dispositions from `scratch/limited-inventory.md`. No commit of code unless a candidate clears the final bar.
+
+Pass 6 teaches whether the declaration rerank is a real ~+2 gain that pass 5 lost, or noise; and whether any v5 candidate exists.
+
+## Review targets
+
+- The all-off arm matches v4 on every matched view (zero differences), or each difference is listed with the edit that causes it.
+- The 2,304-leg screen has receipts for declaration-only, no-declaration, no-development and all-off arms, each with a pooled paired 95% interval; the −0.95 is divided between the declaration and noncombat halves.
+- v4's bite scoring is restored or flagged and measured.
+- Reach is reported per flag (attributable changes only).
+- Either a checked-outcome candidate with no estimate tier deciding a first-main play (deal 38 fork: Allies at Last cast at turn 27 position, and no projected creature outranks an unprojected play on tier alone) and its screen + disjoint confirmation result, or a final report stating no candidate clears development, with regime and 25-rule dispositions.
 
 ## Final bar (unchanged)
 
@@ -27,9 +51,13 @@ Held-out TLA and FDN play, full replay verification and the pinned TLA QK-RMS u4
 ## Open choices
 
 - Irreversible, needs a person before shipping: if v5 ships, does `native-v4` stay selectable in the same build as a frozen anchor, or is it reproduced from its commit? (`HEURISTIC_VERSION` in `manabot/sim/heuristic.py` stays `native-v4` until then.)
-- Restating the final speed bar in selector time instead of laptop games/s (review question 3) is a person's call.
+- Restating the final speed bar in selector time instead of laptop games/s (review question 4) is a person's call; pass 5 showed laptop games/s ratios too noisy (0.34–20.96) to carry it.
+- Whether a confirmed ~+2-point combat-only gain may open held-out play below the +3 bar (review question 2), and whether a combat-only v5 satisfies the brief's "noncombat decisions must materially change" (question 3). Headless default: keep +3 and the noncombat requirement; report a smaller gain as measured.
 
 ## Deferred findings
+
+- Widening `DeadToReply` to activations (deal 16) and the forecast to triggers and later spells. Drop: it is the bounded search again and fails the speed bar by construction; a separate bounded-native-search outcome with its own speed bar would be a new Task if a person wants it (review question 3c).
+- `Trial` and `Consumer::mark` thread-locals. Drop: harness-only, never ship.
 
 - Combat triggers and later spells are outside the forecast (TLA screen deal 7 lost to a full swing that tapped an animated Forest). Drop for this candidate: widening the forecast adds machinery; the DeadToReply tier makes the reply a hard veto instead.
 - Twenty of 25 catalogued rules stay deferred (mulligans, scry, tapland sequencing, sweepers, library count; `scratch/limited-inventory.md`). Drop unless a matched-view count shows reach: no shared forecast.
