@@ -231,13 +231,9 @@ def assemble(
     cards = agent.semantic_cards
     if cards is not None and checkpoint.report is not None:
         weight = checkpoint.parameters["semantic_cards.token_embedding.weight"]
-        if cards.token_embedding.num_embeddings != weight.shape[0]:
-            cards.token_embedding = torch.nn.Embedding(
-                weight.shape[0], checkpoint.model.hidden_dim
-            )
-        program_shape = checkpoint.buffers["semantic_cards.tokens"].shape
-        if cards.tokens.shape != program_shape:
-            cards.tokens = torch.empty(program_shape, dtype=torch.long)
+        cards.resize_token_table(
+            weight.shape[0], checkpoint.buffers["semantic_cards.tokens"].shape
+        )
     torch_names = {canonical_name(name): name for name in agent.state_dict()}
     arrays = {**checkpoint.parameters, **checkpoint.buffers}
     unknown = sorted(set(arrays) - set(torch_names))
