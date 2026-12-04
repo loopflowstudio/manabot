@@ -1,4 +1,4 @@
-at: 0ebc460c97f0d1627c2609aad833b93deaa164e0
+at: d3922875087f13e6e253fb9ea6a70bbcf53ce767
 first:
   - path: scratch/plan.md
     why: card cohort, Window measurements and behavior digests
@@ -13,7 +13,7 @@ first:
   - path: managym/src/flow/zones.rs
     why: placing a card at depth or random bottom
   - path: managym/src/flow/layers.rs
-    why: defender matching and per-controller modifier range reuse
+    why: combat recipients in battlefield order and shared modifier ranges
   - path: managym/cards/shared/src/lib.rs
     why: slow_land shared by MID and VOW
   - path: managym/cards/src/vow.rs

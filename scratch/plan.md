@@ -269,7 +269,28 @@ For sizes 4, 8, 16, 32 and 64 together, the one-Window diagnostic digest was `ac
 
 At size 64, switching the Forests' controller before combat changed the one-Window reading by 206 instructions in the opposite direction. Removing the Window reduced the post-declaration difference to 63 instructions (108 in reverse order). The zero-Window control at size 32 had a 4.5–4.7k difference, so the intermediate point alone gives weak attribution. The size-64 result and the code identify a branch-specific cost. `Eval::instruction_range` in `managym/src/flow/layers.rs` calls `CombatState::defender` before checking the creature predicate. That method in `managym/src/flow/combat.rs` searches the attack list from the start. Each attacking-side Forest therefore adds N unsuccessful comparisons. Even with only attackers, their individual lookups revisit earlier entries.
 
-**Iterate on recipient discovery.** Walk the declared attacker/defender pairs once for `StaticScope::AttackingYou`. Preserve the current target order, effective controllers, predicates and layer dependencies, including the exclusion of planeswalker attacks. Start with `Eval::instruction_range` and the `window-attack` fixture in `managym/examples/bench_states/vow.rs`. Keep the existing per-source modifier applications and debug oracle. Remeasure the one-Window control and stock cold reads, verify the per-position digests and rerun the default release steps and search. The supported gain from Slice 7 is range reuse. The new target is the remaining repeated defender lookup. Shared search, X payment and generic layer ordering remain engine-performance follow-ups.
+**Slice 8 — done at `d39228750`, starting from `dc592f171`.** On a range miss, `Eval::instruction_range` marks the permanent slots attacking the source's effective controller in one walk of the combat declarations. Its existing battlefield traversal preserves recipient order, the controller and predicate checks, and the order of modifier applications. The directed test includes an idle Ogre alongside attackers at the player and at Ajani.
+
+The one-Window diagnostic below uses the same retired-instruction counter, cold `attacked` checkpoint, three-sample median and Forest placements as the review above. The stock board has one Window per attacker. Positive deltas on small boards include the cost of allocating and filling the temporary slot vector.
+
+| Ogres | One Window, attacking-seat Forests, base → candidate | One Window, defending-seat Forests, base → candidate | Stock Windows, base → candidate |
+|---:|---:|---:|---:|
+| 4 | 18,182 → 18,840 | 18,216 → 18,787 | 26,122 → 26,619 |
+| 8 | 25,063 → 25,880 | 25,021 → 25,993 | 50,339 → 51,212 |
+| 16 | 39,523 → 39,955 | 38,347 → 39,864 | 123,188 → 123,984 |
+| 32 | 71,111 → 67,847 | 65,843 → 67,421 | 369,032 → 367,823 |
+| 64 | 145,095 → 122,947 | 124,420 → 122,371 | 1,261,848 → 1,248,447 |
+
+At size 64, the Forest-controller difference fell from 20,675 instructions to 576. The attacking-seat cold read used 15.3% fewer instructions. Stock size 64 used 1.1% fewer while retaining all 4,096 modifier applications. Both one-Window digests matched the review above. Stock Window characteristics at sizes 4 through 64 matched digest `7343f952c2cf2cda10ac7d2b68ae78a86da1a8c95c6675aa41f70a3f36890b67`. All 375 rows of the five stock recipes matched on work and output, including the combined digest `7b98f39ff102adea280416012e48521537109fa7477d3bbde43985ef88924377`.
+
+| Default release workload | Base instructions | Candidate instructions | Change | Base / candidate wall seconds |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 36,425,702,483 | 36,180,961,263 | −0.67% | 10.36 / 2.74 |
+| `bench_search` | 647,474,945,447 | 641,379,012,955 | −0.94% | 80.08 / 71.23 |
+
+Both uninstrumented runs matched on the step digest across 512 games and 117,146 steps, and every seed's action counts, simulation counts and full search score digest, with zero caps. Against the preceding review's pre-range-reuse baseline (`37a647b63`), the cumulative instruction changes were −0.05% for steps and +0.04% for search. Shared search and X payment retain their engine-performance follow-ups.
+
+The source edits, both directed Window tests (77.84 s including build), four debug `bench_states` self-tests, the `bench_layers` payment test (105.39 s together including build), and paired release measurements survived the store cutover. The resumed pass verified the saved records row by row. `cargo check -p managym-cards` passed in 0.14 s.
 
 ---
 
