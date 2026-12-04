@@ -252,10 +252,27 @@ The pass verifier (`uv run --no-sync python scripts/verify_plan.py run --base 11
 
 ### Slice 7 — Built in `c701a341e`. One visible library per owner and viewer projection reduced Forest Gate’s 16-pick sequence from 13.30M to 5.46M retired instructions.
 
-### Slice 8 — Reuse Settle’s retained characteristic tokens while the selection is open
+### Slice 8 — Built in `89f6e2f09`. Settle’s 16 departed attackers each encode their characteristic tuple once while the search stays open.
 
-The expensive field is the viewer-independent `"last known characteristics"` tuple for each departed appearance. Encode its value once with the existing token writer and reuse those bytes across basic-land picks while that exact departure batch is retained. This deletes repeated tuple serialization and hashing. Continue projecting viewer-specific reference slots, turn-dependent facts, attachments, copy information and text from the current game. Bound reuse to the active batch and exact input values, release it when the batch changes or resolves, and verify cold projections after a restore or determinization. The output still contains the complete tuple for every applicable creature at every pick.
+Pass base `9af5b1210`, M4 Max. A release probe counted retired instructions from a fork taken before resolution, through exile, accepting the search, every land pick and simultaneous tapped entry with both landfall observers. The land-pick columns start immediately after accepting the search. Each cell is one uninterrupted sequence. The 4-land row ran first in each process and includes first-use setup.
 
-At 16 lands, check that the unchanged 16 tuples are encoded at most once each over the uninterrupted selection. Compare complete-sequence retired instructions at 4/8/16, including first materialization, the final entry and a cold fork. Compare both seats’ complete continuation tokens and reference order byte for byte with fresh projection in debug, including departed tokens, copy exceptions, distinct counters and early decline. Run the Settle directed test and the engine’s last-known projection tests. General changes to BLAKE3 or the rules token writer belong to `engine-performance`.
+| Lands | All picks before | All picks after | Cold fork through entry before | Cold fork through entry after |
+|---:|---:|---:|---:|---:|
+| 4 | 2,365,197 | 1,592,984 | 5,114,691 | 4,269,172 |
+| 8 | 5,982,051 | 3,487,412 | 7,542,639 | 4,708,400 |
+| 16 | 20,665,807 | 9,965,347 | 23,346,337 | 11,966,003 |
 
-For each slice, retain the change only with lower whole-sequence work and identical behavior. Check the state and action digest above, the seven-board digest and both curated release digests. Exercise native trivial skipping and existing debug cache oracles with normal observation capacities. Keep every legal pick and its full observable output.
+A separate release probe logged one characteristic encoding per exact departure, 16 total, including the first projection. The earlier profile counted 240 over the 16 land picks alone. The frame owns the encoded tuple until its departures are replaced or released. A fork checks the current last-known record before reusing it. Each projection still writes its own viewer references, turn-dependent facts, copy information and text.
+
+Across sizes 4, 8 and 16, both seats’ continuation frames and canonical observations plus the legal actions matched the base byte for byte at all 40 checkpoints in debug and release. These included each pick, the completed resolution, a mid-search snapshot restore, determinization and early decline. The directed fork test also compares fresh and cached projections after changing counters on a departed token with a copy exception.
+
+The Settle choice digest was `3ec1c60c4343e5d4dbb26b6182e50c167b867f6f785bda1dd3da47082e70ad0c`. The Forest Gate + Settle choice digest and both seven-board digests (resolution/choice and all layers) matched the recorded profile. Settle’s 4/8/16 land picks used 1,094 / 2,409 / 5,372 allocation calls in the checkpoint harness.
+
+The pass verifier against `9af5b1210` passed in 230.186 s with 2,620 Rust tests and 285 Python tests, including the Settle card and observation contracts. Seven directed last-known information, layer and payment tests passed in 46.62 s including compilation. All five debug `bench_states` self-tests passed in 41.51 s including compilation.
+
+The uninstrumented release examples replayed 117,146 decisions across 512 games and 40 search replies for each of three seeds. Action counts, simulation counts, all behavior and full search score digests, and zero cap hits matched the pass base. The measured instruction savings are specific to the Settle workload. CI retains the same-runner wall-time Engine Budget and full integration suites.
+
+| Curated release | Base instructions | Candidate instructions | Change | Base wall | Candidate wall |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps` | 36,487,982,109 | 36,496,893,482 | +0.024% | 2.92 s | 3.24 s |
+| `bench_search` | 651,042,922,909 | 650,869,074,079 | -0.027% | 42.38 s | 58.25 s |

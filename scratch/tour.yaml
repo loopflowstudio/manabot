@@ -1,4 +1,4 @@
-at: c701a341e5694ad87f7e2ca2a7e581209297b3d2
+at: 89f6e2f0965f532ed4c23f62e33e6302abd12c44
 first:
   - path: scratch/plan.md
     why: Profile, scaling measurements and witness comparisons
@@ -7,7 +7,7 @@ first:
   - path: managym/src/flow/resolution.rs
     why: random selection and RevealUntil bind Selected/Unselected
   - path: managym/src/flow/decision.rs
-    why: RevealUntil and the shared random-bottom ordering rule
+    why: Retained departures, RevealUntil and shared random-bottom ordering
   - path: managym/src/flow/proposed_event.rs
     why: random-bottom arrivals from other zones
   - path: managym/src/flow/knowledge.rs
@@ -21,7 +21,7 @@ first:
   - path: managym/src/agent/continuation.rs
     why: Exact object visibility and departed reference rules
   - path: managym/src/agent/effect_execution.rs
-    why: Inspected and selected references share one viewer projection
+    why: Viewer references and reuse of departed characteristics
   - path: managym/src/known_decklist/tests.rs
     why: Both seats’ inspection permissions across choices and forks
   - path: managym/examples/bench_states/hob.rs
