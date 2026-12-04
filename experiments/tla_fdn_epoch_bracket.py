@@ -44,8 +44,8 @@ PRESET = replace(
     updates=ENDPOINT,
     checkpoint_every=100,
     seeds=(SEED,),
-    max_hours=20,
-    max_usd=Decimal("4.00"),
+    max_hours=14,
+    max_usd=Decimal("2.50"),
     max_attempts=1,
 )
 ARMS = {
