@@ -71142,6 +71142,14 @@
    "sha256": "23fc3b706358edcd45e6711a280e34dcc1b41535ade7c4bc633e9809349883e3",
    "bytes": 17004
   },
+  "experiments/data/search_filtering/screen.json": {
+   "sha256": "ed206a9fb9554b149ddd37ecd8d1bba08ae1f7b9765c251f2dfb5c49da1871f0",
+   "bytes": 39578
+  },
+  "experiments/data/search_filtering/screen.zip": {
+   "sha256": "d41e58c65150698f6c019ab032dedb89f9147cc9961d4533bf685e537a0387ee",
+   "bytes": 12899685
+  },
   "experiments/data/search_sweep/ataraxos-cuda-l4.json": {
    "sha256": "abbd82275290c4bc115fd472413d4d0aa93bcea55bdd9d470dbec8144d9ee221",
    "bytes": 17411

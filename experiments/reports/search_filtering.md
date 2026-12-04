@@ -36,6 +36,7 @@ The earlier December 4 attempt ended before submission at zero games and USD 0.0
 | Stage | Source commit | Etude run | Machine | Launcher cost |
 | --- | --- | --- | --- | ---: |
 | Width-64 screen, deals 12–15 | `80b31aeb0363` | `search_filtering/evals-685ccbd71c3c` | mini-r2 (owned) | USD 0.00 |
+| Width-64 calibration 1, deals 12–15 | `ccfb7788c43d` | `search_filtering/evals-749846a42650` | mini-r2 (owned) | USD 0.00 |
 
 2026-12-04 — Before calibration, assembling the screen and first timing pass in Etude raised `seating_conflict` for the same pairing on deal 12. Each subsequent checkpoint and pass now has its own tournament name. The deals, allocations and scorer are unchanged. [Study Task MTG-720](loopflow://manabot/task/MTG-720)
 
@@ -44,6 +45,8 @@ The screen delivered all 60 blocks (240 games) on Apple M1, MLX float32. Against
 | Calibration pass 1 | Plain depth 12 | Plain depth 24 | Mass 95% depth 12 | Mass 95% depth 24 | Full tree | Filtered tree |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Allocated rollouts (flat) or Commands (tree) | 34 | 18 | 34 | 18 | 114 | 107 |
+
+Fetch the run data with `uv run --extra artifacts python -m manabot.data fetch experiments/data/search_filtering`. Each ZIP contains the Etude schedule, recorded players, seats, match outcomes, game scores, decision measurements, blob index and native replays. The accompanying JSON summarizes each matchup, including per-deal skip rates, depth distributions and low-prior opportunities.
 
 ## Etude declaration
 
