@@ -1,0 +1,112 @@
+<h1>MTG-581 concept review: VOW cleave, Cemetery, planeswalker and rare batch</h1>
+
+<p><strong>Area:</strong> the shared rules mechanisms the branch adds or reshapes for its 51 cards, plus their viewer surfaces (Observation, cast-permission rows, learning tokens). These are cleave, spell-origin targeting, linked and face-down exile, play-from-exile permissions, player curses, draw replacement, token doubling, scoped extra turns, number choice, counter predicates and exile-counter play. <strong>Use served:</strong> a person in Academy or a policy plays these cards in a two-player game, and each permission, hidden card and choice reads the way the rules mean it. <strong>Base:</strong> <code data-no-check>d4e96339b</code> (the plan's base). Changes merged in from main (disturb, protection from subtypes, <code>EntersUnder</code>, <code>Move.attach_to</code>) are out of scope.</p>
+
+<p>The plan has no <code>## Review targets</code>. The Slice 7 handoff checks are recorded at <code>43ea36278</code>. Only a plan commit has landed since then, so this pass reran no checks.</p>
+
+<h2>Do the domain concepts and code concepts line up?</h2>
+
+<table>
+<thead><tr><th>Domain concept (what a player knows)</th><th>Code concept</th><th>Aligned?</th><th>Where it is not</th></tr></thead>
+<tbody>
+<tr><td>Cleave: cast with the bracketed text removed, for the cleave cost</td><td><code>AdditionalCost::Cleave(ManaCost)</code> + <code>InsetSpell::Cleave</code>, cast as <code>SpellProfile::Cleaved</code> (code 4)</td><td>yes</td><td>Cleave is one more spell profile, so offers, stack face, copies and CR 118.9a refusals all go through existing paths.</td></tr>
+<tr><td>"Target spell an opponent controls" / "spell not cast from its owner's hand"</td><td><code>TargetSpec::SpellMatching { controller, not_cast_from_owners_hand }</code></td><td>yes</td><td>No new <code>TargetSpec</code> variant, so it stays aligned with MTG-685.</td></tr>
+<tr><td>Cards exiled with a permanent (CR 607), shared across both faces of a DFC</td><td><code>exile_links</code> keyed by the front-face printed set (<code>Game::printed_set</code>)</td><td>yes</td><td></td></tr>
+<tr><td><strong>A card is face down in exile, and who may look at it</strong></td><td><code>CastPermissions::face_down: Vec&lt;FaceDownExile { object, viewer }&gt;</code> <em>and</em> <code>PlayGrant.face_down</code> / <code>PlayGrant.foretold</code></td><td><strong>no</strong></td><td>One fact has two homes. The branch added the record beside the grant flags that already said the same thing, and the readers OR them together. See F1.</td></tr>
+<tr><td>"Once each turn, play a card exiled with this, without paying its mana cost" (Hauken's Insight)</td><td><code>StaticAbility::PlayExiledWithSource(ExiledPlay { play_lands, free, once_each_turn, own_turn_only })</code> → <code>PlayRoute::ExiledWithSource(source)</code></td><td>partly</td><td>There are four independent flags, but the only caller sets all four to <code>true</code>. That is a flag bag with no second card. See F2.</td></tr>
+<tr><td>"Play [owner's] cards in exile with [kind] counters" (Tinybones, Grolnok)</td><td><code>PlayExiledWithCounter(CounterExilePlay)</code>, which retires <code>PlayUnownedExiledWithCounter</code> in <code>token_renames.rs</code></td><td>yes</td><td>Each term varies between the two real callers.</td></tr>
+<tr><td>"Cast <em>red spells</em> from among them" (Chandra −7)</td><td><code>GrantPlay.spells</code> / <code>PlayGrant.spells</code>, checked in <code>play.rs</code> per cast face</td><td><strong>no (viewer)</strong></td><td>Legality honors <code>spells</code>, but the viewer's <code>CastPermissionData</code> ignores it. A non-red exiled card shows a usable-looking permission and price. See F3.</td></tr>
+<tr><td>"Spend mana as though it were mana of any color" (Curse of Hospitality)</td><td><code>ManaSpending { AnyColor, AnyType }</code> on grants and on <code>CounterExilePlay</code></td><td>yes</td><td>The viewer sees any-color spending through the spent-as cost. The legacy <code>any_mana</code> column still means any type, kept for stored checkpoints.</td></tr>
+<tr><td>Enchant player, "attacking enchanted player", "that creature's controller"</td><td><code>StaticScope::AttackingEnchantedPlayer</code>, <code>DamageRecipientFilter::EnchantedPlayer</code>, <code>PlayerSelector::TriggeringController</code>, permanent <code>attached_to_me/opponent</code> columns</td><td>yes</td><td>Reuses main's <code>AttachmentTarget</code>.</td></tr>
+<tr><td>"If you would draw a card, instead…" (Eruth)</td><td><code>ReplacementEffect::DrawInstead { who, effects }</code>, applied per card by <code>Game::draw</code></td><td>yes</td><td>Note: with several draw replacements, the first in seat/zone order applies without the CR 616.1 choice. Only Eruth exists.</td></tr>
+<tr><td>"Tokens you'd create this turn are doubled" (Kaya −2)</td><td><code>Modification::MultiplyTokens(n)</code> player record, beside the static <code>ReplacementEffect::MultiplyTokens</code></td><td>yes</td><td>Two forms for two durations (an effect record versus a printed static), the same split as <code>ApplyContinuous</code> versus statics.</td></tr>
+<tr><td>Extra turn with riders ("damage can't be prevented", "lose at end step")</td><td><code>Effect::TakeExtraTurn { during }</code> run as that turn begins</td><td>yes</td><td>A program instead of rider flags, so the riders compose with existing records.</td></tr>
+<tr><td>"Damage can't be prevented"</td><td><code>Modification::DamageCantBePrevented</code> on the creator's player row, read game-wide</td><td>yes, with a note</td><td>A game-wide fact sits on a player row so that it reaches shared effects. This is acceptable while only Alchemist's Gambit uses it.</td></tr>
+<tr><td>Choose a number (By Invitation Only)</td><td><code>EntryChoiceKind::Number</code> on <code>ChooseEntryValue</code> + <code>EffectValue::ChosenNumber</code></td><td>yes</td><td>No new decision shape.</td></tr>
+<tr><td>"…a [kind] counter on it"</td><td><code>CardPredicate::with_counter: Option&lt;CounterKind&gt;</code>; <code>CreaturesWithCounters</code> retired</td><td>yes</td><td></td></tr>
+<tr><td>"Whenever you play a land"</td><td><code>TriggerCondition::PlaysLand { who, predicate }</code>, the same event-over-actor shape as <code>Casts</code></td><td>yes</td><td></td></tr>
+<tr><td>The declared co-attacker (Creepy Puppeteer)</td><td><code>TriggerMember::AttackerWith</code> → pending trigger <code>remembered</code></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+
+<h2>Biggest mismatch: face down has two owners</h2>
+
+<p>CR 406.3 makes "face down in exile, and who may look" a fact about the exiled object, independent of any permission to play it. Slice 2 added that record, <code>FaceDownExile</code>. Every face-down exile entry now writes one (<code>zones.rs</code>), and foretell sets its viewer to the owner. The readers still fall back to the older grant flags, though.</p>
+
+<lf-file path="managym/src/flow/cast_permission.rs" lines="345-396"></lf-file>
+
+<p>In shipped card code, the fallbacks are dead or redundant. <code>grant.foretold</code> duplicates the record's owner viewer. Flameshape's <code>Move { face_down: true }</code> already writes the record. <code>PlayGrant.face_down</code> now means only that the grant's player sees the card while the condition holds ("as long as you control a Wizard"). Plan notes record why the fallback stays: "grant-only engine fixtures keep their meaning". So a test fixture is what keeps the second representation alive. CLAUDE.md still says "<code>is_face_down_in_exile</code> reads grants".</p>
+
+<lf-component name="before-after">
+<div slot="before">
+<pre>FaceDownExile { object, viewer: Option&lt;PlayerId&gt; }
+PlayGrant { face_down: bool, foretold: bool, condition, .. }
+
+is_face_down_in_exile = record
+    || grant.foretold || grant.face_down
+can_view = record.viewer
+    || (foretold → owner)
+    || (grant.face_down &amp;&amp; condition → grant player)</pre>
+</div>
+<div slot="after">
+<pre>FaceDownExile {
+    object,
+    viewer: Option&lt;PlayerId&gt;,
+    // "as long as you control a Wizard"
+    while_: Option&lt;Condition&gt;,
+}
+PlayGrant { foretold: bool /* cost route only */, condition, .. }
+
+is_face_down_in_exile = record
+can_view = record.viewer (and its condition)</pre>
+</div>
+</lf-component>
+
+<p><strong>Recommendation (Fix here):</strong> make <code>FaceDownExile</code> the only owner. Flameshape's <code>GrantPlay</code> becomes <code>MayLookAtWhileExiled</code> plus the conditioned record viewer, through the verb this branch added. <code>PlayGrant.face_down</code> goes away, <code>foretold</code> stays only to select the foretell cost, and grant-only fixtures exile face down for real. This option was rejected: keeping the OR and documenting it. That leaves two answers to "is it hidden?", and a new face-down producer could set one without the other. Removing <code>GrantPlay.face_down</code> changes Flameshape's token stream, so add a <code>token_renames.rs</code> entry (compatible, not a declared break) and run the pinned-pilot check. The state digest field <code>exile_grants</code> drops a key for Flameshape and foretell games.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="F1. Face-down exile has two owners (record and grant flags)" recommendation="Fix here">
+<p><strong>Files:</strong> <code>managym/src/flow/cast_permission.rs</code> (<code>is_face_down_in_exile</code>, <code>can_view_face_down_exile</code>), <code>PlayGrant.face_down</code>/<code>foretold</code>, <code>Effect::GrantPlay.face_down</code>, Flameshape in <code>cards/src/hob.rs</code>, and the CLAUDE.md "reads grants" line.</p>
+<p><strong>Reproduction:</strong> construct a grant with <code>face_down: true</code> on a card that entered exile face up. <code>is_face_down_in_exile</code> reports it as face down and hides it from the opponent, even though no face-down move happened. Two sources answer one rules question.</p>
+<p><strong>Directed test to keep:</strong> <code>jacob_hauken_face_down_exile_stays_private_and_playable_after_transform</code>, Flameshape's Wizard-conditioned look, and a foretold card visible only to its owner. All three must pass while reading the record alone.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="F2. ExiledPlay is four flags with one configuration" recommendation="Fix here">
+<p><code>StaticAbility::PlayExiledWithSource(ExiledPlay { play_lands, free, once_each_turn, own_turn_only })</code> has one caller, Hauken's Insight, which sets all four to <code>true</code>:</p>
+<lf-file path="managym/cards/src/vow.rs" lines="7462-7467"></lf-file>
+<p>Each flag has its own branch in <code>play.rs</code> (lines 332–353, 569–570) and its own token. No card in the batch needs a different combination. <strong>Recommendation:</strong> make the variant carry no terms (Hauken's exact text in its doc comment) and drop the flag branches. Add terms back when a second card needs a different combination. This option was rejected: keeping named terms for hypothetical Hideaway-like cards, which is machinery with no caller. Because the branch has not shipped, no rename entry is needed.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="F3. Viewer permission rows ignore the grant's spell filter" recommendation="Fix here">
+<p>Chandra, Dressed to Kill's −7 grants "cast red spells from among them" with <code>spells: Some(red())</code> over all five exiled cards. Casting honors the filter (<code>play.rs:578</code>). <code>printed_card_data</code> lists every grant through <code>play_grants_on</code> and prices it with <code>grant_card_cast_cost</code>, and neither reads <code>spells</code>:</p>
+<lf-file path="managym/src/agent/observation.rs" lines="2283-2301"></lf-file>
+<p><strong>Reproduction:</strong> activate −7 with a blue instant and a land among the five exiled cards. The viewer frame shows a this-turn cast permission and a price on the blue card, and the policy's permission columns mark it. There is no legal offer for that card. This breaks the "show what is legal" contract for Academy and policy input.</p>
+<p><strong>Fix:</strong> <code>grant_card_cast_cost</code> picks the first spell face passing <code>grant.spells</code>. A grant with no passing face, and without <code>play_lands</code> on a land, is not listed. No column changes are needed. Add a directed test in <code>cards/tests/cards/vow.rs</code> that reads the controller's Observation after −7.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="F4. CLAUDE.md still says is_face_down_in_exile reads grants" recommendation="Fix here">
+<p>The plan notes flagged this for handoff, and it was not done. Fold it into F1: the line should say that the <code>FaceDownExile</code> record answers both "face down?" and "who may look?".</p>
+</lf-component>
+
+<h3>Notes (speculative, no fix proposed)</h3>
+<ul>
+<li><strong>Draw-replacement order.</strong> <code>DrawInstead</code> applies the first replacement in seat/zone order without the affected player's CR 616.1 choice. It is exact while Eruth is the only draw replacement. A second card would need the choice to go through <code>proposed_event.rs</code>.</li>
+<li><strong>Cemetery intervening-if.</strong> The shared-type condition is checked only when the trigger fires and is not rechecked at resolution (CR 603.4). This matches Circle of Confinement.</li>
+<li><strong>Consuming Tide.</strong> "For each opponent who has more cards" is exact for two players only.</li>
+<li><strong>Continuation draws and Cultivator's loop.</strong> Continuation draw frames don't add to the parent's <code>cards_drawn</code>. Eruth replacing a draw inside Cultivator Colossus's loop is not covered by a test.</li>
+<li><strong>Creepy Puppeteer.</strong> A creature put onto the battlefield attacking before the trigger resolves is correctly excluded (it was never declared), but this is untested.</li>
+</ul>
+
+<h2>Cross-consumer checks</h2>
+<ul>
+<li><strong>Outward contracts.</strong> The <code>spell_profile</code> category grew to 5 and <code>play_route</code> to 13, both append-only. The appended <code>attached_to_me/opponent</code> columns have an archive fallback. Renames are in <code>token_renames.rs</code>. No input-version bump. F3 is the one viewer-contract gap.</li>
+<li><strong>Composability.</strong> Cleave, number choice, extra-turn programs and counter predicates reuse existing decision and profile paths. Six stress recipes in <code>examples/bench_states/vow.rs</code> reach their choices at sizes 4, 8 and 16.</li>
+<li><strong>Handoff checks.</strong> Recorded at <code>43ea36278</code> and still current. The open item is <code>tests/eval/test_experiment_files.py</code>, which needs <code>duckdb</code> (the optional extra) and is deferred to CI.</li>
+</ul>
+
+<h2>Questions</h2>
+<ol>
+<li>F1: should Flameshape's Wizard-conditioned look become a record viewer with a condition, as recommended? Or should <code>PlayGrant</code> keep a narrower "grant player may look while condition" field, renamed from <code>face_down</code>?</li>
+<li>F2: cut <code>ExiledPlay</code> to a variant with no terms now, or keep the terms because another queued set needs "play cards exiled with this" with different terms? If so, name the card.</li>
+</ol>
