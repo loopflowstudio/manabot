@@ -159,7 +159,9 @@ impl EffectContext<'_, '_> {
 
     fn face_damage(&self, effects: &Effects) -> i32 {
         self.damage(&effects.burn)
-            + if effects.target(0).is_some_and(target_player) && !self.board.raw.opponent.hexproof {
+            + if effects.target(0).is_some_and(TargetSpec::accepts_players)
+                && !self.board.raw.opponent.hexproof
+            {
                 self.damage(&effects.damage)
             } else {
                 0
@@ -448,7 +450,7 @@ impl EffectContext<'_, '_> {
                 return base + best.max(0.0);
             }
             return base - face_value
-                + if target_player(spec) {
+                + if spec.accepts_players() {
                     best.max(face_value)
                 } else {
                     best
@@ -991,10 +993,6 @@ impl EffectContext<'_, '_> {
     }
 }
 
-fn target_player(spec: &TargetSpec) -> bool {
-    spec.accepts_players()
-}
-
 fn target_side(spec: Option<&TargetSpec>) -> Option<bool> {
     spec?.preferred_actor().map(|actor| actor == Actor::You)
 }
@@ -1040,35 +1038,35 @@ fn accepts(spec: &TargetSpec, permanent: &PermanentData, agent: i32) -> bool {
 }
 
 fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData, agent: i32) -> bool {
-    spec.is_some_and(|spec| {
-        let you = PlayerId(agent as usize);
-        let controller = PlayerId(stack.controller_id as usize);
-        let targets = stack.targets.len();
-        if stack.kind != StackObjectKindData::Spell {
-            return spec.admits_ability(you, controller, targets);
-        }
-        stack.spell.as_ref().is_some_and(|spell| {
-            spec.spell_predicates(you, controller, PlayerId(spell.owner_id as usize), targets)
-                .any(|rule| {
-                    predicate_truth(rule, &|rule| {
-                        observed_predicate_atoms(
-                            rule,
-                            &spell.characteristics,
-                            None,
-                            stack.effective_mana_value(),
-                        )
-                    })
-                    .unwrap_or(true)
-                })
-        })
-    })
+    let Some(spec) = spec else { return false };
+    let you = PlayerId(agent as usize);
+    let controller = PlayerId(stack.controller_id as usize);
+    let targets = stack.targets.len();
+    if stack.kind != StackObjectKindData::Spell {
+        return spec.admits_ability(you, controller, targets);
+    }
+    let Some(spell) = &stack.spell else {
+        return false;
+    };
+    let mana_value = stack.effective_mana_value();
+    spec.spell_predicates(you, controller, PlayerId(spell.owner_id as usize), targets)
+        .any(|rule| observed_predicate(rule, &spell.characteristics, None, mana_value))
 }
 
 /// Only read restrictions represented by the visible effective
 /// characteristics. The offers remain authoritative when a choice opens.
 pub(super) fn predicate(p: &PermanentData, rule: &CardPredicate) -> bool {
+    observed_predicate(rule, &p.characteristics, Some(p), Some(p.mana_value()))
+}
+
+fn observed_predicate(
+    rule: &CardPredicate,
+    characteristics: &CharacteristicsData,
+    permanent: Option<&PermanentData>,
+    mana_value: Option<u8>,
+) -> bool {
     predicate_truth(rule, &|rule| {
-        observed_predicate_atoms(rule, &p.characteristics, Some(p), Some(p.mana_value()))
+        observed_predicate_atoms(rule, characteristics, permanent, mana_value)
     })
     .unwrap_or(true)
 }

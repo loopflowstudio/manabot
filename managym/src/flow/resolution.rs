@@ -4454,7 +4454,6 @@ impl Game {
         targeting: TargetingSource,
     ) -> impl Iterator<Item = Target> + 'a {
         self.target_candidates(&requirement.spec, targeting.controller)
-            .into_iter()
             .filter(self.target_clause_filter(
                 requirement,
                 targeting,

@@ -6072,7 +6072,7 @@ fn desperate_futurescribe() -> CardDefinition {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                 intervening_if: None,
                 effects: vec![Effect::another_target(
-                    TargetSpec::permanent_you_control(CardPredicate::creature()),
+                    TargetSpec::creature_you_control(),
                     |spec| {
                         let target = ObjectSelector::Target(spec);
                         vec![Effect::If {
@@ -6425,9 +6425,7 @@ fn roiling_canopy() -> CardDefinition {
                 },
                 intervening_if: Some(Condition::compare(other_forests.count(), CompareOp::Ge, 5)),
                 effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::permanent_you_control(
-                        CardPredicate::creature(),
-                    )),
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
                     Modification::pump(3, 3),
                 )],
             }],

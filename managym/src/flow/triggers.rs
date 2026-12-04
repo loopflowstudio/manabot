@@ -1069,9 +1069,9 @@ impl Game {
         spec: &TargetSpec,
         controller: PlayerId,
     ) -> Vec<Target> {
-        let mut candidates = self.target_candidates(spec, controller);
-        candidates.retain(|target| self.test_target_is_legal(*target, spec, controller));
-        candidates
+        self.target_candidates(spec, controller)
+            .filter(|&target| self.test_target_is_legal(target, spec, controller))
+            .collect()
     }
 
     pub(crate) fn legal_clause_targets<'a>(
@@ -1084,58 +1084,60 @@ impl Game {
         self.targets_for_characteristics(requirement, source, targeting)
     }
 
-    pub(super) fn target_candidates(
-        &self,
-        target_spec: &TargetSpec,
+    /// Visit each domain once across alternatives. Spells and abilities share
+    /// the same newest-first stack order in offers and replays.
+    pub(super) fn target_candidates<'a>(
+        &'a self,
+        spec: &'a TargetSpec,
         controller: PlayerId,
-    ) -> Vec<Target> {
-        let mut candidates = Vec::new();
-        let seats = [PlayerId(0), PlayerId(1)];
-        if target_spec.accepts_players() {
-            candidates.extend(seats.into_iter().map(Target::Player));
-        }
-        for owner in seats {
-            if target_spec
-                .graveyard_predicates(controller, owner)
-                .next()
-                .is_some()
-            {
-                candidates.extend(
-                    self.state
-                        .zones
-                        .zone_objects(ZoneType::Graveyard, owner)
-                        .iter()
-                        .copied()
-                        .map(Target::GraveyardCard),
-                );
-            }
-        }
-        let spells = target_spec.accepts_zone(ZoneType::Stack);
-        let abilities = target_spec.accepts_abilities();
-        if spells || abilities {
-            candidates.extend(self.state.stack_objects.iter().rev().filter_map(|object| {
-                let accepted = match object {
-                    StackObject::Spell(_) => spells,
-                    _ => abilities,
-                };
-                accepted.then(|| object.as_target())
-            }));
-        }
-        if target_spec.accepts_zone(ZoneType::Battlefield) {
-            for player in seats {
-                for object_id in self
-                    .state
+    ) -> impl Iterator<Item = Target> + 'a {
+        const SEATS: [PlayerId; 2] = [PlayerId(0), PlayerId(1)];
+        let players = SEATS
+            .into_iter()
+            .filter(move |&player| spec.matches_player(controller, player))
+            .map(Target::Player);
+        let graveyards = SEATS
+            .into_iter()
+            .filter(move |&owner| {
+                spec.graveyard_predicates(controller, owner)
+                    .next()
+                    .is_some()
+            })
+            .flat_map(|owner| {
+                self.state
                     .zones
-                    .zone_objects(ZoneType::Battlefield, player)
+                    .zone_objects(ZoneType::Graveyard, owner)
                     .iter()
-                {
-                    if let Some(permanent_id) = self.state.permanent_of(*object_id) {
-                        candidates.push(Target::Permanent(permanent_id));
-                    }
-                }
-            }
-        }
-        candidates
+                    .copied()
+            })
+            .map(Target::GraveyardCard);
+
+        let spells = spec.accepts_zone(ZoneType::Stack);
+        let abilities = spec.accepts_abilities();
+        let stack = if spells || abilities {
+            &self.state.stack_objects[..]
+        } else {
+            &[]
+        };
+        let stack = stack
+            .iter()
+            .rev()
+            .filter(move |object| match object {
+                StackObject::Spell(_) => spells,
+                _ => abilities,
+            })
+            .map(StackObject::as_target);
+
+        let seats = if spec.accepts_zone(ZoneType::Battlefield) {
+            &SEATS[..]
+        } else {
+            &[]
+        };
+        let battlefield = seats
+            .iter()
+            .flat_map(|&seat| self.iter_battlefield_permanents(seat))
+            .map(Target::Permanent);
+        players.chain(graveyards).chain(stack).chain(battlefield)
     }
 
     /// Collect occurrences in order without placing them on the stack.

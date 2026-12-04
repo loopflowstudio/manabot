@@ -28,3 +28,9 @@ Keep each branch together in the formatter so combined phrases such as
 "spell or permanent" survive. The formatter uses branch-level queries for
 the eligible kinds and reads the target count for wording. The legality
 queries apply the same kind rules to the candidate's observed or live data.
+
+## 5. Candidate lifetime
+
+Casting and retargeting can borrow the board while scanning candidates. Callers
+that need a list across a choice collect the legal offers. The directed
+order test uses overlapping branches across every supported domain.

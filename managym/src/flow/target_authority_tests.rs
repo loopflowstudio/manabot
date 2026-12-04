@@ -277,6 +277,32 @@ fn player_and_graveyard_targets_preserve_scope_and_order() {
 }
 
 #[test]
+fn alternatives_offer_each_target_once_in_domain_order() {
+    let (mut game, bolt, ogre, creature, Target::Permanent(land)) = fixture() else {
+        unreachable!()
+    };
+    let buried = game.move_object(game.permanent_object(land).unwrap(), ZoneType::Graveyard);
+    // The creature matches two branches. Branch order does not order the offers.
+    let spec = TargetSpec::any_of(vec![
+        TargetSpec::creature(),
+        TargetSpec::spell(),
+        TargetSpec::graveyard_card(CardPredicate::default()),
+        TargetSpec::any_target(),
+    ]);
+    assert_eq!(
+        game.legal_targets_for_spec(&spec, PlayerId(0)),
+        [
+            Target::Player(PlayerId(0)),
+            Target::Player(PlayerId(1)),
+            Target::GraveyardCard(buried),
+            Target::StackSpell(ogre),
+            Target::StackSpell(bolt),
+            creature,
+        ]
+    );
+}
+
+#[test]
 fn single_target_graveyard_branch_admits_nothing() {
     let (mut game, _, ogre, _, _) = fixture();
     let you = PlayerId(0);
@@ -288,7 +314,7 @@ fn single_target_graveyard_branch_admits_nothing() {
         single_target: true,
         ..graveyard
     };
-    assert!(game.target_candidates(&spec, you).is_empty());
+    assert!(game.target_candidates(&spec, you).next().is_none());
     assert!(game.legal_targets_for_spec(&spec, you).is_empty());
     assert!(!game.test_target_is_legal(target, &spec, you));
 }
