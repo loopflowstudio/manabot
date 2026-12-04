@@ -325,7 +325,7 @@ def parity_digest(value: object) -> str:
     def add(item: object) -> None:
         if isinstance(item, torch.Tensor):
             digest.update(repr((item.dtype, tuple(item.shape))).encode())
-            digest.update(item.detach().cpu().reshape(-1).view(torch.uint8).numpy())
+            digest.update(item.detach().cpu().numpy().tobytes())
         elif is_dataclass(item) and not isinstance(item, type):
             add(
                 tuple((field.name, getattr(item, field.name)) for field in fields(item))
