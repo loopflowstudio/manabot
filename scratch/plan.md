@@ -360,6 +360,29 @@ The five stock boards at sizes 4, 8 and 16 reproduced all 375 work and output ro
 | Syncopate, announce X | Of 1,371 samples, 49% of cycles passed through `legal_x_values` and 46% through `payment_sources`. Resolution payment accounted for 2%. Payment calls per simulation rose from 19.4 to 146.4 across sizes 4–16. | The shared cast path rechecks the affordable range after one X is chosen. Preserve every legal X and the first payment witness in any investigation of that scan. |
 | Arm the Cathars, first target | The 37-sample profile placed 79% of cycles in random playouts and 43% in `layer_board`. Stock counts give the more precise scaling measure. At 4, 8 and 16 targets, 16, 32 and 64 simulations rebuilt 162, 316 and 631 boards. | Larger boards cost more per rebuild, and four simulations run for every legal target. Keep shared playout and layer evaluation with engine-performance and preserve every target clause. |
 
+### Performance review after the Hobbit sync
+
+The preceding pass investigated a 2.20% curated search increase. Its repeat measured −0.57% and identified shared costs in X payment and random playouts. It proposed no engine change. The subsequent sync changed the engine and catalog, so those earlier binaries could not settle the comparison for the merged branch.
+
+The review compared the synced base `b8dd286b3` and candidate `4f5e1d07b` on one M4 Max with Rust 1.98.1. Their curated drivers and decks were identical. Cargo recorded the same locked release profile and the same features (`default`, `fixtures`, `mimalloc`) on both sides. Host contention limits the wall-time evidence.
+
+| Workload | Run | Base instructions | Candidate instructions | Change | Base / candidate wall seconds |
+|---|---|---:|---:|---:|---:|
+| `bench_steps` | Sampled | 36,384,311,503 | 36,752,777,779 | +1.01% | 8.33 / 8.61 |
+| `bench_steps` | Reverse order, no sampler | 36,387,099,145 | 36,767,896,686 | +1.05% | 4.73 / 4.71 |
+| `bench_search` | Sampled | 646,442,684,935 | 651,203,228,320 | +0.74% | 77.11 / 95.29 |
+| `bench_search` | Reverse order, no sampler | 646,861,266,452 | 651,324,604,663 | +0.69% | 78.45 / 96.95 |
+
+Both revisions completed 512 games and 117,146 steps with digest `14376018159429316568`. All 120 search decisions matched on action counts. Each seed reproduced its full score digest from the table above, with 8,640, 7,360 and 6,784 simulations and zero caps. Four-second search samples during seed 1 placed `evaluate_board` and `priority_action_space` first and second on both sides. One-second step samples put layer evaluation, permanent observations and memory moves in the top three on both sides.
+
+The five VOW boards at sizes 4, 8 and 16 matched the previous pass on all 375 reported rows, including work counters, output summaries and payment witnesses. The combined digest, which also covers exact states and scores, changed with the sync to `067fb450dc8203aee499ca5db0784b6e7473a75ab3164bb7b5fe8607407b7f3a`. These rows establish scaling within the merged build. They do not establish a speedup across catalogs.
+
+Syncopate's X announcement search visited 650, 4,560 and 21,533 payment states. Arm the Cathars rebuilt 162, 316 and 631 boards for 16, 32 and 64 first-target simulations. The previous CPU profiles traced these costs to shared X enumeration and playout layer evaluation. Boarded Window still applies one modifier per Window and attacker pair, giving 16, 64 and 256 applications. All three remain recorded for engine-performance.
+
+All 14 directed debug tests passed on the merged engine. Eleven exercised the five board mechanics and the slow lands, including the planeswalker defender and the option to pay a zero tax. Three exercised hidden library selection, prefix resampling and a negative mana-value bound. The synced semantic receipts preserve all 14 case outcomes and 2,810 Commands. The authored match retained the actor and legal-action count at all 174 decisions. Only the offer labels at picks 24 and 66 changed. The candidate receipt records agreement across live, headless and replay at all 175 checkpoints and 1,050 viewer projection checks.
+
+**Advance.** The earlier 2.20% search instruction increase did not recur. Both run orders did reproduce smaller instruction increases for steps and search. Search also took about 24% longer in both orders on the shared host, with 2.3–3.7% more elapsed cycles. The samples did not isolate a card-specific cause. A second run of the merged boards reproduced all 375 rows and their combined digest. The profiles and scaling checks supply no further card-specific optimization target. CI elapsed-time verification remains with the Engine Budget workflow.
+
 ## Cross-card interactions & synergies
 
 Record and verify these multi-card interactions in `managym/cards/tests/cards/vow.rs` (in addition to each card's directed tests):
