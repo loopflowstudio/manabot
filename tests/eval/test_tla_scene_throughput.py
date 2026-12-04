@@ -7,15 +7,44 @@ from pathlib import Path
 
 from etude.checkpoints import CheckpointRecord
 from etude.controller.declarations import read_training_jobs
+from etude.controller.experiment import Experiment
 from etude.eval.records import Benchmark, assemble
+from etude.eval.tournament import evaluating, played
+from etude.experiment import state_of
 from etude.jobs import Checkpoints, ExperimentState, TrainingRunSummary
+from etude.page import build, render
 from etude.records import ArtifactRef
+from etude.train.read import read_all
 import pytest
 
 from experiments import tla_scene_throughput as study, tla_scene_timing as timing
 from experiments.tla_frontier import corpus
 from manabot.eval.tla_trophy_deals import held_out_deal, held_out_pairing
 from manabot.recipes.tla_trophy_pools import POOLS, corpus_input, corpus_path
+from tests.fixtures.training_records import recording
+
+
+def test_strength_ceiling_leaves_the_equal_update_endpoint_and_export_grid_intact() -> (
+    None
+):
+    smoke, scene, v11 = study.training_jobs()
+    assert smoke.seeds == (study.SMOKE_SEED,)
+    assert scene.seeds == v11.seeds == study.SEEDS
+    assert smoke.config.updates == 10
+    assert (
+        scene.config.updates
+        == study.SCENE_CEILING
+        > study.ENDPOINT
+        == v11.config.updates
+    )
+    assert all(
+        job.config.updates % study.EXPORT_EVERY == 0
+        and job.config.checkpoint_every == study.EXPORT_EVERY
+        and job.config.checkpoint_weights == "raw"
+        and job.config.streams == 16
+        for job in (smoke, scene, v11)
+    )
+    assert len(study.SEEDS) * (scene.max_usd + v11.max_usd) == Decimal("9.80")
 
 
 def test_timing_is_one_job_with_alternating_matched_arms(tmp_path: Path) -> None:
@@ -117,9 +146,12 @@ def checkpoint(
 
 
 def run(
-    family: study.Family, points: Sequence[tuple[int, float]], *, finished: bool = True
+    family: study.Family,
+    points: Sequence[tuple[int, float]],
+    *,
+    seed: int = study.SEEDS[0],
+    finished: bool = True,
 ) -> TrainingRunSummary:
-    seed = study.SEEDS[0]
     name = f"{family}@{seed}"
     return replace(
         TrainingRunSummary.queued(name, "tla_scene_throughput", family, seed),
@@ -183,3 +215,94 @@ def test_declares_only_fixed_raw_seed_pairs_on_the_same_64_deals() -> None:
 
     unfinished = replace(state, runs=(run("scene", [(195, 96)], finished=False), v11))
     assert next(study.comparison_schedule(unfinished)).candidate is None
+
+
+def test_report_draws_the_scored_seed_and_records_the_missing_anchor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(study, "DEAL_INDICES", (0, 1))
+    experiment = "tla_scene_throughput"
+    first, second = study.SEEDS
+    for seed, scene_seconds in ((first, 199), (second, 183)):
+        for family, seconds in (("scene", scene_seconds), ("v11", 200)):
+            summary = run(family, [(400, seconds)], seed=seed)
+            with recording(
+                experiment=experiment,
+                run=summary.name,
+                job=family,
+                seed=seed,
+                config=study.recipe(family, 400),
+                clocks=("updates", "training_seconds"),
+                directory=tmp_path,
+                strict=True,
+            ) as active:
+                milestone = summary.checkpoints.at("updates", 400).last
+                assert milestone is not None
+                active.checkpoint(milestone.artifact, milestone.at)
+
+    state = state_of(read_all(tmp_path, experiment), experiment, retained=())
+    [job] = study.eval_jobs(state)
+    assert isinstance(job.tournament, Benchmark)
+    tournament, gaps = assemble([job.recorded()]).resolve(
+        state.lines, experiment=experiment
+    )
+    assert not gaps
+    names = {
+        study.seating_name(first, "time", 400, index) for index in study.DEAL_INDICES
+    }
+    calls = tournament.schedule()
+    wanted = {call.match.key for call in calls if call.seating in names}
+    assert len(wanted) == len(study.DEAL_INDICES)
+    assert all(sum(call.match.key == key for call in calls) == 2 for key in wanted)
+    checkpoints = tuple(point.ref for point in job.checkpoints)
+    pending = played(
+        job.tournament,
+        experiment=experiment,
+        checkpoints=checkpoints,
+        directory=tmp_path,
+    ).new
+    matches = [match for match in pending if match.key in wanted]
+    assert len(matches) == len(wanted)
+    with evaluating(
+        job.tournament,
+        experiment=experiment,
+        checkpoints=checkpoints,
+        lines=state.lines,
+        matches=matches,
+        directory=tmp_path,
+        run=job.name,
+    ) as active:
+        for match in active.matches:
+            active.store(
+                match,
+                {"plays": [{"seat": 0, "score": 0.75}, {"seat": 1, "score": 0.25}]},
+            )
+
+    page = build(
+        tmp_path,
+        Experiment(
+            name=experiment,
+            file=Path(study.__file__),
+            eval=study.eval_jobs,
+            report=study.report,
+        ),
+    )
+    for panel in page.panel_selections[:2]:
+        points = [
+            point
+            for point in page.points
+            if point.selection == panel.selection and point.value is not None
+        ]
+        assert points
+        assert all(point.value == 0.75 and point.whole for point in points)
+        assert {point.run for point in points} == {f"scene@{first}"}
+    assert f"Equal active time, seed {first}" in render(page)
+    admission = study.equal_time_table(state)
+    [missing] = [
+        line
+        for line in admission.splitlines()
+        if line.startswith(f"| {second} | u400 |")
+    ]
+    assert "200.00 s" in missing
+    assert "| Missing | 183.00 s | No Scene raw milestone in the 5% window |" in missing

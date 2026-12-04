@@ -85,6 +85,8 @@ clearing both the ≤ 1.15× ratio and ≤ 4.5 ms/row targets. The ratios were
 used 28% less active time per row than the pinned pre-R14 scorer, with the
 largest timed reduction in collection inference and action selection. Peak
 CUDA allocation was 0.089 GiB for matched Scene and 0.360 GiB for v11.
+On December 4 UTC, the measured eager scorer met the frozen throughput
+prediction, so the planned scorer changes were retired.
 
 | Probe | Execution row limit | Learner rows per forward | Adam steps over four warm updates | Active ms/row |
 | --- | ---: | ---: | ---: | ---: |
@@ -144,11 +146,32 @@ train on the same commit and L4 class, preceded by a 10-update L4 smoke
 (`60901`) that verifies train-mode collection-vs-learner CUDA BF16 parity
 (`atol=2e-3`) before and after one fused Adam step.
 
-Both families export raw checkpoints densely (starting every 5 updates, sized
-from the smoke). v11 trains through update 400; Scene trains through update 400
-and any additional updates needed within the per-run cap to cover v11's
-update-400 active seconds if Scene runs faster. Set `--scene-updates` when
-launching the strength arms based on the measured training pace.
+Both families export raw checkpoints every five updates. v11 trains through
+u400. Scene trains through u500, and u400 remains the equal-update comparison
+for both families.
+
+On December 4 UTC, the Scene smoke on `08a6afaba524` completed ten updates and
+logged 230.96 active seconds across 35,112 learner transitions. Its raw u10
+checkpoint was 2,008,440 bytes with SHA-256
+`03705e132cd26d0c322f7758725697e4a72f6a74da511283889e871936e46ce4`.
+The setup's CUDA BF16 parity tests passed. The maximum legal log-probability
+error was `2.03e-5` and the maximum value error was `0.001953125`.
+The raw checkpoint reopened on Torch CPU float32 and passed all four Command
+replays of held-out deal 0 against `native-v4`. Etude confirmed delivery, RunPod
+confirmed deletion of the dedicated rental, and the launcher estimated
+USD 0.07 in smoke spend.
+
+The smoke averaged 22.40 active seconds per update from u5 to u10. On the
+earlier matched L4, warm updates averaged 13.51 seconds for v11 and 11.63
+for Scene. Applying that pace ratio to the new smoke projects a v11 u400
+budget of about 10,410 active seconds, near Scene u465. Scene u500 leaves
+35 additional updates on the five-update grid. At the smoke pace, u500 takes
+about 3.11 active hours and leaves about eight minutes in its 3.25-hour job
+window. Both families get the same window. RunPod quoted USD 0.69 per hour.
+At the USD 0.70 hourly rental ceiling, a full window with 15 minutes of
+startup fits its USD 2.45 per-run cap. The four windows reserve up to
+USD 9.80 after the completed smoke. The Etude limit covers USD 10.00 of
+training plus USD 0.20 from timing. The actual active clocks govern pairing.
 
 ## Scoring
 
@@ -175,8 +198,12 @@ Three panels are scored per seed pair:
    deals.
 
 Each matchup reports attempted, valid, replayed, cutoff, and unreadable counts,
-raw checkpoint SHA-256 digests, and whole-deal 95% bootstrap intervals
-resampling the 64 deals per seed pair (both seeds shown separately).
+raw checkpoint SHA-256 digests and active clocks, and whole-deal 95% bootstrap
+intervals resampling the 64 deals per seed pair. The admission table keeps
+every v11 anchor, including its active clock, Scene's last active clock, and
+the reason for any missing partner. The Etude curves select each seed's fixed
+deal seatings. When two panel points name the same checkpoint pair, Etude
+plays each deal once.
 
 ## Running
 

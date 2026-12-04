@@ -35,6 +35,7 @@ from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.training.panels import ML, PERF
 
 type Family = Literal["scene", "v11"]
+type Panel = Literal["time", "updates", "scene", "v11", "partner"]
 
 ARENA = "tla-scene-throughput-agents-v1"
 CORPUS_SHA256 = "fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb"
@@ -108,6 +109,7 @@ FAMILIES: tuple[Family, ...] = ("scene", "v11")
 SMOKE_SEED = 60901
 SEEDS = (60903, 60904)
 ENDPOINT = 400
+SCENE_CEILING = 500
 ANCHORS = (200, ENDPOINT)
 PROGRESS = (100, 200, 300, ENDPOINT)
 EXPORT_EVERY = 5
@@ -127,13 +129,10 @@ def recipe(family: Family, updates: int) -> frontier.FrontierConfig:
 
 def training_jobs(
     revision: str = "HEAD",
-    scene_updates: int = ENDPOINT,
     stage: Literal["strength", "timing"] = "strength",
 ) -> list[TrainingJob]:
     if stage == "timing":
         return [timing_job(revision)]
-    if scene_updates < ENDPOINT:
-        raise ValueError(f"Scene must target at least {ENDPOINT} updates")
     setup = machine_setup(" --extra artifacts")
     smoke_config = recipe("scene", 10)
     return [
@@ -158,7 +157,7 @@ def training_jobs(
             TrainingJob(
                 name=family,
                 train=frontier.train_input_comparison,
-                config=recipe(family, scene_updates if family == "scene" else ENDPOINT),
+                config=recipe(family, SCENE_CEILING if family == "scene" else ENDPOINT),
                 smoke=recipe(family, 1).model_copy(
                     update={"device": "cpu", "streams": 2, "workers": 2}
                 ),
@@ -166,8 +165,8 @@ def training_jobs(
                 repo=str(frontier.ROOT),
                 revision=revision,
                 setup=setup,
-                max_hours=3,
-                max_usd=Decimal("2.30"),
+                max_hours=3.25,
+                max_usd=Decimal("2.45"),
                 max_attempts=1,
             )
             for family in FAMILIES
@@ -215,10 +214,13 @@ def raw_checkpoints(run: TrainingRunSummary | None) -> tuple[CheckpointRecord, .
 class Comparison:
     """An expected panel point. An absent checkpoint leaves it unscored."""
 
-    name: str
-    tag: str
+    seed: int
+    panel: Panel
+    update: int
     candidate: CheckpointRecord | None
     opponent: CheckpointRecord | Code | None
+    missing_reason: str | None = None
+    last_scene_seconds: float | None = None
 
     def seatings(self) -> Iterator[Seating[Deal]]:
         if self.candidate is None or self.opponent is None:
@@ -231,13 +233,52 @@ class Comparison:
         candidate = checkpoint_player(self.candidate.ref)
         for index in DEAL_INDICES:
             yield Seating(
-                name=f"{self.name} deal {index}",
+                name=seating_name(self.seed, self.panel, self.update, index),
                 players=(candidate, opponent),
                 config=held_out_deal(index),
                 games=1,
-                tags=(self.tag,),
                 seeds="one",
             )
+
+
+def seating_name(seed: int, panel: Panel, update: int, deal: int) -> str:
+    point = {
+        "time": f"equal time v11 u{update}",
+        "updates": f"equal update u{update}",
+        "scene": f"scene u{update} vs native-v4",
+        "v11": f"v11 u{update} vs native-v4",
+        "partner": f"scene partner of v11 u{update} vs native-v4",
+    }[panel]
+    return f"seed {seed} {point} deal {deal}"
+
+
+def time_comparison(
+    seed: int,
+    update: int,
+    anchor: CheckpointRecord | None,
+    scene: Sequence[CheckpointRecord],
+    *,
+    ended: bool,
+) -> Comparison:
+    budget = active_seconds(anchor) if anchor is not None else None
+    last = max(
+        (seconds for point in scene if (seconds := active_seconds(point)) is not None),
+        default=None,
+    )
+    partner = None
+    if anchor is None:
+        reason = "v11 raw anchor unavailable"
+    elif budget is None:
+        reason = "v11 anchor has no active training clock"
+    elif not ended and (last is None or last < budget):
+        # Wait until no later raw milestone can land inside the budget.
+        reason = "Scene still approaching the anchor budget"
+    else:
+        partner = equal_time_partner(anchor, scene)
+        reason = (
+            None if partner is not None else "No Scene raw milestone in the 5% window"
+        )
+    return Comparison(seed, "time", update, partner, anchor, reason, last)
 
 
 def comparison_schedule(state: ExperimentState) -> Iterator[Comparison]:
@@ -254,41 +295,65 @@ def comparison_schedule(state: ExperimentState) -> Iterator[Comparison]:
         }
         partners: dict[int, CheckpointRecord] = {}
         for update in ANCHORS:
-            anchor = by_update["v11"].get(update)
-            # While Scene is still approaching the budget, wait for its final
-            # admissible partner so an incremental eval never seats a provisional one.
-            budget = active_seconds(anchor) if anchor is not None else None
-            covered = budget is not None and any(
-                (seconds := active_seconds(point)) is not None and seconds >= budget
-                for point in scene
+            point = time_comparison(
+                seed,
+                update,
+                by_update["v11"].get(update),
+                scene,
+                ended=scene_run is not None and scene_run.ended,
             )
-            partner = (
-                equal_time_partner(anchor, scene)
-                if anchor is not None and (covered or (scene_run and scene_run.ended))
-                else None
-            )
-            if partner is not None:
-                partners[frontier.checkpoint_update(partner)] = partner
-            yield Comparison(
-                f"seed {seed} equal time v11 u{update}", f"time-{seed}", partner, anchor
-            )
+            if point.candidate is not None:
+                partners[update] = point.candidate
+            yield point
         yield Comparison(
-            f"seed {seed} equal update u{ENDPOINT}",
-            f"update-{seed}",
+            seed,
+            "updates",
+            ENDPOINT,
             by_update["scene"].get(ENDPOINT),
             by_update["v11"].get(ENDPOINT),
         )
         for family in FAMILIES:
-            points = {update: by_update[family].get(update) for update in PROGRESS}
-            if family == "scene":
-                points.update(partners)
-            for update, point in sorted(points.items()):
+            for update in PROGRESS:
                 yield Comparison(
-                    f"seed {seed} {family} u{update} vs native-v4",
-                    f"native-v4-{family}-{seed}",
-                    point,
+                    seed,
+                    family,
+                    update,
+                    by_update[family].get(update),
                     heuristic,
                 )
+        for anchor, partner in partners.items():
+            yield Comparison(seed, "partner", anchor, partner, heuristic)
+
+
+def clock_label(seconds: float | None) -> str:
+    return "Unavailable" if seconds is None else f"{seconds:,.2f} s"
+
+
+def checkpoint_label(point: CheckpointRecord | Code | None) -> str:
+    if isinstance(point, Code):
+        return "native-v4"
+    if point is None:
+        return "Missing"
+    return (
+        f"u{frontier.checkpoint_update(point)} at {clock_label(active_seconds(point))}, "
+        f"`{point.artifact.sha256}`"
+    )
+
+
+def equal_time_table(state: ExperimentState) -> str:
+    """Write the admission ledger even when a Scene partner cannot be played."""
+    rows = [
+        "| Seed | v11 anchor | v11 raw checkpoint | Scene raw checkpoint | Last Scene clock | Admission |",
+        "| --- | --- | --- | --- | ---: | --- |",
+    ]
+    for point in comparison_schedule(state):
+        if point.panel == "time":
+            rows.append(
+                f"| {point.seed} | u{point.update} | {checkpoint_label(point.opponent)} "
+                f"| {checkpoint_label(point.candidate)} | {clock_label(point.last_scene_seconds)} "
+                f"| {point.missing_reason or 'Admitted'} |"
+            )
+    return "\n".join(rows)
 
 
 def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
@@ -353,6 +418,16 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     ]
 
 
+def curve_matches(
+    seed: int, panel: Panel, updates: Sequence[int]
+) -> tuple[Matches, ...]:
+    return tuple(
+        Matches(seating=seating_name(seed, panel, update, index))
+        for update in updates
+        for index in DEAL_INDICES
+    )
+
+
 def report() -> Report:
     return Report(
         score=Score(table="plays", value="score", reference=0.5, unit="games"),
@@ -363,16 +438,21 @@ def report() -> Report:
             for curve in (
                 Curve(
                     title=f"Equal active time, seed {seed}",
-                    matches=Matches(tag=f"time-{seed}"),
+                    matches=curve_matches(seed, "time", ANCHORS),
                 ),
                 Curve(
                     title=f"Equal updates, seed {seed}",
-                    matches=Matches(tag=f"update-{seed}"),
+                    matches=curve_matches(seed, "updates", (ENDPOINT,)),
                 ),
                 *(
                     Curve(
                         title=f"{family} vs native-v4, seed {seed}",
-                        matches=Matches(tag=f"native-v4-{family}-{seed}"),
+                        matches=curve_matches(seed, family, PROGRESS)
+                        + (
+                            curve_matches(seed, "partner", ANCHORS)
+                            if family == "scene"
+                            else ()
+                        ),
                     )
                     for family in FAMILIES
                 ),
