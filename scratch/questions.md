@@ -124,3 +124,8 @@ working notes. MTG-581's versions are recorded in the incoming main commit.
 Kept MTG-697's plan, questions, and tour as this checkout's working notes.
 Kept main's subsystem guide split and moved the sealed `TournamentRun`
 reproduction rule into `manabot/eval/AGENTS.md`.
+
+## Pass 7a compilation trial
+
+- Started from `21da0f314e3a6b1e21ea4088c919929047439f64`. The tracked Task notes live in `scratch/`; the session-local `.lf/scratch/` was empty.
+- The first whole-block Dynamo probe stopped at CPU jagged SDPA's unsupported `aten._nested_tensor_from_tensor_list.default` under fake tensors. Chose the planned tensor-only region after attention, keeping jagged dispatch and its host sequence bound. Both timing arms use chunk-wide preparation and compare the same execution and optimizer schedule, including the inconclusive preparation cell. BF16 compilation preserves eager rounding between fused operators.

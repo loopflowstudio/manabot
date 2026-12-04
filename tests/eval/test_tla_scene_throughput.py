@@ -137,8 +137,9 @@ def test_preparation_timing_pairs_all_workloads_and_keeps_their_receipts_separat
                         "learner_forwards": 1,
                         "optimizer_exposures": 1,
                         "numerical/optimizer_steps": 1,
-                    }
-                ],
+                    },
+                ]
+                * 2,
             )
         )
     summaries = timing.summarize_workloads(readings)
@@ -156,6 +157,38 @@ def test_preparation_timing_pairs_all_workloads_and_keeps_their_receipts_separat
         s for s in summaries if s["size"] == SMALL and s["execution_rows"] == 16
     )
     assert small["implementations"]["scene-eager"]["active_ms_per_row"] == 1
+
+
+def test_compile_timing_pairs_all_workloads_and_measures_break_even() -> None:
+    [request] = read_training_jobs(Path(study.__file__), ("--stage", "timing-compile"))
+    assert request.job.name == "timing-compile"
+    config = timing.TimingConfig(compare_compile=True)
+    arms = list(timing.timing_arms(config))
+    forward, reverse = arms[:12], arms[12:]
+    assert forward == [replace(arm, block=1) for arm in reversed(reverse)]
+    assert len({arm.workload for arm in forward}) == 6
+    assert all(timing.reading(config, arm).chunk_numeric for arm in arms)
+    readings = []
+    for arm in arms:
+        compiled = arm.implementation == "compiled"
+        active = 1 if compiled and arm.block == 1 else 2
+        warm = {
+            "rows": 1000,
+            "time/collection": active,
+            "time/learning": 0,
+            "learner_forwards": 1,
+            "optimizer_exposures": 1,
+            "numerical/optimizer_steps": 1,
+            "compile/seconds": 0,
+        }
+        cold = warm | {"time/collection": 50, "compile/seconds": 10 if compiled else 0}
+        recompile = warm | {"compile/seconds": 2, "time/collection": active + 2}
+        readings.append((arm, [cold, recompile, warm, warm, warm]))
+    summaries = timing.summarize_workloads(readings)
+    assert len(summaries) == 6
+    for summary in summaries:
+        assert summary["compiled_over_eager_by_block"] == {1: 0.5, 2: 1}
+        assert summary["compile_break_even_updates_by_block"] == {1: 12, 2: None}
 
 
 @pytest.mark.experiment_data(POOLS)

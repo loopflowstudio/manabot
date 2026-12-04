@@ -437,3 +437,24 @@ uv run etude check experiments/tla_scene_throughput.py --stage timing-preparatio
 ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py \
   --config '{"device":"cpu","compare_preparation":true}'
 ```
+
+### Scene block compilation
+
+Exploratory. Can Torch Inductor cut warm active milliseconds per collected
+row by 10% on at least one of the six Scene workloads on an L4? The trial
+compares message passing and the MLP compiled as one region against
+eager execution, with the same chunk-wide preparation
+in both arms. Jagged attention keeps its existing dispatch. The job repeats
+the preparation trial's order and workload grid, starts with empty compiler
+caches in each process, and bills the compile work against a USD 2.00 cap.
+The receipt records compiler seconds and graph counts by update, plus the
+estimated updates needed to recover the compile cost from warm savings.
+Recompiles during updates 2–5 are visible in the same receipt as the warm
+rates. A steady-state break-even estimate needs at least one update without
+compilation and positive savings against the paired eager run.
+
+```sh
+uv run etude check experiments/tla_scene_throughput.py --stage timing-compile
+ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py \
+  --config '{"device":"cpu","compare_compile":true}'
+```
