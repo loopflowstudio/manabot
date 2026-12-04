@@ -260,6 +260,7 @@ gtc.gruul_guildgate	c13 clu dgm fdn mm3 pio plst rna rvr znc
 gtc.orzhov_guildgate	c13 c15 c17 c18 clu dgm fdn mm3 pio plst rna rvr war
 gtc.prime_speaker_zegana	c15 fdn lcc rvr
 gtc.simic_guildgate	c13 c15 c19 clu cma cmr dgm fdn m3c mm3 pio plst rna rvr war
+hob.riddles_in_the_dark	pspl
 hou.abrade	2xm akr blc brc cmm cmr dbl fdc fdn gn3 inr lci phou plst prm scd sld soa soc tdc trc vow
 hou.crash_through	akr fdn m19 m21 plst sld
 hou.firebrand_archer	akr fdn j25 plst
@@ -514,7 +515,7 @@ pm15.reclamation_sage	2xm c14 c18 c20 cma cmr fdn j22 khc ltc m15 m19 plst prm s
 por.cruel_tutor	plst pz2 tle
 por.raging_goblin	10e 6ed 7ed 8ed 9ed anb ath brb btd dd1 evg exo m10 oana p02 psal s99
 por.wind_drake	6ed 7ed 8ed 9ed brb dgm kld m10 m13 plst s99 tmp tpr
-por.wood_elves	hob
+por.wood_elves	7ed 8ed 9ed c14 c15 cma dci dd1 ddr evg exo hob khc ltc moc ncc p30a plst prm pw26 s99 sld td0
 prtr.dryad_militant	fdn gk1 plst prm rtr
 psal.frenzied_goblin	a25 clu ddn f15 fdn gk1 j22 m15 prm rav
 psal.three_dreams	pc2 pca rav tle
@@ -961,7 +962,7 @@ xln.dive_down	fdn plst
 xln.new_horizons	40k fdn jmp plst war
 xln.pirate_s_cutlass	cmr fdn jmp
 xln.rivers_rebuke	fdn gn2 ncc pxln
-xln.settle_the_wreckage	hob
+xln.settle_the_wreckage	hob plst pxln sld
 xln.sorcerous_spyglass	eld fdn lci peld pxln sld tsr
 xln.storm_fleet_spy	fdn
 zen.adventuring_gear	fdn j22
