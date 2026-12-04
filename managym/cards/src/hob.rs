@@ -65,15 +65,15 @@ fn beorn_the_fierce() -> CardDefinition {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::up_to(1, TargetSpec::CreatureYouControl),
+                    requirement: TargetRequirement::up_to(1, TargetSpec::creature_you_control()),
                     effects: vec![
                         Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                            ObjectSelector::Target(TargetSpec::creature_you_control()),
                             CounterKind::Trample,
                             1,
                         ),
                         Effect::indefinitely(
-                            ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                            ObjectSelector::Target(TargetSpec::creature_you_control()),
                             Modification::AddSubtypes(vec!["Bear".into()]),
                         ),
                         Effect::If {
@@ -117,7 +117,7 @@ fn smaug_the_great_calamity() -> CardDefinition {
                     subtypes: vec!["Adventure".into()],
                     spell_effects: vec![Effect::deal_damage(
                         5,
-                        ObjectSelector::Target(TargetSpec::Creature),
+                        ObjectSelector::Target(TargetSpec::creature()),
                     )],
                     text_box: "Spew Flame deals 5 damage to target creature.".into(),
                     ..Default::default()
@@ -167,12 +167,10 @@ fn bofur_reliable_guardian() -> CardDefinition {
         types: CardTypes::new([CardType::Instant]),
         subtypes: vec!["Adventure".into()],
         spell_effects: vec![Effect::until_end_of_turn(
-            ObjectSelector::Target(TargetSpec::PermanentYouControl {
-                predicate: CardPredicate {
-                    card_types_any: vec![CardType::Artifact, CardType::Creature],
-                    ..Default::default()
-                },
-            }),
+            ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate {
+                card_types_any: vec![CardType::Artifact, CardType::Creature],
+                ..Default::default()
+            })),
             Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible, Keyword::Hexproof])),
         )],
         text_box: rules_text.into(),
@@ -208,9 +206,9 @@ fn velvetwing_butterflies() -> CardDefinition {
         spell_effects: vec![Effect::TargetClause {
             requirement: TargetRequirement {
                 min: 1,
-                ..TargetRequirement::up_to(2, TargetSpec::Creature)
+                ..TargetRequirement::up_to(2, TargetSpec::creature())
             },
-            effects: vec![Effect::tap(ObjectSelector::Targets(TargetSpec::Creature))],
+            effects: vec![Effect::tap(ObjectSelector::Targets(TargetSpec::creature()))],
         }],
         text_box: rules_text.into(),
         ..Default::default()
@@ -274,12 +272,10 @@ fn bilbo_baggins_burglar() -> CardDefinition {
 fn laketown_mariners() -> CardDefinition {
     let front_text="Vigilance\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)";
     let spell_text="Exile two target creatures and/or lands you control, then return them to the battlefield under their owner's control.";
-    let controlled = TargetSpec::PermanentYouControl {
-        predicate: CardPredicate {
-            card_types_any: vec![CardType::Creature, CardType::Land],
-            ..Default::default()
-        },
-    };
+    let controlled = TargetSpec::permanent_you_control(CardPredicate {
+        card_types_any: vec![CardType::Creature, CardType::Land],
+        ..Default::default()
+    });
     let inset = PrintedCharacteristics {
         name: "Gone Fishing".into(),
         mana_cost: Some(ManaCost::parse("{3}{U}")),
@@ -346,17 +342,17 @@ fn gollum_silent_slinker() -> CardDefinition {
         text_box: spell_text.into(),
         spell_effects: vec![
             Effect::TargetClause {
-                requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
+                requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
                 effects: vec![Effect::put_counters(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     CounterKind::PlusOnePlusOne,
                     1,
                 )],
             },
             Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::Player),
+                requirement: TargetRequirement::one(TargetSpec::player()),
                 effects: vec![Effect::ForPlayer {
-                    player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+                    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
                     effects: vec![Effect::gain_life(2)],
                 }],
             },
@@ -395,7 +391,10 @@ fn gloin_the_mighty() -> CardDefinition {
         text_box: spell_text.into(),
         spell_effects: vec![Effect::deal_damage(
             1,
-            ObjectSelector::each(Scope::OpponentsControl, CardPredicate::creature()),
+            ObjectSelector::each(
+                Scope::controlled_by(Actor::Opponent),
+                CardPredicate::creature(),
+            ),
         )],
         ..Default::default()
     };
@@ -687,7 +686,7 @@ fn glamdring_foe_hammer() -> CardDefinition {
                 restrictions: managym_state::card::ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::AttachSourceTo {
-                    what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                    what: ObjectSelector::Target(TargetSpec::creature_you_control()),
                 }],
                 ..Default::default()
             }],
@@ -745,7 +744,7 @@ fn my_precious() -> CardDefinition {
                 restrictions: managym_state::card::ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::AttachSourceTo {
-                    what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                    what: ObjectSelector::Target(TargetSpec::creature_you_control()),
                 }],
                 ..Default::default()
             }],

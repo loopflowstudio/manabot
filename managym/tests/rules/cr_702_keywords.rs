@@ -748,7 +748,7 @@ fn cr_702_ward_counters_an_opponents_triggered_ability() {
             },
             effects: vec![Effect::deal_damage(
                 2,
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
             )],
         },
     );
@@ -886,11 +886,11 @@ fn two_creatures_and_a_phased_out_creature() -> (Scenario, [PermanentId; 3]) {
 #[test]
 fn cr_702_26b_phased_out_creature_is_omitted_from_draw_count() {
     use crate::support::play::{cast_card, resolve_top, spend_colorless};
-    use managym::state::{ability::Scope, predicate::CardPredicate};
+    use managym::state::predicate::CardPredicate;
     let (mut s, _) = two_creatures_and_a_phased_out_creature();
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::draw_cards(
-        ObjectSelector::each(Scope::YouControl, CardPredicate::creature()).count(),
+        ObjectSelector::each_you_control(CardPredicate::creature()).count(),
     )];
     cast_card(&mut s, spell);
     spend_colorless(&mut s);

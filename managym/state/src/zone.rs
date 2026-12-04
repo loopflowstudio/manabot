@@ -19,9 +19,90 @@ pub enum ZoneType {
 }
 
 impl ZoneType {
+    pub const ALL: [Self; 7] = [
+        Self::Library,
+        Self::Hand,
+        Self::Battlefield,
+        Self::Graveyard,
+        Self::Stack,
+        Self::Exile,
+        Self::Command,
+    ];
+
     /// CR 400.2 classifies a zone independently of which cards are revealed.
     pub const fn is_public(self) -> bool {
         !matches!(self, Self::Library | Self::Hand)
+    }
+}
+
+/// A set of zones, serialized in zone order independently of insertion order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ZoneSet(u8);
+
+impl ZoneSet {
+    pub const EMPTY: Self = Self(0);
+
+    pub const fn single(zone: ZoneType) -> Self {
+        Self(1 << zone as u8)
+    }
+
+    pub const fn of(zones: &[ZoneType]) -> Self {
+        let mut set = Self::EMPTY;
+        let mut index = 0;
+        while index < zones.len() {
+            set = set.union(Self::single(zones[index]));
+            index += 1;
+        }
+        set
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        self.0 == 0
+    }
+
+    pub const fn contains(self, zone: ZoneType) -> bool {
+        self.0 & Self::single(zone).0 != 0
+    }
+
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    pub fn iter(self) -> impl Iterator<Item = ZoneType> {
+        ZoneType::ALL
+            .into_iter()
+            .filter(move |&zone| self.contains(zone))
+    }
+}
+
+impl serde::Serialize for ZoneSet {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.iter())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ZoneSet {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let zones = Vec::<ZoneType>::deserialize(deserializer)?;
+        Ok(Self::of(&zones))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ZoneSet, ZoneType};
+
+    #[test]
+    fn zone_set_serializes_unique_members_in_declaration_order() {
+        let set = ZoneSet::of(&[ZoneType::Stack, ZoneType::Battlefield, ZoneType::Stack]);
+        assert_eq!(
+            set,
+            ZoneSet::single(ZoneType::Battlefield).union(ZoneSet::single(ZoneType::Stack))
+        );
+        let serialized = serde_json::to_string(&set).unwrap();
+        assert_eq!(serialized, r#"["Battlefield","Stack"]"#);
+        assert_eq!(serde_json::from_str::<ZoneSet>(&serialized).unwrap(), set);
+        assert_eq!(std::mem::size_of::<ZoneSet>(), 1);
     }
 }
 

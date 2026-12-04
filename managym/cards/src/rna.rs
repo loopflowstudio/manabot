@@ -153,8 +153,8 @@ fn archway_angel() -> CardDefinition {
 
 fn biogenic_upgrade() -> CardDefinition {
     let counters = CounterKind::PlusOnePlusOne;
-    let targets = ObjectSelector::Targets(TargetSpec::Creature);
-    let counters_on_target = ObjectSelector::Target(TargetSpec::Creature)
+    let targets = ObjectSelector::Targets(TargetSpec::creature());
+    let counters_on_target = ObjectSelector::Target(TargetSpec::creature())
         .property(ObjectProperty::Counters(counters), Aggregate::Sum);
     CardDefinition {
         key: "rna.biogenic_upgrade",
@@ -166,7 +166,7 @@ fn biogenic_upgrade() -> CardDefinition {
             division: 3,
             targeting: vec![TargetRequirement {
                 max: 3,
-                ..TargetRequirement::one(TargetSpec::Creature)
+                ..TargetRequirement::one(TargetSpec::creature())
             }],
             spell_effects: vec![
                 Effect::put_counters(targets.clone(), counters, EffectValue::TargetShare),

@@ -28,9 +28,9 @@ fn scavenging_ooze() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{G}"),
                 effects: vec![
-                    Effect::exile(ObjectSelector::Target(TargetSpec::GraveyardCard {
-                        predicate: CardPredicate::default(),
-                    })),
+                    Effect::exile(ObjectSelector::Target(TargetSpec::graveyard_card(
+                        CardPredicate::default(),
+                    ))),
                     // The exiled card the target became (CR 400.7j).
                     Effect::If {
                         condition: Condition::TargetCardExiled(CardPredicate::creature()),

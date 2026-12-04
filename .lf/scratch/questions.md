@@ -16,3 +16,8 @@
   cheaper search can pass. Its payable and unpayable controls cover legality.
 - The classifier returns `None` for settled statics. A retained static may
   have an empty read set, so the catalog guard still checks it.
+
+## MTG-685 sync
+
+Main retains the shared scratch paths for MTG-671. The MTG-685 plan and tour
+are archived in `.lf/scratch/mtg-685-review` alongside its earlier reviews.

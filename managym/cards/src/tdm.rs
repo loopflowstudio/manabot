@@ -47,7 +47,7 @@ fn scavenger_regent() -> CardDefinition {
         subtypes: vec!["Omen".into()],
         spell_effects: vec![Effect::until_end_of_turn(
             ObjectSelector::each(
-                Scope::Battlefield,
+                Scope::BATTLEFIELD,
                 CardPredicate::creature().and_not(CardPredicate::subtype("Dragon")),
             ),
             Modification::ModifyPt { power: EffectValue::X.negated(), toughness: EffectValue::X.negated() },
@@ -168,9 +168,9 @@ fn twinmaw_stormbrood() -> CardDefinition {
 
 fn charring_bite() -> PrintedCharacteristics {
     use managym_state::ability::{ObjectSelector, TargetSpec};
-    let target = TargetSpec::Permanent {
-        predicate: CardPredicate::creature().and_not(CardPredicate::keyword(Keyword::Flying)),
-    };
+    let target = TargetSpec::permanent(
+        CardPredicate::creature().and_not(CardPredicate::keyword(Keyword::Flying)),
+    );
     PrintedCharacteristics {
         name: "Charring Bite".into(),
         mana_cost: Some(ManaCost::parse("{1}{R}")),
@@ -226,8 +226,8 @@ fn dirgur_island_dragon() -> CardDefinition {
         subtypes: vec!["Omen".into()],
         spell_effects: vec![
             Effect::TargetClause {
-                requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
-                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
+                requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
+                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::creature()))],
             },
             Effect::draw_cards(EffectValue::Fixed(1)),
         ],
@@ -301,24 +301,20 @@ fn disruptive_stormbrood() -> CardDefinition {
     let rules_text = "Destroy target creature with power 3 or less. (Then shuffle this card into its owner's library.)";
     let other_face_text =
         "Flying\nWhen this creature enters, destroy up to one target artifact or enchantment.";
-    let target = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
-            ..Default::default()
-        },
-    };
+    let target = TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+        ..Default::default()
+    });
     let inset = PrintedCharacteristics {
         name: "Petty Revenge".into(),
         mana_cost: Some(ManaCost::parse("{1}{B}")),
         types: CardTypes::new([CardType::Sorcery]),
         subtypes: vec!["Omen".into()],
         spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-            TargetSpec::Permanent {
-                predicate: CardPredicate {
-                    max_power: Some(3),
-                    ..CardPredicate::creature()
-                },
-            },
+            TargetSpec::permanent(CardPredicate {
+                max_power: Some(3),
+                ..CardPredicate::creature()
+            }),
         ))],
         text_box: rules_text.into(),
         ..Default::default()
@@ -361,14 +357,14 @@ fn purging_stormbrood() -> CardDefinition {
         types: CardTypes::new([CardType::Instant]),
         subtypes: vec!["Omen".into()],
         spell_effects: vec![Effect::TargetClause {
-            requirement: TargetRequirement::one(TargetSpec::Creature),
+            requirement: TargetRequirement::one(TargetSpec::creature()),
             effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(2, 2),
                 ),
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::AddKeywords(Keywords::of(&[
                         Keyword::Lifelink,
                         Keyword::Hexproof,
@@ -397,9 +393,9 @@ fn purging_stormbrood() -> CardDefinition {
                 },
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
+                    requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
                     effects: vec![Effect::RemoveAllCounters {
-                        from: ObjectSelector::Target(TargetSpec::Creature),
+                        from: ObjectSelector::Target(TargetSpec::creature()),
                         kind: None,
                     }],
                 }],
@@ -422,7 +418,7 @@ fn whirlwing_stormbrood() -> CardDefinition {
         types: CardTypes::new([CardType::Sorcery]),
         subtypes: vec!["Omen".into()],
         spell_effects: vec![Effect::put_counters(
-            ObjectSelector::Target(TargetSpec::CreatureYouControl),
+            ObjectSelector::Target(TargetSpec::creature_you_control()),
             CounterKind::PlusOnePlusOne,
             3,
         )],
@@ -489,10 +485,10 @@ fn riling_dawnbreaker() -> CardDefinition {
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         another: true,
-                        ..TargetRequirement::one(TargetSpec::CreatureYouControl)
+                        ..TargetRequirement::one(TargetSpec::creature_you_control())
                     },
                     effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
                         Modification::pump(1, 0),
                     )],
                 }],
@@ -508,9 +504,7 @@ fn marang_river_regent() -> CardDefinition {
     let front_text="Flying\nWhen this creature enters, return up to two other target nonland permanents to their owners' hands.";
     let spell_text =
         "Draw three cards, then discard a card. (Then shuffle this card into its owner's library.)";
-    let nonland = TargetSpec::Permanent {
-        predicate: CardPredicate::nonland(),
-    };
+    let nonland = TargetSpec::permanent(CardPredicate::nonland());
     let inset = PrintedCharacteristics {
         name: "Coil and Catch".into(),
         mana_cost: Some(ManaCost::parse("{3}{U}")),
@@ -664,16 +658,14 @@ fn feral_deathgorger() -> CardDefinition {
         text_box: "Put a +1/+1 counter on up to one target creature. Draw a card. (Then shuffle this card into its owner's library.)".into(),
         spell_effects: vec![
             Effect::TargetClause {
-                requirement: TargetRequirement::up_to(1,TargetSpec::Creature),
-                effects: vec![Effect::put_counters(ObjectSelector::Target(TargetSpec::Creature), CounterKind::PlusOnePlusOne,1)],
+                requirement: TargetRequirement::up_to(1,TargetSpec::creature()),
+                effects: vec![Effect::put_counters(ObjectSelector::Target(TargetSpec::creature()), CounterKind::PlusOnePlusOne,1)],
             },
             Effect::draw_cards(1.into()),
         ],
         ..Default::default()
     };
-    let grave_card = TargetSpec::GraveyardCard {
-        predicate: CardPredicate::default(),
-    };
+    let grave_card = TargetSpec::graveyard_card(CardPredicate::default());
     CardDefinition {
         key: "tdm.feral_deathgorger",
         scryfall_id: "a147b94f-dfcf-44ce-8a73-b2fe6c4efc0e",

@@ -455,8 +455,8 @@ New registered real cards also need their Scryfall shell and Oracle text in
 `tests/fixtures/scryfall_cards.json`. The CI suite `conformance_tests`
 checks every registration against that snapshot. For an accepted rules-world
 change, record a new versioned conformance corpus and update the CI/test root
-without rewriting earlier receipts. The current corpus is
-[semantic-kernel-w17-v6](../conformance/semantic-kernel-w17-v6/evidence-cr-effects-announcement.json).
+without rewriting earlier receipts. The
+[conformance fixture index](../conformance/README.md) lists the current corpus.
 
 For an edit limited to `src/python/bindings.rs`, type-check the top crate from
 `managym/` before rebuilding the extension (set `PYO3_PYTHON=../.venv/bin/python`

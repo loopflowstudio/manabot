@@ -80,7 +80,7 @@ use managym::{
             LinkedExile, LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow,
             PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
             TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-            TurnCount, TurnStep,
+            TurnCount, TurnStep, Whose,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
@@ -601,11 +601,11 @@ fn selector_witnesses() -> [ObjectSelector; 31] {
         ObjectSelector::Affected,
         ObjectSelector::ExactSource,
         ObjectSelector::This,
-        ObjectSelector::Target(TargetSpec::Creature),
-        ObjectSelector::Targets(TargetSpec::Creature),
+        ObjectSelector::Target(TargetSpec::creature()),
+        ObjectSelector::Targets(TargetSpec::creature()),
         ObjectSelector::ClauseTarget(0),
         ObjectSelector::AllTargets,
-        ObjectSelector::TargetAndSameName(TargetSpec::Creature),
+        ObjectSelector::TargetAndSameName(TargetSpec::creature()),
         ObjectSelector::Triggering,
         ObjectSelector::Attached,
         ObjectSelector::CreatedThisWay,
@@ -627,14 +627,14 @@ fn selector_witnesses() -> [ObjectSelector; 31] {
         ObjectSelector::Zone(ZoneType::Hand),
         ObjectSelector::OutsideGame,
         ObjectSelector::TargetPlayersZone {
-            spec: Box::new(TargetSpec::Opponent),
+            spec: Box::new(TargetSpec::opponent()),
             zone: ZoneType::Library,
         },
         ObjectSelector::You,
         ObjectSelector::NextSpellYouCast,
         ObjectSelector::another_chosen(CardPredicate::creature()),
         ObjectSelector::Each {
-            of: Scope::YouControl,
+            of: Scope::controlled_by(Actor::You),
             predicate: CardPredicate::creature(),
             except: None,
             max_mana_value: Some(Box::new(EffectValue::X)),
@@ -652,11 +652,7 @@ fn selector_witnesses() -> [ObjectSelector; 31] {
 /// The token each `Scope` of an `Each` selector contributes; no wildcard.
 fn scope_token(scope: Scope) -> &'static str {
     match scope {
-        Scope::YouControl => "Scope::YouControl",
-        Scope::OpponentsControl => "Scope::OpponentsControl",
-        Scope::YouControlOpponentsOwn => "Scope::YouControlOpponentsOwn",
-        Scope::YouOwnOpponentsControl => "Scope::YouOwnOpponentsControl",
-        Scope::Battlefield => "Scope::Battlefield",
+        Scope::Permanents(_) => "Scope::Permanents",
         Scope::DamagedBySourceInCombat => "Scope::DamagedBySourceInCombat",
         Scope::TargetPlayerControls => "Scope::TargetPlayerControls",
         Scope::ChosenPlayerControls => "Scope::ChosenPlayerControls",
@@ -703,7 +699,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 13] {
         PlayerSelector::TriggeringPlayer,
         PlayerSelector::TriggeringPlayersOpponents,
         PlayerSelector::TriggeringController,
-        PlayerSelector::Target(Box::new(TargetSpec::Player)),
+        PlayerSelector::Target(Box::new(TargetSpec::player())),
         PlayerSelector::TargetClause(0),
         PlayerSelector::TargetController,
         PlayerSelector::TargetOwner,
@@ -1044,7 +1040,7 @@ const EFFECT_VARIANTS: usize = 106;
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
     let creature = CardPredicate::creature;
-    let target = || TargetSpec::Creature;
+    let target = || TargetSpec::creature();
     let value = || {
         ObjectSelector::each_you_control(CardPredicate {
             with_counter: Some(CounterKind::PlusOnePlusOne),
@@ -1056,7 +1052,7 @@ fn effect_witnesses() -> Vec<Effect> {
     vec![
         Effect::CreateTokenCopy {
             count: 1.into(),
-            of: ObjectSelector::Target(TargetSpec::Creature),
+            of: ObjectSelector::Target(TargetSpec::creature()),
             exceptions: vec![CopyException::Nonlegendary],
             tapped_and_attacking: false,
         },
@@ -1150,7 +1146,7 @@ fn effect_witnesses() -> Vec<Effect> {
             who: PlayerSelector::EachOpponent,
         },
         Effect::Discard {
-            what: ObjectSelector::Target(TargetSpec::Opponent),
+            what: ObjectSelector::Target(TargetSpec::opponent()),
             count: 2,
         },
         Effect::Reveal {
@@ -1167,7 +1163,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::deal_damage(value(), ObjectSelector::Target(target())),
         Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec::Spell),
+            what: ObjectSelector::Target(TargetSpec::spell()),
             exile: true,
         },
         Effect::DrawCards {
@@ -1270,7 +1266,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::TargetCreaturesDealPowerDamageToLastTarget,
         Effect::Earthbend {
             count: EffectValue::Fixed(1),
-            what: ObjectSelector::Target(TargetSpec::LandYouControl),
+            what: ObjectSelector::Target(TargetSpec::land_you_control()),
         },
         Effect::AddMana {
             mana: Mana::parse("R"),
@@ -1281,7 +1277,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Simultaneously { effects: draw() },
         Effect::Airbend {
             what: ObjectSelector::Each {
-                of: Scope::Battlefield,
+                of: Scope::BATTLEFIELD,
                 predicate: CardPredicate::creature(),
                 except: Some(Except::Target),
                 max_mana_value: None,
@@ -1313,7 +1309,7 @@ fn effect_witnesses() -> Vec<Effect> {
             },
             up_to: false,
             grant: LinkedGrant::FlashAnyMana,
-            target: TargetSpec::Opponent,
+            target: TargetSpec::opponent(),
         },
         Effect::CumulativeUpkeep {
             each: ManaCost::parse("{1}"),
@@ -1327,15 +1323,13 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::OwnerPutsIntoLibrary {
             if_top: Vec::new(),
             top: false,
-            target: TargetSpec::Permanent {
-                predicate: CardPredicate {
-                    card_types_any: vec![CardType::Creature, CardType::Enchantment],
-                    ..Default::default()
-                },
-            },
+            target: TargetSpec::permanent(CardPredicate {
+                card_types_any: vec![CardType::Creature, CardType::Enchantment],
+                ..Default::default()
+            }),
         },
         Effect::RevealHandDiscardChosen {
-            target: TargetSpec::Opponent,
+            target: TargetSpec::opponent(),
             predicate: CardPredicate {
                 none_of: vec![
                     CardPredicate::card_type(CardType::Land),
@@ -1365,7 +1359,7 @@ fn effect_witnesses() -> Vec<Effect> {
             second: ObjectSelector::Target(target()),
         },
         Effect::AttachSourceTo {
-            what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
+            what: ObjectSelector::Target(TargetSpec::creature_you_control()),
         },
         Effect::DistributeCountersToTappedOpponentCreatures {
             kind: CounterKind::Stun,
@@ -1384,7 +1378,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::RestoreController(PlayerId(0)),
         Effect::EachPlayerChooses {
-            from: ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+            from: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
             own: true,
             starting_with_you: true,
             min: 0.into(),
@@ -1410,7 +1404,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::TransformSource,
         Effect::SetDayNight(DayNight::Night),
         Effect::ControlPlayer {
-            what: ObjectSelector::Target(TargetSpec::Opponent),
+            what: ObjectSelector::Target(TargetSpec::opponent()),
             duration: managym::state::ability::PlayerControlDuration::NextCombat,
         },
         Effect::take_extra_turn(),
@@ -1429,9 +1423,9 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::SearchAndExileNamed {
             player: PlayerSelector::TargetController,
-            named: ObjectSelector::Target(TargetSpec::Permanent {
-                predicate: CardPredicate::card_type(CardType::Artifact),
-            }),
+            named: ObjectSelector::Target(TargetSpec::permanent(CardPredicate::card_type(
+                CardType::Artifact,
+            ))),
         },
         Effect::ExileNamed {
             name: "Gray Ogre".into(),
@@ -1449,7 +1443,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::GainControl {
             player: PlayerSelector::You,
-            what: ObjectSelector::Target(TargetSpec::Creature),
+            what: ObjectSelector::Target(TargetSpec::creature()),
             duration: EffectDuration::EndOfTurn,
         },
         Effect::CopyTriggeringObject,
@@ -1462,7 +1456,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::ChangeTarget {
             may_keep: false,
-            target: TargetSpec::SpellOrAbilityWithSingleTarget,
+            target: TargetSpec::spell_or_ability_with_single_target(),
         },
         Effect::AddOneColorManaValue {
             chosen_color: false,
@@ -2908,8 +2902,8 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         );
     }
 
-    // An object actor's controller and "another" are parameters of one
-    // subject: each combination is its own token stream.
+    // Each controller and "another" combination has a distinct token stream.
+    // The unrestricted subject omits its default restriction.
     let mut subjects: Vec<Vec<(TokenKind, i32)>> = Vec::new();
     for controlled_by in [Actor::You, Actor::Opponent, Actor::AnyPlayer] {
         for another in [false, true] {
@@ -2928,13 +2922,18 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
                 }],
                 ..Default::default()
             }));
-            assert!(
-                tokens.contains(&(
-                    TokenKind::Variant,
-                    name_value(&format!("Actor::{controlled_by:?}"))
-                )),
-                "{controlled_by:?}"
-            );
+            let restricted = controlled_by != Actor::AnyPlayer;
+            for (kind, name) in [
+                (TokenKind::Field, "whose".to_string()),
+                (TokenKind::Field, "controlled_by".to_string()),
+                (TokenKind::Variant, format!("Actor::{controlled_by:?}")),
+            ] {
+                assert_eq!(
+                    tokens.contains(&(kind, name_value(&name))),
+                    restricted,
+                    "{controlled_by:?} {name}"
+                );
+            }
             assert!(!subjects.contains(&tokens), "{controlled_by:?} {another}");
             subjects.push(tokens);
         }
@@ -3063,14 +3062,20 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         assert!(duration_code(duration) > 0.0);
     }
     let scopes = [
-        Scope::YouControl,
-        Scope::OpponentsControl,
-        Scope::Battlefield,
+        Scope::controlled_by(Actor::You),
+        Scope::controlled_by(Actor::Opponent),
+        Scope::BATTLEFIELD,
         Scope::TargetPlayerControls,
         Scope::ChosenPlayerControls,
         Scope::DamagedBySourceInCombat,
-        Scope::YouOwnOpponentsControl,
-        Scope::YouControlOpponentsOwn,
+        Scope::Permanents(Whose {
+            controlled_by: Actor::Opponent,
+            owned_by: Actor::You,
+        }),
+        Scope::Permanents(Whose {
+            controlled_by: Actor::You,
+            owned_by: Actor::Opponent,
+        }),
     ];
     let excepts = [
         None,
@@ -3081,7 +3086,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         Some(Except::CreatedThisWay),
         Some(Except::Remembered),
         Some(Except::Matching {
-            controlled_by: Actor::You,
+            whose: Whose::controlled_by(Actor::You),
             predicate: Box::new(CardPredicate {
                 token: true,
                 ..Default::default()
@@ -3184,7 +3189,7 @@ fn every_target_relation_reaches_the_learning_tokens() {
         let clause = Effect::TargetClause {
             requirement: TargetRequirement {
                 relation: Some(relation),
-                ..TargetRequirement::one(TargetSpec::Creature)
+                ..TargetRequirement::one(TargetSpec::creature())
             },
             effects: vec![Effect::gain_life(1)],
         };
@@ -3472,7 +3477,7 @@ fn adventure_learning_tokens_encode_damage_without_printed_identity() {
         panic!("Smaug has an Adventure")
     };
     let spell = std::sync::Arc::make_mut(spell);
-    spell.spell_effects[0] = Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::Creature));
+    spell.spell_effects[0] = Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::creature()));
     assert_ne!(original, definition_tokens(&card, pack).unwrap());
 }
 
@@ -6780,7 +6785,35 @@ fn library_order_and_any_target_are_distinct_learning_rules() {
         tokens_of(&spell(vec![effect(true)]))
     );
     let tokens = tokens_of(&card_definition("Lightning Strike"));
-    assert!(tokens.contains(&(TokenKind::Variant, name_value("TargetSpec::AnyTarget"))));
+    assert!(tokens.contains(&(TokenKind::Structure, name_value("TargetSpec"))));
+    assert!(tokens.contains(&(TokenKind::Field, name_value("players"))));
+    assert!(tokens.contains(&(TokenKind::Variant, name_value("ZoneType::Battlefield"))));
+}
+
+#[test]
+fn target_clause_fields_reach_the_learning_vocabulary() {
+    let pack = default_content_pack();
+    for (spec, field) in [
+        (TargetSpec::player(), "players"),
+        (TargetSpec::spell(), "zones"),
+        (TargetSpec::creature_you_control(), "controlled_by"),
+        (
+            TargetSpec::permanent_you_own(CardPredicate::creature()),
+            "owned_by",
+        ),
+        (TargetSpec::ability(), "abilities"),
+        (
+            TargetSpec::spell_or_ability_with_single_target(),
+            "single_target",
+        ),
+        (TargetSpec::creature(), "predicate"),
+        (TargetSpec::creature_or_spell(), "any_of"),
+    ] {
+        let tokens = rules_tokens_unchecked(&spec, pack).unwrap();
+        let missing = missing_program_tokens(&tokens);
+        assert!(missing.is_empty(), "{field}: {missing:?}");
+        assert!(tokens.contains(&(TokenKind::Field as u16, name_value(field))));
+    }
 }
 
 /// Secret of Bloodbending's scheduled/active authority is public state;
@@ -7122,7 +7155,7 @@ fn lunar_insight_catalog_tokens_describe_its_draw_amount() {
         "ObjectProperty::ManaValue",
         "Aggregate::Distinct",
         "ObjectSelector::Each",
-        "Scope::YouControl",
+        "Scope::Permanents",
         "CardType::Land",
     ] {
         assert!(
@@ -7497,7 +7530,7 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
                 "EntryScope::OtherYouControl",
                 "EffectValue::Objects",
                 "ObjectSelector::Each",
-                "Scope::YouControl",
+                "Scope::Permanents",
             ][..],
         ),
         (
@@ -7507,7 +7540,7 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
                 "ObjectProperty::Power",
                 "Aggregate::Max",
                 "ObjectSelector::Each",
-                "Scope::YouControl",
+                "Scope::Permanents",
             ][..],
         ),
         (

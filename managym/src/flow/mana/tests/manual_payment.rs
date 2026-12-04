@@ -237,7 +237,7 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
             } else {
                 2.into()
             },
-            ObjectSelector::Target(TargetSpec::Player),
+            ObjectSelector::Target(TargetSpec::player()),
         );
         let scope = StaticScope::YouControl(CardPredicate {
             named: Some("Gray Ogre".into()),

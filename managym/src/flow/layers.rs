@@ -861,7 +861,9 @@ impl ReadSet {
                 max_mana_value,
                 ..
             } => {
-                if *of != Scope::Battlefield || matches!(except, Some(Except::Matching { .. })) {
+                if !matches!(of, Scope::Permanents(whose) if whose.controlled_by.is_any())
+                    || matches!(except, Some(Except::Matching { whose, .. }) if !whose.controlled_by.is_any())
+                {
                     self.fields |= CONTROL;
                 }
                 self.predicate(predicate);
@@ -2286,15 +2288,8 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                 exact_mana_value,
                 max_mana_value,
             } => {
-                if !matches!(
-                    of,
-                    Scope::YouControl
-                        | Scope::YouControlOpponentsOwn
-                        | Scope::OpponentsControl
-                        | Scope::YouOwnOpponentsControl
-                        | Scope::Battlefield
-                        | Scope::ChosenPlayerControls
-                ) || !matches!(except, None | Some(Except::This | Except::Matching { .. }))
+                if !matches!(of, Scope::Permanents(_) | Scope::ChosenPlayerControls)
+                    || !matches!(except, None | Some(Except::This | Except::Matching { .. }))
                 {
                     return None;
                 }
@@ -2313,22 +2308,20 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     let player = eval.controller(id);
                     let object = eval.input.permanent(id).object;
                     let in_scope = match of {
-                        Scope::YouControl | Scope::YouControlOpponentsOwn => player == controller,
-                        Scope::OpponentsControl | Scope::YouOwnOpponentsControl => {
-                            player != controller
+                        Scope::Permanents(whose) => {
+                            whose.matches(controller, player, || Some(eval.input.record(id).owner))
                         }
-                        Scope::Battlefield => true,
                         Scope::ChosenPlayerControls => chosen == Some(player),
                         _ => unreachable!(),
                     };
                     if in_scope
-                        && of.includes_owner(|| eval.input.record(id).owner == controller)
                         && eval.input.phased_in(id)
                         && !(source == Some(object) && matches!(except, Some(Except::This)))
                         && !matches!(
                             except,
-                            Some(Except::Matching { controlled_by, predicate: excluded })
-                                if controlled_by.includes(controller, player) && eval.matches(id, excluded, self.source)
+                            Some(Except::Matching { whose, predicate: excluded })
+                                if whose.matches(controller, player, || Some(eval.input.record(id).owner))
+                                    && eval.matches(id, excluded, self.source)
                         )
                         && eval.matches(id, predicate, self.source)
                         && exact.is_none_or(|n| eval.input.mana_value(id) == n)
@@ -4125,11 +4118,7 @@ impl CharacteristicView<'_> {
                             .any(|t| t.eq_ignore_ascii_case(s))
                     }
                 })
-                && p.card_type.is_none_or(|t| self.types.types.contains(&t))
-                && (p.card_types_any.is_empty()
-                    || p.card_types_any
-                        .iter()
-                        .any(|t| self.types.types.contains(t)))
+                && p.matches_card_types(|t| self.types.types.contains(&t))
                 && p.subtype.as_ref().is_none_or(|s| self.has_subtype(s))
                 && (p.subtypes_any.is_empty() || p.subtypes_any.iter().any(|s| self.has_subtype(s)))
                 && (p.colors_any.is_empty() || p.colors_any.iter().any(|c| self.colors.contains(c)))

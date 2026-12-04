@@ -140,7 +140,7 @@ fn dispossess() -> CardDefinition {
                 count: None,
                 artifact_only: true,
             }],
-            targeting: vec![TargetRequirement::one(TargetSpec::Opponent)],
+            targeting: vec![TargetRequirement::one(TargetSpec::opponent())],
             text_box: text_box.into(),
             ..Default::default()
         },

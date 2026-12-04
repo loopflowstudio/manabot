@@ -1,11 +1,13 @@
-use super::card::{Keyword, Keywords};
+use std::{borrow::Cow, sync::LazyLock};
+
+use super::card::{CardType, Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, PublicId};
 use super::mana::{Color, Mana, ManaCost, ManaSpending};
 use super::payment::{How, Toward};
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
-use super::zone::ZoneType;
+use super::zone::{ZoneSet, ZoneType};
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Ability {
@@ -185,28 +187,27 @@ impl<'a> TriggerRule<'a> {
     }
 
     /// Keep the whole rule until modes are final, then run them in rules order (CR 700.2b).
-    pub fn effects_for_modes(
-        self,
-        chosen_modes: Option<&[usize]>,
-    ) -> std::borrow::Cow<'a, [Effect]> {
-        match (self.effects, chosen_modes) {
-            ([Effect::TriggerModes(rule)], Some(chosen_modes)) => rule
-                .selected(chosen_modes)
-                .cloned()
-                .collect::<Vec<_>>()
-                .into(),
-            _ => self.effects.into(),
+    pub fn effects_for_modes(self, chosen_modes: Option<&[usize]>) -> Cow<'a, [Effect]> {
+        match self.modes().zip(chosen_modes) {
+            Some((rule, chosen)) => Cow::Owned(rule.selected(chosen).cloned().collect()),
+            None => Cow::Borrowed(self.effects),
         }
     }
 
     /// Target clauses belong to the program selected at placement.
-    pub fn target_requirements(self, chosen_modes: Option<&[usize]>) -> Vec<TargetRequirement> {
-        effect_target_requirements(&self.effects_for_modes(chosen_modes))
+    pub fn target_requirements(
+        self,
+        chosen_modes: Option<&[usize]>,
+    ) -> Cow<'a, [TargetRequirement]> {
+        match self.modes().zip(chosen_modes) {
+            Some((rule, chosen)) => effect_target_requirements(rule.selected(chosen)),
+            None => effect_target_requirements(self.effects),
+        }
     }
 
     /// Show the intervening condition with the program in observation frames.
     /// Until modes are chosen, show the whole rule.
-    pub fn shown(self, chosen_modes: Option<&[usize]>) -> std::borrow::Cow<'a, [Effect]> {
+    pub fn shown(self, chosen_modes: Option<&[usize]>) -> Cow<'a, [Effect]> {
         let effects = self.effects_for_modes(chosen_modes);
         match self.intervening_if {
             Some(condition) => vec![Effect::If {
@@ -974,20 +975,17 @@ impl Condition {
     }
 }
 
-/// The player who performs a trigger's event, relative to the ability's
-/// controller ("you"). Resolution-time players are `PlayerSelector`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+/// A player relative to the ability's controller ("you").
+/// Resolution-time player references use `PlayerSelector`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Actor {
     You,
     Opponent,
+    #[default]
     AnyPlayer,
 }
 
 impl Actor {
-    pub fn any() -> Self {
-        Self::AnyPlayer
-    }
-
     pub fn is_any(&self) -> bool {
         *self == Self::AnyPlayer
     }
@@ -1003,6 +1001,55 @@ impl Actor {
             Actor::Opponent => player != you,
             Actor::AnyPlayer => true,
         }
+    }
+}
+
+/// Ownership and control restrictions relative to the ability's controller.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Whose {
+    #[serde(skip_serializing_if = "Actor::is_any")]
+    pub controlled_by: Actor,
+    #[serde(skip_serializing_if = "Actor::is_any")]
+    pub owned_by: Actor,
+}
+
+impl Whose {
+    pub const ANY: Self = Self {
+        controlled_by: Actor::AnyPlayer,
+        owned_by: Actor::AnyPlayer,
+    };
+
+    pub const fn controlled_by(actor: Actor) -> Self {
+        Self {
+            controlled_by: actor,
+            ..Self::ANY
+        }
+    }
+
+    pub const fn owned_by(actor: Actor) -> Self {
+        Self {
+            owned_by: actor,
+            ..Self::ANY
+        }
+    }
+
+    pub fn is_any(&self) -> bool {
+        self.controlled_by.is_any() && self.owned_by.is_any()
+    }
+
+    pub fn matches(
+        self,
+        you: PlayerId,
+        controller: PlayerId,
+        owner: impl FnOnce() -> Option<PlayerId>,
+    ) -> bool {
+        self.controlled_by.includes(you, controller) && self.matches_owner(you, owner)
+    }
+
+    /// Read the owner only when the restriction names one.
+    pub fn matches_owner(self, you: PlayerId, owner: impl FnOnce() -> Option<PlayerId>) -> bool {
+        self.owned_by.is_any() || owner().is_some_and(|owner| self.owned_by.includes(you, owner))
     }
 }
 
@@ -1150,11 +1197,11 @@ pub enum TriggerSubject {
     Attached,
     /// A creature dealt damage by this exact source this turn.
     CreatureDamagedByThis,
-    /// "a/another [predicate] [controlled_by controls]": an object whose
-    /// controller is `controlled_by`, relative to the ability's controller.
+    /// "a/another [predicate]" with the specified owner and controller.
     /// `another` excludes the source itself (CR 109.4).
     Matching {
-        controlled_by: Actor,
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
         predicate: Box<CardPredicate>,
         another: bool,
     },
@@ -1164,7 +1211,7 @@ impl TriggerSubject {
     /// "a/another [predicate] [controlled_by controls]".
     pub fn matching(controlled_by: Actor, predicate: CardPredicate, another: bool) -> Self {
         Self::Matching {
-            controlled_by,
+            whose: Whose::controlled_by(controlled_by),
             predicate: Box::new(predicate),
             another,
         }
@@ -2007,12 +2054,8 @@ pub enum ObjectSelector {
 /// Whose battlefield permanents an [`ObjectSelector::Each`] ranges over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Scope {
-    /// Permanents the resolving player controls.
-    YouControl,
-    /// Permanents the resolving player's opponents control.
-    OpponentsControl,
-    /// Every permanent on the battlefield.
-    Battlefield,
+    /// Battlefield permanents with the specified owner and controller.
+    Permanents(Whose),
     /// Permanents the frame's primary target player controls ("creatures
     /// target player controls").
     TargetPlayerControls,
@@ -2021,19 +2064,13 @@ pub enum Scope {
     ChosenPlayerControls,
     /// Permanents controlled by a player the exact source hit in combat this turn.
     DamagedBySourceInCombat,
-    /// Permanents you own that an opponent controls.
-    YouOwnOpponentsControl,
-    /// Permanents you control that an opponent owns.
-    YouControlOpponentsOwn,
 }
 
 impl Scope {
-    pub fn includes_owner(self, owned_by_you: impl FnOnce() -> bool) -> bool {
-        match self {
-            Self::YouOwnOpponentsControl => owned_by_you(),
-            Self::YouControlOpponentsOwn => !owned_by_you(),
-            _ => true,
-        }
+    pub const BATTLEFIELD: Self = Self::Permanents(Whose::ANY);
+
+    pub const fn controlled_by(actor: Actor) -> Self {
+        Self::Permanents(Whose::controlled_by(actor))
     }
 }
 
@@ -2053,10 +2090,10 @@ pub enum Except {
     CreatedThisWay,
     /// Permanents bound in `frame.remembered` during this resolution.
     Remembered,
-    /// Permanents matching `predicate` controlled by `controlled_by` relative
-    /// to the resolving player ("except for tokens you control").
+    /// Permanents matching the predicate and the specified owner and controller.
     Matching {
-        controlled_by: Actor,
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
         predicate: Box<CardPredicate>,
     },
 }
@@ -2103,19 +2140,19 @@ impl ObjectSelector {
 
     /// "Each [predicate] you control".
     pub fn each_you_control(predicate: CardPredicate) -> Self {
-        Self::each(Scope::YouControl, predicate)
+        Self::each(Scope::controlled_by(Actor::You), predicate)
     }
 
     /// Recognize the same unrestricted selection used by counts and thresholds.
     pub fn as_each_you_control(&self) -> Option<&CardPredicate> {
         match self {
             Self::Each {
-                of: Scope::YouControl,
+                of,
                 predicate,
                 except: None,
                 max_mana_value: None,
                 exact_mana_value: None,
-            } => Some(predicate),
+            } if *of == Scope::controlled_by(Actor::You) => Some(predicate),
             _ => None,
         }
     }
@@ -2134,7 +2171,7 @@ impl ObjectSelector {
     /// "Each other [predicate] you control".
     pub fn each_other_you_control(predicate: CardPredicate) -> Self {
         Self::Each {
-            of: Scope::YouControl,
+            of: Scope::controlled_by(Actor::You),
             predicate,
             except: Some(Except::This),
             max_mana_value: None,
@@ -2258,7 +2295,10 @@ pub struct Modes {
 }
 
 impl Modes {
-    pub fn selected<'a>(&'a self, chosen: &'a [usize]) -> impl Iterator<Item = &'a Effect> {
+    pub fn selected<'a, 'm>(
+        &'a self,
+        chosen: &'m [usize],
+    ) -> impl Iterator<Item = &'a Effect> + Clone + use<'a, 'm> {
         chosen.iter().flat_map(|&index| &self.modes[index])
     }
 }
@@ -3046,7 +3086,7 @@ pub enum Effect {
     /// At spell level, announce before targets. A nested choice resolves in place.
     Modal(Modes),
     /// "Counter [the spell or ability] unless its controller pays [cost]."
-    /// Acts on the frame's chosen `TargetSpec::Spell` target (It'll Quench
+    /// Acts on the frame's chosen `TargetSpec::spell()` target (It'll Quench
     /// Ya!) or, when no targets were declared, the trigger-context spell or
     /// ability (ward). No triggered ability with an optional spell target may
     /// use it.
@@ -3194,86 +3234,322 @@ impl Modification<EffectValue> {
 }
 
 /// The target spec of [`Scope::TargetPlayerControls`].
-static TARGET_PLAYER: TargetSpec = TargetSpec::Player;
+static TARGET_PLAYER: LazyLock<TargetSpec> = LazyLock::new(TargetSpec::player);
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum TargetSpec {
-    PermanentYouOwn {
-        predicate: CardPredicate,
-    },
-    PermanentYouControl {
-        predicate: CardPredicate,
-    },
-    GraveyardCardYouOwn {
-        predicate: CardPredicate,
-    },
-    /// "target [predicate] card from your graveyard with mana value less
-    /// than or equal to this creature's power": the power of the ability's
-    /// source as it is or last existed bounds the choice.
-    GraveyardCardYouOwnWithinSourcePower {
-        predicate: CardPredicate,
-    },
-    /// "target [predicate] card from a graveyard": any player's.
-    GraveyardCard {
-        predicate: CardPredicate,
-    },
-    /// "target [predicate] from the battlefield or [predicate] card from a
-    /// graveyard" (Savior of Ollenbock): one clause over both zones.
-    PermanentOrGraveyardCard {
-        predicate: CardPredicate,
-    },
-    /// "[predicate] card from that player's graveyard": an opponent's.
-    GraveyardCardOpponentOwns {
-        predicate: CardPredicate,
-    },
-    Player,
-    Opponent,
-    Permanent {
-        predicate: CardPredicate,
-    },
-    Creature,
+/// The admissible players, objects and stack abilities of one targeting clause.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct TargetSpec {
+    /// Which players may be targeted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub players: Option<Actor>,
+    /// Zones whose permanents, cards and spells may be targeted. Stack names spells.
+    #[serde(skip_serializing_if = "ZoneSet::is_empty")]
+    pub zones: ZoneSet,
+    /// Owner and controller relative to the source's controller.
+    #[serde(skip_serializing_if = "Whose::is_any")]
+    pub whose: Whose,
+    /// Include activated and triggered abilities on the stack.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub abilities: bool,
+    /// Require a stack object with exactly one target.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub single_target: bool,
+    /// Exclude spells cast from their owner's hand.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub not_cast_from_owners_hand: bool,
+    /// Characteristics of the permanent, card or spell.
+    #[serde(skip_serializing_if = "CardPredicate::is_default")]
+    pub predicate: CardPredicate,
+    /// Flat alternatives whose conditions differ by target kind.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub any_of: Vec<TargetSpec>,
+}
+
+impl TargetSpec {
+    pub fn objects(zones: ZoneSet, predicate: CardPredicate) -> Self {
+        Self {
+            zones,
+            predicate,
+            ..Self::default()
+        }
+    }
+
+    pub fn permanent(predicate: CardPredicate) -> Self {
+        Self::objects(ZoneSet::single(ZoneType::Battlefield), predicate)
+    }
+
+    pub fn permanent_you_control(predicate: CardPredicate) -> Self {
+        Self {
+            whose: Whose::controlled_by(Actor::You),
+            ..Self::permanent(predicate)
+        }
+    }
+
+    pub fn permanent_opponent_controls(predicate: CardPredicate) -> Self {
+        Self {
+            whose: Whose::controlled_by(Actor::Opponent),
+            ..Self::permanent(predicate)
+        }
+    }
+
+    pub fn permanent_you_own(predicate: CardPredicate) -> Self {
+        Self {
+            whose: Whose::owned_by(Actor::You),
+            ..Self::permanent(predicate)
+        }
+    }
+
+    pub fn creature() -> Self {
+        Self::permanent(CardPredicate::creature())
+    }
+
+    pub fn creature_you_control() -> Self {
+        Self::permanent_you_control(CardPredicate::creature())
+    }
+
+    pub fn creature_opponent_controls() -> Self {
+        Self::permanent_opponent_controls(CardPredicate::creature())
+    }
+
+    pub fn land_you_control() -> Self {
+        Self::permanent_you_control(CardPredicate::card_type(CardType::Land))
+    }
+
+    pub fn graveyard_card(predicate: CardPredicate) -> Self {
+        Self::objects(ZoneSet::single(ZoneType::Graveyard), predicate)
+    }
+
+    pub fn graveyard_card_you_own(predicate: CardPredicate) -> Self {
+        Self {
+            whose: Whose::owned_by(Actor::You),
+            ..Self::graveyard_card(predicate)
+        }
+    }
+
+    pub fn graveyard_card_opponent_owns(predicate: CardPredicate) -> Self {
+        Self {
+            whose: Whose::owned_by(Actor::Opponent),
+            ..Self::graveyard_card(predicate)
+        }
+    }
+
+    pub fn player() -> Self {
+        Self {
+            players: Some(Actor::AnyPlayer),
+            ..Self::default()
+        }
+    }
+
+    pub fn opponent() -> Self {
+        Self {
+            players: Some(Actor::Opponent),
+            ..Self::default()
+        }
+    }
+
     /// Creature, player, planeswalker or battle (CR 115.4).
-    AnyTarget,
-    /// "target player or planeswalker".
-    PlayerOrPlaneswalker,
-    /// "target opponent or planeswalker".
-    OpponentOrPlaneswalker,
-    Spell,
-    /// "target spell or ability with a single target".
-    SpellOrAbilityWithSingleTarget,
-    /// "target activated or triggered ability" on the stack.
-    Ability,
-    /// "target spell, activated ability, or triggered ability".
-    SpellOrAbility,
-    /// "target spell or permanent with mana value `min_mana_value` or
-    /// greater" (Divide by Zero).
-    SpellOrPermanent {
-        min_mana_value: u8,
-    },
-    /// "target creature or spell".
-    CreatureOrSpell,
-    /// "target [predicate] spell" ("noncreature spell"), optionally one
-    /// `controller` controls ("spell you don't control") or one that "wasn't
-    /// cast from its owner's hand": a copy (CR 707.10) or a spell cast from
-    /// any other zone.
-    SpellMatching {
-        predicate: CardPredicate,
-        #[serde(default = "Actor::any", skip_serializing_if = "Actor::is_any")]
-        controller: Actor,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        not_cast_from_owners_hand: bool,
-    },
-    /// "target creature you control" — relative to the caster/controller.
-    CreatureYouControl,
-    /// "target creature an opponent controls".
-    CreatureOpponentControls,
-    /// "target land you control" (earthbend).
-    LandYouControl,
-    /// "target [predicate] permanent an opponent controls" (Earth Kingdom
-    /// Jailer: artifact/creature/enchantment with mana value 3+).
-    PermanentOpponentControls {
-        predicate: CardPredicate,
-    },
+    pub fn any_target() -> Self {
+        Self {
+            players: Some(Actor::AnyPlayer),
+            ..Self::permanent(CardPredicate {
+                card_types_any: vec![CardType::Creature, CardType::Planeswalker, CardType::Battle],
+                ..CardPredicate::default()
+            })
+        }
+    }
+
+    pub fn player_or_planeswalker() -> Self {
+        Self {
+            players: Some(Actor::AnyPlayer),
+            ..Self::permanent(CardPredicate::card_type(CardType::Planeswalker))
+        }
+    }
+
+    pub fn opponent_or_planeswalker() -> Self {
+        Self {
+            players: Some(Actor::Opponent),
+            ..Self::player_or_planeswalker()
+        }
+    }
+
+    pub fn spell() -> Self {
+        Self::spell_matching(CardPredicate::default())
+    }
+
+    pub fn spell_matching(predicate: CardPredicate) -> Self {
+        Self::objects(ZoneSet::single(ZoneType::Stack), predicate)
+    }
+
+    pub fn ability() -> Self {
+        Self {
+            abilities: true,
+            ..Self::default()
+        }
+    }
+
+    pub fn spell_or_ability() -> Self {
+        Self {
+            abilities: true,
+            ..Self::spell()
+        }
+    }
+
+    pub fn spell_or_ability_with_single_target() -> Self {
+        Self {
+            single_target: true,
+            ..Self::spell_or_ability()
+        }
+    }
+
+    pub fn spell_or_permanent(predicate: CardPredicate) -> Self {
+        Self::objects(
+            ZoneSet::of(&[ZoneType::Stack, ZoneType::Battlefield]),
+            predicate,
+        )
+    }
+
+    pub fn permanent_or_graveyard_card(predicate: CardPredicate) -> Self {
+        Self::objects(
+            ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]),
+            predicate,
+        )
+    }
+
+    pub fn creature_or_spell() -> Self {
+        Self::any_of(vec![Self::creature(), Self::spell()])
+    }
+
+    pub fn any_of(branches: Vec<Self>) -> Self {
+        assert!(
+            branches.iter().all(|branch| branch.any_of.is_empty()),
+            "target alternatives must be flat"
+        );
+        Self {
+            any_of: branches,
+            ..Self::default()
+        }
+    }
+
+    pub fn branches(&self) -> impl Iterator<Item = &Self> {
+        std::iter::once(self).chain(&self.any_of)
+    }
+
+    /// The player selector of this branch.
+    pub fn player_selector(&self) -> Option<Actor> {
+        self.players.filter(|_| !self.single_target)
+    }
+
+    pub fn accepts_players(&self) -> bool {
+        self.branches()
+            .any(|branch| branch.player_selector().is_some())
+    }
+
+    pub fn matches_player(&self, you: PlayerId, player: PlayerId) -> bool {
+        self.branches()
+            .filter_map(Self::player_selector)
+            .any(|actor| actor.includes(you, player))
+    }
+
+    /// Whether this branch can target an object in the zone. Stack names spells.
+    pub fn targets_zone(&self, zone: ZoneType) -> bool {
+        self.zones.contains(zone)
+            && (zone == ZoneType::Stack || !self.single_target)
+            && (zone != ZoneType::Graveyard || self.whose.controlled_by.is_any())
+    }
+
+    pub fn accepts_zone(&self, zone: ZoneType) -> bool {
+        self.branches().any(|branch| branch.targets_zone(zone))
+    }
+
+    /// Whether this branch can target stack abilities, which have no owner.
+    pub fn targets_abilities(&self) -> bool {
+        self.abilities && self.whose.owned_by.is_any()
+    }
+
+    pub fn accepts_abilities(&self) -> bool {
+        self.branches().any(Self::targets_abilities)
+    }
+
+    pub fn permanent_predicates(
+        &self,
+        you: PlayerId,
+        controller: PlayerId,
+        owner: PlayerId,
+    ) -> impl Iterator<Item = &CardPredicate> {
+        self.branches()
+            .filter(move |branch| {
+                branch.targets_zone(ZoneType::Battlefield)
+                    && branch.whose.matches(you, controller, || Some(owner))
+            })
+            .map(|branch| &branch.predicate)
+    }
+
+    pub fn graveyard_predicates(
+        &self,
+        you: PlayerId,
+        owner: PlayerId,
+    ) -> impl Iterator<Item = &CardPredicate> {
+        self.branches()
+            .filter(move |branch| {
+                branch.targets_zone(ZoneType::Graveyard)
+                    && branch.whose.matches_owner(you, || Some(owner))
+            })
+            .map(|branch| &branch.predicate)
+    }
+
+    pub fn spell_predicates(
+        &self,
+        you: PlayerId,
+        controller: PlayerId,
+        owner: PlayerId,
+        targets: usize,
+        cast_from_owners_hand: Option<bool>,
+    ) -> impl Iterator<Item = &CardPredicate> {
+        self.branches()
+            .filter(move |branch| {
+                branch.targets_zone(ZoneType::Stack)
+                    && branch.matches_stack_target_count(targets)
+                    && branch.whose.matches(you, controller, || Some(owner))
+                    && !(branch.not_cast_from_owners_hand && cast_from_owners_hand == Some(true))
+            })
+            .map(|branch| &branch.predicate)
+    }
+
+    pub fn admits_ability(&self, you: PlayerId, controller: PlayerId, targets: usize) -> bool {
+        self.branches().any(|branch| {
+            branch.targets_abilities()
+                && branch.matches_stack_target_count(targets)
+                && branch.whose.controlled_by.includes(you, controller)
+        })
+    }
+
+    fn matches_stack_target_count(&self, targets: usize) -> bool {
+        !self.single_target || targets == 1
+    }
+
+    /// The shared actor across target kinds, preferring control for objects.
+    pub fn preferred_actor(&self) -> Option<Actor> {
+        let mut actors = self.branches().flat_map(|branch| {
+            let object_side = if branch.whose.controlled_by.is_any() {
+                branch.whose.owned_by
+            } else {
+                branch.whose.controlled_by
+            };
+            let has_objects = branch.zones.iter().any(|zone| branch.targets_zone(zone))
+                || branch.targets_abilities();
+            [branch.player_selector(), has_objects.then_some(object_side)]
+                .into_iter()
+                .flatten()
+        });
+        let actor = actors.next()?;
+        (!actor.is_any() && actors.all(|other| other == actor)).then_some(actor)
+    }
+
+    pub fn is_any_target(&self) -> bool {
+        static ANY_TARGET: LazyLock<TargetSpec> = LazyLock::new(TargetSpec::any_target);
+        self == &*ANY_TARGET
+    }
 }
 
 /// One targeting clause of a spell: "[up to] N target [spec]".
@@ -3387,12 +3663,7 @@ impl ObjectSelector {
                 max_mana_value,
             } => {
                 let scope = match of {
-                    Scope::YouControl
-                    | Scope::OpponentsControl
-                    | Scope::Battlefield
-                    | Scope::YouOwnOpponentsControl
-                    | Scope::YouControlOpponentsOwn
-                    | Scope::ChosenPlayerControls => Needs::default(),
+                    Scope::Permanents(_) | Scope::ChosenPlayerControls => Needs::default(),
                     Scope::TargetPlayerControls => Needs::FRAME,
                     Scope::DamagedBySourceInCombat => Needs::FRAME.union(Needs::SOURCE),
                 };
@@ -3459,38 +3730,16 @@ impl ObjectSelector {
                 except: Some(Except::Triggering),
                 ..
             } => read == ContextRead::TriggeringObject,
-            _ => {
-                read == ContextRead::SourcePower
-                    && self
-                        .target_spec()
-                        .is_some_and(TargetSpec::reads_source_power)
-            }
+            _ => false,
         }
-    }
-}
-
-impl TargetSpec {
-    /// "target [predicate] spell", whoever controls it and wherever it was cast from.
-    pub fn spell_matching(predicate: CardPredicate) -> Self {
-        Self::SpellMatching {
-            predicate,
-            controller: Actor::AnyPlayer,
-            not_cast_from_owners_hand: false,
-        }
-    }
-
-    fn reads_source_power(&self) -> bool {
-        matches!(self, Self::GraveyardCardYouOwnWithinSourcePower { .. })
     }
 }
 
 impl TargetRequirement {
     pub fn reads_source_power(&self) -> bool {
-        self.spec.reads_source_power()
-            || self
-                .division
-                .as_ref()
-                .is_some_and(|value| value.reads(ContextRead::SourcePower))
+        self.division
+            .as_ref()
+            .is_some_and(|value| value.reads(ContextRead::SourcePower))
             || self
                 .max_mana_value
                 .as_ref()
@@ -3596,13 +3845,8 @@ impl Effect {
     }
 
     pub fn reads(&self, read: ContextRead) -> bool {
-        let target_reads_power = match self {
-            Self::TargetClause { requirement, .. } => requirement.reads_source_power(),
-            _ => self
-                .target_spec()
-                .is_some_and(TargetSpec::reads_source_power),
-        };
-        if (read == ContextRead::SourcePower && target_reads_power)
+        if (read == ContextRead::SourcePower
+            && matches!(self, Self::TargetClause { requirement, .. } if requirement.reads_source_power()))
             || self
                 .find_selector(|s| s.reads(read).then_some(()))
                 .is_some()
@@ -3902,7 +4146,7 @@ impl Effect {
     /// Gain control of target creature until end of turn, untap it, and
     /// grant it haste until end of turn (Act of Treason).
     pub fn gain_control_untap_and_grant_haste() -> Vec<Self> {
-        let creature = ObjectSelector::Target(TargetSpec::Creature);
+        let creature = ObjectSelector::Target(TargetSpec::creature());
         vec![
             Self::GainControl {
                 player: PlayerSelector::You,
@@ -4144,7 +4388,7 @@ impl Effect {
         }];
         effects.extend(then);
         Effect::EachPlayerChooses {
-            from: ObjectSelector::each(Scope::Battlefield, predicate),
+            from: ObjectSelector::each(Scope::BATTLEFIELD, predicate),
             own: true,
             starting_with_you: false,
             min: count.clone(),
@@ -4751,22 +4995,24 @@ impl From<i32> for EffectValue {
 
 /// Explicit clauses preserve independent targets, including repeated specs.
 /// Unwrapped effects retain the shared "that target" convention.
-pub fn effect_target_requirements(effects: &[Effect]) -> Vec<TargetRequirement> {
-    let clauses: Vec<_> = effects
-        .iter()
-        .filter_map(|effect| match effect {
-            Effect::TargetClause { requirement, .. } => Some(requirement.clone()),
-            _ => None,
-        })
-        .collect();
-    if clauses.is_empty() {
-        effects
-            .iter()
-            .find_map(Effect::target_spec)
-            .map(|spec| vec![TargetRequirement::one(spec.clone())])
-            .unwrap_or_default()
-    } else {
-        clauses
+pub fn effect_target_requirements<'a>(
+    effects: impl IntoIterator<Item = &'a Effect>,
+) -> Cow<'a, [TargetRequirement]> {
+    let mut clauses: Cow<'_, [TargetRequirement]> = Cow::Borrowed(&[]);
+    let mut inferred = None;
+    for effect in effects {
+        match effect {
+            Effect::TargetClause { requirement, .. } if clauses.is_empty() => {
+                clauses = Cow::Borrowed(std::slice::from_ref(requirement));
+            }
+            Effect::TargetClause { requirement, .. } => clauses.to_mut().push(requirement.clone()),
+            _ if clauses.is_empty() && inferred.is_none() => inferred = effect.target_spec(),
+            _ => {}
+        }
+    }
+    match (clauses.is_empty(), inferred) {
+        (true, Some(spec)) => Cow::Owned(vec![TargetRequirement::one(spec.clone())]),
+        _ => clauses,
     }
 }
 
@@ -4985,6 +5231,28 @@ impl TriggerCondition {
 #[cfg(test)]
 mod tests {
     use super::TriggerCondition;
+
+    #[test]
+    fn explicit_target_clauses_override_inference_and_keep_repeated_specs() {
+        use super::{
+            effect_target_requirements, Effect, ObjectSelector, TargetRequirement, TargetSpec,
+        };
+        let inferred = Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::any_target()));
+        let creature = TargetRequirement::one(TargetSpec::creature());
+        let explicit = Effect::TargetClause {
+            requirement: creature.clone(),
+            effects: vec![],
+        };
+
+        assert_eq!(
+            effect_target_requirements([&inferred, &inferred]).as_ref(),
+            [TargetRequirement::one(TargetSpec::any_target())]
+        );
+        assert_eq!(
+            effect_target_requirements([&inferred, &explicit, &inferred, &explicit]).as_ref(),
+            [creature.clone(), creature]
+        );
+    }
 
     #[test]
     fn prepared_preserves_a_nested_once_each_turn_limit() {

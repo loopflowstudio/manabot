@@ -4911,9 +4911,7 @@ mod learn_tests {
         let token = game.move_object(token, ZoneType::Graveyard);
         let card = game.state.players[player.0].deck[0];
         game.move_object(game.state.object_of(card), ZoneType::Graveyard);
-        let spec = crate::state::ability::TargetSpec::GraveyardCard {
-            predicate: CardPredicate::default(),
-        };
+        let spec = crate::state::ability::TargetSpec::graveyard_card(CardPredicate::default());
         let token_target = Target::GraveyardCard(game.state.live(token).unwrap());
         assert!(!game.test_target_is_legal(token_target, &spec, player));
         assert_eq!(
