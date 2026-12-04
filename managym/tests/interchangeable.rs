@@ -983,6 +983,7 @@ fn distinguishing_card_and_selection_cases_stay_separate() {
         waterbend: false,
         flash: true,
         spending: None,
+        spells: None,
         after_turn: None,
         foretold: false,
         on_adventure: false,
