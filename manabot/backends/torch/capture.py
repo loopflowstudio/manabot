@@ -55,6 +55,7 @@ def capture(
     calls: list[dict[str, Any]] = []
     minibatches: list[dict[str, Any]] = []
     collection_seconds = 0.0
+    collection_policy = 0.0
     learner_decisions = 0
     recording_seconds = 0.0
     in_collection = False
@@ -68,23 +69,25 @@ def capture(
     def prepare(
         self: PolicyInference, obs: PolicyObservation
     ) -> Prepared[torch.Tensor]:
-        nonlocal recording_seconds, collection_index, capturing_call
+        nonlocal recording_seconds, collection_policy, collection_index, capturing_call
         if not in_collection:
             return original_prepare(self, obs)
         collection_index += 1
         capturing_call = (
             collection_indices is None or collection_index in collection_indices
         )
-        if not capturing_call:
-            return original_prepare(self, obs)
         tick = time.perf_counter()
         prepared = original_prepare(self, obs)
+        elapsed = time.perf_counter() - tick
+        collection_policy += elapsed
+        if not capturing_call:
+            return prepared
         calls.append(
             {
                 "index": len(calls),
                 "source_call": collection_index,
                 "B": prepared.batch,
-                "prepare": time.perf_counter() - tick,
+                "prepare": elapsed,
                 "forward": 0.0,
             }
         )
@@ -99,10 +102,14 @@ def capture(
     def forward(
         self: ActorCritic, obs: Prepared[torch.Tensor]
     ) -> tuple[torch.Tensor, torch.Tensor]:
+        nonlocal collection_policy
         tick = time.perf_counter()
         result = original_forward(self, obs)
-        if in_collection and capturing_call:
-            calls[-1]["forward"] += time.perf_counter() - tick
+        if in_collection:
+            elapsed = time.perf_counter() - tick
+            collection_policy += elapsed
+            if capturing_call:
+                calls[-1]["forward"] += elapsed
         return result
 
     def collect(self: Collector, *args: Any, **kwargs: Any) -> RolloutBatch:
@@ -187,13 +194,12 @@ def capture(
     if not calls or not minibatches:
         raise RuntimeError("capture did not complete one update")
     shutil.copyfile(initial, out / "initial.pt")
-    policy = sum(c["prepare"] + c["forward"] for c in calls)
     meta.update(
         status="completed",
         wall=time.perf_counter() - started,
         collection_wall=collection_seconds,
-        collection_policy=policy,
-        engine=collection_seconds - policy - recording_seconds,
+        collection_policy=collection_policy,
+        engine=collection_seconds - collection_policy - recording_seconds,
         recording_seconds=recording_seconds,
         learner_decisions=learner_decisions,
         calls=len(calls),
