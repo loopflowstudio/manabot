@@ -1,8 +1,8 @@
 """Screen epochs and learning rate on the set-balanced, from-scratch tla-v3 recipe.
 
 Each candidate faces the one-epoch control at equal updates and at the nearest
-comparable active training time. A checkpoint pair that satisfies both clocks
-plays its crossed deals once.
+comparable active training time. Etude reuses match results when a checkpoint
+pair satisfies both comparisons.
 """
 
 from dataclasses import replace
@@ -107,10 +107,10 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
     ]
 
 
-type Comparison = Literal["heuristic", "updates", "time", "both"]
+type Comparison = Literal["heuristic", "updates", "time"]
 
 
-def seat_name(pop: joint.Population, comparison: str, deal: int) -> str:
+def seat_name(pop: joint.Population, comparison: Comparison, deal: int) -> str:
     return f"{pop.upper()} {comparison} deal {deal + 1}"
 
 
@@ -118,11 +118,11 @@ def evaluation(
     arm: str,
     candidate: CheckpointRecord,
     pop: joint.Population,
-    opponents: dict[Comparison, Code | CheckpointPlayer],
-    family: str,
+    comparison: Comparison,
+    opponent: Code | CheckpointPlayer,
 ) -> EvalJob:
     update = int(candidate.at["updates"])
-    name = f"bracket-{pop}-{arm}-u{update}-{family}"
+    name = f"bracket-{pop}-{arm}-u{update}-{comparison}"
     return EvalJob(
         play_batch=joint.play_batch,
         checkpoints=(candidate,),
@@ -137,7 +137,6 @@ def evaluation(
                     games=1,
                     seeds="one",
                 )
-                for comparison, opponent in opponents.items()
                 for index in range(64 if update == ENDPOINT else 32)
             ),
         ),
@@ -178,67 +177,46 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     jobs: list[EvalJob] = []
     for arm, milestones in policies.items():
         for update, candidate in milestones.items():
-            for pop in joint.POPULATIONS:
-                jobs.append(
-                    evaluation(
-                        arm,
-                        candidate,
-                        pop,
-                        {"heuristic": trophy_heuristic("native-v4")},
-                        "heuristic",
-                    )
-                )
-            if arm == CONTROL or update not in controls:
-                continue
-            equal = controls[update]
-            seconds = candidate.at["training_seconds"]
-            near = time_partner(seconds, controls)
-            equal_player = checkpoint_player(equal.ref)
             opponents: dict[Comparison, Code | CheckpointPlayer] = {
-                "updates": equal_player
+                "heuristic": trophy_heuristic("native-v4")
             }
-            if near is None and comparable_time(seconds, equal.at["training_seconds"]):
-                # Wait until the same-update pairing's clock label is settled.
-                continue
-            if near is not None and comparable_time(
-                seconds, near.at["training_seconds"]
-            ):
-                if near == equal:
-                    opponents = {"both": equal_player}
-                else:
+            if arm != CONTROL:
+                if update in controls:
+                    opponents["updates"] = checkpoint_player(controls[update].ref)
+                seconds = candidate.at["training_seconds"]
+                near = time_partner(seconds, controls)
+                if near is not None and comparable_time(
+                    seconds, near.at["training_seconds"]
+                ):
                     opponents["time"] = checkpoint_player(near.ref)
             jobs.extend(
-                evaluation(arm, candidate, pop, opponents, "control")
+                evaluation(arm, candidate, pop, comparison, opponent)
                 for pop in joint.POPULATIONS
+                for comparison, opponent in opponents.items()
             )
     return jobs
 
 
 def report() -> Report:
-    panels = []
-    for pop in joint.POPULATIONS:
-        for title, comparisons in (
-            ("against native-v4", ("heuristic",)),
-            ("against control at equal updates", ("updates", "both")),
-            ("against control at matched active time", ("time", "both")),
-        ):
-            panels.append(
-                head_to_head(
-                    f"{pop.upper()} held out {title}",
-                    [
-                        seat_name(pop, comparison, i)
-                        for comparison in comparisons
-                        for i in range(64)
-                    ],
-                )
-            )
+    titles: dict[Comparison, str] = {
+        "heuristic": "against native-v4",
+        "updates": "against control at equal updates",
+        "time": "against control at matched active time",
+    }
     return Report(
         clock="updates",
         baseline=CONTROL,
         score=Score(
             table="plays", value="score", unit="games", reference=0.5, range=(0.0, 1.0)
         ),
-        evals=tuple(panels),
+        evals=tuple(
+            head_to_head(
+                f"{pop.upper()} held out {title}",
+                [seat_name(pop, comparison, i) for i in range(64)],
+            )
+            for pop in joint.POPULATIONS
+            for comparison, title in titles.items()
+        ),
         ml=(
             *ML,
             Series(

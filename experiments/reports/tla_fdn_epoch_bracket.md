@@ -1,6 +1,6 @@
 # Epochs and learning rate on 50/50 TLA+FDN w384l8
 
-**Exploratory.** No training runs or evaluations executed for this screen, so it reports no playing-strength or training-health numbers. Launch was held before renting a RunPod L40S because the remaining weekly RunPod spending allowance could not be verified from the task specification or the launcher's per-experiment limits. Zero checkpoints were produced, zero evaluation games were played, and experiment spend is USD 0.00. Nothing changes in the standing `tla-v3` recipe; the six-arm experiment definition is validated and ready to run once the weekly RunPod cap and six-slot L40S rental target are confirmed.
+**Exploratory.** The six-arm screen passed offline Etude validation. The launch was held before rental because the remaining weekly RunPod allowance was unknown and the launcher had no six-slot L40S target. The screen spent USD 0.00 and produced zero checkpoints or evaluation games.
 
 ## Question
 
@@ -26,13 +26,13 @@ At the baseline learning rate (`0.0001` cap, `0.5` decaying numerator), the scre
 **Confound separation and cost accounting:**
 
 - *Learned skill vs. deck strength and seat order:* held-out evaluation draws disjoint pools from the 873 playable held-out TLA pools and 1,655 playable held-out FDN pools with closed decklists. Each deal plays four crossed games (both decks × both seats), using the same 32 deals (128 games) per set at updates 100, 200, and 300, and 64 deals (256 games) per set at update 400.
-- *Rules changes and exposure:* all six arms pin the same engine and training commit, v11 observation layout, seed `40902`, from-scratch initialization, and 50/50 per-seat group-balanced training roster (7,859 playable TLA training pools and 14,899 playable FDN training pools). Heuristic scores are read on both updates and `training_seconds` over deals shared by each checkpoint pair. Head-to-head matches pair each candidate against the control at the same update (sample utilization) and at the nearest control checkpoint in active seconds within the standing 15% relative tolerance (wall-clock efficiency; earlier wins ties; unmatched points stay empty; games are reused when both clocks select the same checkpoint).
+- *Rules changes and exposure:* all six arms use the same engine and training commit, v11 observation layout, seed `40902`, from-scratch initialization, and 50/50 per-seat group-balanced training roster (7,859 playable TLA training pools and 14,899 playable FDN training pools). Heuristic scores can be plotted by updates or `training_seconds`. Head-to-head matches pair each candidate against the control at the same update and at the nearest control checkpoint in active seconds within the standing 15% relative tolerance. Earlier checkpoints win ties and unmatched time points stay empty. Etude shares the match results when both comparisons select the same checkpoint pair.
 - *Policy-only compute vs. search:* all evaluations play raw policy checkpoints in `bf16` on owned `mini-r2` with zero search, against the `native-v4` heuristic and head-to-head against the control.
 - *Cost and training health beside strength:* alongside game scores, the screen records Adam steps per update (`numerical/optimizer_steps`), active seconds per update (`3,600 / updates_per_hour`), launcher-recorded USD spend, entropy, KL, critic explained variance (`value_scale/explained_variance`), clip fraction, rejected steps, and RMS log-partition of legal logits (`sqrt(logit_z_loss)`). Training is budgeted at USD 24.00 total across six USD 4.00 / 20-hour slots on one six-slot RunPod L40S, subject to the remaining weekly RunPod allowance.
 
 ## Results
 
-No training runs, checkpoints, or evaluation games executed because launch was held before renting a RunPod L40S. Every planned strength, speed, and training-health measurement is unobserved, and total experiment spend is USD 0.00.
+All six arms stopped before rental.
 
 | Arm | Run state | Updates completed | Active pace (`s/update`) | Spend | Held-out TLA at u400 | Held-out FDN at u400 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -45,7 +45,7 @@ No training runs, checkpoints, or evaluation games executed because launch was h
 
 ## What they support
 
-The executed work supports no claim about playing strength, sample efficiency, wall-clock learning speed, or damped-KL stability under higher epochs or higher learning rates. It verifies only that the six-arm experiment specification (`experiments/tla_fdn_epoch_bracket.py`) passes offline Etude validation (`6 runs, up to 120 machine-hours, $24.00`), that `mini-heart.local` is compatible with Etude SDK 0.5.3 with zero existing runs for `tla_fdn_epoch_bracket`, and that no money was spent before the weekly RunPod cap could be checked.
+Offline validation checks six run declarations, their 20-hour slot limits, and the USD 24.00 total of their declared caps. A simulated checkpoint listing verifies that equal-update evaluations are scheduled as soon as both checkpoints exist, matched-time evaluations use the nearest settled control checkpoint, and the two schedules share Etude match identities when they select the same pair. Strength, training speed, and numerical stability remain unmeasured.
 
 ## Recommendation
 
@@ -53,18 +53,13 @@ Keep the standing `tla-v3` defaults (`epochs=1`, `learning_rate_max=0.0001`, `le
 
 Before launching this screen:
 
-1. Confirm the numeric weekly RunPod spending cap and verify that at least USD 24.00 remains in the current week's allowance.
-2. Add or select a six-slot RunPod L40S on-demand definition on `mini-heart.local`; the three existing L40S definitions (`exp73-layout-gpu-l40s`, `mtg265-resume-l40s`, `bench-rp-l40s`) each allow only one run per machine.
-3. Run launcher commands with Etude SDK 0.5.3 against `mini-heart.local`.
-
-Once those operational prerequisites are settled, run `experiments/tla_fdn_epoch_bracket.py` unchanged and replace the unobserved results in this report with the measured curves, paired-deal intervals, and training-health numbers.
+1. Confirm the weekly spending cap and the remaining RunPod allowance.
+2. Configure a six-slot L40S target on `mini-heart.local` and quote the full rental window, including startup, within the USD 24.00 experiment cap. Use Etude SDK 0.5.3 for launcher commands.
 
 ## Caveats
 
-- **No empirical evidence:** zero training updates and zero evaluation games ran. Do not cite this report as evidence for or against changing epochs or learning rate.
 - **Single-seed design:** once run, all six arms share seed `40902`, so paired-deal intervals describe deal variance on that seed rather than cross-seed replication. Any candidate worth promoting would still need multi-seed confirmation.
-- **Per-experiment vs. weekly spending limits:** `etude limits` enforces per-experiment committed caps rather than a weekly RunPod allowance, so weekly provider spend must be checked outside `etude limits` before launching.
-- **Six-slot L40S rental configuration missing:** launching against the existing single-slot L40S on-demand definitions would not pack all six arms onto one machine and would alter rental cost and startup-allowance exposure.
+- **Runtime ceiling:** Hitting update 400 within 20 hours requires averaging at most 180 seconds per update, even before setup. The previous six-slot L40S benchmark measured 103.3 seconds per update for the one-epoch recipe. Four-epoch arms may time out before the endpoint. [GPU packing benchmark](gpu_packing_bench.md)
 
 ## Appendix
 
@@ -88,7 +83,7 @@ Verified with `etude-sdk==0.5.3` against `mini-heart.local`:
 - `etude checkpoints --experiment tla_fdn_epoch_bracket`: 0 checkpoints.
 - `etude limits`: no spending-limit entry for `tla_fdn_epoch_bracket`.
 - `etude ondemands`: existing RunPod L40S definitions (`exp73-layout-gpu-l40s`, `mtg265-resume-l40s`, `bench-rp-l40s`) each allow 1 run per machine; no 6-slot L40S definition is configured.
-- Local Etude database under SDK 0.5.3 reported a pending `ondemand_startup_allowance` migration (`scratch/questions.md`); `mini-heart.local` was compatible with SDK 0.5.3.
+- The local Etude database reported a pending `ondemand_startup_allowance` migration. The launcher on `mini-heart.local` was compatible with SDK 0.5.3.
 
 ### Pinned commits and inputs
 
@@ -101,3 +96,5 @@ Verified with `etude-sdk==0.5.3` against `mini-heart.local`:
 ### Dated change log
 
 **2026-12-04 UTC — launch held before rental.** Etude validated all six arms at `5786ee7f229b5a410d45f5686722ca151ed76071` and listed no existing runs for `tla_fdn_epoch_bracket`. The mini-heart launcher database was compatible with SDK 0.5.3. MTG-696 omits the amount of the weekly RunPod cap, and the launcher's spending limits are per experiment. The remaining weekly allowance could not be verified. No rental started, no run IDs were assigned, and all checkpoint evaluations remain pending. Experiment spend was USD 0.
+
+**2026-12-04 UTC — evaluation scheduling verified offline.** Equal-update and matched-time evaluations now enter the schedule independently as their checkpoint pairs become available. Both comparisons reuse the same crossed-deal results when their checkpoints coincide.
