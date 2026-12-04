@@ -161,7 +161,7 @@ def test_tla_scorer_isolates_unsupported_v1_match(
             ),
             609,
             "cross",
-            30,
+            120,
             scorer.ARENA,
         )
 
