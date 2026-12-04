@@ -118,3 +118,12 @@ the Doppler provider and storage settings for its individual commands.
 The first admission failed before acquiring a machine because the R2
 grant token was absent from the command environment. Supplying it
 allowed the same frozen smoke to start.
+
+Scored the frozen panel on four local Torch CPU workers in float32,
+using the same scorer that replayed the stored L4 smoke. All training
+arms reached u400 and the comparison's 800 deals passed Command replay.
+The positive score and speed prediction was refuted. See the experiment
+report for the run IDs, metrics, and checkpoint pins. Etude confirms
+all rentals deleted. RunPod has a six-hour last-billing-hour settlement
+delay, so the report records the launcher's provisional total for
+reconciliation at ship review.

@@ -121,7 +121,8 @@ The next concept review must find each of these true (from `scratch/concept-revi
 
 ## Deferred findings
 
-None. All four review findings are `Fix here` and scheduled below.
+RunPod's final bill is pending its ledger window. Reconcile Etude's estimate at
+ship review. Etude confirmed deletion of all five rentals.
 
 ## Passes
 
@@ -129,13 +130,7 @@ None. All four review findings are `Fix here` and scheduled below.
 
 **Pass 2 complete in `0b9b9f16a`** — the TLA scorer matches the writing revision exactly in scalar and vector play, isolates incompatible deals, and preserves stacking beside remembered ranks. [Checks and timings](questions.md#pass-2-writer-parity)
 
-### Pass 3: Paired TLA L4 training and deck-disjoint evaluation (target 4)
-
-- Add the frozen panel and its assertion to `experiments/tla_scene_object_stats.py` and schedule its `play_batch` callback. Bind the scorer in the Etude environment source identity. Commit the report's opening paragraph before scoring (question, numeric prediction, refuting result, USD 15 cap, equal-time checkpoint rule).
-- 10-update L4 CUDA BF16 smoke (train-mode fused-Adam parity `atol=0.002`, u10 Command replay).
-- 2 seeds × 400 updates for `scene-v2-medium` (`HEAD`, seeds `60903, 60904`) and `scene-v1-medium` (`50dd3c8fa9`, same seeds); pinned retained `v11-medium@40903,40904` u400 and `native-v4`.
-- Score on the frozen 64-deal panel (256 crossed games per seed pair) with Command replay: v2 vs. v1 (primary), each vs. v11 u400, each vs. `native-v4`, equal-time checkpoints if active times differ, v2 u400 vs. own u50 (16 deals).
-- Report per-seed results, whole-deal joint bootstrap CIs, active seconds and unused time, per-phase timings, invalid games and replay failures, checkpoint SHA-256s, verified rental deletion, settled spend.
+**Pass 3 executed from `8281f3574`** — the L4 parity smoke passed, all four matched arms completed u400, and all 3,200 held-out games passed Command replay. v2 scored 51.0% at equal updates and 43.4% at equal active time. Both seeds exceeded the 1.05× time ceiling. [Results and provisional spend](../experiments/reports/tla-scene-object-stats.md)
 
 ## Acceptance check and demo
 
@@ -156,7 +151,7 @@ Expected result: all tests pass; `_Scene.columns()` exposes the 47 `ObjectNode` 
 
 **Experiment acceptance check (Pass 3):**
 ```bash
-uv run etude report experiments/tla_scene_object_stats.py --source r2://manabot/jobs
+uv run etude report experiments/tla_scene_object_stats.py --source r2://manabot/jobs/tla_scene_object_stats
 ```
 Expected result: both 400-update v2 Scene and matched v1 Scene seeds complete with zero unreadable-game aborts, all scheduled games on the frozen deck-disjoint 64-deal panel (256 games/seed pair) pass Command replay, and `experiments/reports/tla-scene-object-stats.md` reports paired held-out scores with whole-deal 95% CIs, active L4 wall-time ratios, per-row phase timings, and settled spend within the USD 15 cap.
 
