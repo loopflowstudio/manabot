@@ -1,11 +1,17 @@
-at: f3a22edf5d9b8d6f2a0fc9d6a74f4d2e4e343982
+at: edd11456f3c139dc675422ab79cede8db8f0303a
 first:
   - path: docs/engine.md
     why: Scene card frames and disclosure in play
   - path: experiments/reports/tla-scene-object-stats.md
-    why: Frozen comparison and L4 evidence
+    why: Frozen TLA comparison and refuted prediction
   - path: managym/src/scene/nodes.rs
     why: Object columns and evergreen keyword order
+  - path: managym/src/flow/play.rs
+    why: Shared mana value for announcement and prohibitions
+  - path: managym/src/flow/resolution.rs
+    why: Shared power and toughness evaluation
+  - path: managym/src/scene/choices.rs
+    why: Apply the chosen spell's mana value
   - path: managym/src/scene/objects.rs
     why: Visible appearances, remembered ranks, and sideboard inventory
   - path: managym/src/flow/decision.rs
@@ -13,15 +19,19 @@ first:
   - path: managym/src/scene/mod.rs
     why: Battlefield cards, references, and remembered rank joins
   - path: experiments/tla_scene_object_stats.py
-    why: Paired training, held-out deals, and writer-layout scoring
+    why: Frozen deals, writer-layout scoring, and report selections
   - path: manabot/eval/vector.py
     why: Keep scoring other deals after a rejected decision
   - path: tests/model/test_scene_board_facts.py
     why: Characteristic-defining power through scry and casting
+  - path: tests/model/test_scene_faces.py
+    why: Disturb, modal, and Omen mana values
+  - path: managym/cards/tests/cards/vow.rs
+    why: Disturb legality under Void Winnower
   - path: tests/model/test_scene_learn.py
     why: Retrieval, public reveals, and controlled-player privacy
   - path: tests/eval/test_tla_scene_object_stats.py
-    why: Paired schedule, checkpoint admission, and deal isolation
+    why: Report selection, checkpoint admission, and deal isolation
   - path: scratch/questions.md
-    why: CPU timings and parity with the writing revision
+    why: Timing, writer parity, and review verification
 hide: []

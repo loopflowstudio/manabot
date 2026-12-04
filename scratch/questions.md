@@ -133,3 +133,31 @@ reconciliation at ship review.
 - **Disturb mana value is a native legality fix, not only a Scene column.** Fix the shared `CastChoices` read so Void Winnower stops forbidding odd disturb Auras; call out the legality change at ship. Frozen TLA scores stand on their writing revisions.
 - **Inventory gate:** main deck + visible in-game cards; the sideboard never enables itself. Exact reachability passed over for per-decision cost. For ship-review.
 - **Keep the card frame as the private Scene layout** despite the refuted 55% / 1.05× prediction — ship-review decides.
+
+## Pass 4 review fixes
+
+Started at `61629183d3f3a38b2ffdb4892b089370d6ae6b98`. The cast and Scene
+fixes are in `a1c08464e`. The report selection and its schedule check are in
+`edd11456f`. The report derives names from the frozen deal definitions, so
+rendering retained results does not need to reload the source deck corpus.
+
+The four Pass 3 training arms reached u400 and all 3,200 scored games passed
+Command replay. The joint prediction was refuted with 51.0% at equal updates,
+43.4% at equal time, and active-time ratios of 1.0550× and 1.0526×.
+Re-rendering from the local Etude records confirmed first-seat scores for all
+14 panels, including 137/256 and 124/256 in the primary pair and 51/64 and
+53/64 in the earlier-self pair. The HTML is at
+`/tmp/mtg698-scene-comparison-report/tla_scene_object_stats.html`. Final
+RunPod settlement remains with ship review.
+
+The directed Disturb, Void Winnower, modal, Adventure and Omen checks passed
+(11 tests, 35.14 s build and 0.113 s execution). Three native Scene tests
+passed (35.12 s build and 0.05 s execution). The verifier's dev extension
+built in 65 s. The focused Python Scene, scorer, and boundary checks finished
+with 73 passed and two environment skips in 15.23 s. The pinned v11 pilot
+replay, bounded Learn encoder, and two-stream CPU collection and learner
+smoke all passed in 4.08 s. The final report schedule check passed in 0.94 s.
+Public API and formatting checks passed. The verifier preview selected
+all 17 card binaries plus the rules and conformance suites. Those broad
+checks go to CI under the local test scope, with no full verifier receipt
+for this pass.
