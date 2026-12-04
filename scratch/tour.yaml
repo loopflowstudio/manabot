@@ -1,4 +1,4 @@
-at: f4a510783c2af8bc26478479ad2b06c7a76f1e42
+at: dbd6e04c7dba374b2e5c3d71b4f2219cc747f5a3
 first:
   - path: docs/training.md
     why: Fork behavior, disk budget and exact-deck limits
@@ -14,8 +14,12 @@ first:
     why: Rolling saves restore the full learner
   - path: manabot/backends/torch/semantic_cards.py
     why: Allocate stored programs and retained embedding rows
+  - path: manabot/backends/torch/runtime.py
+    why: Build pretrained models at saved fact-kind and token counts
   - path: manabot/belief/deck_hypothesis.py
     why: Both deck hypothesizers use the shared catalog binding
   - path: tests/training/test_warm_fork.py
     why: Output parity, inherited moments, retry and backfill
-hide: []
+hide:
+  - path: scratch/qa.html
+    why: Compiled QA review page; source is scratch/qa.page.html
