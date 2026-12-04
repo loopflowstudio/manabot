@@ -161,15 +161,11 @@ No authentication, credentials, outbound telemetry, untrusted user input, or dep
 
 ### Pass 1a: Freeze evaluation — `8b57f7bb9` declares the 64 deck-disjoint deals, raw milestone jobs, equal-time admission, and Torch CPU scoring. The local smoke reopened raw u1 and replayed all four legs of one deal.
 
-### Pass 1b: Same-host L4 re-time and CUDA profile *(next pass)*
-
-- **Builds:** Wire the timing job into `experiments/tla_scene_throughput.py`, reusing update measurement in `scripts/bench_training_update.py`. Run post-R14 Scene, pre-R14 Scene (old scorer), and v11 serially on one L4, alternating order, with 10 unprofiled updates each at 16 streams. Use a separate CUDA `torch.profiler` trace and `sdpa_receipt.json` for attribution. Probe 64–256 rows and run a 5-update `w160l8` spot check (target 5). The report's opening prediction was committed at `3ae33f372` before scoring.
-- Use each update's `rows` diagnostic, the size of the collected learning batch. The `retained` diagnostic counts actor rows after advantage filtering. Active update seconds come from the two top-level collection and learning timers.
-- **Teaches:** the real same-host per-row ratio, the split between host prep / H2D / `packed_gru` / indexing backward / attention / launch overhead, and whether head width 24 hits flash. Re-ranks Pass 2: the Rust preparer is built only if host prep is a measured bottleneck.
-- **Cost:** `≤ USD 1.50`.
+### Pass 1b: Same-host timing harness — `4d58d6616` added the single-L4 job, paired retained-row traces, and wide probes. CPU smoke passed. L4 baseline, dispatch and CUDA parity remain pending.
 
 ### Pass 2: Fix the measured bottlenecks (shared kernels, preparer if justified, transfer)
 
+- Begin with the dedicated L4 timing job in `experiments/tla_scene_throughput.py --stage timing` and inspect `timing.json` plus `profiles/*/sdpa_receipt.json`. The direct quote returned no placement and the Etude scheduler reported a stale loop. CPU smoke is wiring evidence. The declared frontier sizes use 16- and 20-wide heads, so read dispatch for those settings and leave the width-24 hypothesis unmeasured.
 - Chunked recurrence and repeated-index gather shared with v11 (target 8); native preparer as the single production owner if Pass 1 justifies it (target 6); per-layout transfer extras (target 7); contiguous printing bank only if measured. Equivalence tests: Rust vs Python reference math (`≤ 1e-6`), error parity for unadmitted words/definitions, empty tables, post-64-step span gradients, `test_train_mode_collection_and_learner_agree_before_and_after_update`, MTG-609 checkpoint rescoring, public API and boundaries. L4 re-time with the Pass 1 harness.
 
 ### Pass 3: `torch.compile` for the Scene graph trunk

@@ -1,8 +1,12 @@
-at: 8b57f7bb91c68f0e0f29d19ee41a05f455dc1f39
+at: 4d58d66169768e5c5e8c375709dd0f8fa37081ba
 first:
   - path: experiments/reports/tla_scene_throughput.md
     why: Prediction, timing protocol, training arms, and scoring rules
   - path: experiments/tla_scene_throughput.py
-    why: Frozen training jobs, checkpoint pairings, and replay-checked evaluation
+    why: Etude stages, checkpoint pairings, and replay-checked evaluation
+  - path: experiments/tla_scene_timing.py
+    why: Serial timing arms and paired retained-minibatch traces
+  - path: scripts/bench_training_update.py
+    why: Isolated Etude update execution and metric readback
   - path: tests/eval/test_tla_scene_throughput.py
-    why: Verify deck disjointness, time admission, and Etude seatings
+    why: Timing schedule, phase denominators, and deck-disjoint scoring
