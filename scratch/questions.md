@@ -1,3 +1,5 @@
 MTG-696 uses shared seed 40902, 64 endpoint deals per set, and the standing 15% active-time tolerance. The launch steer specifies USD 15 across six USD 2.50 slots on rp-l40s-s6. Etude refused the suggested 14-hour window at the offered USD 1.09/hour. Use 13 hours per arm and score on owned mini-r2.
 
 Use one Metal evaluation worker on mini-r2 after the two-worker pass exhausted local disk. Keep the original deal schedule and score each stopped arm through its last delivered milestone.
+
+At the 14:00 UTC mini disconnect on 2026-12-04, the frozen evaluation checkout on mini-heart was `/tmp/mtg696-launch.wXhtEW`. Its one-worker Etude pass logged to `/tmp/mtg696-launch.wXhtEW.eval-single.log`. All six training attempts and the rental had ended. On reconnection, check the existing evaluator and its local `~/.etude/track/tla_fdn_epoch_bracket` records before invoking another evaluation pass. R2's last delivered snapshot and all 21 available milestones are indexed in the report. The evaluator’s stop marker is `/tmp/mtg696-launch.wXhtEW.training-finished`; the current pass had yet to select the final two four-epoch checkpoints.
