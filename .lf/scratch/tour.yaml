@@ -1,22 +1,24 @@
-at: d27617e34856406b2c2404e5646a6dd5cd789ce5
+at: 0ee74d1b0999f2479ac53315271271031b4763b9
 first:
   - path: managym/README.md
-    why: How Delve affects payment feasibility
+    why: Which Delve choices a player can make
   - path: managym/src/flow/mana/profile.rs
-    why: Shared payment classification for printed and granted statics
+    why: Which rules affect payment, checked against the catalog
   - path: managym/src/flow/layers.rs
-    why: Zone reads, graveyard card keys, and catalog guard
-  - path: managym/src/flow/mana/coupled.rs
-    why: Representative branches for mana production, taps, and Delve
-  - path: managym/src/flow/mana/help.rs
-    why: Reusing feasibility while preserving every legal Delve card
-  - path: managym/src/flow/interchangeable.rs
-    why: Shared detection of exact object references
+    why: Zone dependencies and distinguishable graveyard cards
   - path: managym/src/flow/game.rs
-    why: Zone changes advance the read revision
+    why: Zone moves advance the graveyard and exile revision
   - path: managym/src/flow/statics.rs
-    why: Layer cache invalidation and reads from suppressed abilities
+    why: Cache invalidation and reads from suppressed abilities
+  - path: managym/src/flow/interchangeable.rs
+    why: Detecting references to individual candidates
+  - path: managym/src/flow/mana.rs
+    why: Comparing source output, spending restrictions, and tap eligibility
+  - path: managym/src/flow/mana/coupled.rs
+    why: Trying one interchangeable source or card per branch
+  - path: managym/src/flow/mana/help.rs
+    why: Offering every legal Delve card in order
   - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Search bounds, tap order, filtered Delve, and granted Flash
+    why: Teval search bounds, payment order, and filtered Delve
   - path: managym/src/flow/mana/tests/manual_payment.rs
-    why: Equivalent taps reduce the ten-Forest rejection states
+    why: Ten-Forest search bound and payable control
