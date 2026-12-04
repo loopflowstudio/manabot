@@ -73,3 +73,5 @@
 - Pass 12 uses the same two-Swamp board with trailing Clones tapped to vary the number of eligible producers while retaining the first sources in native order. The control keeps the ordered witness for that many ready Clones.
 
 - Slice 22 bounded each trial's cache by permanent and ability slot, retaining the last finalized list across sibling forks. The second trial bypassed the cache on any board with mana triggers. The release controls rejected both choices.
+
+- Slice 23 uses two ready Clones, two graveyard cards and no lands as the failed payment control. Both Clones can supply cards for exile, but their mana falls one short. This exercises converging failures under the same priority query as the successful controls.

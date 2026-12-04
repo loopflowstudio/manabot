@@ -1091,6 +1091,43 @@ A fresh Mach CPU profile on the retained engine repeated 9,000 cold enumerations
 
 All 50 manual-payment debug tests passed on the retained tree in this review, including positive fees, replacement order, Citadel memo hits, snapshot decision context and the final retry for red. Slice 22 supplied the separate card and capture comparisons. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI. General game-history copying and layer evaluation remain `engine-performance` follow-ups.
 
+#### Slice 23 — failure memoization after forced mana payment
+
+Base `f6d296bff`. The preceding profile attributed 15 samples to constructing or hashing the intermediate key after starting a graveyard-shortfall mana producer. The trial called the existing `fund_upfront` directly when that activation had no counted taps left and its mana value was zero. That path still checks the source and life, records the spend step, restores the prefix-tap budget and visits the successor through the failure memo.
+
+Cold Wolfrider priority, release benchmark build on the M4 Max. Each cell is the median retired instructions across 80 fresh enumerations after warmup. The temporary driver used the stock shortfall recipe, tapped trailing Clones or substituted one Mountain. Root preparation, cache reset and serialization were outside the instruction counter. Both arms counted memo operations.
+
+| Lands | Total / ready Clones | Base instructions | Trial instructions | Change |
+|---|---:|---:|---:|---:|
+| Two Swamps | 8 / 8 | 1,338,786 | 1,248,538 | −6.74% |
+| Two Swamps | 16 / 8 | 1,660,133 | 1,548,460 | −6.73% |
+| Two Swamps | 32 / 8 | 2,308,579 | 2,159,531 | −6.46% |
+| Two Swamps | 16 / 16 | 3,101,891 | 2,882,001 | −7.09% |
+| Two Swamps | 32 / 16 | 4,179,128 | 3,878,816 | −7.19% |
+| Two Swamps | 32 / 32 | 8,567,353 | 7,942,521 | −7.29% |
+| Swamp and Mountain | 8 / 8 | 286,304 | 270,769 | −5.43% |
+| Swamp and Mountain | 16 / 16 | 434,667 | 422,124 | −2.89% |
+| Swamp and Mountain | 32 / 32 | 746,912 | 730,908 | −2.14% |
+| No lands, unpayable | 2 / 2 | 3,096,232 | 2,943,990 | −4.92% |
+
+With two Swamps and 32 ready Clones, memo keys fell from 100 to 68. All 32 forced intermediate keys disappeared. Both searches visited all 32 successors and had zero memo hits. The Mountain board removed one intermediate key at every size and visited one successor. On the failed proof, keys fell from 85 to 73 while all 12 successor visits and all 35 memo hits remained. The two-Clone board offered only pass in both arms. The nine payable boards kept both priority actions, each ordered witness and their checkpoint observation and capture hashes. All 15 stock benchmark rows kept their work counts and combined digest `43c5610d0644b956429d71f54249681b29ee1ada501d1a472799e1763c52f623`.
+
+Allocation traffic for stock cold priority at 32 fell from 3,934,596 to 3,514,564 bytes. Doubling from 16 to 32 ready Clones still cost 2.76× in both arms. The shortcut reduces work per activation while the ordered witness continues to visit every ready Clone on the two-Swamp board.
+
+The locked, default-feature release drivers matched on every deterministic output. All 512 games took 116,980 steps with zero caps and digest `14244426205035033196`. Search matched all three full score digests, ordered action counts, 22,720 simulations and zero caps.
+
+| Workload and run order | Base, billion instructions | Trial, billion instructions | Change |
+|---|---:|---:|---:|
+| 512 games, base first | 35.906 | 36.253 | +0.97% |
+| 512 games, trial first | 35.895 | 36.208 | +0.87% |
+| 120 search decisions, base first | 674.297 | 683.546 | +1.37% |
+
+The trial passed 68 manual-payment and layer-cache debug tests (94.52 s including build), both Wolfrider card tests (59.79 s) and four benchmark self-tests (107.92 s). These covered all five colors, the final retry for red, positive fees, replacement order, the three-card exile receipt after restore and rejection with two sacrifices and only two mana.
+
+Rebuilding the restored base engine with the compiler cache disabled reproduced both original release executables byte for byte. The rebuilt 512-game control retired 35.912B instructions (+0.014% against the original base). An attempted debugger run yielded no hit count before termination. The curated increase remains unattributed.
+
+**Disposition.** Reverted the shortcut and its trial assertion. The recorded cold saving did not meet the curated workload condition. The pass verifier against `f6d296bff` selected no checks for the three scratch files (0.13 s). All planned rules changes are already built. Performance review should attribute the repeated release increase before choosing another implementation in `managym/src/flow/mana/coupled.rs`. The separate 1.62–1.78% excess on the 761 matched stack-parent playouts remains unexplained. Full debug Rust, the CI Engine Budget and Academy end-to-end remain with CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -1141,6 +1178,8 @@ All 50 manual-payment debug tests passed on the retained tree in this review, in
 ### Slice 21 — done (`699797e8c`). Reuse the first output fork for graveyard shortfalls and rebuild the native choice once on failure.
 
 ### Slice 22 — rejected. Two proof-local output caches removed all 496 repeated constructions at 32 Clones. Both regressed the release controls.
+
+### Slice 23 — rejected. Skipping forced zero-fee memo keys preserved ordered witnesses and saved 7.29% on 32 ready Clones, but added 1.37% to curated search. See the paired measurements above.
 
 ---
 

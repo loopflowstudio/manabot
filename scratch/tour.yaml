@@ -1,9 +1,9 @@
-at: 21d2d4dfdc27d045eb20cbf9fd98388a57181a4e
+at: f6d296bff1d27c4c66560547f1a00328f6b95453
 first:
   - path: managym/README.md
     why: Mana choices for Feed the Cycle and Wolfrider
   - path: scratch/plan.md
-    why: Ordered witnesses and measured cost of caching mana outputs
+    why: Ordered payment witnesses and measured cost of forced activations
   - path: managym/src/flow/layers.rs
     why: Which layer expressions can reuse the board across casts
   - path: managym/src/flow/statics.rs
