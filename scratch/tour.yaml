@@ -1,4 +1,4 @@
-at: bac8f2424d9b8e0ba1019ce691b9e5182b3fcad6
+at: d2ff7d82a30dad8d647b242880d6eeb7680d5b70
 first:
   - path: docs/engine.md
     why: Scene card frames and disclosure in play
@@ -15,7 +15,7 @@ first:
   - path: managym/src/agent/observation_json.rs
     why: Optional spell mana value and historical fallback
   - path: manabot/semantic/text_observation.py
-    why: Bound definitions supply matching printed costs
+    why: Bound definitions and ambiguous zero costs
   - path: managym/src/scene/choices.rs
     why: Apply the chosen spell's mana value
   - path: managym/src/scene/objects.rs
@@ -36,6 +36,8 @@ first:
     why: Exude Toxin across seats, cold replay, and JSON
   - path: tests/semantic/test_text_observation.py
     why: Printed zero, differing costs, and legacy X symbols
+  - path: tests/semantic/test_manifest_text.py
+    why: Both seats read manifest and face-up Clone costs
   - path: managym/cards/tests/cards/observability.rs
     why: Spell mana value owns the existing v11 column
   - path: managym/cards/tests/cards/vow.rs

@@ -202,3 +202,17 @@ stops, cold Command replay, zero and differing costs, and the legacy X
 projection. The LLM native game replay, pinned pilot and package boundaries
 passed with 56 passed and one MLX skip in 26.45 s. The public API snapshot,
 targeted Ruff checks and `git diff --check` passed.
+
+## Pass 7 absent occurrence costs
+
+Started at `b68c3d06451509dbb7f8a92666b83d0308600651`. Both manifest and
+face-up Clone fixture assertions reproduced the spurious `{0}` before the
+fix. The shared formatter in `d2ff7d82a` suppresses the ambiguous fallback.
+The public mana value, controller's printing link and target alias still
+render. Bound `{0}`, unbound `{B}`, Exude Toxin's `{X}{B}{B}` and disturbed
+Drogskol Armaments passed their existing controls.
+
+The pass verifier passed 221 tests in 10.420 s. The directed text, manifest,
+Scene face, Exude Toxin cold replay, pinned pilot and package-boundary checks
+ran in 57.39 s with 190 passing and one skip for unavailable MLX. The public
+API snapshot matched in 0.78 s. Targeted Ruff and diff checks passed.
