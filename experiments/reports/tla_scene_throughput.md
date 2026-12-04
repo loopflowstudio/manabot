@@ -541,6 +541,16 @@ Etude estimated USD 0.00528 and released the occupied slot. Both probes
 reused an existing Colab rental. Their declarations remain at their source
 revisions.
 
+December 4, 2026 block attribution probe. With the same 16 prepared rows,
+seed-609 w160l8 weights and one detached IEEE printing encoding, predict
+that repeated eager forwards disagree within one grad mode and that
+deterministic CUDA accumulation keeps every value within 0.002. A larger
+value error under the deterministic control or repeatable outputs that
+only differ across grad modes refute that attribution. Record inputs and
+outputs around the first differing sublayer and replay its projection
+with identical inputs. The one-slot L4 job is capped at USD 1.50 and
+records the ordinary fused-Adam gate separately under its usual precision.
+
 ### Scene block compilation
 
 Exploratory. Can Torch Inductor cut warm active milliseconds per collected
