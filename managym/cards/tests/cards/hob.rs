@@ -3181,6 +3181,47 @@ fn amass_under_bard_chooses_the_army_goblin_plate_mail_attaches_to() {
     assert!(view.keywords.has(Keyword::Menace));
 }
 
+/// The Army an amass chose is part of the resolving frame the policy reads.
+/// Doubling Season makes two Armies; after one is chosen, Doubling Season
+/// and Caradora both apply to its counter, so the frame waits on a
+/// replacement choice with the Army bound under "amassed".
+#[test]
+fn amass_shows_the_chosen_army_while_a_counter_replacement_is_pending() {
+    use crate::support::inspect::offered_cards_with_aliases;
+    use crate::support::play::select_card;
+    use managym::cards::tokens::{name_value, TokenKind};
+    let mut s = five_color_setup(&[
+        "Doubling Season",
+        "Caradora, Heart of Alacria",
+        "Goblin Plate Mail",
+    ]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Caradora, Heart of Alacria");
+    enter_until_decision(&mut s, "Goblin Plate Mail");
+    let armies = offered_cards_with_aliases(&s);
+    assert_eq!(armies.len(), 2, "Doubling Season made two Armies");
+    select_card(&mut s, armies[0]);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
+    let army = s.game().state[crate::support::inspect::now(&s, armies[0])]
+        .definition_id
+        .0;
+    let amassed = (TokenKind::Text as u16, name_value("amassed"));
+    let frame = Observation::for_player(s.game(), PlayerId(0))
+        .continuation
+        .into_iter()
+        .find(|frame| frame.effect_execution.contains(&amassed))
+        .expect("the pending frame names the amassed Army");
+    assert!(frame
+        .effect_execution_references
+        .iter()
+        .any(|reference| reference.definition == Some(army)));
+    let capture = s.game().capture_decision(PlayerId(0), 0).unwrap();
+    assert!(capture.frames.iter().any(|frame| frame
+        .effect_execution_description
+        .as_deref()
+        .is_some_and(|description| description.contains("amassed: "))));
+}
+
 /// CR 701.47a: an Army that isn't a Goblin becomes one in addition to its
 /// other types, after the counters, for as long as it stays on the battlefield.
 #[test]

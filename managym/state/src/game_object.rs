@@ -330,9 +330,6 @@ pub struct BattlefieldFacts {
     pub attacking: bool,
     pub in_combat: bool,
     pub tapped: bool,
-    /// An Equipment was attached to it (CR 301.5c).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub equipped: bool,
     /// The exact object's battlefield entry turn, zero for a preexisting object.
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub entry_turn: u32,

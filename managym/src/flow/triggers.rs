@@ -510,11 +510,13 @@ impl Game {
         let mut requirements = rule.target_requirements(trigger.final_modes()).into_owned();
         for requirement in &mut requirements {
             requirement.min = requirement.min_for(trigger.x, trigger.kicked);
-            requirement.max = requirement.max_for(trigger.x, trigger.kicked);
-            // CR 603.3d, 601.2d: each target of a divided clause gets at least one.
-            if let Some(total) = self.trigger_division_total(trigger, requirement) {
-                requirement.max = requirement.max.min(usize::try_from(total).unwrap_or(0));
-            }
+            requirement.max = self.effective_clause_max(
+                requirement,
+                trigger.controller,
+                Some(trigger.source_object()),
+                trigger.x,
+                trigger.kicked,
+            );
         }
         Some(requirements)
     }

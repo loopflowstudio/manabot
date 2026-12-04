@@ -4079,8 +4079,8 @@ impl DerivedStatus<'_> {
     fn equipped(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.permanent_equipped(*id),
-            Self::Entering { .. } => false,
-            Self::Departed { facts, .. } => facts.equipped,
+            // No departed reader needs attachments; LKI omits them.
+            Self::Entering { .. } | Self::Departed { .. } => false,
         }
     }
 

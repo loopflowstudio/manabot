@@ -132,6 +132,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "ability",
     "activation source",
     "accepted instructions",
+    "amassed",
     "can proliferate",
     "cards drawn this way",
     "chosen resolution value",
@@ -1867,6 +1868,9 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[Re
     out.objects("this way", &effect.this_way);
     out.objects("damaged", &effect.damaged);
     out.objects("created", &effect.created);
+    if let Some(army) = effect.amassed {
+        out.objects("amassed", &[army]);
+    }
     if let Some(source) = &effect.selected_from {
         out.field("selection domain", source);
     }
