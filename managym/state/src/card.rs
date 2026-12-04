@@ -725,9 +725,14 @@ pub enum ReplacementEffect {
     AdventureExile,
     /// "If a [predicate] [controlled_by] controls would die, exile it instead"
     /// (CR 614.6): applies while this permanent is on the battlefield.
+    /// `then` is "When you do, [effects]": a reflexive trigger of this
+    /// permanent, created only when the replaced move puts the creature in
+    /// exile (CR 603.12).
     ExileIfWouldDie {
         controlled_by: super::ability::Actor,
         predicate: CardPredicate,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        then: Vec<Effect>,
     },
     GraveyardInstead {
         what: GraveyardMover,

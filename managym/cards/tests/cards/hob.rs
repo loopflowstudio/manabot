@@ -3390,3 +3390,174 @@ fn noisemaker_and_raider_amass_on_spells_and_attacks() {
     settle(&mut s);
     assert_eq!(army_counters(&s, 0), vec![3]);
 }
+
+/// Head of the Hunt: an opposing creature that would die is exiled instead,
+/// and only an exile its own replacement performs creates the reflexive
+/// Wolf trigger, which uses the stack (CR 603.12). Dying alongside the
+/// creatures in one board wipe, it still applies to them; a competing exile
+/// replacement chosen first leaves nothing for it to do (CR 616.1).
+#[test]
+fn head_of_the_hunt_simultaneous_wrath_and_competing_exile() {
+    use crate::support::{
+        inspect::{card_of, mode_labels, zone_of},
+        play::{cast, resolve_top, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let names = [
+        "Head of the Hunt",
+        "Gray Ogre",
+        "Day of Judgment",
+        "Scorching Dragonfire",
+    ];
+
+    // A board wipe destroys Head of the Hunt and two opposing creatures at once.
+    let mut s = five_color_setup(&names);
+    let head = s.force_permanent_on_battlefield(0, "Head of the Hunt");
+    let head = card_of(&s, head);
+    let ogres = [0, 1].map(|_| {
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        card_of(&s, ogre)
+    });
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert_eq!(
+        zone_of(&s, head),
+        Some(ZoneType::Graveyard),
+        "its own creature dies"
+    );
+    for ogre in ogres {
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    }
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "one reflexive Wolf trigger per exiled creature, on the stack"
+    );
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Wolf Token").len(), 2);
+
+    // A creature dealt damage by Scorching Dragonfire has two exile
+    // replacements; its controller chooses which applies.
+    let mut s = five_color_setup(&names);
+    s.force_permanent_on_battlefield(0, "Head of the Hunt");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    cast(&mut s, "Scorching Dragonfire");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let labels = mode_labels(&s);
+    assert_eq!(labels.len(), 2, "{labels:?}");
+    for (label, wolves) in [
+        ("Scorching Dragonfire: Exile instead", 0),
+        ("Head of the Hunt: Exile instead of dying", 1),
+    ] {
+        let mut branch = s.clone();
+        let index = labels.iter().position(|offered| offered == label).unwrap();
+        branch.step_action(index);
+        assert_eq!(zone_of(&branch, ogre_card), Some(ZoneType::Exile));
+        settle(&mut branch);
+        assert_eq!(
+            branch.battlefield_permanents_named(0, "Wolf Token").len(),
+            wolves,
+            "{label}"
+        );
+    }
+}
+
+/// Old Fat Spider Can't See Me: chapter I's hexproof and chapter II's
+/// prevention last while the Saga remains on the battlefield (CR 611.2b), so
+/// they survive a change of the Saga's control and end when it is sacrificed
+/// after IV. The prevention is an effect on the creature, not an ability, so
+/// losing all abilities keeps it (CR 615.1a), and "damage can't be
+/// prevented" lets the damage through (CR 615.12).
+#[test]
+fn old_fat_spider_duration_control_change_ability_loss_and_unpreventable() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, player_effect, put_onto_battlefield, set_counters,
+            until_end_of_turn,
+        },
+        inspect::{keywords, permanent},
+        play::attack_with,
+    };
+    use managym::state::effect::{EffectDuration, Modification};
+
+    let mut s = five_color_setup(&["Old Fat Spider Can't See Me", "Gray Ogre"]);
+    let guarded = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let pacified = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let saga = put_onto_battlefield(&mut s, 0, "Old Fat Spider Can't See Me");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(guarded)));
+    settle(&mut s);
+    assert!(keywords(&s, guarded).has(Keyword::Hexproof));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(pacified)));
+    settle(&mut s);
+    let prevents = |s: &crate::support::game::Scenario| {
+        s.game()
+            .effects_on(pacified)
+            .any(|effect| effect.modification == Modification::PreventDamageDealtBy)
+    };
+    assert!(prevents(&s));
+
+    // Control of the Saga changes: it is still on the battlefield.
+    let mut stolen = s.clone();
+    let affected = stolen.game().affected_permanent(saga).unwrap();
+    stolen.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+    assert_eq!(permanent(&stolen, saga).controller, PlayerId(1));
+    assert!(prevents(&stolen));
+    assert!(keywords(&stolen, guarded).has(Keyword::Hexproof));
+
+    // The creature loses all abilities and attacks: its damage is prevented
+    // unless damage can't be prevented.
+    until_end_of_turn(&mut s, pacified, Modification::LoseAllAbilities);
+    clear_summoning_sickness(&mut s, pacified);
+    for (unpreventable, life) in [(false, 20), (true, 18)] {
+        let mut combat = s.clone();
+        if unpreventable {
+            player_effect(
+                &mut combat,
+                1,
+                Modification::DamageCantBePrevented,
+                EffectDuration::EndOfTurn,
+            );
+        }
+        combat.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut combat, pacified);
+        combat.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(combat.life(1), life, "unpreventable: {unpreventable}");
+    }
+
+    // III and IV draw; the Saga is sacrificed after IV and both effects end.
+    set_counters(&mut s, saga, CounterKind::Lore, 3);
+    s.advance_to_active_step(1, StepKind::Main);
+    let hand_before = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[saga].is_none(),
+        "sacrificed after IV"
+    );
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hand_before + 2,
+        "the draw step's card and chapter IV's"
+    );
+    assert!(!prevents(&s));
+    assert!(!keywords(&s, guarded).has(Keyword::Hexproof));
+}

@@ -418,6 +418,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::DamageCantBePrevented",
             Seen::Via("its shared player-effect row on the player who created it"),
         ),
+        Modification::PreventDamageDealtBy => (
+            "Modification::PreventDamageDealtBy",
+            Seen::Via("its shared-effect row (modification id); OrderReplacement focuses the damage source"),
+        ),
         Modification::CantBeCountered => ("Modification::CantBeCountered", Seen::Via("its shared-effect row on the spell")),
         Modification::NextCreatureCastFlash => (
             "Modification::NextCreatureCastFlash",
@@ -544,6 +548,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::MultiplyTokens(2)),
         (true, Modification::ModifyMaxHandSize(-3)),
         (true, Modification::DamageCantBePrevented),
+        permanent(Modification::PreventDamageDealtBy),
     ]
 }
 
@@ -556,6 +561,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::UntilYourNextTurn => 4.0,
         EffectDuration::UntilSourceCastFromExile => 5.0,
         EffectDuration::ControllersNextUntapStep => 6.0,
+        EffectDuration::WhileSourceOnBattlefield => 7.0,
     }
 }
 
@@ -3093,6 +3099,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         EffectDuration::UntilYourNextTurn,
         EffectDuration::UntilSourceCastFromExile,
         EffectDuration::ControllersNextUntapStep,
+        EffectDuration::WhileSourceOnBattlefield,
     ] {
         let effect = Effect::ApplyContinuous {
             affected: ObjectSelector::This,

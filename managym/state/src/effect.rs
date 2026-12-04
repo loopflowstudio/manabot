@@ -181,6 +181,11 @@ pub enum Modification<N = i32> {
     /// Replacement on a player: tokens that would be created under their
     /// control are created this many times over instead (CR 614.1a).
     MultiplyTokens(i32),
+    /// Prevention: all damage the affected permanent would deal is prevented
+    /// (CR 615.1a). It is a record, not an ability, so losing all abilities
+    /// leaves it in place; "damage can't be prevented" overrides it
+    /// (CR 615.12).
+    PreventDamageDealtBy,
 }
 
 impl<N> Modification<N> {
@@ -262,6 +267,7 @@ impl<N> Modification<N> {
             Self::NoMaximumHandSize => Modification::NoMaximumHandSize,
             Self::ModifyMaxHandSize(delta) => Modification::ModifyMaxHandSize(*delta),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
+            Self::PreventDamageDealtBy => Modification::PreventDamageDealtBy,
             Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
@@ -507,6 +513,10 @@ pub enum EffectDuration {
     /// after the untap step of the affected permanent's controller at that
     /// time, whether or not it would have untapped.
     ControllersNextUntapStep,
+    /// "For as long as [this] remains on the battlefield": ends once its
+    /// exact source object leaves the battlefield, whoever controls it
+    /// (CR 611.2b).
+    WhileSourceOnBattlefield,
 }
 
 /// Whom a continuous effect record affects.
@@ -534,7 +544,8 @@ pub struct ContinuousEffect {
     pub affected: Affected,
     pub modification: Modification,
     pub duration: EffectDuration,
-    /// The exact source object a `WhileYouControlSource` duration follows.
+    /// The exact source object a `WhileYouControlSource`,
+    /// `WhileSourceOnBattlefield` or `UntilSourceCastFromExile` duration follows.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
     pub source_object: Option<ObjectId>,

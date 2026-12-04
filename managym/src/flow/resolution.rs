@@ -1817,6 +1817,7 @@ impl Game {
                 };
                 Some(source)
             }
+            EffectDuration::WhileSourceOnBattlefield => frame.source_ref(),
             _ => None,
         };
         self.record_continuous(

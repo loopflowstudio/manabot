@@ -2834,6 +2834,9 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::UntilYourNextTurn => " until your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
         EffectDuration::ControllersNextUntapStep => " during its controller's next untap step",
+        EffectDuration::WhileSourceOnBattlefield => {
+            " for as long as this remains on the battlefield"
+        }
     }
 }
 
@@ -2981,6 +2984,10 @@ fn continuous_description_in(
         ),
         Modification::PreventCombatDamage => format!(
             "Prevent all combat damage that would be dealt to {}{until}",
+            subject.to_lowercase()
+        ),
+        Modification::PreventDamageDealtBy => format!(
+            "Prevent all damage that would be dealt by {}{until}",
             subject.to_lowercase()
         ),
         Modification::ExileIfWouldDie => {

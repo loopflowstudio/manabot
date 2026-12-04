@@ -12,7 +12,7 @@ use managym_state::{
         EntryChoiceKind, InsetSpell, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
         StaticAbility, StaticContinuous, StaticScope, TargetCostReduction,
     },
-    effect::Modification,
+    effect::{EffectDuration, Modification},
     mana::{Mana, ManaCost},
     payment::How,
     permanent::CounterKind,
@@ -100,6 +100,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         bolg_of_the_north(),
         fearsome_goblin_pair(),
         goblin_plate_mail(),
+        old_fat_spider_cant_see_me(),
+        head_of_the_hunt(),
     ]
 }
 
@@ -2844,6 +2846,74 @@ fn goblin_plate_mail() -> CardDefinition {
                 ],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{4}"))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn old_fat_spider_cant_see_me() -> CardDefinition {
+    let text_box = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Target creature you control gains hexproof for as long as this Saga remains on the battlefield.\nII — Prevent all damage that would be dealt by up to one target creature for as long as this Saga remains on the battlefield.\nIII, IV — Draw a card.";
+    let while_here = |requirement: TargetRequirement, modification: Modification<EffectValue>| {
+        let spec = requirement.spec.clone();
+        vec![Effect::TargetClause {
+            requirement,
+            effects: vec![Effect::ApplyContinuous {
+                affected: ObjectSelector::Target(spec),
+                modification,
+                duration: EffectDuration::WhileSourceOnBattlefield,
+            }],
+        }]
+    };
+    CardDefinition {
+        key: "hob.old_fat_spider_cant_see_me",
+        scryfall_id: "4a865cea-f947-4736-8ace-ba478fceeb22",
+        printed: PrintedCharacteristics {
+            name: "Old Fat Spider Can't See Me".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            text_box: text_box.into(),
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    while_here(
+                        TargetRequirement::one(TargetSpec::creature_you_control()),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+                    ),
+                ),
+                Ability::chapter(
+                    2,
+                    while_here(
+                        TargetRequirement::up_to(1, TargetSpec::creature()),
+                        Modification::PreventDamageDealtBy,
+                    ),
+                ),
+                Ability::chapter(3, vec![Effect::draw_cards(EffectValue::Fixed(1))]),
+                Ability::chapter(4, vec![Effect::draw_cards(EffectValue::Fixed(1))]),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn head_of_the_hunt() -> CardDefinition {
+    let text_box = "Flash\nIf a creature an opponent controls would die, exile it instead. When you do, create a 2/2 green Wolf creature token.";
+    hob_creature(
+        "hob.head_of_the_hunt",
+        "3ffe34d4-72f4-4562-a948-8909b9321e59",
+        "Head of the Hunt",
+        "{2}{B}{B}",
+        &["Wolf"],
+        (4, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash]),
+            replacement_effects: vec![ReplacementEffect::ExileIfWouldDie {
+                controlled_by: Actor::Opponent,
+                predicate: CardPredicate::creature(),
+                then: vec![Effect::create_tokens("token.wolf_2_2_g", 1)],
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

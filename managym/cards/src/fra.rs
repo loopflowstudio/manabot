@@ -2331,6 +2331,7 @@ fn garruk_veiled_butcher() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::ExileIfWouldDie {
                 controlled_by: Actor::Opponent,
                 predicate: CardPredicate::creature(),
+                then: Vec::new(),
             }],
             activated_abilities: vec![
                 loyalty(
