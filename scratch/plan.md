@@ -135,39 +135,10 @@ Cohort: 51 Innistrad: Crimson Vow cards (49 first-printed in `managym/cards/src/
 ### Slice 6 — Counter Predicate Unification, Exile-Counter Unification, Paid-Exile Copy, & Remaining Primitives (M7) — DONE `d3f074b92`
 - 9 cards with printing rows and fixtures, `token.slug_1_1_b`, `emblem.chandra_dressed_to_kill`. `with_counter: Option<CounterKind>` (battlefield/LKI), `PlayExiledWithCounter(CounterExilePlay { counter, owner, own_turn_only, spending })` (Tinybones + Grolnok; old variant and `EffectValue::CreaturesWithCounters` retired in `token_renames.rs`), `GrantPlay`/`PlayGrant` `spells`, `Condition::AttachedToYours`, `EffectValue::Max`, `PutCounters { on: This }` mana suffix, `Paid(Exiled)` → exile successor, `TriggerMember::AttackerWith` co-attacker (see `scratch/questions.md`). Python checks (pinned pilot, effect vocabulary) need the release extension and run with Slice 7's handoff.
 
-### Slice 7 — Composing Cards, First-Printing Reprints, Printing Tables, Stress Recipes, & Handoff Checks — 18 cards
-- **Pass 1 built, its tests not yet run (`2891d53e1` plus a test compile fix):** 17 cards, Invitation/Sorin, three tokens, the fixture rows, and the reprints/boosters rows. Next: run the vow/d_g/catalog/observability roots and fix failures; remove the eprintln in `change_of_fortune_discards_edgars_awakening_and_counts_the_turns_discards`, and check that its `step_action(0)` accepts the {B} payment; build the six stress recipes; run the handoff checks.
-- **Catalog/data additions (zero `src/flow/` changes):**
-  - `managym/state/src/{permanent.rs, subtype.rs}`: `CounterKind::Invitation`, `Subtype::Sorin`.
-  - `managym/cards/src/tokens.rs`: `token.vampire_2_3_b_flying_lifelink`, `token.dragon_illusion_x_r_flying_haste`, `token.human_1_1_r`.
-  - `managym/cards/src/dka.rs`: `Thalia, Guardian of Thraben` (+ tests in `managym/cards/tests/cards/dka.rs`).
-  - `managym/cards/src/emn.rs`: `Splendid Reclamation` (+ tests in `managym/cards/tests/cards/emn.rs`).
-  - `managym/cards/src/vow.rs` (16 cards): `Wedding Announcement // Wedding Festivity`, `Biolume Egg // Biolume Serpent`, `Consuming Tide`, `Witness the Future`, `Demonic Bargain`, `Dreadfeast Demon`, `Edgar's Awakening`, `Sorin the Mirthless`, `Change of Fortune`, `Honeymoon Hearse`, `Manaform Hellkite`, `Reckless Impulse`, `Stensia Uprising`, `Glorious Sunrise`, `Ancient Lumberknot`, `Wandering Mind`.
-  - `managym/cards/src/{reprints.tsv, boosters.tsv}` and `managym/tests/fixtures/scryfall_cards.json`: all 51 VOW printings & fixtures.
-  - `managym/examples/bench_states/vow.rs`: add the 6 recipes under `## Stress shapes`.
-  - Refresh Academy fixtures (`uv run python scripts/refresh_academy_fixtures.py`) and update `scratch/tour.yaml` if needed.
-- **Obsolete symbols deleted:** None (pure addition).
-- **Interactions checked:**
-  - `Thalia, Guardian of Thraben` taxes cleaved noncreature spells (`Fierce Retribution` cleaved costs `{6}{W}`, `Manaform Hellkite` creates X+1/X+1 Dragon Illusion using actual mana spent including Thalia's tax!).
-  - `Wedding Announcement` draws when 2+ creatures attacked, creates Human otherwise (doubled by `Kaya -2`!), transforms at 3 invitation counters.
-  - `Biolume Egg` sacrificed to `Dreadfeast Demon` returns transformed as `Biolume Serpent` at next end step (CR 400.7 — does not return if exiled from graveyard first).
-  - `Edgar's Awakening` discarded to `Change of Fortune` triggers `{B}` optional payment -> reflexive return of creature card to hand; `Change of Fortune` counts all cards discarded earlier in the turn plus hand discarded now.
-  - `Witness the Future` dependent target (`TargetRelation::OwnedByEarlier(0)`) shuffles up to 4 cards from target player's graveyard, then looks at top 4 -> 1 to hand.
-  - `Splendid Reclamation` returns all graveyard lands tapped; `Ancient Lumberknot` assigns toughness damage only when `toughness > power`.
-- **Test roots & filters:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test vow --test d_g --test catalog --test observability` (with `dka::` and `emn::` in `d_g`)
-  - `uv run --no-project python scripts/card_tests.py`
-- **Final-slice card-batch handoff checks (`docs/development.md#card-batch-handoff-checks`):**
-  - `(cd managym && cargo test --test conformance_tests)`
-  - `(cd managym && cargo test -p managym-cards --test catalog scryfall::)`
-  - `(cd managym && cargo test -p managym-engine --lib state_edit)`
-  - Rebuild & atomically install native extension (`maturin`), then:
-    - `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
-    - `uv run --extra dev pytest tests/model/test_input_scales.py -q`
-    - `uv run --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q`
-    - `uv run --extra dev pytest tests/env/test_named_observation_layout.py tests/env/test_observation_batch_archive.py -q`
-  - Record results and tested commit below when Slice 7 completes.
+### Slice 7 — Composing Cards, First-Printing Reprints, Printing Tables, Stress Recipes, & Handoff Checks — DONE `2891d53e1`..`43ea36278`
+- 18 cards (Thalia in `dka.rs`, Splendid Reclamation in `emn.rs`, 16 in `vow.rs`), `CounterKind::Invitation`, `Subtype::Sorin`, 3 tokens, printing rows and fixtures (`2891d53e1`, `59ffbc2e3`); a created token's size reading the triggering spell now binds that spell (`99e56d922`, Manaform Hellkite); six stress recipes in `examples/bench_states/vow.rs` with a size-4/8/16 choice test (`85cef72c1`); fixture loyalty/keyword fixes (`26bbed280`); Slice 6's missing `PlayGrant.spells` in `tests/interchangeable.rs` (`f607a9abe`); Academy fixtures (`6d5186e74`); `vow-cleave-cemetery` semantic-kernel, authored-match and parity receipts (`43ea36278`).
 
 ## Handoff check record
 - Slice 1 built (`8a5728ea7`), Slice 2 built (`b9a48390d`); handoff checks run after Slice 7.
 - Slice 2 roots at `b9a48390d` (debug, CARGO_BUILD_JOBS=2): vow 196, fra 87/fdn 205/tla 236/a_c 98/observability 504 passed in 71 s (other roots' order as cargo printed). verify_plan receipt for Slices 1–2 not recorded; run it with `--base d4e96339b` at handoff.
+- Slice 7 handoff at `43ea36278` (2026-12-03): card roots vow/d_g/catalog/observability pass; `vow_stress_shapes_reach_their_choices_at_every_size` passes; conformance_tests (after the fixture fix `26bbed280`), catalog `scryfall::` 11, engine `state_edit` 23 pass. Release cp313 extension installed atomically; text observation 14, input scales 14, effect vocabulary/admission/pinned pilot 21, named layout/batch archive 34 pass. `refresh_printings.py` changes no VOW row (other sets' drift left out, see questions.md). Academy fixtures refreshed. Authored-match authority/parity/learn evidence 16 pass after re-recording. `verify_plan.py run --base d4e96339b`: every Rust stage passes (2185 card tests, semantic conformance 20, rules 293, bench_states 6); Python stage 530 passed, 3 failed in `tests/eval/test_experiment_files.py` (trophy job) for want of `duckdb` (the optional `eval` extra) in the local venv — environmental, deferred to CI. Total ≈ 25 min of checks.
