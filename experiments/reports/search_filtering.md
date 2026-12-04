@@ -39,6 +39,12 @@ The earlier December 4 attempt ended before submission at zero games and USD 0.0
 
 2026-12-04 — Before calibration, assembling the screen and first timing pass in Etude raised `seating_conflict` for the same pairing on deal 12. Each subsequent checkpoint and pass now has its own tournament name. The deals, allocations and scorer are unchanged. [Study Task MTG-720](loopflow://manabot/task/MTG-720)
 
+The screen delivered all 60 blocks (240 games) on Apple M1, MLX float32. Against raw, the full tree scored 10/16 and the filtered tree 8/16. Six full-root flat arms tied at 8/16. Plain depth 12 was fastest (86.52 ms/decision), while the 95%-mass prefix at depth 12 was the fastest tied filtered arm (86.89 ms). The incumbent averaged 92.44 ms. These four deals select candidates only.
+
+| Calibration pass 1 | Plain depth 12 | Plain depth 24 | Mass 95% depth 12 | Mass 95% depth 24 | Full tree | Filtered tree |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Allocated rollouts (flat) or Commands (tree) | 34 | 18 | 34 | 18 | 114 | 107 |
+
 ## Etude declaration
 
 The default declaration screens width 64. For calibration and confirmation set `MANABOT_FILTER_BUDGETS` to a JSON object with `flat` (the winning full-root flat arm), `tree` (`mirror-full` or `mirror-top2`), `interior` (the selected flat filter), and `budgets` mapping every distinct comparison arm except raw and incumbent to its integer allocation. Flat keys are `flat-{plain,floor,top2,mass95,sharp}-{12,24}`. Set `MANABOT_FILTER_CALIBRATE` to 1 or 2 for the respective timing pass and unset it for fresh-deal confirmation. Each pass has its own match keys, including when a budget stays fixed. For conditional replication use `MANABOT_FILTER_CHECKPOINT=champion`. [Etude experiment](../search_filtering.py)
