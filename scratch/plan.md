@@ -141,6 +141,38 @@ Built in `managym/examples/bench_states/spg.rs` (see `--list` for the exact boar
 - **`mind-twist-necro`**: `Mind Twist` cast for X = 4 / 8 / 16 against a 16-card hand while opponent controls `Necrodominance` at `AnnounceX` + simultaneous random discard batch through graveyard-to-exile replacement; grows with X affordability checks and simultaneous discard replacement candidates (links to **M3, M7**).
 - **`splinter-twin-board`**: `Splinter Twin` enchanting a creature alongside 4 / 8 / 16 haste token copies, `Root Maze`, and `Eye of Ugin` at `Priority` layer evaluation/activation offers and `StepKind::End` delayed-trigger exile resolution; grows with battlefield copies and pending delayed triggers (composing-slice witness).
 
+## Card performance check
+
+At `f0f27255f7`, the release build of `bench_states` with Cargo's `benchmark` feature ran all five recipes at sizes 4, 8 and 16 through every applicable layer. The 384 rows produced digest `2b7bbf033233cb75689891bf802511db1a7a49732663121afb891e1a44efb7ea`. Payment-search `calls` and `states` were zero throughout.
+
+| Recipe and checkpoint | Work counted | 4 | 8 | 16 |
+|---|---|---:|---:|---:|
+| Necrodominance, life payment at 64 / 128 / 256 life | Payment ranges offered | 2 | 3 | 5 |
+| Consign, replicate count and original target (each) | Search simulations | 20 | 36 | 68 |
+| Consign, same two checkpoints (each) | Trigger sources examined by search | 80 | 288 | 1,088 |
+| Flesh Duplicate, board with vanishing copies | Trigger sources examined in 8 simulations | 568 | 1,136 | 2,272 |
+| Mind Twist, resolve X discards with Necrodominance | Trigger sources examined in one resolution | 4 | 8 | 16 |
+| Splinter Twin, end step with pending exiles | Board rebuilds in 8 simulations | 212 | 264 | 370 |
+
+Consign's two search checkpoints each offered N + 1 actions. Four simulations per action examined N prowess sources apiece, giving exactly 4N(N + 1) source checks per reply. Choosing the original target once examined only N sources.
+
+The uninstrumented release examples used the default Cargo workspace selection, the locked dependencies and their default workloads on the same Apple M4 Max (rustc 1.98.1). Each instruction count comes from one direct binary invocation under `/usr/bin/time -l`.
+
+| Benchmark | Base `9b7f9d32df` instructions | Candidate `f0f27255f7` instructions | Change |
+|---|---:|---:|---:|
+| `bench_steps` | 36,889,374,486 | 36,760,109,550 | −0.35% |
+| `bench_search` | 655,824,272,204 | 653,610,321,189 | −0.34% |
+
+Both builds completed the same 512 games in 117,146 steps with digest `14376018159429316568`. Search matched every action count and full score digest over 40 decisions per seed, with zero cap hits.
+
+| Search seed | Simulations | BLAKE3 score digest on both builds |
+|---:|---:|---|
+| 1 | 8,640 | `e4955bc8b7e09297bcc86f3a6f9f391cfd81fe7333f1e1d431b4110d4c88fe8a` |
+| 2 | 7,360 | `ae1e20eb60e423777d2105a57cc675bf4449fb3c791e428a69d4a62b38c8e087` |
+| 3 | 6,784 | `70c447c18e3c0622f63a2b85a784b155b01e49eab6472a7e98e6d3478300cc64` |
+
+**Route to `optimize`.** Scope `engine-measure` to the `search` layer at `consign-replicate/replicate-count` and `consign-replicate/targets`. Determine how much work is required by the growing choice and trigger counts. Pre-existing global search or trigger costs belong in separate `engine-performance` Tasks.
+
 ---
 
 ## Build slices (riskiest primitive first)
