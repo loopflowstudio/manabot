@@ -27,6 +27,7 @@ fn bribery() -> CardDefinition {
             spell_effects: vec![Effect::SelectCards {
                 may: false,
                 distinct_names: false,
+                random: false,
                 from: ObjectSelector::TargetPlayersZone {
                     spec: Box::new(TargetSpec::Opponent),
                     zone: ZoneType::Library,

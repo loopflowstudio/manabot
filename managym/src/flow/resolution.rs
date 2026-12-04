@@ -2139,6 +2139,7 @@ impl Game {
                 });
                 let library_top_departure = matches!(what, ObjectSelector::LibraryTop(_));
                 let mut events = Vec::new();
+                let mut random_bottom = Vec::new();
                 for object in selected {
                     let from = self.state.zones.zone_of(object);
                     // "Put that card on top" of the library it is already in
@@ -2146,6 +2147,10 @@ impl Game {
                     if let (Some(ZoneType::Library), ZoneType::Library, Some(end)) =
                         (from, *to, library_end)
                     {
+                        if *end == crate::state::ability::LibraryEnd::BottomRandom {
+                            random_bottom.push(object);
+                            continue;
+                        }
                         let renewed = self.reorder_in_library(object, *end);
                         if *end == crate::state::ability::LibraryEnd::Top {
                             self.remember_placed_top(renewed, object, frame);
@@ -2193,6 +2198,16 @@ impl Game {
                         }
                     };
                     events.push(self.zone_move_proposal(object, *to, entry));
+                }
+                // "The rest on the bottom of your library in a random order"
+                // reorders cards already there, each library on its own.
+                while let Some(&first) = random_bottom.first() {
+                    let owner = self.state[first].owner;
+                    let (mine, rest) = random_bottom
+                        .into_iter()
+                        .partition(|object| self.state[*object].owner == owner);
+                    random_bottom = rest;
+                    self.put_on_bottom_in_random_order(owner, mine);
                 }
                 frame.batch = Some(self.event_batch(
                     EventBinding::Moved {
@@ -2400,6 +2415,7 @@ impl Game {
                 max,
                 may,
                 distinct_names,
+                random,
                 effects,
                 if_declined,
             } => {
@@ -2476,6 +2492,19 @@ impl Game {
                 if !can_select {
                     frame.select_scope(Vec::new(), pool, None, if_declined.clone());
                     None
+                } else if *random {
+                    // Nobody chooses (CR 701.9a): draw the cards from the
+                    // game's own generator, so clones of one state agree.
+                    let chosen: Vec<ObjectId> = candidates
+                        .choose_multiple(self.state.rng_mut(), max.min(candidates.len()))
+                        .copied()
+                        .collect();
+                    let unchosen = pool
+                        .into_iter()
+                        .filter(|object| !chosen.contains(object))
+                        .collect();
+                    frame.select_scope(chosen, unchosen, None, effects.clone());
+                    None
                 } else {
                     Some(Decision::SelectCards {
                         origin: match from {
@@ -2533,21 +2562,6 @@ impl Game {
             }
             Effect::TargetClause { .. } => unreachable!("clauses are bound before resolution"),
 
-            Effect::DiscardAtRandom => {
-                let player = frame.controller;
-                let hand: Vec<_> = self
-                    .state
-                    .zone_cards(ZoneType::Hand, player)
-                    .map(|card| self.state.object_of(card))
-                    .collect();
-                let chosen = hand.choose(self.state.rng_mut()).copied();
-                frame.batch = Some(self.discard_batch(
-                    EventBinding::ThisWay,
-                    DiscardCause::effect(frame),
-                    chosen,
-                ));
-                None
-            }
             Effect::DiscardHand { who } => {
                 let players = self.selected_players(who, frame);
                 let hands = players.flat_map(|player| {

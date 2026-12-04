@@ -190,6 +190,7 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::LibraryTop(Box::new(2.into())),
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -524,6 +525,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate::default(),
             max_mana_value: None,

@@ -723,6 +723,7 @@ fn vastlands_scavenger() -> CardDefinition {
                     Effect::SelectCards {
                         may: false,
                         distinct_names: false,
+                        random: false,
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate::creature(),
                         max_mana_value: None,
@@ -1192,6 +1193,7 @@ fn harmonized_trio() -> CardDefinition {
     let put_on_top = Effect::SelectCards {
         may: false,
         distinct_names: false,
+        random: false,
         from: ObjectSelector::Zone(ZoneType::Hand),
         predicate: CardPredicate::default(),
         max_mana_value: None,

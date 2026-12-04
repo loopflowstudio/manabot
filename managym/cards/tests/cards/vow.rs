@@ -3083,6 +3083,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
     };
     let select = |from: ObjectSelector, effects: Vec<Effect>| Effect::SelectCards {
         distinct_names: false,
+        random: false,
         may: false,
         from,
         predicate: CardPredicate::default(),

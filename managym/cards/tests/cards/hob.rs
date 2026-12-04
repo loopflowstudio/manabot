@@ -1383,3 +1383,268 @@ fn last_light_of_durins_day_searches_hand_and_library_and_shuffles_only_a_search
         .iter()
         .any(|card| s.game().state[*card].name == "Mountain"));
 }
+
+/// Kill a Getaway Barrel that entered from player 0's library and stop with
+/// its trigger waiting to go on the stack.
+fn barrel_dies(
+    s: &mut crate::support::game::Scenario,
+    barrel: managym::state::game_object::ObjectId,
+) {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+
+    move_card(s, barrel, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+}
+
+#[test]
+fn getaway_barrel_puts_a_random_revealed_creature_onto_the_battlefield_and_bottoms_the_rest() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{library, zone_of},
+    };
+    use managym::{flow::event::GameEvent, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Getaway Barrel", "Llanowar Elves", "Boughside Wanderers"]);
+    let barrel = enter_and_settle(&mut s, "Getaway Barrel");
+    let top = pin_top(
+        &mut s,
+        &[
+            "Plains",
+            "Llanowar Elves",
+            "Island",
+            "Swamp",
+            "Boughside Wanderers",
+            "Mountain",
+            "Forest",
+            "Getaway Barrel",
+            "Plains",
+            "Island",
+            "Swamp",
+            "Mountain",
+            "Forest",
+        ],
+    );
+    let creatures = [top[1], top[4]];
+    barrel_dies(&mut s, barrel);
+    s.drain_events();
+
+    // Two forks of one state draw the same creature and the same order.
+    let mut fork = s.clone();
+    for s in [&mut s, &mut fork] {
+        s.pass_priority();
+        settle(s);
+    }
+    for s in [&s, &fork] {
+        let revealed = s
+            .game()
+            .state
+            .events
+            .iter()
+            .filter(|event| matches!(event, GameEvent::CardRevealed { .. }))
+            .count();
+        assert_eq!(revealed, 13, "all thirteen are revealed");
+        let entered: Vec<_> = creatures
+            .iter()
+            .filter(|card| zone_of(s, **card) == Some(ZoneType::Battlefield))
+            .collect();
+        assert_eq!(entered.len(), 1, "exactly one random creature enters");
+        let bottom: std::collections::BTreeSet<_> = library(s, 0)[..12].iter().copied().collect();
+        let rest: std::collections::BTreeSet<_> = top
+            .iter()
+            .filter(|card| zone_of(s, **card) == Some(ZoneType::Library))
+            .map(|card| crate::support::inspect::now(s, *card))
+            .collect();
+        assert_eq!(rest.len(), 12);
+        assert_eq!(bottom, rest, "the other twelve go to the bottom");
+    }
+    assert_eq!(library(&s, 0), library(&fork, 0));
+
+    // No creature among them: nothing enters and all thirteen go to the bottom.
+    let mut s = five_color_setup(&["Getaway Barrel"]);
+    let barrel = enter_and_settle(&mut s, "Getaway Barrel");
+    let lands = [
+        "Plains", "Island", "Swamp", "Mountain", "Forest", "Plains", "Island", "Swamp", "Mountain",
+        "Forest", "Plains", "Island", "Swamp",
+    ];
+    let top = pin_top(&mut s, &lands);
+    let battlefield = s.zone_size(0, ZoneType::Battlefield);
+    barrel_dies(&mut s, barrel);
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Battlefield), battlefield - 1);
+    let bottom: std::collections::BTreeSet<_> = library(&s, 0)[..13].iter().copied().collect();
+    assert_eq!(bottom, top.into_iter().collect());
+}
+
+#[test]
+fn through_the_forest_gate_puts_chosen_lands_onto_the_battlefield_tapped_and_shuffles() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{offered_cards, tapped, zone_of},
+        play::{cast, choose, select_card, spend_colorless},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Through the Forest Gate",
+        "Boughside Wanderers",
+        "Llanowar Elves",
+        "Getaway Barrel",
+        "Dáin's Company",
+    ]);
+    let wanderers = enter_and_settle(&mut s, "Boughside Wanderers");
+    let mut names = vec!["Llanowar Elves"; 4];
+    names.extend(["Getaway Barrel"; 4]);
+    names.extend(["Dáin's Company"; 4]);
+    names.extend(["Boughside Wanderers"; 2]);
+    names.extend(["Forest", "Island", "Plains", "Swamp", "Mountain", "Forest"]);
+    let top = pin_top(&mut s, &names);
+    let lands: Vec<_> = top[14..].to_vec();
+    cast(&mut s, "Through the Forest Gate");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let mut offered = offered_cards(&s);
+    offered.sort();
+    let mut expected = lands.clone();
+    expected.sort();
+    assert_eq!(
+        offered, expected,
+        "every land among the top twenty, and only lands"
+    );
+    let life = s.life(0);
+
+    // Declining takes none, still shuffles, and gains 8.
+    let mut decline = s.clone();
+    let before = crate::support::inspect::library(&decline, 0);
+    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut decline);
+    assert_eq!(decline.life(0), life + 8);
+    assert!(lands
+        .iter()
+        .all(|land| zone_of(&decline, *land) == Some(ZoneType::Library)));
+    assert_ne!(crate::support::inspect::library(&decline, 0), before);
+
+    // Take every land: all enter tapped together, and Landfall sees each one.
+    for land in &lands {
+        select_card(&mut s, *land);
+    }
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 8);
+    for land in &lands {
+        let permanent = crate::support::inspect::permanent_of(&s, *land).expect("on battlefield");
+        assert!(tapped(&s, permanent));
+    }
+    let wanderers = crate::support::inspect::permanent_of(&s, wanderers).unwrap();
+    assert_eq!(s.game().characteristics(wanderers).power, 4 + 2 * 6);
+}
+
+#[test]
+fn boughside_wanderers_takes_a_revealed_permanent_and_bottoms_the_rest_in_a_random_order() {
+    use crate::support::{
+        game::{move_card, pin_top},
+        inspect::{library, offered_cards, zone_of},
+        play::select_card,
+    };
+    use managym::{agent::action::Action, flow::event::GameEvent, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Boughside Wanderers", "Lightning Bolt", "Llanowar Elves"]);
+    let top = pin_top(
+        &mut s,
+        &[
+            "Lightning Bolt",
+            "Llanowar Elves",
+            "Forest",
+            "Lightning Bolt",
+        ],
+    );
+    let wanderers = crate::support::inspect::library_card(&s, 0, "Boughside Wanderers");
+    move_card(&mut s, wanderers, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    // Permanent cards only: the creature and the land.
+    let mut offered = offered_cards(&s);
+    offered.sort();
+    let mut expected = vec![top[1], top[2]];
+    expected.sort();
+    assert_eq!(offered, expected);
+
+    let mut decline = s.clone();
+    crate::support::play::choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut decline);
+    let bottom: std::collections::BTreeSet<_> = library(&decline, 0)[..4].iter().copied().collect();
+    assert_eq!(bottom, top.iter().copied().collect());
+
+    s.drain_events();
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    assert!(s
+        .drain_events()
+        .iter()
+        .any(|event| matches!(event, GameEvent::CardRevealed { .. })));
+    let rest = [top[0], top[2], top[3]];
+    let bottom: std::collections::BTreeSet<_> = library(&s, 0)[..3].iter().copied().collect();
+    assert_eq!(bottom, rest.into_iter().collect());
+}
+
+#[test]
+fn dains_company_has_lifelink_only_with_another_dwarf_and_finds_dwarves_or_equipment() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{keywords, offered_cards},
+    };
+
+    let mut s = five_color_setup(&[
+        "Dáin's Company",
+        "Glóin the Mighty",
+        "Lightning Bolt",
+        "Fishing Pole",
+    ]);
+    let top = pin_top(
+        &mut s,
+        &[
+            "Glóin the Mighty",
+            "Lightning Bolt",
+            "Forest",
+            "Fishing Pole",
+        ],
+    );
+    let company = crate::support::inspect::library_card(&s, 0, "Dáin's Company");
+    crate::support::game::move_card(&mut s, company, managym::state::zone::ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let mut offered = offered_cards(&s);
+    offered.sort();
+    let mut dwarves = vec![top[0], top[3]];
+    dwarves.sort();
+    assert_eq!(
+        offered, dwarves,
+        "a Dwarf or an Equipment, not a spell or a land"
+    );
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::Decline { .. })
+    });
+    settle(&mut s);
+
+    let company = crate::support::inspect::permanent_of(&s, company).unwrap();
+    assert!(!keywords(&s, company).has(Keyword::Lifelink), "alone");
+    let gloin = s.force_permanent_on_battlefield(0, "Glóin the Mighty");
+    assert!(
+        keywords(&s, company).has(Keyword::Lifelink),
+        "another Dwarf"
+    );
+    let gloin_object = s.game().state.permanents[gloin].as_ref().unwrap().object;
+    crate::support::game::move_card(
+        &mut s,
+        gloin_object,
+        managym::state::zone::ZoneType::Graveyard,
+    );
+    assert!(
+        !keywords(&s, company).has(Keyword::Lifelink),
+        "the Dwarf left"
+    );
+}

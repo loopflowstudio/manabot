@@ -2800,6 +2800,7 @@ fn break_under_pressure() -> CardDefinition {
                     effects: vec![Effect::SelectCards {
                         may: false,
                         distinct_names: false,
+                        random: false,
                         from: ObjectSelector::Each {
                             of: Scope::YouControl,
                             predicate: CardPredicate::creature_or_planeswalker(),
@@ -3348,6 +3349,7 @@ fn loyal_tutor() -> CardDefinition {
             spell_effects: vec![Effect::SelectCards {
                 may: false,
                 distinct_names: false,
+                random: false,
                 from: ObjectSelector::Zone(ZoneType::Library),
                 predicate: CardPredicate::card_type(CardType::Planeswalker),
                 max_mana_value: None,
@@ -4250,6 +4252,7 @@ fn enlightened_confidant() -> CardDefinition {
                     Effect::SelectCards {
                         may: false,
                         distinct_names: false,
+                        random: false,
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate::default(),
                         max_mana_value: Some(Box::new(gained)),
@@ -4292,6 +4295,7 @@ fn seasoned_cryomancer() -> CardDefinition {
                     max: 2.into(),
                     may: false,
                     distinct_names: false,
+                    random: false,
                     effects: vec![
                         Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard),
                         Effect::If {
@@ -4503,6 +4507,7 @@ fn extrapolate_the_impossible() -> CardDefinition {
                 max: 2.into(),
                 may: true,
                 distinct_names: true,
+                random: false,
                 effects: vec![Effect::OpponentChoosesRevealed {
                     from: ObjectSelector::Selected,
                     count: 1,
@@ -4565,7 +4570,7 @@ fn curse_marred_demon() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Trample]),
             abilities: vec![Ability::enters(vec![
                 Effect::search_for_card(ZoneType::Hand),
-                Effect::DiscardAtRandom,
+                Effect::discard_at_random(),
             ])],
             ..Default::default()
         },
@@ -5128,6 +5133,7 @@ fn sphinxs_approach() -> CardDefinition {
                     max_mana_value: None,
                     may: true,
                     distinct_names: false,
+                    random: false,
                     effects: vec![
                         Effect::Remember {
                             what: ObjectSelector::ExactSource,
@@ -5472,6 +5478,7 @@ fn something_worth_saving() -> CardDefinition {
                     max: 1.into(),
                     may: false,
                     distinct_names: false,
+                    random: false,
                     effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
                     if_declined: vec![],
                 },

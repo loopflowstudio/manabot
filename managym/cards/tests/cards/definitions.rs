@@ -326,6 +326,7 @@ fn only_zone_selections_store_the_predicate_without_its_source() {
     let select = |from| Effect::SelectCards {
         from,
         distinct_names: false,
+        random: false,
         may: false,
         predicate: CardPredicate::namesake(),
         min: 0,

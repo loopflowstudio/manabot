@@ -4514,7 +4514,7 @@ impl Game {
             objects.shuffle(self.state.rng_mut());
         }
         match end {
-            LibraryEnd::Bottom => {
+            LibraryEnd::Bottom | LibraryEnd::BottomRandom => {
                 for object in objects.iter_mut() {
                     *object = self.put_on_bottom_of_library(*object);
                 }
@@ -4708,6 +4708,23 @@ impl Game {
         }
     }
 
+    /// Put cards already in `owner`'s library on its bottom in a random
+    /// order (CR 401.4). Nobody learns the order of two or more; a single
+    /// card's place is fixed.
+    pub(crate) fn put_on_bottom_in_random_order(
+        &mut self,
+        owner: PlayerId,
+        mut objects: Vec<ObjectId>,
+    ) {
+        match objects.as_slice() {
+            [] => {}
+            [object] => {
+                self.reorder_in_library(*object, LibraryEnd::Bottom);
+            }
+            _ => self.place_library_order(owner, &mut objects, LibraryEnd::Bottom, true),
+        }
+    }
+
     /// Move a library card to the bottom of its owner's library.
     pub(crate) fn put_on_bottom_of_library(&mut self, object: ObjectId) -> ObjectId {
         self.reorder_in_library(object, LibraryEnd::Bottom)
@@ -4719,7 +4736,7 @@ impl Game {
     pub(crate) fn reorder_in_library(&mut self, object: ObjectId, end: LibraryEnd) -> ObjectId {
         let owner = self.state[object].owner;
         let index = match end {
-            LibraryEnd::Bottom => 0,
+            LibraryEnd::Bottom | LibraryEnd::BottomRandom => 0,
             LibraryEnd::Top => usize::MAX,
         };
         self.reposition_library_object(owner, object, index)

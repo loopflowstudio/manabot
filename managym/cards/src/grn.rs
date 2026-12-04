@@ -191,6 +191,7 @@ fn affectionate_indrik() -> CardDefinition {
                 effects: vec![Effect::SelectCards {
                     may: false,
                     distinct_names: false,
+                    random: false,
                     from: ObjectSelector::ExactSource,
                     predicate: CardPredicate::creature(),
                     max_mana_value: None,

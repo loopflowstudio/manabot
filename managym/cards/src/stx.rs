@@ -311,6 +311,7 @@ fn campus_guide() -> CardDefinition {
                     vec![Effect::SelectCards {
                         may: false,
                         distinct_names: false,
+                        random: false,
                         from: ObjectSelector::Zone(ZoneType::Library),
                         predicate: CardPredicate::basic_land(),
                         max_mana_value: None,
@@ -367,6 +368,7 @@ fn deadly_brew() -> CardDefinition {
                 vec![Effect::if_you_do(vec![Effect::SelectCards {
                     may: false,
                     distinct_names: false,
+                    random: false,
                     from: ObjectSelector::ZoneMatching {
                         zone: ZoneType::Graveyard,
                         owner: managym_state::ability::Actor::You,

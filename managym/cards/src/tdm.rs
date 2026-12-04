@@ -94,6 +94,7 @@ fn claim_territory() -> PrintedCharacteristics {
                 Effect::SelectCards {
                     may: false,
                     distinct_names: false,
+                    random: false,
                     from: ObjectSelector::Selected,
                     predicate: CardPredicate::default(),
                     max_mana_value: None,

@@ -1867,6 +1867,9 @@ impl serde::Serialize for EntryCounters {
 pub enum LibraryEnd {
     Top,
     Bottom,
+    /// "On the bottom of your library in a random order": nobody chooses or
+    /// learns the order (CR 401.4).
+    BottomRandom,
 }
 
 /// Which objects a verb acts on, read as the instruction resolves
@@ -2546,6 +2549,9 @@ pub enum Effect {
     /// a child scope where `Selected` names them and `Unselected` names the
     /// remaining live objects of `from`. An empty selection runs
     /// `if_declined`; the caller retains its earlier results and suffix.
+    /// With `random`, nobody chooses: the engine draws `max` of the eligible
+    /// cards uniformly ("discard a card at random", "a random creature card
+    /// from among them"; CR 701.9a).
     SelectCards {
         from: ObjectSelector,
         predicate: CardPredicate,
@@ -2557,6 +2563,8 @@ pub enum Effect {
         may: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         distinct_names: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        random: bool,
         effects: Vec<Effect>,
         if_declined: Vec<Effect>,
     },
@@ -2577,8 +2585,6 @@ pub enum Effect {
         #[serde(skip_serializing_if = "is_one")]
         count: usize,
     },
-    /// Discard one uniformly selected card from the resolving player's hand.
-    DiscardAtRandom,
     /// Discard the selected hands as one simultaneous event.
     DiscardHand {
         who: PlayerSelector,
@@ -4007,7 +4013,6 @@ impl Effect {
             | Effect::Counter { .. }
             | Effect::Earthbend { .. }
             | Effect::Discard { .. }
-            | Effect::DiscardAtRandom
             | Effect::Reveal { .. }
             | Effect::RevealUntil { .. }
             | Effect::DrainLife { .. }
@@ -4299,6 +4304,7 @@ impl Effect {
         Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate,
             max_mana_value: None,
@@ -4317,6 +4323,7 @@ impl Effect {
         Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -4324,6 +4331,51 @@ impl Effect {
             max: EffectValue::Fixed(up_to as i32),
             effects,
             if_declined: Vec::new(),
+        }
+    }
+
+    /// "Discard a card at random" (CR 701.9a): the engine draws the card
+    /// from the controller's hand; nobody chooses it.
+    pub fn discard_at_random() -> Self {
+        Effect::SelectCards {
+            may: false,
+            distinct_names: false,
+            random: true,
+            from: ObjectSelector::Zone(ZoneType::Hand),
+            predicate: CardPredicate::default(),
+            max_mana_value: None,
+            min: 1,
+            max: EffectValue::Fixed(1),
+            effects: vec![Self::move_to(ObjectSelector::Selected, ZoneType::Graveyard)],
+            if_declined: Vec::new(),
+        }
+    }
+
+    /// "Look at the top `look` cards of your library. [take] up to `max`
+    /// [predicate] cards from among them. Put the rest [rest] of your
+    /// library": a selection from the library's top whose unchosen cards
+    /// move to `rest` whether or not any card is chosen. `min` makes the
+    /// choice mandatory while a card qualifies.
+    pub fn look_at_top(
+        look: impl Into<EffectValue>,
+        predicate: CardPredicate,
+        min: usize,
+        max: usize,
+        take: Effect,
+        rest: LibraryEnd,
+    ) -> Self {
+        let rest = Self::put_in_library(ObjectSelector::Unselected, rest);
+        Effect::SelectCards {
+            may: false,
+            distinct_names: false,
+            random: false,
+            from: ObjectSelector::LibraryTop(Box::new(look.into())),
+            predicate,
+            max_mana_value: None,
+            min,
+            max: EffectValue::Fixed(max as i32),
+            effects: vec![take, rest.clone()],
+            if_declined: vec![rest],
         }
     }
 

@@ -922,6 +922,7 @@ fn uncle_s_musings() -> CardDefinition {
                 Effect::SelectCards {
                     may: false,
                     distinct_names: false,
+                    random: false,
                     from: ObjectSelector::Zone(ZoneType::Graveyard),
                     predicate: CardPredicate::permanent(),
                     max_mana_value: None,

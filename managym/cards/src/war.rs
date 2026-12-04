@@ -139,6 +139,7 @@ fn finale_of_revelation() -> CardDefinition {
                         Effect::SelectCards {
                             may: false,
                             distinct_names: false,
+                            random: false,
                             from: ObjectSelector::each(Scope::Battlefield, land),
                             predicate: CardPredicate::default(),
                             max_mana_value: None,

@@ -70,6 +70,7 @@ fn cruel_tutor() -> CardDefinition {
                 Effect::SelectCards {
                     may: false,
                     distinct_names: false,
+                    random: false,
                     from: ObjectSelector::Zone(ZoneType::Library),
                     predicate: CardPredicate::default(),
                     max_mana_value: None,

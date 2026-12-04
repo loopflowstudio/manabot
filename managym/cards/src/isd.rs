@@ -374,6 +374,7 @@ fn delver_of_secrets() -> CardDefinition {
                     min: 0,
                     max: 1.into(),
                     distinct_names: false,
+                    random: false,
                     may: false,
                     effects: vec![
                         Effect::Reveal { what: top },

@@ -44,6 +44,7 @@ fn genesis_wave() -> CardDefinition {
                 Effect::SelectCards {
                     may: false,
                     distinct_names: false,
+                    random: false,
                     from: ObjectSelector::LibraryTop(Box::new(EffectValue::X)),
                     predicate: CardPredicate::permanent(),
                     max_mana_value: Some(Box::new(EffectValue::X)),
@@ -153,6 +154,7 @@ fn painful_quandary() -> CardDefinition {
                     effects: vec![Effect::SelectCards {
                         may: false,
                         distinct_names: false,
+                        random: false,
                         from: ObjectSelector::Zone(ZoneType::Hand),
                         predicate: CardPredicate::default(),
                         max_mana_value: None,

@@ -1356,7 +1356,7 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::ManifestDread { .. } => 33,
         Decision::Surveil { .. } => obligation::SURVEIL,
         Decision::OrderLibrary {
-            end: LibraryEnd::Bottom,
+            end: LibraryEnd::Bottom | LibraryEnd::BottomRandom,
             ..
         } => obligation::ORDER_LIBRARY_BOTTOM,
         Decision::OrderLibrary {

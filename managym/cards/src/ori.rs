@@ -258,6 +258,7 @@ fn harbinger_of_the_tides() -> CardDefinition {
                     effects: vec![Effect::SelectCards {
                         may: false,
                         distinct_names: false,
+                        random: false,
                         from: ObjectSelector::Target(target),
                         predicate: CardPredicate::default(),
                         max_mana_value: None,

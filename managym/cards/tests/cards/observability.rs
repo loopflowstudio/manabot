@@ -988,7 +988,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ManifestDread => "Effect::ManifestDread",
         Effect::SeparatePiles { .. } => "Effect::SeparatePiles",
         Effect::Proliferate => "Effect::Proliferate",
-        Effect::DiscardAtRandom => "Effect::DiscardAtRandom",
         Effect::Surveil { .. } => "Effect::Surveil",
         Effect::LookAndSelect { .. } => "Effect::LookAndSelect",
         Effect::RevealLibraryTop => "Effect::RevealLibraryTop",
@@ -1039,7 +1038,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 106;
+const EFFECT_VARIANTS: usize = 105;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1131,6 +1130,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::CardsThisWay,
             predicate: creature(),
             max_mana_value: None,
@@ -1249,7 +1249,6 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Surveil { count: 1 },
         Effect::Proliferate,
-        Effect::DiscardAtRandom,
         Effect::LookAndSelect {
             max_mana_value: None,
             to_battlefield: true,
@@ -6781,6 +6780,41 @@ fn library_order_and_any_target_are_distinct_learning_rules() {
     );
     let tokens = tokens_of(&card_definition("Lightning Strike"));
     assert!(tokens.contains(&(TokenKind::Variant, name_value("TargetSpec::AnyTarget"))));
+}
+
+/// A random pick (Getaway Barrel, Curse-Marred Demon) and a random bottom
+/// order are rules the policy reads, distinct from a chosen pick and order.
+#[test]
+fn random_selection_and_random_bottom_order_are_distinct_learning_rules() {
+    use managym::state::ability::{LibraryEnd, ObjectSelector};
+    let look = |rest| {
+        Effect::look_at_top(
+            3,
+            CardPredicate::default(),
+            0,
+            1,
+            Effect::move_to(
+                ObjectSelector::Selected,
+                managym::state::zone::ZoneType::Hand,
+            ),
+            rest,
+        )
+    };
+    assert_ne!(
+        tokens_of(&spell(vec![look(LibraryEnd::Bottom)])),
+        tokens_of(&spell(vec![look(LibraryEnd::BottomRandom)]))
+    );
+    let mut random = look(LibraryEnd::Bottom);
+    if let Effect::SelectCards { random: flag, .. } = &mut random {
+        *flag = true;
+    }
+    assert_ne!(
+        tokens_of(&spell(vec![look(LibraryEnd::Bottom)])),
+        tokens_of(&spell(vec![random]))
+    );
+    let barrel = tokens_of(&card_definition("Getaway Barrel"));
+    assert!(barrel.contains(&(TokenKind::Field, name_value("random"))));
+    assert!(barrel.contains(&(TokenKind::Variant, name_value("LibraryEnd::BottomRandom"))));
 }
 
 /// Secret of Bloodbending's scheduled/active authority is public state;

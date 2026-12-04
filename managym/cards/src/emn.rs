@@ -203,6 +203,7 @@ fn midnight_scavengers() -> CardDefinition {
                     min: 0,
                     max: 1.into(),
                     distinct_names: false,
+                    random: false,
                     may: false,
                     effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
                     if_declined: vec![],

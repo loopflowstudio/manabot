@@ -132,6 +132,7 @@ fn fabled_passage() -> CardDefinition {
                 effects: vec![Effect::SelectCards {
                     may: false,
                     distinct_names: false,
+                    random: false,
                     from: ObjectSelector::Zone(ZoneType::Library),
                     predicate: CardPredicate::basic_land(),
                     max_mana_value: None,

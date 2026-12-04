@@ -1213,6 +1213,7 @@ fn avatar_destiny() -> CardDefinition {
                     Effect::SelectCards {
                         may: false,
                         distinct_names: false,
+                        random: false,
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate::creature(),
                         max_mana_value: None,
@@ -5894,6 +5895,7 @@ fn kyoshi_battle_fan() -> CardDefinition {
                     Effect::SelectCards {
                         may: false,
                         distinct_names: false,
+                        random: false,
                         from: ObjectSelector::CreatedThisWay,
                         predicate: CardPredicate::creature(),
                         max_mana_value: None,
@@ -6983,6 +6985,7 @@ fn ostrich_horse() -> CardDefinition {
                     Effect::SelectCards {
                         may: false,
                         distinct_names: false,
+                        random: false,
                         from: ObjectSelector::CardsThisWay,
                         max_mana_value: None,
                         min: 0,
@@ -8663,6 +8666,7 @@ fn sparring_dummy() -> CardDefinition {
                     Effect::SelectCards {
                         may: false,
                         distinct_names: false,
+                        random: false,
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate {
                             card_type: Some(CardType::Land),
@@ -10458,6 +10462,7 @@ fn unlucky_cabbage_merchant() -> CardDefinition {
                         vec![Effect::SelectCards {
                             may: false,
                             distinct_names: false,
+                            random: false,
                             from: ObjectSelector::Zone(ZoneType::Library),
                             predicate: CardPredicate::basic_land(),
                             max_mana_value: None,

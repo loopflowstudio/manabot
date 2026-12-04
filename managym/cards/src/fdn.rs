@@ -589,6 +589,7 @@ fn chandra_flameshaper() -> CardDefinition {
                         Effect::SelectCards {
                             may: false,
                             distinct_names: false,
+                            random: false,
                             from: ObjectSelector::Moved,
                             predicate: CardPredicate::default(),
                             max_mana_value: None,
@@ -4408,6 +4409,7 @@ fn gutless_plunderer() -> CardDefinition {
                 effects: vec![Effect::SelectCards {
                     may: false,
                     distinct_names: false,
+                    random: false,
                     from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
                     predicate: CardPredicate::default(),
                     max_mana_value: None,
@@ -4452,6 +4454,7 @@ fn strongbox_raider() -> CardDefinition {
                     Effect::SelectCards {
                         may: false,
                         distinct_names: false,
+                        random: false,
                         from: ObjectSelector::Moved,
                         predicate: CardPredicate::default(),
                         max_mana_value: None,
@@ -4658,6 +4661,7 @@ fn inspiration_from_beyond() -> CardDefinition {
                 Effect::SelectCards {
                     may: false,
                     distinct_names: false,
+                    random: false,
                     from: ObjectSelector::Zone(ZoneType::Graveyard),
                     predicate: CardPredicate::instant_or_sorcery(),
                     max_mana_value: None,

@@ -826,6 +826,7 @@ fn into_the_night() -> CardDefinition {
                 Effect::SetDayNight(DayNight::Night),
                 Effect::SelectCards {
                     distinct_names: false,
+                    random: false,
                     may: false,
                     from: ObjectSelector::Zone(ZoneType::Hand),
                     predicate: CardPredicate::default(),
@@ -856,6 +857,7 @@ fn howlpack_piper() -> CardDefinition {
     let howler = "Whenever this creature enters or transforms into Wildsong Howler, look at the top six cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.";
     let put_wolf = Effect::SelectCards {
         distinct_names: false,
+        random: false,
         may: false,
         from: ObjectSelector::Zone(ZoneType::Hand),
         predicate: CardPredicate::creature(),
@@ -1905,6 +1907,7 @@ fn mindleech_ghoul() -> CardDefinition {
             effects: vec![Effect::SelectCards {
                 may: false,
                 distinct_names: false,
+                random: false,
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 predicate: CardPredicate::default(),
                 max_mana_value: None,
@@ -2776,6 +2779,7 @@ fn runo_stromkirk() -> CardDefinition {
                     intervening_if: None,
                     effects: vec![Effect::SelectCards {
                         distinct_names: false,
+                        random: false,
                         may: false,
                         from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1))),
                         predicate: CardPredicate::default(),
@@ -4650,6 +4654,7 @@ fn skywarp_skaab() -> CardDefinition {
             abilities: vec![Ability::enters(vec![Effect::SelectCards {
                 may: true,
                 distinct_names: false,
+                random: false,
                 from: ObjectSelector::Zone(ZoneType::Graveyard),
                 predicate: CardPredicate::creature(),
                 max_mana_value: None,
@@ -4730,6 +4735,7 @@ fn aim_for_the_head() -> CardDefinition {
                         effects: vec![Effect::SelectCards {
                             may: false,
                             distinct_names: false,
+                            random: false,
                             from: ObjectSelector::Zone(ZoneType::Hand),
                             predicate: CardPredicate::default(),
                             max_mana_value: None,
@@ -4770,6 +4776,7 @@ fn archghoul_of_thraben() -> CardDefinition {
                 effects: vec![Effect::SelectCards {
                     may: false,
                     distinct_names: false,
+                    random: false,
                     from: top(),
                     predicate: zombie(),
                     max_mana_value: None,
@@ -5930,6 +5937,7 @@ fn soulcipher_board() -> CardDefinition {
                 effects: vec![Effect::SelectCards {
                     may: false,
                     distinct_names: false,
+                    random: false,
                     from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2))),
                     predicate: CardPredicate::default(),
                     max_mana_value: None,
@@ -7140,6 +7148,7 @@ fn exile_from_a_graveyard(except: Option<Except>, then: Vec<Effect>) -> Effect {
         max: 1.into(),
         may: false,
         distinct_names: false,
+        random: false,
         effects,
         if_declined: Vec::new(),
     }
@@ -7385,6 +7394,7 @@ fn jacob_hauken_inspector() -> CardDefinition {
             max: 1.into(),
             may: false,
             distinct_names: false,
+            random: false,
             effects: exile_face_down_to_look_at(ObjectSelector::Selected),
             if_declined: Vec::new(),
         },
@@ -7604,6 +7614,7 @@ fn cultivator_colossus() -> CardDefinition {
     // selection's movement becomes the loop's.
     let put_land = Effect::SelectCards {
         distinct_names: false,
+        random: false,
         may: false,
         from: ObjectSelector::Zone(ZoneType::Hand),
         predicate: CardPredicate::card_type(CardType::Land),
@@ -8120,6 +8131,7 @@ fn creepy_puppeteer() -> CardDefinition {
                     max: 1.into(),
                     may: false,
                     distinct_names: false,
+                    random: false,
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::Selected,
                         Modification::SetBasePt {
@@ -8452,6 +8464,7 @@ fn sorin_the_mirthless() -> CardDefinition {
     // Looking is private; only a card Sorin's controller takes is revealed.
     let look = Effect::SelectCards {
         distinct_names: false,
+        random: false,
         may: false,
         from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1))),
         predicate: CardPredicate::default(),

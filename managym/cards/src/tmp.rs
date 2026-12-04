@@ -131,6 +131,7 @@ fn lobotomy() -> CardDefinition {
                     min: 1,
                     max: EffectValue::Fixed(1),
                     distinct_names: false,
+                    random: false,
                     may: false,
                     effects: vec![search.clone()],
                     if_declined: vec![search],

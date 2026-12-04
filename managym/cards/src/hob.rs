@@ -2,9 +2,9 @@
 use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-        PaymentCost, PlayWindow, PlayerSelector, Scope, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, Condition, Effect, EffectValue, LibraryEnd, ObjectProperty,
+        ObjectSelector, PaymentCost, PlayWindow, PlayerSelector, Scope, TargetRequirement,
+        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, CardDefinition, CardType, CardTypes,
@@ -38,6 +38,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         glamdring_foe_hammer(),
         gandalf_goblins_bane(),
         last_light_of_durins_day(),
+        getaway_barrel(),
+        through_the_forest_gate(),
+        boughside_wanderers(),
+        dains_company(),
     ]
 }
 
@@ -518,6 +522,7 @@ fn mill_then_recover(count: i32, predicate: CardPredicate, min: usize, max: i32)
         Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::CardsThisWay,
             max_mana_value: None,
             min,
@@ -848,6 +853,7 @@ fn search_hand_for(predicate: CardPredicate, effects: Vec<Effect>) -> Effect {
     Effect::SelectCards {
         may: false,
         distinct_names: false,
+        random: false,
         from: ObjectSelector::Zone(ZoneType::Hand),
         predicate,
         max_mana_value: None,
@@ -918,6 +924,166 @@ fn last_light_of_durins_day() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn getaway_barrel() -> CardDefinition {
+    let text_box = "When this artifact is put into a graveyard from the battlefield, reveal the top thirteen cards of your library. Put a random creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.";
+    let rest = Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom);
+    CardDefinition {
+        key: "hob.getaway_barrel",
+        scryfall_id: "e4819aa6-5d28-4a37-942d-89523e30c4e1",
+        printed: PrintedCharacteristics {
+            name: "Getaway Barrel".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            types: CardTypes::new([CardType::Artifact]),
+            text_box: text_box.into(),
+            abilities: vec![Ability::Triggered {
+                // "Put into a graveyard from the battlefield" is dying (CR 700.4).
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                effects: vec![
+                    Effect::Reveal {
+                        what: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(13))),
+                    },
+                    Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
+                        random: true,
+                        from: ObjectSelector::CardsThisWay,
+                        predicate: CardPredicate::creature(),
+                        max_mana_value: None,
+                        min: 1,
+                        max: EffectValue::Fixed(1),
+                        effects: vec![
+                            Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                            rest.clone(),
+                        ],
+                        if_declined: vec![rest],
+                    },
+                ],
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn through_the_forest_gate() -> CardDefinition {
+    let text_box = "Look at the top twenty cards of your library, put any number of land cards from among them onto the battlefield tapped, then shuffle. You gain 8 life.";
+    CardDefinition {
+        key: "hob.through_the_forest_gate",
+        scryfall_id: "880adfc8-69cf-4062-a804-e65b6cb6056d",
+        printed: PrintedCharacteristics {
+            name: "Through the Forest Gate".into(),
+            mana_cost: Some(ManaCost::parse("{6}{G}{G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: text_box.into(),
+            spell_effects: vec![
+                Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
+                    random: false,
+                    from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(20))),
+                    predicate: CardPredicate::card_type(CardType::Land),
+                    max_mana_value: None,
+                    min: 0,
+                    max: EffectValue::Fixed(20),
+                    effects: vec![
+                        Effect::put_onto_battlefield(ObjectSelector::Selected, true),
+                        Effect::ShuffleLibrary,
+                    ],
+                    if_declined: vec![Effect::ShuffleLibrary],
+                },
+                Effect::gain_life(8),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// "Look at the top four cards of your library. You may reveal a [predicate]
+/// card from among them and put it into your hand. Put the rest on the
+/// bottom of your library in a random order."
+fn look_at_four_for(predicate: CardPredicate) -> Effect {
+    Effect::look_at_top(
+        4,
+        predicate,
+        0,
+        1,
+        Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+        LibraryEnd::BottomRandom,
+    )
+}
+
+fn boughside_wanderers() -> CardDefinition {
+    let text_box = "When this creature enters, look at the top four cards of your library. You may reveal a permanent card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nLandfall — Whenever a land you control enters, this creature gets +2/+2 until end of turn.";
+    CardDefinition {
+        key: "hob.boughside_wanderers",
+        scryfall_id: "71bec005-2925-4944-be16-2cc5eb30f5d6",
+        printed: PrintedCharacteristics {
+            name: "Boughside Wanderers".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Scout".into()],
+            power: Some(4),
+            toughness: Some(4),
+            text_box: text_box.into(),
+            abilities: vec![
+                Ability::enters(vec![look_at_four_for(CardPredicate::permanent())]),
+                Ability::Triggered {
+                    condition: TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::you_control(CardPredicate::card_type(
+                            CardType::Land,
+                        )),
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::pump(2, 2),
+                    )],
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dains_company() -> CardDefinition {
+    let text_box = "This creature has lifelink as long as you control another Dwarf.\nWhen this creature enters, look at the top four cards of your library. You may reveal a Dwarf or Equipment card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.";
+    CardDefinition {
+        key: "hob.dains_company",
+        scryfall_id: "36db4405-8589-481f-b627-f26087488337",
+        printed: PrintedCharacteristics {
+            name: "Dáin's Company".into(),
+            mana_cost: Some(ManaCost::parse("{R}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Dwarf".into(), "Warrior".into()],
+            power: Some(2),
+            toughness: Some(2),
+            text_box: text_box.into(),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                // "Another" leaves the source out by identity (CR 109.4).
+                Some(Condition::at_least(
+                    ObjectSelector::each_other_you_control(CardPredicate::subtype("Dwarf")).count(),
+                    1,
+                )),
+                vec![Modification::AddKeywords(Keywords::of(&[
+                    Keyword::Lifelink,
+                ]))],
+            )],
+            abilities: vec![Ability::enters(vec![look_at_four_for(CardPredicate {
+                subtypes_any: vec!["Dwarf".into(), "Equipment".into()],
+                ..Default::default()
+            })])],
             ..Default::default()
         },
         ..Default::default()
