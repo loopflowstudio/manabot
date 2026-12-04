@@ -30,6 +30,8 @@ def prepare(destination: Path, site: Path) -> None:
     )
     for name in filter(None, files):
         path = Path(name)
+        if path.name in {"AGENTS.md", "CLAUDE.md"}:
+            continue
         if not (ROOT / path).is_file():
             continue
         if path.parts[0] not in {
