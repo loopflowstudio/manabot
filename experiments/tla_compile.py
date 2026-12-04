@@ -576,6 +576,9 @@ def check_parity(
 def verify_games(directory: Path) -> list[dict[str, int | None]]:
     verified = []
     for record in read_records(directory):
+        game = record.games[0]
+        if game.end is None or game.end.status != "complete":
+            continue
         replay = walk(record)
         for _ in replay:
             pass
@@ -585,7 +588,7 @@ def verify_games(directory: Path) -> list[dict[str, int | None]]:
             )
         verified.append(
             {
-                "seed": record.games[0].seed,
+                "seed": game.seed,
                 "actions": replay.stop.index,
                 "winner": replay.stop.winner,
             }
