@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import json
 from pathlib import Path
 from typing import Literal, Protocol, Self
@@ -41,7 +41,8 @@ from manabot.belief.deck_gameplay import (
 from manabot.belief.sampling_types import sampling_digest
 from manabot.infra.files import atomic_output
 from manabot.infra.identity import StrictModel
-from manabot.policy.binding import packed
+from manabot.model.writer_catalog import writer_catalog
+from manabot.policy.binding import catalog_program_rows, packed, rebind_program_tokens
 from manabot.policy.catalog import CatalogTables, catalog_tables
 from manabot.policy.checkpoint import read_safetensor_metadata
 import managym
@@ -343,6 +344,34 @@ def token_joins(catalog: CatalogTables) -> dict[str, np.ndarray]:
         ),
         "record_token_rows": np.arange(1, len(catalog.vocabulary) + 1),
     }
+
+
+def bind_hypothesis_catalog(
+    arrays: dict[str, np.ndarray],
+    definitions: Sequence[str],
+    catalog: CatalogTables,
+) -> CatalogTables:
+    """Consume stored programs and rebind the token embedding in place."""
+    joins = token_joins(catalog)
+    keys = ("tokens", "lengths", *joins)
+    if not all(key in arrays for key in keys):
+        return catalog
+    old = {key: arrays.pop(key) for key in keys}
+    buffers = {**catalog.buffers, **joins}
+    programs = catalog_program_rows(
+        definitions, writer_catalog()["definition_keys"], len(old["tokens"])
+    )
+    token_param = "card_encoder.token_embedding.weight"
+    weights = arrays[token_param]
+    rows, _ = rebind_program_tokens(
+        len(weights), old, buffers, catalog.embedding_rows, programs
+    )
+    arrays[token_param] = rows.weights(weights)
+    return replace(
+        catalog,
+        buffers={key: buffers[key] for key in catalog.buffers},
+        embedding_rows=len(rows.sources),
+    )
 
 
 def rebind_keyed_array(
