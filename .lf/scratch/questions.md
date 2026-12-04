@@ -1,3 +1,5 @@
 The first five-hour rental ended at update 169 for both arms. Use the frozen training declaration's hours argument to allow up to 12 cumulative hours on resume, keeping the same seeds, target, per-run dollar limits, and $6 experiment limit. Prefer a shared L4 for each pair.
 
 Etude filled the third L4 slot with scalar 66902 while WDL 66902 awaited a separate machine. Hold that pair until the first rental ends so that the throughput comparison uses shared hardware and concurrent load.
+
+The owned evaluator disconnected during Etude's first update-200 pass. Its frozen source and calibration diagnostic were prepared under /var/folders/9y/l3mpfvy16wg4yfxlrv7l72000000gp/T/mtg669-eval.ogTWy41BXd on mini-heart.local (mini-r2). On recovery, inspect the existing eval process and local Etude records before retrying any matches. The last progress line showed 2/160 FDN deal matches. R2 held zero evaluation runs. Reconcile both seed 66901 resumes' final costs and the seed 66902 placement before using the remaining $6 experiment allowance.
