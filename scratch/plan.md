@@ -204,7 +204,7 @@ Findings for later passes:
 - Pure search clears a sacrificed candidate's presence, so it can't tap that Goblin for mana after choosing it; the real rules allow tapping it first. Only a Bolg-like ability with a mana fee could notice (see `scratch/questions.md`).
 - An upfront activation with a chosen sacrifice is always treated as rule-changing, so its payment runs the coupled search. `card-perf` should time `bolgs-company-goblin-payment`.
 
-### Slice 4 — done (see commit "Add equip identity, Dwarven Mauler and Kíli")
+### Slice 4 — done (`100e9a2a0`)
 
 `ActivatedAbilityDefinition.equip`, `StaticAbility::EquipTargetingThisCostsLess` / `FirstEquipZeroCost`, `PlayerTurnHistory.equip_abilities_activated` (v11 turn column 29), shared `activation_target_reduction` pricing, Kíli's {0} as a leading payment `AnyOf`; Dwarven Mauler and Kíli the Resourceful. The directed test passed. Still to run: `verify_plan.py`, the observability root, schema tests and the archive/text Python tests (after an extension rebuild).
 
