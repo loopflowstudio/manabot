@@ -447,7 +447,8 @@ fn serialize_lki_object<S: serde::Serializer>(
 /// Iterates in object order; the canonical state hash serializes that.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ObjectLkiLog {
-    by_object: BTreeMap<ObjectId, ObjectLki>,
+    // Forks share each departure until one releases its copiable values.
+    by_object: BTreeMap<ObjectId, Arc<ObjectLki>>,
     indexes: Box<DepartureIndexes>,
 }
 
@@ -471,7 +472,7 @@ impl ObjectLkiLog {
         if lki.copiable.is_some() {
             self.indexes.forms.insert(object);
         }
-        self.by_object.insert(object, lki);
+        self.by_object.insert(object, Arc::new(lki));
     }
 
     /// Release extra values once no resolution can read the departed form.
@@ -481,16 +482,14 @@ impl ObjectLkiLog {
             if keep(*object) {
                 return true;
             }
-            self.by_object
-                .get_mut(object)
-                .expect("indexed departure")
-                .copiable = None;
+            let departure = self.by_object.get_mut(object).expect("indexed departure");
+            Arc::make_mut(departure).copiable = None;
             false
         });
     }
 
     pub fn get(&self, object: ObjectId) -> Option<&ObjectLki> {
-        self.by_object.get(&object)
+        self.by_object.get(&object).map(Arc::as_ref)
     }
 
     pub fn contains(&self, object: ObjectId) -> bool {
@@ -504,11 +503,11 @@ impl ObjectLkiLog {
             .get(permanent.0)
             .copied()
             .flatten()
-            .and_then(|object| self.by_object.get(&object))
+            .and_then(|object| self.get(object))
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&ObjectId, &ObjectLki)> {
-        self.by_object.iter()
+        self.by_object.iter().map(|(id, lki)| (id, lki.as_ref()))
     }
 }
 

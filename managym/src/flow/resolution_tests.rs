@@ -7297,11 +7297,7 @@ fn prepared_seed_sutures_survive_priority_and_counter_independently() {
     }
 }
 
-/// A departed copy is the face it copied (CR 603.10a, 707.2): a Clone that
-/// left as a Gray Ogre matches mana value 3, not Clone's 4, and its last
-/// known name is the copy's without a separate record.
-#[test]
-fn departed_copy_matches_predicates_as_the_copied_face() {
+fn departed_ogre_copy() -> (Game, ObjectId) {
     let deck = BTreeMap::from([
         ("Gray Ogre".into(), 12),
         ("Clone".into(), 4),
@@ -7327,7 +7323,16 @@ fn departed_copy_matches_predicates_as_the_copied_face() {
     let copied = game.state[ogre].clone();
     game.state[clone].become_copy_of(&copied, &[]);
     game.move_object(clone, ZoneType::Graveyard);
-    let lki = game.object_lki(clone).expect("departed copy").clone();
+    (game, clone)
+}
+
+/// A departed copy is the face it copied (CR 603.10a, 707.2): a Clone that
+/// left as a Gray Ogre matches mana value 3, not Clone's 4, and its last
+/// known name is the copy's without a separate record.
+#[test]
+fn departed_copy_matches_predicates_as_the_copied_face() {
+    let (game, clone) = departed_ogre_copy();
+    let lki = game.object_lki(clone).expect("departed copy");
     assert_eq!(lki.battlefield.name, "Gray Ogre");
     assert_eq!(lki.copiable.as_ref().unwrap().definition.name, "Gray Ogre");
     let mana_value = |min: u8, max: u8| CardPredicate {
@@ -7335,8 +7340,28 @@ fn departed_copy_matches_predicates_as_the_copied_face() {
         max_mana_value: Some(max),
         ..CardPredicate::creature()
     };
-    assert!(game.lki_matches_predicate(&lki, &mana_value(3, 3), Asker::Source(lki.object)));
-    assert!(!game.lki_matches_predicate(&lki, &mana_value(4, 4), Asker::Source(lki.object)));
+    assert!(game.lki_matches_predicate(lki, &mana_value(3, 3), Asker::Source(lki.object)));
+    assert!(!game.lki_matches_predicate(lki, &mana_value(4, 4), Asker::Source(lki.object)));
+}
+
+#[test]
+fn releasing_a_departed_form_only_changes_the_resolving_fork() {
+    let (parent, object) = departed_ogre_copy();
+    let original = parent.object_lki(object).unwrap().clone();
+    assert!(original.copiable.is_some());
+
+    let sibling = parent.clone();
+    let mut resolving = parent.clone();
+    resolving.state.release_resolved_forms();
+
+    for game in [&parent, &sibling] {
+        assert_eq!(game.object_lki(object), Some(&original));
+    }
+    let mut released = original;
+    released.copiable = None;
+    let log = &resolving.state.object_lki;
+    assert_eq!(log.get(object), Some(&released));
+    assert_eq!(log.for_permanent(released.permanent), Some(&released));
 }
 
 #[test]
