@@ -1,3 +1,26 @@
+# MTG-725 open questions
+
+- **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of
+  `22 h / $3.00 / 4`). Alternative: `40 h / $5.50 / 6`.
+- **Equal-updates endpoint against shorter frozen cohorts (reversible).** Taken:
+  `equal_update_target` reads the highest shared update (`u400` / `u2000`).
+  Alternative: mark equal-updates missing when the control ends early.
+- **Keep `tla-v3` for the 4,000-step schedule (hard to undo once `tla-v3`
+  control pins exist).** Taken: keep the version, dated ledger amendment.
+  Alternative: bump to `tla-v4`. For `ship-review`. Note: MTG-655's 2,000-step
+  TLA+FDN champion is also titled `tla-v3` but never used the standing `settings()`.
+- **Equal-time endpoint release (changes a documented rule for future trials).**
+  Taken: read once the candidate is past the control end. Alternative: wait for
+  run end (~13 h later on L4). For `ship-review`.
+
+- **`tla-v3` cohort owner (outward).** Recommended: steer MTG-662 to also pin
+  the `tla-v3` `MEDIUM` cohort. Alternative: a separate Task. For `ship-review`.
+
+- The evaluator uses Etude’s saved checkpoint order for the last save at each
+  update, including saves on a continuation.
+- Draft publication uses `gh pr create --draft` with the installed Loopflow
+  version. Its `lf publish` command marks PRs ready.
+
 # MTG-671 open questions
 
 - **CR 601.2g/h payment order (needs a person).** The engine offers one interleaved
