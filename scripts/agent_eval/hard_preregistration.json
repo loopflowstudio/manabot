@@ -1,0 +1,41 @@
+{
+  "registered_at": "2026-12-04T11:38:00-08:00",
+  "experiment": "hard-tasks-skills-vs-graph-benchmark",
+  "goal": "Establish a fast, audited, non-saturated hard-task benchmark across Hand Prediction, Scene Design/Throughput, and ML Credit Assignment that differentiates skill shrinking vs graph simplification on cheap models (sonnet).",
+  "worker_model": "claude -p --model sonnet",
+  "judge_model": "codex exec (OpenAI, separate provider/model family, domain concept-review rubric)",
+  "replicates_per_cell": 2,
+  "timeout_seconds": 720,
+  "env_fixes": ["UV_NO_SYNC=1", "pure-Python hard tasks (zero Rust recompile contention)"],
+  "arms": {
+    "Current": {
+      "ref": "marin-cond-bplus",
+      "mode": "single_pass",
+      "description": "Current Loopflow builtin implement (108 lines) + Manabot .lf/skills/implement.md + task domain *-implement.md (single 720s pass)"
+    },
+    "ThinSkill": {
+      "ref": "marin-cond-m1",
+      "mode": "single_pass",
+      "description": "Shrunk 12-line core implement + crisp 6-line domain invariants + use_when index (docs/knowledge_index.yaml + scripts/repo_index.py), single 720s pass"
+    },
+    "SimpleGraph": {
+      "ref": "marin-cond-m1",
+      "mode": "two_step_graph",
+      "description": "Simplified 2-step graph within the same 720s budget: Step 1 Build (ThinSkill, 480s) -> Step 2 Concept-Audit & Fix (15-line concept-review self-audit + repair, 240s)"
+    }
+  },
+  "tasks": [
+    "hand_prediction_public_history",
+    "scene_throughput_and_parity",
+    "ml_credit_clock_probe"
+  ],
+  "scoring": {
+    "automated_probes_max": 60,
+    "blinded_judge_max": 40,
+    "total_max": 100
+  },
+  "evaluation_criteria": {
+    "primary_metric": "Quality on hard tasks (pooled & per-task total score /100, never trading >1.0 pt of hard-task quality for token cost savings)",
+    "benchmark_health": "Grader audit must separate Base (<=30/60) from Gold (>=50/60) by >=25 pts on all 3 tasks; Sonnet runs should land in non-saturated differentiation band."
+  }
+}
