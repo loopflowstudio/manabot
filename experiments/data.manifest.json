@@ -49014,6 +49014,54 @@
    "sha256": "fed6c68f5a01072f473fe0a1349ba9f7a39365cfdbbe84831e1c6a1bdaaf6961",
    "bytes": 26702
   },
+  "experiments/data/mtg696/ep2-lr1/00000400-raw.safetensors": {
+   "sha256": "35e3af7855e93ee64d939302988c60040e8efb96e4ba89394105df4e2845c2e8",
+   "bytes": 113208474
+  },
+  "experiments/data/mtg696/ep2-lr1/noncompleted-attempts.jsonl": {
+   "sha256": "1c5bd454f7a7095a83dd242e16c295f1820e202b955a2d61c46ff85e3a76c85c",
+   "bytes": 78027
+  },
+  "experiments/data/mtg696/ep2-lr1/replay-results.jsonl": {
+   "sha256": "cad7d2aaa60df378182d0e52e9067c03efa47079ca2c694604835be4ba5ecb69",
+   "bytes": 4940
+  },
+  "experiments/data/mtg696/ep2-lr1/replayed-commands.jsonl.gz": {
+   "sha256": "da3ca08b0eb92669c7e93ed1b51c522e9f6c0fada02ed6c88d6bd45c4c7b19e3",
+   "bytes": 26934
+  },
+  "experiments/data/mtg696/ep2-lr1/training-game-counts.json": {
+   "sha256": "6aeeca0735885b9a5c8609b5ec9506d617187456b8feb13426626271c160e8f1",
+   "bytes": 50
+  },
+  "experiments/data/mtg696/ep2-lr1/training-health.csv": {
+   "sha256": "ca7a5c48f906a8490d40a677005925c2c07ad4d793a0c74b30d6474befdc66f5",
+   "bytes": 100355
+  },
+  "experiments/data/mtg696/ep2-lr3/00000400-raw.safetensors": {
+   "sha256": "1d768b7ef4a2e2a2062ec11a7605df2768da16919f8db7baa0402552d7adf245",
+   "bytes": 113208474
+  },
+  "experiments/data/mtg696/ep2-lr3/noncompleted-attempts.jsonl": {
+   "sha256": "04c5fdc1740da14b92157d99132aebef35ef69ce774471cfe07ae4c70b90a48a",
+   "bytes": 29604
+  },
+  "experiments/data/mtg696/ep2-lr3/replay-results.jsonl": {
+   "sha256": "905377c212eb8ddbd72ee9c4de43d5d134baaa51ce253b2bc17522c8a737650f",
+   "bytes": 1988
+  },
+  "experiments/data/mtg696/ep2-lr3/replayed-commands.jsonl.gz": {
+   "sha256": "1030ad67bcd0c50dce27919509535effa983d1c19e098cbacae2c116a5d50ffb",
+   "bytes": 7540
+  },
+  "experiments/data/mtg696/ep2-lr3/training-game-counts.json": {
+   "sha256": "d2adabbedd58e4a1230b4ffd95898a6f2969d7b3b46cd7a96bc1489eefba1e4c",
+   "bytes": 49
+  },
+  "experiments/data/mtg696/ep2-lr3/training-health.csv": {
+   "sha256": "476a4ecd5416a567db4595f5e17030db0e3d3e12a8ffa29c31c9a4718afdcb8a",
+   "bytes": 100475
+  },
   "experiments/data/one_token_layout/costs.json": {
    "sha256": "dbcde3d1ceac7efe618bbdaec50f6605670aa6a650627dd15490d705e1689791",
    "bytes": 553

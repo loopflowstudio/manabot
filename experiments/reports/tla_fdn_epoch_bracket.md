@@ -1,6 +1,6 @@
 # Epochs and learning rate on 50/50 TLA+FDN w384l8
 
-**Exploratory.** The control completed 400 updates and four arms are still training on the shared RunPod L40S. The one-epoch, 4× learning-rate arm delivered its update-100 checkpoint before a CUDA out-of-memory failure. Held-out scoring is underway on the owned mini. In the first delivered training ledgers, 18 recovered games reproduced observation-capacity failures.
+**Exploratory.** The control and both two-epoch arms completed 400 updates on the shared RunPod L40S. The two four-epoch arms are still training. The one-epoch, 4× learning-rate arm delivered its update-100 checkpoint before a CUDA out-of-memory failure. Held-out scoring is underway on the owned mini. In the first delivered training ledgers, 18 recovered games reproduced observation-capacity failures.
 
 ## Question
 
@@ -61,10 +61,10 @@ Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25
 | Etude run ID | Status |
 | --- | --- |
 | `tla_fdn_epoch_bracket/ep1-lr1@40902` | Succeeded, u400 |
-| `tla_fdn_epoch_bracket/ep2-lr1@40902` | Running |
+| `tla_fdn_epoch_bracket/ep2-lr1@40902` | Succeeded, u400 |
 | `tla_fdn_epoch_bracket/ep4-lr1@40902` | Running |
 | `tla_fdn_epoch_bracket/ep1-lr4@40902` | Failed, last launcher update 107, u100 checkpoint available |
-| `tla_fdn_epoch_bracket/ep2-lr3@40902` | Running |
+| `tla_fdn_epoch_bracket/ep2-lr3@40902` | Succeeded, u400 |
 | `tla_fdn_epoch_bracket/ep4-lr3@40902` | Running |
 
 ### Pinned commits and inputs
@@ -92,3 +92,5 @@ Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25
 **2026-12-04 03:30 UTC — evaluation resumed on the owned mini.** Disk exhaustion interrupted the two-worker pass. R2 retained all 32 control FDN deals and 15 of 32 control TLA deals at update 100. Etude resumed outstanding evaluations with one Metal worker from the launch checkout.
 
 **2026-12-04 07:21 UTC — control reached update 400.** The training ledger contains 108,447 completed games and six recovered observation-capacity failures. All six Command replays reproduced the recorded decision and error. Across 400 delivered updates, the control averaged 51.3 active seconds per update and recorded zero rejected steps, skipped steps or nonfinite values. The endpoint policy, health rows, counts and failure evidence are published under `experiments/data/mtg696/ep1-lr1/`.
+
+**2026-12-04 09:37 UTC — both two-epoch arms reached update 400.** The baseline-rate arm averaged 71.7 active seconds per update and completed 108,477 games. The 3× rate arm averaged 70.9 seconds and completed 109,014 games. All 21 recovered failures reproduced on Command replay (19 permanent overflows and two stack overflows). Neither arm recorded a rejected step or nonfinite value. Endpoint policies and per-update health are published under `experiments/data/mtg696/`.
