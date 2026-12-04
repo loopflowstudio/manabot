@@ -95,12 +95,13 @@ nominal budget across different games, policies, belief models, and hardware.
 Forward and readback accounted for 80–83% of L4 rollout time, by position
 median. Peak process RSS was 2.90 GiB on M4 Max and 3.12 GiB on L4. The
 viewer-state hashes, simulated Command counts, and sampled offers matched
-across both machines.
+across both machines. The initial L4 timing predates the CUDA compaction
+comparison below.
 
 ## CUDA forward breakdown and compaction
 
-**Verdict: better.** Enabling `bucketed_shapes=True` and `live_tokens=True` on
-CUDA `BaselineSession` cuts 1,000 × 40 forward wall time on an NVIDIA L4 by
+Enabling `bucketed_shapes=True` and `live_tokens=True` on CUDA
+`BaselineSession` cuts width-64 forward wall time at 1,000 × 40 on an NVIDIA L4 by
 **13.5–14.4×** (`13.8–14.0 s` down to **`0.96–1.06 s`**) and full decision wall
 time by **5.1–6.1×** (`20.9–24.9 s` down to **`3.77–4.18 s`** across 5
 alternating pairs per position, zero overlap between ranges), while matching
@@ -178,17 +179,26 @@ median wall time; receipt in `.runs/search-profile/l4-baseline/cuda-profile-rece
 | **`bucketed_shapes + live_tokens`** | **58 / 8** | **41.6** | **20.9 ms** | **5.6 ms** | **11.9 ms** | **18.5 ms** | **18.0×** | **5.7×10⁻⁶** | **1.5×10⁻⁷** |
 | `tf32` on `bucketed + live_tokens` | 58 / 8 | 41.6 | 22.9 ms | 5.7 ms | 13.0 ms | 18.5 ms | 18.0× | 6.9×10⁻³ | 5.8×10⁻⁴ |
 
-### Matched alternating comparison on L4 (`bucketed_shapes=True, live_tokens=True`)
+### Matched padded and compact search on L4
 
-Five alternating baseline/candidate pairs per position ran in the same process
-on `rp-l4-s2-e08a8696787c` (receipt in
-`.runs/search-profile/l4-compact/matched-comparison.json`):
+Each checkpoint uses the same seed-42 open-deck positions on turns 3, 6, and
+9, with 1,000–1,002 root rollouts at depth 40. Both arms load the same weights
+and use the checkpoint's recommended CUDA precision. Five timed pairs per
+position alternate arm order in one process after warmup. A separate run
+traces the sampled Command indices at each branch and ply and compares the
+sampled root offer. The width-64 run used `rp-l4-s2-e08a8696787c`.
 
 | Turn | Baseline decision median (range) | Compact decision median (range) | Paired speedup (range) | Forward median (base → compact) | Prepare (base → compact) | H2D GB (base → compact) | Differing Commands | Max target / leaf diff |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 3 | 23.16 s (21.85–24.30) | **3.77 s** (3.64–3.84) | **6.12×** (5.90–6.67×) | 13.79 → 0.956 s (14.4×) | 6.47 → 0.79 s | 19.92 → 2.38 GB | 0 / 40,000 | 1.4×10⁻⁹ / 5.4×10⁻⁷ |
 | 6 | 24.93 s (23.91–25.92) | **4.18 s** (4.14–4.31) | **5.99×** (5.55–6.20×) | 13.88 → 1.002 s (13.8×) | 7.63 → 0.98 s | 19.97 → 2.53 GB | 0 / 40,000 | 3.2×10⁻¹¹ / 1.8×10⁻⁶ |
 | 9 | 20.87 s (20.18–25.68) | **4.07 s** (4.04–4.12) | **5.08×** (4.99–6.34×) | 13.98 → 1.062 s (13.5×) | 4.14 → 0.93 s | 19.95 → 2.53 GB | 0 / 40,080 | 2.4×10⁻¹¹ / 6.3×10⁻⁷ |
+
+The first champion run (`search_sweep/ataraxos-w384l8@42`, `85ab6dbc1`)
+completed nine compact bf16 timings. Padded bf16 ran out of CUDA memory on
+its first warmup at 1,000 rows when fact encoding requested another 5.86 GiB
+on the 22.04 GiB L4. The matched retry caps both arms at 256 rows per
+forward and keeps the same positions, rollouts, depth, and precision.
 
 ### Remaining limiters and next steps
 
@@ -204,21 +214,16 @@ host-side phases:
 3. `prepare` (`0.85 s`, 21.7% — Rust host preparation across 40 plies),
 4. `step` + `encode` (`0.85 s`, 21.6% — native Rust rules stepping and encoding).
 
-Reaching the ~1.3–2.0 s range at 1,000 × 40 on L4 would require addressing the
-host-side phases (vectorizing `sample` and/or overlapping `step` + `prepare`
-with GPU execution via double-buffering), not further GPU kernel work for w64.
-For wider checkpoints such as `w384l8` in bf16 (one entry in `BENCH_CHECKPOINTS`
-once MTG-681 lands), `bucketed_shapes + live_tokens` is even more critical
-because quadratic 482×482 attention and 493 MB transfers would otherwise dominate.
-The paired arena (`manabot/eval/agents.py:prepare_batch`) still hardcodes
-unbucketed padded preparation and was left untouched in this pass.
+The width-64 profile puts further savings in host sampling, preparation and
+GPU dispatch. MTG-693 covers shared inference in the paired arena.
 
 Both L4 rentals (`rp-l4-s2-884dfb7d8f6d`, `~$0.09`, and `rp-l4-s2-e08a8696787c`,
 `~$0.14`; **~$0.23 total**, well under the USD 3 cap) were confirmed deleted.
 Inspect the side-by-side Flame panels with:
 
 ```bash
-doppler run -p manabot -c prd -- etude report experiments/search_sweep.py \
+doppler run -p manabot -c prd -- uv run --extra artifacts --extra evaluation \
+  etude report experiments/search_sweep.py \
   --source r2://manabot/jobs/search_sweep
 ```
 
@@ -356,8 +361,9 @@ contains the pinned checkpoint. Etude recorded **about USD 0.32 total**,
 including both startups and cleanup, under the USD 5 experiment limit.
 Both rentals were deleted.
 
-Earlier aligned checkpoint candidates failed local admission. MTG-681
-tracks that work.
+These aligned checkpoint candidates failed local admission during the
+playing-strength sweep. The CUDA comparison above uses the update-800 TLA
+champion, which admits after MTG-681.
 
 | Checkpoint | Admission failure |
 | --- | --- |

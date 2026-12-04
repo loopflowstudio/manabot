@@ -72,3 +72,9 @@ From the performance pass (2026-12-03):
 33. **Keep the Wave rename and ML research graph outside this PR.** The two
     Wave commits remain in branch history. Publish the search changes and
     their QA evidence against the current `main`.
+
+34. **Compare the champion at 256 rows per forward on both arms.** The first
+    L4 run completed all nine compact timings and ran out of memory in the
+    padded 1,000-row warmup. Keep the full search budget and the normal
+    compact Flame measurements. Reduce the forward batch only in the matched
+    comparison and use a fresh job address to preserve the first run.

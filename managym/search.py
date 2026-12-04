@@ -307,6 +307,7 @@ def rollout_values(
     *,
     depth: int,
     threads: int = 8,
+    forward_rows: int = FORWARD_ROWS,
     action_overflow: str = "error",
     check: Callable[[], None],
     timings: RolloutTimings | None = None,
@@ -320,6 +321,8 @@ def rollout_values(
     """
     if depth < 1:
         raise ValueError("rollouts require positive depth")
+    if forward_rows < 1:
+        raise ValueError("rollouts require a positive forward row limit")
     grouped: dict[tuple[bool, bool], list[tuple[int, managym.SlotLoad]]] = {}
     weights_by_root: list[FloatArray] = []
     spans: list[slice] = []
@@ -437,10 +440,10 @@ def rollout_values(
                     rows.append(slot_rows[slot])
                     pending.append((index, actors[slot]))
 
-        for start in range(0, len(rows), FORWARD_ROWS):
+        for start in range(0, len(rows), forward_rows):
             check()
             with _phase(profiler, "gather"):
-                chunk = rows[start : start + FORWARD_ROWS]
+                chunk = rows[start : start + forward_rows]
                 batch = chunk[0][0]
                 # Vector writes already share one packed allocation and row order.
                 # Gather only when finished rows, mixed slot layouts or chunking
@@ -457,7 +460,7 @@ def rollout_values(
             with _phase(profiler, "sample"):
                 probabilities = policy_probabilities(logits, batch.action_counts)
                 for (index, actor), p, estimate in zip(
-                    pending[start : start + FORWARD_ROWS],
+                    pending[start : start + forward_rows],
                     probabilities,
                     estimates,
                     strict=True,

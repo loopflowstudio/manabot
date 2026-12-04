@@ -100,7 +100,7 @@ def test_benchmark_job_and_flame_report_declare_nested_timers() -> None:
     assert [job.name for job in jobs] == [
         "ataraxos-w64",
         "ataraxos-w64-compact",
-        "ataraxos-w384l8",
+        "ataraxos-w384l8-matched",
     ]
     checkpoints = [GPU_CHECKPOINT, GPU_CHECKPOINT, CHAMPION_CHECKPOINT]
     for job, checkpoint in zip(jobs, checkpoints, strict=True):
@@ -108,7 +108,11 @@ def test_benchmark_job_and_flame_report_declare_nested_timers() -> None:
         assert job.inputs[0].sha256 == checkpoint.artifact.sha256
         assert job.smoke is not None
     compact, champion = jobs[1:]
-    assert champion.config == compact.config
+    assert "compare_forward_rows" not in compact.config.model_dump()
+    assert champion.config.compare_forward_rows == 256
+    assert champion.config.model_copy(
+        update={"compare_forward_rows": compact.config.compare_forward_rows}
+    ) == compact.config
     assert champion.config.compare_baseline
     assert champion.config.bucketed_shapes and champion.config.live_tokens
     page = report()

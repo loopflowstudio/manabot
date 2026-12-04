@@ -39,7 +39,7 @@ from etude.jobs import EvalJob, ExperimentState, TrainingJob, checkpoint_inputs_
 from etude.records import ArtifactRef
 from etude.report import Anchors, Flame, Report, Score, Series
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from experiments.eval_throughput import checkpoint_ref, completed_games
 from manabot.backends.inference import select_device
@@ -71,6 +71,7 @@ from managym.policy import (
     encode_policy_observations,
 )
 from managym.search import (
+    FORWARD_ROWS,
     FloatArray,
     RolloutTimings,
     Root,
@@ -363,7 +364,13 @@ def ataraxos_budget(
 
 
 def record_position(
-    position: Position, session: TimedSession, *, worlds: int, depth: int, threads: int
+    position: Position,
+    session: TimedSession,
+    *,
+    worlds: int,
+    depth: int,
+    threads: int,
+    forward_rows: int = FORWARD_ROWS,
 ) -> Recording:
     """Keep all offers and capture each depth in a single rollout."""
     SearchConfig(worlds=worlds, depth=depth)
@@ -408,6 +415,7 @@ def record_position(
             root_batch.layout,
             depth=depth,
             threads=threads,
+            forward_rows=forward_rows,
             check=check,
             timings=timings,
             profiler=session.profiler,
@@ -798,6 +806,9 @@ class BenchConfig(BaseModel):
     torch_profile: bool = True
     compare_baseline: bool = False
     compare_repeats: int = 5
+    compare_forward_rows: int = Field(
+        default=FORWARD_ROWS, exclude_if=lambda rows: rows == FORWARD_ROWS
+    )
 
 
 COMPACT_COMPARISON = {
@@ -810,7 +821,11 @@ COMPACT_COMPARISON = {
 BENCH_CHECKPOINTS: tuple[tuple[str, CheckpointRef, dict[str, object]], ...] = (
     ("ataraxos-w64", GPU_CHECKPOINT, {"bucketed_shapes": False, "live_tokens": False}),
     ("ataraxos-w64-compact", GPU_CHECKPOINT, COMPACT_COMPARISON),
-    ("ataraxos-w384l8", CHAMPION_CHECKPOINT, COMPACT_COMPARISON),
+    (
+        "ataraxos-w384l8-matched",
+        CHAMPION_CHECKPOINT,
+        {**COMPACT_COMPARISON, "compare_forward_rows": 256},
+    ),
 )
 
 
@@ -1226,6 +1241,7 @@ def run_matched_comparison(
                     worlds=budget.worlds,
                     depth=budget.depth,
                     threads=config.threads,
+                    forward_rows=config.compare_forward_rows,
                 )
 
         # Exact behavior + sampled Command parity check on each position.
@@ -1247,6 +1263,7 @@ def run_matched_comparison(
                         worlds=budget.worlds,
                         depth=budget.depth,
                         threads=config.threads,
+                        forward_rows=config.compare_forward_rows,
                     )
                 pref = score_prefix(rec, budget)
                 act = sample_search_target(pref.target, seed=position.seed)
@@ -1324,6 +1341,7 @@ def run_matched_comparison(
                             worlds=budget.worlds,
                             depth=budget.depth,
                             threads=config.threads,
+                            forward_rows=config.compare_forward_rows,
                         )
                         with sess.profiler.track("update"):
                             pref = score_prefix(rec, budget)
@@ -1333,6 +1351,8 @@ def run_matched_comparison(
                         "seconds": elapsed,
                         "rollout_seconds": rec.position.rollout_seconds,
                         "forward_seconds": rec.position.forward_seconds,
+                        "forward_calls": len(rec.position.evaluation_rows),
+                        "forward_rows_max": max(rec.position.evaluation_rows, default=0),
                         "evaluation_seconds": rec.position.evaluation_seconds,
                         "stepping_seconds": rec.position.stepping_seconds,
                         "encoding_seconds": rec.position.encoding_seconds,
@@ -1350,6 +1370,8 @@ def run_matched_comparison(
         "gpu": torch.cuda.get_device_name(),
         "cuda": torch.version.cuda,
         "torch": torch.__version__,
+        "evaluator": candidate_session.runner_identity,
+        "forward_rows": config.compare_forward_rows,
         "candidate": {
             "bucketed_shapes": config.bucketed_shapes,
             "live_tokens": config.live_tokens,
