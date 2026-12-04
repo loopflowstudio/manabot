@@ -4,6 +4,8 @@
 //! JSON lines retain deterministic work beside the median of three timings.
 //! `--allocations` instead counts one operation per row, without timing it;
 //! setup and forks remain outside the counted region.
+#[path = "bench_states/spg.rs"]
+mod spg;
 #[path = "bench_states/vow.rs"]
 mod vow;
 
@@ -138,6 +140,11 @@ const STATES: &[(&str, &str)] = &[
     ("paradise-druid-control", "N Bender's Waterskins paying for Grim Tutor, matching the Druid's mana output without a tap-dependent static"),
     ("embercleave-wide-attack", "Embercleave discounted by N attackers with Condemn available to the defender"),
     ("tutelage-mill-chain", "Sphinx's Tutelage after a draw, with 2N blue nonlands on top of the opposing library"),
+    ("necro-pay-life", "Necrodominance's end step payment at 16N life; amounts beyond 64 are grouped and payments stop at 255"),
+    ("consign-replicate", "Consign to Memory replicated N times against Sol Ring and the prowess triggers of N Monastery Swiftspears; replicate count, original targets and each copy's new targets"),
+    ("flesh-duplicate-vanishing", "N Flesh Duplicates copying N Gray Ogres, then their upkeep time-counter triggers"),
+    ("mind-twist-necro", "Mind Twist for X = N against a hand of 2N cards whose owner controls Necrodominance; X offers and one simultaneous discard exiled"),
+    ("splinter-twin-board", "Splinter Twin's Gray Ogre after N activations beside Root Maze and Eye of Ugin; N haste copies and N delayed exiles at the end step"),
 ];
 const LAYERS: &[&str] = &[
     "actions",
@@ -321,6 +328,11 @@ fn recipe(name: &str, size: usize) -> Recipe {
         | "grolnok-croak"
         | "kaya-tokens"
         | "dollhouse-constructs" => vow::seats(name, size, &mut seats),
+        "necro-pay-life"
+        | "consign-replicate"
+        | "flesh-duplicate-vanishing"
+        | "mind-twist-necro"
+        | "splinter-twin-board" => spg::seats(name, size, &mut seats),
         "blood-payment" | "forebear-graveyard" => {
             seats[0].add("Restless Bloodseeker", 1);
             seats[0].add("Swamp", 1);
@@ -1573,6 +1585,7 @@ fn build(recipe: &Recipe) -> Env {
         benchmark_payments::prepare_kuruk(env.fixture_game_mut());
     }
     vow::prepare(recipe, &mut env);
+    spg::prepare(recipe, &mut env);
     env.scenario_refresh().unwrap();
     env
 }
@@ -1839,6 +1852,62 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
     panic!("never reached the final resolution pass");
 }
 
+// Only pass priority or take the first continuation on this turn. Stop at a
+// witnessed decision so trivial skipping cannot silently move the benchmark.
+fn advance_to(mut env: Env, kind: ActionSpaceKind) -> Env {
+    let turn = env.fixture_game_mut().state.turn.turn_number;
+    for _ in 0..256 {
+        assert!(!env.is_game_over() && env.fixture_game_mut().state.turn.turn_number == turn);
+        if env.action_space_kind() == Some(kind) {
+            return env;
+        }
+        let next = first_action(&mut env, "resolve").unwrap_or(0);
+        env.step(next as i64).unwrap();
+    }
+    panic!("missed the {kind:?} checkpoint");
+}
+
+/// Resolve the stack, taking the first offer of each choice, until priority
+/// returns with nothing on it.
+fn settle(mut env: Env) -> Env {
+    for _ in 0..256 {
+        if env.action_space_kind() == Some(ActionSpaceKind::Priority)
+            && env.fixture_game_mut().state.stack_objects.is_empty()
+        {
+            return env;
+        }
+        let next = first_action(&mut env, "resolve").unwrap_or(0);
+        env.step(next as i64).unwrap();
+    }
+    panic!("fixture never settled");
+}
+
+/// Pass through combat to the first priority with an end step trigger.
+fn end_step_trigger(root: &Env) -> Env {
+    let mut env = root.fork().unwrap();
+    for _ in 0..256 {
+        let game = env.fixture_game_mut();
+        if game.state.turn.current_step_kind() == StepKind::End
+            && !game.state.stack_objects.is_empty()
+            && env.action_space_kind() == Some(ActionSpaceKind::Priority)
+        {
+            return env;
+        }
+        let offered = actions(&mut env);
+        let next = offered
+            .iter()
+            .position(|a| {
+                matches!(
+                    a,
+                    Action::PassPriority { .. } | Action::DeclareAttacker { attack: None, .. }
+                )
+            })
+            .unwrap_or(0);
+        env.step(next as i64).unwrap();
+    }
+    panic!("never reached the end step trigger");
+}
+
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
@@ -1939,6 +2008,14 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         | "kaya-tokens"
         | "dollhouse-constructs" => {
             result.extend(vow::checkpoints(recipe, root));
+            return result;
+        }
+        "necro-pay-life"
+        | "consign-replicate"
+        | "flesh-duplicate-vanishing"
+        | "mind-twist-necro"
+        | "splinter-twin-board" => {
+            result.extend(spg::checkpoints(recipe, root));
             return result;
         }
         "karn-twobrid" => {
@@ -3091,6 +3168,26 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn spg_stress_shapes_reach_their_choices_at_every_size() {
+        for name in [
+            "necro-pay-life",
+            "consign-replicate",
+            "flesh-duplicate-vanishing",
+            "mind-twist-necro",
+            "splinter-twin-board",
+        ] {
+            for size in [4, 8, 16] {
+                let recipe = recipe(name, size);
+                let points = checkpoints(&build(&recipe), &recipe);
+                assert!(points.len() > 1, "{name} at {size}");
+                for (label, env) in &points {
+                    assert!(env.action_count().unwrap() > 1, "{name} {label} at {size}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn vow_stress_shapes_reach_their_choices_at_every_size() {
         for name in [
