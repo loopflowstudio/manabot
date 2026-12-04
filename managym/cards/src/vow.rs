@@ -3191,7 +3191,8 @@ fn bloodvial_purveyor() -> CardDefinition {
     );
     // The game has two players, so the defending player is the attacking
     // player's opponent (CR 506.2).
-    let defenders_blood = ObjectSelector::each(Scope::OpponentsControl, blood_token()).count();
+    let defenders_blood =
+        ObjectSelector::each(Scope::controlled_by(Actor::Opponent), blood_token()).count();
     CardDefinition {
         key: "vow.bloodvial_purveyor",
         scryfall_id: "4889c58b-8b84-42af-a56c-e886655aa997",
@@ -3663,7 +3664,7 @@ fn vampires_vengeance() -> CardDefinition {
                 Effect::deal_damage(
                     2,
                     ObjectSelector::each(
-                        Scope::Battlefield,
+                        Scope::BATTLEFIELD,
                         CardPredicate::creature().and_not(vampire()),
                     ),
                 ),
@@ -4156,8 +4157,11 @@ fn innocent_traveler() -> CardDefinition {
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
                 Some(Condition::compare(
-                    ObjectSelector::each(Scope::OpponentsControl, CardPredicate::subtype("Human"))
-                        .count(),
+                    ObjectSelector::each(
+                        Scope::controlled_by(Actor::Opponent),
+                        CardPredicate::subtype("Human"),
+                    )
+                    .count(),
                     CompareOp::Ge,
                     1,
                 )),
@@ -4173,7 +4177,7 @@ fn skulking_killer() -> CardDefinition {
     let text_box = "When this creature enters, target creature an opponent controls gets -2/-2 until end of turn if that opponent controls no other creatures.";
     // The game has two players, so "that opponent" is your opponent.
     let others = ObjectSelector::Each {
-        of: Scope::OpponentsControl,
+        of: Scope::controlled_by(Actor::Opponent),
         predicate: CardPredicate::creature(),
         except: Some(Except::Target),
         max_mana_value: None,
@@ -5362,7 +5366,7 @@ fn mirrorhall_mimic() -> CardDefinition {
         printed: disturb("{3}{U}{U}", PrintedCharacteristics {
                 replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                     on: EntryCopyScope::This {
-                        scope: Scope::Battlefield,
+                        scope: Scope::BATTLEFIELD,
                         predicate: CardPredicate::creature(),
                     },
                     exceptions: vec![CopyException::AddSubtypes(vec!["Spirit".into()])],

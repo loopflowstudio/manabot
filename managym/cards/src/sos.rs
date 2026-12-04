@@ -1060,7 +1060,7 @@ fn emeritus_of_truce() -> CardDefinition {
                     },
                     Effect::If {
                         condition: Condition::compare(
-                            ObjectSelector::each(Scope::OpponentsControl, CardPredicate::creature())
+                            ObjectSelector::each(Scope::controlled_by(Actor::Opponent), CardPredicate::creature())
                                 .count(),
                             CompareOp::Gt,
                             ObjectSelector::each_you_control(CardPredicate::creature()).count(),

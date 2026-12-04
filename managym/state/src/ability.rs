@@ -957,8 +957,8 @@ impl Condition {
     }
 }
 
-/// The player who performs a trigger's event, relative to the ability's
-/// controller ("you"). Resolution-time players are `PlayerSelector`.
+/// A player relative to the ability's controller ("you").
+/// Resolution-time player references use `PlayerSelector`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Actor {
     You,
@@ -983,6 +983,52 @@ impl Actor {
             Actor::Opponent => player != you,
             Actor::AnyPlayer => true,
         }
+    }
+}
+
+/// Ownership and control restrictions relative to the ability's controller.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct ObjectOwnership {
+    #[serde(skip_serializing_if = "Actor::is_any")]
+    pub controlled_by: Actor,
+    #[serde(skip_serializing_if = "Actor::is_any")]
+    pub owned_by: Actor,
+}
+
+impl ObjectOwnership {
+    pub const ANY: Self = Self {
+        controlled_by: Actor::AnyPlayer,
+        owned_by: Actor::AnyPlayer,
+    };
+
+    pub const fn controlled_by(actor: Actor) -> Self {
+        Self {
+            controlled_by: actor,
+            ..Self::ANY
+        }
+    }
+
+    pub const fn owned_by(actor: Actor) -> Self {
+        Self {
+            owned_by: actor,
+            ..Self::ANY
+        }
+    }
+
+    pub fn is_any(&self) -> bool {
+        self.controlled_by.is_any() && self.owned_by.is_any()
+    }
+
+    pub fn matches(
+        self,
+        you: PlayerId,
+        controller: PlayerId,
+        owner: impl FnOnce() -> Option<PlayerId>,
+    ) -> bool {
+        self.controlled_by.includes(you, controller)
+            && (self.owned_by.is_any()
+                || owner().is_some_and(|owner| self.owned_by.includes(you, owner)))
     }
 }
 
@@ -1128,11 +1174,11 @@ pub enum TriggerSubject {
     Attached,
     /// A creature dealt damage by this exact source this turn.
     CreatureDamagedByThis,
-    /// "a/another [predicate] [controlled_by controls]": an object whose
-    /// controller is `controlled_by`, relative to the ability's controller.
+    /// "a/another [predicate]" with the specified owner and controller.
     /// `another` excludes the source itself (CR 109.4).
     Matching {
-        controlled_by: Actor,
+        #[serde(skip_serializing_if = "ObjectOwnership::is_any")]
+        ownership: ObjectOwnership,
         predicate: Box<CardPredicate>,
         another: bool,
     },
@@ -1142,7 +1188,7 @@ impl TriggerSubject {
     /// "a/another [predicate] [controlled_by controls]".
     pub fn matching(controlled_by: Actor, predicate: CardPredicate, another: bool) -> Self {
         Self::Matching {
-            controlled_by,
+            ownership: ObjectOwnership::controlled_by(controlled_by),
             predicate: Box::new(predicate),
             another,
         }
@@ -1968,12 +2014,8 @@ pub enum ObjectSelector {
 /// Whose battlefield permanents an [`ObjectSelector::Each`] ranges over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Scope {
-    /// Permanents the resolving player controls.
-    YouControl,
-    /// Permanents the resolving player's opponents control.
-    OpponentsControl,
-    /// Every permanent on the battlefield.
-    Battlefield,
+    /// Battlefield permanents with the specified owner and controller.
+    Permanents(ObjectOwnership),
     /// Permanents the frame's primary target player controls ("creatures
     /// target player controls").
     TargetPlayerControls,
@@ -1982,18 +2024,19 @@ pub enum Scope {
     ChosenPlayerControls,
     /// Permanents controlled by a player the exact source hit in combat this turn.
     DamagedBySourceInCombat,
-    /// Permanents you own that an opponent controls.
-    YouOwnOpponentsControl,
-    /// Permanents you control that an opponent owns.
-    YouControlOpponentsOwn,
 }
 
 impl Scope {
-    pub fn includes_owner(self, owned_by_you: impl FnOnce() -> bool) -> bool {
+    pub const BATTLEFIELD: Self = Self::Permanents(ObjectOwnership::ANY);
+
+    pub const fn controlled_by(actor: Actor) -> Self {
+        Self::Permanents(ObjectOwnership::controlled_by(actor))
+    }
+
+    pub fn owned_by(self) -> Actor {
         match self {
-            Self::YouOwnOpponentsControl => owned_by_you(),
-            Self::YouControlOpponentsOwn => !owned_by_you(),
-            _ => true,
+            Self::Permanents(ownership) => ownership.owned_by,
+            _ => Actor::AnyPlayer,
         }
     }
 }
@@ -2014,10 +2057,10 @@ pub enum Except {
     CreatedThisWay,
     /// Permanents bound in `frame.remembered` during this resolution.
     Remembered,
-    /// Permanents matching `predicate` controlled by `controlled_by` relative
-    /// to the resolving player ("except for tokens you control").
+    /// Permanents matching the predicate and ownership restrictions.
     Matching {
-        controlled_by: Actor,
+        #[serde(skip_serializing_if = "ObjectOwnership::is_any")]
+        ownership: ObjectOwnership,
         predicate: Box<CardPredicate>,
     },
 }
@@ -2064,14 +2107,18 @@ impl ObjectSelector {
 
     /// "Each [predicate] you control".
     pub fn each_you_control(predicate: CardPredicate) -> Self {
-        Self::each(Scope::YouControl, predicate)
+        Self::each(Scope::controlled_by(Actor::You), predicate)
     }
 
     /// Recognize the same unrestricted selection used by counts and thresholds.
     pub fn as_each_you_control(&self) -> Option<&CardPredicate> {
         match self {
             Self::Each {
-                of: Scope::YouControl,
+                of:
+                    Scope::Permanents(ObjectOwnership {
+                        controlled_by: Actor::You,
+                        owned_by: Actor::AnyPlayer,
+                    }),
                 predicate,
                 except: None,
                 max_mana_value: None,
@@ -2095,7 +2142,7 @@ impl ObjectSelector {
     /// "Each other [predicate] you control".
     pub fn each_other_you_control(predicate: CardPredicate) -> Self {
         Self::Each {
-            of: Scope::YouControl,
+            of: Scope::controlled_by(Actor::You),
             predicate,
             except: Some(Except::This),
             max_mana_value: None,
@@ -3139,12 +3186,9 @@ pub struct TargetSpec {
     /// Zones whose permanents, cards and spells may be targeted. Stack names spells.
     #[serde(skip_serializing_if = "ZoneSet::is_empty")]
     pub zones: ZoneSet,
-    /// Controller relative to the source's controller. Graveyard cards have none.
-    #[serde(skip_serializing_if = "Actor::is_any")]
-    pub controlled_by: Actor,
-    /// Owner relative to the source's controller.
-    #[serde(skip_serializing_if = "Actor::is_any")]
-    pub owned_by: Actor,
+    /// Owner and controller relative to the source's controller.
+    #[serde(skip_serializing_if = "ObjectOwnership::is_any")]
+    pub ownership: ObjectOwnership,
     /// Include activated and triggered abilities on the stack.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub abilities: bool,
@@ -3174,21 +3218,21 @@ impl TargetSpec {
 
     pub fn permanent_you_control(predicate: CardPredicate) -> Self {
         Self {
-            controlled_by: Actor::You,
+            ownership: ObjectOwnership::controlled_by(Actor::You),
             ..Self::permanent(predicate)
         }
     }
 
     pub fn permanent_opponent_controls(predicate: CardPredicate) -> Self {
         Self {
-            controlled_by: Actor::Opponent,
+            ownership: ObjectOwnership::controlled_by(Actor::Opponent),
             ..Self::permanent(predicate)
         }
     }
 
     pub fn permanent_you_own(predicate: CardPredicate) -> Self {
         Self {
-            owned_by: Actor::You,
+            ownership: ObjectOwnership::owned_by(Actor::You),
             ..Self::permanent(predicate)
         }
     }
@@ -3215,14 +3259,14 @@ impl TargetSpec {
 
     pub fn graveyard_card_you_own(predicate: CardPredicate) -> Self {
         Self {
-            owned_by: Actor::You,
+            ownership: ObjectOwnership::owned_by(Actor::You),
             ..Self::graveyard_card(predicate)
         }
     }
 
     pub fn graveyard_card_opponent_owns(predicate: CardPredicate) -> Self {
         Self {
-            owned_by: Actor::Opponent,
+            ownership: ObjectOwnership::owned_by(Actor::Opponent),
             ..Self::graveyard_card(predicate)
         }
     }
@@ -3348,7 +3392,7 @@ impl TargetSpec {
     pub fn targets_zone(&self, zone: ZoneType) -> bool {
         self.zones.contains(zone)
             && (zone == ZoneType::Stack || !self.single_target)
-            && (zone != ZoneType::Graveyard || self.controlled_by.is_any())
+            && (zone != ZoneType::Graveyard || self.ownership.controlled_by.is_any())
     }
 
     pub fn accepts_zone(&self, zone: ZoneType) -> bool {
@@ -3357,7 +3401,7 @@ impl TargetSpec {
 
     /// Whether this branch can target stack abilities, which have no owner.
     pub fn targets_abilities(&self) -> bool {
-        self.abilities && self.owned_by.is_any()
+        self.abilities && self.ownership.owned_by.is_any()
     }
 
     pub fn accepts_abilities(&self) -> bool {
@@ -3373,8 +3417,7 @@ impl TargetSpec {
         self.branches()
             .filter(move |branch| {
                 branch.targets_zone(ZoneType::Battlefield)
-                    && branch.controlled_by.includes(you, controller)
-                    && branch.owned_by.includes(you, owner)
+                    && branch.ownership.matches(you, controller, || Some(owner))
             })
             .map(|branch| &branch.predicate)
     }
@@ -3386,7 +3429,8 @@ impl TargetSpec {
     ) -> impl Iterator<Item = &CardPredicate> {
         self.branches()
             .filter(move |branch| {
-                branch.targets_zone(ZoneType::Graveyard) && branch.owned_by.includes(you, owner)
+                branch.targets_zone(ZoneType::Graveyard)
+                    && branch.ownership.owned_by.includes(you, owner)
             })
             .map(|branch| &branch.predicate)
     }
@@ -3402,8 +3446,7 @@ impl TargetSpec {
             .filter(move |branch| {
                 branch.targets_zone(ZoneType::Stack)
                     && branch.matches_stack_target_count(targets)
-                    && branch.controlled_by.includes(you, controller)
-                    && branch.owned_by.includes(you, owner)
+                    && branch.ownership.matches(you, controller, || Some(owner))
             })
             .map(|branch| &branch.predicate)
     }
@@ -3412,7 +3455,7 @@ impl TargetSpec {
         self.branches().any(|branch| {
             branch.targets_abilities()
                 && branch.matches_stack_target_count(targets)
-                && branch.controlled_by.includes(you, controller)
+                && branch.ownership.controlled_by.includes(you, controller)
         })
     }
 
@@ -3423,10 +3466,10 @@ impl TargetSpec {
     /// The shared actor across target kinds, preferring control for objects.
     pub fn preferred_actor(&self) -> Option<Actor> {
         let mut actors = self.branches().flat_map(|branch| {
-            let object_side = if branch.controlled_by.is_any() {
-                branch.owned_by
+            let object_side = if branch.ownership.controlled_by.is_any() {
+                branch.ownership.owned_by
             } else {
-                branch.controlled_by
+                branch.ownership.controlled_by
             };
             let has_objects = branch.zones.iter().any(|zone| branch.targets_zone(zone))
                 || branch.targets_abilities();
@@ -3565,12 +3608,7 @@ impl ObjectSelector {
                 max_mana_value,
             } => {
                 let scope = match of {
-                    Scope::YouControl
-                    | Scope::OpponentsControl
-                    | Scope::Battlefield
-                    | Scope::YouOwnOpponentsControl
-                    | Scope::YouControlOpponentsOwn
-                    | Scope::ChosenPlayerControls => Needs::default(),
+                    Scope::Permanents(_) | Scope::ChosenPlayerControls => Needs::default(),
                     Scope::TargetPlayerControls => Needs::FRAME,
                     Scope::DamagedBySourceInCombat => Needs::FRAME.union(Needs::SOURCE),
                 };
@@ -4259,7 +4297,7 @@ impl Effect {
         }];
         effects.extend(then);
         Effect::EachPlayerChooses {
-            from: ObjectSelector::each(Scope::Battlefield, predicate),
+            from: ObjectSelector::each(Scope::BATTLEFIELD, predicate),
             own: true,
             starting_with_you: false,
             min: count,

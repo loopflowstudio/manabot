@@ -467,9 +467,13 @@ impl EffectContext<'_, '_> {
         [true, false]
             .into_iter()
             .filter(|&own| match sweep.scope {
-                Scope::YouControl => own,
-                Scope::OpponentsControl => !own,
-                Scope::Battlefield => true,
+                Scope::Permanents(ownership) if ownership.owned_by.is_any() => {
+                    match ownership.controlled_by {
+                        Actor::You => own,
+                        Actor::Opponent => !own,
+                        Actor::AnyPlayer => true,
+                    }
+                }
                 Scope::TargetPlayerControls => target_ours == own,
                 _ => false,
             })

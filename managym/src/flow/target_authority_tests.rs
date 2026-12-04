@@ -13,8 +13,8 @@ use crate::{
     },
     state::{
         ability::{
-            Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector, PlayerSelector,
-            TargetRequirement, TargetSpec,
+            Actor, Aggregate, Effect, EffectValue, ObjectOwnership, ObjectProperty, ObjectSelector,
+            PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerSubject,
         },
         card::{Keyword, Keywords},
         effect::{EffectDuration, Modification},
@@ -340,11 +340,11 @@ fn cross_zone_targets_distinguish_owner_and_controller_without_duplicate_offers(
 
     let zones = ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]);
     let owned = TargetSpec {
-        owned_by: Actor::You,
+        ownership: ObjectOwnership::owned_by(Actor::You),
         ..TargetSpec::objects(zones, CardPredicate::creature())
     };
     let controlled = TargetSpec {
-        controlled_by: Actor::You,
+        ownership: ObjectOwnership::controlled_by(Actor::You),
         ..TargetSpec::objects(zones, CardPredicate::creature())
     };
     let shared = TargetSpec::any_of(vec![owned.clone(), controlled.clone()]);
@@ -368,6 +368,55 @@ fn cross_zone_targets_distinguish_owner_and_controller_without_duplicate_offers(
         vec![Target::GraveyardCard(graveyard), permanent]
     );
     assert!(game.test_target_is_legal(permanent, &controlled, you));
+}
+
+#[test]
+fn ownership_restrictions_agree_across_targets_scopes_and_trigger_subjects() {
+    let (mut game, _, _, Target::Permanent(stolen), Target::Permanent(source)) = fixture() else {
+        unreachable!();
+    };
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let opposing_creature = game
+        .scenario_force_battlefield(opponent, "Gray Ogre", true)
+        .unwrap();
+    let source = game.permanent_object(source).unwrap();
+    let departed = game.permanent_object(stolen).unwrap();
+    let ownership = ObjectOwnership {
+        owned_by: Actor::You,
+        controlled_by: Actor::Opponent,
+    };
+    let predicate = CardPredicate::creature();
+    let target = TargetSpec {
+        ownership,
+        ..TargetSpec::permanent(predicate.clone())
+    };
+    let count = ObjectSelector::each(Scope::Permanents(ownership), predicate.clone()).count();
+    let subject = TriggerSubject::Matching {
+        ownership,
+        predicate: Box::new(predicate),
+        another: false,
+    };
+
+    assert!(game.legal_targets_for_spec(&target, you).is_empty());
+    assert_eq!(game.controller_value(&count, you), 0);
+    assert!(!game.subject_matches_permanent(&subject, source, you, stolen));
+
+    game.commit_control_change(stolen, opponent, None, None);
+
+    assert_eq!(
+        game.legal_targets_for_spec(&target, you),
+        vec![Target::Permanent(stolen)]
+    );
+    assert_eq!(game.controller_value(&count, you), 1);
+    assert!(game.subject_matches_permanent(&subject, source, you, stolen));
+    assert!(!game.subject_matches_permanent(&subject, source, you, opposing_creature));
+
+    game.move_object(departed, ZoneType::Graveyard);
+
+    assert!(game.legal_targets_for_spec(&target, you).is_empty());
+    assert_eq!(game.controller_value(&count, you), 0);
+    assert!(game.damaged_permanent_matches(&subject, source, you, stolen));
 }
 
 #[test]

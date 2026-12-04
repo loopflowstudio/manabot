@@ -77,7 +77,7 @@ fn copy_artifact() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                 on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::Battlefield,
+                    scope: Scope::BATTLEFIELD,
                     predicate: CardPredicate::card_type(CardType::Artifact),
                 },
                 exceptions: vec![CopyException::AddTypes(vec![CardType::Enchantment])],
@@ -495,7 +495,7 @@ fn clone() -> CardDefinition {
             toughness: Some(0),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                 on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::Battlefield,
+                    scope: Scope::BATTLEFIELD,
                     predicate: CardPredicate::creature(),
                 },
                 exceptions: vec![],

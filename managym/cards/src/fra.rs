@@ -8,9 +8,9 @@ use managym_state::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
         DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
         Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, LinkedGrant,
-        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity,
-        PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        ObjectOwnership, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow,
+        PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -1408,7 +1408,7 @@ fn no_admittance() -> CardDefinition {
 fn overwrite_the_multiverse() -> CardDefinition {
     let text_box = "Exile all creatures. Empower Jace X, where X is the number of creatures exiled this way. (Put that many loyalty counters on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")";
     let mut effects = vec![Effect::exile(ObjectSelector::each(
-        Scope::Battlefield,
+        Scope::BATTLEFIELD,
         CardPredicate::creature(),
     ))];
     effects.extend(Effect::empower_jace(EffectValue::Objects {
@@ -2229,10 +2229,10 @@ fn ajani_unrelenting() -> CardDefinition {
                     vec![Effect::deal_damage(
                         4,
                         ObjectSelector::Each {
-                            of: Scope::Battlefield,
+                            of: Scope::BATTLEFIELD,
                             predicate: CardPredicate::creature(),
                             except: Some(Except::Matching {
-                                controlled_by: Actor::You,
+                                ownership: ObjectOwnership::controlled_by(Actor::You),
                                 predicate: Box::new(CardPredicate {
                                     token: true,
                                     ..Default::default()
@@ -2647,7 +2647,7 @@ fn fulminous_forte() -> CardDefinition {
                 vec![Effect::deal_damage(
                     1,
                     ObjectSelector::each(
-                        Scope::OpponentsControl,
+                        Scope::controlled_by(Actor::Opponent),
                         CardPredicate::creature_or_planeswalker(),
                     ),
                 )],
@@ -2773,7 +2773,7 @@ fn break_under_pressure() -> CardDefinition {
                         may: false,
                         distinct_names: false,
                         from: ObjectSelector::Each {
-                            of: Scope::YouControl,
+                            of: Scope::controlled_by(Actor::You),
                             predicate: CardPredicate::creature_or_planeswalker(),
                             except: None,
                             max_mana_value: None,
@@ -3532,7 +3532,7 @@ fn guiding_hydra() -> CardDefinition {
                     },
                     if_paid: vec![Effect::put_counters(
                         ObjectSelector::Each {
-                            of: Scope::YouControl,
+                            of: Scope::controlled_by(Actor::You),
                             predicate: CardPredicate::creature(),
                             except: Some(Except::This),
                             max_mana_value: None,
@@ -4304,7 +4304,7 @@ fn rise_of_the_deathbringer() -> CardDefinition {
                     amount: EffectValue::CardsDrawnThisWay,
                 }],
                 vec![Effect::until_end_of_turn(
-                    ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+                    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
                     Modification::pump(-3, -3),
                 )],
             ] , ..Default::default()})],
@@ -4484,10 +4484,10 @@ fn kindred_judgment() -> CardDefinition {
                 kind: EntryChoiceKind::CreatureType,
                 effects: vec![Effect::Destroy {
                     what: ObjectSelector::Each {
-                        of: Scope::Battlefield,
+                        of: Scope::BATTLEFIELD,
                         predicate: CardPredicate::creature(),
                         except: Some(Except::Matching {
-                            controlled_by: Actor::AnyPlayer,
+                            ownership: ObjectOwnership::controlled_by(Actor::AnyPlayer),
                             predicate: Box::new(
                                 CardPredicate::default().with_source(SourceRelation::ChosenSubtype),
                             ),
@@ -5180,7 +5180,7 @@ fn the_echoverse_fulcrum() -> CardDefinition {
                 ],
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::destroy(ObjectSelector::each(
-                    Scope::Battlefield,
+                    Scope::BATTLEFIELD,
                     CardPredicate::creature(),
                 ))],
                 ..Default::default()
@@ -6155,7 +6155,7 @@ fn command_the_stage() -> CardDefinition {
                 Effect::create_tokens("token.cadet", 1),
                 Effect::put_counters(
                     ObjectSelector::Each {
-                        of: Scope::YouControl,
+                        of: Scope::controlled_by(Actor::You),
                         predicate: CardPredicate {
                             token: true,
                             ..CardPredicate::subtype("Wizard")
@@ -6379,7 +6379,7 @@ fn roiling_canopy() -> CardDefinition {
     let text_box = "This land enters tapped.\nWhenever a Forest you control enters, if you control at least five other Forests, target creature you control gets +3/+3 until end of turn.\n{T}: Add {G}.";
     let forest = CardPredicate::subtype("Forest");
     let other_forests = ObjectSelector::Each {
-        of: Scope::YouControl,
+        of: Scope::controlled_by(Actor::You),
         predicate: forest.clone(),
         except: Some(Except::Triggering),
         max_mana_value: None,
@@ -6444,7 +6444,7 @@ fn ingris_stingerquill() -> CardDefinition {
                 effects: vec![
                     Effect::create_tokens("token.cadet", 1),
                     Effect::until_end_of_turn(
-                        ObjectSelector::each(Scope::YouControl, CardPredicate::creature()),
+                        ObjectSelector::each_you_control(CardPredicate::creature()),
                         Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
                     ),
                 ],

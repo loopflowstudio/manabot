@@ -8,8 +8,8 @@ use crate::{
     state::{
         ability::{
             effect_target_requirements, Ability, Actor, ArithmeticOp, CastFrom, Condition, Effect,
-            EffectValue, KeywordAction, ObjectSelector, PlayerSelector, Scope, TargetRequirement,
-            TargetSpec, TriggerCondition, TriggerSubject,
+            EffectValue, KeywordAction, ObjectOwnership, ObjectSelector, PlayerSelector, Scope,
+            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, InsetSpell, Keyword,
@@ -86,14 +86,22 @@ impl Damage {
             }
             EffectValue::Objects { of, in_zone: None } => match of.as_ref() {
                 ObjectSelector::Each {
-                    of: Scope::YouControl,
+                    of:
+                        Scope::Permanents(ObjectOwnership {
+                            controlled_by: Actor::You,
+                            owned_by: Actor::AnyPlayer,
+                        }),
                     predicate,
                     ..
                 } if predicate.card_type == Some(CardType::Creature) => {
                     self.creatures += repeat;
                 }
                 ObjectSelector::Each {
-                    of: Scope::YouControl,
+                    of:
+                        Scope::Permanents(ObjectOwnership {
+                            controlled_by: Actor::You,
+                            owned_by: Actor::AnyPlayer,
+                        }),
                     predicate,
                     ..
                 } if predicate.card_type == Some(CardType::Land) => {

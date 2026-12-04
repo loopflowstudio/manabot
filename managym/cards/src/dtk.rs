@@ -220,7 +220,7 @@ fn seismic_rupture() -> CardDefinition {
             spell_effects: vec![Effect::deal_damage(
                 2,
                 ObjectSelector::each(
-                    Scope::Battlefield,
+                    Scope::BATTLEFIELD,
                     CardPredicate::creature().and_not(CardPredicate::keyword(Keyword::Flying)),
                 ),
             )],

@@ -9,10 +9,10 @@ use crate::state::{
         Ability, Actor, Aggregate, ArithmeticOp, AttackSize, CastFrom, CastManaValue, CastWindow,
         CompareOp, Condition, CopyTargets, DamageKind, DamageRecipientFilter, DayNight,
         DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, EntryCounters, Except,
-        HistoryTurn, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
-        SpellTargetQuantifier, TargetRequirement, TargetSpec, TriggerCondition, TriggerRule,
-        TriggerSubject, TurnCount, TurnStep,
+        HistoryTurn, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectOwnership,
+        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope,
+        SpellTargetFilter, SpellTargetQuantifier, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerRule, TriggerSubject, TurnCount, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -562,23 +562,36 @@ fn subject_phrase(
         }
         TriggerSubject::Attached => attached.into(),
         TriggerSubject::Matching {
-            controlled_by,
+            ownership,
             predicate,
             another,
-        } => {
-            let phrase = format!(
-                "{} {}",
-                quantity[usize::from(*another)],
-                predicate_description(predicate, objects)
-            );
-            match controlled_by {
-                Actor::AnyPlayer => phrase,
-                _ => format!(
-                    "{phrase} {}",
-                    actor_does(*controlled_by, "control", "controls")
-                ),
-            }
-        }
+        } => format!(
+            "{} {}{}",
+            quantity[usize::from(*another)],
+            predicate_description(predicate, objects),
+            ownership_description(*ownership, false),
+        ),
+    }
+}
+
+fn ownership_description(ownership: ObjectOwnership, collective: bool) -> String {
+    let controlled = match ownership.controlled_by {
+        Actor::You => " you control",
+        Actor::Opponent if collective => " your opponents control",
+        Actor::Opponent => " an opponent controls",
+        Actor::AnyPlayer => "",
+    };
+    let owned = match ownership.owned_by {
+        Actor::You => " you own",
+        Actor::Opponent if collective => " your opponents own",
+        Actor::Opponent => " an opponent owns",
+        Actor::AnyPlayer => "",
+    };
+    match (ownership.controlled_by, ownership.owned_by) {
+        (Actor::AnyPlayer, _) => owned.into(),
+        (_, Actor::AnyPlayer) => controlled.into(),
+        (Actor::Opponent, Actor::You) => format!("{owned} that{controlled}"),
+        _ => format!("{controlled} that{owned}"),
     }
 }
 
@@ -1325,16 +1338,7 @@ fn target_description(spec: &TargetSpec) -> String {
         let permanents = branch.targets_zone(ZoneType::Battlefield);
         let graveyard = branch.targets_zone(ZoneType::Graveyard);
         let abilities = branch.targets_abilities();
-        let controlled = match branch.controlled_by {
-            Actor::You => " you control",
-            Actor::Opponent => " an opponent controls",
-            Actor::AnyPlayer => "",
-        };
-        let owned = match branch.owned_by {
-            Actor::You => " you own",
-            Actor::Opponent => " an opponent owns",
-            Actor::AnyPlayer => "",
-        };
+        let ownership = ownership_description(branch.ownership, false);
         let count = if branch.single_target {
             " with a single target"
         } else {
@@ -1346,18 +1350,18 @@ fn target_description(spec: &TargetSpec) -> String {
             } else {
                 "spell, activated ability, or triggered ability"
             };
-            choices.push(format!("{stack}{controlled}{count}"));
+            choices.push(format!("{stack}{ownership}{count}"));
         } else if spells && permanents && !graveyard && !abilities {
             let object = predicate_description(&branch.predicate, "spell or permanent");
-            choices.push(format!("{object}{controlled}{owned}"));
+            choices.push(format!("{object}{ownership}"));
             continue;
         } else {
             if spells {
                 let spell = predicate_description(&branch.predicate, "spell");
-                choices.push(format!("{spell}{controlled}{owned}{count}"));
+                choices.push(format!("{spell}{ownership}{count}"));
             }
             if abilities {
-                choices.push(format!("activated or triggered ability{controlled}{count}"));
+                choices.push(format!("activated or triggered ability{ownership}{count}"));
             }
         }
         if permanents {
@@ -1367,11 +1371,11 @@ fn target_description(spec: &TargetSpec) -> String {
             } else {
                 ""
             };
-            choices.push(format!("{permanent}{controlled}{owned}{zone}"));
+            choices.push(format!("{permanent}{ownership}{zone}"));
         }
         if graveyard {
             let card = predicate_description(&branch.predicate, "card");
-            let zone = match branch.owned_by {
+            let zone = match branch.ownership.owned_by {
                 Actor::You => " in your graveyard",
                 Actor::Opponent => " from that player's graveyard",
                 Actor::AnyPlayer => " from a graveyard",
@@ -1506,15 +1510,11 @@ fn describe_selector(
                     .unwrap_or_default(),
             },
             match of {
-                Scope::YouControl => " you control",
-                Scope::OpponentsControl => " your opponents control",
-                Scope::YouControlOpponentsOwn => " you control that your opponents own",
-                Scope::YouOwnOpponentsControl => " you own that your opponents control",
-                Scope::Battlefield => "",
+                Scope::Permanents(ownership) => ownership_description(*ownership, true),
                 Scope::DamagedBySourceInCombat =>
-                    " controlled by a player dealt combat damage by this source this turn",
-                Scope::ChosenPlayerControls => " the chosen player controls",
-                Scope::TargetPlayerControls => " target player controls",
+                    " controlled by a player dealt combat damage by this source this turn".into(),
+                Scope::ChosenPlayerControls => " the chosen player controls".into(),
+                Scope::TargetPlayerControls => " target player controls".into(),
             }
         ),
         ObjectSelector::ZoneMatching {

@@ -26,11 +26,11 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Aggregate, CastFrom, CastManaValue, CastWindow, Condition,
-            CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-            Except, LibraryEnd, LinkedChooser, LinkedExile, Modes, ObjectProperty, ObjectSelector,
-            PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec, TriggerCondition,
-            TriggerRule, ValueNeeds,
+            effect_target_requirements, Actor, Aggregate, CastFrom, CastManaValue, CastWindow,
+            Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+            EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile, Modes, ObjectProperty,
+            ObjectSelector, PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec,
+            TriggerCondition, TriggerRule, ValueNeeds,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
@@ -381,27 +381,21 @@ impl<'a> GameValueEnv<'a> {
                 exact_mana_value,
             } => {
                 let controller = self.controller;
-                let seats = [controller, PlayerId(1 - controller.0)];
-                let scoped;
-                let players: &[PlayerId] = match of {
-                    Scope::YouControl | Scope::YouControlOpponentsOwn => &seats[..1],
-                    Scope::OpponentsControl | Scope::YouOwnOpponentsControl => &seats[1..],
-                    Scope::Battlefield => &[PlayerId(0), PlayerId(1)],
-                    Scope::ChosenPlayerControls => {
-                        scoped = game.scope_players(of, controller, self.source, None);
-                        &scoped
+                let players = match of {
+                    Scope::Permanents(_) | Scope::ChosenPlayerControls => {
+                        game.scope_players(of, controller, self.source, None)
                     }
                     Scope::TargetPlayerControls | Scope::DamagedBySourceInCombat => {
                         let frame = frame?;
-                        scoped = game.scope_players(
+                        game.scope_players(
                             of,
                             controller,
                             frame.source(),
                             game.present_primary_target(frame),
-                        );
-                        &scoped
+                        )
                     }
                 };
+                let owned_by = of.owned_by();
                 let except = except.as_ref();
                 if frame.is_none()
                     && !matches!(
@@ -436,14 +430,16 @@ impl<'a> GameValueEnv<'a> {
                 for (id, view) in game.layer_views(permanents) {
                     let permanent = game.live_permanent(id);
                     let object = permanent.object;
-                    if !of.includes_owner(|| game.state[object].owner == controller)
+                    if (!owned_by.is_any()
+                        && !owned_by.includes(controller, game.state[object].owner))
                         || excluded_triggering == Some(object)
                         || (matches!(except, Some(Except::This)) && self.source == Some(object))
                         || excluded
                             .as_ref()
                             .is_some_and(|ids| ids.clone().any(|id| id == object))
-                        || matches!(except, Some(Except::Matching { controlled_by, predicate })
-                                if controlled_by.includes(controller, permanent.controller) && self.matches(object, predicate))
+                        || matches!(except, Some(Except::Matching { ownership, predicate })
+                                if ownership.matches(controller, permanent.controller, || Some(game.state[object].owner))
+                                    && self.matches(object, predicate))
                     {
                         continue;
                     }
@@ -4427,28 +4423,31 @@ impl Game {
         controller: PlayerId,
         source: Option<ObjectId>,
         target: Option<Target>,
-    ) -> Vec<PlayerId> {
+    ) -> Cow<'static, [PlayerId]> {
+        static SEATS: [PlayerId; 2] = [PlayerId(0), PlayerId(1)];
+        let seat = |player: PlayerId| Cow::Borrowed(std::slice::from_ref(&SEATS[player.0]));
         match scope {
-            Scope::YouControl | Scope::YouControlOpponentsOwn => vec![controller],
-            Scope::OpponentsControl | Scope::YouOwnOpponentsControl => {
-                vec![PlayerId(1 - controller.0)]
-            }
-            Scope::DamagedBySourceInCombat => source
-                .into_iter()
-                .flat_map(|source| self.state.turn.damage_pairs.combat_players(source))
-                .collect(),
-            Scope::Battlefield => vec![PlayerId(0), PlayerId(1)],
+            Scope::Permanents(ownership) => match ownership.controlled_by {
+                Actor::You => seat(controller),
+                Actor::Opponent => seat(PlayerId(1 - controller.0)),
+                Actor::AnyPlayer => Cow::Borrowed(&SEATS),
+            },
+            Scope::DamagedBySourceInCombat => Cow::Owned(
+                source
+                    .into_iter()
+                    .flat_map(|source| self.state.turn.damage_pairs.combat_players(source))
+                    .collect(),
+            ),
             Scope::ChosenPlayerControls => source
                 .and_then(|source| self.state.permanent_of(source))
                 .and_then(|id| match self.live_permanent(id).chosen.as_deref() {
                     Some(crate::state::permanent::EntryChoice::Opponent(player)) => Some(*player),
                     _ => None,
                 })
-                .into_iter()
-                .collect(),
+                .map_or(Cow::Borrowed(&[]), seat),
             Scope::TargetPlayerControls => match target {
-                Some(Target::Player(player)) => vec![player],
-                _ => Vec::new(),
+                Some(Target::Player(player)) => seat(player),
+                _ => Cow::Borrowed(&[]),
             },
         }
     }

@@ -30,7 +30,7 @@ fn ancestor_dragon() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::gain_life(
                     ObjectSelector::each(
-                        Scope::Battlefield,
+                        Scope::BATTLEFIELD,
                         CardPredicate {
                             attacking: true,
                             ..CardPredicate::creature()

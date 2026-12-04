@@ -64,7 +64,7 @@ fn intruder_alarm() -> CardDefinition {
                     subject: TriggerSubject::another(CardPredicate::creature()),
                 },
                 effects: vec![Effect::untap(ObjectSelector::each(
-                    Scope::Battlefield,
+                    Scope::BATTLEFIELD,
                     CardPredicate::creature(),
                 ))],
             }],

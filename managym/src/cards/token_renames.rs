@@ -14,6 +14,12 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "Scene::PlayerFact::KnownLibrary", None),
     // Cleanup is already represented by the Scene Turn step.
     (Variant, "Rule::CleanupDiscard", None),
+    // Permanent scopes now encode their ownership and controller independently.
+    (Variant, "Scope::Battlefield", None),
+    (Variant, "Scope::YouControl", None),
+    (Variant, "Scope::OpponentsControl", None),
+    (Variant, "Scope::YouOwnOpponentsControl", None),
+    (Variant, "Scope::YouControlOpponentsOwn", None),
     // Target clauses now serialize their domains and restrictions separately.
     (Variant, "TargetSpec::Ability", None),
     (Structure, "/TargetSpec::Ability", None),

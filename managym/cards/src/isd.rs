@@ -178,11 +178,11 @@ fn blasphemous_act() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{8}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
             statics: vec![StaticAbility::costs_less(
-                ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()).count(),
+                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()).count(),
             )],
             spell_effects: vec![Effect::deal_damage(
                 13,
-                ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
             )],
             text_box: text_box.into(),
             ..Default::default()

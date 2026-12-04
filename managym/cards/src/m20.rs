@@ -1,7 +1,7 @@
 //! Core Set 2020.
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
-    PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
+    Ability, Actor, Condition, Effect, EffectValue, ObjectOwnership, ObjectSelector, PaymentCost,
+    Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
     TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
@@ -89,7 +89,10 @@ fn agent_of_treachery() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: Some(Condition::at_least(
                         ObjectSelector::each(
-                            Scope::YouControlOpponentsOwn,
+                            Scope::Permanents(ObjectOwnership {
+                                controlled_by: Actor::You,
+                                owned_by: Actor::Opponent,
+                            }),
                             CardPredicate::default(),
                         )
                         .count(),

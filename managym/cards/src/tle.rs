@@ -658,7 +658,7 @@ fn iroh_firebending_instructor() -> CardDefinition {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::each(
-                        Scope::Battlefield,
+                        Scope::BATTLEFIELD,
                         CardPredicate {
                             attacking: true,
                             ..CardPredicate::creature()

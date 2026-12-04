@@ -1996,16 +1996,23 @@ impl Game {
                     ..
                 } => {
                     let player = self.entry_controller(*object_id, entry);
+                    let owned_by = scope.owned_by();
                     let models: Vec<_> = self
                         .scope_players(scope, player, Some(*object_id), None)
-                        .into_iter()
+                        .iter()
+                        .copied()
                         .flat_map(|seat| self.iter_battlefield_permanents(seat))
                         .filter(|&id| {
-                            self.permanent_matches_predicate(
-                                id,
-                                predicate,
-                                Asker::Source(*object_id),
-                            )
+                            (owned_by.is_any()
+                                || owned_by.includes(
+                                    player,
+                                    self.state[self.live_permanent(id).object].owner,
+                                ))
+                                && self.permanent_matches_predicate(
+                                    id,
+                                    predicate,
+                                    Asker::Source(*object_id),
+                                )
                         })
                         .collect();
                     (!models.is_empty()).then_some((candidate, Some(models)))

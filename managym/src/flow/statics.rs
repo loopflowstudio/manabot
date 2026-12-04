@@ -3166,7 +3166,7 @@ mod cache_tests {
             attacker,
             StaticScope::This,
             Some(Condition::compare(
-                ObjectSelector::each(Scope::Battlefield, CardPredicate::default()).property(
+                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::default()).property(
                     ObjectProperty::Counters(CounterKind::Loyalty),
                     Aggregate::Sum,
                 ),

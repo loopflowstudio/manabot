@@ -94,7 +94,7 @@ fn fumigate() -> CardDefinition {
             text_box: text_box.into(),
             spell_effects: vec![
                 Effect::destroy(ObjectSelector::each(
-                    Scope::Battlefield,
+                    Scope::BATTLEFIELD,
                     CardPredicate::creature(),
                 )),
                 Effect::gain_life(ObjectSelector::Moved.count()),

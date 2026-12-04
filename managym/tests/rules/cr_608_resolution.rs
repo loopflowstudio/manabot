@@ -487,7 +487,7 @@ fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
     ] {
         let mut branch = s.clone();
         branch.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-            Scope::Battlefield,
+            Scope::BATTLEFIELD,
             predicate,
         ))];
         cast_card(&mut branch, spell);

@@ -47,7 +47,7 @@ fn scavenger_regent() -> CardDefinition {
         subtypes: vec!["Omen".into()],
         spell_effects: vec![Effect::until_end_of_turn(
             ObjectSelector::each(
-                Scope::Battlefield,
+                Scope::BATTLEFIELD,
                 CardPredicate::creature().and_not(CardPredicate::subtype("Dragon")),
             ),
             Modification::ModifyPt { power: EffectValue::X.negated(), toughness: EffectValue::X.negated() },

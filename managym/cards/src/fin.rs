@@ -88,7 +88,7 @@ fn cecil() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Each {
-                        of: Scope::Battlefield,
+                        of: Scope::BATTLEFIELD,
                         predicate: CardPredicate {
                             attacking: true,
                             ..CardPredicate::creature()

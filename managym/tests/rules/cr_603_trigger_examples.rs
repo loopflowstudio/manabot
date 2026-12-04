@@ -38,7 +38,7 @@ fn watch(s: &mut Scenario, source: PermanentId, condition: TriggerCondition) {
 fn destroy_permanent_types(s: &mut Scenario, card_types_any: Vec<CardType>) {
     let spell = move_to_hand(s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-        Scope::Battlefield,
+        Scope::BATTLEFIELD,
         CardPredicate {
             card_types_any,
             ..Default::default()

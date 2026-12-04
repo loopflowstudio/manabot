@@ -3293,7 +3293,7 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
         player,
         vec![
             Effect::destroy(ObjectSelector::each(
-                Scope::Battlefield,
+                Scope::BATTLEFIELD,
                 CardPredicate::creature(),
             )),
             Effect::SelectCards {
@@ -3543,7 +3543,9 @@ fn retained_batch_counter_order_is_affected_players_choice_and_commits_once() {
             vec![
                 Effect::put_counters(
                     ObjectSelector::Each {
-                        of: crate::state::ability::Scope::OpponentsControl,
+                        of: crate::state::ability::Scope::controlled_by(
+                            crate::state::ability::Actor::Opponent,
+                        ),
                         predicate: CardPredicate {
                             card_type: Some(CardType::Creature),
                             ..Default::default()

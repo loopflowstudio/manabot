@@ -1414,8 +1414,7 @@ impl Game {
             || requirement.opponent_chooses
             || !(requirement.spec.is_any_target()
                 || (requirement.spec.is_battlefield_only()
-                    && requirement.spec.controlled_by.is_any()
-                    && requirement.spec.owned_by.is_any()
+                    && requirement.spec.ownership.is_any()
                     && requirement.spec.any_of.is_empty()))
             || spell.cast_option().is_some()
             || spell.spell_modes().is_some()

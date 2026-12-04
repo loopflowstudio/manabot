@@ -391,7 +391,10 @@ fn gloin_the_mighty() -> CardDefinition {
         text_box: spell_text.into(),
         spell_effects: vec![Effect::deal_damage(
             1,
-            ObjectSelector::each(Scope::OpponentsControl, CardPredicate::creature()),
+            ObjectSelector::each(
+                Scope::controlled_by(Actor::Opponent),
+                CardPredicate::creature(),
+            ),
         )],
         ..Default::default()
     };

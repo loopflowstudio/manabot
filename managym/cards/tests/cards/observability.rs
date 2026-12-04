@@ -77,10 +77,10 @@ use managym::{
             Ability, Actor, Aggregate, AttackSize, CastFrom, CastManaValue, CastWindow, Condition,
             DamageKind, DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry,
             DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LinkedChooser,
-            LinkedExile, LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow,
-            PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
-            TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-            TurnCount, TurnStep,
+            LinkedExile, LinkedGrant, ObjectOwnership, ObjectProperty, ObjectSelector, PaymentCost,
+            Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
+            SpellTargetQuantifier, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
+            TriggerSubject, TurnCount, TurnStep,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
@@ -619,7 +619,7 @@ fn selector_witnesses() -> [ObjectSelector; 31] {
         ObjectSelector::NextSpellYouCast,
         ObjectSelector::another_chosen(CardPredicate::creature()),
         ObjectSelector::Each {
-            of: Scope::YouControl,
+            of: Scope::controlled_by(Actor::You),
             predicate: CardPredicate::creature(),
             except: None,
             max_mana_value: Some(Box::new(EffectValue::X)),
@@ -637,11 +637,7 @@ fn selector_witnesses() -> [ObjectSelector; 31] {
 /// The token each `Scope` of an `Each` selector contributes; no wildcard.
 fn scope_token(scope: Scope) -> &'static str {
     match scope {
-        Scope::YouControl => "Scope::YouControl",
-        Scope::OpponentsControl => "Scope::OpponentsControl",
-        Scope::YouControlOpponentsOwn => "Scope::YouControlOpponentsOwn",
-        Scope::YouOwnOpponentsControl => "Scope::YouOwnOpponentsControl",
-        Scope::Battlefield => "Scope::Battlefield",
+        Scope::Permanents(_) => "Scope::Permanents",
         Scope::DamagedBySourceInCombat => "Scope::DamagedBySourceInCombat",
         Scope::TargetPlayerControls => "Scope::TargetPlayerControls",
         Scope::ChosenPlayerControls => "Scope::ChosenPlayerControls",
@@ -1253,7 +1249,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Simultaneously { effects: draw() },
         Effect::Airbend {
             what: ObjectSelector::Each {
-                of: Scope::Battlefield,
+                of: Scope::BATTLEFIELD,
                 predicate: CardPredicate::creature(),
                 except: Some(Except::Target),
                 max_mana_value: None,
@@ -1353,7 +1349,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::RestoreController(PlayerId(0)),
         Effect::EachPlayerChooses {
-            from: ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+            from: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
             own: true,
             starting_with_you: true,
             min: 0,
@@ -2989,14 +2985,20 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         assert!(duration_code(duration) > 0.0);
     }
     let scopes = [
-        Scope::YouControl,
-        Scope::OpponentsControl,
-        Scope::Battlefield,
+        Scope::controlled_by(Actor::You),
+        Scope::controlled_by(Actor::Opponent),
+        Scope::BATTLEFIELD,
         Scope::TargetPlayerControls,
         Scope::ChosenPlayerControls,
         Scope::DamagedBySourceInCombat,
-        Scope::YouOwnOpponentsControl,
-        Scope::YouControlOpponentsOwn,
+        Scope::Permanents(ObjectOwnership {
+            controlled_by: Actor::Opponent,
+            owned_by: Actor::You,
+        }),
+        Scope::Permanents(ObjectOwnership {
+            controlled_by: Actor::You,
+            owned_by: Actor::Opponent,
+        }),
     ];
     let excepts = [
         None,
@@ -3007,7 +3009,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         Some(Except::CreatedThisWay),
         Some(Except::Remembered),
         Some(Except::Matching {
-            controlled_by: Actor::You,
+            ownership: ObjectOwnership::controlled_by(Actor::You),
             predicate: Box::new(CardPredicate {
                 token: true,
                 ..Default::default()
@@ -7032,7 +7034,7 @@ fn lunar_insight_catalog_tokens_describe_its_draw_amount() {
         "ObjectProperty::ManaValue",
         "Aggregate::Distinct",
         "ObjectSelector::Each",
-        "Scope::YouControl",
+        "Scope::Permanents",
         "CardType::Land",
     ] {
         assert!(
@@ -7402,7 +7404,7 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
                 "EntryScope::OtherYouControl",
                 "EffectValue::Objects",
                 "ObjectSelector::Each",
-                "Scope::YouControl",
+                "Scope::Permanents",
             ][..],
         ),
         (
@@ -7412,7 +7414,7 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
                 "ObjectProperty::Power",
                 "Aggregate::Max",
                 "ObjectSelector::Each",
-                "Scope::YouControl",
+                "Scope::Permanents",
             ][..],
         ),
         (

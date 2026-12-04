@@ -3419,12 +3419,19 @@ impl Game {
             }
             TriggerSubject::This => is_source,
             TriggerSubject::Matching {
-                controlled_by,
+                ownership,
                 predicate,
                 another,
             } => {
                 source_was_on_battlefield
-                    && controlled_by.includes(source_controller, moved_controller)
+                    && ownership.matches(source_controller, moved_controller, || {
+                        lki.map(|lki| lki.owner).or_else(|| {
+                            self.state
+                                .objects
+                                .provenance(moved_object)
+                                .map(|(_, owner, _)| owner)
+                        })
+                    })
                     && !(*another && is_source)
                     && lki.map_or_else(
                         || {
@@ -3477,7 +3484,7 @@ impl Game {
             }
             TriggerSubject::This => damage_source == source_object,
             TriggerSubject::Matching {
-                controlled_by,
+                ownership,
                 predicate,
                 another,
             } => {
@@ -3485,7 +3492,16 @@ impl Game {
                     && self
                         .source_controller(damage_source)
                         .is_some_and(|controller| {
-                            controlled_by.includes(source_controller, controller)
+                            ownership.matches(source_controller, controller, || {
+                                self.object_lki(damage_source)
+                                    .map(|lki| lki.owner)
+                                    .or_else(|| {
+                                        self.state
+                                            .objects
+                                            .provenance(damage_source)
+                                            .map(|(_, owner, _)| owner)
+                                    })
+                            })
                         })
                     && if let Some(permanent) = self.state.permanent_of(damage_source) {
                         self.permanent_matches_predicate(
@@ -3540,11 +3556,11 @@ impl Game {
         };
         match subject {
             TriggerSubject::Matching {
-                controlled_by,
+                ownership,
                 predicate,
                 another,
             } => {
-                controlled_by.includes(source_controller, lki.controller)
+                ownership.matches(source_controller, lki.controller, || Some(lki.owner))
                     && !(*another && lki.object == source_object)
                     && self.lki_matches_predicate(lki, predicate, Asker::Source(source_object))
             }
@@ -3587,12 +3603,13 @@ impl Game {
                     == Some(permanent_id)
             }
             TriggerSubject::Matching {
-                controlled_by,
+                ownership,
                 predicate,
                 another,
             } => {
-                controlled_by.includes(source_controller, permanent.controller)
-                    && !(*another && permanent.object == source_object)
+                ownership.matches(source_controller, permanent.controller, || {
+                    Some(self.state[permanent.object].owner)
+                }) && !(*another && permanent.object == source_object)
                     && self.permanent_matches_predicate(
                         permanent_id,
                         predicate,

@@ -1,7 +1,7 @@
 //! Zendikar Rising.
 use managym_state::ability::Modes;
 use managym_state::ability::{
-    Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+    Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
     PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
@@ -313,7 +313,7 @@ fn glasspool_mimic() -> CardDefinition {
             modal_back: true,
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                 on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::YouControl,
+                    scope: Scope::controlled_by(Actor::You),
                     predicate: CardPredicate::creature(),
                 },
                 exceptions: vec![CopyException::AddSubtypes(vec![

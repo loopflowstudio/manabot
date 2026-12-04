@@ -242,7 +242,7 @@ fn knight_of_grace() -> CardDefinition {
                     StaticScope::This,
                     Some(Condition::at_least(
                         ObjectSelector::each(
-                            Scope::Battlefield,
+                            Scope::BATTLEFIELD,
                             CardPredicate {
                                 colors_any: vec![Color::Black],
                                 ..Default::default()
@@ -280,7 +280,7 @@ fn knight_of_malice() -> CardDefinition {
                     StaticScope::This,
                     Some(Condition::at_least(
                         ObjectSelector::each(
-                            Scope::Battlefield,
+                            Scope::BATTLEFIELD,
                             CardPredicate {
                                 colors_any: vec![Color::White],
                                 ..Default::default()

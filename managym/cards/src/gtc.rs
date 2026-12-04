@@ -175,7 +175,7 @@ fn aetherize() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::return_to_hand(ObjectSelector::each(
-                Scope::Battlefield,
+                Scope::BATTLEFIELD,
                 CardPredicate {
                     attacking: true,
                     ..CardPredicate::creature()

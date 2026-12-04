@@ -3,8 +3,8 @@ use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, CompareOp, Condition, Effect, EffectValue, Except, ObjectSelector, PlayerSelector,
-        Scope, TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Actor, CompareOp, Condition, Effect, EffectValue, Except, ObjectSelector,
+        PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -65,7 +65,7 @@ fn liliana_dreadhorde_general() -> CardDefinition {
         .chain([Effect::Sacrifice {
             who: PlayerSelector::You,
             what: ObjectSelector::Each {
-                of: Scope::YouControl,
+                of: Scope::controlled_by(Actor::You),
                 predicate: CardPredicate::permanent(),
                 except: Some(Except::Remembered),
                 max_mana_value: None,
@@ -139,7 +139,7 @@ fn finale_of_revelation() -> CardDefinition {
                         Effect::SelectCards {
                             may: false,
                             distinct_names: false,
-                            from: ObjectSelector::each(Scope::Battlefield, land),
+                            from: ObjectSelector::each(Scope::BATTLEFIELD, land),
                             predicate: CardPredicate::default(),
                             max_mana_value: None,
                             min: 0,

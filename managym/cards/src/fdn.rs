@@ -848,7 +848,7 @@ fn blasphemous_edict() -> CardDefinition {
             additional_costs: vec![AdditionalCost::AlternativeMana {
                 cost: ManaCost::parse("{B}"),
                 condition: Condition::at_least(
-                    ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()).count(),
+                    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()).count(),
                     13,
                 ),
             }],
@@ -2472,7 +2472,7 @@ fn goblin_surprise() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::until_end_of_turn(
-                    ObjectSelector::each(Scope::YouControl, CardPredicate::creature()),
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
                     Modification::pump(2, 0),
                 )],
                 vec![Effect::create_tokens("token.goblin_1_1_r", 2)],
@@ -2499,7 +2499,10 @@ fn seekers_folly() -> CardDefinition {
                     count: 2,
                 }],
                 vec![Effect::until_end_of_turn(
-                    ObjectSelector::each(Scope::OpponentsControl, CardPredicate::creature()),
+                    ObjectSelector::each(
+                        Scope::controlled_by(Actor::Opponent),
+                        CardPredicate::creature(),
+                    ),
                     Modification::pump(-1, -1),
                 )],
             ])],
@@ -5026,7 +5029,7 @@ fn abyssal_harvester() -> CardDefinition {
                         tapped_and_attacking: false,
                     },
                     Effect::exile(ObjectSelector::Each {
-                        of: Scope::YouControl,
+                        of: Scope::controlled_by(Actor::You),
                         predicate: CardPredicate {
                             token: true,
                             subtype: Some("Nightmare".into()),

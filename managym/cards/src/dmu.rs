@@ -1,7 +1,7 @@
 //! Dominaria United.
 use managym_state::ability::{
     Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
-    Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
@@ -177,11 +177,11 @@ fn balmor_battlemage_captain() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![
                     Effect::until_end_of_turn(
-                        ObjectSelector::each(Scope::YouControl, CardPredicate::creature()),
+                        ObjectSelector::each_you_control(CardPredicate::creature()),
                         Modification::pump(1, 0),
                     ),
                     Effect::until_end_of_turn(
-                        ObjectSelector::each(Scope::YouControl, CardPredicate::creature()),
+                        ObjectSelector::each_you_control(CardPredicate::creature()),
                         Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
                     ),
                 ],
