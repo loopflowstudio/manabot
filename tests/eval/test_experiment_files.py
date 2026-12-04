@@ -202,6 +202,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_trophies_floor",
         "tla_trophies_kickstart",
         "tla_trial_template",
+        "trophy_value_readout",
     }
     assert NOT_YET_RUNNABLE <= found
 

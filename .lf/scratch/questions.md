@@ -78,3 +78,10 @@ VOW reading order and handoff record stay with its plan under `scratch/`.
 The FRA sync uses the shared benchmark advance helper and keeps both catalog
 fixtures' entries. The refreshed receipts use the suffix
 `fra-special-guests-hob-batch-1-vow-commons`.
+
+## MTG-567 readout screen
+
+Use two fresh paired seeds and deal indices 192–223 on each holdout, outside
+the credit screen. Use a fixed teacher for calibration and rollout labels.
+The credit choices are upstream decisions. The six u800 quotes must fit the
+USD 25 total. A USD 4 per-run limit is a design assumption pending a live quote.
