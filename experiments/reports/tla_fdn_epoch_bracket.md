@@ -32,7 +32,13 @@ At the baseline learning rate (`0.0001` cap, `0.5` decaying numerator), the scre
 
 ## Results
 
-The six runs share rental `rp-l40s-s6-6e4cb9c80e7d`. At update 100 the control scored 28.1% against native-v4 on FDN (36 points from 128 replay-verified games, 32/32 crossed deals). TLA coverage is incomplete.
+The six runs share rental `rp-l40s-s6-6e4cb9c80e7d`. At update 100 the one-epoch, 4× rate arm scored below 50% head-to-head against the one-epoch control on both held-out sets. It also scored fewer points against native-v4 on the same deals. Each cell includes all 32 crossed deals (128 games). The higher-rate arm stopped before its next milestone.
+
+| Update-100 comparison | FDN points / 128 | TLA points / 128 |
+| --- | ---: | ---: |
+| Control vs. native-v4 | 36 (28.1%) | 27 (21.1%) |
+| 1 epoch, 4× rate vs. native-v4 | 31 (24.2%) | 26 (20.3%) |
+| 1 epoch, 4× rate vs. control | 53 (41.4%) | 62 (48.4%) |
 
 ## Interpretation
 
