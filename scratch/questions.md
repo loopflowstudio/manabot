@@ -89,3 +89,12 @@ Pass 3 pair at 64 physical rows for `w160l4` and 256 for `w384l8`. The
 timings come from separate colocations. The wide Transformer stopped
 progressing in native collection, so cancelled its rental after the
 watchdog evidence reached R2.
+
+## Realign after Stage B (2026-12-04, headless)
+
+1. **Pass 2 endpoint:** chose u300 (two seeds, both encoders, USD 12 kept)
+   over u400 with USD 3.22 moved from Pass 3 (≈ USD 23.0 of 24, < USD 1
+   margin). Reversible until launch.
+2. **`w384l4`:** diagnosed and excluded satisfies the bench's all-candidate
+   requirement. Alternative: must clear the gate and finish eight updates.
+3. **Depth contrast:** `w160l4` and `w160l8` at the same 256-row limit.

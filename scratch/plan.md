@@ -16,7 +16,8 @@ Done when:
    `transformer`), `w160l4`, `w256l8`, `w384l4`, and `w384l8` (`gru` and
    `transformer`), selecting the chunk size (`collection_rows`/`learner_rows`)
    and confirming zero CUDA BF16 bugs before full runs launch.
-2. A two-seed (`40901`, `40902`) controlled comparison of `Scene w160l8`
+2. *(Endpoint amended to u300 for budget; see Decisions taken headless 1.)*
+   A two-seed (`40901`, `40902`) controlled comparison of `Scene w160l8`
    (`5×32` heads, `depth=8`) with `encoder="transformer"` (5.31M params) vs
    `encoder="gru"` (5.05M params) finishes 400 updates on the 7,859-pool TLA
    trophy split with zero nonfinite gradients or rejected steps, and is scored
@@ -353,85 +354,140 @@ Expected result:
 
 ## Passes
 
-### Pass 1a: Recipe and local gate (complete)
+- Pass 1a `736f9bc88`: recipe, both CPU smokes through saved checkpoints, four Command-replayed legs vs pinned `screen-ep2@40901`, rendered report.
+- Pass 1b `c592d4035`: Stage A colocated gates; Transformer pre-Adam BF16 critic failure; eight solo GRU updates.
+- Pass 1c `a65a875bc`, `2f1316248`: float32 final critic MLP; both `w160l8` encoders pass CUDA BF16 parity and finish eight shared updates.
+- Pass 1d `ca93b4060`..`cc994277a`: Stage B and row limits. 256 rows for the `w160l8` pair and `w384l8` GRU. Measured shared pace 68.25 (GRU) / 97.01 (Transformer) active s/update. `w384l4` GRU failed warm-printing critic parity (0.002026 vs 0.002 tolerance). `w384l8` Transformer passed parity, logged six solo updates, then stalled in native collection (stack, 256-slot snapshot and u6 rolling save in R2). About USD 0.80 of USD 3.00 bench committed.
 
-- `736f9bc88` declares both bench stages and proves both CPU smokes through saved checkpoints, four Command-replayed legs per encoder against the pinned `screen-ep2@40901`, and the rendered report.
+### What Pass 1 taught (realign 2026-12-04, from `scratch/concept-review.html` at `5dc6ef531`)
 
-### Pass 1b: Stage A on L4 (complete)
+- The u400 Pass 2 objective does not fit its USD 12 allocation on any
+  placement we can get: 256 rows on RunPod L4 projects USD 15.22; Colab
+  refused allocation. The plan's own rule is that an unaffordable arm is
+  shortened, never run with fewer streams.
+- The experiment has no production path from training to an encoder
+  decision: `experiments/tla_scene_scale.py` declares only 8-update bench
+  stages and a smoke-tag `report()`; no u-endpoint jobs, no seating of saved
+  raw players by line/update/digest/clock, no deal-level estimate.
+- The old `tla_scene_parity` smoke's pytest selector now matches fourteen wide
+  cases and zero `w64l2` cases, so it can fail on `w384l4` before testing its
+  own model (regression on this branch).
+- The recipe copies width/heads/depth into a v11 `ModelConfig` for shape
+  validation and precision (`tla_scene_scale.py:49–64`), which records a v11
+  FFN of 1,536 beside Scene's actual 800. One attempt, two model descriptions.
+- The `w384l4` warm/cold critic gap comes from program vectors differing by
+  1.75e-5 propagating through trunk and readout; the trunk itself is
+  grad-mode-invariant. Not yet bounded at its source.
+- Native stall: locally, stream 56 of the snapshot takes ~50.5 s on
+  `DeclineChoice` at turn 33 upkeep (action 235); the other 20 suspect streams
+  replay in < 7 s. Cause (Rust function) unknown.
+- Depth contrast as proposed (`w160l4`@64 rows vs `w160l8`@256 rows) changes
+  two things; row limits alone moved eight-update game counts (2,067 vs 2,058).
 
-- `c592d4035` records the colocated setup gates, the Transformer's pre-Adam BF16 critic failure, eight solo GRU updates, and confirmed rental deletion.
+### Decisions taken headless (for review)
 
-### Pass 1c: Repair CUDA parity and repeat the paired `w160l8` bench (complete)
+1. **Pass 2 endpoint u300, two seeds, both encoders, USD 12 allocation kept**
+   (review recommendation; ~USD 11.50 for two paired RunPod L4 windows incl.
+   startup). Done-when 2 and 3 read `u300` for the equal-update endpoint; the
+   original u400 objective is recorded as unmet in the report, before scoring.
+   Schedule stays 2,000 steps, 256 streams, 50-update raw milestones, 64
+   primary deals. Passed over: keep u400 and move USD 3.22 from Pass 3 (total
+   ≈ USD 23.0 of 24 with < USD 1 margin on variable game lengths, and no price
+   yet for a Transformer-selected Pass 3). Archived equal-update opponents
+   need verified u300 pins; their u400 policies stay as named strength anchors.
+2. **Equal-time vs the Colab archives is void on RunPod** (already the plan's
+   rule); within-Scene equal time uses the common eligible time all four
+   players reach with comparable occupancy, else "primary endpoint unavailable".
+3. **`w384l4` is diagnosed and excluded** from the scaling set; Done-when 1's
+   all-candidate requirement is met by the selected models plus a recorded
+   diagnosis. Passed over: requiring it to clear the gate and finish eight
+   updates (spends bench budget on an arm no pass uses; `w160l4` is the depth
+   contrast).
+4. **Depth contrast at equal row limits:** `w160l4` and `w160l8` both at 256
+   physical rows, priced before Pass 3. Passed over: each at its tested limit,
+   which would publish a configuration comparison, not depth.
 
-- `2f1316248` records both encoders passing CUDA BF16 parity with the float32 critic MLP, finishing eight updates on one L4, and reopening their checkpoints. The shared-window measurement projects USD 22.15 for Pass 2 at 64 physical rows on RunPod, above the USD 12 cap.
+### Pass 1e (next): Production path, gate repair, shape authority, stall and critic diagnosis — no paid training
 
-### Pass 1d: Stage B L4 scaling and physical rows (measurements returned)
+- **Endpoint and scorer.** Declare `scene-w160l8-{gru,transformer}@{40901,40902}`
+  to u300 (schedule 2,000, 256 streams, 256 rows, raw milestones every 50).
+  Seat each saved raw player by training line, update, digest and active
+  clock through existing `held_out_deal`, `play_batch`, Etude seatings and
+  `bootstrap_mean_interval`: H2H at u300 and at the common eligible time
+  (15% tolerance, actual occupied slots), each vs `native-v4`, vs archived
+  `screen-ep1`/`screen-ep2` at u300 (verify and pin u300 milestones: digest,
+  bytes, clock) with u400 as anchors, and the `u2000` anchor on deals 160–191.
+  Pool four crossed legs × four seed pairings per deal, bootstrap the 64 deal
+  means, report each seed pair and every eligibility failure. Exercise the
+  whole seating grid offline against local fixture checkpoint records.
+- **Gate repair.** Restore the `tla_scene_parity` smoke to selecting only its
+  `w64l2` GRU case; scale jobs pass their declared architecture; share the
+  parity assertions. Smoke seatings come from the stored smoke roots of the
+  declared jobs (or only the two supported smokes). Run the old smoke and one
+  wide job through their own selectors. Keep historical Etude names.
+- **One shape authority.** `validate_training_model` and precision selection
+  read the actual Scene width/heads at the recipe boundary; reported FFN and
+  parameter counts come from the loaded Scene policy. Older attempts stay
+  readable with their recorded v11 companion.
+- **Critic diagnosis (`w384l4`).** Feed saved warm and cold program vectors
+  through the same forward mode; compare block outputs, `value_node`, pooled
+  features, final value. Test the smallest precision correction under the
+  original 0.002 tolerance. If the shared forward changes, re-run the
+  `w160l8` pair parity at the new revision before Pass 2 launches.
+- **Stall diagnosis.** Profile snapshot stream 56 (one-slot CPU vector, small
+  RSS) around action 235 on the writing revision; name the Rust function.
+  Fix in this branch if it is an engine blow-up on the shared path, else file
+  a Task with the reproduction. Required before any long wide-Transformer
+  rental; does not block the GRU-selected Pass 3 path.
+- **Report:** add the endpoint amendment (u300, u400 unmet, void Colab
+  equal-time) above the scoring section before any Pass 2 score.
+- Teaches: whether the scorer produces a deal-level estimate from real
+  checkpoint records, and whether the critic and stall issues are local
+  precision/engine defects.
 
-- `cc994277a` records all six Stage B attempts and the extra `w160l8`
-  encoder row-limit check. Use 256 rows for the `w160l8` pair and
-  `w384l8` GRU, and choose `w160l4` as the depth contrast. Etude confirmed
-  rental deletion.
+### Pass 2: `w160l8` encoder pair to u300 (2 seeds), scoring
 
-Pass 2's 400-update budget assumption broke. The 256-row pair projects
-USD 15.22 on RunPod against USD 12.00, and Colab refused allocation. Even
-the first four shared updates alone project USD 13.41. Reconcile the
-endpoint, spending split or eligible placement before launching full
-training. The provisional one-seed GRU Pass 3 pair projects USD 7.01
-from separate shared windows. Keep 256 streams for both passes.
+- Launch both seed pairs on two-slot RunPod L4 under `--max-usd` within the
+  USD 12 allocation at one frozen revision. Score as declared in Pass 1e on
+  Torch float32 locally; milestones u100/u200 on 32 deals. Publish guards
+  beside each score. Apply Design choice 6 to pick the Pass 3 encoder.
 
-The `w384l4` GRU had no training measurements after a warm-printing critic
-parity failure. The `w384l8` Transformer passed parity and logged six solo
-updates before a native collection stall. Etude retained the stack,
-256-slot snapshot, and update-6 rolling save. The stall and any wide
-Transformer timing at production row limits remain open for realignment.
+### Pass 3: `w384l8` and `w160l4` contrast (u300, Pass 2 encoder)
 
-### Pass 2: Frozen finding paragraph, `w160l8` encoder pair (400 updates, 2 seeds), scoring
-
-- Commit the report's opening paragraph and decision rule (Design choice 6)
-  before scoring. Transcribe the remaining archived pins from their Etude
-  records with the full digest, byte count and active clock. Train
-  `scene-w160l8-{gru,transformer}@{40901,40902}` with one
-  frozen implementation. Score on Torch float32: H2H at equal eligible time
-  and `u400` over 64 deals × 4 seed pairings; each vs `native-v4`; each vs the
-  archived `screen-ep1`, `screen-ep2` (equal update; equal time only with
-  matching placement) and the `u2000` anchor on deals 160–191; milestones
-  `u100..u300` on 32 deals. Publish guards beside each score. Apply the rule
-  to pick the Pass 3 encoder.
-
-### Pass 3: `w384l8` and the width/depth contrast arm (400 updates)
-
-- Train `scene-w384l8` (Pass 2 encoder; second seed only if the budget
-  projection allows) and the contrast arm on the same placement. Score vs
-  `scene-w160l8`, archived `w384l8-qk`, `screen-ep2`, `native-v4`, anchor.
-  Single-seed results are labelled exploratory.
+- Price `w160l4`@256 rows (and the wide Transformer only if selected and the
+  stall is resolved) under shared load before launch; train on the same
+  placement within USD 9 minus overrun. Score vs `scene-w160l8`, archived
+  `w384l8-qk`, `screen-ep2`, `native-v4`, anchor. Single-seed is exploratory.
 
 ### Pass 4: Report, verification, cleanup
 
-- Complete `experiments/reports/tla_scene_scale.md` (answer, one chart per
-  question, deal-bootstrap intervals, digests, execution receipts, launcher
-  costs once, guards incl. combat guard marked unmeasured, recommendation on
-  scale and encoder). Any 160-deal extension is an exploratory appendix.
-  Confirm rentals terminated, run the acceptance tests and
-  `scripts/public_api.py check`, render `etude report`.
+- Complete the report (answer, one chart per question, deal bootstrap,
+  digests, receipts, launcher costs once, guards incl. combat guard
+  unmeasured, recommendation on scale and encoder). Confirm rentals
+  terminated, run acceptance tests and `scripts/public_api.py check`, render
+  `etude report`, delete `scratch/`.
 
 ## Review targets
 
 The next concept review passes when:
 
-1. The plan's claims match their opponents: no "matched v11 control" wording;
-   archived v11 endpoints are seated as recipe benchmarks; no paid v11 run.
-2. `experiments/tla_scene_scale.py` exists, `etude check` passes, and a local
-   1-update smoke writes a Scene checkpoint that reopens and plays one
-   held-out deal's four legs with Command replay.
-3. The parity test covers both encoders at `w160l8` and `w384l8`, warm and
-   cold printings, before/after fused Adam, and passes on L4 CUDA BF16 (or a
-   named failing stage is fixed and the test then passes).
-4. The bench records per-row phase seconds, rows/games/steps per update, VRAM,
-   RSS, placement and quote for the w160l8 pair, and a budget projection that
-   keeps `streams=256` fixed.
-5. The report's opening paragraph and the decision rule (primary endpoint,
-   deal bootstrap, ≥55% / lower bound > 50% switch bar, tie keeps GRU) are
-   committed before any Pass 2 score exists.
+1. `experiments/tla_scene_scale.py` declares the u300 `w160l8` pair (two
+   seeds) and an `eval_jobs`/`report` path that seats each saved raw player
+   by line, update, digest and clock; an offline fixture run of that grid
+   produces a 64-deal (or fixture-sized) deal-bootstrap estimate and lists
+   eligibility failures.
+2. The `tla_scene_parity` smoke selector collects exactly its `w64l2` case,
+   and a scale job's selector collects exactly its declared architecture.
+3. Training records one model description: precision/alignment and the
+   reported FFN/parameter count derive from the Scene model, not a v11
+   `ModelConfig` copy.
+4. The `w384l4` critic gap is attributed to a named stage with a test, and
+   either a precision fix passes at 0.002 (with the `w160l8` pair rechecked)
+   or the arm stays excluded with the diagnosis in the report.
+5. The stream-56 slow step is attributed to a named native function with a
+   reproduction, fixed or filed.
+6. The report records the u300 endpoint amendment and void Colab equal-time
+   before any Pass 2 score; u300 archive pins are verified.
 
 ## Docs written
 
