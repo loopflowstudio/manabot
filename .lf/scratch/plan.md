@@ -1,396 +1,141 @@
-# MTG-597: Repeatable per-set card coverage and release audit
-
-Brief: "repeatable set audit; report Special Guests and bonus sheets separately
-for Limited (FRA SPG and FCA were missed by Standard-only counts)."
+# MTG-683: Keep resolving abilities on the stack until their final step (CR 608.2)
 
 ## User-visible outcome
 
-Card authors and the coverage operator run one CLI,
-`scripts/cards/coverage.py` (`report`, `refresh`), over three versioned records
-in `.lf/wave/coverage/`: `targets.tsv`, `targets/<list>.tsv` and `review.jsonl`.
-`report` joins released Scryfall printings, Oracle identities, faces, reprints,
-Play Booster Special Guests and bonus sheets to eligible
-`managym` definition keys, to the card's set test file and to defects linked in
-`review.jsonl`. Nobody writes whether a card is built or tested: `report`
-derives both. `review.jsonl` holds only judgment about unbuilt cards (cohort,
-dependencies, obligation, uncertainty, defects). The November set ledgers and
-the December snapshot become frozen history.
-
-Each set report separates **Standard** from **Limited**, and within Limited
-shows **main boosters**, **Special Guests (`spg`)** and **bonus sheets**
-(`fra-spg`, `fin-fca`, `tla-tle`, `eoe-eos`, `spm-mar`, `msh-mar`, `sos-soa`,
-`tmt-pza`, `trk-sds`, …) on separate rows with `new`, `reprinted`,
-`admitted`, `indexed`, `verified` and `missing` counts. A problems section
-follows: admitted but untested, missing reprint or booster index, open or stale
-defect, admitted cards whose review row is still open.
+Activated and triggered abilities remain on the stack (`GameState::stack_objects`) through every instruction and suspended mid-resolution choice until their final step (CR 608.2m/n), matching how spells already behave. While an ability is suspended mid-resolution (for example, choosing a target/card/mode, scrying, choosing copy/replacement, or casting a spell during resolution under CR 608.2g), rules checks, `Observation.stack_objects`, `Observation.continuation`, v11 policy inputs, Scene graphs, Academy's stack panel, and exact `GameSnapshot` state digests all reflect the resolving ability on the stack. `GameState::resolving_state_trigger` is removed because `GameState::stack_objects` directly supplies the CR 603.8 duplicate-suppression identity.
 
 **Done when:**
-- `coverage.py report --bulk <default-cards>` against current main prints, per
-  set, Standard and Limited tables with Special Guests and bonus sheets on their
-  own rows (FRA SPG 10/10 admitted; FIN FCA's 64 identities beside FIN's
-  Standard and Limited-main rows), verified beside admitted, a Standard
-  outside-targets check (Standard-legal identities first printed on or after
-  the earliest Standard target and in no Standard list; revised from the
-  per-product "adjacent-product" table by concept review 3), ordered-target ownership starting with VOW ahead of
-  Standard, cubes and paper Arena, per-cube net additions, Arena bucket gaps and
-  the problems section.
-- The first-owner function, called with December's target order and the frozen
-  ledgers' fields, reproduces the frozen December cube metrics in a test;
-  `.lf/wave/coverage/research/coverage-2026-12/` is untouched.
-- `targets.tsv` (19 hand-written rows: VOW, the 14 Standard sets, the three
-  cubes, Arena; sheets follow their host from `SHEETS`), `targets/<list>.tsv`
-  (VOW, the 14 Standard sets, the main-booster list of each flagged set,
-  every Standard-era SPG and bonus-sheet list, Elemental/Crucible/Gaelaria) and
-  `review.jsonl` (retained judgment for unbuilt VOW, Standard-set and cube
-  identities) are committed and checked offline in CI. Arena has a row in
-  `targets.tsv` and no membership file. Review for the 329 VOW and TRK
-  identities with no retained judgment is deferred.
-- `card-implement.md` and `card-batch.md` read judgment from `report --missing`
-  and use the Oracle ID to edit or remove a row in `review.jsonl`. The
-  November ledgers are frozen.
-- A one-time comparison of `report` against the FDN (closed) and HOB (open)
-  November ledgers shows the conversion lost no judgment, and `report --set fdn`
-  shows Demonic Pact (`ori.demonic_pact`) and Maze's End (`dgm.mazes_end`)
-  admitted and verified. The problems it surfaces are genuine (expected:
-  Kaito, Cunning Infiltrator untested in `fdn.rs`; Large Bear untested in
-  `hob.rs`).
+- Directed tests show both an activated ability and a triggered ability that suspend for a choice remain visible on `GameState::stack_objects`, `Observation.stack_objects`, `Observation.continuation`, v11 encoded `stack`/`relations`/`facts` tensors, and `Scene`, and exact `GameSnapshot` restore resumes the same instruction and removes the ability at its final step.
+- Stack exit behavior is preserved for normal completion (including when a CR 608.2g spell is cast on top of the resolving ability), CR 608.2b all-targets-illegal fizzles, CR 603.4 intervening-if failures, CR 701.6b countered abilities, and CR 725.1b `EndTheTurn`.
+- Printed (Emperor Crocodile, empty hand) and Olivia-granted CR 603.8 state-trigger duplicate guards suppress repeats while waiting, on the stack, and throughout suspended resolution and exact restore without `GameState::resolving_state_trigger`, and allow re-triggering at pre-priority stabilization once the ability leaves the stack if the condition still holds.
+- Same-host paired release measurements compare `bench_steps`, `bench_search` (`total_s` and `worst_s`), and `bench_footprint` (inline sizes, heap allocation, and clone cost, plus suspended-ability clone cost) against base commit `8936514ea`, confirming Engine Budget tolerance and reporting whether any Engine Budget digest, conformance receipt, or pinned v11 pilot recording changes.
+- `tests/model/test_pinned_pilot.py` and the affected Rust (debug profile) and Python test suites pass, with any baseline or pinned-pilot update brought back with full evidence for decision.
 
-## Demo and acceptance check
+## Acceptance check
 
 ```bash
-uv run python scripts/cards/coverage.py report \
-  --bulk .cache/scryfall/default-cards.jsonl.gz \
-  --set fdn --set fra --set fin --set hob --set vow
-uv run python scripts/cards/coverage.py report --set hob --missing   # offline
-uv run --no-sync pytest tests/infra/test_card_coverage_audit.py tests/infra/test_ci_selection.py -q
+# 1. Debug Rust rules, resolution, snapshot, state-trigger, and conformance checks
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
+  -E 'test(cr_608) | test(emperor_crocodile) | test(olivia) | test(resolution_) | test(semantic_conformance)'
+
+# 2. Same-host paired release Engine Budget + footprint comparison (expected peak RSS < 256 MiB)
+cargo run --release --manifest-path managym/Cargo.toml --example bench_steps
+cargo run --release --manifest-path managym/Cargo.toml --example bench_search
+cargo run --release --manifest-path managym/Cargo.toml --example bench_footprint -- exact
+
+# 3. Rebuild native extension and run pinned v11 pilot + public API check
+(cd managym && uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels)
+# Atomically install matching _managym.cpython-313-darwin.so into managym/
+uv run python -m pytest tests/model/test_pinned_pilot.py
+uv run python scripts/public_api.py check
 ```
 
-Expected: separate rows for `Standard`, `Limited (main)` (or
-`booster_flags_unpopulated` for `fra`, `hob`), `Limited (Special Guests)`
-(`fdn-spg`, `fra-spg`) and `Limited (bonus sheet)` (`fin-fca`), then
-ownership and problems (no Adjacent products table). The offline `--missing` call lists unbuilt HOB
-cards with cohort and obligation and needs no download. Pytest passes in < 2 s
-with no network and no Rust build.
+Expected result: all directed CR 608.2 / CR 603.8 / exact-restore tests pass in debug; paired release `bench_steps` and `bench_search` stay within 10% of the reference on this host with any digest delta explicitly accounted for; `bench_footprint exact` confirms `GameState` shrinks by 8 bytes and non-suspended clone traffic does not regress; `test_pinned_pilot.py` and `public_api.py check` pass.
 
 ## Source of truth
 
-1. **Playable catalog and indexes:** live `managym.content_pool("world")`
-   (eligible), `managym.set_cards([code])`, `managym/cards/src/boosters.tsv`, or
-   a `--catalog-json` snapshot. Never derive support from ledgers or tests.
-2. **Scryfall:** `default-cards.jsonl.gz` (as `refresh_printings.py` uses),
-   streamed; optional `oracle-cards.jsonl.gz`.
-3. **Special Guests and bonus sheets:** new `scripts/cards/limited_sheets.py`,
-   read by `refresh_printings.py` and `coverage.py`. Probe facts:
-   - No `spg`, `mar`, `fca`, `eos`, `soa`, `pza`, `sds` or `tle` printing has
-     `booster: true`.
-   - `spg` groups by host `released_at`: `fdn` 2024-11-15 cn 74–83; `dft`
-     2025-02-14 cn 84–103; `tdm` 2025-04-11 cn 104–118; `eoe` 2025-08-01 cn
-     119–128; `ecl` 2026-01-23 cn 129–148; `sos` 2026-04-24 cn 149–158a; `fra`
-     2026-10-02 cn 159–168. Dedupe by `oracle_id`.
-   - `mar` groups by `released_at`: `spm` 2025-09-26 cn 1–40 (40), `msh`
-     2026-06-26 cn 41–100 (58).
-   - Whole-set sheets (`parent_set_code` = host): `fin`→`fca` (64), `eoe`→`eos`
-     (45), `tmt`→`pza` (20), `sos`→`soa`, `trk`→`sds` (30); historical
-     `bro`→`brr`, `mom`→`mul`, `stx`→`sta`, `woe`→`wot`.
-   - Printing-subset sheets pinned by fixture: `tla`→`tle`
-     (`managym/cards/tests/fixtures/tle-bonus-sheet.jsonl`, 61) and `fdn`→`spg`
-     (`fdn-spg-bonus-sheet.jsonl`, 10).
-   - Main-set booster flags populated on `vow`, `fdn`, `tla`, `spm`, `ecl`,
-     `eoe`, `dft`, `fin`, `tdm`; unpopulated on `fra`, `hob`, `msh`, `sos`,
-     `tmt`, `trk`.
-4. **Records under `.lf/wave/coverage/`:**
-   - `targets.tsv`: columns `list`, `kind`, `label` in work order, written
-     only by people: `vow`; the 14 Standard sets in roadmap order (`fdn`,
-     `tla`, `fra`, `hob`, `msh`, `sos`, `spm`, `tmt`, `ecl`, `trk`, `eoe`,
-     `dft`, `fin`, `tdm`); `elemental`, `crucible`, `gaelaria`; `arena`.
-     Each host's main-booster file supplies its first Limited target. Its
-     sheets follow in `SHEETS` order in every mode.
-   - `targets/<list>.tsv`: `oracle_id`, `copies`, `name`, sorted by
-     `(name.casefold(), oracle_id)`, written only by `refresh`; `report` always
-     counts membership from these files (with or without `--bulk`). None for
-     `arena`. A `SHEETS` entry without its file fails with "run refresh".
-     `<set>-boosters.tsv` exists only for hosts with populated booster flags;
-     its absence means `booster_flags_unpopulated`.
-   - `review.jsonl`: one line per `oracle_id`, sorted by it. `oracle_id`,
-     `cohort` (unprefixed), `tier`, `dependencies` (primary family first),
-     optional `obligation`, `uncertainty`, `defects` (`MTG-<n>`). Rows exist for
-     unbuilt cards with judgment; the PR that builds a card and witnesses its
-     obligation removes its row. A leftover row for an admitted card is a
-     problem line, not a CI failure.
-5. **Tests and defects:**
-   - "Tested" means the card's name is a string literal in
-     `managym/cards/tests/cards/<definition_set>.rs` (comments stripped), where
-     `definition_set = key.partition(".")[0]`. This finds helper-built tests
-     (Spinner of Souls in `fdn.rs`, Part in Friendship in `hob.rs`) and ignores
-     quotes in doc comments (`fdn.rs:261`). A filler mention counts; the column
-     help says so. Other-set mentions are a hint, never verified.
-   - `verified = admitted and tested and no open defect`.
-   - Defects live only in `review.jsonl`. `--tasks-json <path>` flags a linked
-     Task that is no longer open as `stale_defect`.
+`GameState::stack_objects: Vec<StackObject>` (`managym/src/flow/game.rs:127`) is the single authority for what spells and abilities are currently on the stack, paired with `FrameCompletion::Ability(PublicId)` (`managym/src/flow/decision.rs:105`) on the resolving ability's root `EffectFrame` to remove that exact ability on its final step.
 
-## Choices taken headless (for ship-review)
+### Design and de-risked mechanism
 
-- **Standard judgment moves into `review.jsonl`; ledgers freeze; no
-  `reconcile` verb** (concept review finding 1, question 1a). Widens conversion
-  from 875 rows to about 3,700 and edits `card-implement.md` and
-  `card-batch.md`. *Alternative:* convert cubes and VOW only and ship
-  `reconcile` — passed over because it keeps two records for one idea on the
-  stage being worked, plus a verb that audits hand edits the tool makes
-  unnecessary. The roadmap sketched `review.jsonl` without saying whether
-  Standard joins it; this reads it widely.
-- **No `convert-december` verb or `--standard-only-stages` flag.** The
-  conversion runs once in this Task (a throwaway script, not committed); the
-  parity test calls the owner function directly.
-- **One defect home: `review.jsonl`** (question 2a). *Alternative:* also join
-  `#[ignore = "MTG-n"]` — passed over: no card test carries one, and it would
-  mark every card an ignored test names.
-- **Name `scripts/cards/coverage.py` with `report` and `refresh`** (question
-  3a), replacing the deleted `managym/cards/tests/cards/coverage.py`.
-  *Alternative:* `audit_coverage.py` with `report`/`sync` — `sync` collides
-  with `lf sync`, and `refresh` matches `refresh_printings.py`.
-- **No committed Arena membership.** `report --bulk` computes Arena total and
-  buckets. *Revisit* when Stage 3 is worked and needs offline ownership.
-- **`boosters.tsv` unchanged.** `limited_sheets.py` carries
-  `indexed_in_boosters` per pairing so `refresh_printings.py` output stays
-  byte-identical; the report's `indexed` column shows the gap.
-- **`fdn.jsonl` is not edited.** The report row confirms MTG-428's two cards.
-- **Committed membership always; sheets derived from `SHEETS`** (concept
-  review 2, questions 1a and 2a). `report --bulk` adds only Scryfall-only
-  columns; `refresh` is the one way lists change, so a membership change
-  arrives as a reviewable diff. `targets.tsv` drops its 15 sheet rows and
-  `host` column; `ADJACENT` drops the sheet codes. This revises the earlier
-  done-when that put sheet rows in `targets.tsv`; sheet membership files stay.
-  *Alternatives:* keep the bulk override (1b) or add a stale-list problem (1c);
-  keep 34 rows (2b) — passed over because each leaves one fact with two
-  writers. Reversible: no batch has edited the records yet.
-- **Older bulk snapshots may lack dates for committed members.** Keep the
-  identity counts and show `dates unavailable` in New and Reprinted when
-  classification is incomplete. Only `refresh` resolves pinned sheet
-  printing IDs.
-- **Companion-product Standard cards: table count, problem only for new
-  cards** (question 3a). `standard_outside_targets` fires only when the
-  identity's `first_paper` is not earlier than the host's release.
-  *Alternative:* keep all 84 lines (3c) — passed over: they are pre-rotation
-  reprints nobody can act on.
-- **Standard coverage asked of cards, not products** (concept review 3,
-  question 1a). Delete `ADJACENT` and the Adjacent products table; one bulk
-  check flags Standard-legal identities first printed in paper on or after the
-  earliest Standard target's release that no Standard list holds, grouped by
-  set code. Revises the done-when's "adjacent-product Standard-legality
-  checks": the check widens (catches unlisted products and a new set with no
-  `targets.tsv` row), the table goes. *Alternatives:* add the direct check and
-  keep the table (1b), or as built (1c) — passed over: a hand edit per release
-  and 36 rows per run with no action. Reversible.
-- **A set closes for Limited as well as Standard; main-booster lists are
-  committed** (concept review 4, questions 1a and 2a). Banned cards still in
-  a set's boosters (today Vivi Ornitier `fin`, Cori-Steel Cutter `tdm`, both
-  unbuilt; Gran-Gran and Badgermole Cub `tla`, built) move from Stage 2
-  (Gaelaria) to their set's Stage 1 work. The Standard list keeps its
-  legal-today meaning. *Alternatives:* drop `& self.legal` so the set list is
-  the whole paper set (contradicts the roadmap's legal-list Standard); name
-  extras only under `--bulk` (offline card Tasks still miss them); as built
-  (1c/2b, closure reports quote the bulk row). The roadmap does not say
-  whether banned booster cards are Stage 1 work — for ship-review. Reversible.
-- **Records live in `.lf/wave/coverage/`** beside `GOAL.md`, not in
-  `managym/cards/` and not over the December snapshot.
+1. **`FrameCompletion::Ability(PublicId)` for root resolving abilities.**
+   - `managym/src/flow/decision.rs`: add `Ability(PublicId)` to `FrameCompletion`. Keep `FrameCompletion::Priority` for standalone/unit-test `EffectFrame::new` calls that are not backed by a stack entry.
+   - `FrameCompletion` already holds larger variants (`Activated`, `Paid`, `Spell`), so `Ability(PublicId)` adds 0 bytes to `size_of::<FrameCompletion>()`. Deleting `GameState::resolving_state_trigger: Option<Box<TriggeredAbilityOnStack>>` reduces `size_of::<GameState>()` by 8 bytes.
+   - In `Game::run_payment_frame` (`managym/src/flow/decision.rs:1748-2006`), `self.settle_event_boundary()` runs *before* dispatching `frame.completion`, so every mid-resolution and end-of-last-instruction event boundary sees the resolving ability still on `stack_objects`. When the queue empties and hits `FrameCompletion::Ability(id)`:
+     1. `self.remove_stack_ability(id)` removes the ability from `stack_objects`.
+     2. `self.capture_resolution(&frame)` records resolution statistics/exposure.
+     3. `self.restart_priority_round()` resets priority (shared tail at line 2004).
+     4. Returns to `tick_priority` / `execute_decision_action`, which next runs `stabilize_before_priority()` — where the ability is now off the stack, so a still-true state trigger can fire again (CR 603.8).
 
-## Affected surfaces
+2. **`Game::remove_stack_ability(id: PublicId)` with O(1) top-of-stack fast path (`managym/src/flow/zones.rs`).**
+   - Checks `stack_objects.last()` first (`item.as_target() == Target::StackAbility(id)`) and calls `pop_stack()` in O(1) for the common case where nothing was placed above the resolving ability.
+   - Falls back to `stack_index_of(Target::StackAbility(id))` + `remove(index)` when a spell was cast during resolution (CR 608.2g, `Decision::CastDuringResolution`) or a copy was placed above it, so only the resolving ability leaves the stack and the newly cast spell remains on top.
+   - Returns `Option<StackObject>` and is a no-op if already removed.
 
-- **New:** `scripts/cards/limited_sheets.py`, `scripts/cards/coverage.py`
-  (library + CLI, comment-aware literal scan inside), the three records,
-  `tests/infra/test_card_coverage_audit.py` (distinct basename from
-  `tests/model/test_record_coverage.py`).
-- **Modified:** `scripts/cards/refresh_printings.py` (reads
-  `limited_sheets.py`, same output); `.lf/skills/card-implement.md` (line 36:
-  stop updating the set ledger; remove the built card's `review.jsonl` row) and
-  `.lf/skills/card-batch.md` (step 1: read `report --missing`);
-  `.github/ci/select-tests.sh` and
-  `tests/infra/test_ci_selection.py` (route `scripts/cards/*` and the records
-  to `python_unit`); `managym/cards/tests/cards/README.md` Coverage section
-  (lines ~100–101) points at `scripts/cards/coverage.py`; a frozen-history
-  note in `.lf/wave/coverage/research/standard-2026-11/`.
-- **Deleted:** `managym/cards/tests/cards/coverage.py` (only the README
-  references it).
-- **Unchanged:** `research/coverage-2026-12/` and its `verify_roadmap.py`;
-  `scripts/check_tle_coverage.py` and `tests/infra/test_tle_allocation.py`;
-  managym's public API; `managym/cards/tests/cards/scryfall.rs`.
+3. **Zero-clone borrow in `Game::resolve_top_of_stack` (`managym/src/flow/resolution.rs:1041`).**
+   - Currently `resolve_top_of_stack` clones `StackObject::Spell` unconditionally (`spell.clone()`) and pops abilities (`self.pop_stack()`). Naively cloning `ActivatedAbilityOnStack` or `TriggeredAbilityOnStack` would allocate multiple `Vec`s / `ObjectLki` on every ability resolution.
+   - Instead, borrow `self.state.stack_objects.last()` directly through `effect_source()`, `resolution_targets(...)`, a zero-clone `presentation_resolving_top(&mut self)` (`managym/src/flow/presentation.rs:345` computes `lines` while borrowing `&self`, then writes to `self.presentation`), and `EffectFrame` construction for all three variants:
+     - **Spells**: read `object`, `controller`, `kicked`, `x`, clone `spent`, evaluate `spell_effects_for_modes(&spell.chosen_modes)`. Eliminates `SpellOnStack::clone()` (`targets`, `target_shares`, `target_req_indices`, `target_divisions`, `chosen_modes`) on every spell resolution.
+     - **Triggered abilities**: borrow `&TriggeredAbilityOnStack`, read `Copy` fields + `source_lki` scalar fields, clone only `remembered` and `spent` (both empty / zero-alloc on ordinary triggers), and compute `effects` from `stacked_trigger_rule`. Zero extra allocations on printed triggers compared to popping, and eliminates `Box::new(triggered.clone())` on state triggers.
+     - **Activated abilities**: borrow `&ActivatedAbilityOnStack`, clone `effects` (and `paid` if non-empty, plus `Arc::clone` of `copiable_ability`), avoiding cloning `targets`, `target_req_indices`, `target_divisions`, and `ActivatedAbilityOnStack`.
+   - De-risking fallback: if paired release measurements in Pass 1 show activated-ability `effects.clone()` or suspended-ability `GameState::clone()` hurts `bench_steps`/`bench_search` beyond tolerance, evaluate sharing immutable `effects` via `Arc<[Effect]>` on `ActivatedAbilityOnStack` before adopting.
 
-## User docs written before implementation
+4. **CR 603.8 state triggers without `resolving_state_trigger` (`managym/src/flow/triggers.rs:2290-2337`).**
+   - `state_trigger_waiting` checks `self.unplaced_triggers()` and `self.state.stack_objects` only. Because the resolving triggered ability remains in `stack_objects` through every `settle_event_boundary()` call and every suspended decision until `FrameCompletion::Ability(id)` runs, both printed (`TriggerAbility::Printed`) and Olivia-granted (`TriggerAbility::Granted` with `acquired`) state triggers suppress duplicates identically to before, without any separate `GameState` field or `stabilize_before_priority` clear.
 
-Edited in place (read before Pass 1 so the CLI and record schema match):
-- `managym/cards/tests/cards/README.md` (`## Coverage`)
-- `.lf/wave/coverage/research/standard-2026-11/README.md` (frozen-history note)
+5. **Token vocabulary stability and `MATCH_STATE_HASH_VERSION` (choices made for review).**
+   - **No new `effect_execution` token (reversible, made for review):** in `managym/src/agent/effect_execution.rs:742`, match `FrameCompletion::Priority | FrameCompletion::Ability(_) => {}` (and leave `scene/execution.rs` on `_ => {}`). Raw `PublicId` must not enter learning tokens (`managym/AGENTS.md`), and the resolving ability is already represented in `stack_objects` and `continuation`. *Passed over:* emitting `("return", "finish ability")` into `effect_execution`, which would require adding a new hashed name to `record_vocabulary.rs` and `token_renames.rs` and would change `effect_execution` tokens without conveying information absent from `stack_objects`.
+   - **Keep `MATCH_STATE_HASH_VERSION = 41` (reversible, made for review):** removing `resolving_state_trigger` (which used `#[serde(skip_serializing_if = "Option::is_none")]` and was added in PR #724 without bumping version 41) leaves every state outside ability resolution bit-for-bit identical. Only positions suspended during ability resolution change their canonical JSON (`stack_objects` now includes the resolving ability and `suspended_decision.frame.completion` is `Ability(id)`). *Passed over:* bumping `MATCH_STATE_HASH_VERSION` to `42`, which would churn every semantic conformance receipt, authored-match receipt, and Academy opening fixture regardless of whether it ever suspends during ability resolution.
 
-Design questions surfaced while writing the docs:
-1. **Defect-only rows for admitted cards in `review.jsonl`.** Since `review.jsonl`
-   is the sole home for `defects` and `verified = admitted and tested and no
-   open defect`, an admitted card with an open bug Task must remain in
-   `review.jsonl` with `oracle_id` and `defects` (omitting `cohort`, `tier`,
-   `dependencies`). Only an admitted card whose row still carries planning
-   judgment (`cohort`/`obligation`) or has no `defects` should emit the
-   leftover-review problem line. Should record validation allow defect-only rows
-   (`oracle_id` + `defects`)?
-2. **`refresh` CLI for cubes and future releases.** The docs specify
-   `coverage.py refresh --bulk <path>` (preserving existing cube TSVs and
-   `targets.tsv` ordering while syncing sheet rows from `limited_sheets.py`
-   under their host sets) with optional repeatable `--cube <list>=<path>` for
-   plain-text cube exports. Confirm that `targets.tsv` owns the work order (so
-   future releases need only a `targets.tsv` row + `refresh`) and that `--cube`
-   uses `<list>=<path>`.
-3. **`report --set` on sets outside `targets.tsv` (for example `lea`).**
-   Deleting `managym/cards/tests/cards/coverage.py` removes `--set lea
-   --untested`. Should `report --set <code>` reject non-target sets, or fall
-   back to reporting authored-set admission and `admitted_untested` problems
-   from `managym.content_pool("world")`?
+6. **Coordination with MTG-625 (backlog, unstarted).**
+   - MTG-625 will reshape triggered-ability identity/provenance (`TriggeredAbilityOnStack`, modal trigger programs, event labels). MTG-683 does not alter `TriggeredAbilityOnStack`'s fields or `state_trigger_waiting`'s identity comparison, and `FrameCompletion::Ability(PublicId)` depends only on `PublicId`. Deleting `GameState::resolving_state_trigger` removes a duplicated copy of `TriggeredAbilityOnStack` that MTG-625 would otherwise have to keep in sync.
+
+## Affected surfaces and consumers
+
+| Surface / Consumer | File(s) | Effect of change |
+|---|---|---|
+| Stack resolution & completion | `managym/src/flow/resolution.rs`, `decision.rs`, `zones.rs`, `presentation.rs` | Keep resolving abilities on `stack_objects` via zero-clone borrow + `FrameCompletion::Ability(PublicId)`; pop on CR 608.2b fizzle; remove on CR 603.4 intervening-if failure; O(1) top-of-stack removal on final step. |
+| Game state & stabilization | `managym/src/flow/game.rs`, `setup.rs`, `stabilization.rs`, `triggers.rs` | Delete `GameState::resolving_state_trigger` and `resolving_state_trigger_mut`; `state_trigger_waiting` reads `unplaced_triggers()` and `stack_objects` only. |
+| Interchangeability & hashing | `managym/src/flow/interchangeable.rs`, `managym/src/state/hash.rs` | Handle `FrameCompletion::Ability(_)` in `walk_frame_completion`; delete `resolving_state_trigger` from both. Exact replay digests change **only** at positions suspended during ability resolution. |
+| Observations & v11 policy input | `managym/src/agent/observation.rs`, `continuation.rs`, `effect_execution.rs`, `observation_encoder.rs` | Outside suspended ability resolution: **no change**. At suspended choices during ability resolution: (1) `Table::Stack` (`obs.stack_objects`) gains the resolving ability row (`ActivatedAbility` or `TriggeredAbility`); (2) `Table::Relations` (`obs.continuation`) gains the resolving ability's `kind::ACTIVATED_ABILITY`/`kind::TRIGGERED_ABILITY` frame before `RESOLUTION`/`OBLIGATION`, shifting subsequent 1-based `FRAME`/`PARENT` indices by +1; (3) `Table::Facts` gains any stack-frame facts and shifts `RESOLUTION`/`OBLIGATION` continuation frame indices by +1. `player.zone_counts[Stack]` (`stack_count`) is unchanged (counts card/spell objects in `ZoneManager`). `effect_execution` tokens add no new vocabulary. |
+| Scene graph | `managym/src/scene/mod.rs`, `scene/execution.rs` | Suspended ability-resolution choices now include the resolving ability's `stack_node` and `stack_links` (same as resolving spells); no new `scene/words.rs` terms. |
+| Academy / DecisionContext / Snapshots | `managym/src/decision_context.rs`, `experience.rs`, `agent/env/snapshot.rs` | `LegacyHeroObservation.stack_objects`, `decision_context`, and `SnapshotMetadata` (`stack_len`, `active_card_defs`) now reflect the resolving ability during suspended choices; cold/exact `GameSnapshot` restore resumes the exact same instruction with the ability still on the stack. |
+| Heuristic & Search | `managym/src/agent/heuristic/impact.rs`, `priority.rs`, `flow/search.rs`, `flow/selection_sampling.rs` | `priority.rs` only runs at priority (no resolving ability); `selection_sampling::trigger_bindings_mut` already rebinds `remembered` on `stack_objects` alongside `EffectFrame`; `impact.rs` reads `stack_objects` on counter/airbend/stack-target heuristics — Pass 1 checks empirically whether any `bench_search` digest moves. |
+| Pinned v11 pilot | `tests/fixtures/pinned_pilot/v11/game.json`, `tests/model/test_pinned_pilot.py` | Decks are Gray Ogre + Mountain vs. Badgermole Cub + Forest (Badgermole Cub's ETB targets at placement and does not suspend mid-resolution), so the pilot is expected to stay green without re-recording; Pass 1 verifies empirically. |
+| Conformance & existing tests | `conformance/`, `managym/cards/tests/cards/uds.rs:63`, `managym/tests/rules/cr_608_resolution.rs` | `uds.rs:63` (`emperor_crocodile_capture_survives_clone_entry_choice_and_exact_restore`) currently asserts `stack_objects.is_empty()` during Airbender Ascension's suspended `EnterAsCopy` and must be updated to assert the resolving Airbender Ascension triggered ability is on `stack_objects`. Pass 1 checks whether any semantic conformance or authored-match trace suspends during ability resolution. |
+| Documentation | `docs/engine.md` (lines 2498–2501) | Replace the note about popping abilities and `resolving_state_trigger` with CR 608.2 stack residency. |
 
 ## Absent and error states
 
-- Unpopulated booster flags: `Limited (main)` shows `booster_flags_unpopulated`
-  alongside the committed host list's count. SPG and bonus rows still report.
-- No `--bulk`: membership, ownership, cube additions, admission, tested,
-  defects and `--missing` work from committed records; Scryfall-only fields
-  print `requires --bulk`.
-- `import managym` fails without `--catalog-json`: fail fast naming
-  `managym/AGENTS.md#rust-commands-and-bindings`.
-- An eligible card with no Oracle join (by `scryfall_id`, then exact name or
-  unambiguous face) or a duplicate Oracle ID is a hard error naming the key.
-- Duplicate `oracle_id`, unknown list, orphan `targets/*.tsv` or bad UUID fails
-  record validation.
+- **Empty stack (`stack_objects.is_empty()`):** `resolve_top_of_stack` returns immediately.
+- **All targets illegal (CR 608.2b):** ability is popped from `stack_objects` before `presentation_ability_fizzled` and never enters `run_frame`.
+- **Intervening-if false (CR 603.4):** `resolve_triggered_ability` calls `remove_stack_ability(id)` and returns without incrementing `ability_resolutions_this_turn` or calling `capture_resolution`.
+- **Countered ability (CR 701.6b):** `counter_ability` removes the ability by `PublicId` and emits `GameEvent::AbilityCountered`; unchanged.
+- **`EndTheTurn` (CR 725.1b) inside a resolving ability:** `Effect::EndTheTurn` calls `exile_stack()` (which strips all abilities from `stack_objects`) and replaces the frame with `FrameCompletion::EndTurn`, so `FrameCompletion::Ability` never runs afterward.
+- **Game over mid-resolution:** `run_payment_frame` exits its `while !self.is_game_over()` loop early (matching `FrameCompletion::Spell`).
+- **Missing stack entry at `FrameCompletion::Ability(id)`:** `remove_stack_ability(id)` returns `None` without panicking.
+- **Departed source during suspended choice:** `Observation::stack_object_data`, `continuation::stack_frame`, `effect_execution::project_stack_object`, and `scene::stack_links` already read `object_lki` / `source_lki` / `source_definition_id` safely when the source permanent has left the battlefield.
 
 ## Operational boundary
 
-Offline test < 2 s, no network, no Rust build. Full `report --bulk` streams
-~110k printings: < 15 s, < 512 MiB RSS. Standard library only; 3.12-compatible.
-Scryfall downloads are explicit `curl` into gitignored `.cache/scryfall/`.
-
-## Security
-
-Reads public Scryfall bulk data, repository files and an optional local Task
-JSON. No credentials or uploads; no security review needed.
+- **Engine Budget (`managym/perf/baseline.json`):** release `bench_steps` throughput and `bench_search` `total_s` / `worst_s` must stay within the 10% tolerance against the reference on the same runner.
+- **Inline footprint (`managym/src/flow/game.rs:1361-1373`):** `Object <= 40`, `Permanent <= 168`, `GameState <= 4096` (shrinks by 8 bytes), `TrackedState <= 4136`, `Game <= 5248`, `DerivedCache <= 112`.
+- **Local host memory (laptop measurement):** single-process release `bench_steps`, `bench_search`, and `bench_footprint exact` each stay under 256 MiB peak RSS; run one measurement process at a time and never run `bench_footprint --bank-mib` without verifying available RAM.
+- **Debug CI test timeout:** run focused debug nextest suites with `CARGO_BUILD_JOBS=2 --test-threads 2 --profile ci --ignore-default-filter`.
 
 ## Exclusions
 
-MTG-49 kernel gate; MTG-230 drafting; new card definitions or rules; managym
-API changes; adding unflagged sets or missing SPG pairings to `boosters.tsv`;
-editing frozen snapshots.
+- Triggered-ability provenance, acquired definition/slot tracking, event label recovery, and modal trigger programs (tracked by MTG-625).
+- Spell stack residency (`FrameCompletion::Spell` already keeps spells on the stack through resolution).
+- Mana abilities (CR 605.3b: do not use the stack).
+- New v11 observation columns, new `record_vocabulary.rs` / `scene/words.rs` tokens, or public Python API changes.
+
+## What goes
+
+- `GameState::resolving_state_trigger` (`managym/src/flow/game.rs:138`) and `Game::resolving_state_trigger_mut` (`managym/src/flow/game.rs:889`).
+- All `resolving_state_trigger` wiring in `setup.rs:161`, `resolution.rs:1330,1394-1396`, `stabilization.rs:21`, `triggers.rs:2332-2336`, `interchangeable.rs:260,436-438`, and `state/hash.rs:261,309,382`.
+- Eager `StackObject::Spell` cloning in `resolve_top_of_stack` (`managym/src/flow/resolution.rs:1046`) and pre-resolution ability popping (`resolution.rs:1047`).
+- Outdated prose describing popped abilities / `resolving_state_trigger` in `docs/engine.md:2499-2501` and the comment at `managym/src/flow/resolution.rs:1042-1043`.
+- Pre-608.2 assertion `assert!(s.game().state.stack_objects.is_empty());` during suspended `EnterAsCopy` in `managym/cards/tests/cards/uds.rs:63` (replaced with an assertion that the resolving Airbender Ascension triggered ability is on the stack).
 
 ## Passes
 
-- Pass 1 — CLI, generated records, shared sheet selectors, frozen ownership
-  parity (`5039459c4`).
-- Pass 2 — both card skills and CI moved to the audit, guide updated, old
-  scanner deleted (`9ae9adbce`).
-- Pass 3 — committed lists authoritative in both modes, sheet order derived
-  from `SHEETS`, adjacent problems narrowed, authoring docs (`551ca358b`).
-  Concept review 3 (`86ef2d647`) found all six Pass 3 targets met.
-- Pass 4 — bulk Standard gap check grouped by first paper set (`dd43bd84d`).
-  Concept review 4 (`8bd8fd837`) found all five Pass 4 targets met; zero
-  Standard gaps on the 2026-12-04 snapshot, 3.27 s / 116 MiB full run.
-- Pass 5 — nine committed main-booster lists drive offline and bulk Limited
-  coverage, missing cards and first ownership (`2783012b3`). Concept review 5
-  met all targets; seven stale review rows removed in realign.
+### Pass 1 — Core CR 608.2 residency, zero-clone resolution, and de-risking measurements
+Implement `FrameCompletion::Ability(PublicId)`, `remove_stack_ability`, zero-clone `resolve_top_of_stack` + `presentation_resolving_top`, remove `GameState::resolving_state_trigger` everywhere, and update `uds.rs:63`. Immediately verify what could sink the plan:
+1. Run existing debug tests (`cr_608`, `uds`, `vow`, `resolution_tests`, `semantic_conformance_tests`, `match_state_hash_tests`, `snapshot` tests) to surface any hidden assumption of an empty stack during ability resolution.
+2. Run paired same-host release measurements comparing base `8936514ea` vs. candidate on `bench_steps`, `bench_search`, and `bench_footprint exact` (plus a suspended-ability clone check) using `scripts/engine_budget.py` methodology (expected peak RSS < 256 MiB). Record exact step throughput, total search time, worst reply, digests, and allocation/clone deltas.
+3. Rebuild `_managym` and run `tests/model/test_pinned_pilot.py` to determine whether any pinned-pilot decision or v11 probability moves.
+- *Proves or disproves:* whether zero-clone borrowing keeps Engine Budget within tolerance without needing `Arc<[Effect]>` on `ActivatedAbilityOnStack`, and exactly which Engine Budget digests, conformance traces, or pinned-pilot decisions (if any) move.
 
-### Evidence (Pass 5)
+### Pass 2 — Directed rules, observability, exact-restore, and CR 603.8 tests
+Add focused tests in `managym/tests/rules/cr_608_resolution.rs`, `managym/src/flow/resolution_tests.rs`, `managym/src/agent/env/snapshot.rs` (or `managym/tests/`), `managym/cards/tests/cards/uds.rs`, and `managym/cards/tests/cards/vow.rs`:
+1. **Activated ability suspending for a choice:** verify it stays on `stack_objects`, appears in `Observation.stack_objects`, `Observation.continuation`, encoded v11 `stack`/`relations`/`facts` tensors, and `Scene`; verify `GameSnapshot` exact restore resumes the same instruction and removes the ability at its final step.
+2. **Triggered ability suspending for a choice:** verify the same visibility, v11/Scene encoding, exact restore, and final-step removal; also test a CR 608.2g spell cast during a resolving ability's resolution so the resolving ability is removed from beneath the newly cast spell when its final step finishes.
+3. **All stack exit paths:** verify CR 608.2b fizzle, CR 603.4 intervening-if failure, CR 701.6b counter, and CR 725.1b `EndTheTurn` from an activated ability leave `stack_objects` clean.
+4. **CR 603.8 state triggers:** verify printed (Emperor Crocodile and empty hand) and Olivia-granted duplicate suppression during suspended resolution and across exact restore, plus re-triggering at stabilization if the condition still holds after the ability leaves the stack.
+5. **Exact replay digest & v11 policy-input diff:** verify digests and v11 tensors are identical outside ability resolution and reflect only the documented resolving-ability stack/continuation/fact additions during suspended ability choices.
 
-- The December 4 snapshot reproduced all 42 membership lists byte for byte
-  in a temporary directory (3.32 s, 75 MiB peak RSS). The full bulk report
-  took 3.46 s and 116 MiB peak RSS and found zero Standard gaps. All 45 set
-  and Limited rows agreed with the offline counts.
-- Offline TDM shows 271 main-booster identities and 245 missing. Cori-Steel
-  Cutter and Vivi Ornitier appear in offline `--missing` with Stage 1 owners
-  `tdm-boosters` and `fin-boosters`. TLA's Gran-Gran and Badgermole Cub are
-  admitted and verified. FDN's Demonic Pact and Maze's End are verified,
-  FRA SPG is 10/10 verified, and FIN FCA has 64 identities.
-- Pass verifier from `0c0a150a5` passed 22 Rust catalog tests and 241 Python
-  tests in 139.799 s including the dev build. Frozen December parity,
-  workflow validation, Ruff and Git diff checks passed.
-
-### Evidence (Passes 1–3, reuse; do not rerun)
-
-- Scryfall Default Cards snapshot 2026-12-04 10:06:28 UTC cached at
-  `.cache/scryfall/default-cards.jsonl.gz`. Full report 3.05–3.30 s, ~111 MiB
-  peak RSS. Old and new printing refreshers produce byte-identical
-  `reprints.tsv`/`boosters.tsv`; `refresh` reproduces every membership file
-  byte for byte and leaves `targets.tsv` unchanged.
-- FRA 280/280 Standard admitted, SPG 10/10 admitted and verified, 0 indexed
-  in boosters, main row `booster_flags_unpopulated`. FIN 305 Standard, 294
-  Limited main, FCA 64 (7 admitted, 6 verified). Offline and bulk agree on all
-  30 set and sheet rows.
-- FDN 512/512 admitted, 484 verified; Demonic Pact and Maze's End admitted and
-  verified. Of FDN's 28 untested lines, 27 are tested in another set's file;
-  only Kaito, Cunning Infiltrator has no mention anywhere. Across all 1,680
-  admitted: 85 `admitted_untested`, 59 of them named in another card test
-  file (corrects review 2's "no test mention"). Closure reports quote the
-  count with the "also named in" hint.
-- Full run problems: 119 lines (85 `admitted_untested`, 32
-  `missing_booster_index`, 2 `missing_set_index`), zero
-  `standard_outside_targets`.
-- Conversion: 4,827 source rows → 3,007 unbuilt reviews; 128 overlaps take the
-  earliest target's cohort and keep all obligations. All 121 unbuilt HOB
-  obligations survive. 329 unbuilt identities lack judgment (294 TRK, 35 VOW).
-- Pass 3 verifier (`61601b381`): 22 Rust catalog tests + 241 Python
-  tests in 21.0 s; the 10 audit tests 0.06 s. Workflow validation, Ruff and
-  diff check passed. Frozen December parity test passes; November ledgers and
-  December snapshot match main byte for byte.
-
-### Compression checks
-
-At `83d03ddc3`, the audit and CI-selection fixtures passed all 108 tests.
-The full offline and bulk reports matched the pre-compression output byte for
-byte. A temporary CLI refresh preserved all 42 membership files and the target
-order. Both versions of the printing refresher produced identical
-`reprints.tsv` and `boosters.tsv` with the live catalog and December 4 bulk
-snapshot. A separate fixture covers an authored set with a linked defect
-outside the selected membership lists.
-
-## Review targets
-
-Concept review 5 (`b00f03575`) found all five Pass 5 targets met and no
-further membership gap; the concept loop stops. Its one Fix-here finding
-(seven planning rows for cards main built after the conversion: Syncopate and
-six VOW commons) was applied in realign: `review.jsonl` 3,007 → 3,000 rows,
-offline `report` prints zero `admitted_review` lines, audit tests pass.
-
-Before landing (after the last sync): run `coverage.py report` and delete the
-`review.jsonl` row of every `admitted_review` line it prints; any card PR
-merged to main meanwhile repeats this seam.
-
-## Deferred findings
-
-- **Notes from concept review 5, no fix asked:** six newest sets (fra, hob,
-  msh, sos, tmt, trk) have no Scryfall booster flags, so their Limited (main)
-  row stands in with the Standard list; if one gets a ban, decide whether to
-  pin its boosters by fixture like `tla-tle`. `refresh` deleting a boosters
-  file when flags depopulate is a drop candidate. `--members` prints a booster
-  card under both set and boosters list (documented).
-- **Notes from concept review 4, no fix asked:** Arena buckets prints ~200
-  rows per full run (revisit when Stage 3 starts); a set with no
-  `targets.tsv` row prints all ~280 names on one gap line (count would do;
-  speculative); rotation empties a Standard list and `refresh` then fails
-  "No released members" (fair prompt; first exercised at next rotation).
-
-- **File Task — tests filed under the batch's set, not the card's** (review 3
-  finding 2). 59 admitted cards' only test mentions live in another set's
-  file (e.g. Chandra, Torch of Defiance in `fra.rs`; Jazal Goldmane, Prayer of
-  Binding in `fdn.rs`). Move each directed test to its definition set's file
-  and write a test where the mention was only a prop. The audit keeps the
-  filing rule (README:70-71); edits Rust tests across 42 set files.
-- **File Task — booster pairings for flagged hosts** (review 3 finding 3).
-  32 `missing_booster_index` lines: all 10 `fra-spg`, plus admitted cards on
-  `msh-mar`, `sos-soa`, `spm-mar`, `trk-sds`, `tmt-pza`; also DFT/TDM/EOE/ECL
-  SPG and EOS unpaired in `refresh_printings.py`. Closing it changes
-  `Limited.of_boosters`; add the pairings and delete `indexed_in_boosters`.
-  Engine pool change, outside this Task.
-- **File Task (TRK/VOW card review) — 329 identities without judgment**
-  (294 TRK, 35 VOW). `--missing` shows blank cohorts and `card-batch.md`
-  tells authors to review first; the TRK batch plans absorb it.
-- **Drop — fold `check_tle_coverage.py --bonus-sheet`** into the `tla-tle`
-  row: `test_tle_allocation.py` still imports it; revisit when TLE allocation
-  fixtures retire.
-- **Drop — ignored tests still count as mentions.** None exist in card tests.
-- **Drop — `off-standard` stage labels itself "VOW".** Fix with the list's
-  code when a second off-Standard list is requested.
-- **Drop — defect fields have no data yet.** The roadmap's verified definition
-  needs the field; reshape on the first real defect.
-- **Drop — `copies` stored, never reported.** Keeps what the cube export said;
-  ownership counts identities.
+### Pass 3 — Documentation, evidence reconciliation, and full verification
+1. Update `docs/engine.md` Event boundaries prose for CR 608.2 stack residency.
+2. If Pass 1 found any moved semantic conformance receipt, Engine Budget digest, or pinned-pilot recording, prepare the exact diff and before/after evidence (recording only what is justified and explicitly flagging any baseline or pilot decision for `ship-review`).
+3. Run `cargo fmt --manifest-path managym/Cargo.toml --all`, `cargo check -p managym --features python`, affected debug nextest suites, `uv run python -m pytest tests/model/test_pinned_pilot.py`, affected Academy/replay Python tests, and `uv run python scripts/public_api.py check`.
