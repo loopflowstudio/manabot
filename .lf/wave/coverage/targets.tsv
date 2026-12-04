@@ -1,0 +1,35 @@
+list	kind	host	label
+vow	off-standard		Innistrad: Crimson Vow
+fdn	standard		Foundations
+fdn-spg	spg	fdn	Special Guests
+tla	standard		Avatar: The Last Airbender
+tla-tle	bonus	tla	Source Material
+fra	standard		Reality Fracture
+fra-spg	spg	fra	Special Guests
+hob	standard		The Hobbit
+msh	standard		Marvel Super Heroes
+msh-mar	bonus	msh	Marvel Universe
+sos	standard		Secrets of Strixhaven
+sos-spg	spg	sos	Special Guests
+sos-soa	bonus	sos	Mystical Archive
+spm	standard		Marvel's Spider-Man
+spm-mar	bonus	spm	Marvel Universe
+tmt	standard		Teenage Mutant Ninja Turtles
+tmt-pza	bonus	tmt	Source Material
+ecl	standard		Lorwyn Eclipsed
+ecl-spg	spg	ecl	Special Guests
+trk	standard		Star Trek
+trk-sds	bonus	trk	Stardates
+eoe	standard		Edge of Eternities
+eoe-spg	spg	eoe	Special Guests
+eoe-eos	bonus	eoe	Stellar Sights
+dft	standard		Aetherdrift
+dft-spg	spg	dft	Special Guests
+fin	standard		Final Fantasy
+fin-fca	bonus	fin	Through the Ages
+tdm	standard		Tarkir: Dragonstorm
+tdm-spg	spg	tdm	Special Guests
+elemental	cube		Elemental
+crucible	cube		Crucible
+gaelaria	cube		Gaelaria
+arena	arena		Paper Arena

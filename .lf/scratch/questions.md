@@ -53,3 +53,21 @@ headless". Open for ship-review:
   idea; the roadmap did not say either way.
 - **CLI name** `scripts/cards/coverage.py report|refresh` is cheap now and
   awkward later.
+
+## MTG-597 implementation choices
+
+- Kept defect-only rows for admitted cards and authored-set reports such as
+  `report --set lea`. Authored sets can report test gaps using the native
+  catalog. Target lists supply the membership for `--missing`.
+- Kept `targets.tsv` as the work order and `--cube <list>=<path>` for cube
+  imports. Sheet rows follow their hosts from the shared sheet inventory.
+- Added `report --members` for per-identity audit evidence, including the
+  complete paper Arena list when bulk data is supplied. `--missing` prints
+  Oracle IDs so authors can find the exact review row.
+- The frozen VOW ledger only covers the 41-card batch now admitted, and the
+  November snapshot has no TRK ledger. Used the available cube and Standard
+  reviews when they overlap. Kept blank cohort fields for the 329 unbuilt
+  identities where the retained sources supplied no judgment.
+- When two ledgers reviewed the same identity, the earlier target supplies
+  the cohort. Kept each distinct obligation and uncertainty and ordered
+  dependencies with the earlier target's entries first.

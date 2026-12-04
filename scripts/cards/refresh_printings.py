@@ -9,41 +9,29 @@ for cross-set slots. A set without flags has no index.
 
 import argparse
 from collections import defaultdict
-import gzip
-import json
 from pathlib import Path
 
 import managym
 
+if __package__:
+    from .limited_sheets import SHEETS, main_booster, printings
+else:
+    from limited_sheets import SHEETS, main_booster, printings
+
 PRINTINGS = Path(__file__).resolve().parents[2] / "managym/cards/src"
-BOOSTER_SET_TYPES = {"core", "expansion", "draft_innovation", "masters"}
-# Scryfall classifies The List as masters and Assassin's Creed as
-# draft_innovation. The former is a bonus slot, the latter a Beyond Booster.
-NON_LIMITED_BOOSTERS = {"acr", "plst"}
 
 
 def bonus_sheet_hosts() -> dict[tuple[str, str], str]:
-    """Map (sheet, printing ID) to its host set. A star includes the whole sheet."""
-    hosts = {
-        ("brr", "*"): "bro",  # https://magic.wizards.com/en/news/feature/whats-inside-the-brothers-war-boosters
-        ("fca", "*"): "fin",  # https://magic.wizards.com/en/news/feature/collecting-final-fantasy
-        ("mul", "*"): "mom",  # https://magic.wizards.com/en/news/feature/collecting-march-of-the-machine
-        ("sta", "*"): "stx",  # https://magic.wizards.com/en/news/feature/collecting-strixhaven-school-mages-2021-03-25
-        ("wot", "*"): "woe",  # https://magic.wizards.com/en/news/feature/collecting-wilds-of-eldraine
-    }
-    fixtures = PRINTINGS.parent / "tests/fixtures"
-    for sheet, host, filename in (
-        # https://magic.wizards.com/en/news/feature/collecting-avatar-the-last-airbender
-        ("tle", "tla", "tle-bonus-sheet.jsonl"),
-        # https://magic.wizards.com/en/news/feature/collecting-foundations
-        ("spg", "fdn", "fdn-spg-bonus-sheet.jsonl"),
-    ):
-        for line in (fixtures / filename).read_text(encoding="utf-8").splitlines():
-            printing = json.loads(line)[f"{sheet}_printing_id"]
-            selector = (sheet, printing)
+    """Map (sheet, printing ID) to its indexed host. A star covers the whole sheet."""
+    hosts: dict[tuple[str, str], str] = {}
+    for sheet in SHEETS:
+        if not sheet.indexed_in_boosters:
+            continue
+        for printing in sheet.printing_ids() or ("*",):
+            selector = (sheet.code, printing)
             if selector in hosts:
-                raise ValueError(f"Duplicate bonus sheet selector: {sheet} {printing}")
-            hosts[selector] = host
+                raise ValueError(f"Duplicate bonus sheet selector: {selector}")
+            hosts[selector] = sheet.host
     return hosts
 
 
@@ -59,28 +47,22 @@ def refresh(bulk: Path) -> None:
     indexed_sets: set[str] = set()
     bonus_hosts = bonus_sheet_hosts()
     missing_selectors = set(bonus_hosts)
-    with gzip.open(bulk, "rt", encoding="utf-8") as source:
-        for line in source:
-            card = json.loads(line)
-            oracle = card.get("oracle_id")
-            if oracle is None:
-                continue
-            set_code = card["set"]
-            printing = card["id"]
-            sets_by_oracle[oracle].add(set_code)
-            if (key := rows.get(printing)) is not None:
-                oracle_by_key[key] = oracle
-            if (
-                card["booster"]
-                and card["set_type"] in BOOSTER_SET_TYPES
-                and set_code not in NON_LIMITED_BOOSTERS
-            ):
-                boosters_by_oracle[oracle].add(set_code)
-                indexed_sets.add(set_code)
-            for selector in ((set_code, "*"), (set_code, printing)):
-                if host := bonus_hosts.get(selector):
-                    boosters_by_oracle[oracle].add(host)
-                    missing_selectors.discard(selector)
+    for card in printings(bulk):
+        oracle = card.get("oracle_id")
+        if oracle is None:
+            continue
+        set_code = card["set"]
+        printing = card["id"]
+        sets_by_oracle[oracle].add(set_code)
+        if (key := rows.get(printing)) is not None:
+            oracle_by_key[key] = oracle
+        if main_booster(card):
+            boosters_by_oracle[oracle].add(set_code)
+            indexed_sets.add(set_code)
+        for selector in ((set_code, "*"), (set_code, printing)):
+            if host := bonus_hosts.get(selector):
+                boosters_by_oracle[oracle].add(host)
+                missing_selectors.discard(selector)
 
     keys = {key for key in rows.values() if key is not None}
     if missing := sorted(keys - oracle_by_key.keys()):
