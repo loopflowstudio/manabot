@@ -1,6 +1,6 @@
 # Epochs and learning rate on 50/50 TLA+FDN w384l8
 
-**Exploratory.** Five arms completed 400 updates on the shared RunPod L40S. The one-epoch, 4× learning-rate arm delivered its update-100 checkpoint before a CUDA out-of-memory failure. Held-out scoring is underway on the owned mini. Across the six training ledgers, all 58 recovered games reproduced observation-capacity failures.
+**Exploratory.** Five arms completed 400 updates on the shared RunPod L40S. The one-epoch, 4× learning-rate arm delivered its update-100 checkpoint before a CUDA out-of-memory failure. Held-out scoring on the owned mini was interrupted at 14:00 UTC. The retained results cover all eligible matched-time comparisons and part of the equal-update grid. Across the six training ledgers, all 58 recovered games reproduced observation-capacity failures.
 
 ## Question
 
@@ -32,16 +32,42 @@ At the baseline learning rate (`0.0001` cap, `0.5` decaying numerator), the scre
 
 ## Results
 
-The six runs share rental `rp-l40s-s6-6e4cb9c80e7d`. At update 100, both two-epoch arms scored above half the available points against the control on each set. Both four-epoch arms and the one-epoch, 4× rate arm scored below half on each set. Each cell shows points out of 128 games across all 32 crossed deals. All 2,816 games in these equal-update and heuristic comparisons produced scores.
+The control finished at 48.0% on FDN and 40.6% on TLA against native-v4 (123 and 104 points out of 256). At equal updates through u300, both two-epoch arms scored above 50% against the control on each set. With active training time matched, the two-epoch baseline-rate arm scored 51.6% on FDN and 49.2% on TLA at its u300 against control u400.
 
-| Arm at update 100 | FDN vs. native-v4 | TLA vs. native-v4 | FDN vs. control | TLA vs. control |
+The five successful arms supplied all four milestones. The stopped arm supplied u100. These 21 checkpoints schedule 3,456 unique crossed deals (13,824 games). The latest R2 delivery at 13:58 UTC covers 2,393 unique deals with 9,571 scored games and one reproduced crash. Another 1,063 deals await delivery. Sixty-four deals supply both an equal-update and a matched-time comparison.
+
+Each cell gives **FDN / TLA** score percentages on the full scheduled set, or the number of delivered deals when coverage is partial. A range gives the lower and upper score with the failed leg worth zero or one. A dash marks an unavailable checkpoint or a time pair outside the declared tolerance. Parentheses identify the matched control checkpoint.
+
+### Against native-v4
+
+| Arm | Update 100 | Update 200 | Update 300 | Update 400 |
 | --- | ---: | ---: | ---: | ---: |
-| `ep1-lr1` | 36 | 27 | — | — |
-| `ep1-lr4` | 31 | 26 | 53 | 62 |
-| `ep2-lr1` | 39 | 34 | 69 | 67 |
-| `ep2-lr3` | 41 | 32 | 71 | 68 |
-| `ep4-lr1` | 40 | 25 | 54 | 57 |
-| `ep4-lr3` | 32 | 16 | 58 | 57 |
+| `ep1-lr1` | 28.1 / 21.1 | 34.4 / 30.5 | 41.4 / 30.5 | 48.0 / 40.6 |
+| `ep1-lr4` | 24.2 / 20.3 | — | — | — |
+| `ep2-lr1` | 30.5 / 26.6 | 46.9 / 36.7 | 46.9–47.7 / 42.2 | 27/64 deals / 34/64 deals |
+| `ep2-lr3` | 32.0 / 25.0 | 45.3 / 30.5 | 43.0 / 37.5 | 28/64 deals / 31/64 deals |
+| `ep4-lr1` | 31.2 / 19.5 | pending / pending | pending / pending | pending / pending |
+| `ep4-lr3` | 25.0 / 12.5 | 31.2 / 22.7 | pending / pending | pending / pending |
+
+### Against the control at equal updates
+
+| Arm | Update 100 | Update 200 | Update 300 | Update 400 |
+| --- | ---: | ---: | ---: | ---: |
+| `ep1-lr4` | 41.4 / 48.4 | — | — | — |
+| `ep2-lr1` | 53.9 / 52.3 | 60.9 / 52.3 | 58.6 / 50.8 | 50/64 deals / 37/64 deals |
+| `ep2-lr3` | 55.5 / 53.1 | 56.2 / 52.3 | 58.6 / 51.6 | 33/64 deals / 56/64 deals |
+| `ep4-lr1` | 42.2 / 44.5 | 22/32 deals / 27/32 deals | pending / pending | pending / pending |
+| `ep4-lr3` | 45.3 / 44.5 | 42.2 / 39.1 | pending / pending | pending / pending |
+
+### Against the control at matched active time
+
+| Arm | Update 100 | Update 200 | Update 300 | Update 400 |
+| --- | ---: | ---: | ---: | ---: |
+| `ep1-lr4` | 41.4 / 48.4 (u100) | — | — | — |
+| `ep2-lr1` | — | 53.9 / 45.3 (u300) | 51.6 / 49.2 (u400) | — |
+| `ep2-lr3` | — | 47.7 / 46.9 (u300) | 45.3 / 46.1 (u400) | — |
+| `ep4-lr1` | 49.2 / 38.3 (u200) | — | — | — |
+| `ep4-lr3` | 39.8 / 35.9 (u200) | 34.4 / 29.7 (u400) | — | — |
 
 ### Training health
 
@@ -59,7 +85,7 @@ Active seconds and Adam steps per update are means across all delivered rows. En
 
 ## Interpretation
 
-The update-100 results favor two epochs in equal-update head-to-head play on this seed. Later milestones and matched-time games address whether that advantage lasts or offsets the extra optimizer passes. The standing `tla-v3` recipe uses one epoch at the baseline rate.
+Two epochs improved equal-update head-to-head scores through update 300 on both sets. The baseline-rate arm was closest to parity against the control at matched time. The full update-400 comparison remains open. The standing `tla-v3` recipe uses one epoch at the baseline rate.
 
 ## Caveats
 
@@ -70,16 +96,16 @@ The update-100 results favor two epochs in equal-update head-to-head play on thi
 
 ### Run ledger
 
-Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25` (UTC 2026-12-04). Final costs are pending.
+Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25` (UTC 2026-12-04). Etude confirmed that rental `rp-l40s-s6-6e4cb9c80e7d` ended at 12:04 UTC. The 12:08 UTC launcher read estimated USD 10.84 against the USD 15 cap and attributed the following cost to each run.
 
-| Etude run ID | Status |
-| --- | --- |
-| `tla_fdn_epoch_bracket/ep1-lr1@40902` | Succeeded, u400 |
-| `tla_fdn_epoch_bracket/ep2-lr1@40902` | Succeeded, u400 |
-| `tla_fdn_epoch_bracket/ep4-lr1@40902` | Succeeded, u400 |
-| `tla_fdn_epoch_bracket/ep1-lr4@40902` | Failed, last launcher update 107, u100 checkpoint available |
-| `tla_fdn_epoch_bracket/ep2-lr3@40902` | Succeeded, u400 |
-| `tla_fdn_epoch_bracket/ep4-lr3@40902` | Succeeded, u400 |
+| Etude run ID | Status | Launcher cost (USD) |
+| --- | --- | ---: |
+| `tla_fdn_epoch_bracket/ep1-lr1@40902` | Succeeded, u400 | ~1.8073 |
+| `tla_fdn_epoch_bracket/ep2-lr1@40902` | Succeeded, u400 | ~1.8073 |
+| `tla_fdn_epoch_bracket/ep4-lr1@40902` | Succeeded, u400 | ~1.8073 |
+| `tla_fdn_epoch_bracket/ep1-lr4@40902` | Failed, last launcher update 107, u100 checkpoint available | ~1.8073 |
+| `tla_fdn_epoch_bracket/ep2-lr3@40902` | Succeeded, u400 | ~1.8073 |
+| `tla_fdn_epoch_bracket/ep4-lr3@40902` | Succeeded, u400 | ~1.8073 |
 
 ### Pinned commits and inputs
 
@@ -112,3 +138,5 @@ Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25
 **2026-12-04 UTC — first held-out game failure.** At update 300, `ep2-lr1` earned 60 points in 127 scored FDN games against native-v4. One scheduled game failed, leaving the score bounded by 60–61 points out of 128 (46.9–47.7%). On deal 54008, leg 1, the Command replay matched the decision at action index 209 and reproduced 129 permanents against a limit of 96. The original game, Commands and replay receipt are published under `experiments/data/mtg696/evaluation-failures/`. [Permanent capacity](loopflow://manabot/task/MTG-548)
 
 **2026-12-04 12:04 UTC — training ended.** Both four-epoch arms reached update 400. Across the six original attempts, 573,044 training games completed. All 58 recovered failures reproduced at the recorded decision with the same error (47 permanent overflows, 11 stack overflows). Etude reported the shared rental deleted at 12:04 UTC, and RunPod inventory confirmed its pod was absent. Held-out scoring continued on the owned mini.
+
+**2026-12-04 14:00 UTC — evaluation delivery interrupted.** The owned mini became unreachable over its LAN and Tailscale addresses during endpoint scoring. R2 retained the run ledger, dealt game outcomes and comparisons through the last delivered blocks. Per-deal coverage and scores, per-game evidence references, and all evaluation run IDs are published under `experiments/data/mtg696/evaluation/`. [Artifact manifest](../data.manifest.json)

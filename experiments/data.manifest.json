@@ -49118,6 +49118,18 @@
    "sha256": "96723c95b5381f01e9cd3a2f41e5b2d2173913e81ca4754f5f9897f6d496f180",
    "bytes": 1545
   },
+  "experiments/data/mtg696/evaluation/deals.csv": {
+   "sha256": "4e62418f8d3018cd1137290a17850c1fba325ad272c82bb73a1413b015766c99",
+   "bytes": 960154
+  },
+  "experiments/data/mtg696/evaluation/evaluation-runs.csv": {
+   "sha256": "b6838fa906e1dca765b93598d616d2bfd9dfb0f56db4c67eb3fa0167ec5a1f9d",
+   "bytes": 8494
+  },
+  "experiments/data/mtg696/evaluation/game-outcomes.csv": {
+   "sha256": "4d45b7f286bf68821b7c4c2d0beaa2ffb16a247fd6aa615ab65711c5d02f20ca",
+   "bytes": 3568668
+  },
   "experiments/data/one_token_layout/costs.json": {
    "sha256": "dbcde3d1ceac7efe618bbdaec50f6605670aa6a650627dd15490d705e1689791",
    "bytes": 553
