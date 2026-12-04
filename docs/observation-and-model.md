@@ -739,6 +739,18 @@ payment, a spell's costs and modes, and history contexts reach the row that
 holds the object's state. Unambiguous historical JSON is normalized to this
 observation shape before encoding.
 
+A resolving spell, activated ability, or triggered ability remains in
+`obs.stack_objects` (the `stack` table) and in `obs.continuation` through
+suspended mid-resolution choices until its final step (CR 608.2m/n). In v11
+continuations, the root resolution frame names which stack row is
+resolving—`return: "finish spell"` with a `spell` reference for spells, and
+`return: "finish ability"` with an `ability` reference for activated and
+triggered abilities—while Scene links the resolving node to that stack entry
+alongside its source. Both representations keep the resolving row distinct even
+when a spell cast during resolution (CR 608.2g) sits above it or two abilities
+from the same permanent are on the stack. Outside suspended ability resolution,
+observations and exact replay digests are unchanged.
+
 A continuation target on the stack joins that stack entry's row, including
 when several abilities came from the same permanent. Each ability's own
 continuation still links its source separately. A pending target change

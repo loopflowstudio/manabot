@@ -81,7 +81,7 @@ Expected result: all directed CR 608.2 / CR 603.8 / exact-restore tests pass in 
 | Heuristic & Search | `managym/src/agent/heuristic/impact.rs`, `priority.rs`, `flow/search.rs`, `flow/selection_sampling.rs` | `priority.rs` only runs at priority (no resolving ability); `selection_sampling::trigger_bindings_mut` already rebinds `remembered` on `stack_objects` alongside `EffectFrame`; `impact.rs` reads `stack_objects` on counter/airbend/stack-target heuristics — Pass 1 checks empirically whether any `bench_search` digest moves. |
 | Pinned v11 pilot | `tests/fixtures/pinned_pilot/v11/game.json`, `tests/model/test_pinned_pilot.py` | Decks are Gray Ogre + Mountain vs. Badgermole Cub + Forest (Badgermole Cub's ETB targets at placement and does not suspend mid-resolution), so the pilot is expected to stay green without re-recording; Pass 1 verifies empirically. |
 | Conformance & existing tests | `conformance/`, `managym/cards/tests/cards/uds.rs:63`, `managym/tests/rules/cr_608_resolution.rs` | `uds.rs:63` (`emperor_crocodile_capture_survives_clone_entry_choice_and_exact_restore`) currently asserts `stack_objects.is_empty()` during Airbender Ascension's suspended `EnterAsCopy` and must be updated to assert the resolving Airbender Ascension triggered ability is on `stack_objects`. Pass 1 checks whether any semantic conformance or authored-match trace suspends during ability resolution. |
-| Documentation | `docs/engine.md` (lines 2498–2501) | Replace the note about popping abilities and `resolving_state_trigger` with CR 608.2 stack residency. |
+| Documentation | `docs/engine.md`, `docs/observation-and-model.md` | Updated in place before implementation: replaced popped-ability / `resolving_state_trigger` prose with CR 608.2 stack residency, examples (Airbender Ascension + Clone, CR 608.2g spell cast during resolution, CR 603.8 state triggers), and the v11 `"finish ability"` / Scene stack-entry link contract. |
 
 ## Absent and error states
 
@@ -134,8 +134,8 @@ Add focused tests in `managym/tests/rules/cr_608_resolution.rs`, `managym/src/fl
 4. **CR 603.8 state triggers:** verify printed (Emperor Crocodile and empty hand) and Olivia-granted duplicate suppression during suspended resolution and across exact restore, plus re-triggering at stabilization if the condition still holds after the ability leaves the stack.
 5. **Exact replay digest & v11 policy-input diff:** verify digests and v11 tensors are identical outside ability resolution and reflect only the documented resolving-ability stack/continuation/fact additions during suspended ability choices.
 
-### Pass 3 — Documentation, evidence reconciliation, and full verification
-1. Update `docs/engine.md` Event boundaries prose for CR 608.2 stack residency.
+### Pass 3 — Documentation verification, evidence reconciliation, and full verification
+1. Re-read `docs/engine.md` and `docs/observation-and-model.md` against the implemented code and adjust if any token name or detail changed.
 2. If Pass 1 found any moved semantic conformance receipt, Engine Budget digest, or pinned-pilot recording, prepare the exact diff and before/after evidence (recording only what is justified and explicitly flagging any baseline or pilot decision for `ship-review`).
 3. Run `cargo fmt --manifest-path managym/Cargo.toml --all`, `cargo check -p managym --features python`, affected debug nextest suites, `uv run python -m pytest tests/model/test_pinned_pilot.py`, affected Academy/replay Python tests, and `uv run python scripts/public_api.py check`.
 
