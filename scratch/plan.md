@@ -18,7 +18,7 @@ Derived from the `coverage` wave `GOAL.md` (faithful rules, complete choices, on
 
 ## Demo and acceptance check
 
-**Demo:** Author a cross-zone targeting clause (e.g., `TargetSpec { zones: ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]), ownership: ObjectOwnership::owned_by(Actor::You), predicate: CardPredicate::creature(), ..Default::default() }` or `TargetSpec::creature_or_spell()`) in a directed test without adding any `TargetSpec` variant; observe complete legal offers across both zones in canonical order, `up_to` decline when `min == 0`, owner/controller discrimination after `GainControl`, and valid learning tokens passing `missing_program_tokens`.
+**Demo:** Author a cross-zone targeting clause (e.g., `TargetSpec { zones: ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]), whose: Whose::owned_by(Actor::You), predicate: CardPredicate::creature(), ..Default::default() }` or `TargetSpec::creature_or_spell()`) in a directed test without adding any `TargetSpec` variant; observe complete legal offers across both zones in canonical order, `up_to` decline when `min == 0`, owner/controller discrimination after `GainControl`, and valid learning tokens passing `missing_program_tokens`.
 
 **Headless acceptance commands** (run after rebuilding the extension from `managym/`):
 
@@ -68,7 +68,7 @@ A 1-byte `Copy` bitset over `ZoneType` (the `Keywords` idiom in `managym/state/s
 
 ### 2. `TargetSpec` in `managym/state/src/ability.rs`
 
-Replace the 25-variant enum (post-MTG-580) with one struct. The clause carries `ObjectOwnership` beside the zones. Trigger subjects and battlefield scopes use the same restriction. `CardPredicate`, `predicate.rs`, `layers.rs` and the statics matchers are untouched; `Actor` stays in `ability.rs`.
+Replace the 25-variant enum (post-MTG-580) with one struct. The clause carries `Whose` (`ObjectOwnership` until pass 6) beside the zones. Trigger subjects and battlefield scopes use the same restriction. `CardPredicate`, `predicate.rs`, `layers.rs` and the statics matchers are untouched; `Actor` stays in `ability.rs`.
 
 ```rust
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -83,8 +83,8 @@ pub struct TargetSpec {
     #[serde(skip_serializing_if = "ZoneSet::is_empty")]
     pub zones: ZoneSet,
     /// Owner and controller relative to the source's controller.
-    #[serde(skip_serializing_if = "ObjectOwnership::is_any")]
-    pub ownership: ObjectOwnership,
+    #[serde(skip_serializing_if = "Whose::is_any")]
+    pub whose: Whose,
     /// Activated or triggered abilities on the stack.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub abilities: bool,
@@ -185,15 +185,31 @@ Each domain is walked at most once across `any_of` branches, so there are no dup
   - Release `bench_steps` matched 512 games, 117,146 steps and the pinned digest in 8.00s. Release `bench_search` matched all three seed digests in 136.55s. The paired Engine Budget timing gate awaits PR CI.
 
 - **Pass 5 done in `63d2a764c`, `f4cb1ca75`, and `cf52a3a82`:** targets, trigger subjects, battlefield scopes and exclusions share `ObjectOwnership`. The directed test checks a stolen creature before control changes, after the change, and through departed-object information. Eleven focused Rust tests passed in 65.24s including build. The diff verifier from `39230c74b` passed in 120.961s with 3 conformance, 295 rules, 2,141 card, 40 vector and 218 Python checks. The focused policy and Academy run passed 36 tests in 13.01s. The semantic corpus checked 14 cases and 2,810 Commands in 16.14s, and authored parity matched all 174 Commands with 1,050 viewer checks in 19.10s. All five Academy fixtures refreshed with identical offer labels. Engine Budget timing remains for CI.
-- **Pass 6 needs realignment.** The gate in `managym/src/agent/decision_surface.rs` controls `Game::compound_offers`. Academy Play's `_build_decision_context` in `managym/academy/server.py` builds action-aligned offers with empty choices, and `hero_command` rejects answers. A live `GameSession` offered a plain “Cast Snakeskin Veil”, rejected a candidate answer with `invalid_selection`, and offered Llanowar Elves and Wary Thespian on the subsequent target prompt. Widening the gate alone cannot deliver the Play behavior. Review the live offer, Command, and recording design before continuing this pass.
+- **Pass 6 (next): close the gate and name "whose".** Decided headless from the concept review of `53f5c4451` (2026-12-04, its options 1a and 3a); for ship-review below.
+  - Delete the clause-shape condition (`is_any_target() || is_battlefield_only() && ownership.is_any() && any_of.is_empty()`) from `compound_targets_for_action` (`managym/src/agent/decision_surface.rs:1415`); keep the count, X, opponent-chooses, cast-option and mode checks. Delete `TargetSpec::is_battlefield_only` (`ability.rs:3484`), which loses its only caller. The gate feeds `Game::compound_offers`, an experimental projection read only by Rust tests; Academy Play binds the action-aligned `decision_surface()` and never reads it, so no Academy fixture moves and no Play proof is owed.
+  - Directed test in `structured_offers.rs`: "target creature you control" and a counterspell each bind in one compound offer and lower to cast + target. Counterexample to check: a kind the compound path cannot label or price (`subject_and_label` for a stack ability, `target_leaves_cost_payable` for a graveyard card). If one fails, state the limit as one clause query on `TargetSpec` naming the kinds that lower, never as probes of ownership or `any_of`.
+  - Rename `ObjectOwnership` → `Whose`, field `ownership` → `whose` (`whose: Whose::controlled_by(Actor::You)`) on targets, `TriggerSubject::Matching`, `Scope::Permanents` and `Except::Matching`, plus `ownership_description`. The field name is a learning token; rename before the vocabulary ships and re-record the pinned pilot under this Task's one declared break (`scripts/pinned_pilot.py record --reason`), then refresh this Task's `target-clauses-composed-values` receipts and Academy fixtures if their digests move.
+  - Same pass: fold the owner re-check in `resolution.rs:398` and `proposed_event.rs:1999` into one `Whose` helper so `Scope::owned_by()` goes (keep walking only the controller's seats); `fra.rs:4490` writes `Whose::default()` / the any form instead of `controlled_by(Actor::AnyPlayer)`.
+  - Teaches: whether compound lowering covers every target kind, and the cost of the vocabulary rename on stored artifacts.
 - **Pass 7 done in `74ba76bee` and `c7219e07b`:** synced MTG-622's shared source-power read for bare and arithmetic bounds, then restored one-sentence instructions on Fiendish Panda, Alesha and Sandbender Scavengers. The four focused tests passed in 37.79s with the build. `verify_plan.py run --base 74ba76bee` passed in 110.864s across conformance, rules, vector and Python checks.
 - **Pinned pilot done in `f4cb1ca75`:** one declared MTG-685 recording covers the final target and ownership vocabulary. The original weights, all 83 choices, offer fingerprints, and probabilities match the previous recording.
 
 ## Review targets
 
-All met per the concept review of `f0069218d` (2026-12-03): readers outside `ability.rs` ask the clause's per-kind queries (`matches_player`, `permanent_predicates`, `graveyard_predicates`, `spell_predicates`, `admits_ability`); the heuristic side check inherits `targets_zone`; `single_target_graveyard_branch_admits_nothing` (`target_authority_tests.rs:280`) guards legality and enumeration; earlier targets hold. Two remaining field reads are not admission rules: the formatter's wording walk (`ability_description.rs:1256-1287`) and the Academy gate (deferred). Passes 5–7 follow (moved from deferred findings on 2026-12-03).
+For the review after pass 6 (earlier targets 1–4 met at `53f5c4451`):
 
-## Review notes (concept review of `f0069218d`, 2026-12-03)
+1. No reader outside `ability.rs` probes `TargetSpec` fields to decide admission or grouping: `compound_targets_for_action` reads only the requirement's count/X/chooser and the spell's cast option and modes; `is_battlefield_only` is gone. The formatter's wording walk stays the one field reader.
+2. A directed test binds "target creature you control" and a counterspell each in one compound offer and lowers each to cast + target; any kind that cannot lower is excluded by one named `TargetSpec` query with a test.
+3. Owner and controller read as "whose" everywhere: no `ObjectOwnership` or `ownership` field remains in Rust, docs or tokens; `docs/engine.md` shows `whose:`; the pinned pilot records the final vocabulary with all 83 choices and probabilities unchanged; `token_renames.rs` has no entry for the pre-merge `ownership` spelling (it never shipped).
+4. `Scope::owned_by()` is gone; battlefield-scope readers call one `Whose` check while still walking only the controller's seats.
+5. Receipts and fixtures this Task owns match the rebuilt extension (pinned pilot, `target-clauses-composed-values` semantic and authored receipts, Academy fixtures with identical offer labels).
+
+## Deferred findings
+
+- **One-step cast in Academy Play** (File Task, Game). A new `decision_group` kind beside combat and Scry, compiled to cast + target on a clone, raw offers folded while drafting, native Commands recorded; Academy panel, fixtures and a Play proof. It also settles whether the unconsumed `compound_offers` / `compound_commands` / `structured_priority_offers` are deleted or become what that group projects. **Ship-review: this revisits the 2026-12-03 direction that put the "Academy one-step cast gate" in this Task.** That direction assumed the gate drove Play; live `GameSession` showed Play publishes a plain cast and rejects answers by contract (CLAUDE.md "rejects nonempty `Command.answers`"). Pass 6 keeps the direction's code intent (the gate stops restating the old variant list) and defers the Play behavior; alternative passed over: build the group here (new feature outside the target clause).
+- **`StaticScope` / `EntryScope` / `EntryCopyScope` onto predicate + `Whose`** (File Task, after this lands). Five `StaticScope` variants are `TriggerSubject::Matching { whose, predicate, another }` under other names (198 card uses, 28 entry-scope uses); keep `Attached`, `This`, `SpellsYouControl` as relations. Deferred: this diff does not touch those types, five Tasks wait on this branch, and retiring variant tokens needs a second declared pilot recording a person decides.
+
+## Review notes (concept reviews of `f0069218d` and `53f5c4451`)
 
 - **Settled (Jack Heart, 2026-12-03):** "whose" stays on the clause (`controlled_by` / `owned_by` on `TargetSpec`), not in `CardPredicate`; pass 5 moves triggers and `Scope` onto the same form. Ship-review need not re-ask it.
 - **Landing order:** MTG-577, 579, 581, 582, 611 and 622 author targets in the enum spelling and will not compile after syncing with this branch. The rename is mechanical (constructors mirror the old variants); land this early.
@@ -201,6 +217,7 @@ All met per the concept review of `f0069218d` (2026-12-03): readers outside `abi
 - **Hot path:** `predicate.is_default()` builds and compares a `CardPredicate` per candidate per admitted branch (four sites in `resolution.rs`). First suspect if CI Engine Budget timing moves; paired timing awaits PR CI.
 - One type answers for an alternative (`targets_*`) and the whole clause (`accepts_*`); only the formatter calls the former outside `ability.rs`, over `branches()`. Fine.
 - Hand/exile/library zones are admitted by `targets_zone` but not walked by `target_candidates`; the first card targeting them adds the walk.
+- `Whose` was chosen over `ControlAndOwnership` (long, still read as ownership at call sites) and over keeping `ObjectOwnership` (conflates CR 108.3 owner and 108.4 controller). Reversible after merge only through `token_renames.rs` entries.
 
 ## Compress verification
 

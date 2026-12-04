@@ -59,3 +59,12 @@ the affected authority and the observed prompt.
 
 Refresh this Task's active conformance receipts for its final vocabulary.
 The receipts already on main retain their recorded revisions.
+
+## 8. Pass 6 after the second concept review (2026-12-04)
+
+Headless choice, for ship-review: delete the compound gate's clause-shape
+condition here, rename `ObjectOwnership` to `Whose` before the vocabulary
+ships, and defer one-step cast in Play as its own Game Task. The deferral
+revisits the 2026-12-03 direction that put the Play cast gate in this Task;
+that direction rested on the gate driving Play, which it does not. Details
+under `## Deferred findings` in `scratch/plan.md`.
