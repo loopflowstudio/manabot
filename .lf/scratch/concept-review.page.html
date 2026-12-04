@@ -1,41 +1,54 @@
-<h1>MTG-597 concept review: the coverage audit, as built</h1>
+<h1>MTG-597 concept review 3: the coverage audit after the record-ownership pass</h1>
 
-<p><strong>Area taken.</strong> How the coverage Wave knows where a card list stands, with the whole branch
-in it: the ordered targets, the committed membership lists, the per-card judgment in
-<code>review.jsonl</code>, the <code>report</code> and <code>refresh</code> verbs, and the two card skills
-that now read them. The use is two card Tasks of about fifty cards running at once, each in its own worktree
-with a built extension and usually no Scryfall download, plus one operator who has the bulk file, reports set
-closures and adds each new release. This replaces the review of the plan; that page's five findings were all
-taken.</p>
+<p><strong>Area taken.</strong> How the coverage Wave knows where a card list stands, with the whole branch in
+it against <code>main</code>: the ordered targets, the committed membership lists, the per-card judgment in
+<code>review.jsonl</code>, the <code>report</code> and <code>refresh</code> verbs, and the two card skills that
+read them. The use is two card Tasks of about fifty cards at once, each in its own worktree with a built
+extension and usually no Scryfall download, plus one operator who has the bulk file, reports set closures and
+adds each new release.</p>
 
-<p><strong>Verdict.</strong> The core holds. Nobody writes build or test status any more, Special Guests and
-bonus sheets have their own Limited rows, and the report already found real gaps (85 admitted cards with no
-test mention). Three things are left, all small and all about who owns which record: the membership lists
-have two sources at read time, the hand-written order file is partly machine-written, and the Problems list
-carries 84 lines nobody can act on.</p>
+<p><strong>Verdict.</strong> The six targets from the last review all hold, and the record split is now clean:
+people write the order and the judgment, <code>refresh</code> writes membership, <code>report</code> reads what
+is committed. One simplification is left (finding 1): the companion-product list and its table can become one
+rule that needs no list. One number needs a caveat when a closure is reported (finding 2): Foundations reads
+484 of 512 verified, and 27 of the 28 gaps are cards whose test sits in another set's file. This page also
+corrects the last one, which called the 85 untested lines "cards with no test mention"; 59 of them are named in
+another card test file.</p>
 
 <h2>Review targets</h2>
 
 <table>
 <thead><tr><th>#</th><th>Target</th><th>Met</th><th>What was seen</th></tr></thead>
 <tbody>
-<tr><td>1</td><td><code>fra-spg</code> and <code>fin-fca</code> on their own Limited rows; FRA main reads
-<code>booster_flags_unpopulated</code></td><td>yes</td>
-<td>Run against the cached 2026-12-04 bulk file: <code>fra-spg</code> 10 identities, 10 admitted, 0 indexed;
-<code>fin-fca</code> 64 identities, 7 admitted; FRA main row reads
-<code>280 (booster_flags_unpopulated)</code>.</td></tr>
-<tr><td>2</td><td>No hand-written build or test status in any live record or skill</td><td>yes</td>
-<td><code>read_review</code> rejects any key outside seven judgment fields. No skill, guide or doc under
-<code>.lf/skills</code>, <code>docs</code> or <code>managym</code> tells an author to edit a set ledger.</td></tr>
-<tr><td>3</td><td><code>report --set hob --missing</code> works offline with cohort and obligation</td><td>yes</td>
-<td>Ran without <code>--bulk</code>: 121 unbuilt Hobbit cards, each with cohort and obligation. It still
-needs the built extension or <code>--catalog-json</code>, which is inherent: "unbuilt" is read from the
-catalog.</td></tr>
-<tr><td>4</td><td>The parity test fails if the ordering rule changes</td><td>yes</td>
-<td>The test checks every frozen cube row's owner and the 164/213/326 net additions, then a VOW-first case.
-Reversing the order or letting a later list win changes both.</td></tr>
-<tr><td>5</td><td>CLI has exactly <code>report</code> and <code>refresh</code>; old scanner deleted</td><td>yes</td>
-<td>Two subparsers; <code>managym/cards/tests/cards/coverage.py</code> is gone.</td></tr>
+<tr><td>1</td><td>Offline and <code>--bulk</code> print the same identity counts from
+<code>targets/*.tsv</code>; only <code>refresh</code> writes them</td><td>yes</td>
+<td>Ran both for <code>fra</code> and <code>fin</code>: 280, 10, 305 and 64 in each, and every Ownership row
+agrees. <code>report</code> never calls <code>ReleaseInventory.members</code>. The fixture test compares both
+modes row by row.</td></tr>
+<tr><td>2</td><td>19 hand-written rows, no <code>host</code> column; sheets follow their host;
+<code>refresh</code> leaves <code>targets.tsv</code> alone; no sheet code in <code>ADJACENT</code>; a missing
+sheet list names <code>refresh</code></td><td>yes</td>
+<td><code>targets.tsv</code> has 19 rows and three columns. Ownership prints <code>fdn-spg</code> after
+<code>fdn</code>, <code>fra-spg</code> after <code>fra</code>, <code>fin-fca</code> after <code>fin</code>.
+<code>refresh</code> writes only <code>targets/*.tsv</code>. The test asserts the order file's bytes are
+unchanged and the error reads "missing membership list; run refresh".</td></tr>
+<tr><td>3</td><td>Zero or near-zero <code>standard_outside_targets</code> lines; the table still counts all</td>
+<td>yes</td>
+<td>Full run on the 2026-12-04 bulk file: 119 problem lines (85 <code>admitted_untested</code>, 32
+<code>missing_booster_index</code>, 2 <code>missing_set_index</code>) and no
+<code>standard_outside_targets</code>. The table still shows 36 product rows. The fixture flags one new
+companion card and stays quiet on an old reprint.</td></tr>
+<tr><td>4</td><td>Offline Ownership "Admitted" reads <code>requires --bulk</code></td><td>yes</td>
+<td>Offline: <code>Admitted | main | requires --bulk</code>. With bulk: 1680.</td></tr>
+<tr><td>5</td><td>Both card skills say <code>--missing</code> prints the full judgment; no second lookup</td>
+<td>yes</td>
+<td><code>card-batch.md</code> lines 13–16 and <code>card-implement.md</code> lines 11–13 say it, and name the
+Oracle ID only for editing or removing the row.</td></tr>
+<tr><td>6</td><td>One <code>ROOT</code>, one records-directory name, no unused constants; a new release is
+two hand edits plus <code>refresh</code></td><td>yes</td>
+<td><code>ROOT</code> and <code>RECORDS</code> are each assigned once and every module constant is read. The
+guide's steps are the <code>targets.tsv</code> row, then <code>SHEETS</code> and <code>ADJACENT</code> as
+needed, then <code>refresh</code>. Finding 1 would remove the <code>ADJACENT</code> step.</td></tr>
 </tbody>
 </table>
 
@@ -45,222 +58,198 @@ Reversing the order or letting a later list win changes both.</td></tr>
 <thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
 <tr><td>The order of the work: VOW, Standard sets, cubes, Arena</td>
-<td><code>targets.tsv</code>, 34 rows</td><td>mostly</td>
-<td>15 of the 34 rows are sheets. A person cannot order or edit them: <code>refresh</code> discards every
-sheet row and writes them back from <code>SHEETS</code>, directly after the host (finding 1).</td></tr>
+<td><code>targets.tsv</code>, 19 rows, written only by people</td><td>yes</td><td></td></tr>
 <tr><td>Which sheets ride in a set's Play Boosters</td>
-<td><code>SHEETS</code> in <code>limited_sheets.py</code>; sheet rows in <code>targets.tsv</code>; sheet codes
-again in <code>ADJACENT</code></td><td><strong>no</strong></td>
-<td>One idea in three places. Only <code>SHEETS</code> is read by both tools (finding 1).</td></tr>
+<td><code>SHEETS</code> in <code>limited_sheets.py</code>, read by the audit and by
+<code>refresh_printings.py</code></td><td>yes</td><td></td></tr>
 <tr><td>What is in a list</td>
-<td><code>targets/&lt;list&gt;.tsv</code> offline; recomputed from the bulk file when <code>--bulk</code> is
-passed, except cubes</td><td><strong>no</strong></td>
-<td>Two sources for one fact, chosen by a flag. The author and the operator can see different totals for the
-same set with nothing saying so (finding 1).</td></tr>
+<td><code>targets/&lt;list&gt;.tsv</code>, written only by <code>refresh</code>, read in both report modes</td>
+<td>yes</td>
+<td>The <code>copies</code> column is kept for cubes and never read by <code>report</code> (note 4).</td></tr>
 <tr><td>What we judged about an unbuilt card</td>
-<td><code>review.jsonl</code>, 3,007 rows keyed by Oracle ID</td><td>yes</td>
-<td>The skill sends the author to read it twice (finding 3).</td></tr>
+<td><code>review.jsonl</code>, 3,007 rows keyed by Oracle ID; <code>--missing</code> prints all of it</td>
+<td>yes</td><td></td></tr>
 <tr><td>Is this card built? Tested? Verified?</td>
-<td>Derived by <code>report</code> from the catalog, the set's test file and <code>defects</code></td><td>yes</td>
-<td>The offline "Admitted" total is a different number under the same label (finding 3).</td></tr>
-<tr><td>"What do I have to fix?"</td>
-<td><code>## Problems</code>, 203 lines on a full run</td><td><strong>no</strong></td>
-<td>84 lines are Standard-legal cards printed in a companion product. They are legal through sets that are
-about to rotate, so they are outside the scope on purpose (finding 2).</td></tr>
+<td>Derived from the catalog, the definition set's test file and <code>defects</code></td><td>mostly</td>
+<td>"Tested" follows the repository's filing rule, so a test filed with the batch's set does not count.
+Foundations reads 484/512 for that reason alone (finding 2).</td></tr>
+<tr><td>"Did the per-set lists miss a Standard card?"</td>
+<td><code>ADJACENT</code>: 15 hand-written entries naming 28 companion products, a 36-row table, and a problem
+line</td><td><strong>no</strong></td>
+<td>The person's question has no products in it. The code answers it product by product from a list someone
+must extend at each release, and the table it prints holds counts the last pass already decided nobody acts on
+(finding 1).</td></tr>
 <tr><td>A new set released</td>
-<td>A row in <code>targets.tsv</code>, a line in <code>SHEETS</code>, a line in <code>ADJACENT</code>, then
-<code>refresh</code></td><td>mostly</td>
-<td>Three hand edits is one more than needed once sheet codes leave <code>ADJACENT</code> (finding 1).</td></tr>
-<tr><td>This card has an open defect</td>
-<td><code>defects</code> in <code>review.jsonl</code>, optional <code>--tasks-json</code></td><td>yes</td>
-<td>No row carries a defect yet (note 1).</td></tr>
+<td>A <code>targets.tsv</code> row, <code>SHEETS</code>, <code>ADJACENT</code>, then <code>refresh</code></td>
+<td>mostly</td><td>One of the three hand edits serves only the check above (finding 1).</td></tr>
 <tr><td>Limited: main boosters, Special Guests, bonus sheets</td>
 <td>Separate report rows from <code>SHEETS</code> and the booster flags</td><td>yes</td>
-<td>32 <code>missing_booster_index</code> lines are the engine gap already deferred (finding 4).</td></tr>
+<td>32 <code>missing_booster_index</code> lines are the engine gap already deferred (finding 3).</td></tr>
+<tr><td>"What do I have to fix?"</td>
+<td><code>## Problems</code>, 119 lines on a full run</td><td>yes</td>
+<td>Every line names something a person can change. 59 of them mean "move or write a test" (finding 2).</td></tr>
+<tr><td>This card has an open defect</td>
+<td><code>defects</code> in <code>review.jsonl</code>, optional <code>--tasks-json</code></td><td>yes</td>
+<td>No row carries one yet (note 1).</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: who writes which record</h2>
+<h2>The biggest mismatch: a product list for a question about cards</h2>
 
-<p>The design the branch is reaching for has a clean split. People write the order and the judgment. The tool
-writes the membership lists. The report reads what is committed. The code stops short of it in two
-places.</p>
+<p>The roadmap's reason for looking at companion products is one sentence: "Audit adjacent products per release
+to catch an independently legal card." The thing to catch is a Standard-legal card that no Standard target list
+contains. The code reaches it through a hand-written map of products:</p>
 
-<p><strong>The report has two sources for membership.</strong> With <code>--bulk</code>, every set and sheet
-list is recomputed from Scryfall and the committed file is ignored; without it, the committed file is the
-truth:</p>
+<lf-file path="scripts/cards/coverage.py" lines="38-56"></lf-file>
 
-<lf-file path="scripts/cards/coverage.py" lines="317-331"></lf-file>
+<p>and a loop that counts each product, then raises a problem only for an identity first printed on or after
+its host's release:</p>
 
-<p>Today both give 280 for FRA and 305 for FIN, because the lists were refreshed this morning. After the next
-printing update or a Standard ban they will differ until someone runs <code>refresh</code>, and neither
-report says so. The set closure is claimed on the operator's number; the batch is planned from the
-author's.</p>
+<lf-file path="scripts/cards/coverage.py" lines="899-920"></lf-file>
 
-<p><strong>The order file is partly generated.</strong> Sheet targets come from <code>SHEETS</code> on every
-bulk run and on every refresh, which then rewrites <code>targets.tsv</code>:</p>
-
-<lf-file path="scripts/cards/coverage.py" lines="334-347"></lf-file>
-
-<p>So the 15 sheet rows, the <code>host</code> column and the "must follow its host" check describe something
-<code>SHEETS</code> already says. The guide's steps for a new release show the cost:</p>
-
-<lf-file path="managym/cards/tests/cards/README.md" lines="222-225"></lf-file>
+<p>The same question can be asked of the bulk file with no products in it: which Standard-legal identities,
+first printed in paper on or after the earliest Standard target's release, are in no Standard target list? I
+ran that against the 2026-12-04 snapshot and the committed lists. Of 5,454 Standard-legal identities, 1,642
+are outside the fourteen lists, all first printed before Foundations (2024-11-15), so the answer is none,
+the same as the product loop gives today. Unlike the loop, it also catches a card in a product nobody thought
+to add to <code>ADJACENT</code>, and a whole new Standard set that has no <code>targets.tsv</code> row yet.</p>
 
 <lf-component name="before-after">
 <slot name="before">
 <p><strong>Built</strong></p>
-<pre>targets.tsv      34 rows: list, kind, host, label
-                 people write 19; refresh rewrites
-                 the file and regenerates 15
-targets/*.tsv    read offline;
-                 ignored for sets and sheets
-                 when --bulk is passed
-SHEETS           host, code, label, selector
-ADJACENT         companion codes, sheet codes again
+<pre>ADJACENT         15 hosts, 28 product codes,
+                 extended by hand per release
 
-report           membership = committed or bulk
-report --bulk    membership = bulk (cubes committed)
-refresh          writes targets.tsv and targets/*.tsv</pre>
+report --bulk    "Adjacent products": 36 rows of
+                 Paper / Standard legal / Outside /
+                 Outside and missing
+                 problem line when an outside card
+                 is newer than its host
+
+new release      targets.tsv row
+                 SHEETS entry
+                 ADJACENT entry
+                 refresh</pre>
 </slot>
 <slot name="after">
 <p><strong>Recommended</strong></p>
-<pre>targets.tsv      19 rows: list, kind, label
-                 people write all of it;
-                 no tool writes it
-targets/*.tsv    the membership, always;
-                 written only by refresh
-SHEETS           host, code, label, selector
-                 (a host's sheets follow it)
-ADJACENT         companion codes only
+<pre>(no product list)
 
-report           membership = committed
-report --bulk    same counts, plus the columns
-                 that need printings, and Arena
-refresh          writes targets/*.tsv; the diff
-                 is the membership change</pre>
+report --bulk    one check over the bulk file:
+                 Standard legal, first paper printing
+                 on or after the earliest Standard
+                 target, in no Standard list
+                 -> standard_outside_targets: name
+                 no table
+
+new release      targets.tsv row
+                 SHEETS entry
+                 refresh</pre>
 </slot>
 </lf-component>
 
-<p><strong>Normal path.</strong> An author runs <code>report --set hob --missing</code> offline and the
-operator runs <code>report --bulk --set hob</code>; both count the same 188 identities.
-<strong>Likely failure.</strong> A card is banned or Scryfall corrects a printing. Today the bulk report
-quietly changes its total. After, nothing changes until <code>refresh</code> runs, and the change arrives as
-a one-line diff in <code>targets/&lt;set&gt;.tsv</code> that a person reviews.
-<strong>What must survive.</strong> Sheet lists on their own Limited rows; first-owner order with each sheet
-after its host; offline <code>--missing</code>; Arena computed from the bulk file with no committed list.
-<strong>Counterexample kept.</strong> Someone runs <code>report --bulk</code> on a stale checkout and reads
-stale totals. That is the offline report's behavior already, and <code>refresh</code> is the same bulk file
-and one more command. A sheet declared in <code>SHEETS</code> with no committed list should fail with "run
-refresh", as an orphan list does today.</p>
+<p><strong>Normal path.</strong> The operator runs the full report after a release. Nothing is outside, so
+Problems has no such line, and there is no 36-row table to read past.
+<strong>Likely failure.</strong> A release ships and nobody has added its row. Today the report says nothing
+about it. After, every card of that set is a <code>standard_outside_targets</code> line until the row is added
+and <code>refresh</code> runs; group the lines by set code so a missing set reads as one line with a count.
+<strong>What must survive.</strong> The fixture's two cases: a new companion card is flagged, an old reprint is
+not. The roadmap's other clause, keeping bonus-sheet and Commander membership distinct from Standard
+eligibility, is already carried by the separate lists.
+<strong>What changes on purpose.</strong> The per-product counts go. The last pass established that the
+"outside" counts are pre-rotation reprints nobody acts on, and promo products repeat their host's cards.
+<strong>Counterexample kept.</strong> After a rotation the cutoff stays at the oldest remaining Standard
+target, and rotated sets stop being legal, so they cannot be flagged. A Standard set older than the cutoff that
+is still legal contributes only cards printed before it. I found no case where the product loop flags a card
+the direct check misses.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. One source for membership; sheets declared once" recommendation="Fix here">
-<p><strong>This work.</strong> Two changes that settle the same ownership.</p>
-<p><em>Membership.</em> <code>report</code> reads committed lists whether or not <code>--bulk</code> is
-passed. <code>all_members</code> goes; <code>ReleaseInventory.members</code> serves only
-<code>refresh</code> and Arena. The Scryfall-only columns (new, reprinted, Limited main, adjacent products,
-Arena buckets) keep coming from the bulk file.</p>
-<p><em>Sheets.</em> <code>targets.tsv</code> lists only what a person orders: sets, cubes and Arena. Sheet
-targets are derived from <code>SHEETS</code> after their host in both modes, as
-<code>sheet_targets</code> already does. The <code>host</code> column, the 15 rows, the host-order check and
-the rewrite of <code>targets.tsv</code> in <code>refresh</code> go. <code>ADJACENT</code> drops the six
-sheet codes the report already merges in from <code>SHEETS</code>.</p>
-<p><strong>Collision to flag.</strong> The plan's done-when asks for "every Standard-era SPG and bonus-sheet
-list" in <code>targets.tsv</code>, and the earlier review accepted that. The sheet membership files stay; only
-the rows in the order file go. This is the cheap moment: no batch has edited these records yet.</p>
-<p><strong>Passed over:</strong> keeping the bulk override and adding a <code>stale_membership</code> problem
-line. It reports the split instead of removing it. Also passed over: moving the sheet selectors into
-<code>targets.tsv</code>, because <code>refresh_printings.py</code> builds engine indexes and should not read
-Wave records.</p>
+<lf-component name="decision" id="f1" title="1. Ask the Standard-coverage question of cards, not products" recommendation="Fix here">
+<p><strong>This work.</strong> Delete <code>ADJACENT</code>, the Adjacent products table and the
+<code>ADJACENT</code> branch of the <code>--set</code> filter. Add the one check described above to the bulk
+report, shown in every run regardless of <code>--set</code> because it is about the lists as a whole. Drop the
+<code>ADJACENT</code> sentence from the guide's new-release steps.</p>
+<p><strong>Collision to flag.</strong> The plan's done-when names "adjacent-product Standard-legality checks",
+and the last review kept the table on purpose. The check survives and gets wider; the table does not. This
+revisits that done-when.</p>
+<p><strong>Passed over:</strong> keeping the table as information. It costs a hand edit per release and 36
+rows per run for numbers with no action. Also passed over: deriving the product list from Scryfall's
+<code>parent_set_code</code>. That field is in the sets file, not in Default Cards, so it would add a second
+download to answer a question that does not need products.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Problems lists what someone can fix" recommendation="Fix here">
-<p><strong>This work.</strong> A full run prints 203 problem lines: 85 <code>admitted_untested</code>, 32
-<code>missing_booster_index</code>, 2 <code>missing_set_index</code> and 84
-<code>standard_outside_targets</code>. The last group is cards such as Assassin's Trophy in <code>ecc</code>
-and Clifftop Lookout in <code>fdc</code>. They are Standard-legal today through MKM and BLB, which are not
-among the fourteen post-rotation sets, so they are out of scope by design and will leave the list at rotation
-without anyone acting. Marvel Universe cards print twice, once per host.</p>
-<lf-file path="scripts/cards/coverage.py" lines="921-936"></lf-file>
-<p>The Adjacent products table already carries the count per product. Keep the table and raise a problem line
-only for an outside identity whose first paper printing is not earlier than its host's release: a new
-Standard card that the per-set lists missed. That uses <code>first_paper</code>, which the report already
-has, and is the case the check was added for. Every card sampled today is an older reprint, so the group
-should drop to zero or close to it.</p>
-<p><strong>Passed over:</strong> a catch-all <code>standard</code> target that owns these identities. They
-are not part of post-rotation Standard, so giving them an owner would widen the scope.</p>
+<lf-component name="decision" id="f2" title="2. 59 cards are tested in another set's file" recommendation="File Task">
+<p><strong>Separate outcome.</strong> The audit counts a card as tested only when its name is a string literal
+in the test file of the set that defines it, which is the repository's filing rule:</p>
+<lf-file path="managym/cards/tests/cards/README.md" lines="70-71"></lf-file>
+<p>Batches have not always followed it for reprints. A reprint is defined under its first printing, and the
+batch that built it often filed the test with the batch's own set. Chandra, Torch of Defiance is
+<code>kld.chandra_torch_of_defiance</code> and has three directed tests in <code>fra.rs</code>; Jazal Goldmane
+and Prayer of Binding are tested in <code>fdn.rs</code>. The effect on the numbers:</p>
+<table>
+<thead><tr><th>List</th><th>Admitted</th><th>Verified</th><th>Untested lines</th><th>Named in another card test file</th></tr></thead>
+<tbody>
+<tr><td>fdn</td><td>512</td><td>484</td><td>28</td><td>27</td></tr>
+<tr><td>fra</td><td>280</td><td>274</td><td>6</td><td>2</td></tr>
+<tr><td>tla</td><td>279</td><td>277</td><td>2</td><td>2</td></tr>
+<tr><td>vow</td><td>225</td><td>217</td><td>8</td><td>1</td></tr>
+<tr><td>all admitted</td><td>1680</td><td></td><td>85</td><td>59</td></tr>
+</tbody>
+</table>
+<p>The audit is right to hold the rule. Counting a mention in any file would mark every card used as a prop
+(Vizier of the Menagerie is named in four files that are not about it). What it takes: go through the 59
+lines, move each directed test to its card's set file, and write a test where the mention was only a prop. The
+report's "also named in" hint already says where to look.</p>
+<p><strong>Why not here:</strong> it edits Rust card tests across 42 set files and adds no audit
+concept. <strong>Until then,</strong> a closure report should quote the count with the hint: Foundations has
+one card with no test mention anywhere (Kaito, Cunning Infiltrator), not 28.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Two front-door details" recommendation="Fix here">
-<p><strong>This work.</strong> Both are a sentence or a cell.</p>
-<p><em>Read once.</em> <code>card-batch.md</code> tells the author to run <code>--missing</code> and then look
-the same cards up in <code>review.jsonl</code> by Oracle ID:</p>
-<lf-file path=".lf/skills/card-batch.md" lines="11-21"></lf-file>
-<p><code>--missing</code> prints every judgment field the file holds for an unbuilt card. The Oracle ID is
-there for the one moment the author edits or removes a row. Say that, in both card skills.</p>
-<p><em>One label, two numbers.</em> The Ownership table's first row reads <code>Admitted | main | 1680</code>
-with the bulk file and <code>1533</code> without it. Offline, the join can only name catalog cards that
-appear in some committed list and silently skips the other 147. Print <code>requires --bulk</code> in that
-cell offline, as the other Scryfall-only cells do.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. The engine's boosters do not open the sheets the audit counts" recommendation="File Task">
-<p><strong>Separate outcome, carried from the plan's deferred findings.</strong> The report now shows the gap
-in numbers: <code>msh-mar</code> 6, <code>sos-soa</code> 7, <code>spm-mar</code> 5, <code>trk-sds</code> 3 and
-<code>tmt-pza</code> 1 admitted cards are missing from their host's booster index, and all 10
-<code>fra-spg</code> cards wait on FRA's unpopulated booster flags. Closing it means pairing those sheets in
-<code>refresh_printings.py</code> and deleting <code>indexed_in_boosters</code>.</p>
-<p><strong>Why not here:</strong> it changes what <code>Limited.of_boosters</code> opens, which is an engine
-pool change nobody has approved.</p>
+<lf-component name="decision" id="f3" title="3. The engine's boosters do not open the sheets the audit counts" recommendation="File Task">
+<p><strong>Separate outcome, carried unchanged from the plan's deferred findings.</strong> 32
+<code>missing_booster_index</code> lines: all 10 <code>fra-spg</code> cards, plus admitted cards on
+<code>msh-mar</code>, <code>sos-soa</code>, <code>spm-mar</code>, <code>trk-sds</code> and
+<code>tmt-pza</code>. Closing it means pairing those sheets in <code>refresh_printings.py</code> and deleting
+<code>indexed_in_boosters</code>. It changes what <code>Limited.of_boosters</code> opens, an engine pool change
+outside this Task.</p>
 </lf-component>
 
 <h2>Notes (no fix asked)</h2>
 <ul>
 <li><strong>1. No row carries a defect.</strong> <code>defects</code>, defect-only rows,
-<code>--tasks-json</code> and the two defect problem kinds have no data yet. The roadmap asks for "no open
-linked defect" in the definition of verified, so the field stays. If the first real defect shows the shape is
-wrong, it is cheap to change then.</li>
-<li><strong>2. 329 unbuilt identities have no judgment</strong> (294 TRK, 35 VOW), because no November
-ledger covered them. <code>--missing</code> shows a blank cohort and <code>card-batch.md</code> says to review
-before batching, so the TRK batch plans absorb it. No conversion can recover it.</li>
-<li><strong>3. <code>off-standard</code> prints its stage as "VOW".</strong> A second off-Standard set would
-be labeled VOW in the Ownership table and the Arena bucket columns. Speculative until one is requested; the
-fix would be to use the list's own code.</li>
-<li><strong>4. <code>--set</code> takes a target list or an authored set code.</strong> They coincide for
-every target set, and <code>--set lea</code> keeps what the deleted scanner offered. Fine as it is.</li>
-<li><strong>5. "Tested" still means "named in the set's test file".</strong> The guide says so. The
-set-closure bar in the roadmap is stronger and is judged in review.</li>
-<li><strong>6. Leftovers for the compress pass.</strong> <code>coverage.py</code> assigns <code>ROOT</code>
-twice, names the records directory both <code>RECORDS</code> and <code>WAVE</code>, and never reads
-<code>RECORDS</code>, <code>CARD_TESTS</code> or <code>BOOSTERS</code>.</li>
+<code>--tasks-json</code> and the two defect problem kinds have no data yet. The roadmap's definition of
+verified needs the field. Reshape it on the first real defect if it is wrong.</li>
+<li><strong>2. 329 unbuilt identities have no judgment</strong> (294 TRK, 35 VOW). <code>--missing</code>
+shows a blank cohort and <code>card-batch.md</code> says to review before batching.</li>
+<li><strong>3. <code>off-standard</code> prints its stage as "VOW".</strong> Speculative until a second
+off-Standard set is requested; the fix would be the list's own code.</li>
+<li><strong>4. <code>copies</code> is stored and never reported.</strong> 111 cube rows hold more than one
+copy. Ownership counts identities, which is what the Wave tracks. The column keeps what the cube export said
+and costs nothing; leave it.</li>
+<li><strong>5. "Tested" is still "named in the set's test file".</strong> A prop mention in the card's own
+file counts. The guide says so, and the roadmap's directed-test bar for closure is judged in review.</li>
+<li><strong>6. Correction to the previous page.</strong> It described the 85 <code>admitted_untested</code>
+lines as cards "with no test mention". 26 have none; 59 are named in another card test file (finding 2).</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Membership source in report --bulk">
-<p>1. Should <code>report</code> count from the committed lists even when it has the bulk file (finding 1)?</p>
-<button data-value="1a">1a. Committed always; refresh is the only way lists change</button>
-<button data-value="1b">1b. Bulk overrides, as built</button>
-<button data-value="1c">1c. Bulk overrides, plus a stale-list problem line</button>
+<div data-choice="q1" data-label="1. Companion products">
+<p>1. Should the report ask "which new Standard-legal cards are in no Standard list" directly and drop
+<code>ADJACENT</code> and its table (finding 1)? This revisits the plan's done-when.</p>
+<button data-value="1a">1a. One check over the bulk file; no product list, no table</button>
+<button data-value="1b">1b. Add the direct check and keep the table and list</button>
+<button data-value="1c">1c. As built</button>
 </div>
 
-<div data-choice="q2" data-label="2. Sheet rows in targets.tsv">
-<p>2. Should <code>targets.tsv</code> list only sets, cubes and Arena, with sheets derived from
-<code>SHEETS</code> (finding 1)? This revisits the plan's done-when and changes a committed file format.</p>
-<button data-value="2a">2a. Derive sheets; 19 hand-written rows, no host column</button>
-<button data-value="2b">2b. Keep the 34 rows, as built</button>
+<div data-choice="q2" data-label="2. Tests filed with another set">
+<p>2. What should happen to the 59 cards whose only test mention is in another set's file (finding 2)?</p>
+<button data-value="2a">2a. File a Task to move or write the tests; the audit keeps the rule</button>
+<button data-value="2b">2b. Count a mention in any card test file as tested</button>
+<button data-value="2c">2c. Leave the lines; closure reports quote the hint</button>
 </div>
 
-<div data-choice="q3" data-label="3. Standard-legal cards outside the fourteen sets">
-<p>3. What should the report do with Standard-legal identities found only in companion products
-(finding 2)?</p>
-<button data-value="3a">3a. Table count for all; a problem line only for new cards</button>
-<button data-value="3b">3b. Table count only</button>
-<button data-value="3c">3c. Keep all 84 lines, as built</button>
-</div>
-
-<div data-question="q4" data-label="4. Anything this review read wrongly">
+<div data-question="q3" data-label="3. Anything this review read wrongly">
 <textarea></textarea>
 </div>
