@@ -146,7 +146,7 @@ fn recoup() -> CardDefinition {
                     CardPredicate::card_type(CardType::Sorcery),
                 )),
                 until: PlayDuration::ThisTurn,
-                terms: Box::new(PlayTerms::flashback(PlayCost::Normal)),
+                terms: Box::new(PlayTerms::flashback(PlayCost::OwnManaCost)),
             }],
             statics: vec![StaticAbility::Flashback {
                 mana: ManaCost::parse("{3}{R}"),

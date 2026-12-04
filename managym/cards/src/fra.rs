@@ -1,4 +1,6 @@
 //! Reality Fracture.
+use std::sync::Arc;
+
 use super::enters_prepared;
 use managym_cards_shared::threshold;
 use managym_state::ability::Modes;
@@ -3764,7 +3766,7 @@ fn omnipresence() -> CardDefinition {
             name: "Omnipresence".into(),
             mana_cost: Some(ManaCost::parse("{5}{G}{G}{G}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::PlayPermission(Box::new(StaticPlay::new(PlayScope::Zone { zone: ZoneType::Hand, owner: Actor::You }, PlayTerms { cost: PlayCost::WithoutPayingManaCost,max_mana_value: Some(ObjectSelector::each_you_control(CardPredicate::creature()).count()), ..PlayTerms::default() })))],
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::new(PlayScope::Zone { zone: ZoneType::Hand, owner: Actor::You }, PlayTerms { cost: PlayCost::WithoutPayingManaCost,max_mana_value: Some(ObjectSelector::each_you_control(CardPredicate::creature()).count()), ..PlayTerms::default() })))],
             text_box: "You may cast spells with mana value less than or equal to the number of creatures you control from your hand without paying their mana costs.".into(),
             ..Default::default()
         },
@@ -5032,7 +5034,7 @@ fn stingcaster_mage() -> CardDefinition {
                     CardPredicate::instant_or_sorcery(),
                 )),
                 until: PlayDuration::ThisTurn,
-                terms: Box::new(PlayTerms::flashback(PlayCost::Normal)),
+                terms: Box::new(PlayTerms::flashback(PlayCost::OwnManaCost)),
             }])],
             ..Default::default()
         },

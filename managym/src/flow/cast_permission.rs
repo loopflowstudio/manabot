@@ -17,6 +17,8 @@
 // record alone answers whether an exiled card is face down and who may see
 // it; a play grant never does.
 
+use std::{borrow::Cow, ops::Deref, sync::Arc};
+
 use crate::{
     agent::action::AgentError,
     cards::content_pack::spell_face,
@@ -61,7 +63,7 @@ pub(super) struct StaticPlaySource {
     pub permanent_id: PublicId,
     pub controller: PlayerId,
     pub slot: u8,
-    pub ability: StaticPlay,
+    pub ability: Arc<StaticPlay>,
 }
 
 impl StaticPlaySource {
@@ -132,17 +134,35 @@ impl PlayGrant {
 }
 
 pub(super) struct PlayPermission<'a> {
-    pub terms: std::borrow::Cow<'a, PlayTerms>,
+    pub terms: PermissionTerms<'a>,
     pub scope: Option<PlayScope>,
     pub keyword: Option<PlayKeyword>,
     pub limit: PlayLimit,
     pub fixed_cost: Option<&'a ManaCost>,
 }
 
+pub(super) enum PermissionTerms<'a> {
+    Borrowed(&'a PlayTerms),
+    Keyword(PlayTerms),
+    Static(Arc<StaticPlay>),
+}
+
+impl Deref for PermissionTerms<'_> {
+    type Target = PlayTerms;
+
+    fn deref(&self) -> &PlayTerms {
+        match self {
+            Self::Borrowed(terms) => terms,
+            Self::Keyword(terms) => terms,
+            Self::Static(play) => &play.terms,
+        }
+    }
+}
+
 impl PlayPermission<'_> {
     pub(super) fn mana_cost(&self, spell: &PrintedCharacteristics) -> Option<ManaCost> {
         match &self.terms.cost {
-            PlayCost::Normal => spell.mana_cost.clone(),
+            PlayCost::Normal | PlayCost::OwnManaCost => spell.mana_cost.clone(),
             PlayCost::WithoutPayingManaCost => Some(ManaCost::default()),
             PlayCost::Mana(cost) => Some(cost.clone()),
             PlayCost::WaterbendManaValue => self.fixed_cost.cloned().or_else(|| {
@@ -651,7 +671,7 @@ impl Game {
 
     fn grant_permission(grant: &PlayGrant) -> PlayPermission<'_> {
         PlayPermission {
-            terms: std::borrow::Cow::Borrowed(&grant.terms),
+            terms: PermissionTerms::Borrowed(&grant.terms),
             scope: None,
             keyword: grant.keyword,
             limit: PlayLimit::Unlimited,
@@ -664,16 +684,23 @@ impl Game {
         object: ObjectId,
         route: PlayRoute,
     ) -> Option<PlayPermission<'_>> {
-        use std::borrow::Cow;
-        let (play, keyword) = match route {
+        let (terms, scope, keyword, limit) = match route {
             PlayRoute::Hand => return None,
             PlayRoute::Grant(key) => {
                 return self.grant_by_key(object, key).map(Self::grant_permission)
             }
-            PlayRoute::SelfCard(slot) => self.state[object]
-                .statics
-                .get(usize::from(slot))?
-                .play_permission()?,
+            PlayRoute::SelfCard(slot) => {
+                let (play, keyword) = self.state[object]
+                    .statics
+                    .get(usize::from(slot))?
+                    .play_permission()?;
+                let (scope, limit) = (play.from, play.limit);
+                let terms = match play {
+                    Cow::Borrowed(play) => PermissionTerms::Borrowed(&play.terms),
+                    Cow::Owned(play) => PermissionTerms::Keyword(play.terms),
+                };
+                (terms, scope, keyword, limit)
+            }
             PlayRoute::Static { source, slot, .. } => {
                 let board = self.layer_board();
                 let play = board
@@ -681,18 +708,17 @@ impl Game {
                     .iter()
                     .flat_map(|rules| &rules.play_permissions)
                     .find(|entry| entry.source == source && entry.slot == slot)?;
-                (Cow::Owned(play.ability.clone()), None)
+                (
+                    PermissionTerms::Static(Arc::clone(&play.ability)),
+                    play.ability.from,
+                    None,
+                    play.ability.limit,
+                )
             }
-        };
-        let scope = Some(play.from);
-        let limit = play.limit;
-        let terms = match play {
-            Cow::Borrowed(play) => Cow::Borrowed(&play.terms),
-            Cow::Owned(play) => Cow::Owned(play.terms),
         };
         Some(PlayPermission {
             terms,
-            scope,
+            scope: Some(scope),
             keyword,
             limit,
             fixed_cost: None,
@@ -797,7 +823,6 @@ impl Game {
 mod tests {
     use super::*;
     use crate::cards::content_pack::default_content_pack;
-    use std::borrow::Cow;
 
     #[test]
     fn catalog_play_route_codes_follow_scope_and_keyword() {
@@ -813,7 +838,7 @@ mod tests {
                     .filter_map(|ability| ability.play_permission())
                 {
                     let code = PlayPermission {
-                        terms: Cow::Borrowed(&play.terms),
+                        terms: PermissionTerms::Borrowed(&play.terms),
                         scope: Some(play.from),
                         keyword,
                         limit: play.limit,

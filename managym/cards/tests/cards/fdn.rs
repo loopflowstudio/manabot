@@ -580,6 +580,38 @@ fn creatures(s: &mut crate::support::game::Scenario, player: usize, count: usize
     }
 }
 
+#[test]
+fn blasphemous_edict_can_pay_its_alternative_when_exiled_on_departure() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{top_spell, zone_of},
+        play::cast_card,
+    };
+    use managym::flow::cast_permission::PlayGrant;
+
+    let mut names = vec!["Blasphemous Edict"];
+    names.extend(CREATURES);
+    let mut s = five_color_unfunded_setup(&names);
+    creatures(&mut s, 0, 7);
+    creatures(&mut s, 1, 6);
+    let edict = plant_in_graveyard(&mut s, 0, "Blasphemous Edict");
+    s.set_player_mana_pool(0, "B");
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        edict,
+        PlayerId(0),
+        PlayDuration::ThisTurn,
+        PlayTerms {
+            leave_stack: LeaveStack::Exile,
+            ..PlayTerms::default()
+        },
+    ));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, edict);
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, edict), Some(ZoneType::Exile));
+}
+
 fn creature_count(s: &crate::support::game::Scenario, player: usize) -> usize {
     CREATURES
         .iter()

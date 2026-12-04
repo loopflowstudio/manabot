@@ -1,4 +1,6 @@
 //! Dominaria.
+use std::sync::Arc;
+
 use managym_state::ability::{Actor, EffectValue, Scope};
 use managym_state::permission::{PlayLimit, PlayScope, PlayTerms, StaticPlay};
 use managym_state::zone::ZoneType;
@@ -218,7 +220,7 @@ fn muldrotha() -> CardDefinition {
             power: Some(6),
             toughness: Some(6),
             statics: vec![managym_state::card::StaticAbility::PlayPermission(
-                Box::new(StaticPlay {
+                Arc::new(StaticPlay {
                     limit: PlayLimit::OncePerPermanentTypeEachTurn,
                     ..StaticPlay::new(
                         PlayScope::Zone {

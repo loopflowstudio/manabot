@@ -7711,6 +7711,41 @@ fn a_free_cast_is_never_cleaved() {
     assert_eq!(cast_profiles(&mut s, idea), [SpellProfile::Front]);
 }
 
+#[test]
+fn cleave_is_available_with_normal_cost_and_exile_on_departure() {
+    use managym::{
+        flow::cast_permission::PlayGrant,
+        state::permission::{LeaveStack, PlayDuration, PlayTerms},
+    };
+
+    let mut s = five_color_setup(&["Inspired Idea", "Iroh, Grand Lotus"]);
+    s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
+    let idea = plant_in_graveyard(&mut s, 0, "Inspired Idea");
+    s.set_player_mana_pool(0, "4UU");
+    assert_eq!(cast_profiles(&mut s, idea), [SpellProfile::Front]);
+
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        idea,
+        PlayerId(0),
+        PlayDuration::ThisTurn,
+        PlayTerms {
+            leave_stack: LeaveStack::Exile,
+            ..PlayTerms::default()
+        },
+    ));
+    assert_eq!(
+        cast_profiles(&mut s, idea),
+        [
+            SpellProfile::Front,
+            SpellProfile::Front,
+            SpellProfile::Cleaved
+        ],
+    );
+    play::cast_profile(&mut s, idea, SpellProfile::Cleaved);
+    resolve_top_and_settle(&mut s);
+    assert_eq!(zone_of(&s, idea), Some(ZoneType::Exile));
+}
+
 /// Hullbreaker Horror's first mode returns only a spell you don't control.
 #[test]
 fn hullbreaker_horror_returns_only_a_spell_you_dont_control() {

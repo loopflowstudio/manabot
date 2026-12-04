@@ -1,5 +1,7 @@
 //! Current TLA cards.
 //! Each card is one function returning its engine `CardDefinition`.
+use std::sync::Arc;
+
 use managym_state::ability::Modes;
 use managym_state::ability::{CastFrom, CastManaValue, CastWindow, TurnCount};
 use managym_state::mana::ManaSpending;
@@ -4668,7 +4670,7 @@ fn hakoda_selfless_commander() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             statics: vec![
                 StaticAbility::LookAtLibraryTop,
-                StaticAbility::PlayPermission(Box::new(StaticPlay::new(
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
                     PlayScope::LibraryTop { owner: Actor::You },
                     PlayTerms {
                         predicate: CardPredicate {
@@ -5214,7 +5216,7 @@ fn iroh_grand_lotus() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             statics: vec![
-                StaticAbility::PlayPermission(Box::new(StaticPlay::new(
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
                     PlayScope::Zone {
                         zone: ZoneType::Graveyard,
                         owner: Actor::You,
@@ -5225,7 +5227,7 @@ fn iroh_grand_lotus() -> CardDefinition {
                         ..PlayTerms::flashback(PlayCost::Mana(ManaCost::parse("{1}")))
                     },
                 ))),
-                StaticAbility::PlayPermission(Box::new(StaticPlay::new(
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
                     PlayScope::Zone {
                         zone: ZoneType::Graveyard,
                         owner: Actor::You,
@@ -5236,7 +5238,7 @@ fn iroh_grand_lotus() -> CardDefinition {
                             ..CardPredicate::instant_or_sorcery()
                         },
                         own_turn_only: true,
-                        ..PlayTerms::flashback(PlayCost::Normal)
+                        ..PlayTerms::flashback(PlayCost::OwnManaCost)
                     },
                 ))),
             ],

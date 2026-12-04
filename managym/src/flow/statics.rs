@@ -780,7 +780,7 @@ impl Game {
                                     permanent_id: public_id,
                                     controller,
                                     slot: u8::try_from(slot).expect("static ability slot"),
-                                    ability: (**play).clone(),
+                                    ability: Arc::clone(play),
                                 });
                             }
                         }
@@ -2141,6 +2141,16 @@ impl Game {
             .route
             .and_then(|route| self.resolve_play_permission(object, route))
             .is_some_and(|permission| permission.terms.flash);
+        self.has_instant_timing_with_flash(player, object, cast, granted_flash)
+    }
+
+    pub(super) fn has_instant_timing_with_flash(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: crate::flow::game::CastChoices,
+        granted_flash: bool,
+    ) -> bool {
         let spell = cast.spell(&self.state[object]);
         cast.flash_surcharge
             || granted_flash

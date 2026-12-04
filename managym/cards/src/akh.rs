@@ -1,4 +1,6 @@
 //! Amonkhet.
+use std::sync::Arc;
+
 use managym_state::ability::ObjectSelector;
 use managym_state::ability::{
     Ability, Actor, Effect, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
@@ -115,7 +117,7 @@ fn vizier_of_the_menagerie() -> CardDefinition {
             toughness: Some(4),
             statics: vec![
                 StaticAbility::LookAtLibraryTop,
-                StaticAbility::PlayPermission(Box::new(StaticPlay::new(PlayScope::LibraryTop { owner: Actor::You }, PlayTerms { predicate: CardPredicate::creature(), ..PlayTerms::default() }))),
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(PlayScope::LibraryTop { owner: Actor::You }, PlayTerms { predicate: CardPredicate::creature(), ..PlayTerms::default() }))),
                 StaticAbility::SpendAnyManaToCast(CardPredicate::creature()),
             ],
             text_box: "You may look at the top card of your library any time.\nYou may cast creature spells from the top of your library.\nYou can spend mana of any type to cast creature spells.".into(),

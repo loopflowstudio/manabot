@@ -1,4 +1,6 @@
 //! Innistrad: Crimson Vow.
+use std::sync::Arc;
+
 use managym_cards_shared::slow_land;
 use managym_state::permission::{
     PlayCost, PlayDuration, PlayLimit, PlayScope, PlayTerms, StaticPlay,
@@ -7211,7 +7213,7 @@ fn cemetery_illuminator() -> CardDefinition {
             abilities: vec![enters_or_attacks(vec![exile_from_a_graveyard(None, Vec::new())])],
             statics: vec![
                 StaticAbility::LookAtLibraryTop,
-                StaticAbility::PlayPermission(Box::new(StaticPlay { limit: PlayLimit::OnceEachTurn, ..StaticPlay::new(PlayScope::LibraryTop { owner: Actor::You }, PlayTerms { predicate: CardPredicate::default()
+                StaticAbility::PlayPermission(Arc::new(StaticPlay { limit: PlayLimit::OnceEachTurn, ..StaticPlay::new(PlayScope::LibraryTop { owner: Actor::You }, PlayTerms { predicate: CardPredicate::default()
                         .with_source(SourceRelation::SharesCardTypeWithExiledWithSource), ..PlayTerms::default() }) })),
             ],
             ..creature(
@@ -7417,7 +7419,7 @@ fn jacob_hauken_inspector() -> CardDefinition {
                     EffectValue::Fixed(1),
                 ))),
             }],
-            statics: vec![StaticAbility::PlayPermission(Box::new(StaticPlay {
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay {
                 limit: PlayLimit::OnceEachTurn,
                 ..StaticPlay::new(
                     PlayScope::ExiledWithSource,
@@ -7766,7 +7768,7 @@ fn grolnok_the_omnivore() -> CardDefinition {
                     }],
                 },
             ],
-            statics: vec![StaticAbility::PlayPermission(Box::new(StaticPlay::new(
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
                 PlayScope::ExiledWithCounter {
                     counter: CounterKind::Croak,
                     owner: Actor::You,

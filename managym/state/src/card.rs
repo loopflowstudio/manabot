@@ -1678,7 +1678,7 @@ pub enum StaticAbility {
     SpellsCantBeCountered(CardPredicate),
     /// One continuous effect whose parts may apply in different layers.
     Continuous(StaticContinuous),
-    PlayPermission(Box<StaticPlay>),
+    PlayPermission(Arc<StaticPlay>),
     /// The controller may cast spells as though they had flash.
     CastSpellsAsThoughFlash(CardPredicate),
     /// Each matching permanent you control has "{T}: Add one mana of any
@@ -1886,6 +1886,16 @@ impl StateBasedActions {
 }
 
 impl StaticAbility {
+    pub fn play_scope(&self) -> Option<PlayScope> {
+        match self {
+            Self::PlayPermission(play) => Some(play.from),
+            Self::Flashback { .. } | Self::Disturb(_) => {
+                Some(PlayScope::ThisCard(ZoneType::Graveyard))
+            }
+            _ => None,
+        }
+    }
+
     pub fn play_permission(
         &self,
     ) -> Option<(std::borrow::Cow<'_, StaticPlay>, Option<PlayKeyword>)> {
@@ -1910,10 +1920,7 @@ impl StaticAbility {
             _ => return None,
         };
         Some((
-            Cow::Owned(StaticPlay::new(
-                PlayScope::ThisCard(ZoneType::Graveyard),
-                terms,
-            )),
+            Cow::Owned(StaticPlay::new(self.play_scope()?, terms)),
             Some(keyword),
         ))
     }

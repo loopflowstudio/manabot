@@ -2366,7 +2366,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
                 toughness: EffectValue::Fixed(2),
             }],
         }),
-        StaticAbility::PlayPermission(Box::new(StaticPlay::new(
+        StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
             PlayScope::LibraryTop { owner: Actor::You },
             PlayTerms::default(),
         ))),

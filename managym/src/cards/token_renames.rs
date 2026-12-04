@@ -657,6 +657,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "StaticAbility::OpponentsEnterTapped", None),
     (Structure, "/StaticAbility::OpponentsEnterTapped", None),
     // Play permissions describe scope, limits and terms independently.
+    // `PlayCost::OwnManaCost` is new: no previous token named that cost alone.
     (Variant, "StaticAbility::PlayUnownedExiledWithCounter", None),
     (
         Structure,
@@ -1300,6 +1301,13 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn own_mana_cost_is_a_new_play_permission_token() {
+        let name = "PlayCost::OwnManaCost";
+        assert!(PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(name))));
+        assert!(token_renames().all(|(_, old, successor)| old != name && successor != Some(name)));
     }
 
     #[test]

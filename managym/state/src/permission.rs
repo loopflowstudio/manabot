@@ -114,12 +114,20 @@ pub enum PlayLimit {
 pub enum PlayCost {
     #[default]
     Normal,
+    /// An alternative cost equal to the spell's own mana cost.
+    OwnManaCost,
     WithoutPayingManaCost,
     Mana(ManaCost),
     /// Generic mana equal to mana value, fixed when the grant is created.
     WaterbendManaValue,
     /// Read from the printing occupying a face-down foretell slot.
     Foretell,
+}
+
+impl PlayCost {
+    pub fn is_alternative(&self) -> bool {
+        *self != Self::Normal
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]

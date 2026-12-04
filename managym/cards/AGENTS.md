@@ -204,12 +204,13 @@ Activated abilities that function from hand or graveyard set
 `activated_abilities`.
 
 Play-from-another-zone permissions share `PlayTerms` (`managym/state/src/permission.rs`):
-non-keyword statics use `StaticAbility::PlayPermission(Box<StaticPlay>)` with a
+non-keyword statics use `StaticAbility::PlayPermission(Arc<StaticPlay>)` with a
 required `PlayScope`, while exact-object grants use `Effect::GrantPlay` or
 `Effect::ExileLinked` with a required `PlayDuration`. Keep printed
 `StaticAbility::Flashback`, `StaticAbility::Disturb` and `StaticAbility::Foretell`
 authored by keyword name (`StaticAbility::play_permission()` expands `Flashback`
-and `Disturb` for evaluation) and keep resolution-time casts on
+and `Disturb` for evaluation). Use `PlayTerms::flashback(PlayCost::OwnManaCost)`
+for a grant of flashback at the spell's mana cost. Keep resolution-time casts on
 `Effect::MayCast(CastWindow)` sharing `LeaveStack`. Maximum hand size changes
 use `Modification::MaxHandSize(MaxHandSize::{Set, Adjust, Unlimited})`, authored
 on permanents via `StaticAbility::ControllerHas` and on effects via continuous

@@ -1622,7 +1622,7 @@ value. Static abilities and resolving effects each supply their own binding, so
 a static ability always names a `PlayScope` and an effect grant always names a
 `PlayDuration`.
 
-For a static ability (`StaticAbility::PlayPermission(Box<StaticPlay>)`),
+For a static ability (`StaticAbility::PlayPermission(Arc<StaticPlay>)`),
 `StaticPlay` combines `from: PlayScope`, `who: Actor`, `limit: PlayLimit` and
 `terms: PlayTerms`. Cemetery Illuminator lets its controller cast one spell a
 turn from the top of their library when it shares a card type with a linked
@@ -1632,7 +1632,7 @@ by paying an additional counter-removal cost:
 ```rust
 // Cemetery Illuminator: once each turn, cast a spell from the top of your library
 // that shares a card type with a card exiled with this creature.
-StaticAbility::PlayPermission(Box::new(StaticPlay {
+StaticAbility::PlayPermission(Arc::new(StaticPlay {
     from: PlayScope::LibraryTop { owner: Actor::You },
     who: Actor::You,
     limit: PlayLimit::OnceEachTurn,
@@ -1646,7 +1646,7 @@ StaticAbility::PlayPermission(Box::new(StaticPlay {
 // Quilled Greatwurm: cast this card from your graveyard by removing six
 // counters of any kind from among creatures you control in addition to paying
 // its other costs.
-StaticAbility::PlayPermission(Box::new(StaticPlay {
+StaticAbility::PlayPermission(Arc::new(StaticPlay {
     from: PlayScope::ThisCard(ZoneType::Graveyard),
     who: Actor::You,
     limit: PlayLimit::Unlimited,
@@ -1700,7 +1700,7 @@ Effect::ExileLinked {
   fields cover dynamic mana-value caps (`max_mana_value`), face restrictions
   (`PlayFace::{Any, FrontOnly, TransformedBack}`), timing (`own_turn_only`,
   `flash`), extra `condition` checks, alternative costs
-  (`PlayCost::{Normal, WithoutPayingManaCost, Mana, WaterbendManaValue, Foretell}`),
+  (`PlayCost::{Normal, OwnManaCost, WithoutPayingManaCost, Mana, WaterbendManaValue, Foretell}`),
   `additional_costs`, mana-spending freedom (`ManaSpending`), and stack
   departure replacements
   (`LeaveStack::{Normal, Exile, ExileInsteadOfGraveyard, AdventureExile}`).
@@ -1734,12 +1734,14 @@ Effect::ExileLinked {
   Resolution-time casts stay on `Effect::MayCast(CastWindow)` and share
   `LeaveStack`. A granted flashback ("gains flashback", Iroh's "have
   flashback") is `PlayTerms::flashback(cost)`: front face only, exiled on
-  leaving the stack. Outside a keyword static, the `flashback` fields on cast
+  leaving the stack. Use `PlayCost::OwnManaCost` for flashback at the spell's
+  mana cost. Outside a keyword static, the `flashback` fields on cast
   permissions, grant terms and stack objects mean `LeaveStack::Exile`.
 - **Rules guards.** `PlayFace::FrontOnly` excludes Adventures, Omens, back
   faces and cleaved casts; `PlayFace::TransformedBack` admits only transforming
-  back faces; any non-`Normal` `PlayCost` rejects cleaved casts (CR 118.9a); a
-  card with no mana cost is uncastable under `PlayCost::Normal`; and a
+  back faces; only `PlayCost::Normal` lets the caster choose the spell's own
+  alternative cost, including cleave (CR 118.9a). A card with no mana cost
+  requires a payable alternative cost, and a
   hand-only restriction (`casts_only_from_hand`) blocks non-hand spells without
   blocking land plays (CR 305.1). Both
   `SourceRelation::SharesCardTypeWithExiledWithSource` and

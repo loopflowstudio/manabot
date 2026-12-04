@@ -1,4 +1,6 @@
 //! Foundations cards, expressed in the engine's shared rules vocabulary.
+use std::sync::Arc;
+
 use managym_cards_shared::threshold;
 use managym_state::ability::Modes;
 use managym_state::ability::{
@@ -3524,7 +3526,7 @@ fn quilled_greatwurm() -> CardDefinition {
                     EffectValue::TriggeringAmount,
                 )],
             }],
-            statics: vec![StaticAbility::PlayPermission(Box::new(StaticPlay::new(
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
                 PlayScope::ThisCard(ZoneType::Graveyard),
                 PlayTerms {
                     face: PlayFace::FrontOnly,
@@ -3684,7 +3686,7 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                     otherwise: vec![],
                 }],
             }],
-            statics: vec![StaticAbility::PlayPermission(Box::new(StaticPlay::new(
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
                 PlayScope::ExiledWithCounter {
                     counter: CounterKind::Stash,
                     owner: Actor::Opponent,
@@ -3738,7 +3740,7 @@ fn sphinx_of_forgotten_lore() -> CardDefinition {
                         },
                     )),
                     until: PlayDuration::ThisTurn,
-                    terms: Box::new(PlayTerms::flashback(PlayCost::Normal)),
+                    terms: Box::new(PlayTerms::flashback(PlayCost::OwnManaCost)),
                 }],
             }],
             ..Default::default()

@@ -139,6 +139,7 @@ const STATES: &[(&str, &str)] = &[
     ("bargain-forage", "Archon's Glory + Feed the Cycle; N artifacts and tokens cycling five kinds and N graveyard cards; bargain's sacrifice and forage's exile are single picks among N, never subsets"),
     ("militant-mill", "Dread Summons mills eight cards from each library with N Dryad Militants on the battlefield"),
     ("graveyard-routes", "Muldrotha and Zul Ashur over N graveyard cards cycling artifact, creature, Zombie and land kinds; the granted checkpoint overlaps Zul's exact-object grant with Muldrotha's type routes on one Zombie"),
+    ("play-permissions", "Omniscience and Omnipresence overlap on hand casts, Vizier admits a creature from the top, and Iroh and Muldrotha admit N mixed graveyard cards including printed flashback"),
     ("profile-hand", "N hand cards cycling Omen and Adventure creatures, N + 6 lands cycling basics and two restricted sources, N opposing Gray Ogres; every card offers two profiles, each inset spell targets every Ogre. Offers stay linear; search grows about N cubed only through the restricted sources' payment search (with basics alone it makes no payment calls), the residual of restricted-filter"),
     ("prepared-copies", "N Emergency Phytomedics entered prepared, each holding its own Seed Suture copy in exile, N Plains and N Gray Ogres per side; one cast offer per copy, each targeting every creature. Size 64 exceeds the harness's 4096 fact rows (5376); 32 is the largest"),
     ("unprepared-copies", "prepared-copies' board with the Phytomedics forced onto the battlefield unprepared; the zero-link control"),
@@ -892,6 +893,34 @@ fn recipe(name: &str, size: usize) -> Recipe {
             ];
             seat.graveyard
                 .extend(kinds.iter().cycle().take(size).map(|name| name.to_string()));
+        }
+        "play-permissions" => {
+            let seat = &mut seats[0];
+            for card in [
+                "Omniscience",
+                "Omnipresence",
+                "Vizier of the Menagerie",
+                "Iroh, Grand Lotus",
+                "Muldrotha, the Gravetide",
+            ] {
+                seat.add(card, 1);
+            }
+            for land in ["Forest", "Island", "Swamp", "Mountain"] {
+                seat.add(land, 2);
+            }
+            seat.hand
+                .extend(["Gray Ogre".into(), "Lightning Bolt".into()]);
+            seat.library_top.push("Gray Ogre".into());
+            let cards = [
+                "Prophetic Prism",
+                "Badgermole Cub",
+                "Forest",
+                "Revenge of the Rats",
+                "Inspiration from Beyond",
+                "Lightning Bolt",
+            ];
+            seat.graveyard
+                .extend(cards.iter().cycle().take(size).map(|name| name.to_string()));
         }
         "profile-hand" => {
             let cards = [
