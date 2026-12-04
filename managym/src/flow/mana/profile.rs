@@ -48,10 +48,12 @@ impl BoardArithmeticProfile {
     }
 
     pub(in crate::flow) fn add_static(&mut self, ability: &StaticAbility) {
-        self.merge(Self::for_static(ability));
+        if let Some(profile) = Self::for_static(ability) {
+            self.merge(profile);
+        }
     }
 
-    fn for_static(ability: &StaticAbility) -> Self {
+    pub(in crate::flow) fn for_static(ability: &StaticAbility) -> Option<Self> {
         use StaticAbility::*;
 
         let mut profile = Self::default();
@@ -123,10 +125,14 @@ impl BoardArithmeticProfile {
             | SpellsFromOutsideHandCostLess(_)
             | UntapsDuringOtherUntapSteps
             | SpellsHave { .. }
-            | Disturb(_) => return profile,
+            | Disturb(_) => return None,
         }
         profile.reads = static_reads(ability);
-        profile
+        Some(profile)
+    }
+
+    pub(in crate::flow) fn payment_reads(ability: &StaticAbility) -> StateReads {
+        Self::for_static(ability).map_or_else(StateReads::default, |profile| profile.reads)
     }
 
     fn add_static_modification<N>(&mut self, modification: &Modification<N>) {
@@ -189,7 +195,7 @@ impl BoardArithmeticProfile {
     /// The shortcut callers also rule out mana abilities that read board
     /// characteristics. Ordinary P/T and keyword effects leave their taps fixed.
     pub(super) fn static_allows_independent_taps(ability: &StaticAbility) -> bool {
-        let profile = Self::for_static(ability);
+        let profile = Self::for_static(ability).unwrap_or_default();
         !profile.writes_non_pt
             && !profile.damage_replacements
             && !profile.life_replacements

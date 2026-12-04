@@ -821,9 +821,8 @@ fn delve_with_combat_and_cast_rules_uses_the_pure_solver() {
         ],
     );
     game.keep_opening_hands();
-    for name in ["Teval, Arbiter of Virtue", "Ovika, Enigma Goliath"] {
-        put(&mut game, name);
-    }
+    put(&mut game, "Teval, Arbiter of Virtue");
+    let ovika = put(&mut game, "Ovika, Enigma Goliath");
     let mut spirits = EffectFrame::new(PAYER, vec![Effect::create_tokens("token.spirit", 1)]);
     spirits.completion = crate::flow::decision::FrameCompletion::Continue;
     game.run_frame(spirits);
@@ -841,6 +840,28 @@ fn delve_with_combat_and_cast_rules_uses_the_pure_solver() {
     game.scenario_refresh_priority().unwrap();
     assert!(cast_offer(&game, spell).is_some());
     assert_eq!(game.payment_cache.borrow().coupled.searches, 0);
+
+    let flash = StaticAbility::FlashIf(Condition::at_least(
+        ObjectSelector::Zone(ZoneType::Graveyard).count(),
+        1,
+    ));
+    let grant = StaticAbility::continuous(
+        StaticScope::This,
+        None,
+        vec![Modification::GrantStatic(Box::new(flash.clone()))],
+    );
+    let source = game.permanent_object(ovika).unwrap();
+    for ability in [flash.clone(), grant] {
+        game.state[source].statics.push(ability);
+        game.scenario_refresh_priority().unwrap();
+        assert!(game
+            .characteristics(ovika)
+            .static_abilities
+            .contains(&flash));
+        assert!(cast_offer(&game, spell).is_some());
+        assert_eq!(game.payment_cache.borrow().coupled.searches, 0);
+        game.state[source].statics.pop();
+    }
 }
 
 #[test]

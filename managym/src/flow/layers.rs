@@ -997,7 +997,10 @@ impl ReadSet {
                 self.value(toughness);
             }
             Modification::GrantActivated(ability) => self.state.merge(mana_ability_reads(ability)),
-            Modification::GrantStatic(ability) => self.state.merge(static_reads(ability)),
+            Modification::GrantStatic(ability) => {
+                self.state
+                    .merge(BoardArithmeticProfile::payment_reads(ability));
+            }
             _ => {}
         }
     }
@@ -1039,34 +1042,6 @@ pub(super) fn static_reads(ability: &StaticAbility) -> StateReads {
         StaticAbility::ActivatedAbilitiesCostLess { predicate, .. }
         | StaticAbility::GrantsAnyColorManaAbility(predicate) => reads.predicate(predicate),
         StaticAbility::StateBasedActionDoesntApply { scope, .. } => reads.scope(scope),
-        StaticAbility::CantBeBlockedIf(condition)
-        | StaticAbility::FlashIf(condition)
-        | StaticAbility::Prohibit { condition, .. } => reads.condition(condition),
-        StaticAbility::Restriction(rule) => {
-            reads.scope(&rule.scope);
-            if let Some(condition) = &rule.unless {
-                reads.condition(condition);
-            }
-        }
-        StaticAbility::CombatRule {
-            scope, condition, ..
-        } => {
-            reads.scope(scope);
-            if let Some(condition) = condition {
-                reads.condition(condition);
-            }
-        }
-        StaticAbility::CostsLess { amount, condition } => {
-            reads.value(amount);
-            if let Some(condition) = condition {
-                reads.condition(condition);
-            }
-        }
-        StaticAbility::SpellsCostLess(reduction) => {
-            reads.predicate(&reduction.predicate);
-            reads.condition(&reduction.condition);
-            reads.value(&reduction.generic);
-        }
         _ => {}
     }
     reads.state
@@ -1177,11 +1152,9 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
                 .iter()
                 .map(|inset| inset.characteristics().as_ref()),
         ) {
-            let statics = printing.statics.iter().map(|ability| {
-                (
-                    serde_json::to_value(ability).unwrap(),
-                    static_reads(ability),
-                )
+            let statics = printing.statics.iter().filter_map(|ability| {
+                let profile = BoardArithmeticProfile::for_static(ability)?;
+                Some((serde_json::to_value(ability).unwrap(), profile.reads))
             });
             let mana = printing
                 .activated_abilities
