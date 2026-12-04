@@ -1,11 +1,18 @@
-"""Copy this trial to compare a candidate with the frozen controls.
+"""Canonical template to copy for new standing TLA trophy (`tla-v3`, `w384l8`) trials.
 
-The two-epoch candidate follows `tla_trophy.RECIPE_VERSION`. Keep the
-comparison version literal in each copy so later recipe changes leave its
-opponents fixed. Include a matched baseline job to measure an isolated change.
+    uv run etude launch experiments/tla_trial_template.py --revision COMMIT --rent l40s
+    uv run etude report experiments/tla_trial_template.py --source r2://manabot/jobs --open
 
-Pass the candidate from `training_jobs()` to scheduling and endpoint readout
-so both use the declared seed roster, including verification seeds.
+Default GPU rental: packed RunPod L40S (4-6 slots, best games/$) or RunPod RTX
+PRO 6000 Blackwell / G4 (6-8 slots, best games/hr); avoid L4 unless reproducing
+an earlier Colab L4 control (`experiments/reports/gpu_packing_bench.md`).
+
+Copy this file to `experiments/<name>.py`, subclass `tla_trophy.Config` for your
+override, adjust `settings(config)`, and declare matched baseline/candidate jobs
+in `training_jobs()`. Keep the comparison version literal in each copy so later
+recipe changes leave its opponents fixed. Pass the candidate from
+`training_jobs()` to scheduling and endpoint readout so both use the declared
+seed roster, including verification seeds.
 """
 
 from typing import TYPE_CHECKING
