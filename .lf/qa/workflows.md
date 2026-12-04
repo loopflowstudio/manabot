@@ -19,9 +19,3 @@ Read when the change touches Loopflow graphs, skills or QA notes (`.lf/graphs/`,
   and check each cited path. For guard commands a guide prescribes, check that
   each `cargo test` filter and `pytest -k` selector matches real tests (`rg`
   over the targets) before deciding whether a cold debug build is worth it.
-
-- `scripts/check_loopflow_workflows.py` fails with `Graph compiled: Input should
-  be an object` when the installed `lf` cannot compile a graph; `lf graph show
-  <name> --json` names the reason in `unavailable`. On lf 0.16.1-rc.1
-  (2026-12-04) every repository graph failed with `skill or graph not found:
-  pr-publish`, on main as well as on branches.

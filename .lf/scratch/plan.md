@@ -293,6 +293,10 @@ Drafted ahead of implementation (verify numbers and behavior match when Pass 1 l
   their commit.
 - The public API snapshot, Loopflow workflow checks, Ruff lint and format, and
   `git diff --check` passed.
+- The publication check after syncing main at `39e657c92` passed all 136
+  acceptance tests, the public API snapshot and the Loopflow workflow check.
+  Main's workflow update resolved the `pr-publish` graph compilation error
+  recorded in the earlier QA report.
 
 The equal-update family schedules only the latest save at each control's target,
 matching the historical last-save rule. The equal-time endpoint can occur past

@@ -18,6 +18,8 @@
 
 - The evaluator uses Etude’s saved checkpoint order for the last save at each
   update, including saves on a continuation.
+- Draft publication uses `gh pr create --draft` with the installed Loopflow
+  version. Its `lf publish` command marks PRs ready.
 
 # MTG-671 open questions
 
