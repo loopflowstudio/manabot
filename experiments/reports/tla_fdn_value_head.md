@@ -29,7 +29,7 @@ Each seat independently draws Foundations (FDN) or Avatar (TLA) with equal proba
 
 ### Playing strength and critic calibration (policy-only)
 
-**Inconclusive.** Across the full design, **0 of 5,120 planned held-out strength games** and **0 of 2,048 planned calibration games** have verified outcomes. Both arms of seed 66901 delivered raw update-200 policies. The owned evaluator began the u200 strength batch (1,280 games), and its last progress line showed 2 of 160 Foundations deal matches before the host went offline. R2 received no evaluation results or replay checks. Both update-400 endpoints and the second paired seed are missing, and calibration had yet to start.
+**Inconclusive.** Across the full design, **0 of 5,120 planned held-out strength games** and **0 of 2,048 planned calibration games** have verified outcomes. Both arms of seed 66901 delivered raw update-200 policies. The owned evaluator began the u200 strength batch (1,280 games), and its last progress line showed 2 of 160 Foundations deal matches before the host went offline. R2 received no evaluation results or replay checks. Neither arm reached update 400. On seed 66902, scalar delivered its initialization checkpoint (u0) before cancellation, and WDL never started. Calibration had yet to start.
 
 | Evaluation slice (policy-only, 32 crossed deals per set) | Scheduled games | Verified games | Missing games | Observed effect (95% CI) |
 | --- | ---: | ---: | ---: | --- |
