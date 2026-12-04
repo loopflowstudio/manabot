@@ -44,9 +44,12 @@ The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
 
 ## MTG-597 assumptions and choices
 
-- **Record location (reversible).** Place `targets.tsv`, `targets/<list>.tsv`, and `review.jsonl` directly under `.lf/wave/coverage/`, leaving `.lf/wave/coverage/research/coverage-2026-12/` byte-for-byte frozen so `verify_roadmap.py` keeps passing.
-- **Single paper Arena target list (reversible).** Represent Stage 3 membership as one `targets/arena.tsv` (~15.8k rows) rather than 195 per-bucket files; compute the newest-first per-set Arena bucket breakdown in `report` from Scryfall bulk data.
-- **Special Guests and bonus sheets as first-class target lists (reversible).** List `*-spg` and bonus sheets (`fin-fca`, `tla-tle`, `eoe-eos`, `spm-mar`, `msh-mar`, `sos-soa`, `tmt-pza`, `trk-sds`) directly in `targets.tsv` beside their host sets so Limited obligations never disappear from ownership or counts; keep `refresh_printings.py`'s `boosters.tsv` index set unchanged so unflagged sets stay outside `Limited.of_boosters`.
-- **Defect linkage (reversible).** Combine optional `defects: ["MTG-<n>"]` in `review.jsonl` with `#[ignore = "MTG-<n>: ..."]` in `managym/cards/tests/cards/<set>.rs`, treating linked IDs as open offline and reconciling open/closed status when `--tasks-json` or `--check-open-tasks` is supplied.
-- **MTG-428 in `fdn.jsonl`.** `Demonic Pact` (`ori.demonic_pact`) and `Maze's End` (`dgm.mazes_end`) are already `"status": "implemented"` in `.lf/wave/coverage/research/standard-2026-11/sets/fdn.jsonl` (from commit `10217a2f0`), with stale `"confidence": "full-text planning review; runtime behavior unverified"`. Refresh those two `confidence` fields to `"native card fixtures passed"` and confirm both as admitted + verified during `fdn` reconciliation.
+Settled choices and their alternatives live in the plan's "Choices taken
+headless". Open for ship-review:
 
+- **Scope widening (premise question).** Standard-set judgment (~2,840 unbuilt
+  identities) moves into `review.jsonl` and the November ledgers freeze, which
+  changes `card-implement.md` and `card-batch.md`. Taken because one record per
+  idea; the roadmap did not say either way.
+- **CLI name** `scripts/cards/coverage.py report|refresh` is cheap now and
+  awkward later.
