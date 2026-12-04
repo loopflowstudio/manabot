@@ -29,3 +29,13 @@
 - Two taxes summing is covered by the code path (`attack_tax` folds every
   functioning `AttackTax` of the defender), not by a test: a second Dáin dies to
   the legend rule. Add the test when a nonlegendary taxing card lands.
+
+## MTG-705 Slice 3a (provenance and restricted dynamic mana)
+
+- `Condition::SpentManaFrom` from the plan is `Condition::TriggeringSpellManaFrom`:
+  it reads only the triggering spell, named beside `TriggeringSpellMatches`.
+- Slice 3 split: Smaug and Woodland Weavemaster landed first; Bolg's Company's
+  chosen-sacrifice mana ability touches the payment search, decisions and
+  their projections, so it is its own pass (3b).
+- `AddOneColorManaValue.restriction` sits beside `creature_purposes` rather
+  than replacing it, to keep existing learning tokens unchanged.

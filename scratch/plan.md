@@ -187,18 +187,21 @@ Findings for later passes:
 - `Game::attack_affordable` runs one `payable_with_help` search per taxed target offered, reserving a non-vigilant attacker's tap. `card-perf` should time it on `dain-attack-tax`.
 - Untested edges (see `scratch/questions.md`): two attack taxes summing (Dáin is legendary; needs a second taxing card), a vigilant mana creature paying its own tax, and "can't attack alone" partners under a tax.
 
-### Slice 3 — Mana provenance on `SpellLki`, restricted dynamic mana & chosen-sacrifice mana abilities (3 cards)
+### Slice 3a — done (`50f9f4ace`, review rows `3faf7d581`)
 
-- **Scope:**
-  - Engine/state: replace `SpellLki.spent: u16` with `PaymentReceipt`, `Condition::SpentManaFrom(CardPredicate)`, `Effect::AddOneColorManaValue.restriction: Option<ManaRestriction>`, chosen-sacrifice upfront cost in `mana_parts()` / `ManaUpfront` / `PaymentModel` (`Obligation::Sacrifice` + coupled check), CR 605.1a library-move exclusion guard, `ability_description.rs`, `observability.rs`.
-  - Cards (3): **Bolg's Company**, **Smaug, Wicked Worm**, **Woodland Weavemaster**.
-- **Obsolete symbols deleted:** `SpellLki.spent: u16` scalar field (replaced in-place by `SpellLki.spent: PaymentReceipt`, keeping `SpellLki::spent_total()` / `spent.total()`).
-- **Surfaces changed:** Native state/flow, LLM text, learning tokens, `observability.rs`.
-- **Interactions verified:** Bolg's Company taps+sacrifices another Goblin as a CR 605.1a mana ability during payment with joint Goblin reservation and live other-Goblin haste; library-moving mana activation stays on the stack (CR 605.1a); Woodland Weavemaster produces power-scaled single-color mana restricted strictly to Elf spells and Elf-source activations (reacting to temporary +1/+1 Elf ETB pumps); Smaug creates tapped Treasures per opponent artifact and triggers on actual Treasure-origin mana spent (surviving counterspell via `SpellLki`, ignoring non-mana Treasure sacrifices).
-- **Checks:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test observability`
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib mana::`
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --test rules_tests mana_provenance`
+`SpellLki.spent: PaymentReceipt`, `Condition::TriggeringSpellManaFrom(CardPredicate)` (intervening-if, live or last-known spell), `AddOneColorManaValue.restriction: Option<ManaRestriction>`; Smaug, Wicked Worm and Woodland Weavemaster. Review rows for every built HOB 3 card removed from `.lf/wave/coverage/review.jsonl` (the November ledgers are frozen since the MTG-597 merge).
+Findings for later passes:
+- The condition is named for the triggering spell it reads, beside `TriggeringSpellMatches`; it needs only `TRIGGERING`, so it fits intervening-if checks.
+- `SpellLki` now hashes and canonicalizes its receipt's objects (`interchangeable.rs`), which can move the Engine Budget digest.
+- Mana abilities are not offered at an idle priority; floating Treasure mana in tests needs `Scenario::allow_priority_floats`.
+- `AddOneColorManaValue` keeps `creature_purposes` (chosen-type purposes) beside the new fixed `restriction`. Folding both into one `ManaRestriction` with chosen-type spend predicates would retire `creature_purposes` tokens (pinned-pilot drift); left for review.
+
+### Slice 3b — Chosen-sacrifice mana abilities & CR 605.1a library guard (Bolg's Company)
+
+- **Scope:** permit a chosen `SacrificeCost` (`another` included) in `ActivatedAbilityDefinition::mana_parts()`; `ManaActivation` and `ManaUpfrontActivation` carry it; generalize `Obligation::Tap` into a chosen-object obligation over `How::{Tapped, Sacrificed}` (sacrifice clears `PaymentResources.present`, so the Goblin can neither tap for mana nor pay a spell's own sacrifice), `PaymentStep` execution, `coupled.rs`, `Decision::ManaUpfront` (a sacrifice count beside `tap_remaining`, serialized only when nonzero), its continuation/scene/interchangeable projections and the receipt contribution. Guard CR 605.1a: an activation whose cost or effect moves cards to or from a library is not a mana ability.
+- **Card:** **Bolg's Company** (`hob.bolgs_company`, `ea3f5644-f7e3-40de-ada5-cea2e9113cfb`): haste while you control another Goblin; `{T}, Sacrifice another Goblin: Add {B}{R}`.
+- **Directed test:** `hob::bolgs_company_mana_ability_reserves_goblin_jointly_and_library_mover_uses_stack` (see Shared mechanism 3).
+- **Checks:** `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test observability`; `cargo test -p managym-engine --lib mana::`.
 
 ### Slice 4 — Equip ability identity, target-dependent equip reduction & first-equip `{0}` alternative cost (2 cards)
 
