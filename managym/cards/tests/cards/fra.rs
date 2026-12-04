@@ -926,7 +926,12 @@ fn emblems_buff_only_their_controllers_creatures_after_the_walker_dies() {
                 .iter()
                 .find(|p| p.characteristics.name == "Gray Ogre")
                 .unwrap();
-            assert_eq!(view.characteristics.keywords.indestructible, index > 0);
+            assert_eq!(
+                view.characteristics
+                    .keywords
+                    .has(managym::state::card::Keyword::Indestructible),
+                index > 0
+            );
             let config = ObservationEncoderConfig::default();
             let rows = InputRows::read(&obs, &config).unwrap();
             let card_table = if seat == 0 {
@@ -3165,6 +3170,12 @@ fn loyal_tutor_reveals_shuffles_and_puts_on_top() {
         .last()
         .unwrap();
     assert_eq!(s.game().state[top].name, "Vivien Reid");
+    // Revealed from a search, then shuffled and put on top: the opponent
+    // knows only that Vivien is on top.
+    let definition = s.game().state[top].definition_id;
+    let public = &s.game().state.players[0].known_library.public;
+    assert_eq!(public.len(), 1, "{public:?}");
+    assert_eq!(public.get(&0), Some(&definition));
 }
 
 #[test]
@@ -4921,7 +4932,7 @@ fn returned_auras_attach_only_to_permanents_already_on_the_battlefield() {
                 s.game().state.permanents[permanent]
                     .as_ref()
                     .unwrap()
-                    .attached_to,
+                    .attached_object(),
                 s.game().permanent_object(existing)
             );
         } else {

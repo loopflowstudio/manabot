@@ -400,6 +400,7 @@ fn purging_stormbrood() -> CardDefinition {
                     requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
                     effects: vec![Effect::RemoveAllCounters {
                         from: ObjectSelector::Target(TargetSpec::Creature),
+                        kind: None,
                     }],
                 }],
             }],
@@ -610,7 +611,7 @@ fn runescale_stormbrood() -> CardDefinition {
         types: CardTypes::new([CardType::Instant]),
         subtypes: vec!["Omen".into()],
         text_box: spell_text.into(),
-        spell_effects: vec![Effect::CounterSpell {
+        spell_effects: vec![Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::SpellMatching {
                 predicate: CardPredicate {
                     max_mana_value: Some(2),

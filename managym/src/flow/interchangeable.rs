@@ -50,7 +50,10 @@ use crate::{
             StaticAbility,
         },
         effect::{Affected, ContinuousEffect, Modification},
-        game_object::{CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId, Target},
+        game_object::{
+            AttachmentTarget, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
+            Target,
+        },
         permanent::{Permanent, SpellEntry},
         player::Player,
         stack_object::{
@@ -254,6 +257,7 @@ impl<'a> ReferenceCensus<'a> {
             observation_events: _, // vouched history/projection
             pending_triggers,
             trigger_placement,
+            resolving_state_trigger,
             delayed_triggers,
             exile_links,
             object_counters,
@@ -318,7 +322,7 @@ impl<'a> ReferenceCensus<'a> {
                     activated_this_turn: _,
                     loyalty_activated_this_turn: _,
                 } = permanent;
-                self.mark_opt_object(*attached_to);
+                self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
             }
             if self.all_named() {
                 return;
@@ -429,6 +433,10 @@ impl<'a> ReferenceCensus<'a> {
 
         self.walk_cast_permissions(cast_permissions);
 
+        if let Some(trigger) = resolving_state_trigger {
+            self.walk_triggered_ability(trigger);
+        }
+
         if let Some(suspended) = suspended_decision {
             self.walk_suspended(suspended, true);
         }
@@ -456,6 +464,7 @@ impl<'a> ReferenceCensus<'a> {
             resume_with: _,
             additional_combats: _,
             combat_attackers: _,
+            day_night: _,
             current_phase: _,
             current_step: _,
             step_initialized: _,
@@ -568,7 +577,8 @@ impl<'a> ReferenceCensus<'a> {
             | PlayRoute::GrantedFlashback
             | PlayRoute::Grant(_)
             | PlayRoute::ExileCounter(_)
-            | PlayRoute::PrintedGraveyard => {}
+            | PlayRoute::PrintedGraveyard
+            | PlayRoute::Disturb => {}
             PlayRoute::GraveyardType {
                 source,
                 permanent_id: _,
@@ -638,7 +648,7 @@ impl<'a> ReferenceCensus<'a> {
             presentation_id: _,
         } = lki;
         self.mark_permanent(*permanent);
-        self.mark_opt_object(*attached_to);
+        self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
         self.mark_opt_object(*meld_partner);
         self.mark_object(*object);
     }
@@ -676,46 +686,48 @@ impl<'a> ReferenceCensus<'a> {
             StackObject::ActivatedAbility(ability) => {
                 self.walk_activated_ability_on_stack(ability);
             }
-            StackObject::TriggeredAbility(trigger) => {
-                let TriggeredAbilityOnStack {
-                    source_face: _,
-                    program: _,
-                    triggering_amount: _,
-                    remembered,
-                    source_transforms: _,
-                    id: _,
-                    controller: _,
-                    source_identity,
-                    source_lki,
-                    source_definition_id: _,
-                    ability_index: _,
-                    targets,
-                    target_req_indices: _,
-                    context,
-                    player: _,
-                    kicked: _,
-                    x: _,
-                    spent,
-                    chosen_modes: _,
-                    inline_effects: _,
-                    intervening_if: _,
-                    acquired,
-                } = trigger;
-                for binding in remembered {
-                    self.walk_object_binding(binding);
-                }
-                self.mark_object(source_identity.object());
-                if let Some(lki) = source_lki {
-                    self.walk_object_lki(lki);
-                }
-                for &target in targets {
-                    self.mark_target(target);
-                }
-                self.mark_opt_target(*context);
-                spent.visit_referenced_objects(|obj| self.mark_object(obj));
-                self.mark_opt_grant_key(*acquired);
-            }
+            StackObject::TriggeredAbility(trigger) => self.walk_triggered_ability(trigger),
         }
+    }
+
+    fn walk_triggered_ability(&mut self, trigger: &TriggeredAbilityOnStack) {
+        let TriggeredAbilityOnStack {
+            source_face: _,
+            program: _,
+            triggering_amount: _,
+            remembered,
+            source_transforms: _,
+            id: _,
+            controller: _,
+            source_identity,
+            source_lki,
+            source_definition_id: _,
+            ability_index: _,
+            targets,
+            target_req_indices: _,
+            context,
+            player: _,
+            kicked: _,
+            x: _,
+            spent,
+            chosen_modes: _,
+            inline_effects: _,
+            intervening_if: _,
+            acquired,
+        } = trigger;
+        for binding in remembered {
+            self.walk_object_binding(binding);
+        }
+        self.mark_object(source_identity.object());
+        if let Some(lki) = source_lki {
+            self.walk_object_lki(lki);
+        }
+        for &target in targets {
+            self.mark_target(target);
+        }
+        self.mark_opt_target(*context);
+        spent.visit_referenced_objects(|obj| self.mark_object(obj));
+        self.mark_opt_grant_key(*acquired);
     }
 
     fn walk_activated_ability_on_stack(&mut self, ability: &ActivatedAbilityOnStack) {
@@ -827,7 +839,11 @@ impl<'a> ReferenceCensus<'a> {
             GameEvent::PermanentSacrificed {
                 object_id,
                 controller: _,
-            } => self.mark_object(*object_id),
+                exploiter,
+            } => {
+                self.mark_object(*object_id);
+                self.mark_opt_object(*exploiter);
+            }
             GameEvent::CardRevealed { .. }
             | GameEvent::LifeChanged { .. }
             | GameEvent::CardDrawn { .. }
@@ -838,6 +854,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::TurnStarted { .. }
+            | GameEvent::DayNightChanged { .. }
             | GameEvent::StepStarted { .. }
             | GameEvent::CombatAttackersDeclared { .. }
             | GameEvent::BlockersDeclared { .. }
@@ -971,6 +988,12 @@ impl<'a> ReferenceCensus<'a> {
                 amount: _,
                 combat: _,
             } => self.mark_object(*source),
+            GameEvent::PermanentDealtDamage {
+                object,
+                amount: _,
+                combat: _,
+            } => self.mark_object(*object),
+            GameEvent::ExiledCardPlayed { player: _, exiled } => self.mark_object(*exiled),
             GameEvent::CombatDamageTotals { dealt } => {
                 for &(object, _) in dealt {
                     self.mark_object(object);
@@ -1147,6 +1170,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::ExileFromHand
             | CostComponent::Sacrifice(..)
             | CostComponent::Forage { .. }
+            | CostComponent::ExileFromGraveyard { .. }
             | CostComponent::Reveal(_)
             | CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)
@@ -1154,7 +1178,6 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
-            | CostComponent::Remove { .. }
             | CostComponent::Behold(_) => {}
             CostComponent::AnyOf(choices) => {
                 for component in choices.iter().flatten() {
@@ -1172,6 +1195,8 @@ impl<'a> ReferenceCensus<'a> {
             }
             CostComponent::TapPays { tapped, options: _ } => self.mark_object(*tapped),
             CostComponent::RemoveCounters {
+                from: _,
+                kind: _,
                 remaining: _,
                 choosing_from,
             } => self.mark_opt_object(*choosing_from),
@@ -1234,12 +1259,14 @@ impl<'a> ReferenceCensus<'a> {
             life_lost: _,
             cards_drawn: _,
             this_way,
+            damaged,
             selected,
             unselected,
             selected_from: _,
             moved,
             moved_from,
             selected_revealed: _,
+            selected_library_top: _,
             chosen,
             created,
             targets,
@@ -1281,7 +1308,7 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_object(source.object());
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
-        for &object in this_way {
+        for &object in this_way.iter().chain(damaged) {
             self.mark_object(object);
         }
         for &object in selected {
@@ -1353,7 +1380,7 @@ impl<'a> ReferenceCensus<'a> {
             }
             FrameCompletion::Spell { object, attach_to } => {
                 self.mark_object(*object);
-                self.mark_opt_object(*attach_to);
+                self.mark_opt_object(attach_to.and_then(AttachmentTarget::object));
             }
         }
     }
@@ -1428,11 +1455,13 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::Bending { .. }
             | EventBinding::Created { .. } => {}
             EventBinding::Countered { by } => self.mark_opt_object(*by),
+            EventBinding::Exploit { exploiter } => self.mark_object(*exploiter),
             EventBinding::Moved {
                 linked,
                 shuffle: _,
                 library_end: _,
                 reveal: _,
+                attacking: _,
             } => {
                 if let Some((linked_source, _)) = linked {
                     self.mark_linked_ability_source(*linked_source);
@@ -1497,7 +1526,7 @@ impl<'a> ReferenceCensus<'a> {
             | EntryFace::Manifested => {}
             EntryFace::Melded { partner, result: _ } => self.mark_card(*partner),
         }
-        self.mark_opt_object(*attached_to);
+        self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
         self.mark_opt_attack_target(*attack_target);
     }
 
@@ -1574,8 +1603,8 @@ impl<'a> ReferenceCensus<'a> {
                 aura, candidates, ..
             } => {
                 self.mark_object(*aura);
-                for &id in candidates {
-                    self.mark_permanent(id);
+                for &target in candidates {
+                    self.mark_target(target);
                 }
             }
             Decision::EachPlayerMay { .. } => {}

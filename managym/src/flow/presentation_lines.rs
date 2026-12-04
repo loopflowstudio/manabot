@@ -472,6 +472,7 @@ impl Game {
             PermanentSacrificed {
                 object_id,
                 controller,
+                ..
             } => {
                 let Some(object) = self.named_object(*object_id, viewer, &mut labels) else {
                     return vec![];
@@ -493,6 +494,7 @@ impl Game {
                 player: seat(*player),
                 action: LookAction::Surveil,
             },
+            DayNightChanged { to, .. } => Kind::DayNight { to: *to },
             TurnStarted {
                 player,
                 turn_number,

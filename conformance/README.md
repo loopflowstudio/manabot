@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-composed-values.json`.
+  traces must match the per-case `trace_sha256` in `evidence-vow-training-disturb-composed-values.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,20 +19,25 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The active `composed-values` authored-match receipts bind the composed
-`EffectValue` catalog. They retain match-state hash version 41 and replay
-the same 174 Commands as the `fra-rules-examples` receipts, which bind
-the rules examples, FRA choices and turn history together. The earlier
-`cr-effects-fra-history` receipts retain version 40. The completed turn
-records its active seat, casts and player histories. The earlier
-`cr-effects-cast-counts` and `cr-effects-turn-history` receipts retain
-version 39. The `cr-effects-token-names` and `cr-effects-pending-copies`
-receipts retain version 38. The `cr-effects-announcement` receipts retain
-version 37. The authored trace takes two explicit keep Commands, then
-follows the seeded priority line. Generate the authority with
-`uv run --extra dev python -m scripts.generate_authored_match_receipt`.
-Bind its file SHA-256 and terminal state digest in `conformance/authored_match_parity.py`,
-then run `uv run --extra dev python -m conformance.authored_match_parity write`.
+The active `vow-training-disturb-composed-values` receipts bind the
+composed `EffectValue` catalog with the VOW training, exploit, Zombie,
+counter, Disturb, Spirit and Aura batches.
+The `vow-training-disturb`, `vow-training-exploit` and `state-triggers` receipts retain their
+original evidence.
+Match-state hash version 41 covers day or night and the completed turn's
+active seat, casts and player histories, including +1/+1 counters put on
+creatures in the combined engine. The `fra-rules-examples-vow-combined`,
+`fra-rules-examples-vow`, `vow-day-night` and `fra-rules-examples` receipts
+retain their original evidence. The earlier `cr-effects-fra-history` receipts
+retain version 40. The `cr-effects-cast-counts` and `cr-effects-turn-history`
+receipts retain version 39, the `cr-effects-token-names` and
+`cr-effects-pending-copies` receipts version 38, and the
+`cr-effects-announcement` receipts version 37. The authored trace takes two
+explicit keep Commands, then follows the seeded priority line.
+Generate its authority with `uv run --extra dev python -m scripts.generate_authored_match_receipt`
+and bind its SHA-256 and terminal state digest in
+`conformance/authored_match_parity.py`. Generate the parity receipt with
+`uv run --extra dev python -m conformance.authored_match_parity write`.
 Earlier receipts and public-commitment evidence remain bound to the revisions
 that recorded them.
 

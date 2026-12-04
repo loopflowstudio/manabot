@@ -114,7 +114,8 @@ export type PermanentRestriction =
   | 'cant_block'
   | 'cant_attack_or_block'
   | 'doesnt_untap'
-  | 'must_attack';
+  | 'must_attack'
+  | 'cant_attack_alone';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -156,7 +157,7 @@ export interface PermanentState {
   plus1_counters: number;
   /** Counters other than +1/+1, by kind (stun, fire, double_strike). */
   counters?: Record<string, number>;
-  /** The permanent this Aura or Equipment is attached to. */
+  /** The permanent or player this Aura or Equipment is attached to (CR 303.4). */
   attached_to?: number;
   /** Creature types set by an effect; `name` is then the set name. */
   creature_types?: string[];
@@ -233,6 +234,7 @@ export interface PlayerTurnHistory {
   scried?: boolean;
   surveilled?: boolean;
   proliferated?: boolean;
+  plus_one_counters_put_on_creatures?: number;
   searched_library?: boolean;
   noncombat_damage_taken?: number;
 }
@@ -412,6 +414,7 @@ export interface Observation {
   turn: {
     turn_number: number;
     creature_died_this_turn?: boolean;
+    day_night?: 'day' | 'night';
     phase: string;
     step: string;
     active_player_id: number;
@@ -621,6 +624,7 @@ export const PRESENTATION_KIND_NAMES = [
   'lost',
   'life',
   'exiled',
+  'day_night',
   'token_created',
   'pt_changed',
   'control_changed',
@@ -777,6 +781,11 @@ export type PresentationKind =
   | {
       kind: 'exiled';
       objects: ObjectRenderId[];
+    }
+  | {
+      /** It became day or night (CR 732.2). */
+      kind: 'day_night';
+      to: 'day' | 'night';
     }
   | {
       kind: 'token_created';

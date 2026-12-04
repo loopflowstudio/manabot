@@ -936,9 +936,12 @@ pub fn resolve_top(s: &mut Scenario) {
 }
 
 /// Pass or decline until the stack and suspended decisions are empty at a
-/// priority decision; otherwise take the first action.
+/// priority decision, or the game ends; otherwise take the first action.
 pub fn settle(s: &mut Scenario) {
     for _ in 0..100 {
+        if s.game().is_game_over() {
+            return;
+        }
         if s.action_space().kind == ActionSpaceKind::Priority
             && s.game().state.stack_objects.is_empty()
             && s.game().state.suspended_decision.is_none()
@@ -1072,8 +1075,9 @@ pub fn counter_stacked_ability(s: &mut Scenario) {
     s.game_mut().state[object]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects: vec![Effect::CounterAbility {
+            effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::Ability),
+                exile: false,
             }],
             ..Default::default()
         });

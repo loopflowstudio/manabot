@@ -5,6 +5,7 @@ pub mod cast_permission;
 pub mod combat;
 pub mod combat_actions;
 pub mod damage;
+mod day_night;
 pub mod decision;
 pub mod decision_group;
 pub mod effects;

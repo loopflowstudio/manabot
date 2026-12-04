@@ -409,6 +409,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append("surveilled")
     if history.proliferated:
         parts.append("proliferated")
+    if count := history.plus_one_counters_put_on_creatures:
+        parts.append(
+            f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
+        )
     if history.searched_library:
         parts.append("searched their library")
     if amount := history.noncombat_damage_taken:
@@ -1335,6 +1339,7 @@ class _Renderer:
             "WhileYouControlSource": "while its source's controller controls it: ",
             "UntilYourNextTurn": "until its controller's next turn: ",
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
+            "ControllersNextUntapStep": "through its controller's next untap step: ",
         }.get(effect.duration, "")
         source = (
             f" (from {self.definition(effect.source_registry_key)})"
@@ -1449,6 +1454,7 @@ class _Renderer:
                 if state.turn.creature_died_this_turn
                 else []
             ),
+            *([f"It is {state.turn.day_night}."] if state.turn.day_night else []),
             f"Turn {state.turn.turn_number}. Phase: {_enum(_PHASES, int(state.turn.phase))}. Step: {_enum(_STEPS, int(state.turn.step))}.",
             f"Active player: {self.name(state.turn.active_player_id)}. Acting player: {self.name(state.turn.agent_player_id)}.",
             *(
@@ -1562,6 +1568,7 @@ class _Renderer:
             "choose_pile",
             "target_shares",
             "retarget",
+            "additional_cost",
         }:
             # Older captures carry the retarget prefix only as a summary.
             lines.extend(

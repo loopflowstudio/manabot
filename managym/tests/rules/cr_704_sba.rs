@@ -326,10 +326,12 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             to: ZoneType::Battlefield,
             tapped: true,
             transformed: false,
+            attacking: false,
             under: Some(PlayerSelector::Owner),
             with_counter: None,
             add_type: None,
             linked: None,
+            attach_to: None,
         }]),
         frequency: managym::state::ability::DelayedFrequency::Once,
         expiry: managym::state::ability::DelayedExpiry::Never,
@@ -464,7 +466,7 @@ fn cr_704_5m_n_p_attachment_legality_reads_layered_characteristics() {
     let attached = |s: &Scenario, id: PermanentId| {
         s.game().state.permanents[id]
             .as_ref()
-            .and_then(|permanent| permanent.attached_to)
+            .and_then(|permanent| permanent.attached_object())
     };
     let (mut s, [ogre, aura, axe]) = enchanted_and_equipped_ogre();
     let ogre_object = s.game().permanent_object(ogre);
@@ -577,7 +579,6 @@ fn maro_survives_the_discard_then_draw_of_one_resolving_spell() {
 }
 
 #[test]
-#[ignore = "MTG-611: state triggers miss transient conditions during resolution"]
 fn cr_704_4_maro_survives_but_transient_empty_hand_triggers() {
     let (mut s, _) = maro_discard_then_draw();
     assert!(matches!(

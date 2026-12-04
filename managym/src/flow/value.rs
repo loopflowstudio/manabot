@@ -31,6 +31,9 @@ pub(super) trait ValueEnv {
     // The environment supplies the players its bindings select.
     fn game(&self) -> &Game;
     fn players(&self, who: &PlayerSelector) -> Option<impl Iterator<Item = PlayerId>>;
+    fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
+        self.game().player_quantity(player, quantity)
+    }
     fn atom(&self, value: &EffectValue) -> Option<i32>;
 }
 
@@ -63,7 +66,7 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
         EffectValue::Objects { of, in_zone } => env.objects(of, *in_zone),
         EffectValue::Player { who, quantity } => Some(
             env.players(who)?
-                .map(|player| env.game().player_quantity(player, *quantity))
+                .map(|player| env.player_quantity(player, *quantity))
                 .sum(),
         ),
         EffectValue::TurnHistory {
@@ -100,7 +103,7 @@ fn arithmetic(op: ArithmeticOp, left: i32, right: i32) -> i32 {
 }
 
 impl Game {
-    fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
+    pub(super) fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
         match quantity {
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,
             PlayerQuantity::StartingLife => self.state.players[player.0].starting_life,
@@ -242,7 +245,7 @@ mod tests {
                 Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
             ]
             .into_iter()
-            .map(PropertyValue::keywords)
+            .map(|keywords| PropertyValue::keywords(keywords, None))
         };
         assert_eq!(Aggregate::Distinct.properties(keywords()), 3);
         assert_eq!(Aggregate::MostCommon.properties(keywords()), 2);

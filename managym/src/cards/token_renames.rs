@@ -1,6 +1,7 @@
-//! Historical learning names no longer emitted by the engine. A missing
-//! successor means the old meaning was removed or split across several tokens.
-//! Stored programs can still read the learned vector of a retired name.
+//! Historical learning names and their optional live successors. A successor
+//! inherits the old vector unless the checkpoint learned the successor itself.
+//! Each successor has at most one predecessor. Stored programs keep their
+//! original vectors, including those of retired names.
 
 use std::collections::BTreeSet;
 
@@ -8,6 +9,20 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // One countering verb reaches spells and abilities alike. It inherits
+    // the counterspells' learned vector; a stored row has one successor, so
+    // the never-authored ability verb retires without one.
+    (Variant, "Effect::CounterAbility", None),
+    (Structure, "/Effect::CounterAbility", None),
+    (Variant, "Effect::CounterSpell", Some("Effect::Counter")),
+    (Structure, "/Effect::CounterSpell", Some("/Effect::Counter")),
+    // A discard of several cards is one simultaneous batch bound `ThisWay`;
+    // the binding no longer counts the cards still to discard.
+    (Variant, "EventBinding::Discard", None),
+    (Structure, "/EventBinding::Discard", None),
+    // Counter removal costs use the existing RemoveCounters token.
+    (Variant, "CostComponent::Remove", None),
+    (Structure, "/CostComponent::Remove", None),
     // "Each player chooses" is one `EachPlayerChooses` walk over
     // `SelectCards`; the verb that follows reads `Selected`/`Unselected`.
     (Variant, "Effect::EachPlayerChoosesToExile", None),
@@ -173,6 +188,9 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "EffectValue::CardsDrawnMinus", None),
     (Structure, "/EffectValue::CardsDrawnMinus", None),
     (Variant, "EffectValue::CardsInHand", None),
+    (Variant, "EffectValue::DistinctKeywords", None),
+    (Structure, "/EffectValue::DistinctKeywords", None),
+    (Field, "listed", None),
     (Variant, "EffectValue::CreaturesAttackedThisTurn", None),
     (Variant, "EffectValue::CreaturesDiedThisTurn", None),
     (Variant, "Condition::CreatureDiedThisTurn", None),
@@ -253,16 +271,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "EffectValue::SpellsCastThisTurn",
         Some("EffectValue::TurnHistory"),
     ),
-    (
-        Variant,
-        "EffectValue::SpellsCastLastTurn",
-        Some("EffectValue::TurnHistory"),
-    ),
-    (
-        Structure,
-        "/EffectValue::SpellsCastLastTurn",
-        Some("/EffectValue::TurnHistory"),
-    ),
+    (Variant, "EffectValue::SpellsCastLastTurn", None),
+    (Structure, "/EffectValue::SpellsCastLastTurn", None),
     (Variant, "CastBy::AllPlayers", None),
     (Variant, "CastBy::MostByOnePlayer", None),
     (
@@ -548,6 +558,10 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Text, "Forest Tentacle", Some("Forest Tentacle Token")),
     (Text, "Human Soldier", Some("Human Soldier Token")),
     (Text, "Phyrexian Goblin", Some("Phyrexian Goblin Token")),
+    // "Enters tapped" statics are one `EntersTapped { under, predicate }`;
+    // an opponent's entry reads `EntersUnder::Opponent`.
+    (Variant, "StaticAbility::OpponentsEnterTapped", None),
+    (Structure, "/StaticAbility::OpponentsEnterTapped", None),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
@@ -1103,12 +1117,15 @@ mod tests {
     #[test]
     fn each_historical_token_has_one_disposition_and_renames_resolve() {
         let mut classified = HashSet::new();
+        let mut successors = HashSet::new();
         for (kind, old, successor) in token_renames() {
             assert!(classified.insert((kind as u16, name_value(old))), "{old}");
             if let Some(new) = successor {
+                let key = (kind as u16, name_value(new));
+                assert!(PROGRAM_VOCABULARY.contains(&key), "{old} -> {new}");
                 assert!(
-                    PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(new))),
-                    "{old} -> {new}"
+                    successors.insert(key),
+                    "duplicate successor: {old} -> {new}"
                 );
             }
         }
@@ -1126,14 +1143,32 @@ mod tests {
             )
             .collect();
         let mut classified = HashSet::new();
+        let mut successors = HashSet::new();
         for (namespace, old, successor) in record_renames() {
             assert!(classified.insert((namespace, name_value(&old))), "{old}");
             if let Some(new) = successor {
+                let key = (namespace, name_value(new));
+                assert!(records.contains(&key), "{old} -> {new}");
                 assert!(
-                    records.contains(&(namespace, name_value(new))),
-                    "{old} -> {new}"
+                    successors.insert(key),
+                    "duplicate successor: {old} -> {new}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn legacy_execution_tokens_are_live_or_classified() {
+        let retired: HashSet<_> = token_renames()
+            .map(|(kind, name, _)| (kind as u16, name))
+            .collect();
+        for &(kind, name) in LEGACY_EXECUTION_TOKENS {
+            let kind_id = kind as u16;
+            assert!(
+                PROGRAM_VOCABULARY.contains(&(kind_id, name_value(name)))
+                    || retired.contains(&(kind_id, name)),
+                "unclassified legacy token: {kind:?} {name}"
+            );
         }
     }
 

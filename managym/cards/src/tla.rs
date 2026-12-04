@@ -12,11 +12,11 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
-        DamageTransform, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics, SpellCostReduction,
-        StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
-        StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction, TriggeredManaAbility,
-        TriggeredManaOutput,
+        DamageTransform, EntersUnder, EntryScope, Keyword, Keywords, ManaAbility,
+        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics,
+        SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction,
+        StaticScope, StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction,
+        TriggeredManaAbility, TriggeredManaOutput,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -834,10 +834,12 @@ fn airbender_ascension() -> CardDefinition {
                                 to: ZoneType::Battlefield,
                                 tapped: false,
                                 transformed: false,
+                                attacking: false,
                                 under: Some(PlayerSelector::Owner),
                                 with_counter: None,
                                 add_type: None,
                                 linked: None,
+                                attach_to: None,
                             },
                         ],
                     }],
@@ -1229,10 +1231,12 @@ fn avatar_destiny() -> CardDefinition {
                             to: ZoneType::Battlefield,
                             tapped: false,
                             transformed: false,
+                            attacking: false,
                             under: Some(PlayerSelector::You),
                             with_counter: None,
                             add_type: None,
                             linked: None,
+                            attach_to: None,
                         }],
                         if_declined: vec![],
                     },
@@ -2671,6 +2675,7 @@ fn dai_li_indoctrination() -> CardDefinition {
                             ],
                             ..Default::default()
                         },
+                        optional: false,
                     }],
                     vec![Effect::Earthbend {
                         count: EffectValue::Fixed(2),
@@ -2808,6 +2813,7 @@ fn destined_confrontation() -> CardDefinition {
                     who: PlayerSelector::EachPlayer,
                     what: ObjectSelector::Unselected,
                     optional: false,
+                    exploit: false,
                 }],
             }],
             text_box: text_box.into(),
@@ -3411,6 +3417,7 @@ fn ember_island_production() -> CardDefinition {
                 },
                 CopyException::AddSubtypes(vec![subtype.into()]),
             ],
+            tapped_and_attacking: false,
         }]
     };
 
@@ -3940,6 +3947,7 @@ fn fire_navy_trebuchet() -> CardDefinition {
                         count: EffectValue::Fixed(1),
                         tapped_and_attacking: true,
                         tapped: false,
+                        base_pt: None,
                     },
                     Effect::CreateDelayedTrigger {
                         remember: Some(ObjectSelector::CreatedThisWay),
@@ -3950,6 +3958,7 @@ fn fire_navy_trebuchet() -> CardDefinition {
                             who: PlayerSelector::You,
                             what: ObjectSelector::Remembered,
                             optional: false,
+                            exploit: false,
                         }],
                     },
                 ],
@@ -4380,6 +4389,7 @@ fn foggy_swamp_visions() -> CardDefinition {
                             who: PlayerSelector::You,
                             what: ObjectSelector::Remembered,
                             optional: false,
+                            exploit: false,
                         }],
                     },
                 ],
@@ -5061,6 +5071,7 @@ fn honest_work() -> CardDefinition {
                     Effect::tap(ObjectSelector::Attached),
                     Effect::RemoveAllCounters {
                         from: ObjectSelector::Attached,
+                        kind: None,
                     },
                 ],
             }],
@@ -5588,18 +5599,7 @@ fn jet_s_brainwashing() -> CardDefinition {
                 ),
                 Effect::If {
                     condition: Condition::Kicked,
-                    then: vec![
-                        Effect::GainControl {
-                            player: PlayerSelector::You,
-                            what: ObjectSelector::Target(TargetSpec::Creature),
-                            duration: EffectDuration::EndOfTurn,
-                        },
-                        Effect::untap(ObjectSelector::Target(TargetSpec::Creature)),
-                        Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::Creature),
-                            Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
-                        ),
-                    ],
+                    then: Effect::gain_control_untap_and_grant_haste(),
                     otherwise: vec![],
                 },
                 Effect::create_tokens("token.clue", 1),
@@ -5639,6 +5639,7 @@ fn joo_dee_one_of_many() -> CardDefinition {
                             ..Default::default()
                         }),
                         optional: false,
+                        exploit: false,
                     },
                 ],
                 ..Default::default()
@@ -7556,6 +7557,7 @@ fn ran_and_shaw() -> CardDefinition {
                         count: 1.into(),
                         of: ObjectSelector::This,
                         exceptions: vec![CopyException::Nonlegendary],
+                        tapped_and_attacking: false,
                     }],
                 },
             ],
@@ -8499,7 +8501,7 @@ fn sokka_s_haiku() -> CardDefinition {
             spell_effects: vec![
                 Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::Spell),
-                    effects: vec![Effect::CounterSpell {
+                    effects: vec![Effect::Counter {
                         what: ObjectSelector::Target(TargetSpec::Spell),
                         exile: false,
                     }],
@@ -8806,6 +8808,7 @@ fn suki_kyoshi_warrior() -> CardDefinition {
                     count: EffectValue::Fixed(1),
                     tapped_and_attacking: true,
                     tapped: false,
+                    base_pt: None,
                 }],
             }],
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
@@ -11128,10 +11131,12 @@ fn wolfbat() -> CardDefinition {
                         to: ZoneType::Battlefield,
                         tapped: false,
                         transformed: false,
+                        attacking: false,
                         under: None,
                         with_counter: Some(CounterKind::Finality.into()),
                         add_type: None,
                         linked: None,
+                        attach_to: None,
                     }],
                     if_declined: vec![],
                 }],
@@ -11305,7 +11310,10 @@ fn zhao_the_moon_slayer() -> CardDefinition {
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Menace]),
             statics: vec![
-                StaticAbility::EntersTapped(nonbasic_land()),
+                StaticAbility::EntersTapped {
+                    under: EntersUnder::AnyPlayer,
+                    predicate: nonbasic_land(),
+                },
                 StaticAbility::SetsLandType(StaticLandType {
                     predicate: nonbasic_land(),
                     subtype: "Mountain".into(),
@@ -11381,10 +11389,12 @@ fn zuko_conflicted() -> CardDefinition {
                                 to: ZoneType::Battlefield,
                                 tapped: false,
                                 transformed: false,
+                                attacking: false,
                                 under: Some(PlayerSelector::EachOpponent),
                                 with_counter: None,
                                 add_type: None,
                                 linked: None,
+                                attach_to: None,
                             },
                         ]),
                     ],

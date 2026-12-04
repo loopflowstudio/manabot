@@ -32,7 +32,7 @@ fn negate() -> CardDefinition {
             name: "Negate".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::CounterSpell {
+            spell_effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::SpellMatching {
                     predicate: CardPredicate::noncreature(),
                 }),

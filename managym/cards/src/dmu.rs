@@ -204,6 +204,7 @@ fn pilfer() -> CardDefinition {
             spell_effects: vec![Effect::RevealHandDiscardChosen {
                 target: TargetSpec::Opponent,
                 predicate: CardPredicate::nonland(),
+                optional: false,
             }],
             name: "Pilfer".into(),
             types: CardTypes::new([CardType::Sorcery]),

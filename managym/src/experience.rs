@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{de, Deserialize, Deserializer, Serialize};
 
+use crate::state::ability::DayNight;
+
 macro_rules! numeric_id {
     ($name:ident, $inner:ty) => {
         #[derive(
@@ -452,6 +454,7 @@ pub enum PermanentRestriction {
     CantAttackOrBlock,
     DoesntUntap,
     MustAttack,
+    CantAttackAlone,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]
@@ -527,7 +530,7 @@ pub struct LegacyPermanentView {
     /// Counters other than +1/+1, by kind (`stun`, `fire`, `double_strike`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, u32>,
-    /// The permanent this Aura or Equipment is attached to.
+    /// The permanent or player this Aura or Equipment is attached to (CR 303.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached_to: Option<u32>,
     /// Creature types set by an effect (Honest Work); `name` is then the set name.
@@ -714,11 +717,67 @@ pub struct LegacyPlayerView {
     pub battlefield: Vec<LegacyPermanentView>,
 }
 
+// The wire shape of `DayNight` in experience frames: `"day"` or `"night"`,
+// its observation name (CR 732.1). Schema only; serde goes through
+// `day_night_wire`.
+#[derive(JsonSchema)]
+#[schemars(inline)]
+#[serde(rename_all = "lowercase")]
+#[allow(dead_code)]
+enum DayNightWire {
+    Day,
+    Night,
+}
+
+/// Serde for [`DayNight`] by its observation name.
+mod day_night_wire {
+    use super::DayNight;
+    use serde::{de, Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(value: &DayNight, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(value.name())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<DayNight, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        DayNight::from_name(&name)
+            .ok_or_else(|| de::Error::custom(format!("unknown day_night {name:?}")))
+    }
+
+    pub mod option {
+        use super::DayNight;
+        use serde::{Deserializer, Serializer};
+
+        pub fn serialize<S: Serializer>(
+            value: &Option<DayNight>,
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            match value {
+                Some(value) => super::serialize(value, serializer),
+                None => serializer.serialize_none(),
+            }
+        }
+
+        pub fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Option<DayNight>, D::Error> {
+            crate::agent::observation_json::day_night(deserializer)
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LegacyTurnView {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub creature_died_this_turn: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "day_night_wire::option"
+    )]
+    #[schemars(with = "Option<DayNightWire>")]
+    pub day_night: Option<DayNight>,
     pub turn_number: u32,
     pub phase: String,
     pub step: String,
@@ -1145,6 +1204,12 @@ pub enum PresentationKind {
     /// Permanents or cards exiled face up (CR 406.1).
     Exiled {
         objects: Vec<ObjectRenderId>,
+    },
+    /// It became day or night (CR 732.2).
+    DayNight {
+        #[serde(with = "day_night_wire")]
+        #[schemars(with = "DayNightWire")]
+        to: DayNight,
     },
     /// Tokens created on the battlefield (CR 111.1).
     TokenCreated {

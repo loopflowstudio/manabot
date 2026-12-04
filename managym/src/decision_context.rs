@@ -369,6 +369,7 @@ impl Game {
                     GameEvent::PermanentSacrificed {
                         object_id: object,
                         controller,
+                        ..
                     } => Some(format!(
                         "Seat {} sacrificed {}.",
                         controller.0 + 1,
@@ -615,6 +616,7 @@ impl Game {
             _ => String::new(),
         };
         let discard_instruction;
+        let sacrifice_instruction;
         let (stage, instruction) = match &self.pending_choice {
             Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
                 CostComponent::Mana { help, .. } if *help != Help::default() =>
@@ -625,8 +627,6 @@ impl Game {
                     ("additional_cost", "Choose a permanent you control or reveal an eligible card from your hand."),
                 CostComponent::Exile { .. } =>
                     ("additional_cost", "Choose a card to exile as a cost."),
-                CostComponent::Remove { .. } =>
-                    ("additional_cost", "Choose where to remove the stated counters."),
                 CostComponent::AnyOf(_) =>
                     ("additional_cost", "Choose how to pay the cost."),
                 CostComponent::ExileFromHand =>
@@ -646,14 +646,23 @@ impl Game {
                     ("additional_cost", "Choose another untapped creature to tap to station. The ability puts charge counters equal to that creature's power on its source as it resolves."),
                 CostComponent::Tap(..) =>
                     ("additional_cost", "Choose an untapped permanent to tap as an activation cost."),
-                CostComponent::Sacrifice(..) =>
-                    ("additional_cost", "Choose an additional cost. A sacrifice selection is reserved until the announced payment completes."),
+                CostComponent::Sacrifice(..) => match payment.sacrifices_remaining() {
+                    Some(count) => {
+                        sacrifice_instruction = format!(
+                            "Choose a permanent to sacrifice; {count} still owed, including this one. Each selection is reserved until the announced payment completes."
+                        );
+                        ("additional_cost", sacrifice_instruction.as_str())
+                    }
+                    None => ("additional_cost", "Choose an additional cost. A sacrifice selection is reserved until the announced payment completes."),
+                },
                 CostComponent::Reveal(_) =>
                     ("additional_cost", "Choose a matching card from your hand to reveal."),
                 CostComponent::Forage { .. } =>
-                    ("additional_cost", "To forage, sacrifice a Food, which is reserved until the announced payment completes, or exile three cards from your graveyard one at a time; the first card exiled commits to exiling three."),
+                    ("additional_cost", "To forage, sacrifice a Food, which is reserved until the announced payment completes, or exile three cards from your graveyard one at a time; the first card chosen commits to exiling three. Chosen cards are reserved and exiled together as the payment completes."),
+                CostComponent::ExileFromGraveyard { .. } =>
+                    ("additional_cost", "Choose a card in your graveyard to exile as an activation cost. Chosen cards are reserved and exiled together, in one event, as the payment completes."),
                 CostComponent::RemoveCounters { choosing_from: None, .. } =>
-                    ("additional_cost", "Choose a creature you control to remove a counter from. Each removal commits immediately; the cost completes once the stated number of counters, of any kinds, are removed from among your creatures."),
+                    ("additional_cost", "Choose a permanent to remove one of the stated counters from. Each removal commits immediately; the cost completes once the stated number of counters are removed from among the eligible permanents."),
                 CostComponent::RemoveCounters { .. } =>
                     ("additional_cost", "Choose which kind of counter to remove from the chosen creature. Each mode is one counter kind on it."),
                 CostComponent::TapPays { .. } =>
@@ -732,10 +741,12 @@ impl Game {
                 Decision::NameCard { .. } => ("name_card", "Choose a card name from this group of the installed naming vocabulary."),
                 Decision::Modal { .. } => ("resolution_mode", "Choose a mode for the resolving effect."),
                 Decision::Discard { .. } => ("discard", "Choose a card to discard, or decline when offered."),
+                Decision::SelectCards { inspected: true, .. } => ("private_inspection", "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed."),
                 Decision::SelectCards { walk: Some(_), .. } => ("each_player_chooses", "Choose from the eligible objects for yourself. Each player chooses in turn, then the resolving effect acts on every player's choices together."),
                 Decision::SelectCards { origin: crate::flow::decision::SelectionOrigin::Library, .. } => ("private_search", "Inspect the permitted library candidates. Choose a card, then finish searching when offered."),
                 Decision::SelectCards { .. } => ("select_cards", "Choose from the eligible cards, then finish selection when offered."),
                 Decision::LegendRule { .. } => ("legend_rule", "Choose which legendary permanent to keep."),
+                Decision::DiscardFromRevealedHand { optional: true, .. } => ("revealed_hand", "You may choose a card from the revealed hand for its owner to discard, or decline."),
                 Decision::DiscardFromRevealedHand { .. } => ("revealed_hand", "Choose a card from the revealed hand for its owner to discard."),
                 Decision::CastDuringResolution { offer, .. } if offer.free => ("free_cast", "Choose a spell to cast without paying its mana cost, or decline."),
                 Decision::CastDuringResolution { .. } => ("resolution_cast", "Choose a spell to cast now, paying its costs, or decline."),

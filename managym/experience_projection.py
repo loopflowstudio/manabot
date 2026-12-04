@@ -18,6 +18,7 @@ import json
 from typing import Any
 
 import managym
+from managym.decision_capture import KEYWORD_NAMES
 from managym.enums import (
     ActionEnum,
     ActionSpaceEnum,
@@ -29,25 +30,6 @@ from managym.experience import LegacyHeroObservation
 
 # The protocol-v1 projection labels seat 0 "Hero" and seat 1 "Villain".
 HERO_PLAYER_INDEX = 0
-# Native `Keywords` attributes in `KeywordData` declaration order.
-KEYWORD_NAMES = (
-    "flying",
-    "reach",
-    "haste",
-    "flash",
-    "vigilance",
-    "trample",
-    "first_strike",
-    "double_strike",
-    "deathtouch",
-    "lifelink",
-    "defender",
-    "menace",
-    "hexproof",
-    "indestructible",
-    "changeling",
-)
-
 ACTION_LABELS = {
     "PRIORITY_PLAY_LAND": "Play land",
     "PRIORITY_CAST_SPELL": "Cast spell",
@@ -281,6 +263,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "scried": history.scried,
         "surveilled": history.surveilled,
         "proliferated": history.proliferated,
+        "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "searched_library": history.searched_library,
         "noncombat_damage_taken": history.noncombat_damage_taken,
         "life_lost": history.life_lost,
@@ -533,6 +516,9 @@ def serialize_observation(
             include_details=include_details,
         ),
     }
+    # Absent while it is neither day nor night, as in native observation JSON.
+    if obs.turn.day_night is not None:
+        data["turn"]["day_night"] = obs.turn.day_night
 
     # Native visibility already authorizes these cards. Carry them through the
     # existing chooser-inspection surface; opponent.hand remains redacted in

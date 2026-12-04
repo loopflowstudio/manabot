@@ -485,3 +485,16 @@ head's full suite and Engine Budget run in CI after publication.
   object must keep and show, not `ValueNeeds`. Making its matches exhaustive
   would take a pass over `Effect::reads` and its observation and trigger
   callers; no token changes.
+
+## Sync with main at `fe19db924`
+
+The semantic-kernel receipt preserves the 14 cases, 2,810 Commands and outcomes
+from `vow-training-disturb`. Its state digests bind the composed catalog. The
+authored match preserves the 174 Commands, offers, ordered events and terminal
+board. Parity verifies 1,050 viewer projections and both stale rejections.
+All five Academy fixtures replay to their recorded decision kinds. The pinned
+pilot and public API checks pass on the rebuilt debug extension.
+The focused Rust checks pass for projected entry, Olivia's state trigger,
+Odric's keyword counts and Magma Pummeler's reflexive trigger. The catalog
+audit checks the bindings of that trigger's resolution separately from the
+damage replacement that created it.

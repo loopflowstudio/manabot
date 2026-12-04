@@ -211,3 +211,10 @@
   measurement includes the FRA stack. At `7685eb2d4`, the Rust, protocol and
   simulator failures match the exact FRA parent. Pending model and budget
   checks go to delivery alongside the inherited FRA failures.
+
+## Main sync
+
+Use main's entry projection and committed state-trigger timing with the shared
+value evaluator. Odric uses the optional list on the keyword property with
+`Aggregate::Distinct`. The new receipts are named
+`vow-training-disturb-composed-values` for the catalog they bind.

@@ -72,6 +72,7 @@ fn liliana_dreadhorde_general() -> CardDefinition {
                 exact_mana_value: None,
             },
             optional: false,
+            exploit: false,
         }])
         .collect();
     CardDefinition {

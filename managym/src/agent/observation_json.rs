@@ -14,6 +14,7 @@ use crate::{
     },
     flow::turn::{PhaseKind, StepKind},
     state::{
+        ability::DayNight,
         mana::{Color, ManaCost},
         zone::ZoneType,
     },
@@ -97,6 +98,9 @@ impl Serialize for TurnJson<'_> {
         map.serialize_entry("step", value.step.name())?;
         if value.creature_died_this_turn {
             map.serialize_entry("creature_died_this_turn", &true)?;
+        }
+        if let Some(day_night) = value.day_night {
+            map.serialize_entry("day_night", day_night.name())?;
         }
         if let Some(id) = value.last_turn_player_id {
             map.serialize_entry("last_turn_player_id", &id)?;
@@ -507,6 +511,15 @@ pub fn phase<'de, D: Deserializer<'de>>(de: D) -> Result<PhaseKind, D::Error> {
     TurnField::deserialize(de)?.decode(PhaseKind::from_name, PhaseKind::from_legacy_code)
 }
 
+pub fn day_night<'de, D: Deserializer<'de>>(de: D) -> Result<Option<DayNight>, D::Error> {
+    Option::<String>::deserialize(de)?
+        .map(|name| {
+            DayNight::from_name(&name)
+                .ok_or_else(|| serde::de::Error::custom(format!("unknown day_night {name:?}")))
+        })
+        .transpose()
+}
+
 pub fn step<'de, D: Deserializer<'de>>(de: D) -> Result<StepKind, D::Error> {
     TurnField::deserialize(de)?.decode(StepKind::from_name, StepKind::from_legacy_code)
 }
@@ -850,7 +863,7 @@ pub(super) struct WireCardData {
     pub id: i32,
     pub registry_key: i32,
     pub name: String,
-    pub text_box: String,
+    pub text_box: std::sync::Arc<str>,
     pub power: i32,
     pub toughness: i32,
     #[serde(default)]
@@ -970,7 +983,8 @@ pub(super) struct WirePermanentData {
     /// snake case), only the kinds present.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, i32>,
-    /// The permanent this Aura or Equipment is attached to (CR 301.5, 303.4).
+    /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
+    /// 303.4); a player is named by its player id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached_to: Option<i32>,
     /// Name and creature types set by an effect (Honest Work); absent while

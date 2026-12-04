@@ -405,6 +405,7 @@ fn the_fire_crystal() -> CardDefinition {
                             who: PlayerSelector::You,
                             what: ObjectSelector::Remembered,
                             optional: false,
+                            exploit: false,
                         }],
                     },
                 ],

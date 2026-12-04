@@ -7,6 +7,7 @@ use crate::support::play::{
 };
 use managym::flow::priority::MandatoryLoopWatch;
 use managym::flow::turn::StepKind;
+use managym::flow::zones::TransformCause;
 use managym::state::ability::PaymentCost;
 use managym::state::ability::{Aggregate, ObjectProperty, ObjectSelector};
 use managym::state::card::Keyword;
@@ -867,8 +868,9 @@ fn counter_ability(
 
     let instant = force_new_card_in_hand(s, 0, "Lightning Bolt");
     s.game_mut().state[instant].targeting = vec![TargetRequirement::one(TargetSpec::Ability)];
-    s.game_mut().state[instant].spell_effects = vec![Effect::CounterAbility {
+    s.game_mut().state[instant].spell_effects = vec![Effect::Counter {
         what: ObjectSelector::Target(TargetSpec::Ability),
+        exile: false,
     }];
     s.set_player_mana_pool(0, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -1073,7 +1075,7 @@ fn leyline_axe_moves_its_grants_when_equipped_again() {
     assert!(s.game().state.permanents[axe]
         .as_ref()
         .unwrap()
-        .attached_to
+        .attached_object()
         .is_none());
     for ogre in ogres {
         s.set_player_mana_pool(0, "3");
@@ -3363,7 +3365,10 @@ fn fishing_pole_baits_by_tapping_itself_and_fishes_when_its_creature_untaps() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(permanent(&s, pole).attached_to, Some(card_of(&s, ogre)));
+    assert_eq!(
+        permanent(&s, pole).attached_object(),
+        Some(card_of(&s, ogre))
+    );
 
     // The granted ability taps the Pole as well as the creature.
     s.game_mut().state.permanents[pole].as_mut().unwrap().tapped = true;
@@ -7942,7 +7947,7 @@ fn check_coil_sacrifices(
                 .filter(|row| {
                     row.is_token
                         && row.characteristics.name == "Koma's Coil"
-                        && row.characteristics.keywords.haste
+                        && row.characteristics.keywords.has(Keyword::Haste)
                 })
                 .map(|row| row.id)
                 .collect();
@@ -9353,7 +9358,7 @@ fn fiery_annihilation_exiles_only_equipment_still_attached_to_its_target() {
         s.game_mut().state.permanents[equipment]
             .as_mut()
             .unwrap()
-            .attached_to = host;
+            .attached_to = host.map(managym::state::game_object::AttachmentTarget::Permanent);
     };
     attach(&mut s, on_giant, giant);
     attach(&mut s, on_ogre, ogre);
@@ -10071,7 +10076,8 @@ fn abyssal_harvester_exiles_this_turns_graveyard_creature_copies_as_nightmare_an
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     let aang = s.force_permanent_on_battlefield(1, "Aang, at the Crossroads");
-    s.game_mut().transform_permanent(aang);
+    s.game_mut()
+        .transform_permanent(aang, TransformCause::Instruction);
     assert_eq!(s.game().characteristics(aang).name, "Aang, Destined Savior");
     let aang_card = card_of(&s, aang);
     move_card(&mut s, aang_card, ZoneType::Graveyard);

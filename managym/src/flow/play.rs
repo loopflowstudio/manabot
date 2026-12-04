@@ -28,7 +28,10 @@ use crate::{
             HybridAnnouncement, PendingChoice, SpellTargeting,
         },
         knowledge::Announcement,
-        payment::{bargain_cost, AnnouncedSpell, CostComponent, Help, Operation, Payment},
+        payment::{
+            bargain_cost, creature_counters_cost, AnnouncedSpell, CostComponent, Help, Operation,
+            Payment,
+        },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         statics::{Asker, CastProhibition},
         turn::{PhaseKind, StepKind},
@@ -345,6 +348,9 @@ impl Game {
                     if card.graveyard_counter_cast().is_some() {
                         routes.push(PlayRoute::PrintedGraveyard);
                     }
+                    if card.disturb().is_some() {
+                        routes.push(PlayRoute::Disturb);
+                    }
                     let sources = &permissions.graveyard_type_sources;
                     if !active
                         || sources.is_empty()
@@ -354,8 +360,13 @@ impl Game {
                     }
                     // CR 305.9: a land face (even an artifact land) uses only the
                     // Land permission; other permanent types come from spell faces.
-                    let back = crate::cards::content_pack::default_content_pack()
-                        .spell_definition(card, SpellProfile::BackFace);
+                    let back = card
+                        .modal_back
+                        .then(|| {
+                            crate::cards::content_pack::default_content_pack()
+                                .spell_definition(card, SpellProfile::BackFace)
+                        })
+                        .flatten();
                     let mut kinds = Vec::new();
                     for types in std::iter::once(&card.types).chain(back.map(|spell| &spell.types))
                     {
@@ -444,8 +455,8 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> bool {
-        let Some(face) = crate::cards::content_pack::spell_face(&self.state[object], cast.profile)
-        else {
+        let card = &self.state[object];
+        let Some(face) = crate::cards::content_pack::spell_face(card, cast.profile) else {
             return false;
         };
         let route = cast.route.unwrap_or(PlayRoute::Hand);
@@ -456,9 +467,12 @@ impl Game {
         {
             return false;
         }
-        // The one land-play rule: a land face is played only through a
-        // permission to play lands ("you may play"), never one to cast
-        // spells (CR 305.9: a land can't be cast).
+        // A transforming back face can only be cast through disturb (CR 712.11).
+        if cast.profile == SpellProfile::BackFace && !card.modal_back && route != PlayRoute::Disturb
+        {
+            return false;
+        }
+        // Land faces require permission to play lands (CR 305.9).
         match route {
             // Every printed face of the card: its Adventure, Omen or back face too.
             PlayRoute::Hand | PlayRoute::ExileCounter(_) => true,
@@ -504,6 +518,9 @@ impl Game {
             }
             PlayRoute::PrintedGraveyard => {
                 !land && cast.profile.is_front() && face.graveyard_counter_cast().is_some()
+            }
+            PlayRoute::Disturb => {
+                !land && cast.profile == SpellProfile::BackFace && card.disturb().is_some()
             }
         }
     }
@@ -623,6 +640,8 @@ impl Game {
             match cast.route? {
                 PlayRoute::PrintedFlashback => spell.flashback().map(|(mana, _)| mana.clone()),
                 PlayRoute::GrantedFlashback => self.granted_flashback_cost(object),
+                // Printed on the front face, which the card shows until cast.
+                PlayRoute::Disturb => self.state[object].disturb().cloned(),
                 PlayRoute::Grant(_) => self.grant_base_cost(cast.grant(self, object)?, spell),
                 _ => spell.mana_cost.clone(),
             }
@@ -903,6 +922,12 @@ impl Game {
             if let Some(sink) = game.presentation.as_deref_mut() {
                 sink.land_play = Some(object);
             }
+            if game.state.zones.zone_of(object) == Some(ZoneType::Exile) {
+                game.emit_trigger_event(GameEvent::ExiledCardPlayed {
+                    player,
+                    exiled: object,
+                });
+            }
             let mut frame = EffectFrame::new(player, Vec::new());
             frame.batch = Some(game.event_batch(
                 EventBinding::None,
@@ -911,7 +936,7 @@ impl Game {
                     ZoneType::Battlefield,
                     ZoneEntry {
                         controller,
-                        face: EntryFace::played_as(profile),
+                        face: EntryFace::played_as(profile, &game.state[object]),
                         library_top_departure: game.is_library_top(object),
                         ..Default::default()
                     },
@@ -1080,9 +1105,9 @@ impl Game {
             })
             .sum();
         if cast.route == Some(PlayRoute::PrintedGraveyard)
-            && card
-                .graveyard_counter_cast()
-                .is_some_and(|count| self.removable_counters(player) < u32::from(count))
+            && card.graveyard_counter_cast().is_some_and(|count| {
+                !self.nonmana_parts_payable(player, object, [creature_counters_cost(count)], None)
+            })
         {
             return None;
         }
@@ -1117,24 +1142,19 @@ impl Game {
             _ => None,
         });
         if let Some(additional) = sacrifice {
-            let operation: Operation = Operation::Spell(AnnouncedSpell {
-                object,
-                cast,
-                mode: None,
-                targets: Vec::new(),
-                target_req_indices: Vec::new(),
-                target_divisions: Vec::new(),
-                target_shares: Vec::new(),
-            });
-            return self
-                .payment_candidates(player, &operation, additional)
-                .into_iter()
-                .any(|id| self.can_pay_with_mana_abilities(player, cost, Some(id)));
+            let candidates =
+                self.sacrifice_candidates(player, &additional.predicate, Asker::Source(object));
+            return self.can_pay_mana_with_sacrifices(
+                player,
+                cost,
+                candidates,
+                additional.count,
+                life,
+            );
         }
         if cast.kicked && card.bargain() {
             return self
                 .sacrifice_candidates(player, &bargain_cost().predicate, Asker::Source(object))
-                .into_iter()
                 .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life));
         }
         if extra
@@ -1326,31 +1346,45 @@ impl Game {
     ) -> Option<CastChoices> {
         let spell = cast.spell(&self.state[object]);
         let requirements = spell.target_requirements();
-        for (index, requirement) in requirements.iter().enumerate() {
-            let minimum = requirement.min_for(i32::from(cast.x), cast.kicked);
-            if minimum == 0 {
-                continue;
-            }
-            // A clause with its own relation is checked from the clause it
-            // names, whose candidates must leave it a partner.
-            let candidates = |requirement: &TargetRequirement| {
-                self.legal_spell_targets(player, object, spell, requirement)
-                    .collect::<Vec<_>>()
-            };
-            if candidates(requirement)
-                .into_iter()
-                .filter(|&target| {
-                    requirement.relation.is_some()
-                        || self.relations_admit(&requirements, index, target, &[], candidates)
-                })
-                .nth(minimum - 1)
-                .is_none()
-            {
-                requirement.up_to_if_kicked?;
+        for index in 0..requirements.len() {
+            if !self.clause_has_targets(player, object, cast, &requirements, index) {
+                requirements[index].up_to_if_kicked?;
                 cast.kicked = true;
             }
         }
         Some(cast)
+    }
+
+    /// Whether clause `index` of `requirements` can get its minimum number
+    /// of targets (CR 601.2c) while every later clause relating to it keeps
+    /// a partner. A clause with its own relation is checked from the clause
+    /// it names, whose candidates must leave it a partner.
+    fn clause_has_targets(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        requirements: &[TargetRequirement],
+        index: usize,
+    ) -> bool {
+        let requirement = &requirements[index];
+        let minimum = requirement.min_for(i32::from(cast.x), cast.kicked);
+        if minimum == 0 {
+            return true;
+        }
+        let spell = cast.spell(&self.state[object]);
+        let candidates = |requirement: &TargetRequirement| {
+            self.legal_spell_targets(player, object, spell, requirement)
+                .collect::<Vec<_>>()
+        };
+        candidates(requirement)
+            .into_iter()
+            .filter(|&target| {
+                requirement.relation.is_some()
+                    || self.relations_admit(requirements, index, target, &[], candidates)
+            })
+            .nth(minimum - 1)
+            .is_some()
     }
 
     /// Resolve the pending kicker choice, then continue the pipeline.
@@ -1459,17 +1493,10 @@ impl Game {
         spell.spell_modes().map_or_else(Vec::new, |modes| {
             (0..modes.len())
                 .filter(|mode| {
-                    spell
-                        .target_requirements_for_mode(Some(*mode))
-                        .iter()
-                        .all(|req| {
-                            let min = req.min_for(i32::from(cast.x), cast.kicked);
-                            min == 0
-                                || self
-                                    .legal_spell_targets(player, object, spell, req)
-                                    .nth(min - 1)
-                                    .is_some()
-                        })
+                    let requirements = spell.target_requirements_for_mode(Some(*mode));
+                    (0..requirements.len()).all(|index| {
+                        self.clause_has_targets(player, object, cast, &requirements, index)
+                    })
                 })
                 .collect()
         })
@@ -2163,8 +2190,9 @@ impl Game {
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);
         }
-        if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
-            self.end_until_source_cast_from_exile(object);
+        let exiled = (self.state.zones.zone_of(object) == Some(ZoneType::Exile)).then_some(object);
+        if let Some(exiled) = exiled {
+            self.end_until_source_cast_from_exile(exiled);
         }
         // CR 601.2i — A cast spell is put onto the stack.
         let object =
@@ -2194,6 +2222,9 @@ impl Game {
             object_id: object,
             targets: targets.clone(),
         });
+        if let Some(exiled) = exiled {
+            self.emit_trigger_event(GameEvent::ExiledCardPlayed { player, exiled });
+        }
         self.emit_permanents_targeted(&targets, Target::StackSpell(object), player);
         self.complete_announcement(Announcement::Spell);
     }
@@ -2317,7 +2348,7 @@ impl Game {
             }
             let source = ActivationSource::Permanent(permanent_id);
             if ability.restrictions.exhaust
-                && (!game.activation_payable(player, permanent_id, ability_index, ability, 0)
+                && (!game.activation_payable(player, source, ability_index, ability, 0)
                     || !game.activation_targets_available(
                         player,
                         source,
@@ -2430,7 +2461,13 @@ impl Game {
             || ability.life_cost() > 0
             || ability.sacrifice().is_some()
             || ability.chosen_tap().is_some())
-            && !self.activation_payable(player, permanent, ability_index, ability, 0)
+            && !self.activation_payable(
+                player,
+                ActivationSource::Permanent(permanent),
+                ability_index,
+                ability,
+                0,
+            )
         {
             return 1..=0;
         }
@@ -2451,7 +2488,7 @@ impl Game {
         bounds
             .take_while(move |&x| {
                 !has_mana_x
-                    || self.activation_payable(player, permanent, ability_index, ability, x as u8)
+                    || self.activation_payable(player, source, ability_index, ability, x as u8)
             })
             .filter(move |&x| {
                 !has_targets
@@ -2508,7 +2545,7 @@ impl Game {
                 .activation_x_bounds(player, *permanent, *ability_index, ability)
                 .contains(&x)
             && (ability.mana_cost.x == 0
-                || self.activation_payable(player, *permanent, *ability_index, ability, x as u8))
+                || self.activation_payable(player, source, *ability_index, ability, x as u8))
             && (ability.target_requirements().is_empty()
                 || self.activation_targets_available(player, source, *ability_index, ability, x));
         if !legal {
@@ -3054,7 +3091,7 @@ impl Game {
             targets: Vec::new(),
             attached: self.state.permanents[permanent_id]
                 .as_ref()
-                .and_then(|p| p.attached_to),
+                .and_then(|p| p.attached_object()),
             x,
             loyalty_change: None,
             granted_by: ability.granted_by,

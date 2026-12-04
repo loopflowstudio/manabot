@@ -65,7 +65,9 @@ fn walk_values(
             for (key, field) in fields {
                 let child = format!("{path}/{key}");
                 let bindings = match (parent, key.as_str()) {
-                    (_, "effects" | "spell_effects") => Needs::RESOLUTION,
+                    (_, "effects" | "spell_effects") | ("PreventAndRemoveCounters", "then") => {
+                        Needs::RESOLUTION
+                    }
                     (
                         _,
                         "statics"
@@ -74,11 +76,8 @@ fn walk_values(
                         | "triggered_mana_abilities",
                     ) => Needs::default(),
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
-                    (_, "FlashIf" | "CantBeBlockedIf" | "AttacksDespiteDefender")
-                    | (
-                        "AlternativeMana" | "GrantPlay" | "Prohibit" | "CombatRule" | "AnyMana",
-                        "condition",
-                    )
+                    (_, "FlashIf")
+                    | ("AlternativeMana" | "GrantPlay" | "Prohibit" | "AnyMana", "condition")
                     | ("Restriction", "unless")
                     | ("TriggerModes", "up_to") => Needs::default(),
                     (
@@ -86,7 +85,9 @@ fn walk_values(
                         "active_if" | "CostsLess" | "SpellsCostLess" | "TypeGrant" | "SetsLandType",
                     ) => Needs::SOURCE,
                     (_, "EntersWithCounters" | "EntersTappedUnless") => Needs::RESOLUTION,
-                    (_, "ModifyDamage") => Needs::SOURCE,
+                    (_, "ModifyDamage" | "CantBeBlockedIf") | ("CombatRule", "condition") => {
+                        Needs::SOURCE
+                    }
                     (_, "Continuous" | "KeywordGrant") => {
                         if field
                             .get("scope")
@@ -126,6 +127,16 @@ fn walk_values(
                     | "up_to" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
                         (value_needs(field), "")
                     }
+                    "base_pt" if parent == "CreateToken" => {
+                        if let Some(values) = field.as_array() {
+                            for (index, value) in values.iter().enumerate() {
+                                if value_needs(value).is_some_and(|needs| !needs.fits(bindings)) {
+                                    found.push(format!("{child}/{index}"));
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     "with_counter" if parent == "Move" => {
                         // EntryCounters serializes a computed count as (kind, count).
                         (field.get(1).and_then(value_needs), "/1")
@@ -160,7 +171,7 @@ fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bo
         // These conditions are evaluated for the controller alone.
         ("AlternativeMana" | "GrantPlay", "condition")
         | ("Restriction", "unless")
-        | (_, "FlashIf" | "CantBeBlockedIf" | "AttacksDespiteDefender") => true,
+        | (_, "FlashIf") => true,
         ("KeywordGrant", "condition") => parent
             .get("scope")
             .is_some_and(|scope| scope.get("SpellsYouControl").is_some()),
@@ -210,7 +221,16 @@ fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String
                     } else {
                         cda
                     };
-                    if sourceless && key == "source_relation" {
+                    // A zone selection captures its land-type relation as it
+                    // is made, so sampling never reads the source.
+                    let captured = key == "source_relation"
+                        && path.ends_with(&[
+                            "SelectCards".into(),
+                            "predicate".into(),
+                            "source_relation".into(),
+                        ])
+                        && child.as_str() == Some("SharesNoLandTypeWithYourLands");
+                    if sourceless && key == "source_relation" && !captured {
                         found.push(format!("/{}", path.join("/")));
                     } else {
                         visit(child, path, sourceless, cda, found);
@@ -245,6 +265,7 @@ fn rejects_nested_source_relation_in_sourceless_choice() {
         spell_effects: vec![Effect::RevealHandDiscardChosen {
             target: managym::state::ability::TargetSpec::Opponent,
             predicate: CardPredicate::excluding(CardPredicate::namesake()),
+            optional: false,
         }],
         ..Default::default()
     };

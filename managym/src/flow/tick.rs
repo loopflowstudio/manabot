@@ -4,6 +4,7 @@
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     flow::{
+        combat_actions::AttackObligation,
         event::GameEvent,
         game::{Game, GameOutcome, GameProcedure},
         priority::LoopSample,
@@ -355,15 +356,23 @@ impl Game {
             StepKind::Untap => {
                 // CR 502.2 — Active player untaps permanents they control.
                 // "Until your next turn" ends as the turn begins, and their
-                // phased-out permanents phase in first (CR 502.1).
+                // phased-out permanents phase in first (CR 502.1), before
+                // the day/night check (CR 502.2). A daybound or nightbound
+                // permanent phasing in is reconciled before that check, and
+                // its turning over is matched against the face it turned to
+                // before the check can turn it back (CR 603.2).
                 let active = self.active_player();
                 self.end_until_your_next_turn_effects(active);
                 self.refresh_control();
                 self.presentation_cut();
                 self.phase_in(active);
+                self.sync_day_night();
+                self.process_game_events();
+                self.check_day_night_at_untap();
                 self.expire_cast_restrictions(active);
                 self.mark_permanents_not_summoning_sick(active);
                 self.untap_all_permanents(active);
+                self.end_controllers_next_untap_step(active);
                 self.untap_during_other_untap_steps(active);
                 None
             }
@@ -532,8 +541,10 @@ impl Game {
         active: PlayerId,
         attacker: PermanentId,
     ) -> ActionSpace {
-        let must_attack = self.must_attack(attacker);
-        let suppress_attack = !must_attack && self.declined_interchangeable_attacker(attacker);
+        let obligation = self.attack_obligation(attacker);
+        let must_attack = obligation == AttackObligation::MustAttack;
+        let suppress_attack = obligation == AttackObligation::CantAttack
+            || (!must_attack && self.declined_interchangeable_attacker(attacker));
         let actions = if suppress_attack {
             vec![Action::DeclareAttacker {
                 player: active,

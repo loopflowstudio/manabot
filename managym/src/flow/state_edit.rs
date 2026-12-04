@@ -19,7 +19,7 @@ use crate::{
     state::{
         binding::ObjectBinding,
         card::CardDefId,
-        game_object::{ObjectId, PermanentId, PlayerId},
+        game_object::{AttachmentTarget, ObjectId, PermanentId, PlayerId},
         knowledge::LibraryKnowledge,
         permanent::CounterKind,
         stack_object::StackObject,
@@ -346,7 +346,7 @@ impl Game {
                 let controller = edit_player(controller, seats)?;
                 validate_edit_token(key)?;
                 let token = self
-                    .prepare_token(key, controller)
+                    .prepare_token(key, controller, None)
                     .expect("validated token key");
                 self.quiet_enter(token, controller, ready, tapped, None);
             }
@@ -374,9 +374,8 @@ impl Game {
                 let owner = self.state[object].owner;
                 let controller = edit_player(controller.unwrap_or(owner.0), seats)?;
                 let host = attached_to
-                    .map(|id| original.edit_permanent(id))
-                    .transpose()?
-                    .map(|id| original.permanent_object(id).expect("validated host"));
+                    .map(|id| original.edit_attachment(id))
+                    .transpose()?;
                 if zone.is_none() && card.from == ZoneType::Hand {
                     hand_refills.push(player);
                 }
@@ -385,6 +384,23 @@ impl Game {
             }
         }
         Ok(())
+    }
+
+    /// An edited Aura's host: a permanent id, or a player id for an Aura
+    /// that enchants a player (the observation's `attached_to` reference).
+    fn edit_attachment(&self, id: i32) -> Result<AttachmentTarget, AgentError> {
+        if let Some(seat) = self
+            .state
+            .players
+            .iter()
+            .position(|player| player.id.0 as i32 == id)
+        {
+            return Ok(AttachmentTarget::of_player(PlayerId(seat)));
+        }
+        let permanent = self.edit_permanent(id)?;
+        Ok(AttachmentTarget::Permanent(
+            self.permanent_object(permanent).expect("validated host"),
+        ))
     }
 
     fn edit_permanent(&self, permanent: i32) -> Result<PermanentId, AgentError> {
@@ -587,7 +603,7 @@ impl Game {
         controller: PlayerId,
         ready: bool,
         tapped: bool,
-        attached_to: Option<ObjectId>,
+        attached_to: Option<AttachmentTarget>,
     ) {
         let from = self.state.zones.zone_of(object);
         let mut entry = ZoneEntry {

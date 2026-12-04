@@ -582,7 +582,7 @@ fn embercleave_flashes_in_after_blockers_and_tramples_in_both_damage_steps() {
     settle(&mut s);
     let equipment = permanent_of(&s, equipment).unwrap();
     assert_eq!(
-        permanent(&s, equipment).attached_to,
+        permanent(&s, equipment).attached_object(),
         Some(crate::support::inspect::card_of(&s, giant))
     );
     assert_eq!(s.game().characteristics(giant).pt(), (4, 4));

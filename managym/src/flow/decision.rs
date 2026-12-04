@@ -151,7 +151,7 @@ pub enum FrameCompletion {
         object: ObjectId,
         #[serde(skip_serializing_if = "Option::is_none")]
         #[serde(serialize_with = "crate::state::game_object::exact")]
-        attach_to: Option<ObjectId>,
+        attach_to: Option<crate::state::game_object::AttachmentTarget>,
     },
 }
 
@@ -250,6 +250,10 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub this_way: Vec<ObjectId>,
+    /// The permanents the latest damage instruction dealt damage to.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub damaged: Vec<ObjectId>,
     /// Exact objects selected by the enclosing selection operation.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -280,6 +284,11 @@ pub struct EffectFrame {
     /// is part of `GameState`'s size budget.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub selected_revealed: bool,
+    /// The enclosing selection looked at exactly the top card of a library
+    /// (`LibraryTop` of one), so revealing what it selected discloses that
+    /// card's position. A nested selection names its own pool, never this.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub selected_library_top: bool,
     /// The permanent the resolving player chose for the instruction now
     /// running over a `Chosen` selector; cleared once it has run.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -392,9 +401,11 @@ impl EffectFrame {
             chosen_value: None,
             accepting: [false; 2],
             this_way: Vec::new(),
+            damaged: Vec::new(),
             selected: Vec::new(),
             unselected: Vec::new(),
             selected_revealed: false,
+            selected_library_top: false,
             selected_from: None,
             moved: Vec::new(),
             moved_from: Vec::new(),
@@ -422,6 +433,7 @@ impl EffectFrame {
             selected: self.selected.clone(),
             unselected: self.unselected.clone(),
             selected_revealed: self.selected_revealed,
+            selected_library_top: self.selected_library_top,
             selected_from: self.selected_from.clone(),
             chosen_value: self.chosen_value.clone(),
             accepting: self.accepting,
@@ -480,6 +492,7 @@ impl EffectFrame {
         child.selected = selected;
         child.unselected = unselected;
         child.selected_revealed = false;
+        child.selected_library_top = false;
         child.selected_from = from;
         self.enter_child(child);
     }
@@ -735,10 +748,12 @@ pub enum Decision {
         accepting: Vec<PlayerId>,
         effects: Vec<Effect>,
     },
+    /// CR 303.4f: the legal objects or players an Aura entering without
+    /// being cast may enchant.
     AttachOnEntry {
         player: PlayerId,
         aura: ObjectId,
-        candidates: Vec<PermanentId>,
+        candidates: Vec<Target>,
     },
     Proliferate {
         player: PlayerId,
@@ -956,12 +971,14 @@ pub enum Decision {
         next: usize,
     },
     /// `player` chooses a card matching `predicate` from `owner`'s revealed
-    /// hand; `owner` discards it. Candidates are read from the current hand;
-    /// indistinguishable copies fold through the shared action-space folder.
+    /// hand (or, when `optional`, none); `owner` discards it. Candidates are
+    /// read from the current hand; indistinguishable copies fold through the
+    /// shared action-space folder.
     DiscardFromRevealedHand {
         player: PlayerId,
         owner: PlayerId,
         predicate: CardPredicate,
+        optional: bool,
     },
     /// The next unanswered card is looked[next]. The owner splits private
     /// piles, and the owner's opponent splits public piles.
@@ -1657,6 +1674,7 @@ impl Game {
                 frame = frame.next_iteration();
                 continue;
             }
+            self.settle_event_boundary();
             let Some(effect) = frame.queue.pop_front() else {
                 match frame.completion {
                     FrameCompletion::Event {
@@ -1791,7 +1809,7 @@ impl Game {
                     }
                     FrameCompletion::TurnFaceUp(object) => {
                         if self.state.permanent_of(object).is_some() {
-                            self.turn_over(object, super::zones::FormTransition::TurnFaceUp);
+                            self.state[object].turn_face_up();
                         }
                         self.complete_announcement(Announcement::TurnFaceUp);
                         self.state.priority_mut().start_round(frame.controller);
@@ -1827,7 +1845,7 @@ impl Game {
                                             .spell_on_stack(object)
                                             .filter(|_| self.state[object].is_card())
                                             .map(|spell| spell.cast_from),
-                                        face: EntryFace::played_as(profile),
+                                        face: EntryFace::played_as(profile, &self.state[object]),
                                         ..ZoneEntry::from_spell(frame.controller, spell)
                                     },
                                 )
@@ -1915,7 +1933,10 @@ impl Game {
         let moved = results.iter().flat_map(|result| result.arrivals());
         if matches!(
             batch.binding,
-            EventBinding::Moved { .. } | EventBinding::OwnSacrifices | EventBinding::Destroyed
+            EventBinding::Moved { .. }
+                | EventBinding::OwnSacrifices
+                | EventBinding::Exploit { .. }
+                | EventBinding::Destroyed
         ) {
             frame.moved.clear();
             frame.moved_from.clear();
@@ -1943,7 +1964,8 @@ impl Game {
             EventBinding::None
             | EventBinding::Deaths
             | EventBinding::Combat
-            | EventBinding::OwnSacrifices => {}
+            | EventBinding::OwnSacrifices
+            | EventBinding::Exploit { .. } => {}
             EventBinding::Countered { by } => {
                 for (event, result) in batch.events.iter().zip(results) {
                     if let super::proposed_event::ProposedEvent::ZoneMove { object_id, .. } =
@@ -1987,6 +2009,19 @@ impl Game {
                     .filter_map(|(_, result)| result.excess_damage)
                     .next_back()
                     .unwrap_or(0);
+                frame.damaged = batch
+                    .events
+                    .iter()
+                    .zip(results)
+                    .filter(|(_, result)| result.committed)
+                    .filter_map(|(pending, _)| match pending.event {
+                        super::proposed_event::ProposedEvent::Damage {
+                            target: super::proposed_event::ProposedDamageTarget::Object(object),
+                            ..
+                        } => Some(object),
+                        _ => None,
+                    })
+                    .collect();
             }
             EventBinding::Moved { .. } => {
                 let is_discard = |event: &super::proposed_event::PendingEvent| matches!(&event.event, super::proposed_event::ProposedEvent::ZoneMove { entry, .. } if entry.discard.is_some());
@@ -2185,7 +2220,7 @@ impl Game {
                 if let Some(
                     CostComponent::Sacrifice(..)
                     | CostComponent::Exile { .. }
-                    | CostComponent::Remove { .. }
+                    | CostComponent::RemoveCounters { .. }
                     | CostComponent::Behold(_),
                 ) = payment.current()
                 {
@@ -2369,13 +2404,15 @@ impl Game {
                     .collect(),
                 focus: source_focus,
             },
-            Decision::DiscardFromRevealedHand { player, .. } => ActionSpace {
+            Decision::DiscardFromRevealedHand {
+                player, optional, ..
+            } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Discard,
                 actions: select_objects(
                     *player,
                     self.card_objects(self.revealed_hand_candidates(&suspended.decision)),
-                    false,
+                    *optional,
                 ),
                 focus: source_focus,
             },
@@ -2498,9 +2535,9 @@ impl Game {
                 kind: ActionSpaceKind::ChooseTarget,
                 actions: candidates
                     .iter()
-                    .map(|&candidate| Action::ChooseTarget {
+                    .map(|&target| Action::ChooseTarget {
                         player: *player,
-                        target: Target::Permanent(candidate),
+                        target,
                     })
                     .collect(),
                 focus: self.object_focus(&[*aura]),
@@ -3090,7 +3127,7 @@ impl Game {
                 Some(
                     CostComponent::Sacrifice(..)
                         | CostComponent::Exile { .. }
-                        | CostComponent::Remove { .. }
+                        | CostComponent::RemoveCounters { .. }
                         | CostComponent::Behold(_)
                 )
             ) =>
@@ -3463,14 +3500,17 @@ impl Game {
                 }
                 Ok(())
             }
-            (
-                Decision::AttachOnEntry { candidates, .. },
-                Action::ChooseTarget {
-                    target: Target::Permanent(id),
-                    ..
-                },
-            ) if candidates.contains(id) => {
-                let attachment = self.permanent_object(*id).expect("pending attachment");
+            (Decision::AttachOnEntry { candidates, .. }, Action::ChooseTarget { target, .. })
+                if candidates.contains(target) =>
+            {
+                use crate::state::game_object::AttachmentTarget;
+                let attachment = match *target {
+                    Target::Permanent(id) => AttachmentTarget::Permanent(
+                        self.permanent_object(id).expect("pending attachment"),
+                    ),
+                    Target::Player(player) => AttachmentTarget::of_player(player),
+                    _ => unreachable!("entry attachments are permanents or players"),
+                };
                 suspended
                     .frame
                     .batch
@@ -3716,10 +3756,20 @@ impl Game {
                     ));
                 }
                 suspended.frame.batch = Some(self.discard_batch(
-                    EventBinding::None,
+                    EventBinding::Moved {
+                        linked: None,
+                        shuffle: false,
+                        library_end: None,
+                        reveal: false,
+                        attacking: false,
+                    },
                     DiscardCause::effect(&suspended.frame),
                     [*object_id],
                 ));
+                self.run_frame(suspended.frame);
+                Ok(())
+            }
+            (Decision::DiscardFromRevealedHand { optional: true, .. }, Action::Decline { .. }) => {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
@@ -3890,6 +3940,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: !*public && take_face_up,
+                        attacking: false,
                     },
                     events,
                 ));
@@ -4453,12 +4504,14 @@ impl Game {
             from,
             effects,
             if_declined,
+            inspected,
             walk,
             ..
         } = suspended.decision
         else {
             unreachable!("card selection");
         };
+        let library_top = inspected && pool.len() == 1;
         let unselected: Vec<ObjectId> = pool
             .into_iter()
             .filter(|object| !selected.contains(object) && self.selection_present(origin, *object))
@@ -4478,6 +4531,7 @@ impl Game {
         };
         let mut frame = suspended.frame;
         frame.select_scope(selected, unselected, from, effects);
+        frame.selected_library_top = library_top;
         self.run_frame(frame);
     }
 
@@ -6102,6 +6156,7 @@ mod event_result_tests {
                 shuffle: false,
                 library_end: None,
                 reveal: false,
+                attacking: false,
             };
             game.bind_event_results(&mut frame, &batch, &results);
             assert_eq!(frame.this_way, [discarded]);

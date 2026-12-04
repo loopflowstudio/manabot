@@ -26,6 +26,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         ballistic_boulder(),
         bat(),
         bear(),
+        zombie_x_u(),
         wolf(),
         cat(),
         cat_2_2_w(),
@@ -40,11 +41,15 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         goblin(),
         human(),
         human_soldier(),
+        human_soldier_training(),
+        boar_3_1_g(),
         komas_coil(),
         marit_lage(),
         monk(),
         plain_spirit(),
         flying_spirit(),
+        spirit_4_4_w_flying(),
+        spirit_cleric(),
         powerstone(),
         rabbit(),
         black_rat(),
@@ -84,6 +89,36 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         red_white_spirit(),
         rat(),
         jace(),
+        token(
+            "token.wolf_2_2_g",
+            "d5f1e139-3054-4273-8a4d-faaaa9c383a8",
+            creature(
+                face([CardType::Creature], &["Wolf"], ""),
+                2,
+                2,
+                [Color::Green],
+            ),
+        ),
+        token(
+            "token.wolf_3_2_r",
+            "001cc57e-f3fc-4790-a9e5-171b2e3e8739",
+            creature(
+                face([CardType::Creature], &["Wolf"], ""),
+                3,
+                2,
+                [Color::Red],
+            ),
+        ),
+        token(
+            "token.insect_1_1_g",
+            "f3ac66f8-4bb2-42bd-9a18-7da9c3839c8b",
+            creature(
+                face([CardType::Creature], &["Insect"], ""),
+                1,
+                1,
+                [Color::Green],
+            ),
+        ),
         token(
             "token.ninja_2_1_u",
             "aeec04b1-475c-4e55-b72f-327ea5258146",
@@ -136,6 +171,20 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
             "token.tarmogoyf",
             "f26e1f55-284c-4540-bf5c-ebc7ab9687ab",
             tarmogoyf_printed(),
+        ),
+        blood(),
+        token(
+            "token.vampire_1_1_wb_lifelink",
+            "7eee78d3-c65f-4454-bd3c-1c55388422f5",
+            creature(
+                PrintedCharacteristics {
+                    keywords: Keywords::of(&[Keyword::Lifelink]),
+                    ..face([CardType::Creature], &["Vampire"], "Lifelink")
+                },
+                1,
+                1,
+                [Color::White, Color::Black],
+            ),
         ),
     ]
 }
@@ -394,6 +443,32 @@ fn clue() -> TokenDefinition {
     )
 }
 
+/// Blood (CR 111.10g): "{1}, {T}, Discard a card, Sacrifice this token:
+/// Draw a card."
+fn blood() -> TokenDefinition {
+    token(
+        "token.blood",
+        "a6f374bc-cd29-469f-808a-6a6c004ee8aa",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Discard,
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                ..Default::default()
+            }],
+            ..face(
+                [CardType::Artifact],
+                &["Blood"],
+                "{1}, {T}, Discard a card, Sacrifice this token: Draw a card.",
+            )
+        },
+    )
+}
+
 fn drake() -> TokenDefinition {
     let base = face([CardType::Creature], &["Drake"], "Flying");
     token(
@@ -475,6 +550,34 @@ fn human_soldier() -> TokenDefinition {
         "token.human_soldier",
         "d9cbf36e-4044-4f08-9bae-f0dcb2455716",
         creature(base, 1, 1, [Color::White]),
+    )
+}
+
+/// Torens, Fist of the Angels's token (first token printing, VOW).
+fn human_soldier_training() -> TokenDefinition {
+    let text_box = "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)";
+    let base = face([CardType::Creature], &["Human", "Soldier"], text_box);
+    token(
+        "token.human_soldier_training",
+        "5f3c4810-7359-42b7-905f-4845f6d1daf6",
+        PrintedCharacteristics {
+            abilities: vec![Ability::training()],
+            ..creature(base, 1, 1, [Color::Green, Color::White])
+        },
+    )
+}
+
+/// Rural Recruit's token (first token printing, VOW).
+fn boar_3_1_g() -> TokenDefinition {
+    token(
+        "token.boar_3_1_g",
+        "975c4329-418a-4ada-82fa-9286fb61d61a",
+        creature(
+            face([CardType::Creature], &["Boar"], ""),
+            3,
+            1,
+            [Color::Green],
+        ),
     )
 }
 
@@ -873,6 +976,42 @@ fn flying_spirit() -> TokenDefinition {
     )
 }
 
+/// Dorothea's Retribution's token (first token printing, VOW).
+fn spirit_4_4_w_flying() -> TokenDefinition {
+    let base = face([CardType::Creature], &["Spirit"], "Flying");
+    token(
+        "token.spirit_4_4_w_flying",
+        "b61e7f44-c112-4501-8850-0565fc857397",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(base, 4, 4, [Color::White])
+        },
+    )
+}
+
+/// Hallowed Haunting's token (first token printing, VOW): a `*/*` whose
+/// characteristic-defining ability counts the Spirits its controller
+/// controls, itself included (CR 604.3).
+fn spirit_cleric() -> TokenDefinition {
+    let spirits = ObjectSelector::each_you_control(CardPredicate::subtype("Spirit")).count();
+    token(
+        "token.spirit_cleric",
+        "5212bae5-d768-45ab-aba8-94c4f9fabc79",
+        PrintedCharacteristics {
+            color_override: Some(Colors::from_iter([Color::White])),
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(spirits.clone()),
+                toughness: Some(spirits),
+            }])],
+            ..face(
+                [CardType::Creature],
+                &["Spirit", "Cleric"],
+                "This creature's power and toughness are each equal to the number of Spirits you control.",
+            )
+        },
+    )
+}
+
 fn fish() -> TokenDefinition {
     let base = face([CardType::Creature], &["Fish"], "");
     token(
@@ -924,6 +1063,17 @@ fn zombie() -> TokenDefinition {
         "token.zombie",
         "e29a360b-11fd-42ba-82ba-de8f7e136c20",
         creature(base, 2, 2, [Color::Black]),
+    )
+}
+
+/// "an X/X blue Zombie": its creator defines its size (Geralf, Visionary
+/// Stitcher), so the definition's 0/0 is only the unset base.
+fn zombie_x_u() -> TokenDefinition {
+    let base = face([CardType::Creature], &["Zombie"], "");
+    token(
+        "token.zombie_x_u",
+        "d791c7af-1ba7-45ab-ad0c-be9ebc9e51f9",
+        creature(base, 0, 0, [Color::Blue]),
     )
 }
 

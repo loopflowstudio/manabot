@@ -503,6 +503,31 @@ fn check_counter_discount(tap_source: bool, life_cost: u32) {
 }
 
 #[test]
+fn per_permanent_fee_discount_uses_each_asking_source() {
+    let mut game = payment_game(361, [("Forest", 38), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    let forest = put(&mut game, "Forest");
+    let ogre = put(&mut game, "Gray Ogre");
+    put(&mut game, "Gray Ogre");
+    for id in [forest, ogre] {
+        let object = game.live_permanent(id).object;
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("3"),
+            cost_reduction_per: Some(CardPredicate::excluding(CardPredicate::namesake())),
+            effects: vec![Effect::add_mana(Mana::parse("G"))],
+            ..Default::default()
+        }];
+    }
+    // Two permanents have a different name from the Forest, one from the Ogre.
+    let prices = [forest, ogre].map(|id| {
+        game.characteristics(id).activated_abilities[0]
+            .mana_cost
+            .mana_value
+    });
+    assert_eq!(prices, [1, 2]);
+}
+
+#[test]
 fn coupled_per_permanent_fee_discount_reads_tapped_lands() {
     let mut game = payment_game(361, [("Forest", 38), ("Gray Ogre", 2)]);
     game.keep_opening_hands();
@@ -1211,7 +1236,7 @@ fn coupled_tile_and_kyoshi_count_creatures_before_sacrifice() {
             put(&mut game, "Gray Ogre");
             ("GG", "GGR")
         } else {
-            game.transform_permanent(reader);
+            game.transform_permanent(reader, crate::flow::zones::TransformCause::Instruction);
             game.state
                 .change_counters(sacrifice, CounterKind::PlusOnePlusOne, 4);
             ("GGGGGG", "GGGGGGR")

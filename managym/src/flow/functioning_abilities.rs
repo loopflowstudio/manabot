@@ -111,9 +111,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::CantBeCountered => FunctionZones::Stack,
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => FunctionZones::Hand,
-        StaticAbility::Flashback { .. } | StaticAbility::CastFromGraveyardRemovingCounters(_) => {
-            FunctionZones::Graveyard
-        }
+        StaticAbility::Flashback { .. }
+        | StaticAbility::CastFromGraveyardRemovingCounters(_)
+        | StaticAbility::Disturb(_) => FunctionZones::Graveyard,
         StaticAbility::CostsLess { .. }
         | StaticAbility::CostsLessIfTargets(_)
         | StaticAbility::FlashIf(_)
@@ -130,6 +130,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CastFromHandWithoutManaCost { .. }
         | StaticAbility::CastSpellsAsThoughFlash(_)
         | StaticAbility::GrantsAnyColorManaAbility(_)
+        | StaticAbility::HasActivatedAbilitiesOfExiled(_)
         | StaticAbility::CantBeBlockedIf(_)
         | StaticAbility::PlayersCantGainLife
         | StaticAbility::CantAttackOrBlockUnlessYouControlAnother(_)
@@ -161,8 +162,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::ReuseExhaustOnceEachTurn
         | StaticAbility::CombatRule { .. }
         | StaticAbility::SuppressEntersTriggers(_)
-        | StaticAbility::EntersTapped(_)
-        | StaticAbility::OpponentsEnterTapped(_)
+        | StaticAbility::EntersTapped { .. }
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
@@ -191,6 +191,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         } => FunctionZones::Hand,
         TriggerCondition::YouCycleThis => FunctionZones::AllZones,
         TriggerCondition::WasCast { condition }
+        | TriggerCondition::WasCreated { condition }
         | TriggerCondition::OnceEachTurn { condition }
         | TriggerCondition::WhileSourceAttacking { condition }
         | TriggerCondition::FromZone { condition, .. }
@@ -198,6 +199,8 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::ActiveIf { condition, .. } => trigger_condition_zones(condition),
         TriggerCondition::AnyOf(_)
         | TriggerCondition::Sacrificed { .. }
+        | TriggerCondition::Exploits { .. }
+        | TriggerCondition::Trains { .. }
         | TriggerCondition::NoCounters { .. }
         | TriggerCondition::State(_)
         | TriggerCondition::Expend(_)
@@ -232,7 +235,9 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::CardsLeaveYourGraveyard
         | TriggerCondition::SourceDealsDamage
         | TriggerCondition::SourceDealsCombatDamage
-        | TriggerCondition::DealsDamage { .. } => FunctionZones::Default,
+        | TriggerCondition::DealsDamage { .. }
+        | TriggerCondition::IsDealtDamage { .. }
+        | TriggerCondition::PlaysExiledWithThis { .. } => FunctionZones::Default,
     }
 }
 
@@ -737,6 +742,29 @@ mod tests {
     }
 
     #[test]
+    fn command_zone_state_trigger_keeps_its_emblem_and_controller() {
+        let mut game = test_game();
+        let controller = PlayerId(1);
+        let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", controller);
+        game.state[emblem].abilities = vec![Ability::Triggered {
+            condition: TriggerCondition::NoCounters {
+                kind: crate::state::permanent::CounterKind::Ice,
+            },
+            intervening_if: None,
+            effects: vec![Effect::draw_cards(1.into())],
+        }];
+        game.collect_waiting_triggers();
+        game.collect_waiting_triggers();
+        let [trigger] = game.state.pending_triggers.as_slice() else {
+            panic!("one waiting occurrence")
+        };
+        assert_eq!(trigger.source_ref(), Some(emblem));
+        assert_eq!(trigger.controller, controller);
+        assert_eq!(trigger.ability_index, 0);
+        assert!(trigger.source_lki.is_none() && trigger.inline_effects.is_none());
+    }
+
+    #[test]
     fn deck_construction_ability_never_functions_during_play() {
         let zones = static_ability_zones(&StaticAbility::AnyNumberInDeck);
         for zone in [
@@ -1064,7 +1092,9 @@ mod tests {
                 effects: vec![Effect::gain_life(1)],
                 ..Default::default()
             })];
-        game.state.permanents[aura].as_mut().unwrap().attached_to = Some(koh_obj);
+        game.state.permanents[aura].as_mut().unwrap().attached_to = Some(
+            crate::state::game_object::AttachmentTarget::Permanent(koh_obj),
+        );
 
         let view = game.characteristics(koh);
         assert!(view

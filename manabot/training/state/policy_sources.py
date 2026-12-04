@@ -1,4 +1,4 @@
-"""Admit the exact pretrained and teacher policy bytes used by a training run.
+"""Admit the exact pretrained and teacher checkpoint bytes used for training.
 
 Stage each input privately before loading it. Committed runs recover those
 inputs by digest. A verified Etude locator records the producer when available.
@@ -12,16 +12,23 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 import re
+from struct import error as StructError
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, cast
 
 from etude.errors import EtudeError
 from etude.identity import run_address
 from etude.run import RunFiles
 from etude.spec import Input
 from etude.storage import run_directory
+from pydantic import TypeAdapter
 
 from manabot.infra.identity import SHA256_PATTERN, canonical_sha256, file_sha256
+from manabot.policy.checkpoint import (
+    LEARNER_KIND,
+    NotAContainer,
+    read_safetensor_metadata,
+)
 from manabot.training.corpus import ParentCheckpoint
 
 if TYPE_CHECKING:
@@ -49,6 +56,7 @@ class PolicyChecksums(TypedDict):
 class AdmittedPolicy:
     path: Path
     reference: PolicyReference
+    is_learner: bool = False
 
     @property
     def sha256(self) -> str:
@@ -61,10 +69,14 @@ class AdmittedPolicies:
     teacher: AdmittedPolicy | None = None
 
     def loading_settings(self, settings: SelfPlay) -> SelfPlay:
-        """Give policy construction the private snapshots used for the receipt."""
+        """Use private policy snapshots. Learner tensors are restored separately."""
         return settings.model_copy(
             update={
-                "pretrained": self.pretrained.path if self.pretrained else None,
+                "pretrained": (
+                    self.pretrained.path
+                    if self.pretrained is not None and not self.pretrained.is_learner
+                    else None
+                ),
                 "teacher": self.teacher.path if self.teacher else None,
             }
         )
@@ -103,6 +115,7 @@ def learner_digest(
                 "workers",
                 "threads",
                 "run_settings",
+                "checkpoint_learner",
                 "collection_rows",
                 "bootstrap_rows",
                 "learner_rows",
@@ -114,7 +127,10 @@ def learner_digest(
     )
 
 
-def policy_path(update: int, weights: Literal["raw", "ema"]) -> str:
+type MilestoneWeights = Literal["raw", "ema", "learner"]
+
+
+def policy_path(update: int, weights: MilestoneWeights) -> str:
     return f"policies/{update:08d}-{weights}.safetensors"
 
 
@@ -127,7 +143,11 @@ def stored_policy(
         reference["run"],
         reference["update"],
     )
-    if run is None or not isinstance(update, int) or weights not in ("raw", "ema"):
+    if (
+        run is None
+        or not isinstance(update, int)
+        or weights not in ("raw", "ema", "learner")
+    ):
         return None
     if experiment is None:
         experiment, separator, _ = run.partition("/")
@@ -142,7 +162,7 @@ def stored_policy(
             or owner.id != run_address(run, experiment)
         ):
             return None
-        key = "out/" + policy_path(update, "raw" if weights == "raw" else "ema")
+        key = "out/" + policy_path(update, cast(MilestoneWeights, weights))
         stored = root / key
         if stored.stat().st_size != size or file_sha256(stored) != reference["sha256"]:
             return None
@@ -168,23 +188,55 @@ def stage_policy(path: Path, staged: Path) -> str:
     return checksum.hexdigest()
 
 
+def safetensor_header(path: Path) -> dict[str, str]:
+    """String metadata of a safetensors file, or empty for another format.
+
+    A published policy may be in legacy Torch format.
+    """
+    try:
+        return read_safetensor_metadata(path)
+    except (ValueError, StructError):
+        return {}
+
+
+def learner_metadata(path: Path) -> dict[str, str] | None:
+    """Recognize a milestone learner, allowing the usual policy reader for other files."""
+    metadata = safetensor_header(path)
+    return metadata if metadata.get("kind") == LEARNER_KIND else None
+
+
+class LearnerSource(TypedDict):
+    etude_run: str | None
+    etude_experiment: str | None
+
+
 def admit_policy(path: Path, staged: Path, backend: SelfPlayBackend) -> AdmittedPolicy:
     """Bind metadata and weight loading to one private snapshot of the input."""
     digest = stage_policy(path, staged)
-    record = backend.metadata(staged)
-    provenance = record.get("source") or {}
-    milestone = record.get("bc") or {}
+    metadata = learner_metadata(staged)
+    if metadata is not None:
+        provenance = TypeAdapter(LearnerSource).validate_json(
+            metadata.get("source", "")
+        )
+        update = TypeAdapter(int).validate_json(metadata.get("update", ""), strict=True)
+        weights = LEARNER_KIND
+    else:
+        record = backend.metadata(staged)
+        provenance = record.get("source") or {}
+        milestone = record.get("bc") or {}
+        update = milestone.get("update")
+        weights = milestone.get("weights")
     reference = PolicyReference(
         run=provenance.get("etude_run"),
         experiment=provenance.get("etude_experiment"),
-        update=milestone.get("update"),
+        update=update,
         sha256=digest,
         path=f"inputs/policy-{digest}.safetensors",
     )
-    artifact = stored_policy(reference, milestone.get("weights"), staged.stat().st_size)
+    artifact = stored_policy(reference, weights, staged.stat().st_size)
     if artifact is not None:
         reference["artifact"] = artifact.model_dump(mode="json", exclude_none=True)
-    return AdmittedPolicy(staged, reference)
+    return AdmittedPolicy(staged, reference, is_learner=metadata is not None)
 
 
 def resume_policy(
@@ -228,7 +280,9 @@ def resume_policy(
             f"resumed {role} checkpoint differs from the saved run "
             f"({digest} -> {supplied}). Start a new run to change it"
         )
-    return AdmittedPolicy(staged, reference)
+    return AdmittedPolicy(
+        staged, reference, is_learner=learner_metadata(staged) is not None
+    )
 
 
 @contextmanager
@@ -259,7 +313,19 @@ def admit_policies(
             staged = staging / f"{role}.safetensors"
             if inputs is not None:
                 return resume_policy(path, staged, inputs[role], out=out, role=role)
-            return admit_policy(path, staged, backend) if path is not None else None
+            if path is None:
+                return None
+            try:
+                return admit_policy(path, staged, backend)
+            except NotAContainer as error:
+                # Name the recipe's file, not the private staged copy.
+                message = str(error).replace(str(staged), str(path))
+                if "param_steps" in safetensor_header(staged):
+                    message += (
+                        ". This learner belongs to a rolling save. "
+                        "To fork, use out/policies/NNNNNNNN-learner.safetensors"
+                    )
+                raise NotAContainer(f"SelfPlay.{role}: {message}") from error
 
         pretrained = admit("pretrained", settings.pretrained)
         teacher = pretrained
@@ -267,6 +333,8 @@ def admit_policies(
             inputs is not None and inputs["teacher"] != inputs["pretrained"]
         ):
             teacher = admit("teacher", settings.teacher)
+        if teacher is not None and teacher.is_learner:
+            raise ValueError("SelfPlay.teacher requires a published raw or EMA policy")
         yield AdmittedPolicies(pretrained=pretrained, teacher=teacher)
 
 

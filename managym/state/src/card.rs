@@ -203,57 +203,77 @@ impl TriggeredManaOutput {
     }
 }
 
-// One declaration owns the enum, iteration order and storage capacity. Append
-// variants to preserve serde variant indices and present-keyword ordering.
-macro_rules! keywords {
-    ($( $(#[$meta:meta])* $variant:ident => $name:literal ),+ $(,)?) => {
+/// The keyword vocabulary, `Variant => serialized_name` in serialization
+/// order: calls `$callback! { .. }` with the list. The enum, its storage
+/// capacity and every per-keyword mirror (observation data, the Python
+/// `Keywords` class) expand from this one declaration. Append variants to
+/// preserve serde variant indices and present-keyword ordering; the first
+/// fourteen have fixed policy columns.
+#[macro_export]
+macro_rules! for_each_keyword {
+    ($callback:ident) => {
+        $callback! {
+            Flying => flying,
+            Reach => reach,
+            Haste => haste,
+            /// CR 702.8 — May be cast any time the controller could cast an
+            /// instant.
+            Flash => flash,
+            Vigilance => vigilance,
+            Trample => trample,
+            FirstStrike => first_strike,
+            DoubleStrike => double_strike,
+            Deathtouch => deathtouch,
+            Lifelink => lifelink,
+            Defender => defender,
+            Menace => menace,
+            /// CR 702.11 — Can't be the target of spells or abilities
+            /// opponents control.
+            Hexproof => hexproof,
+            Indestructible => indestructible,
+            Changeling => changeling,
+            SplitSecond => split_second,
+            /// CR 702.145b — Enters transformed at night, transforms as it
+            /// becomes night, and transforms no other way.
+            Daybound => daybound,
+            /// CR 702.145e — Transforms as it becomes day, and transforms no
+            /// other way.
+            Nightbound => nightbound,
+        }
+    };
+}
+
+macro_rules! keyword_enum {
+    ($( $(#[$meta:meta])* $variant:ident => $name:ident ),+ $(,)?) => {
         /// A parameterless keyword ability (CR 702), held in a [`Keywords`] set.
         /// Parameterized keywords (ward, firebending) have their own rules types.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+        #[serde(rename_all = "snake_case")]
         pub enum Keyword {
-            $( $(#[$meta])* #[serde(rename = $name)] $variant, )+
+            $( $(#[$meta])* $variant, )+
         }
 
         impl Keyword {
             /// Every keyword, in serialization order.
-            pub const ALL: [Keyword; [$($name),+].len()] = [$(Self::$variant),+];
+            pub const ALL: [Keyword; Self::NAMES.len()] = [$(Self::$variant),+];
+            pub const NAMES: &'static [&'static str] = &[$(stringify!($name)),+];
 
             /// The serialized name, as learning tokens and effect facts name it.
-            pub fn name(self) -> &'static str {
-                match self { $(Self::$variant => $name),+ }
+            pub const fn name(self) -> &'static str {
+                match self { $(Self::$variant => stringify!($name)),+ }
+            }
+
+            /// The keyword serialized as `name`.
+            pub fn named(name: &str) -> Option<Keyword> {
+                Self::ALL.into_iter().find(|keyword| keyword.name() == name)
             }
         }
     };
 }
 
-keywords! {
-    Flying => "flying",
-    Reach => "reach",
-    Haste => "haste",
-    /// CR 702.8 — May be cast any time the controller could cast an instant.
-    Flash => "flash",
-    Vigilance => "vigilance",
-    Trample => "trample",
-    FirstStrike => "first_strike",
-    DoubleStrike => "double_strike",
-    Deathtouch => "deathtouch",
-    Lifelink => "lifelink",
-    Defender => "defender",
-    Menace => "menace",
-    /// CR 702.11 — Can't be the target of spells or abilities opponents
-    /// control.
-    Hexproof => "hexproof",
-    Indestructible => "indestructible",
-    Changeling => "changeling",
-    SplitSecond => "split_second",
-}
+for_each_keyword!(keyword_enum);
 
 impl Keyword {
-    /// Keywords observed as fact rows rather than fixed evergreen policy
-    /// columns. Every keyword after the evergreen columns belongs here; append
-    /// a new non-evergreen keyword to both declarations.
-    pub const FACT_KEYWORDS: [Keyword; 2] = [Keyword::Changeling, Keyword::SplitSecond];
-
     /// The keyword as printed on a card (`first strike`).
     pub fn printed(self) -> &'static str {
         match self {
@@ -320,6 +340,10 @@ impl Keywords {
         self.0.insert(keyword as usize);
     }
 
+    pub fn remove(&mut self, keyword: Keyword) {
+        *self = self.without(Keywords::of(&[keyword]));
+    }
+
     /// The keywords present, in [`Keyword::ALL`] order.
     pub fn iter(self) -> impl Iterator<Item = Keyword> {
         Keyword::ALL
@@ -353,6 +377,13 @@ impl fmt::Debug for Keywords {
 impl serde::Serialize for Keywords {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_seq(self.iter())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Keywords {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let keywords = Vec::<Keyword>::deserialize(deserializer)?;
+        Ok(Self::of(&keywords))
     }
 }
 
@@ -490,6 +521,9 @@ pub enum Restriction {
     CantBlock,
     /// "Blocks each combat if able" (CR 509.1c).
     BlocksEachCombat,
+    /// "Can't attack alone" (CR 508.1c, 506.5): it may be declared only
+    /// alongside another creature declared in the same step.
+    CantAttackAlone,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -498,6 +532,16 @@ pub enum DamageTransform {
     Add(Box<EffectValue>),
     Prevent(u32),
     PreventAll,
+    /// "Prevent that damage and remove that many `kind` counters from it",
+    /// applicable only while the damaged permanent has a `kind` counter
+    /// (CR 615.1a). The removal commits with the damage's simultaneous
+    /// event, so damage from several sources at once removes counters once.
+    /// "When one or more counters are removed from this creature this way,
+    /// [then]" triggers once for that event with X the number removed.
+    PreventAndRemoveCounters {
+        kind: CounterKind,
+        then: Vec<Effect>,
+    },
 }
 
 impl DamageTransform {
@@ -883,6 +927,8 @@ impl ActivatedAbilityDefinition {
     /// Output and later instructions of a mana activation supported by the
     /// payment engine. Each activation consumes a resource even if it adds
     /// no usable mana. A counter-only activation cannot replenish counters.
+    /// The payment engine does not pay graveyard-exile costs, so an
+    /// activation with one goes on the stack.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         let (output, suffix) = self.effects.split_first()?;
         if self.zone != ActivationZone::Battlefield
@@ -890,6 +936,7 @@ impl ActivatedAbilityDefinition {
             || self.waterbend
             || self.loyalty_cost().is_some()
             || self.sacrifice().is_some()
+            || self.has_graveyard_exile_cost()
             || self.pays_with(&ObjectSelector::This, How::Exiled)
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
@@ -907,6 +954,13 @@ impl ActivatedAbilityDefinition {
             || self.remove_counters().is_some_and(|(_, count)| count > 0)
                 && self.add_counters().is_none();
         (finite && suffix.iter().all(is_mana_suffix_effect)).then_some((output, suffix))
+    }
+
+    /// Whether the activation must exile selected graveyard cards.
+    pub fn has_graveyard_exile_cost(&self) -> bool {
+        self.costs
+            .iter()
+            .any(|cost| matches!(cost, PaymentCost::ExileFromGraveyard { count, .. } if *count > 0))
     }
 
     /// Whether this activation produces mana without using the stack.
@@ -1187,6 +1241,8 @@ impl ActivationZone {
     }
 }
 
+/// "Sacrifice `count` [predicate]" (CR 701.21a), paid with distinct
+/// permanents.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SacrificeCost {
     #[serde(skip_serializing_if = "sacrifices_one")]
@@ -1401,6 +1457,14 @@ pub struct StaticContinuous {
     pub modifications: Vec<crate::effect::Modification<EffectValue>>,
 }
 
+/// A source quality's learning-token leaf. Subtypes serialize as strings in the
+/// catalog, like every printed subtype; the other qualities are enum variants.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum QualityLeaf {
+    Variant(String),
+    Text(&'static str),
+}
+
 /// The quality named by protection or "hexproof from" (CR 702.11, 702.16).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SourceQuality {
@@ -1408,6 +1472,8 @@ pub enum SourceQuality {
     Color(Color),
     CardType(CardType),
     ChosenColor,
+    /// A subtype, by its table name ("protection from Vampires", CR 702.16a).
+    Subtype(&'static str),
 }
 
 impl SourceQuality {
@@ -1451,7 +1517,16 @@ impl SourceQuality {
             Self::CardType(CardType::Land) => "land",
             Self::CardType(CardType::Planeswalker) => "planeswalker",
             Self::CardType(CardType::Sorcery) => "sorcery",
+            Self::Subtype(subtype) => subtype,
         }
+    }
+
+    /// "protection from Vampires": the subtype as the table spells it.
+    pub fn subtype(name: &str) -> Self {
+        Self::Subtype(
+            crate::subtype::canonical_subtype(name)
+                .unwrap_or_else(|| panic!("unclassified subtype {name:?}")),
+        )
     }
 
     pub fn from_wire_name(name: &str) -> Option<Self> {
@@ -1459,20 +1534,21 @@ impl SourceQuality {
             .iter()
             .copied()
             .find(|quality| quality.wire_name() == name)
-            .or(match name {
+            .or_else(|| match name {
                 "colorless" => Some(Self::Color(Color::Colorless)),
                 "generic" => Some(Self::Color(Color::Generic)),
-                _ => None,
+                _ => crate::subtype::canonical_subtype(name).map(Self::Subtype),
             })
     }
 
-    /// The leaf variant in this quality's learning-token representation.
-    pub fn token_name(self) -> String {
+    /// The leaf of this quality's learning-token representation, with its kind.
+    pub fn token_leaf(self) -> QualityLeaf {
         match self {
-            Self::Everything => "SourceQuality::Everything".into(),
-            Self::ChosenColor => "SourceQuality::ChosenColor".into(),
-            Self::Color(color) => format!("Color::{color:?}"),
-            Self::CardType(kind) => format!("CardType::{kind:?}"),
+            Self::Everything => QualityLeaf::Variant("SourceQuality::Everything".into()),
+            Self::ChosenColor => QualityLeaf::Variant("SourceQuality::ChosenColor".into()),
+            Self::Color(color) => QualityLeaf::Variant(format!("Color::{color:?}")),
+            Self::CardType(kind) => QualityLeaf::Variant(format!("CardType::{kind:?}")),
+            Self::Subtype(subtype) => QualityLeaf::Text(subtype),
         }
     }
 
@@ -1486,15 +1562,6 @@ impl SourceQuality {
             (quality, _) => Some(quality),
         }
     }
-
-    pub fn matches(self, colors: &Colors, types: &CardTypes) -> bool {
-        match self {
-            Self::Everything => true,
-            Self::ChosenColor => false,
-            Self::Color(color) => colors.contains(&color),
-            Self::CardType(card_type) => types.types.contains(&card_type),
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1503,6 +1570,17 @@ pub enum CombatRule {
     AssignDamageWithToughnessWhenGreater,
     AssignDamageWithAbsolutePower,
     StationWithToughnessWhenGreater,
+}
+
+/// Whose control an entering permanent must enter under for an "enters
+/// tapped" static to apply, relative to the static's source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum EntersUnder {
+    AnyPlayer,
+    /// An opponent of the source's controller.
+    Opponent,
+    /// The player the source Aura enchants (CR 303.4).
+    EnchantedPlayer,
 }
 
 /// A static ability (CR 604), interpreted by the rules engine.
@@ -1535,6 +1613,10 @@ pub enum StaticAbility {
     /// Each matching permanent you control has "{T}: Add one mana of any
     /// color."
     GrantsAnyColorManaAbility(CardPredicate),
+    /// "This has all activated abilities of all [matching] cards exiled with
+    /// it": the cards its linked abilities exiled (CR 607.2a), read in layer
+    /// 6 at this ability's timestamp.
+    HasActivatedAbilitiesOfExiled(CardPredicate),
     /// "This creature can't be blocked as long as [condition]."
     CantBeBlockedIf(Condition),
     /// "Players can't gain life."
@@ -1658,11 +1740,14 @@ pub enum StaticAbility {
     },
     /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
     SuppressEntersTriggers(CardPredicate),
-    /// "[predicate] permanents enter tapped" (Zhao, the Moon Slayer's
-    /// nonbasic lands), for every player (CR 614.1c).
-    EntersTapped(CardPredicate),
-    /// Matching permanents entering under an opponent’s control enter tapped.
-    OpponentsEnterTapped(CardPredicate),
+    /// "[predicate] permanents enter tapped" when they enter under the
+    /// control of the player `under` names (CR 614.1c): Zhao, the Moon
+    /// Slayer's nonbasic lands for anyone, Authority of the Consuls'
+    /// creatures for opponents, Radiant Restraints' for the enchanted player.
+    EntersTapped {
+        under: EntersUnder,
+        predicate: CardPredicate,
+    },
     /// "As long as this has [threshold], [predicate] lands are [subtype]"
     /// (CR 305.7): they lose all other land types and abilities and have
     /// that basic land type's mana ability.
@@ -1695,6 +1780,10 @@ pub enum StaticAbility {
         action: StateBasedAction,
         scope: StaticScope,
     },
+    /// Disturb (CR 702.146a): a transforming double-faced card may be cast
+    /// transformed from its owner's graveyard by paying this cost rather
+    /// than its mana cost. Printed on the front face.
+    Disturb(ManaCost),
 }
 
 /// Casting and activation restrictions, distinct from timing permissions.
@@ -1933,7 +2022,8 @@ pub struct PrintedCharacteristics {
     /// Replacement/prevention definitions consumed by the proposed-event
     /// pipeline.
     pub replacement_effects: Vec<ReplacementEffect>,
-    pub text_box: String,
+    /// Immutable printed text shared by this face and its observation rows.
+    pub text_box: Arc<str>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
 }
@@ -2105,7 +2195,7 @@ struct DefinitionWire<'a> {
     is_emblem: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     replacement_effects: &'a Vec<ReplacementEffect>,
-    text_box: &'a String,
+    text_box: &'a str,
     power: &'a Option<i32>,
     toughness: &'a Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2142,7 +2232,7 @@ impl PrintedCharacteristics {
     pub fn spell_profiles(&self) -> impl Iterator<Item = SpellProfile> {
         std::iter::once(SpellProfile::Front)
             .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
-            .chain(self.modal_back.then_some(SpellProfile::BackFace))
+            .chain(self.casts_back_face().then_some(SpellProfile::BackFace))
     }
 
     pub fn inset_definition(&self, profile: SpellProfile) -> Option<&Arc<Self>> {
@@ -2428,6 +2518,19 @@ impl PrintedCharacteristics {
         })
     }
 
+    pub fn disturb(&self) -> Option<&ManaCost> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Disturb(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// The front-face permission to cast the back face (CR 712.11): a modal
+    /// back face, or a transforming back face cast with disturb.
+    pub fn casts_back_face(&self) -> bool {
+        self.modal_back || self.disturb().is_some()
+    }
+
     pub fn foretell(&self) -> Option<&ManaCost> {
         self.statics.iter().find_map(|ability| match ability {
             StaticAbility::Foretell(cost) => Some(cost),
@@ -2548,7 +2651,7 @@ pub fn basic_land(name: &str, color: Color) -> PrintedCharacteristics {
         mana_abilities: vec![ManaAbility {
             mana: Mana::single(color),
         }],
-        text_box: format!("{{T}}: Add {{{}}}.", color.symbol()),
+        text_box: format!("{{T}}: Add {{{}}}.", color.symbol()).into(),
         ..Default::default()
     }
 }
@@ -2608,6 +2711,12 @@ mod keyword_tests {
         );
         let all = Keywords::of(&Keyword::ALL);
         for keyword in Keyword::ALL {
+            assert_eq!(
+                serde_json::to_value(keyword).unwrap(),
+                keyword.name(),
+                "serde and the declared name agree"
+            );
+            assert_eq!(Keyword::named(keyword.name()), Some(keyword));
             assert!(all.has(keyword));
             assert!(!Keywords::default().has(keyword));
         }

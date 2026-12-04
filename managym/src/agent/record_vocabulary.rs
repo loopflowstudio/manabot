@@ -23,7 +23,7 @@ use crate::{
     },
     cards::{
         content_pack::default_content_pack,
-        tokens::{catalog_tokens, name_value, TokenKind},
+        tokens::{catalog_tokens, name_value, quality_token, TokenKind},
     },
     state::{
         card::{Keyword, SourceQuality},
@@ -168,7 +168,9 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.variant("ChosenOpponent::Viewer");
     out.variant("ChosenOpponent::OtherPlayer");
     for quality in SourceQuality::ALL {
-        out.variant(&quality.token_name());
+        let leaf = quality.token_leaf();
+        let (kind, name) = quality_token(&leaf);
+        out.record(Token, name, Some((kind, name)));
     }
     out.record(Token, WARD, None);
     out.record(Token, PLAY_GRANT, None);
@@ -238,6 +240,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     add(TokenKind::Variant, "DamageKind::Combat");
     add(TokenKind::Variant, "TriggerCondition::YouCycleThis");
     add(TokenKind::Variant, "Restriction::BlocksEachCombat");
+    // "If it's day" and "it becomes day" before a printed card says so.
+    add(TokenKind::Variant, "DayNight::Day");
     // A changeling's last known characteristics (CR 702.73a) derive every
     // creature type, which no printed definition serializes.
     add(TokenKind::Text, "all");
@@ -250,6 +254,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "ZoneSelection",
         "CounterProvenance",
         "CastChoices",
+        "HybridAnnouncement",
         "CopyEffect",
         "EffectiveTrigger",
         "ManaSpent",
@@ -309,7 +314,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "Life",
                 "AnyOf",
                 "Sacrifice",
-                "Remove",
+                "RemoveCounters",
                 "Exile",
                 "Behold",
                 "DiscardMatching",
@@ -341,6 +346,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "Forage",
                 "Saddle",
                 "Station",
+                "GraveyardExile",
             ][..],
         ),
         (
@@ -360,7 +366,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "SelectTargetRequirement",
                 "HaveAbilitiesOf",
                 "ExileNamed",
-                "CounterAbility",
                 "GrantPlay",
             ][..],
         ),
@@ -413,6 +418,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "face_down",
         "play_lands",
         "condition",
+        "choosing_from",
+        "training",
     ] {
         add(TokenKind::Field, field);
     }
@@ -437,6 +444,12 @@ fn register_definition_rules(definition: &serde_json::Value, out: &mut Vocabular
                 if let Some(condition) = map
                     .get("GrantPlay")
                     .and_then(|grant| grant.get("condition"))
+                    .or_else(|| {
+                        map.get("ExileLinked")?
+                            .get("grant")?
+                            .get("AnyMana")?
+                            .get("condition")
+                    })
                 {
                     let condition =
                         serde_json::from_value(condition.clone()).expect("serialized condition");
@@ -509,12 +522,17 @@ mod tests {
             cards::tokens::rules_tokens,
             flow::{
                 event::GameEvent,
-                game::CastChoices,
+                game::{CastChoices, HybridAnnouncement},
                 payment::CostComponent,
                 proposed_event::{CounterProvenance, EventBinding, EventCause},
                 turn::Bending,
             },
-            state::{ability::LibraryEnd, game_object::PlayerId},
+            state::{
+                ability::{LibraryEnd, ObjectSelector},
+                game_object::PlayerId,
+                permanent::CounterKind,
+                predicate::CardPredicate,
+            },
         };
         fn check(value: &impl serde::Serialize) {
             let tokens = rules_tokens(value, default_content_pack()).unwrap();
@@ -579,7 +597,7 @@ mod tests {
             from_prepared: true,
             x: 1,
             additional_cost: Some(0),
-            hybrid: None,
+            hybrid: Some(HybridAnnouncement::default()),
             free: true,
             resolving: true,
         });
@@ -592,14 +610,22 @@ mod tests {
         for cause in [EventCause::Effect, EventCause::Cost, EventCause::TurnAction] {
             check(&CounterProvenance::new(cause));
         }
+        check(&CounterProvenance {
+            training: true,
+            ..CounterProvenance::new(EventCause::Effect)
+        });
         check(&[LibraryEnd::Top, LibraryEnd::Bottom]);
         check(&CostComponent::Discard);
-        check(&CostComponent::DiscardMatching(Box::new(
-            crate::state::predicate::CardPredicate {
-                supertype: Some("legendary".into()),
-                ..Default::default()
-            },
-        )));
+        check(&CostComponent::DiscardMatching(Box::new(CardPredicate {
+            supertype: Some("legendary".into()),
+            ..Default::default()
+        })));
+        check(&CostComponent::RemoveCounters {
+            from: ObjectSelector::chosen(CardPredicate::creature()),
+            kind: Some(CounterKind::PlusOnePlusOne),
+            remaining: 2,
+            choosing_from: None,
+        });
         check(&crate::state::subtype::CreatureTypes::All);
     }
 

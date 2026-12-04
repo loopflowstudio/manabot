@@ -3818,6 +3818,22 @@
           "title": "Creature Died This Turn",
           "type": "boolean"
         },
+        "day_night": {
+          "anyOf": [
+            {
+              "enum": [
+                "day",
+                "night"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Day Night"
+        },
         "last_turn_player_id": {
           "anyOf": [
             {
@@ -4150,7 +4166,8 @@
         "cant_block",
         "cant_attack_or_block",
         "doesnt_untap",
-        "must_attack"
+        "must_attack",
+        "cant_attack_alone"
       ],
       "title": "PermanentRestriction",
       "type": "string"
@@ -4383,6 +4400,18 @@
           "minimum": 0,
           "title": "Permanents Sacrificed",
           "type": "integer"
+        },
+        "plus_one_counters_put_on_creatures": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Plus One Counters Put On Creatures",
+          "type": "integer"
+        },
+        "proliferated": {
+          "default": false,
+          "title": "Proliferated",
+          "type": "boolean"
         },
         "scried": {
           "default": false,

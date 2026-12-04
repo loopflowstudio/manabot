@@ -69,6 +69,29 @@ def http_get(url: str) -> bytes:
         return data
 
 
+def face_keywords(card_keywords: list[str], text: str) -> list[str]:
+    """The card's keywords that this face prints.
+
+    Scryfall lists keywords on the whole card. An ability such as Photon's
+    hexproof belongs only to the face that prints it, in a keyword line: a
+    line that is a comma-separated run of keywords. A keyword granted in a
+    sentence ("Enchanted creature has flying, lifelink, ...") is not the
+    face's own.
+    """
+    if not card_keywords:
+        return []
+    any_keyword = "|".join(re.escape(keyword) for keyword in card_keywords)
+    return [
+        keyword
+        for keyword in card_keywords
+        if re.search(
+            rf"^(?:(?:{any_keyword})\b[^,\n]*, )*{re.escape(keyword)}(?=\b|$)",
+            text,
+            re.IGNORECASE | re.MULTILINE,
+        )
+    ]
+
+
 def oracle_cards() -> dict[str, dict]:
     """Download the Oracle-Cards bulk file and index by exact card name."""
     index = json.loads(http_get(BULK_INDEX))
@@ -104,18 +127,9 @@ def oracle_cards() -> dict[str, dict]:
             by_name.setdefault(front["name"], card | front)
         if card.get("layout") in ("modal_dfc", "transform"):
             for face in card["card_faces"]:
-                # Scryfall lists keywords on the whole card. An ability such as
-                # Photon's hexproof belongs only to the face that prints it.
-                text = face.get("oracle_text", "")
-                keywords = [
-                    keyword
-                    for keyword in card.get("keywords", [])
-                    if re.search(
-                        rf"(?:^|, ){re.escape(keyword)}(?=\b|$)",
-                        text,
-                        re.IGNORECASE | re.MULTILINE,
-                    )
-                ]
+                keywords = face_keywords(
+                    card.get("keywords", []), face.get("oracle_text", "")
+                )
                 by_name.setdefault(face["name"], card | face | {"keywords": keywords})
         by_name.setdefault(card["name"], card)
     return by_name

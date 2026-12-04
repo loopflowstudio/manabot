@@ -174,7 +174,7 @@ fn unravel() -> CardDefinition {
             // Both amounts are the countered spell's as it last existed on
             // the stack (CR 608.2h).
             spell_effects: vec![
-                Effect::CounterSpell {
+                Effect::Counter {
                     what: ObjectSelector::Target(TargetSpec::Spell),
                     exile: false,
                 },

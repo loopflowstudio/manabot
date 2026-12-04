@@ -50,6 +50,7 @@ CUES: dict[str, tuple[str, int, str | None]] = {
     "life": ("normal", 450, None),
     "exiled": ("emphasized", 550, None),
     "destroyed": ("critical", 650, "creature.died"),
+    "day_night": ("emphasized", 450, None),
     "token_created": ("normal", 450, None),
     "pt_changed": ("normal", 450, None),
     "control_changed": ("emphasized", 550, None),

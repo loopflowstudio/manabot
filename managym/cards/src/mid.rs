@@ -75,6 +75,7 @@ fn croaking_counterpart() -> CardDefinition {
             spell_effects: vec![Effect::CreateTokenCopy {
                 count: 1.into(),
                 of: ObjectSelector::Target(target),
+                tapped_and_attacking: false,
                 exceptions: vec![
                     CopyException::SetCreatureTypes(vec!["Frog".into()]),
                     CopyException::SetColors([Color::Green].into_iter().collect()),
@@ -300,7 +301,7 @@ fn slow_land(
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
                 ..Default::default()
             }],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

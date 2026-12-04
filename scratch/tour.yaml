@@ -45,7 +45,7 @@ first:
 hide:
   - path: managym/academy/fixtures/
     why: Recorded commands with regenerated digests and frame identities
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-composed-values.json
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-vow-training-disturb-composed-values.json
     why: Generated authority ledger with matching commands and outcome
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-composed-values.json
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-vow-training-disturb-composed-values.json
     why: Generated viewer checkpoints and stale-command evidence

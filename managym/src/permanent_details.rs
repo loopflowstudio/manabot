@@ -30,6 +30,9 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             format!("Waterbend {}", cost.waterbend_symbols().unwrap_or_default())
         }
         PaymentCost::Forage => "Forage".into(),
+        PaymentCost::ExileFromGraveyard { count, .. } => {
+            format!("Exile {count} cards from your graveyard")
+        }
         PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
             .map(payment_cost_part)
@@ -117,7 +120,9 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
             if matches!(
                 condition,
                 TriggerCondition::BecomesTargeted {
-                    subject: TriggerSubject::This
+                    subject: TriggerSubject::This,
+                    by: crate::state::ability::Actor::Opponent,
+                    spell: None,
                 }
             ) =>
         {
@@ -209,6 +214,11 @@ impl Game {
                         PermanentRestriction::MustAttack,
                         Restriction::AttacksEachCombat,
                         self.must_attack(id),
+                    ),
+                    (
+                        PermanentRestriction::CantAttackAlone,
+                        Restriction::CantAttackAlone,
+                        self.has_restriction(id, Restriction::CantAttackAlone),
                     ),
                 ]
                 .into_iter()

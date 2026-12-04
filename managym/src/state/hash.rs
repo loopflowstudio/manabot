@@ -115,6 +115,8 @@ struct CanonicalTurn<'a> {
     additional_combats: Vec<crate::flow::turn::AdditionalCombat>,
     #[serde(skip_serializing_if = "Option::is_none")]
     combat_attackers: Option<crate::state::predicate::CardPredicate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    day_night: Option<crate::state::ability::DayNight>,
     current_phase: usize,
     current_step: usize,
     step_initialized: bool,
@@ -150,6 +152,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             resume_with: turn.resume_with,
             additional_combats: turn.additional_combats.clone(),
             combat_attackers: turn.combat_attackers.as_deref().cloned(),
+            day_night: turn.day_night,
             current_phase: turn.current_phase,
             current_step: turn.current_step,
             step_initialized: turn.step_initialized,
@@ -251,6 +254,8 @@ struct CanonicalMatchState<'a> {
     observation_events: &'a [crate::flow::event::GameEvent],
     pending_triggers: &'a [crate::flow::trigger::PendingTrigger],
     trigger_placement: Option<&'a crate::flow::trigger::TriggerPlacement>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    resolving_state_trigger: Option<&'a crate::state::stack_object::TriggeredAbilityOnStack>,
     delayed_triggers: &'a [crate::flow::trigger::DelayedTrigger],
     exile_links: &'a [crate::flow::trigger::ExileLink],
     /// Omitted when empty, keeping hashes of states without them unchanged.
@@ -298,6 +303,7 @@ impl<'a> CanonicalMatchState<'a> {
             observation_events,
             pending_triggers,
             trigger_placement,
+            resolving_state_trigger,
             delayed_triggers,
             exile_links,
             object_counters,
@@ -370,6 +376,7 @@ impl<'a> CanonicalMatchState<'a> {
             observation_events,
             pending_triggers,
             trigger_placement: trigger_placement.as_deref(),
+            resolving_state_trigger: resolving_state_trigger.as_deref(),
             delayed_triggers,
             exile_links,
             object_counters: object_counters

@@ -1066,7 +1066,7 @@ fn planeswalker_land(
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
                 ..Default::default()
             }],
-            text_box: format!("This land enters tapped unless you control a planeswalker.\n{{T}}: Add {{{first}}} or {{{second}}}."),
+            text_box: format!("This land enters tapped unless you control a planeswalker.\n{{T}}: Add {{{first}}} or {{{second}}}.").into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1566,6 +1566,7 @@ fn solve_for_disappointment() -> CardDefinition {
             ],
             ..Default::default()
         },
+        optional: false,
     }];
     effects.extend(Effect::empower_jace(1));
     CardDefinition {
@@ -2822,6 +2823,7 @@ fn break_under_pressure() -> CardDefinition {
                             who: PlayerSelector::You,
                             what: ObjectSelector::Selected,
                             optional: false,
+                            exploit: false,
                         }],
                         if_declined: Vec::new(),
                     }],
@@ -3483,6 +3485,7 @@ fn face_yourself() -> CardDefinition {
                         effects: vec![Effect::sacrifice_this()],
                     })),
                 ],
+                tapped_and_attacking: false,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -3508,7 +3511,7 @@ fn countersculpt() -> CardDefinition {
                 behold_jace(),
                 PaymentCost::Mana(ManaCost::parse("{1}")),
             ]))],
-            spell_effects: [Effect::CounterSpell {
+            spell_effects: [Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::Spell),
                 exile: false,
             }]
@@ -3630,9 +3633,11 @@ fn gallia_tragic_host() -> CardDefinition {
                     face_down: false,
                     library_end: None,
                     transformed: false,
+                    attacking: false,
                     under: None,
                     add_type: None,
                     linked: None,
+                    attach_to: None,
                 }],
                 ..Default::default()
             }],
@@ -5191,6 +5196,7 @@ fn tenured_tethermage() -> CardDefinition {
                     count: 2.into(),
                     tapped: true,
                     tapped_and_attacking: false,
+                    base_pt: None,
                 }]),
             ])],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -6136,10 +6142,12 @@ fn return_with_finality(cost: &str, condition: Condition) -> ActivatedAbilityDef
             what: ObjectSelector::This,
             to: ZoneType::Battlefield,
             tapped: false,
+            attacking: false,
             transformed: false,
             under: None,
             with_counter: Some(CounterKind::Finality.into()),
             linked: None,
+            attach_to: None,
             library_end: None,
             face_down: false,
             unrevealed: false,
@@ -7592,7 +7600,7 @@ fn precise_redaction() -> CardDefinition {
             name: "Precise Redaction".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::CounterSpell {
+            spell_effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::SpellMatching {
                     predicate: CardPredicate {
                         colors_any: vec![Color::White, Color::Black],
@@ -7636,6 +7644,7 @@ fn sphinx_of_false_conclusions() -> CardDefinition {
                         count: 1.into(),
                         of: ObjectSelector::Triggering,
                         exceptions: vec![],
+                        tapped_and_attacking: false,
                     }],
                 },
             ],
@@ -8513,6 +8522,7 @@ fn stinging_vitriol() -> CardDefinition {
                 Effect::RevealHandDiscardChosen {
                     target: TargetSpec::Opponent,
                     predicate: CardPredicate::nonland(),
+                    optional: false,
                 },
             ],
             text_box: text_box.into(),
@@ -8885,6 +8895,8 @@ fn ruric_thar_biomagus() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::BecomesTargeted {
                         subject: TriggerSubject::This,
+                        by: Actor::Opponent,
+                        spell: None,
                     },
                     intervening_if: None,
                     effects: vec![Effect::draw_cards(1.into())],

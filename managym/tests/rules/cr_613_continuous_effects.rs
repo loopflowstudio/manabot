@@ -611,6 +611,62 @@ fn witness(
 }
 
 #[test]
+fn graveyard_count_reads_each_cards_mana_value_cda_power_and_arrival() {
+    use managym::state::{
+        card::{CardType, StaticScope},
+        predicate::CardPredicate,
+    };
+    let mut s = Scenario::new(
+        deck(&[
+            ("Mountain", 12),
+            ("Gray Ogre", 8),
+            ("Runeclaw Bear", 8),
+            ("Dragonfly Swarm", 4),
+            ("Lightning Bolt", 8),
+        ]),
+        deck(&[("Plains", 40)]),
+        613_543,
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    let filter = CardPredicate {
+        any_of: vec![CardPredicate {
+            min_mana_value: Some(3),
+            min_power: Some(2),
+            from_battlefield_this_turn: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let counter = layer_fixture(
+        &mut s,
+        "Gray Ogre",
+        witness(
+            "Graveyard witness",
+            &[CardType::Creature],
+            "{3}",
+            vec![continuous(
+                StaticScope::This,
+                vec![Modification::SetBasePt {
+                    power: Some(ObjectSelector::graveyard(Actor::You, filter).count()),
+                    toughness: Some(EffectValue::Fixed(1)),
+                }],
+            )],
+        ),
+    );
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    for name in ["Runeclaw Bear", "Dragonfly Swarm"] {
+        let permanent = s.force_permanent_on_battlefield(0, name);
+        let object = card_of(&s, permanent);
+        move_card(&mut s, object, ZoneType::Graveyard);
+    }
+    move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(counter).power, 0);
+    // Only the Swarm now has sufficient power, mana value and a battlefield departure.
+    move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(counter).power, 1);
+}
+
+#[test]
 fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
     use managym::state::card::{CardType, StaticScope};
     use managym::state::predicate::CardPredicate;
@@ -786,7 +842,10 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
         s.game_mut().state.permanents[a]
             .as_mut()
             .unwrap()
-            .attached_to = s.game().permanent_object(y);
+            .attached_to = s
+            .game()
+            .permanent_object(y)
+            .map(managym::state::game_object::AttachmentTarget::Permanent);
         let view = s.game().characteristics(y);
         assert!(view.is_land() && !view.is_creature() && view.ward.is_none());
         assert_eq!(view.activated_abilities.len(), 1);
@@ -1145,6 +1204,7 @@ fn cr_613_dependency_loop_keeps_timestamp_order_and_copy_ignores_grants_and_loss
                 count: 1.into(),
                 of: managym::state::ability::ObjectSelector::This,
                 exceptions: vec![],
+                tapped_and_attacking: false,
             }],
             ..Default::default()
         })),
@@ -1863,7 +1923,7 @@ fn layer_aura(
     s.game_mut().state.permanents[aura]
         .as_mut()
         .unwrap()
-        .attached_to = attached;
+        .attached_to = attached.map(managym::state::game_object::AttachmentTarget::Permanent);
 }
 
 #[test]

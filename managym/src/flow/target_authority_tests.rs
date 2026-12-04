@@ -283,7 +283,7 @@ fn restricted_trigger_rejects_low_value_spell_and_counters_legal_spell() {
     let (mut game, bolt, ogre, _, _) = fixture();
     game.state.pending_triggers.push(trigger(
         bolt,
-        vec![Effect::CounterSpell {
+        vec![Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::SpellOrPermanent { min_mana_value: 2 }),
             exile: false,
         }],
@@ -313,7 +313,7 @@ fn departed_only_target_prevents_even_untargeted_gain_life() {
     game.state.pending_triggers.push(trigger(
         bolt,
         vec![
-            Effect::CounterSpell {
+            Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::SpellOrPermanent { min_mana_value: 2 }),
                 exile: false,
             },
@@ -343,7 +343,7 @@ fn recast_spell_resolves_before_the_old_targeted_ability() {
     game.state.pending_triggers.push(trigger(
         source,
         vec![
-            Effect::CounterSpell {
+            Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::SpellOrPermanent { min_mana_value: 2 }),
                 exile: false,
             },
@@ -938,10 +938,12 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             to: ZoneType::Battlefield,
             tapped: true,
             transformed: false,
+            attacking: false,
             under: Some(PlayerSelector::Owner),
             with_counter: None,
             add_type: None,
             linked: None,
+            attach_to: None,
         }],
         2,
     );
@@ -963,7 +965,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
     ]);
     assert!(labels
         .iter()
-        .all(|label| !label.contains(&game.state[source].text_box)));
+        .all(|label| !label.contains(game.state[source].text_box.as_ref())));
     for id in 0..2 {
         game.choose_trigger(PlayerId(0), TriggerId(id)).unwrap();
         let space = game.flush_triggers();
@@ -1769,7 +1771,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
     use crate::{
         flow::{event::GameEvent, turn::RecordedCast},
         state::{
-            ability::{Actor, SpellTargetFilter, TriggerCondition},
+            ability::{AbilitySet, Actor, SpellTargetFilter, TriggerCondition},
             card::SpellProfile,
         },
     };
@@ -1806,5 +1808,11 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         spend_before: 0,
         spend_after: 0,
     };
-    assert!(game.trigger_condition_fires(&condition, source, PlayerId(0), true, &event));
+    let owner = super::TriggerOwner {
+        object: source,
+        controller: PlayerId(0),
+        present: true,
+        set: Some(AbilitySet::Printed(game.state[source].definition_id)),
+    };
+    assert!(game.trigger_condition_fires(&condition, owner, &event));
 }

@@ -683,8 +683,8 @@ fn resolution_eligibility_distinguishes_identical_present_observations() {
     }
 }
 
-/// Effect::CounterSpell counters spells only: given an ability as its
-/// object (a trigger context), it leaves the ability on the stack.
+/// Effect::Counter reaches an ability only as the clause's chosen target:
+/// given one as a trigger context, it leaves the ability on the stack.
 #[test]
 fn counter_spell_cannot_affect_an_ability() {
     let (mut game, first, _) = fixture(PlayerId(0));
@@ -724,7 +724,7 @@ fn counter_spell_cannot_affect_an_ability() {
         player: None,
         chosen_modes: Vec::new(),
         intervening_if: None,
-        inline_effects: Some(vec![Effect::CounterSpell {
+        inline_effects: Some(vec![Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::Spell),
             exile: false,
         }]),
@@ -737,7 +737,7 @@ fn counter_spell_cannot_affect_an_ability() {
     assert_eq!(game.state.stack_objects[0].id(), ability);
 }
 
-/// Effect::CounterAbility removes the targeted ability from the stack and
+/// Effect::Counter removes a targeted ability from the stack and
 /// announces GameEvent::AbilityCountered; it offers no spell as a target.
 #[test]
 fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
@@ -760,8 +760,9 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
         &mut game,
         Entry::Spell,
         PlayerId(0),
-        vec![Effect::CounterAbility {
+        vec![Effect::Counter {
             what: ObjectSelector::Target(spec.clone()),
+            exile: false,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],
@@ -784,8 +785,7 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
     )));
 }
 
-/// Effect::CounterSpell cannot target an ability: no ability is offered or
-/// legal for its spell target.
+/// A spell target spec offers no ability: none is legal for `TargetSpec::Spell`.
 #[test]
 fn counter_spell_cannot_target_an_ability() {
     let (mut game, first, _) = fixture(PlayerId(0));
@@ -1585,8 +1585,9 @@ fn delayed_lifetime_countered_first_occurrence_does_not_rearm() {
         &mut game,
         Entry::Spell,
         PlayerId(1),
-        vec![Effect::CounterAbility {
+        vec![Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::Ability),
+            exile: false,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],
@@ -2046,9 +2047,10 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
                 CardType::Land,
             ))),
         }];
-        game.state[enemy].statics = vec![StaticAbility::OpponentsEnterTapped(
-            CardPredicate::creature(),
-        )];
+        game.state[enemy].statics = vec![StaticAbility::EntersTapped {
+            under: crate::state::card::EntersUnder::Opponent,
+            predicate: CardPredicate::creature(),
+        }];
         for source in [own, enemy] {
             game.state[source]
                 .replacement_effects
@@ -4713,6 +4715,7 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
                     power: Some(EffectValue::Fixed(4)),
                     toughness: Some(EffectValue::Fixed(5)),
                 }],
+                tapped_and_attacking: false,
             },
             Effect::gain_life(3),
         ],
@@ -4999,7 +5002,10 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                     frame.batch = Some(game.event_batch(
                         EventBinding::Created { attacking: false },
                         [ProposedEvent::CreateTokens {
-                            definition: Box::new(TokenSource::Registered("token.food".into())),
+                            definition: Box::new(TokenSource::Registered {
+                                key: "token.food".into(),
+                                base_pt: None,
+                            }),
                             controller: player,
                             count: choice + 1,
                             entry: ZoneEntry::default(),
@@ -5981,6 +5987,35 @@ fn snapshot_shuffle_preserves_a_declined_library_cast() {
     assert_eq!(game.library_top_objects(owner, 1), [object]);
 }
 
+#[test]
+fn basic_supertype_follows_a_temporary_copy_and_its_departure() {
+    let player = PlayerId(0);
+    let (mut game, ogre, _) = fixture(player);
+    let object = game.permanent_object(ogre).unwrap();
+    let mountain = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let copied = game.copiable_values(game.permanent_object(mountain).unwrap());
+    let nonbasic = CardPredicate::nonbasic();
+    assert!(game.recorded_object_matches_predicate(object, &nonbasic, Asker::Rules));
+
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(ogre).unwrap()],
+        Modification::Copy(copied.into()),
+        EffectDuration::EndOfTurn,
+    );
+    let basic = CardPredicate::basic_land();
+    assert!(game.recorded_object_matches_predicate(object, &basic, Asker::Rules));
+    assert!(!game.recorded_object_matches_predicate(object, &nonbasic, Asker::Rules));
+
+    let graveyard = game.move_object(object, ZoneType::Graveyard);
+    assert!(game.recorded_object_matches_predicate(object, &basic, Asker::Rules));
+    assert!(!game.recorded_object_matches_predicate(object, &nonbasic, Asker::Rules));
+    assert!(game.recorded_object_matches_predicate(graveyard, &nonbasic, Asker::Rules));
+}
+
 /// CR 608.2h, 707.8a: a token copy of a departed creature uses the copiable
 /// values it last had. A front-face-up transforming card leaves no snapshot,
 /// yet its copy is a transforming token; a single-faced copy of that face
@@ -6023,6 +6058,7 @@ fn departed_copy_source_keeps_catalog_faces_only_on_a_transforming_card() {
                 count: 1.into(),
                 of: ObjectSelector::This,
                 exceptions: Vec::new(),
+                tapped_and_attacking: false,
             }],
         );
         frame.bind_source(Some(object), Some(object));
@@ -6036,7 +6072,7 @@ fn departed_copy_source_keeps_catalog_faces_only_on_a_transforming_card() {
             .expect("token copy");
         let token = game.state.permanent_of(game.state.now(token)).unwrap();
         assert_eq!(game.characteristics(token).name, "Cecil, Dark Knight");
-        game.transform_permanent(token);
+        game.transform_permanent(token, crate::flow::zones::TransformCause::Instruction);
         game.characteristics(token).name.clone()
     };
     assert_eq!(token_after(false), "Cecil, Redeemed Paladin");
@@ -6723,6 +6759,7 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
                 count: 1.into(),
                 of: ObjectSelector::This,
                 exceptions: Vec::new(),
+                tapped_and_attacking: false,
             },
             Effect::gain_life(3),
         ],

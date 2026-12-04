@@ -40,7 +40,7 @@ use crate::{
         ability::{ContextRead, Effect},
         card::CardDefId,
         effect::CopyException,
-        game_object::{CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
+        game_object::{AttachmentTarget, CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         permanent::EntryChoice,
@@ -119,6 +119,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "attach to",
     "batch",
     "bind moved",
+    "bind moved attacking",
     "bind result",
     "caller frame",
     "captured activation",
@@ -132,6 +133,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "exile instants and sorceries",
     "cast from library",
     "cast predicate",
+    "cards to exile remaining",
     "choice",
     "copy entry counters",
     CHOSEN_INSTRUCTION,
@@ -158,6 +160,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "damage",
     "damage source",
     "damage target",
+    "damaged",
     "damaged player",
     "discard from hand",
     "discards remaining",
@@ -243,6 +246,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "normal combat damage",
     "once each turn ability",
     "once each turn source",
+    "optional",
     "ordered prefix",
     "paid activation",
     "paid announcement",
@@ -280,7 +284,9 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "retargeted stack object",
     "return",
     "sacrificed object",
+    "sacrifices remaining",
     "sacrificing player",
+    "exploiter",
     "saved decision",
     "selected",
     "selected for discard",
@@ -494,6 +500,23 @@ impl<'a> Projection<'a> {
         });
     }
 
+    /// An attachment names its object, or the enchanted player's seat.
+    fn attachment(&mut self, name: &str, attachment: AttachmentTarget) {
+        self.attachment_reference(name, attachment);
+        if let AttachmentTarget::Permanent(object) = attachment {
+            self.retained_object(object);
+        }
+    }
+
+    /// An attachment's reference without retaining its object.
+    fn attachment_reference(&mut self, name: &str, attachment: AttachmentTarget) {
+        let reference = match attachment {
+            AttachmentTarget::Permanent(object) => self.game.visible_reference(object, self.viewer),
+            AttachmentTarget::Player(seat) => VisibleReference::player(seat as usize),
+        };
+        self.reference(name, reference);
+    }
+
     fn object_id(&mut self, name: &str, object_id: ObjectId) {
         self.reference(name, self.game.object_reference(object_id, self.viewer));
     }
@@ -582,6 +605,10 @@ impl<'a> Projection<'a> {
 
     fn finish(mut self, frame: &mut ContinuationFrame) {
         if !self.started {
+            // A text-only line retains no fact for the policy.
+            if let Some(text) = self.text.filter(|text| !text.summary.is_empty()) {
+                frame.effect_execution_summary = text.summary;
+            }
             return;
         }
         // Fact programs are routed to the controller's player row. Explicitly
@@ -668,8 +695,8 @@ impl<'a> Projection<'a> {
             } => {
                 self.field("return", &"finish spell");
                 self.object_id("spell", *object_id);
-                if let Some(object) = attach_to {
-                    self.object("attach to", *object);
+                if let Some(attachment) = attach_to {
+                    self.attachment("attach to", *attachment);
                 }
             }
             FrameCompletion::DiscardDuringResolution(_) => {
@@ -972,10 +999,7 @@ impl<'a> Projection<'a> {
             self.field("last known entered this turn", &true);
         }
         if let Some(attached) = attached_to {
-            self.reference(
-                "last known attachment",
-                self.game.visible_reference(*attached, self.viewer),
-            );
+            self.attachment_reference("last known attachment", *attached);
         }
         self.field("last known definition", definition_id);
         if let Some(values) = copiable {
@@ -1121,8 +1145,8 @@ impl<'a> Projection<'a> {
             EntryFace::ModalBack => self.field("enters back face up", &true),
             EntryFace::Front | EntryFace::Manifested | EntryFace::Melded { .. } => {}
         }
-        if let Some(object) = entry.attached_to {
-            self.object("enters attached to", object);
+        if let Some(attachment) = entry.attached_to {
+            self.attachment("enters attached to", attachment);
         }
         if let Some(subject) = entry
             .attack_target
@@ -1246,7 +1270,7 @@ impl<'a> Projection<'a> {
                             && self.game.state.combat.is_some()
                             && *controller == self.game.active_player());
                     match definition.as_ref() {
-                        TokenSource::Registered(key) => {
+                        TokenSource::Registered { key, .. } => {
                             let content = default_content_pack();
                             self.reference(
                                 "token definition",
@@ -1327,8 +1351,12 @@ impl<'a> Projection<'a> {
                 shuffle,
                 library_end,
                 reveal,
+                attacking,
             } => {
                 self.field("bind moved", &(shuffle, library_end, reveal));
+                if *attacking {
+                    self.field("bind moved attacking", attacking);
+                }
                 if let Some((linked_source, returns)) = linked {
                     self.object("linked source", linked_source.creator);
                     self.field("linked return", returns);
@@ -1350,6 +1378,9 @@ impl<'a> Projection<'a> {
                 if let Some(source) = source {
                     self.object("linked source", *source);
                 }
+            }
+            EventBinding::Exploit { exploiter } => {
+                self.object("exploiter", *exploiter);
             }
             // These variants contain only rules values and player identities.
             binding => self.field("bind result", binding),
@@ -1385,8 +1416,9 @@ impl ManaSpent {
 
 /// What one object did toward a cost, as `viewer` may name it: "tapped Gray
 /// Ogre to crew". A departed object is named by what it last was. A chosen
-/// sacrifice is carried out as the payment completes (CR 601.2h), so while
-/// its object is still where it was the phrase says so, not "sacrificed X".
+/// sacrifice or graveyard exile is carried out as the payment completes (CR
+/// 601.2h), so while its object is still where it was the phrase says so,
+/// not "sacrificed X" or "exiled X".
 pub(crate) fn contribution_phrase(game: &Game, viewer: PlayerId, paid: &Contribution) -> String {
     let how = match paid.how {
         How::Tapped => "tapped",
@@ -1407,11 +1439,18 @@ pub(crate) fn contribution_phrase(game: &Game, viewer: PlayerId, paid: &Contribu
         Toward::Delve => " to delve",
         Toward::Bargain => " to bargain",
         Toward::Forage => " to forage",
+        Toward::GraveyardExile => " from your graveyard",
         Toward::Station => " to station",
     };
     let object = Projection::label(game.visible_reference(paid.object, viewer));
-    if paid.how == How::Sacrificed && game.state.live(paid.object).is_some() {
+    let pending = game.state.live(paid.object).is_some();
+    if paid.how == How::Sacrificed && pending {
         format!("{object}, sacrificed{toward} when the payment completes")
+    } else if paid.how == How::Exiled
+        && pending
+        && game.state.zones.zone_of(paid.object) == Some(crate::state::zone::ZoneType::Graveyard)
+    {
+        format!("{object}, chosen for exile{toward}")
     } else {
         format!("{how} {object}{toward}")
     }
@@ -1491,6 +1530,25 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
             out.object_ids("creatures chosen to tap", selected);
         }
         _ => {}
+    }
+    if let Some(count) = payment.sacrifices_remaining() {
+        out.field("sacrifices remaining", &count);
+        out.summary(|| format!("{count} still to sacrifice."));
+    }
+    // Chosen graveyard cards are reserved until the payment completes.
+    let exiles = match required {
+        Some(CostComponent::ExileFromGraveyard { remaining, .. }) => Some(*remaining),
+        Some(CostComponent::Forage { exiled, .. }) if *exiled > 0 => {
+            Some(crate::flow::payment::FORAGE_CARDS - exiled)
+        }
+        _ => None,
+    };
+    if let Some(remaining) = exiles {
+        out.field("cards to exile remaining", &remaining);
+        out.summary(|| match remaining {
+            1 => "1 more graveyard card to choose; chosen cards are exiled together.".into(),
+            n => format!("{n} more graveyard cards to choose; chosen cards are exiled together."),
+        });
     }
     if let Some(cost @ CostComponent::DiscardMatching(predicate)) = required {
         out.field("discard cost", cost);
@@ -1711,6 +1769,7 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[Re
         out.retained_object(object);
     }
     out.objects("this way", &effect.this_way);
+    out.objects("damaged", &effect.damaged);
     out.objects("created", &effect.created);
     if let Some(source) = &effect.selected_from {
         out.field("selection domain", source);
@@ -2082,8 +2141,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             out.decision_instructions(decision);
         }
         Decision::DiscardFromRevealedHand {
-            owner, predicate, ..
-        } => out.field("discard from hand", &(owner, predicate)),
+            owner,
+            predicate,
+            optional,
+            ..
+        } => {
+            out.field("discard from hand", &(owner, predicate));
+            out.field("optional", optional);
+        }
         Decision::Discard {
             remaining,
             selected,
@@ -2096,8 +2161,8 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             aura, candidates, ..
         } => {
             out.object_id("entering Aura", *aura);
-            for &id in candidates {
-                out.target("legal attachment", Target::Permanent(id));
+            for &target in candidates {
+                out.target("legal attachment", target);
             }
         }
         Decision::EachPlayerMay { accepting, .. } => {
@@ -2772,6 +2837,7 @@ mod tests {
                     who: crate::state::ability::PlayerSelector::You,
                     what,
                     optional: false,
+                    exploit: false,
                 },
                 ChosenObjectAction::Other,
             ),
@@ -2980,21 +3046,29 @@ mod tests {
             .scenario_force_battlefield(viewer, "Mountain", true)
             .unwrap();
         let object = game.state.permanents[permanent].as_ref().unwrap().object;
-        let frame = projected_frame(&game, |out| {
-            out.entry(&ZoneEntry {
-                attached_to: Some(object),
-                ..Default::default()
-            })
-        });
-        let label = (TokenKind::Text as u16, name_value("enters attached to"));
-        assert!(frame
-            .effect_execution
-            .windows(2)
-            .any(|pair| pair == [label, (TokenKind::Integer as u16, 1)]));
-        assert_eq!(
-            frame.effect_execution_references[0],
-            game.visible_reference(object, viewer)
-        );
+        for (attachment, reference) in [
+            (
+                AttachmentTarget::Permanent(object),
+                game.visible_reference(object, viewer),
+            ),
+            (
+                AttachmentTarget::of_player(PlayerId(1)),
+                VisibleReference::player(1),
+            ),
+        ] {
+            let frame = projected_frame(&game, |out| {
+                out.entry(&ZoneEntry {
+                    attached_to: Some(attachment),
+                    ..Default::default()
+                })
+            });
+            let label = (TokenKind::Text as u16, name_value("enters attached to"));
+            assert!(frame
+                .effect_execution
+                .windows(2)
+                .any(|pair| pair == [label, (TokenKind::Integer as u16, 1)]));
+            assert_eq!(frame.effect_execution_references[0], reference);
+        }
     }
 
     /// A modal back face entering is not a transformation (CR 712.11,

@@ -38,6 +38,7 @@ fn dread_summons() -> CardDefinition {
                     },
                     tapped_and_attacking: false,
                     tapped: true,
+                    base_pt: None,
                 },
             ],
             text_box: text_box.into(),

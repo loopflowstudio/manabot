@@ -1573,7 +1573,7 @@
           }
         },
         "attached_to": {
-          "description": "The permanent this Aura or Equipment is attached to.",
+          "description": "The permanent or player this Aura or Equipment is attached to (CR 303.4).",
           "type": [
             "integer",
             "null"
@@ -2224,6 +2224,17 @@
         "creature_died_this_turn": {
           "type": "boolean"
         },
+        "day_night": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "day",
+            "night",
+            null
+          ]
+        },
         "last_turn_player_id": {
           "type": [
             "integer",
@@ -2349,7 +2360,8 @@
         "cant_block",
         "cant_attack_or_block",
         "doesnt_untap",
-        "must_attack"
+        "must_attack",
+        "cant_attack_alone"
       ]
     },
     "PlayerControlView": {
@@ -2481,6 +2493,12 @@
         },
         "permanents_sacrificed": {
           "description": "Permanents this player sacrificed (CR 701.21).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "plus_one_counters_put_on_creatures": {
+          "description": "+1/+1 counters this player put on creatures (CR 122.6), including\nthose a creature entered the battlefield with.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

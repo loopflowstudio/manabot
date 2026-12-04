@@ -29,7 +29,9 @@ VARIANTS = [
     ("First-Time Flyer", "StaticAbility::Continuous"),
     ("Suki, Kyoshi Warrior", "Modification::SetBasePt"),
     ("Waterfall Aerialist", "StaticAbility::Ward"),
-    ("Deadly Precision", "AdditionalCost::Sacrifice"),
+    ("Deadly Precision", "AdditionalCost::Pay"),
+    ("Deadly Precision", "PaymentCost::AnyOf"),
+    ("Deadly Precision", "PaymentCost::Sacrifice"),
     ("Firebending Lesson", "AdditionalCost::Kicker"),
 ]
 

@@ -10,7 +10,7 @@ use crate::{
         },
         game::{ActivationSource, Game, PendingChoice},
         mana::{preview::PaymentPreviewState, Obligation},
-        payment::{CostComponent, Operation, Payment, PaymentProgress},
+        payment::{creature_counters_cost, CostComponent, Operation, Payment, PaymentProgress},
         turn::StepKind,
     },
     state::{
@@ -20,8 +20,8 @@ use crate::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, CardType, DamageRecipient,
-            DamageSource, DamageTransform, Keyword, ManaAbility, ReplacementEffect, StaticAbility,
-            StaticScope,
+            DamageSource, DamageTransform, Keyword, ManaAbility, ReplacementEffect, SacrificeCost,
+            StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{PermanentId, PlayerId, Target},
@@ -112,6 +112,107 @@ fn cast_only_card(game: &mut Game, player: PlayerId, name: &str) {
         .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
         .unwrap_or_else(|| panic!("missing cast for {name}"));
     game.step(cast).unwrap();
+}
+
+#[test]
+fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
+    let player = PlayerId(0);
+    let mut game = payment_game(343, [("Gray Ogre", 4), ("Forest", 36)]);
+    game.keep_opening_hands();
+    game.mana_payment[player.0] = ManaPayment::Manual;
+    let source = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{1}{B}"),
+        waterbend: true,
+        costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate::creature(),
+            another: true,
+            count: 2,
+        })],
+        effects: vec![Effect::gain_life(1)],
+        ..Default::default()
+    }];
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("B"), None);
+    game.tick().unwrap();
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: source,
+        ability_index: 0,
+    };
+    assert!(!game.action_space().unwrap().actions.contains(&activate));
+
+    game.scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    assert!(!game.action_space().unwrap().actions.contains(&activate));
+    game.scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    assert!(game.action_space().unwrap().actions.contains(&activate));
+    step_action(&mut game, activate).unwrap();
+    let helper = {
+        let first = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .find_map(|action| match action {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .expect("a first sacrifice is offered");
+        step_action(
+            &mut game,
+            Action::SelectCard {
+                player,
+                object: first,
+            },
+        )
+        .unwrap();
+        let [Action::SelectCard { object: second, .. }] = &game.action_space().unwrap().actions[..]
+        else {
+            panic!("only the remaining sacrifice should be offered");
+        };
+        assert_ne!(first, *second);
+        let choice = Action::SelectCard {
+            player,
+            object: *second,
+        };
+        step_action(&mut game, choice).unwrap();
+        game.state
+            .permanent_of(first)
+            .expect("sacrifice waits for mana")
+    };
+    let helper_card = game
+        .state
+        .card_of(game.permanent_object(helper).unwrap())
+        .unwrap();
+    step_action(
+        &mut game,
+        Action::WaterbendTap {
+            player,
+            permanent: helper,
+        },
+    )
+    .unwrap();
+    while game.pending_choice.is_some() || game.state.suspended_decision.is_some() {
+        assert_eq!(game.action_space().unwrap().actions.len(), 1);
+        game.step(0).unwrap();
+    }
+    assert!(matches!(
+        game.state.stack_objects.last(),
+        Some(StackObject::ActivatedAbility(_))
+    ));
+    assert_eq!(game.pooled_mana(player), Mana::parse(""));
+    assert_eq!(
+        game.state.zones.zone_of(game.state.object_of(helper_card)),
+        Some(ZoneType::Graveyard)
+    );
 }
 
 #[test]
@@ -841,6 +942,21 @@ fn repeatable_mana_suffix_uses_the_stack() {
     assert_eq!(game.state.stack_objects.len(), 1);
     assert_eq!(game.pooled_mana(player), Mana::default());
     assert!(game.state.permanents[permanent].as_ref().unwrap().tapped);
+}
+
+#[test]
+fn distributed_counter_cost_accepts_more_than_u32_counters() {
+    let player = PlayerId(0);
+    let mut game = payment_game(347, [("Gray Ogre", 40)]);
+    let id = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let payer = game.state.permanents[id].as_mut().unwrap();
+    for kind in [CounterKind::Charge, CounterKind::Quest, CounterKind::Stun] {
+        payer.change_counters(kind, i32::MAX);
+    }
+    let source = payer.object;
+    assert!(game.nonmana_parts_payable(player, source, [creature_counters_cost(6)], None));
 }
 
 #[test]

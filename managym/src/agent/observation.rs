@@ -16,10 +16,10 @@ use crate::{
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
-        ability::{ContextRead, Effect, PaymentCost},
+        ability::{ContextRead, DayNight, Effect, PaymentCost},
         card::{CardDefId, CardType, CardTypes},
         effect::{Affected, ContinuousEffect, CopyEffect, Modification},
-        game_object::{ObjectId, PlayerId, PublicId, Target},
+        game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
         permanent::{CounterKind, Permanent},
         stack_object::StackObject,
@@ -27,12 +27,16 @@ use crate::{
     },
 };
 use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TurnData {
     #[serde(default)]
     pub creature_died_this_turn: bool,
+    /// Day, night, or neither (CR 732.1).
+    #[serde(default, deserialize_with = "super::observation_json::day_night")]
+    pub day_night: Option<DayNight>,
     pub turn_number: u32,
     #[serde(deserialize_with = "super::observation_json::phase")]
     pub phase: PhaseKind,
@@ -346,7 +350,7 @@ pub struct CharacteristicsData {
     pub printed_loyalty: Option<i32>,
     pub name: String,
     /// Printed rules text, not a rendering of effective abilities.
-    pub text_box: String,
+    pub text_box: Arc<str>,
     /// Effective P/T, including counters and continuous effects on the battlefield.
     pub power: i32,
     pub toughness: i32,
@@ -407,127 +411,95 @@ pub struct SideboardCardData {
     pub owner_id: i32,
     pub registry_key: i32,
     pub name: String,
-    pub text_box: String,
+    pub text_box: Arc<str>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct KeywordData {
-    pub flying: bool,
-    pub reach: bool,
-    pub haste: bool,
-    pub flash: bool,
-    pub vigilance: bool,
-    pub trample: bool,
-    pub first_strike: bool,
-    pub double_strike: bool,
-    pub deathtouch: bool,
-    pub lifelink: bool,
-    pub defender: bool,
-    pub menace: bool,
-    pub hexproof: bool,
-    pub indestructible: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub changeling: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub split_second: bool,
-}
+/// A keyword set as observations carry it. JSON is an object keyed by
+/// [`Keyword::name`]: the evergreen keywords are always present and required,
+/// the rest appear only when held.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeywordData(pub Keywords);
 
-/// Number of evergreen keyword columns in each policy keyword block.
+/// Number of evergreen keyword columns in each policy keyword block: the
+/// first entries of [`Keyword::ALL`].
 pub const KEYWORD_COUNT: usize = 14;
 
-// Every keyword is either an evergreen column or a fact keyword.
-const _: () = assert!(KEYWORD_COUNT + Keyword::FACT_KEYWORDS.len() == Keyword::ALL.len());
-
 impl KeywordData {
+    pub fn from_keywords(keywords: &Keywords) -> Self {
+        Self(*keywords)
+    }
+
+    pub fn has(self, keyword: Keyword) -> bool {
+        self.0.has(keyword)
+    }
+
     /// Evergreen flags in policy column order.
     pub fn flags(&self) -> [bool; KEYWORD_COUNT] {
-        let Self {
-            flying,
-            reach,
-            haste,
-            flash,
-            vigilance,
-            trample,
-            first_strike,
-            double_strike,
-            deathtouch,
-            lifelink,
-            defender,
-            menace,
-            hexproof,
-            indestructible,
-            changeling: _, // Open keyword facts.
-            split_second: _,
-        } = *self;
-        [
-            flying,
-            reach,
-            haste,
-            flash,
-            vigilance,
-            trample,
-            first_strike,
-            double_strike,
-            deathtouch,
-            lifelink,
-            defender,
-            menace,
-            hexproof,
-            indestructible,
-        ]
+        std::array::from_fn(|column| self.0.has(Keyword::ALL[column]))
     }
 
-    /// Whether this record holds `keyword`.
-    pub fn has(&self, keyword: Keyword) -> bool {
-        match keyword {
-            Keyword::Flying => self.flying,
-            Keyword::Reach => self.reach,
-            Keyword::Haste => self.haste,
-            Keyword::Flash => self.flash,
-            Keyword::Vigilance => self.vigilance,
-            Keyword::Trample => self.trample,
-            Keyword::FirstStrike => self.first_strike,
-            Keyword::DoubleStrike => self.double_strike,
-            Keyword::Deathtouch => self.deathtouch,
-            Keyword::Lifelink => self.lifelink,
-            Keyword::Defender => self.defender,
-            Keyword::Menace => self.menace,
-            Keyword::Hexproof => self.hexproof,
-            Keyword::Indestructible => self.indestructible,
-            Keyword::Changeling => self.changeling,
-            Keyword::SplitSecond => self.split_second,
+    /// The keywords without a fixed column, which the policy reads as
+    /// `FactKind::Keyword` rows.
+    pub fn open_keywords(&self) -> impl Iterator<Item = &'static str> {
+        let keywords = self.0;
+        Keyword::ALL[KEYWORD_COUNT..]
+            .iter()
+            .filter(move |keyword| keywords.has(**keyword))
+            .map(|keyword| keyword.name())
+    }
+}
+
+impl serde::Serialize for KeywordData {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        for (index, keyword) in Keyword::ALL.into_iter().enumerate() {
+            let held = self.0.has(keyword);
+            if index < KEYWORD_COUNT || held {
+                map.serialize_entry(keyword.name(), &held)?;
+            }
         }
+        map.end()
     }
+}
 
-    /// The present keywords the encoder writes as fact rows
-    /// (`Keyword::FACT_KEYWORDS`), in declaration order.
-    pub(super) fn fact_keywords(&self) -> impl Iterator<Item = Keyword> + '_ {
-        Keyword::FACT_KEYWORDS
-            .into_iter()
-            .filter(|&keyword| self.has(keyword))
-    }
+impl<'de> serde::Deserialize<'de> for KeywordData {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = KeywordData;
 
-    /// Evergreen keywords have fixed columns. Other keywords use fact rows.
-    pub fn from_keywords(keywords: &Keywords) -> Self {
-        Self {
-            flying: keywords.has(Keyword::Flying),
-            reach: keywords.has(Keyword::Reach),
-            haste: keywords.has(Keyword::Haste),
-            flash: keywords.has(Keyword::Flash),
-            vigilance: keywords.has(Keyword::Vigilance),
-            trample: keywords.has(Keyword::Trample),
-            first_strike: keywords.has(Keyword::FirstStrike),
-            double_strike: keywords.has(Keyword::DoubleStrike),
-            deathtouch: keywords.has(Keyword::Deathtouch),
-            lifelink: keywords.has(Keyword::Lifelink),
-            defender: keywords.has(Keyword::Defender),
-            menace: keywords.has(Keyword::Menace),
-            hexproof: keywords.has(Keyword::Hexproof),
-            indestructible: keywords.has(Keyword::Indestructible),
-            changeling: keywords.has(Keyword::Changeling),
-            split_second: keywords.has(Keyword::SplitSecond),
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a map of keyword names to flags")
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<KeywordData, A::Error> {
+                let mut keywords = Keywords::default();
+                let mut seen = Keywords::default();
+                while let Some(name) = map.next_key::<String>()? {
+                    let keyword = Keyword::named(&name)
+                        .ok_or_else(|| serde::de::Error::unknown_field(&name, Keyword::NAMES))?;
+                    if seen.has(keyword) {
+                        return Err(serde::de::Error::duplicate_field(keyword.name()));
+                    }
+                    seen.insert(keyword);
+                    if map.next_value::<bool>()? {
+                        keywords.insert(keyword);
+                    }
+                }
+                if let Some(missing) = Keyword::ALL[..KEYWORD_COUNT]
+                    .iter()
+                    .find(|keyword| !seen.has(**keyword))
+                {
+                    return Err(serde::de::Error::missing_field(missing.name()));
+                }
+                Ok(KeywordData(keywords))
+            }
         }
+        deserializer.deserialize_map(Visitor)
     }
 }
 
@@ -996,7 +968,8 @@ pub struct PermanentData {
     /// Counters other than +1/+1 by kind (CR 122.1; `CounterKind` names in
     /// snake case), only the kinds present.
     pub counters: BTreeMap<String, i32>,
-    /// The permanent this Aura or Equipment is attached to (CR 301.5, 303.4).
+    /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
+    /// 303.4); a player is named by its player id.
     pub attached_to: Option<i32>,
     /// The name a layer 1 effect set (Honest Work, Witness Protection);
     /// absent while the printed one applies.
@@ -1302,6 +1275,7 @@ impl Observation {
     fn turn_data(game: &Game, agent_player: PlayerId) -> TurnData {
         TurnData {
             creature_died_this_turn: game.state.turn.creature_died_this_turn(),
+            day_night: game.state.turn.day_night,
             turn_number: game.state.turn.turn_number,
             phase: game.state.turn.current_phase_kind(),
             step: Self::step(game),
@@ -1794,7 +1768,7 @@ impl Observation {
                     owner_id: game.state.players[game.state.cards[card].owner.0].id.0 as i32,
                     registry_key: game.state.cards[card].definition.0 as i32,
                     name: record.name.clone(),
-                    text_box: record.text_box.clone(),
+                    text_box: Arc::clone(&record.text_box),
                 });
             }
         }
@@ -2115,10 +2089,18 @@ impl Observation {
                 .filter(|(kind, _)| *kind != CounterKind::PlusOnePlusOne)
                 .map(|(kind, count)| (kind.name().to_string(), count))
                 .collect(),
+            // An enchanted player is named by its player id, which shares
+            // the object reference space (CR 303.4, 702.5d).
             attached_to: permanent
                 .attached_to
-                .and_then(|object| game.object_event_ref(object))
-                .map(|object| object.entity.0 as i32),
+                .and_then(|attachment| match attachment {
+                    AttachmentTarget::Permanent(object) => game
+                        .object_event_ref(object)
+                        .map(|object| object.entity.0 as i32),
+                    AttachmentTarget::Player(seat) => {
+                        Some(game.state.players[seat as usize].id.0 as i32)
+                    }
+                }),
             name: characteristics
                 .name_set
                 .then(|| characteristics.name.to_string()),
@@ -2233,7 +2215,7 @@ impl Observation {
             characteristics: {
                 CharacteristicsData {
                     name: characteristics.name.clone(),
-                    text_box: object.text_box.clone(),
+                    text_box: Arc::clone(&object.text_box),
                     power: characteristics.power,
                     toughness: characteristics.toughness,
                     printed_loyalty: object.loyalty,
@@ -2343,7 +2325,7 @@ impl Observation {
         let object = &game.state[object_id];
         CharacteristicsData {
             name: object.name.clone(),
-            text_box: object.text_box.clone(),
+            text_box: Arc::clone(&object.text_box),
             power: object.power.unwrap_or(0),
             toughness: object.toughness.unwrap_or(0),
             printed_loyalty: object.loyalty,
@@ -2750,10 +2732,14 @@ impl Observation {
             | GameEvent::LoyaltyAbilityActivated { .. }
             | GameEvent::PermanentTapped { .. }
             | GameEvent::PermanentUntapped { .. }
+            | GameEvent::PermanentTransformed { .. }
+            | GameEvent::DayNightChanged { .. }
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsDiscarded { .. }
             | GameEvent::SourceDealtDamage { .. }
+            | GameEvent::PermanentDealtDamage { .. }
+            | GameEvent::ExiledCardPlayed { .. }
             | GameEvent::CombatDamageToPlayers { .. }
             | GameEvent::CombatDamageTotals { .. }
             | GameEvent::LibrarySearched { .. }
@@ -2765,7 +2751,6 @@ impl Observation {
             | GameEvent::BlocksAssigned { .. }
             | GameEvent::CardCycled { .. }
             | GameEvent::Crews { .. }
-            | GameEvent::PermanentTransformed { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }
     }
@@ -3512,5 +3497,41 @@ mod characteristics_tests {
         assert!(!json.contains("\"is_mana_ability\""));
         let parsed = crate::agent::observation_json::parse(&json).unwrap();
         assert_eq!(parsed.to_json(), json);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{KeywordData, KEYWORD_COUNT};
+    use crate::state::card::{Keyword, Keywords};
+    use serde_json::json;
+
+    #[test]
+    fn keyword_data_writes_every_evergreen_flag_and_held_open_keywords() {
+        let data = KeywordData(Keywords::of(&[Keyword::Flying, Keyword::Daybound]));
+        let value = serde_json::to_value(data).unwrap();
+        let map = value.as_object().unwrap();
+        assert_eq!(map.len(), KEYWORD_COUNT + 1);
+        assert_eq!(map["flying"], json!(true));
+        assert_eq!(map["first_strike"], json!(false));
+        assert_eq!(map["daybound"], json!(true));
+        assert!(!map.contains_key("nightbound"));
+        assert_eq!(serde_json::from_value::<KeywordData>(value).unwrap(), data);
+        assert_eq!(
+            data.open_keywords().collect::<Vec<_>>(),
+            ["daybound"],
+            "open keywords are the ones past the fixed columns"
+        );
+        assert!(data.flags()[0] && !data.flags()[1..].contains(&true));
+    }
+
+    #[test]
+    fn keyword_data_rejects_unknown_and_missing_evergreen_names() {
+        let mut value = serde_json::to_value(KeywordData::default()).unwrap();
+        value["wither"] = json!(true);
+        assert!(serde_json::from_value::<KeywordData>(value.clone()).is_err());
+        value.as_object_mut().unwrap().remove("wither");
+        value.as_object_mut().unwrap().remove("hexproof");
+        assert!(serde_json::from_value::<KeywordData>(value).is_err());
     }
 }

@@ -74,6 +74,8 @@ pub enum Toward {
     Forage,
     /// The creature tapped to station (CR 702.184a).
     Station,
+    /// A card reserved for a printed cost that exiles cards from a graveyard.
+    GraveyardExile,
 }
 
 /// An object that paid part of a cost instead of, or beside, mana. `object`

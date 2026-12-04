@@ -263,6 +263,7 @@ fn revenge_of_the_rats() -> CardDefinition {
                 count: ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count(),
                 tapped_and_attacking: false,
                 tapped: true,
+                base_pt: None,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -619,6 +620,7 @@ fn chandra_flameshaper() -> CardDefinition {
                                 effects: vec![Effect::sacrifice_this()],
                             })),
                         ],
+                        tapped_and_attacking: false,
                     }],
                 ),
                 loyalty(
@@ -2931,7 +2933,7 @@ fn refute() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::CounterSpell {
+                Effect::Counter {
                     what: ObjectSelector::Target(TargetSpec::Spell),
                     exile: false,
                 },
@@ -3651,10 +3653,12 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                         to: ZoneType::Exile,
                         tapped: false,
                         transformed: false,
+                        attacking: false,
                         under: None,
                         with_counter: Some(CounterKind::Stash.into()),
                         add_type: None,
                         linked: None,
+                        attach_to: None,
                     }],
                     otherwise: vec![],
                 }],
@@ -3875,6 +3879,7 @@ fn electroduplicate() -> CardDefinition {
                         effects: vec![Effect::sacrifice_this()],
                     })),
                 ],
+                tapped_and_attacking: false,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -3965,6 +3970,7 @@ fn nine_lives_familiar() -> CardDefinition {
                         to: ZoneType::Battlefield,
                         tapped: false,
                         transformed: false,
+                        attacking: false,
                         under: None,
                         with_counter: Some(EntryCounters {
                             kind: CounterKind::Revival,
@@ -3978,6 +3984,7 @@ fn nine_lives_familiar() -> CardDefinition {
                         }),
                         add_type: None,
                         linked: None,
+                        attach_to: None,
                         library_end: None,
                     }],
                 )],
@@ -5028,6 +5035,7 @@ fn abyssal_harvester() -> CardDefinition {
                         count: 1.into(),
                         of: ObjectSelector::Target(target),
                         exceptions: vec![CopyException::AddSubtypes(vec!["Nightmare".into()])],
+                        tapped_and_attacking: false,
                     },
                     Effect::exile(ObjectSelector::Each {
                         of: Scope::YouControl,
