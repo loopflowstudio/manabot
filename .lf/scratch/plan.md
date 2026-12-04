@@ -1,396 +1,300 @@
-# MTG-597: Repeatable per-set card coverage and release audit
-
-Brief: "repeatable set audit; report Special Guests and bonus sheets separately
-for Limited (FRA SPG and FCA were missed by Standard-only counts)."
+# MTG-736: Register EntryChoice::Number and enforce exhaustive runtime program vocabulary checks
 
 ## User-visible outcome
 
-Card authors and the coverage operator run one CLI,
-`scripts/cards/coverage.py` (`report`, `refresh`), over three versioned records
-in `.lf/wave/coverage/`: `targets.tsv`, `targets/<list>.tsv` and `review.jsonl`.
-`report` joins released Scryfall printings, Oracle identities, faces, reprints,
-Play Booster Special Guests and bonus sheets to eligible
-`managym` definition keys, to the card's set test file and to defects linked in
-`review.jsonl`. Nobody writes whether a card is built or tested: `report`
-derives both. `review.jsonl` holds only judgment about unbuilt cards (cohort,
-dependencies, obligation, uncertainty, defects). The November set ledgers and
-the December snapshot become frozen history.
-
-Each set report separates **Standard** from **Limited**, and within Limited
-shows **main boosters**, **Special Guests (`spg`)** and **bonus sheets**
-(`fra-spg`, `fin-fca`, `tla-tle`, `eoe-eos`, `spm-mar`, `msh-mar`, `sos-soa`,
-`tmt-pza`, `trk-sds`, …) on separate rows with `new`, `reprinted`,
-`admitted`, `indexed`, `verified` and `missing` counts. A problems section
-follows: admitted but untested, missing reprint or booster index, open or stale
-defect, admitted cards whose review row is still open.
+v11 catalog policies prepare and train on games containing `By Invitation Only`,
+`Necrodominance`, and every other runtime-projected suspension without failing
+with `ValueError: policy received a program token outside the vocabulary`.
+Adding a new variant to any runtime-serialized enum or a new field to any
+runtime-serialized struct fails `cargo test` at compile time until it is
+explicitly registered or handled in the exhaustive witness suite, preventing
+silent drift between `managym` rules types and `managym.runtime_tokens()`.
 
 **Done when:**
-- `coverage.py report --bulk <default-cards>` against current main prints, per
-  set, Standard and Limited tables with Special Guests and bonus sheets on their
-  own rows (FRA SPG 10/10 admitted; FIN FCA's 64 identities beside FIN's
-  Standard and Limited-main rows), verified beside admitted, a Standard
-  outside-targets check (Standard-legal identities first printed on or after
-  the earliest Standard target and in no Standard list; revised from the
-  per-product "adjacent-product" table by concept review 3), ordered-target ownership starting with VOW ahead of
-  Standard, cubes and paper Arena, per-cube net additions, Arena bucket gaps and
-  the problems section.
-- The first-owner function, called with December's target order and the frozen
-  ledgers' fields, reproduces the frozen December cube metrics in a test;
-  `.lf/wave/coverage/research/coverage-2026-12/` is untouched.
-- `targets.tsv` (19 hand-written rows: VOW, the 14 Standard sets, the three
-  cubes, Arena; sheets follow their host from `SHEETS`), `targets/<list>.tsv`
-  (VOW, the 14 Standard sets, the main-booster list of each flagged set,
-  every Standard-era SPG and bonus-sheet list, Elemental/Crucible/Gaelaria) and
-  `review.jsonl` (retained judgment for unbuilt VOW, Standard-set and cube
-  identities) are committed and checked offline in CI. Arena has a row in
-  `targets.tsv` and no membership file. Review for the 329 VOW and TRK
-  identities with no retained judgment is deferred.
-- `card-implement.md` and `card-batch.md` read judgment from `report --missing`
-  and use the Oracle ID to edit or remove a row in `review.jsonl`. The
-  November ledgers are frozen.
-- A one-time comparison of `report` against the FDN (closed) and HOB (open)
-  November ledgers shows the conversion lost no judgment, and `report --set fdn`
-  shows Demonic Pact (`ori.demonic_pact`) and Maze's End (`dgm.mazes_end`)
-  admitted and verified. The problems it surfaces are genuine (expected:
-  Kaito, Cunning Infiltrator untested in `fdn.rs`; Large Bear untested in
-  `hob.rs`).
+- A suspended `By Invitation Only` resolution after choosing a number (and
+  `Necrodominance` at its life-payment choice and when suspended on a post-choice
+  draw replacement) passes debug `Observation::new(&game, [])`,
+  `InputRows::read(...)`, `missing_program_tokens(&frame.effect_execution) == ∅`,
+  and Python v11 policy preparation without error.
+- `managym.runtime_tokens()` includes `(3, "EntryChoice::Number", 0x08c00736)`,
+  `(1, "/EntryChoice::Number", 0x6317e6a4)`, `(6, "cycling", ...)`, and every
+  resolving `CostComponent` variant and field emitted by `Decision::Payment`.
+- Every runtime-serialized enum and struct has a compiler-enforced exhaustive
+  witness test in `managym/src/agent/record_vocabulary.rs` with no wildcard
+  match arms and no `..Default::default()` struct fillers.
+- Debug Rust suites (`record_vocabulary`, `effect_execution`, `vow`, `mh3`,
+  `observability`), `scripts/public_api.py check`, and Python tests
+  (`tests/model/test_effect_vocabulary.py`, `tests/model/test_admission.py`,
+  `tests/model/test_pinned_pilot.py`) all pass after an atomic extension rebuild.
 
-## Demo and acceptance check
+## Demo & acceptance check
 
-```bash
-uv run python scripts/cards/coverage.py report \
-  --bulk .cache/scryfall/default-cards.jsonl.gz \
-  --set fdn --set fra --set fin --set hob --set vow
-uv run python scripts/cards/coverage.py report --set hob --missing   # offline
-uv run --no-sync pytest tests/infra/test_card_coverage_audit.py tests/infra/test_ci_selection.py -q
-```
+1. Debug Rust exhaustive vocabulary & card observation regressions:
+   ```sh
+   CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 -p managym-engine -E 'test(record_vocabulary) | test(effect_execution)'
+   CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 -p managym-cards --test vow --test mh3 --test observability -E 'test(by_invitation_only) | test(necrodominance) | test(every_effect_variant_reaches_the_learning_tokens)'
+   ```
+   Expected: all tests pass in debug with `TokenWriter::into_rules_tokens` debug
+   assertions active; `by_invitation_only` verifies `EntryChoice::Number` tokens
+   appear in `frame.effect_execution` and `missing_program_tokens` is empty.
 
-Expected: separate rows for `Standard`, `Limited (main)` (or
-`booster_flags_unpopulated` for `fra`, `hob`), `Limited (Special Guests)`
-(`fdn-spg`, `fra-spg`) and `Limited (bonus sheet)` (`fin-fca`), then
-ownership and problems (no Adjacent products table). The offline `--missing` call lists unbuilt HOB
-cards with cohort and obligation and needs no download. Pytest passes in < 2 s
-with no network and no Rust build.
+2. Native extension rebuild + Python v11 policy admission & live preparation:
+   ```sh
+   (cd managym && uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels)
+   # atomically install matching _managym.cpython-313-darwin.so into managym/
+   uv run --no-sync python scripts/public_api.py check
+   uv run --no-sync --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q
+   ```
+   Expected: `public_api.py check` passes; `test_effect_vocabulary.py` admits
+   `(1, 0x6317e6a4)` and `(3, 0x08c00736)` AND prepares a live suspended
+   `By Invitation Only` observation through v11 `ActorCritic`; `test_pinned_pilot.py`
+   reproduces the recorded pilot unchanged.
 
 ## Source of truth
 
-1. **Playable catalog and indexes:** live `managym.content_pool("world")`
-   (eligible), `managym.set_cards([code])`, `managym/cards/src/boosters.tsv`, or
-   a `--catalog-json` snapshot. Never derive support from ledgers or tests.
-2. **Scryfall:** `default-cards.jsonl.gz` (as `refresh_printings.py` uses),
-   streamed; optional `oracle-cards.jsonl.gz`.
-3. **Special Guests and bonus sheets:** new `scripts/cards/limited_sheets.py`,
-   read by `refresh_printings.py` and `coverage.py`. Probe facts:
-   - No `spg`, `mar`, `fca`, `eos`, `soa`, `pza`, `sds` or `tle` printing has
-     `booster: true`.
-   - `spg` groups by host `released_at`: `fdn` 2024-11-15 cn 74–83; `dft`
-     2025-02-14 cn 84–103; `tdm` 2025-04-11 cn 104–118; `eoe` 2025-08-01 cn
-     119–128; `ecl` 2026-01-23 cn 129–148; `sos` 2026-04-24 cn 149–158a; `fra`
-     2026-10-02 cn 159–168. Dedupe by `oracle_id`.
-   - `mar` groups by `released_at`: `spm` 2025-09-26 cn 1–40 (40), `msh`
-     2026-06-26 cn 41–100 (58).
-   - Whole-set sheets (`parent_set_code` = host): `fin`→`fca` (64), `eoe`→`eos`
-     (45), `tmt`→`pza` (20), `sos`→`soa`, `trk`→`sds` (30); historical
-     `bro`→`brr`, `mom`→`mul`, `stx`→`sta`, `woe`→`wot`.
-   - Printing-subset sheets pinned by fixture: `tla`→`tle`
-     (`managym/cards/tests/fixtures/tle-bonus-sheet.jsonl`, 61) and `fdn`→`spg`
-     (`fdn-spg-bonus-sheet.jsonl`, 10).
-   - Main-set booster flags populated on `vow`, `fdn`, `tla`, `spm`, `ecl`,
-     `eoe`, `dft`, `fin`, `tdm`; unpopulated on `fra`, `hob`, `msh`, `sos`,
-     `tmt`, `trk`.
-4. **Records under `.lf/wave/coverage/`:**
-   - `targets.tsv`: columns `list`, `kind`, `label` in work order, written
-     only by people: `vow`; the 14 Standard sets in roadmap order (`fdn`,
-     `tla`, `fra`, `hob`, `msh`, `sos`, `spm`, `tmt`, `ecl`, `trk`, `eoe`,
-     `dft`, `fin`, `tdm`); `elemental`, `crucible`, `gaelaria`; `arena`.
-     Each host's main-booster file supplies its first Limited target. Its
-     sheets follow in `SHEETS` order in every mode.
-   - `targets/<list>.tsv`: `oracle_id`, `copies`, `name`, sorted by
-     `(name.casefold(), oracle_id)`, written only by `refresh`; `report` always
-     counts membership from these files (with or without `--bulk`). None for
-     `arena`. A `SHEETS` entry without its file fails with "run refresh".
-     `<set>-boosters.tsv` exists only for hosts with populated booster flags;
-     its absence means `booster_flags_unpopulated`.
-   - `review.jsonl`: one line per `oracle_id`, sorted by it. `oracle_id`,
-     `cohort` (unprefixed), `tier`, `dependencies` (primary family first),
-     optional `obligation`, `uncertainty`, `defects` (`MTG-<n>`). Rows exist for
-     unbuilt cards with judgment; the PR that builds a card and witnesses its
-     obligation removes its row. A leftover row for an admitted card is a
-     problem line, not a CI failure.
-5. **Tests and defects:**
-   - "Tested" means the card's name is a string literal in
-     `managym/cards/tests/cards/<definition_set>.rs` (comments stripped), where
-     `definition_set = key.partition(".")[0]`. This finds helper-built tests
-     (Spinner of Souls in `fdn.rs`, Part in Friendship in `hob.rs`) and ignores
-     quotes in doc comments (`fdn.rs:261`). A filler mention counts; the column
-     help says so. Other-set mentions are a hint, never verified.
-   - `verified = admitted and tested and no open defect`.
-   - Defects live only in `review.jsonl`. `--tasks-json <path>` flags a linked
-     Task that is no longer open as `stale_defect`.
+- `managym/src/agent/record_vocabulary.rs`:
+  - `register_runtime_tokens` registers runtime-only symbols into `VOCABULARY.runtime`,
+    exposed to Python as `managym.runtime_tokens()`.
+  - `PROGRAM_VOCABULARY` is the union of `catalog_tokens(default_content_pack())`
+    and `VOCABULARY.runtime`.
+  - `missing_program_tokens` checks any token stream against `PROGRAM_VOCABULARY`
+    (ignoring numeric `Integer`/`Boolean` literals).
+- `managym/src/agent/effect_execution.rs`:
+  - `EXECUTION_TEXT` is the single list of text field/value labels written by
+    `Projection`; `register_runtime_tokens` imports it directly.
+- `managym/src/cards/tokens.rs`:
+  - `TokenWriter::into_rules_tokens` enforces `missing_program_tokens(&self.tokens).is_empty()`
+    via `debug_assert!` on the default content pack.
 
-## Choices taken headless (for ship-review)
+## Audit findings (all runtime `rules_tokens` / `TokenWriter` call sites)
 
-- **Standard judgment moves into `review.jsonl`; ledgers freeze; no
-  `reconcile` verb** (concept review finding 1, question 1a). Widens conversion
-  from 875 rows to about 3,700 and edits `card-implement.md` and
-  `card-batch.md`. *Alternative:* convert cubes and VOW only and ship
-  `reconcile` — passed over because it keeps two records for one idea on the
-  stage being worked, plus a verb that audits hand edits the tool makes
-  unnecessary. The roadmap sketched `review.jsonl` without saying whether
-  Standard joins it; this reads it widely.
-- **No `convert-december` verb or `--standard-only-stages` flag.** The
-  conversion runs once in this Task (a throwaway script, not committed); the
-  parity test calls the owner function directly.
-- **One defect home: `review.jsonl`** (question 2a). *Alternative:* also join
-  `#[ignore = "MTG-n"]` — passed over: no card test carries one, and it would
-  mark every card an ignored test names.
-- **Name `scripts/cards/coverage.py` with `report` and `refresh`** (question
-  3a), replacing the deleted `managym/cards/tests/cards/coverage.py`.
-  *Alternative:* `audit_coverage.py` with `report`/`sync` — `sync` collides
-  with `lf sync`, and `refresh` matches `refresh_printings.py`.
-- **No committed Arena membership.** `report --bulk` computes Arena total and
-  buckets. *Revisit* when Stage 3 is worked and needs offline ownership.
-- **`boosters.tsv` unchanged.** `limited_sheets.py` carries
-  `indexed_in_boosters` per pairing so `refresh_printings.py` output stays
-  byte-identical; the report's `indexed` column shows the gap.
-- **`fdn.jsonl` is not edited.** The report row confirms MTG-428's two cards.
-- **Committed membership always; sheets derived from `SHEETS`** (concept
-  review 2, questions 1a and 2a). `report --bulk` adds only Scryfall-only
-  columns; `refresh` is the one way lists change, so a membership change
-  arrives as a reviewable diff. `targets.tsv` drops its 15 sheet rows and
-  `host` column; `ADJACENT` drops the sheet codes. This revises the earlier
-  done-when that put sheet rows in `targets.tsv`; sheet membership files stay.
-  *Alternatives:* keep the bulk override (1b) or add a stale-list problem (1c);
-  keep 34 rows (2b) — passed over because each leaves one fact with two
-  writers. Reversible: no batch has edited the records yet.
-- **Older bulk snapshots may lack dates for committed members.** Keep the
-  identity counts and show `dates unavailable` in New and Reprinted when
-  classification is incomplete. Only `refresh` resolves pinned sheet
-  printing IDs.
-- **Companion-product Standard cards: table count, problem only for new
-  cards** (question 3a). `standard_outside_targets` fires only when the
-  identity's `first_paper` is not earlier than the host's release.
-  *Alternative:* keep all 84 lines (3c) — passed over: they are pre-rotation
-  reprints nobody can act on.
-- **Standard coverage asked of cards, not products** (concept review 3,
-  question 1a). Delete `ADJACENT` and the Adjacent products table; one bulk
-  check flags Standard-legal identities first printed in paper on or after the
-  earliest Standard target's release that no Standard list holds, grouped by
-  set code. Revises the done-when's "adjacent-product Standard-legality
-  checks": the check widens (catches unlisted products and a new set with no
-  `targets.tsv` row), the table goes. *Alternatives:* add the direct check and
-  keep the table (1b), or as built (1c) — passed over: a hand edit per release
-  and 36 rows per run with no action. Reversible.
-- **A set closes for Limited as well as Standard; main-booster lists are
-  committed** (concept review 4, questions 1a and 2a). Banned cards still in
-  a set's boosters (today Vivi Ornitier `fin`, Cori-Steel Cutter `tdm`, both
-  unbuilt; Gran-Gran and Badgermole Cub `tla`, built) move from Stage 2
-  (Gaelaria) to their set's Stage 1 work. The Standard list keeps its
-  legal-today meaning. *Alternatives:* drop `& self.legal` so the set list is
-  the whole paper set (contradicts the roadmap's legal-list Standard); name
-  extras only under `--bulk` (offline card Tasks still miss them); as built
-  (1c/2b, closure reports quote the bulk row). The roadmap does not say
-  whether banned booster cards are Stage 1 work — for ship-review. Reversible.
-- **Records live in `.lf/wave/coverage/`** beside `GOAL.md`, not in
-  `managym/cards/` and not over the December snapshot.
+Every production runtime token emitter in `managym/src/` was audited (excluding
+`scene/`, which uses `rules_tokens_unchecked` with its own vocabulary):
 
-## Affected surfaces
+1. **`managym/src/agent/effect_execution.rs`** (`Projection`, `characteristic_values`,
+   `copiable_values`):
+   - **Missing (MTG-736 production crash):** `EntryChoice::Number(u32)`
+     (`managym/state/src/permanent.rs:264`), serialized at lines 771, 1174, 1875.
+     `record_vocabulary.rs:358-361` omitted `"Number"`, causing missing keys
+     `(1, 0x6317e6a4)` (`Structure("/EntryChoice::Number")`) and
+     `(3, 0x08c00736)` (`Variant("EntryChoice::Number")`).
+   - **Missing (new audit finding):** `"cycling"` written at line 832
+     (`FrameCompletion::Activated { cycling: true, .. }`) is absent from
+     `EXECUTION_TEXT` (lines 130–344). Any cycling activation that suspends
+     during payment panics on `debug_assert!(EXECUTION_TEXT.contains(&name))` in
+     debug and fails v11 admission in release.
+   - **Missing (new audit finding):** `Decision::Payment(progress)` (line 2123)
+     serializes `progress.owed: Vec<CostComponent>`, populated by
+     `CostComponent::resolving(cost)` (`managym/src/flow/payment.rs:291-363`).
+     `record_vocabulary.rs:317-328` omits seven resolving variants produced by
+     `CostComponent::resolving`:
+     - `CostComponent::Forage { exiled }` (also missing `Field("exiled")`)
+     - `CostComponent::ExileFromGraveyard { predicate, remaining }`
+     - `CostComponent::Reveal(Box<CardPredicate>)`
+     - `CostComponent::Tap(TapCost, Toward)`
+     - `CostComponent::TapPower { power, toward, selected }` (`power` and `toward`
+       are in `catalog_tokens()` via `PaymentCost::TapPower`; `selected` is
+       skipped when empty)
+     - `CostComponent::AddCounters(CounterKind, u16)`
+     - `CostComponent::Source(How)`
+     The remaining six `CostComponent` variants (`ExileFromHand`, `TapPays`,
+     `RemoveSourceCounters`, `Loyalty`, `ExileGrantor`, `TapGrantor`) are
+     announced-only (`PendingChoice::Pay`, where `project_pending_payment` does
+     not serialize `payment.owed`; `TapPays`/`ExileGrantor`/`TapGrantor` also
+     hold raw `ObjectId`s).
+   - **Verified clean:** `EffectFrame.selected_from` is `Option<Arc<ZoneSelection>>`
+     (not `SelectionDomain`, which is never serialized); `CastChoices` always
+     clears `route: None` before serializing; `EventBinding::Moved` and
+     `EventBinding::Exploit` are projected structurally without serializing
+     their enum variants; `EventBinding::Countered` and `EventBinding::ExileLinked`
+     clear their `ObjectId` fields to `None` before serializing; `GameEvent` in
+     `FrameCompletion::Event` is restricted to the 4 operation completion events
+     (`Scried`, `Proliferated`, `Surveilled`, `LibrarySearched`).
+2. **`managym/src/agent/continuation.rs`** (lines 296, 725):
+   - Serializes `&[Effect]` (exhaustively guarded by `observability.rs`) and
+     `&CardPredicate` (for `DelayedTriggerEvent::TappedForMana`).
+3. **`managym/src/agent/observation.rs`** (lines 760, 800, 823, 1670, 3042):
+   - Serializes `ObjectSelector::NextSpellYouCast`, `StateBasedAction`, 9
+     `Modification` variants in `ContinuousEffectData::of_modification`,
+     `Mana::of_class(class, amounts)` (`Mana`, `ManaClass`, `ManaExpiry`,
+     `ManaRestriction`, `SpendPredicate`, `SpendEffect`), and `PaymentCost` in
+     `ward_program`. All currently in `catalog_tokens()` ∪ `runtime_tokens()`;
+     exhaustive witnesses will lock them down.
+4. **`managym/src/agent/observation_encoder.rs`** (lines 1297, 1312):
+   - Serializes `PlayGrantTerms` (including `PlayGrantExtension` in
+     `managym/src/agent/play_grant.rs`) and `(bool, CardType)`. `CardType::Kindred`
+     is already registered via `SourceQuality::ALL` (`record_vocabulary.rs:170-174`).
 
-- **New:** `scripts/cards/limited_sheets.py`, `scripts/cards/coverage.py`
-  (library + CLI, comment-aware literal scan inside), the three records,
-  `tests/infra/test_card_coverage_audit.py` (distinct basename from
-  `tests/model/test_record_coverage.py`).
-- **Modified:** `scripts/cards/refresh_printings.py` (reads
-  `limited_sheets.py`, same output); `.lf/skills/card-implement.md` (line 36:
-  stop updating the set ledger; remove the built card's `review.jsonl` row) and
-  `.lf/skills/card-batch.md` (step 1: read `report --missing`);
-  `.github/ci/select-tests.sh` and
-  `tests/infra/test_ci_selection.py` (route `scripts/cards/*` and the records
-  to `python_unit`); `managym/cards/tests/cards/README.md` Coverage section
-  (lines ~100–101) points at `scripts/cards/coverage.py`; a frozen-history
-  note in `.lf/wave/coverage/research/standard-2026-11/`.
-- **Deleted:** `managym/cards/tests/cards/coverage.py` (only the README
-  references it).
-- **Unchanged:** `research/coverage-2026-12/` and its `verify_roadmap.py`;
-  `scripts/check_tle_coverage.py` and `tests/infra/test_tle_allocation.py`;
-  managym's public API; `managym/cards/tests/cards/scryfall.rs`.
+### Compatibility & risk checks (verified)
 
-## User docs written before implementation
+- **`token_renames.rs`:** None of the added tokens (`EntryChoice::Number`,
+  `"cycling"`, the 7 `CostComponent` variants, `Field("exiled")`) appear as
+  retired entries in `managym/src/cards/token_renames.rs`.
+- **Stored checkpoints & `test_pinned_pilot.py`:** Fresh models append
+  `runtime_tokens()` rows after `catalog_tokens()`; stored checkpoints bind by
+  saved `(kind, value)` key. Purely additive entries preserve all existing token
+  hashes and checkpoint bindings. Existing entries (including historical
+  `EventBinding::SacrificedBy` and older `EXECUTION_TEXT` strings) stay intact.
+- **Public API:** No published Python or Rust signature changes; `ManaSpent`
+  (`effect_execution.rs`) and `PlayGrantExtension` (`play_grant.rs`) become
+  `pub(crate)` (internal only).
+- **Engine Budget:** `register_runtime_tokens` executes once inside
+  `LazyLock<Vocabulary>`. Hot-path stepping, search, and digests are untouched.
 
-Edited in place (read before Pass 1 so the CLI and record schema match):
-- `managym/cards/tests/cards/README.md` (`## Coverage`)
-- `.lf/wave/coverage/research/standard-2026-11/README.md` (frozen-history note)
+## Design choices (for review)
 
-Design questions surfaced while writing the docs:
-1. **Defect-only rows for admitted cards in `review.jsonl`.** Since `review.jsonl`
-   is the sole home for `defects` and `verified = admitted and tested and no
-   open defect`, an admitted card with an open bug Task must remain in
-   `review.jsonl` with `oracle_id` and `defects` (omitting `cohort`, `tier`,
-   `dependencies`). Only an admitted card whose row still carries planning
-   judgment (`cohort`/`obligation`) or has no `defects` should emit the
-   leftover-review problem line. Should record validation allow defect-only rows
-   (`oracle_id` + `defects`)?
-2. **`refresh` CLI for cubes and future releases.** The docs specify
-   `coverage.py refresh --bulk <path>` (preserving existing cube TSVs and
-   `targets.tsv` ordering while syncing sheet rows from `limited_sheets.py`
-   under their host sets) with optional repeatable `--cube <list>=<path>` for
-   plain-text cube exports. Confirm that `targets.tsv` owns the work order (so
-   future releases need only a `targets.tsv` row + `refresh`) and that `--cube`
-   uses `<list>=<path>`.
-3. **`report --set` on sets outside `targets.tsv` (for example `lea`).**
-   Deleting `managym/cards/tests/cards/coverage.py` removes `--set lea
-   --untested`. Should `report --set <code>` reject non-target sets, or fall
-   back to reporting authored-set admission and `admitted_untested` problems
-   from `managym.content_pool("world")`?
+- **Register all 7 missing resolving `CostComponent` variants + `Field("exiled")`
+  now** (made for review; alternative: register only variants currently used in
+  `MayPay`/`Ward`/`EntryUnless::Pay` cards). Registering all variants emitted by
+  `CostComponent::resolving` makes the exhaustive `CostComponent` and
+  `PaymentCost` witnesses pass cleanly and prevents the next card that puts e.g.
+  `Forage` or `Reveal` in a resolving cost from hitting the same training crash.
+- **Make `ManaSpent` and `PlayGrantExtension` (and their fields) `pub(crate)`**
+  (made for review; alternative: add `#[cfg(test)]` helper constructors). Direct
+  `pub(crate)` struct-literal construction in `record_vocabulary::tests` without
+  `..Default::default()` gives true compile-time field exhaustiveness with zero
+  extra boilerplate.
+- **Exhaustive enum witnesses use a no-wildcard `match` + variant-count / unique-tag
+  verification, matching struct variants without `..`** (made for review;
+  alternative: a proc/declarative macro). Plain `match` arms without wildcards
+  or `..` match the existing idiom in `observability.rs`, catch both new enum
+  variants AND new fields on struct variants at compile time, and stay readable.
+
+## Affected surfaces and consumers
+
+- `managym/src/agent/record_vocabulary.rs`: `register_runtime_tokens` additions
+  and compiler-enforced exhaustive witness tests.
+- `managym/src/agent/effect_execution.rs`: add `"cycling"` to `EXECUTION_TEXT`,
+  make `ManaSpent` `pub(crate)`, add regression test covering `cycling: true`
+  in `FrameCompletion::Activated`.
+- `managym/src/agent/play_grant.rs`: make `PlayGrantExtension` and its fields
+  `pub(crate)`.
+- `managym/cards/tests/cards/vow.rs`: debug observation + `InputRows::read` +
+  `missing_program_tokens` regression for `By Invitation Only` at both
+  `ChooseEntryValue` and the suspended post-`ChooseValue` sacrifice decision.
+- `managym/cards/tests/cards/mh3.rs`: debug observation + `InputRows::read` +
+  `missing_program_tokens` regression for `Necrodominance` at `ChooseEntryValue`
+  and at a suspended post-`ChooseValue` `OrderReplacement` decision (using
+  `Sakashima of a Thousand Faces` + two `Eruth, Tormented Prophet` draw
+  replacements).
+- `tests/model/test_effect_vocabulary.py`: incident-key regression for
+  `(1, 0x6317e6a4)` and `(3, 0x08c00736)` plus live end-to-end v11 policy
+  preparation on a suspended `By Invitation Only` game.
+- Downstream consumers (unchanged code, verified compatible):
+  - `manabot/policy/catalog.py` (reads `managym.runtime_tokens()`)
+  - `manabot/scene/input.py` (also unions `managym.runtime_tokens()`)
+  - `tests/model/test_pinned_pilot.py` and `tests/model/test_admission.py`.
 
 ## Absent and error states
 
-- Unpopulated booster flags: `Limited (main)` shows `booster_flags_unpopulated`
-  alongside the committed host list's count. SPG and bonus rows still report.
-- No `--bulk`: membership, ownership, cube additions, admission, tested,
-  defects and `--missing` work from committed records; Scryfall-only fields
-  print `requires --bulk`.
-- `import managym` fails without `--catalog-json`: fail fast naming
-  `managym/AGENTS.md#rust-commands-and-bindings`.
-- An eligible card with no Oracle join (by `scryfall_id`, then exact name or
-  unambiguous face) or a duplicate Oracle ID is a hard error naming the key.
-- Duplicate `oracle_id`, unknown list, orphan `targets/*.tsv` or bad UUID fails
-  record validation.
+- Debug Rust build with an unregistered runtime token: `TokenWriter::into_rules_tokens`
+  panics naming the exact missing `(kind, 0x...)` keys.
+- Debug Rust build with an unregistered `Projection` label: `Projection::field_name`
+  panics naming the unregistered field string.
+- Rust `cargo test` after adding a variant or field to a covered runtime type:
+  fails to compile at the exhaustive `match` or struct literal in
+  `record_vocabulary.rs`.
+- Python policy admission with a missing token: raises `ValueError` with
+  `policy received a program token outside the vocabulary; missing keys: ...`.
 
 ## Operational boundary
 
-Offline test < 2 s, no network, no Rust build. Full `report --bulk` streams
-~110k printings: < 15 s, < 512 MiB RSS. Standard library only; 3.12-compatible.
-Scryfall downloads are explicit `curl` into gitignored `.cache/scryfall/`.
-
-## Security
-
-Reads public Scryfall bulk data, repository files and an optional local Task
-JSON. No credentials or uploads; no security review needed.
+- Zero runtime latency or memory regression on `bench_search` / `bench_steps`
+  (adding ~17 entries to the one-time `LazyLock<Vocabulary>`).
+- Local Rust checks run with `CARGO_BUILD_JOBS=2` and `--test-threads 2`.
+- No full-size self-play or training runs on the development laptop; v11 policy
+  preparation is verified with small test fixtures in `tests/model/`.
 
 ## Exclusions
 
-MTG-49 kernel gate; MTG-230 drafting; new card definitions or rules; managym
-API changes; adding unflagged sets or missing SPG pairings to `boosters.tsv`;
-editing frozen snapshots.
+- Removing historical/unused tokens from `register_runtime_tokens` or
+  `EXECUTION_TEXT` (would require `token_renames.rs` entries and checkpoint
+  retirement review).
+- Changing `Scene` vocabulary admission (`managym/src/scene/` uses
+  `rules_tokens_unchecked` intentionally).
+- Refactoring `CostComponent` to split announced vs. resolving components or
+  changing any serialized wire format.
+
+## What goes
+
+- The non-exhaustive hand-written value list in
+  `managym/src/agent/record_vocabulary.rs::tests::runtime_only_programs_have_catalog_tokens`
+  is replaced in place by compiler-enforced exhaustive enum and struct witness
+  checks. No production paths or fixtures are removed.
 
 ## Passes
 
-- Pass 1 — CLI, generated records, shared sheet selectors, frozen ownership
-  parity (`5039459c4`).
-- Pass 2 — both card skills and CI moved to the audit, guide updated, old
-  scanner deleted (`9ae9adbce`).
-- Pass 3 — committed lists authoritative in both modes, sheet order derived
-  from `SHEETS`, adjacent problems narrowed, authoring docs (`551ca358b`).
-  Concept review 3 (`86ef2d647`) found all six Pass 3 targets met.
-- Pass 4 — bulk Standard gap check grouped by first paper set (`dd43bd84d`).
-  Concept review 4 (`8bd8fd837`) found all five Pass 4 targets met; zero
-  Standard gaps on the 2026-12-04 snapshot, 3.27 s / 116 MiB full run.
-- Pass 5 — nine committed main-booster lists drive offline and bulk Limited
-  coverage, missing cards and first ownership (`2783012b3`). Concept review 5
-  met all targets; seven stale review rows removed in realign.
+### Pass 1 — Rust registrations, exhaustive compiler-enforced witnesses, and debug card observation regressions
 
-### Evidence (Pass 5)
+1. **Register missing runtime tokens & execution label:**
+   - In `managym/src/agent/record_vocabulary.rs` (`register_runtime_tokens`):
+     - Add `"Number"` to `"EntryChoice"`.
+     - Add `"Forage"`, `"ExileFromGraveyard"`, `"Reveal"`, `"Tap"`, `"TapPower"`,
+       `"AddCounters"`, `"Source"` to `"CostComponent"`.
+     - Add `"exiled"` to the runtime `Field` list.
+   - In `managym/src/agent/effect_execution.rs`:
+     - Add `"cycling"` to `EXECUTION_TEXT`.
+     - Make `ManaSpent` and its fields `pub(crate)`.
+   - In `managym/src/agent/play_grant.rs`:
+     - Make `PlayGrantExtension` and its fields `pub(crate)`.
+2. **Replace non-exhaustive runtime witness test with compiler-enforced exhaustive witnesses** in `managym/src/agent/record_vocabulary.rs::tests`:
+   - Enums with exhaustive `match` (no wildcards, no `..` on struct variants)
+     and witness-set completeness assertions:
+     - Core brief list: `EntryChoice`, `EventBinding`, `SpellProfile`,
+       `LibraryEnd`, `ManaExpiry`, `SpendPredicate`, `CostComponent`, `How`,
+       `Toward`, `EventCause`, `Bending`, `DamageTransform`, `ZoneType`.
+     - Additional audited runtime enums: `EntryChoiceKind`, `CardType`,
+       `StateBasedAction`, `ManaRestriction`, `SpendEffect`, `PaymentCost`
+       (checked both directly as `ward_program` and via `CostComponent::resolving`),
+       `CopyException`, `ReplacementEffect`, `LinkedGrant`, `CreatureTypes`,
+       and the 9 `Modification` variants serialized in
+       `ContinuousEffectData::of_modification`.
+     - Retained `GameEvent` completion variants (`Scried`, `Proliferated`,
+       `Surveilled`, `LibrarySearched`).
+   - Structs constructed as complete literals without `..Default::default()`
+     and with all `skip_serializing_if` fields active so every field name is
+     serialized and checked:
+     - `CastChoices`, `CounterProvenance`, `ManaSpent`, `PlayGrantExtension`,
+       `ZoneSelection`, `HybridAnnouncement`, `Help`, `EffectiveTrigger`,
+       `ManaClass` / `Mana`.
+3. **Add debug observation regression tests:**
+   - `managym/src/agent/effect_execution.rs`: test `FrameCompletion::Activated`
+     with `cycling: true` through `Projection::finish` (triggers `EXECUTION_TEXT`
+     assert and `into_rules_tokens`).
+   - `managym/cards/tests/cards/vow.rs`: test `By Invitation Only` calling
+     `Observation::new(s.game(), [])` + `InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap()`
+     at both the `ChooseEntryValue` decision and the suspended post-`ChooseValue`
+     creature-sacrifice decision; assert `missing_program_tokens` is empty and
+     that `EntryChoice::Number` variant + closing structure tokens are present
+     in `frame.effect_execution`.
+   - `managym/cards/tests/cards/mh3.rs`: test `Necrodominance` calling
+     `Observation::new` + `InputRows::read` at `ChooseEntryValue` (`LifeToPay`)
+     and at a suspended post-`ChooseValue` `OrderReplacement` draw decision
+     (with `Sakashima of a Thousand Faces` + two `Eruth, Tormented Prophet`s),
+     asserting `missing_program_tokens` is empty and `EntryChoice::Number`
+     tokens are emitted.
+4. **Verify Pass 1 in debug:**
+   - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
+   - `cargo check --manifest-path managym/Cargo.toml -p managym --features python`
+   - Debug nextest runs on `managym-engine` (`record_vocabulary`,
+     `effect_execution`, `token_renames`) and `managym-cards` (`vow`, `mh3`,
+     `observability`).
 
-- The December 4 snapshot reproduced all 42 membership lists byte for byte
-  in a temporary directory (3.32 s, 75 MiB peak RSS). The full bulk report
-  took 3.46 s and 116 MiB peak RSS and found zero Standard gaps. All 45 set
-  and Limited rows agreed with the offline counts.
-- Offline TDM shows 271 main-booster identities and 245 missing. Cori-Steel
-  Cutter and Vivi Ornitier appear in offline `--missing` with Stage 1 owners
-  `tdm-boosters` and `fin-boosters`. TLA's Gran-Gran and Badgermole Cub are
-  admitted and verified. FDN's Demonic Pact and Maze's End are verified,
-  FRA SPG is 10/10 verified, and FIN FCA has 64 identities.
-- Pass verifier from `0c0a150a5` passed 22 Rust catalog tests and 241 Python
-  tests in 139.799 s including the dev build. Frozen December parity,
-  workflow validation, Ruff and Git diff checks passed.
+### Pass 2 — Rebuild native extension, add Python v11 admission/preparation regressions, and verify full diff
 
-### Evidence (Passes 1–3, reuse; do not rerun)
-
-- Scryfall Default Cards snapshot 2026-12-04 10:06:28 UTC cached at
-  `.cache/scryfall/default-cards.jsonl.gz`. Full report 3.05–3.30 s, ~111 MiB
-  peak RSS. Old and new printing refreshers produce byte-identical
-  `reprints.tsv`/`boosters.tsv`; `refresh` reproduces every membership file
-  byte for byte and leaves `targets.tsv` unchanged.
-- FRA 280/280 Standard admitted, SPG 10/10 admitted and verified, 0 indexed
-  in boosters, main row `booster_flags_unpopulated`. FIN 305 Standard, 294
-  Limited main, FCA 64 (7 admitted, 6 verified). Offline and bulk agree on all
-  30 set and sheet rows.
-- FDN 512/512 admitted, 484 verified; Demonic Pact and Maze's End admitted and
-  verified. Of FDN's 28 untested lines, 27 are tested in another set's file;
-  only Kaito, Cunning Infiltrator has no mention anywhere. Across all 1,680
-  admitted: 85 `admitted_untested`, 59 of them named in another card test
-  file (corrects review 2's "no test mention"). Closure reports quote the
-  count with the "also named in" hint.
-- Full run problems: 119 lines (85 `admitted_untested`, 32
-  `missing_booster_index`, 2 `missing_set_index`), zero
-  `standard_outside_targets`.
-- Conversion: 4,827 source rows → 3,007 unbuilt reviews; 128 overlaps take the
-  earliest target's cohort and keep all obligations. All 121 unbuilt HOB
-  obligations survive. 329 unbuilt identities lack judgment (294 TRK, 35 VOW).
-- Pass 3 verifier (`61601b381`): 22 Rust catalog tests + 241 Python
-  tests in 21.0 s; the 10 audit tests 0.06 s. Workflow validation, Ruff and
-  diff check passed. Frozen December parity test passes; November ledgers and
-  December snapshot match main byte for byte.
-
-### Compression checks
-
-At `83d03ddc3`, the audit and CI-selection fixtures passed all 108 tests.
-The full offline and bulk reports matched the pre-compression output byte for
-byte. A temporary CLI refresh preserved all 42 membership files and the target
-order. Both versions of the printing refresher produced identical
-`reprints.tsv` and `boosters.tsv` with the live catalog and December 4 bulk
-snapshot. A separate fixture covers an authored set with a linked defect
-outside the selected membership lists.
-
-## Review targets
-
-Concept review 5 (`b00f03575`) found all five Pass 5 targets met and no
-further membership gap; the concept loop stops. Its one Fix-here finding
-(seven planning rows for cards main built after the conversion: Syncopate and
-six VOW commons) was applied in realign: `review.jsonl` 3,007 → 3,000 rows,
-offline `report` prints zero `admitted_review` lines, audit tests pass.
-
-Before landing (after the last sync): run `coverage.py report` and delete the
-`review.jsonl` row of every `admitted_review` line it prints; any card PR
-merged to main meanwhile repeats this seam.
-
-## Deferred findings
-
-- **Notes from concept review 5, no fix asked:** six newest sets (fra, hob,
-  msh, sos, tmt, trk) have no Scryfall booster flags, so their Limited (main)
-  row stands in with the Standard list; if one gets a ban, decide whether to
-  pin its boosters by fixture like `tla-tle`. `refresh` deleting a boosters
-  file when flags depopulate is a drop candidate. `--members` prints a booster
-  card under both set and boosters list (documented).
-- **Notes from concept review 4, no fix asked:** Arena buckets prints ~200
-  rows per full run (revisit when Stage 3 starts); a set with no
-  `targets.tsv` row prints all ~280 names on one gap line (count would do;
-  speculative); rotation empties a Standard list and `refresh` then fails
-  "No released members" (fair prompt; first exercised at next rotation).
-
-- **File Task — tests filed under the batch's set, not the card's** (review 3
-  finding 2). 59 admitted cards' only test mentions live in another set's
-  file (e.g. Chandra, Torch of Defiance in `fra.rs`; Jazal Goldmane, Prayer of
-  Binding in `fdn.rs`). Move each directed test to its definition set's file
-  and write a test where the mention was only a prop. The audit keeps the
-  filing rule (README:70-71); edits Rust tests across 42 set files.
-- **File Task — booster pairings for flagged hosts** (review 3 finding 3).
-  32 `missing_booster_index` lines: all 10 `fra-spg`, plus admitted cards on
-  `msh-mar`, `sos-soa`, `spm-mar`, `trk-sds`, `tmt-pza`; also DFT/TDM/EOE/ECL
-  SPG and EOS unpaired in `refresh_printings.py`. Closing it changes
-  `Limited.of_boosters`; add the pairings and delete `indexed_in_boosters`.
-  Engine pool change, outside this Task.
-- **File Task (TRK/VOW card review) — 329 identities without judgment**
-  (294 TRK, 35 VOW). `--missing` shows blank cohorts and `card-batch.md`
-  tells authors to review first; the TRK batch plans absorb it.
-- **Drop — fold `check_tle_coverage.py --bonus-sheet`** into the `tla-tle`
-  row: `test_tle_allocation.py` still imports it; revisit when TLE allocation
-  fixtures retire.
-- **Drop — ignored tests still count as mentions.** None exist in card tests.
-- **Drop — `off-standard` stage labels itself "VOW".** Fix with the list's
-  code when a second off-Standard list is requested.
-- **Drop — defect fields have no data yet.** The roadmap's verified definition
-  needs the field; reshape on the first real defect.
-- **Drop — `copies` stored, never reported.** Keeps what the cube export said;
-  ownership counts identities.
+1. **Rebuild native extension atomically** from `managym/` via `maturin build --release`
+   and install the matching `cp313` `.so` into `managym/` via temp-file rename.
+2. **Add Python regressions in `tests/model/test_effect_vocabulary.py`:**
+   - Incident-key regression for `[(1, 0x6317e6a4), (3, 0x08c00736)]` verifying
+     both have distinct admitted embedding rows and that dropping either from
+     `managym.runtime_tokens()` raises the exact `missing keys` `ValueError`.
+   - Live end-to-end v11 preparation regression using `managym.Env` scenario
+     helpers to cast and resolve `By Invitation Only`, choose `2` with 3 Gray
+     Ogres on board, encode the suspended observation via
+     `encode_observation_batch`, and run v11 policy preparation + forward
+     without error.
+3. **Final validation:**
+   - `uv run --no-sync python scripts/public_api.py check`
+   - `uv run --no-sync --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q`
+   - `uv run --no-sync python scripts/verify_plan.py plan` (confirm every
+     required check for the diff is covered and passing).
