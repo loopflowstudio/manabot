@@ -12,19 +12,13 @@
 - Earlier reversible choices stay (from review `7ab41bf4e`): 64 deck-disjoint deals for every panel; the 16-stream recipe as the only strength arm; equal time anchored on v11 `u200`/`u400` with the one-sided 5% window even if Scene is faster; strength framed as exploratory.
 - **Report opener stays frozen.** It predicted "optimized Scene"; the result is that the unoptimized post-R14 scorer meets the prediction. Record this as a dated line in the report, not a new protocol.
 
-## Review `01a0bd7ec` (of `44bce2fc4`)
+## Review `6b5af9ed1` (of `51c9c5012`)
 
-- Pass 4 targets 2–4 met (fixture covers complete/missing/invalid/receipt-less legs; timing receipts record 16/24 Scene and 16/16 v11 SDPA widths; written tables match the rendering verbatim, 60903 equal-update shown 63/64 with no interval).
-- **Target 1 unmet on run identity (Fix here).** `report()` (`experiments/tla_scene_throughput.py:590`) reduces the cited `SCORED_RUN` tournament to its environment, and `read_endpoint_deals` (`manabot/eval/tla_control.py:~470`) selects `m.newest = 1` across runs. For seed 60903 deal 39 the renderer reads recovery-01's four replay blobs, not the sealed run's (same outcomes `0, 1, invalid, 0`; leg-2 evidence SHA prefixes `96c4e5eafada` vs `b476f215122c`). All 6,144 seat-zero rows agree today, so no published number changes; the provenance claim is what is wrong.
-- Opponents are rebuilt from training listings instead of the stored tournament's 1,536 seatings and 19 checkpoint references.
+All pass-5 targets met: `report(source=...)` assembles the stored `TournamentRun` and selects deliveries by run id and match key (`manabot/eval/tla_control.py:472`); live standings keep latest-delivery selection. Reverting the renderer to `newest` fails `tests/eval/test_tla_scene_throughput.py:394`. The four published tables reproduce byte for byte from R2 with no GPU, and the report names deal 39's recovery attempts as diagnostics (`experiments/reports/tla_scene_throughput.md:329`). No new findings meet the bar; the review recommends shipping the 0.837× result with the incomplete strength row retained.
 
-## Review targets (pass 5)
+## Review targets
 
-1. The report renders every scored deal from the cited tournament run only: `report(source=...)` keeps the loaded `TournamentRun`, uses its recorded seatings/checkpoint references for played matchups, and binds delivered rows to `run = <SCORED_RUN run id>` and match key. Admission still reads the four training runs' clocks, including the unseated u400 anchor. Live endpoint standings (`newest`) keep their current behaviour for other callers.
-2. The renderer fixture adds a later delivery of an already-delivered match with different outcomes or receipts; the sealed rendering still reproduces the original figures, and the test fails if selection reverts to `newest`.
-3. Re-render from the real store: the four Markdown tables in `experiments/reports/tla_scene_throughput.md` are unchanged (or any change is explained), and the report says deal 39's recovery-01/recovery-02 records are diagnostics, not the scored source. No rescoring, no GPU.
-
-If the next review closes these and raises yet another new target, return `blocked` for a person rather than a sixth pass.
+None open. Next step is `ship-review`.
 
 ## Passes
 
