@@ -1476,6 +1476,37 @@ This prices the map component. The index by permanent, native transitions, reads
 
 **Iterate on the records copied by payment forks.** In `managym/state/src/game_object.rs`, test sharing the values in `ObjectLkiLog::by_object` across forks. Keep exact object lookup, permanent lookup, ordered iteration and hashing. Exercise `retain_forms` on one sibling while its parent and another sibling retain the original copiable values. Use `managym/examples/bench_states.rs` for the whole cold Wolfrider decision on both land controls and the failed two-Clone payment. Check physical aliases, ordered witnesses, restored receipts, and both curated release drivers with all insertion and read costs included. Keep the change only if the whole decision improves and the curated controls hold. General layer evaluation and other game-history copying remain with `engine-performance`.
 
+#### Slice 30 — shared departure records in payment forks
+
+Pass start `d777da870`, trial `f0fa50a61`. Pass 20 measured the ordered map alone. The trial stored each departure in an `Arc<ObjectLki>` and detached it when a fork released its copiable form. The permanent and form indexes, object order and state hash inputs stayed the same. The prior failure-key revert stayed in place.
+
+Cold native priority, median calling-thread instructions over 81 fresh forks per cell on the same M4 Max. Setup and clearing the payment cache preceded each enumeration. Allocated bytes came from a separate enumeration.
+
+| Ready Clones | Lands | Instructions, base → trial | Change | Allocated bytes, base → trial |
+|---:|---|---:|---:|---:|
+| 8 | Two Swamps | 1,286,177 → 1,265,969 | −1.57% | 602,364 → 578,001 |
+| 16 | Two Swamps | 2,965,788 → 2,849,499 | −3.92% | 1,413,316 → 1,333,901 |
+| 32 | Two Swamps | 7,934,860 → 7,583,406 | −4.43% | 3,822,468 → 3,584,109 |
+| 8 | Swamp and Mountain | 264,777 → 265,826 | +0.40% | 94,027 → 92,211 |
+| 16 | Swamp and Mountain | 397,432 → 399,678 | +0.57% | 135,907 → 134,091 |
+| 32 | Swamp and Mountain | 659,854 → 664,474 | +0.70% | 219,667 → 217,851 |
+| 2 | No lands | 3,079,462 → 3,024,994 | −1.77% | 1,439,588 → 1,295,288 |
+
+Both land configurations offered pass and the activation at each size. Two Clones without lands offered only pass. All 31 work rows matched on actions, board rebuilds, payment counters and ordered witnesses, including `5339893095597248240` on the 32-Clone stock board. The trial's payment offers and their physical aliases represented exactly the 8, 16 and 32 Clones on each land configuration. All 19 checkpoint records matched byte for byte across observations, continuations and decision captures. The stock records reproduced SHA-256 `ba687ce436be85988eaae50f11a7ec72b3d2e82f81ac2b600da417939e8e0bdb`.
+
+Both curated drivers used the locked default release build without benchmark instrumentation. All four game runs finished 512 games in 116,980 steps with digest `14244426205035033196`. All four search runs preserved the ordered action counts and full score digests across 120 decisions and 22,720 simulations. Neither driver hit its cap.
+
+| Driver | Run order | Billion instructions, base → trial | Change | Wall seconds, base → trial |
+|---|---|---:|---:|---:|
+| Games | Base first | 35.862 → 35.986 | +0.346% | 2.71 → 2.67 |
+| Games | Trial first | 35.849 → 35.980 | +0.364% | 6.24 → 6.19 |
+| Search | Base first | 672.507 → 673.615 | +0.165% | 48.00 → 55.93 |
+| Search | Trial first | 672.435 → 673.823 | +0.206% | 40.01 → 92.62 |
+
+The trial passed 96 directed debug tests (2m 22s build, 2.348s tests) and workspace Rust formatting. A fork released the departed Clone’s saved form while its parent and sibling retained the entire original record. The resolving fork found the updated record by both exact object and permanent slot. The payment and layer tests covered all five colors and replay through the three-card exile receipt. All four `bench_states` self-tests passed within the 96.
+
+**Disposition.** Reverted in `f99b9fc18`. Sharing a departure helped the long sacrifice chain, but both curated workloads retired more instructions in both run orders. This comparison does not locate the additional curated work. The retained engine tree matches `d777da870`. Its measured last stock doubling was 2.68× this pass (2.69× in pass 20). No further implementation slice is profiled. The pass verifier against `d777da870` selected no checks for the three remaining scratch files (0.13s). Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -1540,6 +1571,8 @@ This prices the map component. The index by permanent, native transitions, reads
 ### Slice 28 — done (`b72c26322`). Reusing the layer board’s ability classification saved 4.61% on cold priority at 32 Clones with two Swamps.
 
 ### Slice 29 — rejected (`531aefec1`, reverted in `fc4d1efac`). Root-relative failure keys reduced cold priority instructions 2.10% at 32 Clones and increased both curated controls in both run orders.
+
+### Slice 30 — rejected (`f0fa50a61`, reverted in `f99b9fc18`). Sharing departure records saved 4.43% on cold stock priority at 32 Clones and increased the curated game control in both run orders.
 
 ---
 

@@ -1,9 +1,9 @@
-at: fc4d1efac84c32d1d001f4f0ff1a0735fe7b21eb
+at: f99b9fc188f76266b4635aa011c1668b90878955
 first:
   - path: managym/README.md
     why: Mana choices for Feed the Cycle and Wolfrider
   - path: scratch/plan.md
-    why: Wolfrider measurements and rejected failure keys
+    why: Wolfrider measurements and rejected fork optimizations
   - path: managym/src/flow/mana/coupled.rs
     why: Retained failure keys and ordered payment search
   - path: managym/src/flow/mana/profile.rs
