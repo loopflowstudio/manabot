@@ -477,11 +477,6 @@ The next concept review passes when, on the built code:
 - **`keyword: Option<PlayKeyword>` on `Effect::GrantPlay` (Option B)** — Drop
   for now: adds a field an author can contradict for one label. File a Task
   when a card asks "does this card have flashback" or jump-start lands.
-- **Forge/XMage precedent** for merging equal offers was cited from memory in
-  concept review 2; read `StaticAbilityContinuous.java` (MayPlay) and XMage
-  `ContinuousEffects.asThough` during Pass 1 before finalising the
-  `docs/engine.md` paragraph (Fix here, Pass 1).
-
 ## Docs written
 
 - `docs/engine.md` (`### Play permissions` under `## Cards as programs`)
@@ -499,29 +494,15 @@ states the one-offer-per-distinct-cast rule instead of equal-static collapse.
 - Combined free-cast offer pinned (`omnipresence_and_omniscience_share_one_free_cast_offer`) — `864c17b7c`.
 - Concept review 2 answered the combined-offer and granted-flashback questions — `bb63d74b9`; folded into §1/§2 and targets 2, 3, 6.
 
-### Pass 1 — Terms, bindings and full card migration
+- Pass 1 unified terms, grants, routes and card definitions in `38e7f5b3a`, including distinct-cast offers, retained payment terms and catalog route-code witnesses.
 
-Add `managym/state/src/permission.rs` (`PlayTerms`, `StaticPlay`, `PlayScope`,
-`PlayDuration`, `PlayKeyword`, `PlayFace`, `PlayLimit`, `PlayCost`,
-`LeaveStack`) per §1; widen `PaymentCost::RemoveCounters.kind`; add
-`StaticAbility::play_permission()` expanding `Flashback`/`Disturb`; replace the
-eight non-keyword statics, `PlayWindow`, `LinkedGrant`, `GrantKind`, `PlayGrant`
-fields, `PlayerPlayRules` lists and `PlayRoute` (4 variants, `Static` by source
-+ slot) across state, engine and cards; implement the §2 code table; delete the
-old variants in the same pass. Update `definitions.rs` and `observability.rs`.
-Implement the one-offer-per-distinct-cast rule and `PlayTerms::flashback`;
-fix terms at announcement. Add the review-target tests: Muldrotha + Vizier spent
-record and Omniscience sacrificed while paying (target 3), catalog-wide
-route-code table (target 5), Vizier + Hakoda and Iroh equal/unequal flashback
-(target 6). Check the Forge/XMage precedent before finalising the docs
-paragraph.
-
-**Teaches:** whether one evaluator over `PlayTerms` reproduces every offer —
-compiles under all `size_of` ceilings; passes `cr_601_casting`,
-`cr_702_keywords`, `cr_712_modal_faces`, `structured_offers`, affected set card
-tests (`fdn vow tla fra hob dom m12 m13 akh dgm mid ody lci khm tsp fin sos`),
-`observability`, `definitions` in debug; `bench_steps` / `bench_search`
-digests exact on first run.
+Pass 1 started at `64ca72ff1`. The card compilation check passed in 3.43 s,
+and the focused CI-profile run passed 57 tests (53.95 s build, 0.597 s test
+execution). Four additional checks covered Recoup, the free Omen grant, stack
+identity and interchangeability (39.47 s and 38.47 s builds, 0.049 s and 0.024 s
+test execution). Formatting and diff whitespace checks passed. The diff
+verifier stopped because the checkout's `.venv` lacks Maturin and pytest. Pass 3 owns token classification, Python and Academy
+checks. Pass 4 owns release benchmarks and the seeded-game comparison.
 
 ### Pass 2 — Max hand size
 

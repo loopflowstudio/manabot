@@ -67,3 +67,16 @@ The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
   `PlayRoute::Unlimited(scope)` and splitting `PlayTerms` into admission/cast.
 - Granted flashback = `LeaveStack::Exile` via `PlayTerms::flashback(cost)`.
   Passed over: `keyword` on `Effect::GrantPlay` (Option B).
+
+## MTG-726 Pass 1 decisions
+
+- Retain the priced obligations in the existing payment and carry stack
+  departure and turn-limit use in the announced cast. Payment can remove the
+  permission source without looking the terms up again.
+- Compare timing, alternative-cost availability and waterbend along with the
+  resolved cost, additional costs, spending and stack departure. This keeps
+  routes that happen to have the same price but allow different casts.
+- Forge's [MayPlay application](https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/staticability/StaticAbilityContinuous.java)
+  passes the approving static to the card. XMage's [asThough query](https://github.com/magefree/mage/blob/master/Mage/src/main/java/mage/abilities/effects/ContinuousEffects.java)
+  collects approving abilities. These paths preserve source identity and do
+  not establish a precedent for merging equal offers.
