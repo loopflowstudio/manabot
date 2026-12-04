@@ -34,6 +34,7 @@ use crate::{
             EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent, TokenSource,
             ZoneEntry,
         },
+        selection_sampling::VisibleObjects,
         turn::OnceEachTurnKey,
     },
     state::{
@@ -75,7 +76,8 @@ pub(super) fn project_target_modes(
     frame: &mut ContinuationFrame,
     chosen: &[usize],
 ) {
-    let mut out = Projection::new(game, viewer, false);
+    let visible = game.visible_objects(viewer);
+    let mut out = Projection::new(&visible, false);
     out.spell_modes(chosen);
     out.finish(frame);
 }
@@ -350,6 +352,7 @@ struct Text {
 }
 
 struct Projection<'a> {
+    visible: &'a VisibleObjects<'a>,
     game: &'a Game,
     viewer: PlayerId,
     tokens: TokenWriter<'static>,
@@ -362,10 +365,11 @@ struct Projection<'a> {
 }
 
 impl<'a> Projection<'a> {
-    fn new(game: &'a Game, viewer: PlayerId, text: bool) -> Self {
+    fn new(visible: &'a VisibleObjects<'a>, text: bool) -> Self {
         Self {
-            game,
-            viewer,
+            game: visible.game,
+            viewer: visible.viewer,
+            visible,
             tokens: TokenWriter::new(default_content_pack()),
             started: false,
             references: Vec::new(),
@@ -442,7 +446,7 @@ impl<'a> Projection<'a> {
     }
 
     fn object(&mut self, name: &str, object: ObjectId) {
-        self.reference(name, self.game.visible_reference(object, self.viewer));
+        self.reference(name, self.visible.reference(object));
         self.retained_object(object);
     }
 
@@ -541,14 +545,14 @@ impl<'a> Projection<'a> {
     /// An attachment's reference without retaining its object.
     fn attachment_reference(&mut self, name: &str, attachment: AttachmentTarget) {
         let reference = match attachment {
-            AttachmentTarget::Permanent(object) => self.game.visible_reference(object, self.viewer),
+            AttachmentTarget::Permanent(object) => self.visible.reference(object),
             AttachmentTarget::Player(seat) => VisibleReference::player(seat as usize),
         };
         self.reference(name, reference);
     }
 
     fn object_id(&mut self, name: &str, object_id: ObjectId) {
-        self.reference(name, self.game.object_reference(object_id, self.viewer));
+        self.reference(name, self.visible.object_reference(object_id));
     }
 
     fn target(&mut self, name: &str, target: Target) {
@@ -559,13 +563,13 @@ impl<'a> Projection<'a> {
         if objects.is_empty() {
             return;
         }
-        let (game, viewer) = (self.game, self.viewer);
+        let visible = self.visible;
         self.summary(|| {
             format!(
                 "{name}: {}.",
                 objects
                     .iter()
-                    .map(|object| Self::label(game.visible_reference(*object, viewer)))
+                    .map(|object| Self::label(visible.reference(*object)))
                     .collect::<Vec<_>>()
                     .join(", ")
             )
@@ -580,13 +584,13 @@ impl<'a> Projection<'a> {
         if object_ids.is_empty() {
             return;
         }
-        let (game, viewer) = (self.game, self.viewer);
+        let visible = self.visible;
         self.summary(|| {
             format!(
                 "{name}: {}.",
                 object_ids
                     .iter()
-                    .map(|object_id| Self::label(game.object_reference(*object_id, viewer)))
+                    .map(|object_id| Self::label(visible.object_reference(*object_id)))
                     .collect::<Vec<_>>()
                     .join(", ")
             )
@@ -1619,8 +1623,9 @@ impl Game {
             suspended.append_continuation(&mut parts);
         }
         let mut parts = parts.into_iter();
+        let visible = self.visible_objects(viewer);
         for frame in frames {
-            let mut out = Projection::new(self, viewer, text);
+            let mut out = Projection::new(&visible, text);
             if frame.trigger_damage > 0 {
                 out.field("DamageEvent::Amount", &frame.trigger_damage);
             }
@@ -2418,7 +2423,8 @@ mod tests {
     }
 
     fn entry_notes(game: &Game, face: EntryFace) -> Vec<String> {
-        let mut out = Projection::new(game, PlayerId(0), true);
+        let visible = game.visible_objects(PlayerId(0));
+        let mut out = Projection::new(&visible, true);
         out.entry(&ZoneEntry {
             face,
             ..Default::default()
@@ -2446,7 +2452,8 @@ mod tests {
     }
 
     fn projected_frame(game: &Game, write: impl FnOnce(&mut Projection<'_>)) -> ContinuationFrame {
-        let mut out = Projection::new(game, PlayerId(0), false);
+        let visible = game.visible_objects(PlayerId(0));
+        let mut out = Projection::new(&visible, false);
         write(&mut out);
         let mut frame = ContinuationFrame::default();
         out.finish(&mut frame);

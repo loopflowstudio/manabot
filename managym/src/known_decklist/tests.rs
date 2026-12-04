@@ -268,8 +268,16 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
     });
     game.tick().unwrap();
     assert_eq!(main(&game), counts(&[("Island", library.len())]));
+    let visible = game.visible_objects(VIEWER);
+    assert!(visible.library(VIEWER).is_empty());
+    assert_eq!(visible.library(OWNER).len(), library.len());
+    assert!(library
+        .iter()
+        .all(|&card| visible.reference(card).object.is_some()));
+    assert!(game.visible_objects(OWNER).library(OWNER).is_empty());
     choose(&mut game, |act| matches!(act, Action::Decline { .. }));
     assert!(game.state.suspended_decision.is_none());
+    assert!(game.visible_objects(VIEWER).library(OWNER).is_empty());
     assert!(game.library_facts(OWNER, VIEWER).is_empty());
     assert_eq!(main(&game), counts(&[("Island", library.len())]));
 }
@@ -305,7 +313,8 @@ fn hypothesize_decklist_keeps_revealed_distinct_search_results_in_the_library() 
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
     let known = game.known_decklist(VIEWER).unwrap();
     assert_eq!(known.known_main, counts(&[("Island", 1), ("Mountain", 1)]));
-    let exact = game.visible_objects(VIEWER).library(OWNER);
+    let visible = game.visible_objects(VIEWER);
+    let exact = visible.library(OWNER);
     assert_eq!(exact.len(), 2);
     let frame = game.semantic_decision_frame().unwrap();
     for seed in 0..8 {

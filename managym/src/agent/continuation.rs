@@ -17,6 +17,7 @@ use crate::{
         decision::{Decision, EffectFrame, ManaProduction, ResolutionRef, SuspendedResolution},
         game::{ActivationSource, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation},
+        selection_sampling::VisibleObjects,
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
@@ -373,6 +374,74 @@ pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
     .then_some(spent)
 }
 
+impl VisibleObjects<'_> {
+    pub(crate) fn reference(&self, object: ObjectId) -> VisibleReference {
+        let (game, viewer) = (self.game, self.viewer);
+        if game.state.live(object).is_none() {
+            if let Some(card) = game.state.card_id(object).filter(|card| {
+                let owner = game.state.cards[*card].owner;
+                game.outside_game_card(owner, object).is_some()
+                    && (owner == viewer || game.revealed_outside_game().contains(&object))
+            }) {
+                let card = &game.state.cards[card];
+                return VisibleReference {
+                    object: Some(card.public_id.0 as i32),
+                    definition: Some(card.definition.0),
+                    player: None,
+                };
+            }
+            return VisibleReference {
+                definition: game
+                    .object_lki(object)
+                    .and_then(|lki| lki.definition_id.catalog_id())
+                    .map(|id| id.0),
+                ..VisibleReference::default()
+            };
+        }
+        let record = &game.state[object];
+        let zone = game.state.zones.zone_of(object);
+        // Ordinary visibility needs no walk of retained event batches. Only
+        // otherwise hidden objects need the prospective-entry permission.
+        let visible = matches!(
+            zone,
+            Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack | ZoneType::Command)
+        ) || match zone {
+            Some(ZoneType::Exile) => !game.hides_face_down_exile(object, viewer),
+            Some(ZoneType::Hand) => {
+                game.shares_information(viewer, record.owner)
+                    || self.opponent_hand().contains(&object)
+            }
+            Some(ZoneType::Library) => self.library(record.owner).binary_search(&object).is_ok(),
+            _ => false,
+        };
+        if !visible && self.public().binary_search(&object).is_err() {
+            return VisibleReference::default();
+        }
+        let permanent = game
+            .state
+            .permanent_of(object)
+            .and_then(|id| game.state.permanents[id].as_ref());
+        VisibleReference {
+            object: Some(permanent.map_or(record.id, |p| p.id).0 as i32),
+            definition: permanent
+                .map_or_else(
+                    || record.definition_id.catalog_id(),
+                    |p| game.observed_permanent_definition(viewer, p),
+                )
+                .map(|id| id.0),
+            player: None,
+        }
+    }
+
+    pub(crate) fn object_reference(&self, object_id: ObjectId) -> VisibleReference {
+        self.game
+            .state
+            .live(object_id)
+            .map(|object| self.reference(object))
+            .unwrap_or_default()
+    }
+}
+
 impl Game {
     /// Whether retained inputs can recover an activation from catalog joins.
     /// Execution always consumes the captured effects, regardless of this answer.
@@ -403,72 +472,11 @@ impl Game {
         definition.is_some_and(|definition| definition.effects == effects)
     }
     pub(crate) fn visible_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {
-        if self.state.live(object).is_none() {
-            if let Some(card) = self.state.card_id(object).filter(|card| {
-                let owner = self.state.cards[*card].owner;
-                self.outside_game_card(owner, object).is_some()
-                    && (owner == viewer || self.revealed_outside_game().contains(&object))
-            }) {
-                let card = &self.state.cards[card];
-                return VisibleReference {
-                    object: Some(card.public_id.0 as i32),
-                    definition: Some(card.definition.0),
-                    player: None,
-                };
-            }
-            return VisibleReference {
-                definition: self
-                    .object_lki(object)
-                    .and_then(|lki| lki.definition_id.catalog_id())
-                    .map(|id| id.0),
-                ..VisibleReference::default()
-            };
-        }
-        let record = &self.state[object];
-        let zone = self.state.zones.zone_of(object);
-        // Ordinary visibility needs no walk of retained event batches. Only
-        // otherwise hidden objects need the prospective-entry permission.
-        let objects = self.visible_objects(viewer);
-        let visible = matches!(
-            zone,
-            Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack | ZoneType::Command)
-        ) || match zone {
-            Some(ZoneType::Exile) => !self.hides_face_down_exile(object, viewer),
-            Some(ZoneType::Hand) => {
-                self.shares_information(viewer, record.owner)
-                    || objects.opponent_hand().contains(&object)
-            }
-            Some(ZoneType::Library) => objects.library(record.owner).binary_search(&object).is_ok(),
-            _ => false,
-        };
-        if !visible && objects.public().binary_search(&object).is_err() {
-            return VisibleReference::default();
-        }
-        let permanent = self
-            .state
-            .permanent_of(object)
-            .and_then(|id| self.state.permanents[id].as_ref());
-        VisibleReference {
-            object: Some(permanent.map_or(record.id, |p| p.id).0 as i32),
-            definition: permanent
-                .map_or_else(
-                    || record.definition_id.catalog_id(),
-                    |p| self.observed_permanent_definition(viewer, p),
-                )
-                .map(|id| id.0),
-            player: None,
-        }
+        self.visible_objects(viewer).reference(object)
     }
 
-    pub(crate) fn object_reference(
-        &self,
-        object_id: ObjectId,
-        viewer: PlayerId,
-    ) -> VisibleReference {
-        self.state
-            .live(object_id)
-            .map(|object| self.visible_reference(object, viewer))
-            .unwrap_or_default()
+    pub(crate) fn object_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {
+        self.visible_objects(viewer).object_reference(object)
     }
 
     pub(crate) fn sees_printing(&self, object: ObjectId, viewer: PlayerId) -> bool {
