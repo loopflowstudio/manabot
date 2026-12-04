@@ -1,7 +1,9 @@
-at: 4d58d66169768e5c5e8c375709dd0f8fa37081ba
+at: 7c1d3b447353c208bd7d5be1e54eac081b638828
 first:
   - path: experiments/reports/tla_scene_throughput.md
-    why: Prediction, timing protocol, training arms, and scoring rules
+    why: Matched L4 results, CUDA parity, and scoring protocol
+  - path: scratch/plan.md
+    why: Revised priorities after measuring the eager scorer
   - path: experiments/tla_scene_throughput.py
     why: Etude stages, checkpoint pairings, and replay-checked evaluation
   - path: experiments/tla_scene_timing.py
