@@ -161,3 +161,7 @@ Public API and formatting checks passed. The verifier preview selected
 all 17 card binaries plus the rules and conformance suites. Those broad
 checks go to CI under the local test scope, with no full verifier receipt
 for this pass.
+
+## Third concept review (realign, 2026-12-03, headless)
+
+- **Public spell mana value:** the review's only Fix here. Carry the rules value on the spell observation with an optional JSON field (permanent `front_mana_value` precedent) rather than patching each consumer. Changes what v11 sees on a Disturb stack; for ship-review.

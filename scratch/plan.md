@@ -68,7 +68,7 @@ A paired TLA experiment measures whether these explicit `ObjectNode` columns imp
   - An evaluator-local v1 input reader used only by the TLA scoring job (`# compatibility: remove in 0.4.0 (scene-v1-layout)`): rebuilds v1 node membership and the 20 v1 `ObjectNode` columns from the current projection, refuses any decision whose v1 graph membership would differ. `read_scene_checkpoint`, `SceneSpec` and Academy keep refusing earlier private Scene checkpoints with the writer-revision diagnostic.
 - **Engine sharing:** one remaining-outside-game traversal used by `agent/observation.rs` and Scene; one printed-stat reader in `flow/resolution.rs` used by Scene's known-multiset nodes and native rules. `CastChoices::mana_value` serves announcement and cast prohibitions.
 - **Unchanged consumers that must keep working:**
-  - `manabot/infra/provenance.py` (`_Scene.columns()` fingerprints automatically), Academy Scene serving (`managym/policy.py`, `manabot/sim/policy_provider.py`), v11 encoding and checkpoints (untouched), `scripts/public_api.py check` (patch-clean; Scene stays private), `tests/test_package_boundaries.py`.
+  - `manabot/infra/provenance.py` (`_Scene.columns()` fingerprints automatically), Academy Scene serving (`managym/policy.py`, `manabot/sim/policy_provider.py`), v11 checkpoints (encoding changes only for the Pass 5 spell mana value correction), `scripts/public_api.py check` (patch-clean; Scene stays private), `tests/test_package_boundaries.py`.
 - **Shipped documentation (updated in `write-docs`):**
   - `docs/engine.md` (`## Experimental Scene graph` and Manifest Dread in Scene)
   - `managym/README.md` (Learn and outside-game disclosure in Scene)
@@ -110,18 +110,27 @@ No authentication, credentials, external telemetry, untrusted network parsing, o
 - Earlier MTG-609 plan text in `scratch/plan.md` (history preserved in git on the parent branch).
 - The evaluator-local v1 reader is tagged `# compatibility: remove in 0.4.0 (scene-v1-layout)` for deletion once v1 Scene checkpoints are retired.
 
+## Passes
+
+1–3. Projection, writer parity, paired experiment — `c70c52f7b`..`f3a22edf5`.
+4. Second concept review's five targets — `a1c08464e`, `edd11456f`. The third review (`969e529f9`, `scratch/concept-review.html`) found all five met.
+5. **Next: one observed mana value per spell.** The public stack observation agrees with the rules value Scene and cast prohibitions already use.
+
 ## Review targets
 
-Pass 4 implemented the second concept review's five targets in `a1c08464e`
-and `edd11456f`. Verification is in `scratch/questions.md`.
+Pass 5 (third concept review, Fix here):
 
-1. `CastChoices::mana_value` serves Scene announcement and native cast prohibitions. Drogskol Armaments reads 2 through targeting, payment and stack. Under Void Winnower, Lanterns' Lift is offered and Drogskol Armaments is forbidden. Call out the legality change at ship.
-2. Inventory requires access from a disclosed main deck or visible in-game object. Pop Quiz present only in the sideboard produces zero outside-game rows at first main. Disclosed offers, selections and reveals still have individual nodes.
-3. The report selects the frozen seatings for all 14 panels, including the first 16 deals for the earlier-self comparison. The primary panels plot 137/256 and 124/256.
-4. `flow/resolution.rs` shares one stat evaluator across power-only and P/T reads. Suki retains 2/4 through scry, the remembered rank, announcement and stack.
-5. The docs describe Scene's observation semantics. The report records the refutation of the 55% / 1.05× prediction on the frozen revisions.
+1. `Observation::spell_data` (`agent/observation.rs` ~1758) carries the rules-derived spell mana value (`Game::object_mana_value`, i.e. `CastChoices::mana_value`) while the game is live, and `StackObjectData::effective_mana_value` returns it. A disturbed Drogskol Armaments targeting Gray Ogre after its last payment reads 2 for both seats through the getter, the v11 `stack::EFFECTIVE_MANA_VALUE` column (0.2; printed base column stays 0.0), the rendered text decision, and an observation JSON round-trip. Exude Toxin with X=1 is the unchanged control.
+2. Observation JSON (`agent/observation_json.rs` ~365, ~1290) round-trips the value only when it differs from the face-cost-plus-X calculation, as an optional field following the permanent `front_mana_value` precedent; older captures without it read their recorded face cost and X. Patch `protocol/*.schema.json` if the stack spell schema changes. The pinned pilot test (`tests/model/test_pinned_pilot.py`) still passes, or the break is declared with `scripts/pinned_pilot.py record --reason`.
 
-Ship review owns the private layout and inventory gate decisions and reconciliation of the provisional USD 0.41 launcher figure.
+Not a target: re-running the frozen TLA experiment — its scores stand on their writing revisions, and the frozen panel has no Disturb cards.
+
+Ship review owns: keeping the expanded private layout despite the refuted 55% / 1.05× prediction; the main-deck-or-visible-object inventory gate; the Void Winnower / odd-Disturb legality change and the v11 observation correction (an additive optional serialized field — reversible, chosen over fixing each consumer separately, which would leave the observation ambiguous, or substituting the front face's printed cost, which would give the Aura a cost it does not have); reconciliation of the provisional USD 0.41 launcher figure against the USD 15 cap.
+
+## Deferred findings
+
+- MTG-697 owns Scene preparation and kernel throughput; MTG-699 owns encoder scaling. Neither is needed to interpret the comparison (separate outcomes).
+- Strength on all unseen cards or across new training seeds is unmeasured; a further paid run needs a new hypothesis (Drop for this Task).
 
 ## Acceptance check and demo
 
