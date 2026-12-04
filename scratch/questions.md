@@ -293,3 +293,13 @@ original trace and retain both seed labels.
   mean. The 6.90-hour projection leaves roughly six minutes for setup and
   variation. Shared occupancy can change pace. The quoted USD 19.50
   window fits the USD 20 comparison cap on the wave's eight-slot template.
+
+## Realign after Review 8 (2026-12-04)
+
+- Assumed headless: a completed deal with incomplete or mismatched execution
+  evidence keeps its raw result and waits for CPU replay before counting
+  (review Q1, recommended). Passed over: counting it with a warning.
+- Assumed headless: the wide comparison keeps the u300 cohort's 2,000-step
+  schedule and 50-update cadence after main moves to 4,000 / 100 (review Q2,
+  recommended). Passed over: adopting main's schedule, which asks a
+  different scaling question.

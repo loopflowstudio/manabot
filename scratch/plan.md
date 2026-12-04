@@ -420,31 +420,30 @@ this allocation open (its question 2); `ship-review` surfaces it.
 Study spend so far ≈USD 2.0 of USD 24 (frozen trial ≈1.31, bench ≈0.80 earlier
 within its own cap, probes 0.27 + 0.14 + 0.09).
 
-### Review 7 (`scratch/concept-review.html` at `42824f0db`, reviewing `4c16a93b6`)
+### Review 8 (`scratch/concept-review.html` at `b82e86d84`, reviewing `ea75cb7d5`)
 
-Target 5 (report opens with u300 status) met; targets 1–4 not met (CUDA trace
-partial, no CUDA post-Adam parity, no layout cost, no priced freeze). Four
-`Fix here` findings, all scheduled in Pass 2i:
+Review 7 targets 1–5 met (cohort-keyed rendezvous, recorded pre/post Adam
+deltas, CUDA BF16 probe `c8a567c61719` peak 4.77e-7, overlap-only pace
+62.15 / 82.81 s/update, submission `3d82fb618dae` admitted at USD 19.50).
+Target 6 only partly met. Two `Fix here` findings, both scheduled in Pass 2j:
 
-1. **Readiness binds to experiment+commit, not the cohort.**
-   `wait_for_encoder_writers` (`tla_scene_scale.py:222–233`) keys the marker
-   directory by experiment and commit and labels by encoder@seed; a pace stage
-   at the same commit satisfies the endpoint barrier (reproduced: one endpoint
-   writer printed "All four … ready").
-2. **The fixture asserts inside the step-1 loop**
-   (`test_scene_self_play.py:238–255`, step at 262), so a finite mismatch
-   discards the post-Adam observation again.
-3. **Pace counts updates outside the four-writer overlap** (report ~965–969
-   assigns updates 2–4; the earlier L4 run's last Transformer updates ran
-   solo). Batching cost cannot be read from L4 grouped vs Blackwell
-   per-printing numbers.
-4. **The CPU scoring command is not reproducible**: report ~1072–1076 leaves
-   device to Etude, which picks Torch MPS on a Mac; `MANABOT_EVAL_DEVICE=cpu`
-   selects CPU.
+1. **A score can select an encoder without execution evidence.** The deal
+   callback overwrites a caller-supplied precision with the requested one
+   (`experiments/tla_scene_scale.py:860–863`); the reader counts scores
+   before listing missing fields (1167–1201); the selector reads only the
+   rate (1425–1432). The fixture at `tests/eval/test_tla_scene_scale.py:462–477`
+   selects GRU with `execution/precision` missing; a wrong-device grid
+   selected Transformer. The jq check in the report disagrees with the JSON.
+2. **The frozen recipe changes on the next sync.** On `origin/main`
+   (`76532034d`) `MEDIUM.checkpoint_every` 50→100 and `tla_trophy.settings`
+   takes its schedule from `LARGE.updates` 2,000→4,000. `training_roots`
+   compares the whole config (`tla_control.py:205`), so the paid cohort's
+   roots would be dropped, and a wide arm would run a different schedule.
 
-Note kept: the first divergent CUDA op in the old grouped path stays unknown;
-reconstructing it is unnecessary if the shipping path clears the unchanged
-0.002 gate and its cost is measured directly.
+Review questions, recommended direction taken headless: (1) a completed
+deal with incomplete execution evidence keeps its raw result and waits for
+CPU replay before it counts; (2) the wide comparison keeps the cohort's
+2,000-step schedule.
 
 ### Decisions taken headless 2026-12-04 (for review)
 
@@ -490,6 +489,27 @@ matched. The checkpoint, printing, stacking and package-boundary gates
 passed 56 tests with one skip in 14.87 s. Both CPU smokes completed
 four Command-replayed legs against `screen-ep2@40901` in Torch CPU float32.
 
+### Pass 2j: admit scores by execution receipt, freeze the recipe, score u300
+
+- Record the resolved backend, device and precision where the evaluator plays
+  a pairing (`manabot/eval/batch_play.py:183–197` execution dict), stop the
+  deal callback overwriting it, and admit a deal into any interval only when
+  its receipt matches Torch / CPU / float32. Both selectors (provisional H2H
+  and wide release) read the same admitted set; a non-admitted deal keeps its
+  raw outcome, match key and receipt and is listed for CPU replay.
+- Update the CLI fixture to cover missing precision and a wrong-device
+  delivery (neither selects), then a valid replacement that reproduces
+  today's rates. The report's jq command and the JSON agree.
+- Pin the study's 50-update checkpoint cadence, seeds and 2,000-step schedule
+  at the `tla_scene_scale` declaration, not via `MEDIUM`/`LARGE`. Sync main,
+  assert the four synchronized declarations (and resolved schedule length)
+  equal the ones submitted at `c8e1da94f`.
+- When the cohort finishes (projected ≈00:45 UTC Dec 5), read guards and
+  final receipts, then score the 64-deal grid on CPU at USD 0. If a writer
+  stops short of u300, its u300 comparison stays incomplete; the endpoint is
+  not moved. If Transformer advances, replay MTG-701 seed 52493 action 235
+  on the chosen revision first.
+
 ### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless the bar switches)
 
 - Gate: the fresh u300 comparison on the corrected revision completes its guards
@@ -510,20 +530,18 @@ four Command-replayed legs against `screen-ep2@40901` in Torch CPU float32.
 
 The next concept review passes when:
 
-1. Pace and endpoint writers at one commit in one worker directory do not
-   release each other; a test demonstrates it.
-2. The parity fixture records both steps' deltas before asserting, at 0.002,
-   for both encoders and cold/partial/full printing hits.
-3. A CUDA BF16 probe on the corrected revision shows both encoders within 0.002
-   before and after fused Adam (or a retained failing trace, which blocks).
-4. The report gives each encoder's four-writer pace from overlap-only update
-   intervals (rows, counts, seconds) and the per-printing vs grouped cost on
-   matched inputs.
-5. A fresh-name u300 freeze priced from the slower arm is launched within the
-   USD 20 cap with equal-update strength declared primary, or the report
-   records it unaffordable.
-6. The report's scoring command pins CPU and the readout checks backend,
-   device and float32 precision.
+1. A deal whose receipt lacks precision, or names a non-CPU device or
+   non-float32 precision, enters no interval and selects no encoder; it stays
+   visible with its raw outcome for CPU replay. The fixture shows this, and a
+   valid replacement grid reproduces today's rates.
+2. The deal callback preserves the precision the evaluator actually ran, and
+   the report's jq check and the JSON readout give the same answer.
+3. After syncing with main, the four u300 declarations (config and resolved
+   2,000-step schedule, 50-update checkpoints) equal those submitted at
+   `c8e1da94f`, and `training_roots` still finds the paid cohort.
+4. The report records the cohort's outcome: guards, final receipts and
+   occupancy for all four writers, and either the scored 64-deal u300 grid
+   or why it is incomplete.
 
 ## Docs written
 
