@@ -1,0 +1,52 @@
+<!doctype html><html><head><meta charset="utf-8"><title>QA — MTG-347 mana spending report</title>
+<style>body{font-family:-apple-system,sans-serif;max-width:900px;margin:2em auto;line-height:1.45}pre{background:#f4f4f4;padding:.6em;overflow-x:auto;font-size:12px}img{max-width:100%;border:1px solid #ccc}h2{margin-top:1.6em}</style></head><body>
+<h1>QA: MTG-347 mana-spending report</h1>
+<p>2026-11-13. This change is a design report (<code>experiments/mana_spending.md</code>), its published evidence and the
+read-only <code>summary</code> aggregation. The people it serves are reviewers who read the report and may reproduce its
+tables. No production chooser is built, so Academy and policy behavior are not part of the surface.</p>
+
+<h2>1. A new reader fetches the evidence</h2>
+<p>I made a detached worktree of HEAD at <code>/private/tmp/qa347</code> with an empty <code>MANABOT_DATA_CACHE</code> and ran the
+report's restore command under <code>doppler run --project manabot --config prd</code>:</p>
+<pre>fetched 35 files; 0 already present; 0 digests from the cache, 34 downloaded (19590198 bytes)   # 13 s</pre>
+<p>The SHA256 values of the published paired files (<code>metadata.json</code> cb49ac28…, <code>shapes.jsonl</code> b52be1c5…,
+<code>summary.json</code> 7510ccb7…) match this checkout's copies.</p>
+
+<h2>2. Reproducing the all-payment tables</h2>
+<p>I ran the report's command verbatim on the freshly fetched rows:</p>
+<pre>python -m experiments.mana_spending summary --source experiments/data/mana_spending/current/non-redundant-shapes --all-payments
+rc=0
+all-payments-summary.json  d5d7fd9d…   (equal to this checkout's derived file)
+summary.json               7510ccb7…   (unchanged, equals the manifest bytes)</pre>
+<p>Plain <code>summary</code> on a copy also rewrote <code>summary.json</code> byte-identically. The command prints one long JSON
+line for each deck set and policy (about 120 KB) as well as writing the file. That output is noisy but correct, and I left it as it was.</p>
+
+<h2>3. Re-summarizing the older surplus-inclusive rows: fixed</h2>
+<p>A reader who runs <code>summary --source …/current/shapes</code> on the published baseline rows (written at
+<code>0d2233a567</code>, before the non-redundant fields existed) got a pydantic traceback with 370 validation errors and no
+explanation. <code>summarize_shapes</code> now stops with a single readable line:</p>
+<pre>/tmp/qa347shapes/shapes.jsonl does not match this revision's row layout (370 errors); it was written at
+0d2233a567abab47f7772e0ae2f28e06fe866e33. Summarize it from that revision, or use rows written by this one
+(published: current/non-redundant-shapes).</pre>
+<p>After the fix, the current rows reproduce both summary files byte-for-byte (hashes above). Ruff, ruff format and the
+focused tests (<code>tests/eval/test_experiment_files.py</code>, <code>tests/infra/test_experiment_data_untracked.py</code>: 6
+passed) are clean.</p>
+
+<h2>4. Reading the report</h2>
+<p>I rendered the Markdown to HTML and opened it in headless Chromium. The summary, recommendation and four review questions
+come before any table, and the run logistics sit in a closed <code>&lt;details&gt;</code> appendix. A script resolved all 17 in-page
+anchors and every relative file link, and clicking "Recommended design" lands on that section. <code>git diff --check</code> is clean.</p>
+<img src="qa-report-top.png" alt="report top"><img src="qa-report-design.png" alt="recommended design section">
+<p>The <code>--help</code> text lists <code>count</code> / <code>shapes</code> / <code>summary</code> and <code>--all-payments</code>, matching the
+<code>experiments/README.md</code> row. The <code>managym/README.md</code> section matches the bindings it names.</p>
+
+<h2>Outcome</h2>
+<ul>
+<li><b>Works:</b> fetching the evidence from a cold cache, reproducing the published and all-payment summaries byte-for-byte, and
+navigating the report.</li>
+<li><b>Fixed:</b> an unreadable failure when summarizing rows from an older layout.</li>
+<li><b>Not exercised:</b> rerunning <code>count</code>/<code>shapes</code> (about 7 minutes of local games, already checked at
+<code>d18004357a</code>) and the Etude pilot launch, which is frozen evidence and should not be rerun.</li>
+<li><b>Still rough (minor):</b> <code>summary</code> echoes about 120 KB of JSON to stdout.</li>
+</ul>
+</body></html>
