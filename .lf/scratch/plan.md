@@ -1,396 +1,160 @@
-# MTG-597: Repeatable per-set card coverage and release audit
+# MTG-738: Reusable search meta-benchmark and w64/w384 compute-scaling ladder
 
-Brief: "repeatable set audit; report Special Guests and bonus sheets separately
-for Limited (FRA SPG and FCA were missed by Standard-only counts)."
+Brief: "Build the shared meta-search evaluation harness and incumbent ladder so every search-algorithm idea competes systematically on the same matched-wall-time ruler, and establish the initial width-64 and width-384 champion compute-scaling curves."
 
 ## User-visible outcome
 
-Card authors and the coverage operator run one CLI,
-`scripts/cards/coverage.py` (`report`, `refresh`), over three versioned records
-in `.lf/wave/coverage/`: `targets.tsv`, `targets/<list>.tsv` and `review.jsonl`.
-`report` joins released Scryfall printings, Oracle identities, faces, reprints,
-Play Booster Special Guests and bonus sheets to eligible
-`managym` definition keys, to the card's set test file and to defects linked in
-`review.jsonl`. Nobody writes whether a card is built or tested: `report`
-derives both. `review.jsonl` holds only judgment about unbuilt cards (cohort,
-dependencies, obligation, uncertainty, defects). The November set ledgers and
-the December snapshot become frozen history.
+ML researchers evaluating any search algorithm (`MTG-720` filtering/mirror-tree, `MTG-739` hidden-world weighting/library randomization, `MTG-740` hybrid/belief-pooled mirror trees, `MTG-641` closed-deck belief, or future ideas) plug a small typed `SearchAlgorithm` into one shared internal harness (`manabot/eval/search_benchmark.py`) and run it through the same two-rung open-deck TLA protocol:
 
-Each set report separates **Standard** from **Limited**, and within Limited
-shows **main boosters**, **Special Guests (`spg`)** and **bonus sheets**
-(`fra-spg`, `fin-fca`, `tla-tle`, `eoe-eos`, `spm-mar`, `msh-mar`, `sos-soa`,
-`tmt-pza`, `trk-sds`, …) on separate rows with `new`, `reprinted`,
-`admitted`, `indexed`, `verified` and `missing` counts. A problems section
-follows: admitted but untested, missing reprint or booster index, open or stale
-defect, admitted cards whose review row is still open.
+1. **Fast screen & matched-time calibration** (16 held-out open-deck TLA deals, 64 crossed replay-verified games) ranks candidate algorithms and automatically calibrates each arm's integer search budget to within **±10%** of a target wall-clock budget (or the incumbent's mean decision seconds) using `t_raw`-subtracted affine adjustment, reporting mean/median/p95 wall seconds per non-forced decision (including skips), skip rate, effective depth, root branches, simulated Commands, blind-spot selection rate, and verified games/hour.
+2. **High-power confirmation** (48–64 fresh held-out deals, 192–256 crossed replay-verified games) evaluates finalists against both `raw` and the current incumbent at matched wall time with whole-deal 95% bootstrap CIs (half-width ~±6 pp at 64 deals, resolving a real +5–6 pp gain).
+
+`experiments/reports/search_program.md` becomes the living Search Program leaderboard and research roadmap, seeded with the initial matched-time compute-scaling ladder (`raw` → `~0.1 s` → `~0.5 s` → `~2.0 s/decision`) on both:
+- Hosted width-64 TLA policy (`tla_trophies_floor/tau-x2@40902`, u1000, fp32, on owned `mini-r2` at `$0.00`).
+- Width-384 TLA champion (`tla_fdn_champion/w384l8@65501`, u800, bf16, on RunPod CUDA using MTG-693's compact CUDA default).
+
+Incumbent `flat_mirror` is compared across budgets and head-to-head against `mirror_tree` (or `MTG-720`'s confirmed winning arm if landed before Pass 2/3) at matched wall time.
 
 **Done when:**
-- `coverage.py report --bulk <default-cards>` against current main prints, per
-  set, Standard and Limited tables with Special Guests and bonus sheets on their
-  own rows (FRA SPG 10/10 admitted; FIN FCA's 64 identities beside FIN's
-  Standard and Limited-main rows), verified beside admitted, a Standard
-  outside-targets check (Standard-legal identities first printed on or after
-  the earliest Standard target and in no Standard list; revised from the
-  per-product "adjacent-product" table by concept review 3), ordered-target ownership starting with VOW ahead of
-  Standard, cubes and paper Arena, per-cube net additions, Arena bucket gaps and
-  the problems section.
-- The first-owner function, called with December's target order and the frozen
-  ledgers' fields, reproduces the frozen December cube metrics in a test;
-  `.lf/wave/coverage/research/coverage-2026-12/` is untouched.
-- `targets.tsv` (19 hand-written rows: VOW, the 14 Standard sets, the three
-  cubes, Arena; sheets follow their host from `SHEETS`), `targets/<list>.tsv`
-  (VOW, the 14 Standard sets, the main-booster list of each flagged set,
-  every Standard-era SPG and bonus-sheet list, Elemental/Crucible/Gaelaria) and
-  `review.jsonl` (retained judgment for unbuilt VOW, Standard-set and cube
-  identities) are committed and checked offline in CI. Arena has a row in
-  `targets.tsv` and no membership file. Review for the 329 VOW and TRK
-  identities with no retained judgment is deferred.
-- `card-implement.md` and `card-batch.md` read judgment from `report --missing`
-  and use the Oracle ID to edit or remove a row in `review.jsonl`. The
-  November ledgers are frozen.
-- A one-time comparison of `report` against the FDN (closed) and HOB (open)
-  November ledgers shows the conversion lost no judgment, and `report --set fdn`
-  shows Demonic Pact (`ori.demonic_pact`) and Maze's End (`dgm.mazes_end`)
-  admitted and verified. The problems it surfaces are genuine (expected:
-  Kaito, Cunning Infiltrator untested in `fdn.rs`; Large Bear untested in
-  `hob.rs`).
+- A developer can register a custom `SearchAlgorithm` plugin (outside `flat_mirror` and `mirror_tree`) in a few dozen lines, run it through the shared 4-leg crossed open-deck TLA replay-verified runner, calibrate its budget against a target wall time or incumbent, and produce standardized leaderboard tables and paired whole-deal bootstrap 95% CIs without writing a custom Etude runner.
+- `experiments/search_ladder.py` discovers cleanly through Etude (`etude.controller.declarations.read_experiment`), runs offline smoke/calibration/summary commands, and stays completely off the published `managym` / `manabot` API (`uv run python scripts/public_api.py check` passes with zero diff to `tests/public_api.json`).
+- `experiments/reports/search_program.md` contains: (a) the pre-play questions, numeric predictions, refuting criteria, and **USD 20** cost cap committed before any scored Etude run; (b) the living Search Program leaderboard and active-tracks roadmap linking `MTG-720`, `MTG-739`, `MTG-740`, and `MTG-641`; (c) replay-verified compute-scaling curves (`raw → ~0.1 s → ~0.5 s → ~2.0 s/decision`) and matched-time algorithm comparison on both `w64` (`tau-x2@40902`, fp32) and `w384l8` (`w384l8@65501`, bf16), with exact Etude run IDs, hardware/layout metadata, calibration compliance audits, and launcher-reported spend strictly under **USD 20**; and (d) verdicts against every pre-registered prediction.
+- `experiments/ledger.tsv` records the verified compute-scaling finding and all raw data artifacts under `experiments/data/search_ladder/` are published via `manabot.data publish` (`tests/infra/test_experiment_data_untracked.py` passes).
 
 ## Demo and acceptance check
 
 ```bash
-uv run python scripts/cards/coverage.py report \
-  --bulk .cache/scryfall/default-cards.jsonl.gz \
-  --set fdn --set fra --set fin --set hob --set vow
-uv run python scripts/cards/coverage.py report --set hob --missing   # offline
-uv run --no-sync pytest tests/infra/test_card_coverage_audit.py tests/infra/test_ci_selection.py -q
+# Offline unit, contract, boundary, and Etude discovery suite
+uv run --extra dev --extra artifacts pytest \
+  tests/eval/test_search_benchmark.py \
+  tests/eval/test_experiment_files.py \
+  tests/test_package_boundaries.py \
+  tests/infra/test_experiment_data_untracked.py -q
+
+# Public API stays untouched
+uv run python scripts/public_api.py check
+
+# End-to-end local smoke + calibration + markdown summary rendering
+uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
+uv run --extra artifacts python -m experiments.search_ladder summarize --input <exported-stats-dir>
 ```
 
-Expected: separate rows for `Standard`, `Limited (main)` (or
-`booster_flags_unpopulated` for `fra`, `hob`), `Limited (Special Guests)`
-(`fdn-spg`, `fra-spg`) and `Limited (bonus sheet)` (`fin-fca`), then
-ownership and problems (no Adjacent products table). The offline `--missing` call lists unbuilt HOB
-cards with cohort and obligation and needs no download. Pytest passes in < 2 s
-with no network and no Rust build.
+Expected:
+- All pytest checks pass in < 15 s (no network, no GPU required, no full-size workload on the laptop).
+- `public_api.py check` exits 0 with zero diff.
+- `smoke` runs `raw`, `flat_mirror`, and `mirror_tree` on a replay-verified open-deck TLA deal (4 crossed legs or bounded smoke decisions), verifies live-engine non-mutation and Command replay on every leg, and prints per-arm latency, skip rate, depth, and calibration diagnostics.
+- `summarize` renders the leaderboard markdown tables with whole-deal 95% bootstrap CIs and explicit `[0.90, 1.10]` mean-time / `<= 1.25` p95 compliance flags.
 
 ## Source of truth
 
-1. **Playable catalog and indexes:** live `managym.content_pool("world")`
-   (eligible), `managym.set_cards([code])`, `managym/cards/src/boosters.tsv`, or
-   a `--catalog-json` snapshot. Never derive support from ledgers or tests.
-2. **Scryfall:** `default-cards.jsonl.gz` (as `refresh_printings.py` uses),
-   streamed; optional `oracle-cards.jsonl.gz`.
-3. **Special Guests and bonus sheets:** new `scripts/cards/limited_sheets.py`,
-   read by `refresh_printings.py` and `coverage.py`. Probe facts:
-   - No `spg`, `mar`, `fca`, `eos`, `soa`, `pza`, `sds` or `tle` printing has
-     `booster: true`.
-   - `spg` groups by host `released_at`: `fdn` 2024-11-15 cn 74–83; `dft`
-     2025-02-14 cn 84–103; `tdm` 2025-04-11 cn 104–118; `eoe` 2025-08-01 cn
-     119–128; `ecl` 2026-01-23 cn 129–148; `sos` 2026-04-24 cn 149–158a; `fra`
-     2026-10-02 cn 159–168. Dedupe by `oracle_id`.
-   - `mar` groups by `released_at`: `spm` 2025-09-26 cn 1–40 (40), `msh`
-     2026-06-26 cn 41–100 (58).
-   - Whole-set sheets (`parent_set_code` = host): `fin`→`fca` (64), `eoe`→`eos`
-     (45), `tmt`→`pza` (20), `sos`→`soa`, `trk`→`sds` (30); historical
-     `bro`→`brr`, `mom`→`mul`, `stx`→`sta`, `woe`→`wot`.
-   - Printing-subset sheets pinned by fixture: `tla`→`tle`
-     (`managym/cards/tests/fixtures/tle-bonus-sheet.jsonl`, 61) and `fdn`→`spg`
-     (`fdn-spg-bonus-sheet.jsonl`, 10).
-   - Main-set booster flags populated on `vow`, `fdn`, `tla`, `spm`, `ecl`,
-     `eoe`, `dft`, `fin`, `tdm`; unpopulated on `fra`, `hob`, `msh`, `sos`,
-     `tmt`, `trk`.
-4. **Records under `.lf/wave/coverage/`:**
-   - `targets.tsv`: columns `list`, `kind`, `label` in work order, written
-     only by people: `vow`; the 14 Standard sets in roadmap order (`fdn`,
-     `tla`, `fra`, `hob`, `msh`, `sos`, `spm`, `tmt`, `ecl`, `trk`, `eoe`,
-     `dft`, `fin`, `tdm`); `elemental`, `crucible`, `gaelaria`; `arena`.
-     Each host's main-booster file supplies its first Limited target. Its
-     sheets follow in `SHEETS` order in every mode.
-   - `targets/<list>.tsv`: `oracle_id`, `copies`, `name`, sorted by
-     `(name.casefold(), oracle_id)`, written only by `refresh`; `report` always
-     counts membership from these files (with or without `--bulk`). None for
-     `arena`. A `SHEETS` entry without its file fails with "run refresh".
-     `<set>-boosters.tsv` exists only for hosts with populated booster flags;
-     its absence means `booster_flags_unpopulated`.
-   - `review.jsonl`: one line per `oracle_id`, sorted by it. `oracle_id`,
-     `cohort` (unprefixed), `tier`, `dependencies` (primary family first),
-     optional `obligation`, `uncertainty`, `defects` (`MTG-<n>`). Rows exist for
-     unbuilt cards with judgment; the PR that builds a card and witnesses its
-     obligation removes its row. A leftover row for an admitted card is a
-     problem line, not a CI failure.
-5. **Tests and defects:**
-   - "Tested" means the card's name is a string literal in
-     `managym/cards/tests/cards/<definition_set>.rs` (comments stripped), where
-     `definition_set = key.partition(".")[0]`. This finds helper-built tests
-     (Spinner of Souls in `fdn.rs`, Part in Friendship in `hob.rs`) and ignores
-     quotes in doc comments (`fdn.rs:261`). A filler mention counts; the column
-     help says so. Other-set mentions are a hint, never verified.
-   - `verified = admitted and tested and no open defect`.
-   - Defects live only in `review.jsonl`. `--tasks-json <path>` flags a linked
-     Task that is no longer open as `stale_defect`.
+1. **Held-out open-deck TLA deals (`manabot/eval/tla_trophy_deals.py`, `manabot/recipes/tla_trophy_pools.py`):**
+   - Verified corpus `experiments/data/mtg409/pools-v2/corpus.json` (`sha256: fcf307a5...`) contains **873 held-out pools** → **436 disjoint pool pairs**.
+   - Existing search experiments occupy indices `0..11` (`MTG-677` `search_sweep.py`) and `12..27` (`MTG-720` `search_filtering.py`).
+   - Canonical Search Program rungs start cleanly after index 27:
+     - **Fast screen & calibration (`screen`):** indices **`32..47`** (**16 deals**, 64 crossed games, pools `64..95`, seeds `40932..40947`).
+     - **High-power confirmation (`confirm`):** indices **`48..111`** (**64 deals**, 256 crossed games, pools `96..223`, seeds `40948..41011`). Optional `count=48` (`48..95`, 192 games) is supported only if remaining rental cap constrains the `2.0 s` w384l8 rung.
+     - **Reserved holdout:** indices `112..435` (324 untouched pairs for future waves).
+   - Every deal uses `held_out_deal(i, precision)` with `decklists="open"`, `skip_trivial=True`, and all 4 crossed deck/seat legs (`matchup_mode="cross"`). A deal enters analysis only when all 4 legs complete and pass `managym.replay.walk(read_record(...))` matching `env.winner_index()`.
+2. **Pinned checkpoints (from `experiments/search_sweep.py` on MTG-677/MTG-693):**
+   - **w64 (`tau-x2@40902`, u1000, fp32):** `r2://manabot/jobs/tla_trophies_floor/tau-x2@40902/out/policies/00001000-raw.safetensors` (`sha256: e99899b91d7a20a86ff69645dc094eb475894afb491b9eee5d08f84506a20bbd`, `5,671,666` bytes).
+   - **w384l8 champion (`w384l8@65501`, u800, bf16):** `r2://manabot/jobs/tla_fdn_champion/w384l8@65501/out/policies/00000800-raw.safetensors` (`sha256: 07581df36235ce7ce25735521ae7c09be7d709f84ec38f9413eb55bbaf1b929b`, `106,746,778` bytes).
+3. **Unified inference & search primitives (dependency check):**
+   - `manabot/sim/search/mirror_tree.py` (PR #750) is already merged on `main` (`4c92fda1b`).
+   - `manabot/policy/inference.py` (`Evaluator`, `PolicyEvaluator`, `InferenceLayout.fastest` compact CUDA default) and batched `managym/search.py` (`rollout_values`, `physical_search_worlds`, `restrict_prior`, `worlds_for_rollouts`, `Root`) live on open PR #736 (`MTG-693`, head `55f928c8b`, mergeable, building on PR #723 `MTG-677`).
+   - Current checkout `HEAD` (`794543dc8`) has `main`'s tree (`4c92fda1b`). Before Pass 1 implementation (at the Graph's `sync` step), sync `main` once PR #736 lands — or stack via `lf sync MTG-693` if PR #736 is still open — so Pass 1 builds directly on `manabot/policy/inference.py` and batched `managym/search.py` with zero shims or duplicated code.
+4. **Etude result tables & stats:**
+   - Every completed deal emits `Result(tables={"plays": ..., "decisions": ...}, blobs=records, execution={...})`, where `execution` records `device`, `hardware`, `precision`, `backend`, `layout`, and `workers`.
+   - Paired whole-deal bootstrap 95% CIs reuse `manabot.eval.results.bootstrap_mean_interval` with `2,000` resamples (deterministic seed `738`), sharing resample indices across arms on the same deals.
 
-## Choices taken headless (for ship-review)
+## Key de-risking findings
 
-- **Standard judgment moves into `review.jsonl`; ledgers freeze; no
-  `reconcile` verb** (concept review finding 1, question 1a). Widens conversion
-  from 875 rows to about 3,700 and edits `card-implement.md` and
-  `card-batch.md`. *Alternative:* convert cubes and VOW only and ship
-  `reconcile` — passed over because it keeps two records for one idea on the
-  stage being worked, plus a verb that audits hand edits the tool makes
-  unnecessary. The roadmap sketched `review.jsonl` without saying whether
-  Standard joins it; this reads it widely.
-- **No `convert-december` verb or `--standard-only-stages` flag.** The
-  conversion runs once in this Task (a throwaway script, not committed); the
-  parity test calls the owner function directly.
-- **One defect home: `review.jsonl`** (question 2a). *Alternative:* also join
-  `#[ignore = "MTG-n"]` — passed over: no card test carries one, and it would
-  mark every card an ignored test names.
-- **Name `scripts/cards/coverage.py` with `report` and `refresh`** (question
-  3a), replacing the deleted `managym/cards/tests/cards/coverage.py`.
-  *Alternative:* `audit_coverage.py` with `report`/`sync` — `sync` collides
-  with `lf sync`, and `refresh` matches `refresh_printings.py`.
-- **No committed Arena membership.** `report --bulk` computes Arena total and
-  buckets. *Revisit* when Stage 3 is worked and needs offline ownership.
-- **`boosters.tsv` unchanged.** `limited_sheets.py` carries
-  `indexed_in_boosters` per pairing so `refresh_printings.py` output stays
-  byte-identical; the report's `indexed` column shows the gap.
-- **`fdn.jsonl` is not edited.** The report row confirms MTG-428's two cards.
-- **Committed membership always; sheets derived from `SHEETS`** (concept
-  review 2, questions 1a and 2a). `report --bulk` adds only Scryfall-only
-  columns; `refresh` is the one way lists change, so a membership change
-  arrives as a reviewable diff. `targets.tsv` drops its 15 sheet rows and
-  `host` column; `ADJACENT` drops the sheet codes. This revises the earlier
-  done-when that put sheet rows in `targets.tsv`; sheet membership files stay.
-  *Alternatives:* keep the bulk override (1b) or add a stale-list problem (1c);
-  keep 34 rows (2b) — passed over because each leaves one fact with two
-  writers. Reversible: no batch has edited the records yet.
-- **Older bulk snapshots may lack dates for committed members.** Keep the
-  identity counts and show `dates unavailable` in New and Reprinted when
-  classification is incomplete. Only `refresh` resolves pinned sheet
-  printing IDs.
-- **Companion-product Standard cards: table count, problem only for new
-  cards** (question 3a). `standard_outside_targets` fires only when the
-  identity's `first_paper` is not earlier than the host's release.
-  *Alternative:* keep all 84 lines (3c) — passed over: they are pre-rotation
-  reprints nobody can act on.
-- **Standard coverage asked of cards, not products** (concept review 3,
-  question 1a). Delete `ADJACENT` and the Adjacent products table; one bulk
-  check flags Standard-legal identities first printed in paper on or after the
-  earliest Standard target's release that no Standard list holds, grouped by
-  set code. Revises the done-when's "adjacent-product Standard-legality
-  checks": the check widens (catches unlisted products and a new set with no
-  `targets.tsv` row), the table goes. *Alternatives:* add the direct check and
-  keep the table (1b), or as built (1c) — passed over: a hand edit per release
-  and 36 rows per run with no action. Reversible.
-- **A set closes for Limited as well as Standard; main-booster lists are
-  committed** (concept review 4, questions 1a and 2a). Banned cards still in
-  a set's boosters (today Vivi Ornitier `fin`, Cori-Steel Cutter `tdm`, both
-  unbuilt; Gran-Gran and Badgermole Cub `tla`, built) move from Stage 2
-  (Gaelaria) to their set's Stage 1 work. The Standard list keeps its
-  legal-today meaning. *Alternatives:* drop `& self.legal` so the set list is
-  the whole paper set (contradicts the roadmap's legal-list Standard); name
-  extras only under `--bulk` (offline card Tasks still miss them); as built
-  (1c/2b, closure reports quote the bulk row). The roadmap does not say
-  whether banned booster cards are Stage 1 work — for ship-review. Reversible.
-- **Records live in `.lf/wave/coverage/`** beside `GOAL.md`, not in
-  `managym/cards/` and not over the December snapshot.
+1. **Calibration drift in MTG-720 (`experiments/reports/search_filtering.md`):** On `mini-r2`, calibrating budgets on 4 deals against a re-measured incumbent denominator failed to hold `[0.90, 1.10]` on remeasurement (unchanged budgets shifted from ratios `0.974 / 1.019 / 1.036` to `1.151 / 0.820 / 1.269`). Two causes: small 4-deal variance (~400–600 decisions) and fixed per-decision root-forward overhead `t_raw` distorting naive proportional scaling `B * (T / M)`.
+   - *Design response:* Calibrate on the full **16-deal screen** (4× sample size, ~2,000–3,000 decisions/arm) using **`t_raw`-subtracted affine scaling** (`B_next = max(1, round(B * max(T - t_raw, 0.1*T) / max(M - t_raw, 1e-3)))`) on Pass 1 and a clamped 2-point affine slope fit on Pass 2, with step factors clamped to `[0.25, 4.0]`. Always audit **in-duel** mean-time ratios in direct matchups where both seats share the same worker and host load.
+2. **Compute & cost math under USD 20:** A TLA game averages ~93 non-forced decisions per seat (~372 hero decisions per 4-leg deal). At `2.0 s/decision` single-worker, 64 deals take ~13.2 hours solo (`~$9.10` on L4 for a single rung!).
+   - *Design response:* Run all w64 calibration and confirmation on owned **`mini-r2`** (`$0.00`). For w384l8 bf16 on RunPod, use shared multi-slot templates (`rp-l40s-s6` at `$1.09/hr`, 27 vCPU, 44 GiB VRAM, or `rp-pro6000-s8` at `$2.69/hr`, per Wave memory — never bespoke per-Task templates):
+     - **Calibration:** `workers=1` on the 16-deal screen (`0.1 s` ~10 min, `0.5 s` ~50 min; `2.0 s` predicted from `0.5 s` affine slope + verified on 8–16 deals ~1.5 hr) → ~2.5 hr total (`~$2.75` on L40S).
+     - **Confirmation:** freeze integer budgets from calibration and run with **`workers=4`** (4 concurrent `play(match)` processes packing the GPU, ~3.5× aggregate speedup, ~10 GiB VRAM << 44 GiB L40S): `0.1 s` (64 deals, ~12 min, `$0.22`) + `0.5 s` (64 deals, ~57 min, `$1.04`) + `2.0 s` (48–64 deals, ~2.8–3.8 hr, `$3.05–$4.15`) + 1 head-to-head duel at `0.5 s` (64 deals, ~1.9 hr, `$2.07`) + startup/retry buffer (`~$2.50`) ≈ **`$12–$14` total**, comfortably under the **USD 20** cap while obeying the Wave GPU packing rule.
+   - Decision RNG is seeded deterministically by `(deal.seed, actor, decision_count)`, so `workers=4` plays identical games to `workers=1`. Both single-worker reference latency (from calibration) and packed confirmation latency/games-per-hour (plus contention-canceled in-duel ratios) are recorded explicitly.
+3. **Etude `seating_conflict` across calibration passes:** Learned from MTG-720 (`search_filtering.md:43`) — Etude combines seatings by name within a tournament. Our `search_eval_jobs` gives each `(checkpoint, phase, pass_id)` its own tournament name AND adds `pass_id: int` (excluded when 0) to `SearchDeal(Deal)` so repeated calibration passes never collide.
+4. **Package boundaries & public API:** `manabot/eval/search_benchmark.py` accepts an `Evaluator` (from `manabot/policy/inference.py`) and never imports `manabot.backends.*`, `torch`, or `mlx`; `experiments/search_ladder.py` is the composition root calling `load_evaluator` / `select_device`. Neither module is in `PUBLIC_MODULES` and `search_benchmark.py` defines no `__all__`, keeping `scripts/public_api.py check` and `tests/test_package_boundaries.py` green.
 
-## Affected surfaces
+## Choices taken headless (for review)
 
-- **New:** `scripts/cards/limited_sheets.py`, `scripts/cards/coverage.py`
-  (library + CLI, comment-aware literal scan inside), the three records,
-  `tests/infra/test_card_coverage_audit.py` (distinct basename from
-  `tests/model/test_record_coverage.py`).
-- **Modified:** `scripts/cards/refresh_printings.py` (reads
-  `limited_sheets.py`, same output); `.lf/skills/card-implement.md` (line 36:
-  stop updating the set ledger; remove the built card's `review.jsonl` row) and
-  `.lf/skills/card-batch.md` (step 1: read `report --missing`);
-  `.github/ci/select-tests.sh` and
-  `tests/infra/test_ci_selection.py` (route `scripts/cards/*` and the records
-  to `python_unit`); `managym/cards/tests/cards/README.md` Coverage section
-  (lines ~100–101) points at `scripts/cards/coverage.py`; a frozen-history
-  note in `.lf/wave/coverage/research/standard-2026-11/`.
-- **Deleted:** `managym/cards/tests/cards/coverage.py` (only the README
-  references it).
-- **Unchanged:** `research/coverage-2026-12/` and its `verify_roadmap.py`;
-  `scripts/check_tle_coverage.py` and `tests/infra/test_tle_allocation.py`;
-  managym's public API; `managym/cards/tests/cards/scryfall.rs`.
+- **Reusable library in `manabot/eval/search_benchmark.py` + thin experiment in `experiments/search_ladder.py`.** *Passed over:* putting the harness inside `experiments/search_ladder.py` — rejected because `experiments/AGENTS.md` puts reusable instruments in `manabot/` and `MTG-739`, `MTG-740`, and `MTG-641` should import one library module without cross-experiment imports. Reversible.
+- **Per-match `play(match)` with `EvalJob(workers=W)` + in-decision `VectorEnv` batching, not `manabot/eval/vector.py` cross-game root pooling.** *Passed over:* extending `manabot/eval/vector.py` / `search_seat.py` to pool arbitrary tree algorithms across games — rejected because every search algorithm (`flat_mirror`, `mirror_tree`, hybrid/belief-pooled trees) already batches hundreds of branches per decision, while `vector.py` is coupled to `LocalSearchConfig` and distorts per-decision latency telemetry. Multi-worker `EvalJob(workers=4)` achieves GPU packing across deals cleanly for any plugin. Reversible.
+- **Canonical deal ranges `32..47` (16-deal screen) and `48..111` (64-deal confirmation).** *Passed over:* reusing deals `0..27` from `MTG-677`/`MTG-720` (selection leakage) or using 4-deal screens (too noisy for ±10% calibration). Reversible before scored confirmation runs launch.
+- **`t_raw`-subtracted affine budget calibration + single-worker calibration / 4-worker confirmation split.** *Passed over:* naive ratio scaling `B * (T / M)` (systematically overshoots at `0.1 s` where fixed root-forward overhead `t_raw` is 5–20% of total time) and solo single-worker GPU confirmation (violates Wave GPU packing rule and risks exceeding USD 20). Reversible.
+- **Built-in `flat_mirror` + `mirror_tree` plugins, comparing `mirror_tree` (or `MTG-720`'s confirmed winner if landed by Pass 2/3) against incumbent `flat_mirror` at matched time.** *Passed over:* waiting on `MTG-720` (`PR #745`, currently confirming) before building the harness — `mirror_tree` (PR #750) is already on `main`, proving multi-family plugin support immediately while leaving a one-line slot to include `MTG-720`'s confirmed winner if it settles in time.
 
-## User docs written before implementation
+## Affected surfaces and consumers
 
-Edited in place (read before Pass 1 so the CLI and record schema match):
-- `managym/cards/tests/cards/README.md` (`## Coverage`)
-- `.lf/wave/coverage/research/standard-2026-11/README.md` (frozen-history note)
-
-Design questions surfaced while writing the docs:
-1. **Defect-only rows for admitted cards in `review.jsonl`.** Since `review.jsonl`
-   is the sole home for `defects` and `verified = admitted and tested and no
-   open defect`, an admitted card with an open bug Task must remain in
-   `review.jsonl` with `oracle_id` and `defects` (omitting `cohort`, `tier`,
-   `dependencies`). Only an admitted card whose row still carries planning
-   judgment (`cohort`/`obligation`) or has no `defects` should emit the
-   leftover-review problem line. Should record validation allow defect-only rows
-   (`oracle_id` + `defects`)?
-2. **`refresh` CLI for cubes and future releases.** The docs specify
-   `coverage.py refresh --bulk <path>` (preserving existing cube TSVs and
-   `targets.tsv` ordering while syncing sheet rows from `limited_sheets.py`
-   under their host sets) with optional repeatable `--cube <list>=<path>` for
-   plain-text cube exports. Confirm that `targets.tsv` owns the work order (so
-   future releases need only a `targets.tsv` row + `refresh`) and that `--cube`
-   uses `<list>=<path>`.
-3. **`report --set` on sets outside `targets.tsv` (for example `lea`).**
-   Deleting `managym/cards/tests/cards/coverage.py` removes `--set lea
-   --untested`. Should `report --set <code>` reject non-target sets, or fall
-   back to reporting authored-set admission and `admitted_untested` problems
-   from `managym.content_pool("world")`?
+- **New:**
+  - `manabot/eval/search_benchmark.py` — internal library module (no `__all__`, no `manabot.backends.*` imports): `SearchArmSpec`, `DecisionContext`, `SearchChoice`, `SearchAlgorithm` protocol, `default_algorithms()` (`raw`, `flat_mirror`, `mirror_tree`), `SearchDeal`, `play_search_deal`, `calibrate_budget`, `summarize_arms`, `summarize_matchup`, `render_leaderboard_markdown`, `search_eval_jobs`, `search_report`.
+  - `experiments/search_ladder.py` — Etude experiment (`eval_jobs`, `report`, `play`) and CLI (`smoke`, `calibrate`, `summarize`) for the w64 and w384l8 compute-scaling ladder.
+  - `experiments/reports/search_program.md` — pre-registered compute-scaling study, living Search Program leaderboard, and active search tracks roadmap (`MTG-720`, `MTG-739`, `MTG-740`, `MTG-641`).
+  - `tests/eval/test_search_benchmark.py` — unit, contract, calibration, bootstrap CI, live-engine integrity, custom plugin, and offline smoke tests (distinct basename across `tests/`).
+- **Modified:**
+  - `tests/eval/test_experiment_files.py` — add `experiments.search_ladder` to Etude declaration discovery checks.
+  - `experiments/data.manifest.json` — publish archived summary/eval evidence from `experiments/data/search_ladder/` via `manabot.data publish`.
+  - `experiments/ledger.tsv` — append the verified compute-scaling ladder finding in Pass 4.
+- **Unchanged (must keep working):**
+  - All 15 modules in `scripts/public_api.py` (`PUBLIC_MODULES`), `tests/public_api.json`, and `managym/__init__.pyi`.
+  - `manabot/sim/search/mirror_tree.py`, `manabot/eval/vector.py`, `manabot/eval/tla_trophy_deals.py`, `manabot/policy/inference.py`.
+  - Existing experiments (`experiments/search_sweep.py`, `experiments/search_filtering.py`) and frozen reports (`experiments/reports/search-mirror.md`).
 
 ## Absent and error states
 
-- Unpopulated booster flags: `Limited (main)` shows `booster_flags_unpopulated`
-  alongside the committed host list's count. SPG and bonus rows still report.
-- No `--bulk`: membership, ownership, cube additions, admission, tested,
-  defects and `--missing` work from committed records; Scryfall-only fields
-  print `requires --bulk`.
-- `import managym` fails without `--catalog-json`: fail fast naming
-  `managym/AGENTS.md#rust-commands-and-bindings`.
-- An eligible card with no Oracle join (by `scryfall_id`, then exact name or
-  unambiguous face) or a duplicate Oracle ID is a hard error naming the key.
-- Duplicate `oracle_id`, unknown list, orphan `targets/*.tsv` or bad UUID fails
-  record validation.
+- **Live-engine mutation by a plugin:** `play_search_deal` hashes `env.semantic_viewer_state_hash(actor)` before and after `algorithm.choose(...)`; any mismatch raises a `ValueError` immediately and invalidates the deal.
+- **Replay failure or truncation:** Any leg that truncates, exceeds `max_commands`, fails `managym.replay.walk`, or mismatches `env.winner_index()` raises an error; partial deals (< 4 valid legs) are excluded from win-rate and bootstrap summaries and reported explicitly under `missing_deals` with reasons.
+- **Non-positive root prior or non-signed value head:** Fail fast before play if a checkpoint lacks signed outcome / categorical WDL values or produces non-positive legal priors.
+- **Calibration non-convergence or missing `raw` baseline:** If `measured_mean_s / target_s` stays outside `[0.90, 1.10]` after calibration passes, `calibration_report` and `summarize_matchup` flag `matched_time=False` explicitly (never silently claim matched wall time). If `raw` is absent when calibrating, `t_raw` defaults to `0.0` with an explicit note.
+- **Unknown algorithm name or invalid params:** Strict Pydantic validation fails before Etude scheduling or play begins.
+- **Missing corpus or checkpoint bytes locally:** Fail fast with the exact `manabot.data fetch` or R2 path needed.
 
 ## Operational boundary
 
-Offline test < 2 s, no network, no Rust build. Full `report --bulk` streams
-~110k printings: < 15 s, < 512 MiB RSS. Standard library only; 3.12-compatible.
-Scryfall downloads are explicit `curl` into gitignored `.cache/scryfall/`.
+- **Offline tests (`tests/eval/test_search_benchmark.py`):** < 15 s, no network, no GPU, < 512 MiB RSS.
+- **Laptop safety:** Never run full w384l8 confirmation or multi-deal GPU ladders on the development Mac; local `smoke` runs 1 deal / tiny budget (< 1.5 GiB RSS).
+- **Etude spend cap:** Strict cumulative **USD 20** ceiling across all calibration, confirmation, retries, and startup/cleanup overhead (w64 on owned `mini-r2` = `$0.00`; w384l8 on RunPod `rp-l40s-s6` / `rp-pro6000-s8` projected `$12–$14`).
+- **Per-decision hard guard:** Cooperative deadline `decision_seconds` (120 s default) inside `DecisionContext.check`; cooperative per-game cap via `max_commands`.
+- **Python compatibility:** Python 3.12+ syntax (`list[T]`, `T | None`, `type ...`), fully typed, all Python commands invoked through `uv run`.
 
-## Security
+## Security and privacy
 
-Reads public Scryfall bulk data, repository files and an optional local Task
-JSON. No credentials or uploads; no security review needed.
+Reads public 17Lands TLA pool data, pinned internal R2 checkpoints (authenticated via existing Etude/R2 credentials — never logged or committed), and local repository files. Writes no secrets and adds no network endpoints or untrusted input parsers; no `lf security-review` required.
 
 ## Exclusions
 
-MTG-49 kernel gate; MTG-230 drafting; new card definitions or rules; managym
-API changes; adding unflagged sets or missing SPG pairings to `boosters.tsv`;
-editing frozen snapshots.
+- No changes to published `manabot` or `managym` public APIs (`PUBLIC_MODULES`, `managym/__init__.pyi`).
+- No new search algorithms beyond wrapping existing `raw`, `flat_mirror` (incumbent + MTG-720 filter options), and `mirror_tree` (PR #750): hidden-world weighting/dedup (`MTG-739`), hybrid/belief-pooled mirror trees (`MTG-740`), and closed-deck belief (`MTG-641`) remain in their own Tasks and will consume this harness.
+- No training runs or checkpoint modifications.
+- No rewriting or deleting `experiments/search_sweep.py` or `experiments/search_filtering.py`.
+- No bespoke per-Task Etude on-demand templates.
+
+## What goes
+
+No existing files or symbols are removed in this Task (`search_sweep.py` and `search_filtering.py` remain frozen/owned by their Tasks; `manabot/eval/search_seat.py` remains used by `manabot/eval/vector.py`). Legacy `.lf/scratch/plan.md` content from MTG-597 is replaced by this Task's plan (MTG-597 already landed on `main`).
 
 ## Passes
 
-- Pass 1 — CLI, generated records, shared sheet selectors, frozen ownership
-  parity (`5039459c4`).
-- Pass 2 — both card skills and CI moved to the audit, guide updated, old
-  scanner deleted (`9ae9adbce`).
-- Pass 3 — committed lists authoritative in both modes, sheet order derived
-  from `SHEETS`, adjacent problems narrowed, authoring docs (`551ca358b`).
-  Concept review 3 (`86ef2d647`) found all six Pass 3 targets met.
-- Pass 4 — bulk Standard gap check grouped by first paper set (`dd43bd84d`).
-  Concept review 4 (`8bd8fd837`) found all five Pass 4 targets met; zero
-  Standard gaps on the 2026-12-04 snapshot, 3.27 s / 116 MiB full run.
-- Pass 5 — nine committed main-booster lists drive offline and bulk Limited
-  coverage, missing cards and first ownership (`2783012b3`). Concept review 5
-  met all targets; seven stale review rows removed in realign.
+1. **Pass 1 — Sync MTG-693, build reusable harness & prove plugin/calibration contracts offline.**
+   - *Sync prerequisite:* Sync `main` (if PR #736 landed) or `lf sync MTG-693` so `manabot/policy/inference.py` and batched `managym/search.py` sit beside `manabot/sim/search/mirror_tree.py`.
+   - *Build:* `manabot/eval/search_benchmark.py`, `experiments/search_ladder.py`, `tests/eval/test_search_benchmark.py`, and `tests/eval/test_experiment_files.py` registration.
+   - *Proves:* Plugin extensibility (custom algorithm test), live-engine non-mutation guard, replay-verified 4-leg execution, `t_raw`-subtracted calibration convergence & clamping, whole-deal paired bootstrap 95% CIs, Etude declaration discovery with non-colliding calibration keys, zero public-API diff, and clean package boundaries.
+   - *Could prove the plan wrong:* If `Evaluator` in `manabot/policy/inference.py` lacks something `mirror_tree` or `flat_mirror` needs, or if `mirror_tree.py` has a signature/layout incompatibility with MTG-693, Pass 1 surfaces it immediately before spending a cent on rentals.
 
-### Evidence (Pass 5)
+2. **Pass 2 — Pre-register `experiments/reports/search_program.md` & run w64 ladder on `mini-r2` (`$0.00`).**
+   - Commit the opening pre-play questions, numeric predictions, refuting criteria, cost cap (**USD 20**), and roadmap table in `experiments/reports/search_program.md` before any scored Etude launch.
+   - Run `w64` (`tau-x2@40902`, fp32, MLX) on owned `mini-r2`: 16-deal screen (`32..47`) → automated calibration to `~0.1 s`, `~0.5 s`, `~2.0 s/decision` → 64-deal confirmation (`48..111`) for `flat_mirror` across all 3 budgets vs `raw` + head-to-head matched-time comparison (`mirror_tree` — or `MTG-720`'s confirmed winner if landed — vs `flat_mirror` at `~0.5 s`).
+   - *Proves:* Real end-to-end calibration holds `[0.90, 1.10]` on 16 deals on actual hardware, 64-deal bootstrap CI half-width hits ~±6 pp, and establishes the complete w64 scaling curve at `$0.00`.
 
-- The December 4 snapshot reproduced all 42 membership lists byte for byte
-  in a temporary directory (3.32 s, 75 MiB peak RSS). The full bulk report
-  took 3.46 s and 116 MiB peak RSS and found zero Standard gaps. All 45 set
-  and Limited rows agreed with the offline counts.
-- Offline TDM shows 271 main-booster identities and 245 missing. Cori-Steel
-  Cutter and Vivi Ornitier appear in offline `--missing` with Stage 1 owners
-  `tdm-boosters` and `fin-boosters`. TLA's Gran-Gran and Badgermole Cub are
-  admitted and verified. FDN's Demonic Pact and Maze's End are verified,
-  FRA SPG is 10/10 verified, and FIN FCA has 64 identities.
-- Pass verifier from `0c0a150a5` passed 22 Rust catalog tests and 241 Python
-  tests in 139.799 s including the dev build. Frozen December parity,
-  workflow validation, Ruff and Git diff checks passed.
+3. **Pass 3 — Run w384l8 champion ladder on RunPod CUDA (`bf16`, compact CUDA default, under USD 20).**
+   - Queue onto shared `rp-l40s-s6` (or `rp-pro6000-s8`, respecting Wave GPU packing memory):
+     - `workers=1` calibration on screen deals (`32..47`; 8–16 deals for `2.0 s`) to lock integer budgets within ±10% of `0.1 s`, `0.5 s`, `2.0 s/decision`.
+     - `workers=4` packed confirmation on fresh deals (`48..111`: 64 deals for `0.1 s`, `0.5 s`, and head-to-head duel at `0.5 s`; 48–64 deals for `2.0 s` bounded by the USD 20 cap).
+   - Verify all rentals terminate cleanly and record launcher-reported cost once.
+   - *Proves:* How search gain scales with both compute and base-model strength (w64 vs w384l8) under MTG-693's compact CUDA default within budget.
 
-### Evidence (Passes 1–3, reuse; do not rerun)
-
-- Scryfall Default Cards snapshot 2026-12-04 10:06:28 UTC cached at
-  `.cache/scryfall/default-cards.jsonl.gz`. Full report 3.05–3.30 s, ~111 MiB
-  peak RSS. Old and new printing refreshers produce byte-identical
-  `reprints.tsv`/`boosters.tsv`; `refresh` reproduces every membership file
-  byte for byte and leaves `targets.tsv` unchanged.
-- FRA 280/280 Standard admitted, SPG 10/10 admitted and verified, 0 indexed
-  in boosters, main row `booster_flags_unpopulated`. FIN 305 Standard, 294
-  Limited main, FCA 64 (7 admitted, 6 verified). Offline and bulk agree on all
-  30 set and sheet rows.
-- FDN 512/512 admitted, 484 verified; Demonic Pact and Maze's End admitted and
-  verified. Of FDN's 28 untested lines, 27 are tested in another set's file;
-  only Kaito, Cunning Infiltrator has no mention anywhere. Across all 1,680
-  admitted: 85 `admitted_untested`, 59 of them named in another card test
-  file (corrects review 2's "no test mention"). Closure reports quote the
-  count with the "also named in" hint.
-- Full run problems: 119 lines (85 `admitted_untested`, 32
-  `missing_booster_index`, 2 `missing_set_index`), zero
-  `standard_outside_targets`.
-- Conversion: 4,827 source rows → 3,007 unbuilt reviews; 128 overlaps take the
-  earliest target's cohort and keep all obligations. All 121 unbuilt HOB
-  obligations survive. 329 unbuilt identities lack judgment (294 TRK, 35 VOW).
-- Pass 3 verifier (`61601b381`): 22 Rust catalog tests + 241 Python
-  tests in 21.0 s; the 10 audit tests 0.06 s. Workflow validation, Ruff and
-  diff check passed. Frozen December parity test passes; November ledgers and
-  December snapshot match main byte for byte.
-
-### Compression checks
-
-At `83d03ddc3`, the audit and CI-selection fixtures passed all 108 tests.
-The full offline and bulk reports matched the pre-compression output byte for
-byte. A temporary CLI refresh preserved all 42 membership files and the target
-order. Both versions of the printing refresher produced identical
-`reprints.tsv` and `boosters.tsv` with the live catalog and December 4 bulk
-snapshot. A separate fixture covers an authored set with a linked defect
-outside the selected membership lists.
-
-## Review targets
-
-Concept review 5 (`b00f03575`) found all five Pass 5 targets met and no
-further membership gap; the concept loop stops. Its one Fix-here finding
-(seven planning rows for cards main built after the conversion: Syncopate and
-six VOW commons) was applied in realign: `review.jsonl` 3,007 → 3,000 rows,
-offline `report` prints zero `admitted_review` lines, audit tests pass.
-
-Before landing (after the last sync): run `coverage.py report` and delete the
-`review.jsonl` row of every `admitted_review` line it prints; any card PR
-merged to main meanwhile repeats this seam.
-
-## Deferred findings
-
-- **Notes from concept review 5, no fix asked:** six newest sets (fra, hob,
-  msh, sos, tmt, trk) have no Scryfall booster flags, so their Limited (main)
-  row stands in with the Standard list; if one gets a ban, decide whether to
-  pin its boosters by fixture like `tla-tle`. `refresh` deleting a boosters
-  file when flags depopulate is a drop candidate. `--members` prints a booster
-  card under both set and boosters list (documented).
-- **Notes from concept review 4, no fix asked:** Arena buckets prints ~200
-  rows per full run (revisit when Stage 3 starts); a set with no
-  `targets.tsv` row prints all ~280 names on one gap line (count would do;
-  speculative); rotation empties a Standard list and `refresh` then fails
-  "No released members" (fair prompt; first exercised at next rotation).
-
-- **File Task — tests filed under the batch's set, not the card's** (review 3
-  finding 2). 59 admitted cards' only test mentions live in another set's
-  file (e.g. Chandra, Torch of Defiance in `fra.rs`; Jazal Goldmane, Prayer of
-  Binding in `fdn.rs`). Move each directed test to its definition set's file
-  and write a test where the mention was only a prop. The audit keeps the
-  filing rule (README:70-71); edits Rust tests across 42 set files.
-- **File Task — booster pairings for flagged hosts** (review 3 finding 3).
-  32 `missing_booster_index` lines: all 10 `fra-spg`, plus admitted cards on
-  `msh-mar`, `sos-soa`, `spm-mar`, `trk-sds`, `tmt-pza`; also DFT/TDM/EOE/ECL
-  SPG and EOS unpaired in `refresh_printings.py`. Closing it changes
-  `Limited.of_boosters`; add the pairings and delete `indexed_in_boosters`.
-  Engine pool change, outside this Task.
-- **File Task (TRK/VOW card review) — 329 identities without judgment**
-  (294 TRK, 35 VOW). `--missing` shows blank cohorts and `card-batch.md`
-  tells authors to review first; the TRK batch plans absorb it.
-- **Drop — fold `check_tle_coverage.py --bonus-sheet`** into the `tla-tle`
-  row: `test_tle_allocation.py` still imports it; revisit when TLE allocation
-  fixtures retire.
-- **Drop — ignored tests still count as mentions.** None exist in card tests.
-- **Drop — `off-standard` stage labels itself "VOW".** Fix with the list's
-  code when a second off-Standard list is requested.
-- **Drop — defect fields have no data yet.** The roadmap's verified definition
-  needs the field; reshape on the first real defect.
-- **Drop — `copies` stored, never reported.** Keeps what the cube export said;
-  ownership counts identities.
+4. **Pass 4 — Finalize living leaderboard, publish artifacts & update ledger.**
+   - Populate `experiments/reports/search_program.md` via `experiments/search_ladder.py summarize` with full diagnostics, matched-time compliance audits, w64 vs w384l8 scaling analysis, and explicit verdicts on every pre-registered prediction.
+   - Publish raw eval summaries under `experiments/data/search_ladder/` via `manabot.data publish`, update `experiments/ledger.tsv`, and pass all verification checks (`pytest`, `public_api.py check`, `test_package_boundaries.py`, `test_experiment_data_untracked.py`).
