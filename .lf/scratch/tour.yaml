@@ -1,21 +1,29 @@
-at: 38e7f5b3ac96bcf504f8d26cb379add8791b1f17
+at: 278623aee0c6b049bde1458f1f4e4b43236ff366
 first:
   - path: docs/engine.md
-    why: Authoring terms, offer equivalence and payment lifetime
+    why: Authoring play permissions and hand-size modifiers
   - path: managym/state/src/permission.rs
     why: Shared terms and required static and grant bindings
+  - path: managym/state/src/effect.rs
+    why: One hand-size modifier for static and resolving effects
   - path: managym/src/flow/cast_permission.rs
     why: Exact grants, route identity and observed codes
   - path: managym/src/flow/play.rs
     why: Face admission, distinct offers and announced terms
   - path: managym/src/flow/payment.rs
     why: Shared counter costs and retained payment obligations
+  - path: managym/src/flow/effects.rs
+    why: Timestamp order and final hand-limit calculation
   - path: managym/src/agent/play_grant.rs
     why: Terms projected onto the published observation shape
+  - path: managym/src/agent/observation.rs
+    why: Hand-size effect programs and the existing player flag
   - path: managym/cards/tests/cards/fra.rs
     why: Combined free casts and sacrificed permission source
   - path: managym/cards/tests/cards/tla.rs
     why: Overlapping library permissions and flashback costs
   - path: managym/cards/tests/cards/fdn.rs
     why: Muldrotha keeps its spent quota when Vizier leaves
+  - path: managym/cards/tests/cards/mh3.rs
+    why: Cleanup after earlier and later hand-size changes
 hide: []

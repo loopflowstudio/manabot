@@ -505,17 +505,20 @@ test execution). Formatting and diff whitespace checks passed. The diff
 verifier stopped because the checkout's `.venv` lacks Maturin and pytest. Pass 3 owns token classification, Python and Academy
 checks. Pass 4 owns release benchmarks and the seeded-game comparison.
 
-### Pass 2 — Max hand size
+- Pass 2 unified maximum hand size across six cards, rules and projections in `278623aee`.
 
-`Modification::MaxHandSize(Set | Adjust | Unlimited)` per §3 with
-timestamp-sorted folding; migrate `mh3`, `vow`, `mkm`, `fdn`, `war`, `tla`;
-update `observation.rs`, `ability_description.rs`, `observability.rs`,
-`mh3.rs`/`fdn.rs` tests.
+Pass 2 started at `6d39ce2d1`. Card compilation passed in 3.74 s, the 14 focused
+card and observation tests in 76.96 s, and three rules and interchangeability
+tests in 42.37 s. After installing the locked test dependencies, the scoped diff
+verifier passed in 110.433 s with 2,730 Rust tests, the dev CPython 3.13 build and
+287 Python tests. Format and whitespace checks passed. The Python static-token
+witnesses cover the new statics for Necrodominance, Proft and Iroh. The native
+observability test checks the resolved adjustment program.
 
 ### Pass 3 — Token renames, Python extension, Academy fixtures, conformance and pinned pilot
 
-Classify every removed/renamed token (smaller now: keyword statics keep their
-tokens) and record in
+Classify every removed/renamed permission and hand-size token (keyword statics
+keep their tokens) and record in
 `managym/src/cards/token_renames.rs` (updating existing chains like
 `PlayUnownedExiledWithCounter` and `exile_instants_and_sorceries`), update
 `record_vocabulary.rs` and `scene/`, verify `token_renames` tests in debug,
