@@ -543,6 +543,15 @@ impl<'a, V: Copy, K: Copy + Eq> SourceClassCache<'a, V, K> {
     /// Cached value for an equivalent representative, or `None` if
     /// `source_index` starts a new equivalence class.
     fn get(&mut self, source_index: usize, key: K) -> Option<V> {
+        self.get_matching(source_index, key, |_, _| true)
+    }
+
+    fn get_matching(
+        &mut self,
+        source_index: usize,
+        key: K,
+        interchangeable: impl Fn(&ManaSource, &ManaSource) -> bool,
+    ) -> Option<V> {
         let source = &self.model.sources[source_index];
         self.classes
             .iter()
@@ -564,6 +573,7 @@ impl<'a, V: Copy, K: Copy + Eq> SourceClassCache<'a, V, K> {
                         source,
                         &self.candidates,
                     )
+                    && interchangeable(rep, source)
             })
             .map(|(_, _, value)| *value)
     }

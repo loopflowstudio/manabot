@@ -6,8 +6,8 @@ use crate::{
         decision::EffectFrame,
         game::{Game, Revisions},
         layers::{
-            evaluate_board, matches_view, EnteringPermanent, EntryLayers, EntryMoment, SourceSeed,
-            StateReads,
+            evaluate_board, matches_view, EnteringPermanent, EntryLayers, EntryMoment,
+            GraveyardReads, SourceSeed, StateReads,
         },
         mana::BoardArithmeticProfile,
         triggers::TriggerIndex,
@@ -668,6 +668,9 @@ impl DerivedCache {
             life: self.revisions.life != revisions.life,
             counters: self.revisions.counters != revisions.counters,
             history: self.revisions.history != revisions.history,
+            graveyard: GraveyardReads::changed(
+                self.revisions.graveyard_and_exile != revisions.graveyard_and_exile,
+            ),
         };
         #[cfg(feature = "benchmark")]
         if state_changed.mana {
@@ -868,6 +871,12 @@ impl Game {
                         &entry.view,
                         &self.copiable_printed(permanent.object).replacement_effects,
                     ));
+                    // A payment step may restore abilities suppressed by a
+                    // layer. Keep their zone dependencies in the search.
+                    arithmetic
+                        .reads
+                        .graveyard
+                        .merge(entry.seed.arithmetic.reads.graveyard);
                 }
                 if !entry.view.static_abilities.is_empty() {
                     let controller = entry.controller;
@@ -1660,7 +1669,11 @@ impl Game {
         spell.types.types.intersection(&exiled).count() as i32
     }
 
-    fn graveyard_arrival(&self, object: ObjectId, reads_arrival: bool) -> GraveyardArrival {
+    pub(super) fn graveyard_arrival(
+        &self,
+        object: ObjectId,
+        reads_arrival: bool,
+    ) -> GraveyardArrival {
         if reads_arrival && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard) {
             GraveyardArrival {
                 from_battlefield_this_turn: self.state.turn.in_graveyard_from_battlefield(object),

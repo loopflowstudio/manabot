@@ -517,3 +517,22 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   replay-JSON snapshot round-trips at trigger-on-stack positions, then 25
   shared random steps, check restore. Priority offer labels are raw enum
   names (`PriorityCastSpell`); name cards through `decision_offer_subjects_json`.
+- Build a release extension once before handing over any engine change that
+  adds a field to `Revisions`, `DerivedCache`, `GameState` or `Game`: the
+  `size_of` ceilings in `managym/src/flow/game.rs` differ by profile, and the
+  diff verifier's debug build passed while `maturin build --release` failed
+  (MTG-671). Compare engines by unzipping each wheel to its own `.runs/<x>-site`
+  and running the shared venv's interpreter from `/tmp` with
+  `PYTHONPATH=<site>`; from the checkout, the checkout's `managym/` wins.
+  macOS has no `timeout`; bound a possibly hanging run with
+  `perl -e 'alarm 280; exec @ARGV' <cmd>`.
+- `Env.reset([PlayerConfig, ...])` pays mana manually. For automatic payment,
+  pass `GameSetup(players, mana_payment=("auto", "auto"))`.
+- Payment search sweeps (MTG-671): seeds 5000–5099 of the two repro deck
+  pairs in `/tmp/mtg-671.*/replay-full.py`, plus a Teval-centric deck (3 each
+  of Teval, Theorix Metamage, Tolarian Terror, Cemetery Recruitment, Southern
+  Air Temple, Felidar Sovereign, The Lion-Turtle, Ovika, Arcane Epiphany,
+  Condemn and 5 of each basic), 300 random games per payment mode, about
+  12 s per mode on release. Main's Dec 3 release extension hit steps longer than 76 s
+  and timed out. Log every step over 0.25 s with its seed, deck pair and step,
+  then `sample <pid> 1` the replayed step to name the solver.
