@@ -90,8 +90,8 @@ memory and cost gates use the 256-stream L4 workload below.
 
 ## Training design
 
-[The experiment module](../tla_scene_scale.py) derives its runs from
-`manabot.recipes.tla_trophy.settings` with `SelfPlay.scene` (`SceneConfig`) on
+[The experiment module](../tla_scene_scale.py) uses the standing trophy roster
+and learning schedule with its own `SelfPlay.scene` (`SceneConfig`) on
 the 7,859-pool TLA trophy training split (`experiments/data/mtg409/pools-v2/corpus.json`).
 All Scene arms share one frozen implementation and learning schedule:
 
@@ -632,6 +632,29 @@ window, making the pooled within-Scene equal-time result unavailable under
 the frozen admission rule. The u300 comparisons can use both policies when
 the endpoint saves arrive.
 
+**2026-12-04, before endpoint scoring.** If all four runs finish, clear the
+five numerical and resource guards, and deliver the replay-complete u300
+encoder grid, carry the packed GRU into a separately priced w160l4 and w384l8
+scaling comparison at 256 rows. Record the decision as “incumbent retained,
+equal-time endpoint unavailable.” The frozen switch bar still applies to an
+eligible two-seed equal-time endpoint. This trial leaves the strength
+comparison at equal time open. The scaling pair must fit the USD 9 allocation.
+
+### Both seed 40902 runs stopped during collection
+
+On 2026-12-04 Etude marked the `40902` GRU failed at u11 and the Transformer
+failed at u19 on frozen revision `06dc2acf6d65`. Both retained logs report
+`unreadable_game_rate_exceeded (2/100 > 0.01)` on a `PriorityCastSpell` offer.
+At `managym/src/scene/choices.rs:2074` the projection rejects a supplied
+route when it cannot bind it to an exile grant. The GRU ledger records routed
+offers in streams 72 and 108, seeds 53534 and 53570, in
+`game-attempts/0000.jsonl` (SHA-256 `acfba75262ba1873`). The retained ledgers
+count three unreadable games for GRU and five for Transformer. The cutoff
+reports count 598 and 250,337 dropped actions, respectively, across their
+retained play. Both used their sole attempts, and Etude confirmed their
+shared L4 rental ended. The four-run u300 grid is unavailable under the
+current launches, and the condition for the scaling comparison is unmet.
+
 ### Wide critic diagnostic
 
 With a fixed forward mode at w384l4, both printings paths use the same
@@ -655,7 +678,8 @@ Command replay over all four crossed deck/seat legs per deal:
 
 - **Primary endpoints (64 deals, `held_out_deal(0..63)`):**
   - `w160l8-transformer` vs `w160l8-gru` across all four seed pairings (1,024
-    crossed games) at equal eligible active training time and at `u300`.
+    crossed games) at `u300`. The startup evidence above rules out the pooled
+    equal-time series.
   - Each trained arm vs `native-v4` (fresh Torch `float32` games; archived
     heuristic curves stay out of primary tables).
   - `w160l8` arms vs archived `v11 w160l8` (`screen-ep1@4090{1,2}` and
@@ -670,15 +694,20 @@ Command replay over all four crossed deck/seat legs per deal:
   resample the 64 deal indices for 95% bootstrap intervals; report individual
   seed pairings alongside pooled intervals. Any score-triggered extension past
   64 deals (up to 160 deals) is reported only as an exploratory appendix.
-- **Guards reported beside every score:**
+- **Five training guards:**
   - `numerical/rejected_steps == 0` and `numerical/nonfinite_count == 0`
-  - `behavior_log_ratio_selected_abs_max < 0.2`, plus all-action
-    `behavior_log_ratio_abs_max` and `behavior_log_ratio_abs_mean`
+  - `behavior_log_ratio_selected_abs_max < 0.2`
   - Memory per process on 2-slot L4: `coordinates/rss_bytes <= 24 GiB` and
     allocator-reserved peak VRAM `coordinates/vram_peak_bytes <= 11 GiB`
+- **Descriptive diagnostics:**
+  - The peak all-action `behavior_log_ratio_abs_max` and the mean of the
+    per-update `behavior_log_ratio_abs_mean` across u1–u300 for each Scene run.
   - Deal completeness (`scheduled`, `delivered`, `complete` with 4 valid
-    Command-replayed legs), execution backend/device/precision receipts,
-    unreadable-game counts, and first-64 action overflow drops
+    Command-replayed legs), configured evaluation precision and the recorded
+    backend, device and any precision receipt.
+  - Unreadable games from the settled attempt ledgers and first-64 action
+    drops from stored training cutoff reports. Absent receipts appear in
+    `missing_readings` and their counts are null.
   - Combat-probe saturation (`combat/attack/saturated`,
     `combat/block/saturated`) explicitly marked **unmeasured** for Scene
 
@@ -697,9 +726,13 @@ doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.
 
 The JSON readout includes checkpoint lines, digests, updates and active
 clocks, execution receipts, incomplete deal indices, guard readings and
-the encoder selected for the wide run. Each equal-time seed pair needs
+the wide-run selection with its reasons. `training_diagnostics` joins to
+the scored Scene checkpoints by line. `equal_time` distinguishes pending
+evidence from a known ineligible comparison. `encoder_for_wide_run` also
+reports terminal training failures and guard failures. Each equal-time seed pair needs
 two started writers on the same RunPod L4 with two occupied slots. The
 overlap starts at the later writer start and ends at the earlier u300 save.
+The reader checks u0 against the later writer as soon as both are recorded.
 Each eligible checkpoint must follow a u0 save within that overlap. The
 scorer uses the latest common active time with four saved checkpoints
 within 15%. It withholds pooled scores until all four seed pairings have

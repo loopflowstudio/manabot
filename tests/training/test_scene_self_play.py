@@ -351,16 +351,24 @@ def test_tla_scene_scale_bench_declarations() -> None:
     assert score is not None and score.table == "plays"
 
 
-@pytest.mark.parametrize("encoder", ["gru", "transformer"])
+@pytest.mark.parametrize(
+    ("stage", "name"),
+    [
+        ("encoders", "scene-w160l8-gru"),
+        ("encoders", "scene-w160l8-transformer"),
+        ("bench-b", "bench-w384l8-gru-r256-fp32-critic"),
+    ],
+)
 def test_tla_scene_scale_cpu_smoke(
-    encoder: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    stage: tla_scene_scale.Stage,
+    name: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     if not corpus_path().is_file():
         pytest.skip("fetch the pinned TLA trophy corpus to run the CPU smoke")
     (job,) = [
-        job
-        for job in tla_scene_scale.encoder_jobs()
-        if job.config.scene.encoder == encoder
+        job for job in tla_scene_scale.training_jobs(stage=stage) if job.name == name
     ]
     smoke = job.smoke
     assert smoke is not None
@@ -376,19 +384,33 @@ def test_tla_scene_scale_cpu_smoke(
     loaded, _ = TorchBackend().load_policy(policy)
     assert isinstance(loaded, ScenePolicy)
     assert loaded.config == job.config.scene
-    assert loaded.blocks[0].mlp[0].out_features == loaded.config.feedforward_dim == 800
+    assert (
+        loaded.blocks[0].mlp[0].out_features
+        == loaded.config.width * loaded.config.heads
+    )
     assert loaded.parameter_count == sum(p.numel() for p in loaded.parameters())
     (record,) = (tmp_path / "out").glob("runs/**/_training/config.json")
     recorded = json.loads(record.read_bytes())["settings"]
     assert recorded["scene"] == smoke.model_dump(mode="json")["scene"]
     assert "model" not in recorded
+    original = tla_scene_scale.settings(smoke)
+    reconstructed = SelfPlay.model_validate(
+        {**recorded, "deck_source": original.deck_source}
+    )
+    assert reconstructed == original and reconstructed.model.world is None
+    with pytest.raises(ValueError, match="complete world policy vocabulary"):
+        SelfPlay.model_validate(
+            {**recorded, "deck_source": original.deck_source, "scene": None}
+        )
     saved = read_state(tmp_path / "out" / "state")
     assert saved is not None and saved.record.at["updates"] == 1
     (evaluation,) = tla_scene_scale.eval_jobs(
         observe(tmp_path / "track", "tla_scene_scale")
     )
     assert len(evaluation.tournament.seatings) == 1
+    assert evaluation.tournament.name == f"{name}-smoke-vs-screen-ep2"
     assert evaluation.checkpoints[0].at["updates"] == 1
+    assert evaluation.checkpoints[0].line == f"{name}@40901"
 
 
 def test_scene_trains_on_complete_tla_games(

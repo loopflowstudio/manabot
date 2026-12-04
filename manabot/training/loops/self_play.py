@@ -295,7 +295,7 @@ class SelfPlay(BaseModel):
                     "a deck source requires current-self and no curriculum"
                 )
             self.deck_source.check()
-            if self.model.world != managym.WORLD_SETUP:
+            if self.scene is None and self.model.world != managym.WORLD_SETUP:
                 raise ValueError(
                     "a deck source requires the complete world policy vocabulary"
                 )

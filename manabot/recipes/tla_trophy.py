@@ -21,6 +21,7 @@ from manabot.infra.config import (
 from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe
 from manabot.recipes.tla_trophy_cohort import LARGE_40902, MEDIUM, Preset
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
+from manabot.scene.config import SceneConfig
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
     DampedPolicyLearning,
@@ -83,20 +84,24 @@ def teacher_input(*, name: str = "teacher") -> Input:
     )
 
 
-def settings(config: Config) -> SelfPlay:
+def settings(config: Config, *, scene: SceneConfig | None = None) -> SelfPlay:
     pools = playable("train")
     local = config.device == "cpu"
-    model = validate_training_model(
-        ModelConfig(
-            world=managym.WORLD_SETUP,
-            hidden_dim=384,
-            attention_layers=8,
-            num_attention_heads=6,
-            attention_feedforward_dim=1536,
-            value_aggregation="masked_mean",
-            focus_film=True,
-            stream_norm=True,
-            attention_qk_norm=True,
+    model = (
+        ModelConfig()
+        if scene is not None
+        else validate_training_model(
+            ModelConfig(
+                world=managym.WORLD_SETUP,
+                hidden_dim=384,
+                attention_layers=8,
+                num_attention_heads=6,
+                attention_feedforward_dim=1536,
+                value_aggregation="masked_mean",
+                focus_film=True,
+                stream_norm=True,
+                attention_qk_norm=True,
+            )
         )
     )
     learning = DampedPolicyLearning(
@@ -112,7 +117,7 @@ def settings(config: Config) -> SelfPlay:
         logit_z_loss=1e-4,
     )
     precision = recommended_training_precision(
-        config.device, model, backend=config.backend
+        config.device, scene or model, backend=config.backend
     )
     return SelfPlay(
         deck_source=UniformDecks(
@@ -132,6 +137,7 @@ def settings(config: Config) -> SelfPlay:
             max_events=32,
         ),
         model=model,
+        scene=scene,
         learning=learning,
         device=config.device,
         streams=config.streams,
@@ -139,8 +145,9 @@ def settings(config: Config) -> SelfPlay:
         transitions=1 if local else 64,
         workers=config.workers,
         precision=precision,
-        bucketed_shapes=True,
-        live_tokens=not local,
+        bucketed_shapes=scene is None,
+        live_tokens=scene is None and not local,
+        collection_rows=config.rows if scene is not None else None,
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,
@@ -152,6 +159,7 @@ def settings(config: Config) -> SelfPlay:
             warmup=100,
             max_game_actions=40_000,
             recover_capacity=True,
+            unreadable_threshold=0.01 if scene is not None else 0,
         ),
     )
 

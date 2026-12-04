@@ -3,13 +3,17 @@
 from collections import Counter
 from dataclasses import replace
 import hashlib
+import json
 from pathlib import Path
+import subprocess
+import sys
 
 from etude.eval.records import Match
 from etude.eval.result import Emit, Result, Tables
 from etude.eval.tournament import evaluating
 from etude.experiment import observe
 from etude.launch.records import GPU, Standing, Status
+from etude.out import OutFile, OutFiles
 import pytest
 
 from experiments import tla_scene_scale as study
@@ -19,7 +23,7 @@ from tests.fixtures.training_records import recording
 
 
 def test_encoder_grid_scores_complete_deals(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     directory = tmp_path / "track"
     monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "home"))
@@ -66,8 +70,13 @@ def test_encoder_grid_scores_complete_deals(
                                 "numerical/nonfinite_count": 0,
                                 "numerical/rejected_steps": 0,
                                 "numerical/behavior_log_ratio_selected_abs_max": 0.001,
+                                study.ALL_ACTION_MAX: 0.01,
+                                study.ALL_ACTION_MEAN: 0.002,
                                 "coordinates/rss_bytes": 1e9,
                                 "coordinates/vram_peak_bytes": 1e9,
+                                "execution/backend": "torch",
+                                "execution/device": "cuda",
+                                "execution/precision": "bf16",
                             },
                             updates=update,
                             training_seconds=clock,
@@ -78,6 +87,30 @@ def test_encoder_grid_scores_complete_deals(
                     policy.parent.mkdir(parents=True, exist_ok=True)
                     policy.write_bytes(f"{name}-u{update}".encode())
                     run.checkpoint(policy, updates=update, training_seconds=clock)
+                members = []
+                for relative, body in (
+                    (
+                        "game-attempts/0000.jsonl",
+                        '{"attempt":{"outcome":"unreadable"}}\n',
+                    ),
+                    (
+                        "failures/action-cutoff-fixture.json",
+                        '{"counts_by_kind":{"target":{"dropped_actions":7}}}',
+                    ),
+                ):
+                    path = run.out / relative
+                    path.parent.mkdir(exist_ok=True)
+                    path.write_text(body)
+                    members.append(
+                        OutFile(
+                            key=f"out/{relative}",
+                            sha256=hashlib.sha256(body.encode()).hexdigest(),
+                            size_bytes=len(body.encode()),
+                        )
+                    )
+                (run.out.parent / "out.json").write_text(
+                    OutFiles(files=tuple(members)).model_dump_json()
+                )
 
     state = observe(directory, experiment)
     assert len(state.runs) == 4
@@ -90,7 +123,7 @@ def test_encoder_grid_scores_complete_deals(
             update={"writers": (writer.model_copy(update={"started_ms": 1}),)}
         )
         checkpoints = type(run.checkpoints)(
-            cp.model_copy(update={"wall_ms": 1000 + int(cp.at["updates"])})
+            cp.model_copy(update={"wall_ms": 100_000 + int(cp.at["updates"]) * 1000})
             for cp in run.checkpoints
         )
         status = Status(
@@ -121,17 +154,47 @@ def test_encoder_grid_scores_complete_deals(
     state = replace(state, runs=tuple(runs))
     arms, errors = study.encoder_runs(state)
     assert not errors
-    windows = study.shared_windows(arms)
-    assert len(windows) == 2
-    selected, failures = study.equal_time(arms, windows)
-    assert not failures
+    timing = study.equal_time(arms)
+    selected = timing.checkpoints
+    assert timing.state == "eligible" and not timing.reasons and selected is not None
     assert {saved.at["training_seconds"] for saved in selected.values()} == {300}
-    no_time, failures = study.equal_time(arms, windows[:1])
-    assert not no_time and len(failures) == 2
-    no_time, failures = study.equal_time(
-        arms, (replace(windows[0], start_ms=windows[0].end_ms + 1), windows[1])
+    assert study.equal_time(arms[:1]).state == "pending"
+
+    early_runs = []
+    for run in runs:
+        if run.seed == 40901 and run.launch.endswith("-gru"):
+            assert run.stored is not None
+            (writer,) = run.stored.writers
+            run = replace(
+                run,
+                stored=run.stored.model_copy(
+                    update={
+                        "writers": (writer.model_copy(update={"started_ms": 113_339}),),
+                    }
+                ),
+                checkpoints=type(run.checkpoints)(
+                    cp.model_copy(update={"wall_ms": 114_000})
+                    if cp.at["updates"] == 0
+                    else cp
+                    for cp in run.checkpoints
+                ),
+            )
+        early_runs.append(run)
+    early_state = replace(state, runs=tuple(early_runs))
+    running_state = replace(
+        early_state,
+        runs=tuple(
+            replace(run, state="running", checkpoints=run.checkpoints.at("updates", 0))
+            for run in early_runs
+        ),
     )
-    assert not no_time and all("outside" in error for error in failures)
+    pending_matchups, _, early = study.comparisons(running_state)
+    assert not pending_matchups and early.state == "ineligible"
+    assert (
+        "transformer@40901: u0 precedes shared writer start by 13.339 s"
+        in early.reasons
+    )
+    assert any("awaiting finished u300" in reason for reason in early.reasons)
 
     evals = study.eval_jobs(state)
     assert Counter(job.tournament.seatings[0].tags[0] for job in evals) == {
@@ -166,8 +229,10 @@ def test_encoder_grid_scores_complete_deals(
             legs = (score, score, score, None) if match == missing else (score,) * 4
             active.store(match, endpoint_deal_result(legs))
 
-    scores, ineligible = study.endpoint_scores(state, directory)
-    assert len(ineligible) == 1 and "Colab archive equal time" in ineligible[0]
+    scores, missing_evidence, timing = study.endpoint_scores(state, directory)
+    assert (
+        len(missing_evidence) == 1 and "Colab archive equal time" in missing_evidence[0]
+    )
     pools = {score.label: score for score in scores}
     assert pools["encoder-u100"].rate is None
     assert pools["encoder-u100"].complete == 7
@@ -186,15 +251,84 @@ def test_encoder_grid_scores_complete_deals(
     )
     assert pair.execution == ({"backend": "torch", "device": "cpu"},)
 
-    guards = study.training_guards(state, directory)
+    guards, diagnostics = study.training_readings(state, directory)
     assert len(guards) == 4 and not any(guard.failures for guard in guards)
-    assert study.wide_encoder(scores, guards) == "gru"
-    assert (
-        study.wide_encoder(
-            scores, [*guards[:3], replace(guards[3], failures=("nonfinite",))]
-        )
-        is None
+    assert study.wide_encoder(scores, guards, timing).encoder == "gru"
+    failed = study.wide_encoder(
+        scores, [*guards[:3], replace(guards[3], failures=("nonfinite",))], timing
     )
+    assert failed.state == "guard failed" and failed.encoder is None
+    assert "nonfinite" in failed.reasons[0]
+    failed_run = study.wide_encoder(
+        scores, [*guards[:3], replace(guards[3], training_state="failed")], timing
+    )
+    assert failed_run.state == "ineligible" and failed_run.encoder is None
+    assert all(
+        row.unreadable_games == 1 and row.first_64_dropped_actions == 7
+        for row in diagnostics
+    )
+
+    archive_label = "screen-ep1-u300-gru@40901-vs-40901"
+    (archive_job,) = [job for job in evals if job.tournament.name == archive_label]
+    opponent = next(iter(schedule(archive_job, state))).match.players[1]
+    pin = pools[archive_label].checkpoints[1]
+    assert isinstance(opponent, study.CheckpointPlayer)
+    assert opponent.name == f"{pin.line}-u{pin.update}"
+    assert (pin.sha256, pin.size_bytes) == (
+        opponent.checkpoint.artifact.sha256,
+        opponent.checkpoint.artifact.size_bytes,
+    )
+    assert pin.training_seconds == study.EP1[0].checkpoints[0].training_seconds
+
+    cli = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from experiments import tla_scene_scale as study\n"
+            "study.PRIMARY_DEALS = range(3)\n"
+            "study.PROGRESS_DEALS = range(2)\n"
+            "study.ANCHOR_DEALS = range(160, 162)\n"
+            "study.main()\n",
+            "--source",
+            str(directory),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    command_readout = json.loads(cli.stdout)
+    command_scores = {score["label"]: score for score in command_readout["scores"]}
+    assert command_scores["encoder-u300"]["rate"] == {
+        "mean": 0.5,
+        "lower": 0.0,
+        "upper": 1.0,
+    }
+    assert command_scores["encoder-u100"]["rate"] is None
+    assert command_readout["equal_time"] == "pending"
+
+    # Read the same store with the fixture's retained launcher placement.
+    monkeypatch.setattr(study, "observe", lambda source, experiment: early_state)
+    monkeypatch.setattr(sys, "argv", ["-c", "--source", str(directory)])
+    study.main()
+    readout = json.loads(capsys.readouterr().out)
+    published = {score["label"]: score for score in readout["scores"]}
+    assert readout["equal_time"] == "ineligible"
+    assert len([label for label in published if label.startswith("encoder-u300-")]) == 4
+    assert all(not label.startswith("encoder-equal-time") for label in published)
+    assert published["encoder-u300"]["configured_precision"] == ["float32"]
+    assert published["encoder-u300"]["missing_readings"] == ["execution/precision"]
+    row = readout["training_diagnostics"][0]
+    assert row["all_action_log_ratio_max"] == 0.01
+    assert row["mean_update_all_action_log_ratio"] == pytest.approx(0.002)
+    assert row["configured_execution"]["precision"] == "bf16"
+    assert row["execution"]["precision"] == ["bf16"]
+    assert "combat/block/saturated" in row["missing_readings"]
+    assert readout["encoder_for_wide_run"] == {
+        "state": "selected",
+        "encoder": "gru",
+        "reasons": ["incumbent retained, equal-time endpoint unavailable"],
+    }
+    assert study.wide_encoder([], guards, early).state == "pending"
 
 
 def test_encoder_scorer_marks_incomplete_deals_retryable(

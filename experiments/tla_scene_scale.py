@@ -5,12 +5,16 @@ The encoder comparison seats saved raw milestones on held-out trophy deals.
 Smokes use the same trainer with two streams and score one crossed deal.
 """
 
-from collections.abc import Sequence
+import argparse
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
+from functools import cached_property
 from itertools import product
+import json
 from pathlib import Path
 from statistics import fmean
+from tempfile import TemporaryDirectory
 from typing import Literal
 
 from etude.checkpoints import CheckpointRecord
@@ -27,13 +31,20 @@ from etude.eval.records import (
 )
 from etude.eval.result import Emit, Result, Tables
 from etude.experiment import observe
-from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
+from etude.jobs import (
+    EvalJob,
+    ExperimentState,
+    RunState,
+    TrainingJob,
+    TrainingRunSummary,
+)
 from etude.launch.records import GPU, Status
-from etude.records import RunWriter
+from etude.records import ArtifactRef, RunWriter
 from etude.report import Curve, Matches, Report, Score
 from etude.spec import Input
-from etude.train.read import read_all
+from etude.train.read import RunData, read_all
 import numpy as np
+from pydantic import TypeAdapter
 
 from manabot.eval.results import RateInterval, bootstrap_mean_interval
 from manabot.eval.tla_control import (
@@ -49,6 +60,7 @@ from manabot.eval.tla_trophy_deals import (
     trophy_heuristic,
 )
 from manabot.experiment.setup import machine_setup
+from manabot.infra.artifacts import fetch_etude_checkpoint
 from manabot.infra.config import validate_training_head_width
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import (
@@ -81,6 +93,21 @@ ENDPOINT = replace(MEDIUM, updates=300, max_hours=8.3, max_attempts=1)
 PRIMARY_DEALS = range(64)
 PROGRESS_DEALS = range(32)
 ANCHOR_DEALS = range(160, 192)
+Stage = Literal["bench-a", "bench-b", "bench-encoder-rows", "encoders"]
+BENCH_SCENES: dict[Stage, tuple[tuple[SceneConfig, int], ...]] = {
+    "bench-a": tuple((SceneConfig(160, 5, 8, encoder), 64) for encoder in ENCODERS),
+    "bench-b": (
+        (SceneConfig(160, 5, 4), 64),
+        (SceneConfig(256, 4, 8), 64),
+        (SceneConfig(384, 6, 4), 64),
+        (SceneConfig(384, 6, 8), 64),
+        (SceneConfig(384, 6, 8, "transformer"), 64),
+        (SceneConfig(384, 6, 8), 256),
+    ),
+    "bench-encoder-rows": tuple(
+        (SceneConfig(160, 5, 8, encoder), 256) for encoder in ENCODERS
+    ),
+}
 
 # The ep2 clocks and artifact pins already belong to the standing recipe.
 EP1 = tuple(
@@ -140,25 +167,8 @@ class Config(tla_trophy.Config):
 
 
 def settings(config: Config) -> SelfPlay:
-    base = tla_trophy.settings(config)
-    scene = config.scene
-    validate_training_head_width(scene.width, scene.heads)
-    assert base.game_errors is not None
-    return SelfPlay.model_validate(
-        {
-            **dict(base),
-            "scene": config.scene,
-            "precision": recommended_training_precision(config.device, scene),
-            "checkpoint_learner": False,
-            "bucketed_shapes": False,
-            "live_tokens": False,
-            "collection_rows": config.rows,
-            "learner_rows": config.rows,
-            "game_errors": base.game_errors.model_copy(
-                update={"unreadable_threshold": 0.01}
-            ),
-        }
-    )
+    validate_training_head_width(config.scene.width, config.scene.heads)
+    return tla_trophy.settings(config, scene=config.scene)
 
 
 def train(config: Config) -> None:
@@ -193,7 +203,12 @@ def with_parity_gate(job: TrainingJob[Config]) -> TrainingJob[Config]:
     return job.model_copy(update={"setup": setup})
 
 
-def encoder_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
+def training_jobs(
+    revision: str | None = None,
+    stage: Stage = "encoders",
+) -> list[TrainingJob[Config]]:
+    if stage != "encoders":
+        return [bench_job(scene, rows, revision) for scene, rows in BENCH_SCENES[stage]]
     return [
         with_parity_gate(
             tla_trophy.training_job(
@@ -213,35 +228,13 @@ def encoder_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
     ]
 
 
-def training_jobs(
-    revision: str | None = None,
-    stage: Literal["bench-a", "bench-b", "bench-encoder-rows", "encoders"] = "encoders",
-) -> list[TrainingJob[Config]]:
-    if stage == "encoders":
-        return encoder_jobs(revision)
-    if stage != "bench-b":
-        rows = 64 if stage == "bench-a" else 256
-        return [
-            bench_job(SceneConfig(160, 5, depth=8, encoder="gru"), rows, revision),
-            bench_job(
-                SceneConfig(160, 5, depth=8, encoder="transformer"), rows, revision
-            ),
-        ]
-    return [
-        bench_job(SceneConfig(160, 5, depth=4), 64, revision),
-        bench_job(SceneConfig(256, 4, depth=8), 64, revision),
-        bench_job(SceneConfig(384, 6, depth=4), 64, revision),
-        bench_job(SceneConfig(384, 6, depth=8), 64, revision),
-        bench_job(SceneConfig(384, 6, depth=8, encoder="transformer"), 64, revision),
-        bench_job(SceneConfig(384, 6, depth=8), 256, revision),
-    ]
-
-
 def smoke_evaluations(state: ExperimentState) -> list[EvalJob]:
     """Verify that each local smoke produces a playable Scene checkpoint."""
     jobs = []
-    for training in (*training_jobs(stage="bench-a"), *encoder_jobs()):
-        assert training.smoke is not None
+    stages: tuple[Stage, ...] = (*BENCH_SCENES, "encoders")
+    for training in (job for stage in stages for job in training_jobs(stage=stage)):
+        if training.smoke is None:
+            continue
         roots = training_roots(
             state, training.model_copy(update={"config": training.smoke, "smoke": None})
         )
@@ -289,17 +282,6 @@ def smoke_evaluations(state: ExperimentState) -> list[EvalJob]:
 
 
 @dataclass(frozen=True)
-class SharedWindow:
-    """The overlap of the two started Etude attempts, from launcher evidence."""
-
-    runs: tuple[str, str]
-    machine: str
-    machine_class: str
-    start_ms: int
-    end_ms: int
-
-
-@dataclass(frozen=True)
 class EncoderRun:
     encoder: str
     seed: int
@@ -314,7 +296,7 @@ class EncoderRun:
 def encoder_runs(state: ExperimentState) -> tuple[list[EncoderRun], list[str]]:
     runs = []
     missing = []
-    for job in encoder_jobs():
+    for job in training_jobs():
         roots = training_roots(state, job.model_copy(update={"smoke": None}))
         for seed in job.seeds:
             label = f"{job.name}@{seed}"
@@ -354,113 +336,176 @@ def encoder_runs(state: ExperimentState) -> tuple[list[EncoderRun], list[str]]:
     return runs, missing
 
 
-def run_placement(arm: EncoderRun) -> tuple[Status, RunWriter, int] | None:
+@dataclass(frozen=True)
+class EqualTime:
+    state: Literal["pending", "ineligible", "eligible"]
+    reasons: tuple[str, ...]
+    checkpoints: dict[str, CheckpointRecord] | None = None
+
+
+def run_placement(arm: EncoderRun) -> tuple[Status, RunWriter] | EqualTime:
+    """Admit the started writer independently of checkpoint completion."""
     status, stored = arm.run.status, arm.run.stored
-    endpoint = arm.saved.get(ENDPOINT.updates)
+    if status is None or status.attempts == 0 or stored is None or not stored.writers:
+        return EqualTime(
+            "pending", (f"{arm.label}: awaiting launcher and writer records",)
+        )
     if (
-        status is None
-        or status.attempts != 1
-        or status.shared != 2
-        or status.machine is None
-        or not isinstance(status.hardware, GPU)
-        or status.hardware.id not in ("L4", "NVIDIA L4")
-        or status.hardware.count != 1
-        or stored is None
+        status.attempts != 1
+        or status.shared > 2
+        or status.done
+        and status.shared != 2
         or len(stored.writers) != 1
-        or endpoint is None
-        or endpoint.wall_ms is None
+        or status.hardware is not None
+        and (
+            not isinstance(status.hardware, GPU)
+            or status.hardware.id not in ("L4", "NVIDIA L4")
+            or status.hardware.count != 1
+        )
     ):
-        return None
+        return EqualTime(
+            "ineligible", (f"{arm.label}: requires one writer and a two-slot L4",)
+        )
     (writer,) = stored.writers
     if (
-        writer.pod is None
+        status.shared != 2
+        or status.machine is None
+        or status.hardware is None
+        or status.attempt is None
+        or writer.pod is None
         or writer.attempt is None
-        or writer.attempt != status.attempt
         or writer.commit is None
-        or stored.outcome is None
-        or stored.outcome.writer != writer.writer
-        or stored.outcome.state != "finished"
     ):
-        return None
-    return status, writer, endpoint.wall_ms
+        return EqualTime(
+            "pending", (f"{arm.label}: awaiting complete two-slot placement evidence",)
+        )
+    if writer.attempt != status.attempt:
+        return EqualTime(
+            "ineligible", (f"{arm.label}: writer differs from launcher attempt",)
+        )
+    return status, writer
 
 
-def shared_windows(runs: Sequence[EncoderRun]) -> tuple[SharedWindow, ...]:
-    """Confirm actual RunPod overlap from started writers and durable endpoints."""
-    windows = []
-    revisions = set()
+def equal_time(runs: Sequence[EncoderRun]) -> EqualTime:
+    """Check immutable starts before selecting saves from the shared active window."""
+    eligible: dict[str, list[CheckpointRecord]] = {}
+    findings: list[EqualTime] = []
+    revisions: set[str | None] = set()
     for seed in ENDPOINT.seeds:
         paired = [arm for arm in runs if arm.seed == seed]
         if len(paired) != 2:
+            findings.append(
+                EqualTime("pending", (f"seed {seed}: awaiting both encoder runs",))
+            )
             continue
-        left, right = (run_placement(arm) for arm in paired)
-        if left is None or right is None:
+        first, second = (run_placement(arm) for arm in paired)
+        if isinstance(first, EqualTime) or isinstance(second, EqualTime):
+            findings.extend(
+                item for item in (first, second) if isinstance(item, EqualTime)
+            )
             continue
-        a, first, end_first = left
-        b, second, end_second = right
+        a, left = first
+        b, right = second
+        revisions.update((left.commit, right.commit))
         if (
-            a.machine is None
-            or a.machine != b.machine
-            or first.pod != second.pod
-            or first.attempt == second.attempt
+            a.machine != b.machine
+            or left.pod != right.pod
+            or left.attempt == right.attempt
         ):
+            findings.append(
+                EqualTime("ineligible", (f"seed {seed}: writers did not share one L4",))
+            )
             continue
-        revisions.update((first.commit, second.commit))
-        windows.append(
-            SharedWindow(
-                (paired[0].run.address, paired[1].run.address),
-                a.machine,
-                "RunPod L4",
-                max(first.started_ms, second.started_ms),
-                min(end_first, end_second),
+        start = max(left.started_ms, right.started_ms)
+        origins = [arm.saved.get(0) for arm in paired]
+        for arm, origin in zip(paired, origins, strict=True):
+            if origin is None or origin.wall_ms is None:
+                findings.append(
+                    EqualTime(
+                        "pending", (f"{arm.label}: awaiting timestamped u0 save",)
+                    )
+                )
+            elif origin.wall_ms < start:
+                early = (start - origin.wall_ms) / 1000
+                findings.append(
+                    EqualTime(
+                        "ineligible",
+                        (
+                            f"{arm.label}: u0 precedes shared writer start by {early:.3f} s",
+                        ),
+                    )
+                )
+        endpoints = []
+        for arm, writer in zip(paired, (left, right), strict=True):
+            stored = arm.run.stored
+            assert stored is not None
+            outcome = stored.outcome
+            endpoint = arm.saved.get(ENDPOINT.updates)
+            if arm.run.state == "failed":
+                findings.append(
+                    EqualTime(
+                        "ineligible",
+                        (
+                            f"{arm.label}: training failed before a finished u{ENDPOINT.updates} save",
+                        ),
+                    )
+                )
+            elif outcome is not None and outcome.writer != writer.writer:
+                findings.append(
+                    EqualTime(
+                        "ineligible",
+                        (f"{arm.label}: outcome differs from started writer",),
+                    )
+                )
+            elif (
+                outcome is None
+                or outcome.state != "finished"
+                or endpoint is None
+                or endpoint.wall_ms is None
+            ):
+                findings.append(
+                    EqualTime(
+                        "pending",
+                        (f"{arm.label}: awaiting finished u{ENDPOINT.updates} save",),
+                    )
+                )
+            else:
+                endpoints.append(endpoint.wall_ms)
+        if len(endpoints) != 2:
+            continue
+        end = min(endpoints)
+        for arm, origin in zip(paired, origins, strict=True):
+            if origin is None or origin.wall_ms is None or origin.wall_ms < start:
+                continue
+            eligible[arm.label] = [
+                saved
+                for update, saved in arm.saved.items()
+                if 0 < update <= ENDPOINT.updates
+                and saved.wall_ms is not None
+                and origin.wall_ms <= saved.wall_ms <= end
+            ]
+            if not eligible[arm.label]:
+                findings.append(
+                    EqualTime(
+                        "ineligible",
+                        (f"{arm.label}: no active checkpoint in shared window",),
+                    )
+                )
+    if len(revisions) > 1:
+        findings.append(
+            EqualTime(
+                "ineligible", ("encoder writers used different source revisions",)
             )
         )
-    return tuple(windows) if len(revisions) == 1 else ()
-
-
-def equal_time(
-    runs: Sequence[EncoderRun], windows: Sequence[SharedWindow]
-) -> tuple[dict[str, CheckpointRecord], list[str]]:
-    if len(runs) != len(ENCODERS) * len(ENDPOINT.seeds):
-        return {}, ["equal time: all four encoder runs are required"]
-    eligible: dict[str, list[CheckpointRecord]] = {}
-    errors = []
-    machine_classes = set()
-    for arm in runs:
-        own = [
-            window
-            for window in windows
-            if arm.run.address in window.runs
-            and {member.run.address for member in runs if member.seed == arm.seed}
-            == set(window.runs)
-        ]
-        if len(own) != 1:
-            errors.append(f"{arm.label}: missing verified two-process training window")
-            continue
-        (window,) = own
-        machine_classes.add(window.machine_class)
-        if arm.run.status is not None and (
-            arm.run.status.machine != window.machine or arm.run.status.attempts != 1
-        ):
-            errors.append(f"{arm.label}: shared window disagrees with launcher status")
-            continue
-        origin = arm.saved.get(0)
-        if origin is None or origin.wall_ms is None or origin.wall_ms < window.start_ms:
-            errors.append(f"{arm.label}: training began outside verified shared window")
-            continue
-        eligible[arm.label] = [
-            saved
-            for update, saved in arm.saved.items()
-            if update > 0
-            and saved.wall_ms is not None
-            and origin.wall_ms <= saved.wall_ms <= window.end_ms
-        ]
-        if not eligible[arm.label]:
-            errors.append(f"{arm.label}: no saved active checkpoint in shared window")
-    if errors:
-        return {}, errors
-    if len(machine_classes) != 1:
-        return {}, ["equal time: shared windows used different machine classes"]
+    if findings:
+        state = (
+            "ineligible"
+            if any(item.state == "ineligible" for item in findings)
+            else "pending"
+        )
+        return EqualTime(
+            state, tuple(reason for item in findings for reason in item.reasons)
+        )
 
     def seconds(record: CheckpointRecord) -> float:
         return record.at["training_seconds"]
@@ -487,8 +532,10 @@ def equal_time(
         }
         clocks = [seconds(record) for record in selected.values()]
         if comparable_time(min(clocks), max(clocks)):
-            return selected, []
-    return {}, ["equal time: no four shared-window checkpoints agree within 15%"]
+            return EqualTime("eligible", (), selected)
+    return EqualTime(
+        "ineligible", ("no four shared-window checkpoints agree within 15%",)
+    )
 
 
 def play_complete_deals(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
@@ -542,19 +589,47 @@ class ScoredCheckpoint:
 
 
 @dataclass(frozen=True)
+class ArchivePin:
+    control: ControlRun
+    milestone: ControlCheckpoint
+
+    @classmethod
+    def at(cls, control: ControlRun, update: int) -> "ArchivePin":
+        return cls(
+            control, next(pin for pin in control.checkpoints if pin.updates == update)
+        )
+
+    @cached_property
+    def player(self) -> CheckpointPlayer:
+        return self.control.player(self.milestone.updates)
+
+    def scored(self) -> ScoredCheckpoint:
+        artifact = self.player.checkpoint.artifact
+        assert artifact.sha256 is not None and artifact.size_bytes is not None
+        return ScoredCheckpoint(
+            f"{self.control.experiment}/{self.control.run}",
+            self.milestone.updates,
+            self.milestone.training_seconds,
+            artifact.sha256,
+            artifact.size_bytes,
+        )
+
+
+@dataclass(frozen=True)
 class Comparison:
     family: str
     label: str
     first: CheckpointRecord
-    second: CheckpointRecord | CheckpointPlayer | Code
+    second: CheckpointRecord | ArchivePin | Code
     deals: range
-    archive: ScoredCheckpoint | None = None
 
     def job(self, corpus: Input, environment: Environment) -> EvalJob:
         records = (self.first,)
         if isinstance(self.second, CheckpointRecord):
             records += (self.second,)
             opponent = saved_player(self.second)
+        elif isinstance(self.second, ArchivePin):
+            opponent = self.second.player
         else:
             opponent = self.second
         return EvalJob(
@@ -583,22 +658,9 @@ class Comparison:
         )
 
 
-def archived_checkpoint(control: ControlRun, update: int) -> ScoredCheckpoint:
-    pin = next(
-        checkpoint for checkpoint in control.checkpoints if checkpoint.updates == update
-    )
-    return ScoredCheckpoint(
-        f"{control.experiment}/{control.run}",
-        update,
-        pin.training_seconds,
-        pin.sha256,
-        pin.size_bytes,
-    )
-
-
 def comparisons(
     state: ExperimentState,
-) -> tuple[list[Comparison], list[str]]:
+) -> tuple[list[Comparison], list[str], EqualTime]:
     runs, missing = encoder_runs(state)
     revisions = {
         writer.commit
@@ -607,9 +669,10 @@ def comparisons(
         for writer in arm.run.stored.writers
         if writer.commit is not None
     }
+    timing = equal_time(runs)
     if len(revisions) > 1:
-        return [], [*missing, "encoder jobs used different source revisions"]
-    matched, time_missing = equal_time(runs, shared_windows(runs))
+        return [], [*missing, "encoder jobs used different source revisions"], timing
+    matched = timing.checkpoints
     matchups = []
     for update in (100, 200, ENDPOINT.updates):
         endpoint = update == ENDPOINT.updates
@@ -662,9 +725,8 @@ def comparisons(
                                 tag,
                                 f"{tag}-{arm.label}-vs-{pin.seed}",
                                 saved,
-                                pin.player(pinned_update),
+                                ArchivePin.at(pin, pinned_update),
                                 deals,
-                                archived_checkpoint(pin, pinned_update),
                             )
                         )
                 matchups.append(
@@ -672,15 +734,14 @@ def comparisons(
                         "anchor-u2000",
                         f"anchor-u2000-{arm.label}",
                         saved,
-                        LARGE_40902.player(2000),
+                        ArchivePin.at(LARGE_40902, 2000),
                         ANCHOR_DEALS,
-                        archived_checkpoint(LARGE_40902, 2000),
                     )
                 )
     missing.append(
         "Colab archive equal time: void for the selected RunPod L4 placement"
     )
-    return matchups, [*missing, *time_missing]
+    return matchups, missing, timing
 
 
 def scoring_jobs(matchups: Sequence[Comparison]) -> list[EvalJob]:
@@ -692,7 +753,7 @@ def scoring_jobs(matchups: Sequence[Comparison]) -> list[EvalJob]:
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
-    matchups, _ = comparisons(state)
+    matchups, _, _ = comparisons(state)
     return [*smoke_evaluations(state), *scoring_jobs(matchups)]
 
 
@@ -706,6 +767,8 @@ class DealScore:
     checkpoints: tuple[ScoredCheckpoint, ...] = ()
     execution: tuple[EvalConfig, ...] = ()
     incomplete_deals: tuple[int, ...] = ()
+    configured_precision: tuple[str, ...] = ()
+    missing_readings: tuple[str, ...] = ()
 
 
 def deal_interval(scores: Sequence[Sequence[float | None]]) -> RateInterval | None:
@@ -732,13 +795,21 @@ def held_out_index(config: EvalConfig) -> int:
     return seed - held_out_deal(0).seed
 
 
+def execution_receipts(rows: Iterable[EvalConfig | None]) -> tuple[EvalConfig, ...]:
+    receipts: list[EvalConfig] = []
+    for row in rows:
+        if row is not None and row not in receipts:
+            receipts.append(row)
+    return tuple(receipts)
+
+
 def endpoint_scores(
     state: ExperimentState,
     source: Path | str,
-) -> tuple[list[DealScore], list[str]]:
-    matchups, missing = comparisons(state)
+) -> tuple[list[DealScore], list[str], EqualTime]:
+    matchups, missing, timing = comparisons(state)
     if not matchups:
-        return [], missing
+        return [], missing, timing
     jobs = scoring_jobs(matchups)
     environment = jobs[0].tournament.environment
     scheduled = {}
@@ -767,12 +838,8 @@ def endpoint_scores(
         checkpoints = (ScoredCheckpoint.from_record(comparison.first),)
         if isinstance(comparison.second, CheckpointRecord):
             checkpoints += (ScoredCheckpoint.from_record(comparison.second),)
-        elif comparison.archive is not None:
-            checkpoints += (comparison.archive,)
-        execution: list[EvalConfig] = []
-        for deal in deals:
-            if deal.execution is not None and deal.execution not in execution:
-                execution.append(deal.execution)
+        elif isinstance(comparison.second, ArchivePin):
+            checkpoints += (comparison.second.scored(),)
         results.append(
             DealScore(
                 comparison.label,
@@ -781,11 +848,28 @@ def endpoint_scores(
                 sum(score is not None for score in scores),
                 deal_interval([scores]),
                 checkpoints,
-                tuple(execution),
+                execution_receipts(deal.execution for deal in deals),
                 tuple(
-                    i
-                    for i, score in zip(comparison.deals, scores, strict=True)
-                    if score is None
+                    held_out_index(deal.match.config)
+                    for deal in deals
+                    if deal.score is None
+                ),
+                tuple(
+                    sorted(
+                        {
+                            Deal.model_validate(deal.match.config).precision
+                            for deal in deals
+                        }
+                    )
+                ),
+                tuple(
+                    f"execution/{field}"
+                    for field in ("backend", "device", "precision")
+                    if not deals
+                    or any(
+                        deal.execution is None or field not in deal.execution
+                        for deal in deals
+                    )
                 ),
             )
         )
@@ -803,100 +887,284 @@ def endpoint_scores(
                     sum(r.delivered for r in pairs),
                     sum(r.complete for r in pairs),
                     deal_interval(scores),
+                    checkpoints=tuple(
+                        dict.fromkeys(cp for pair in pairs for cp in pair.checkpoints)
+                    ),
+                    execution=execution_receipts(
+                        row for pair in pairs for row in pair.execution
+                    ),
+                    configured_precision=tuple(
+                        sorted({p for pair in pairs for p in pair.configured_precision})
+                    ),
+                    missing_readings=tuple(
+                        sorted(
+                            {name for pair in pairs for name in pair.missing_readings}
+                        )
+                    ),
                 )
             )
-    return results, missing
+    return results, missing, timing
+
+
+GUARD_LIMITS = {
+    "numerical/nonfinite_count": 0,
+    "numerical/rejected_steps": 0,
+    "numerical/behavior_log_ratio_selected_abs_max": 0.2,
+    "coordinates/rss_bytes": 24 * 1024**3,
+    "coordinates/vram_peak_bytes": 11 * 1024**3,
+}
+ALL_ACTION_MAX = "numerical/behavior_log_ratio_abs_max"
+ALL_ACTION_MEAN = "numerical/behavior_log_ratio_abs_mean"
+EXECUTION_METRICS = ("execution/backend", "execution/device", "execution/precision")
 
 
 @dataclass(frozen=True)
 class TrainingGuards:
     line: str
+    training_state: RunState
     peaks: dict[str, float]
     failures: tuple[str, ...]
+    pending: tuple[str, ...]
 
 
-def training_guards(state: ExperimentState, source: Path | str) -> list[TrainingGuards]:
-    limits = {
-        "numerical/nonfinite_count": 0,
-        "numerical/rejected_steps": 0,
-        "numerical/behavior_log_ratio_selected_abs_max": 0.2,
-        "coordinates/rss_bytes": 24 * 1024**3,
-        "coordinates/vram_peak_bytes": 11 * 1024**3,
-    }
+@dataclass(frozen=True)
+class TrainingDiagnostics:
+    line: str
+    all_action_log_ratio_max: float | None
+    mean_update_all_action_log_ratio: float | None
+    unreadable_games: int | None
+    first_64_dropped_actions: int | None
+    configured_execution: dict[str, str]
+    execution: dict[str, tuple[str, ...]]
+    missing_readings: tuple[str, ...]
+
+
+def retained_training_counts(run: RunData) -> tuple[int | None, int | None]:
+    """Read terminal-run counts from verified Etude out members."""
+    ledgers = [
+        member
+        for member in run.out
+        if member.path.startswith("game-attempts/") and member.path.endswith(".jsonl")
+    ]
+    cutoffs = [
+        member
+        for member in run.out
+        if member.path.startswith("failures/action-cutoff-")
+        and member.path.endswith(".json")
+    ]
+    unreadable = None
+    dropped = None
+    with TemporaryDirectory(prefix="scene-score-") as temp:
+        for index, member in enumerate([*ledgers, *cutoffs]):
+            path = fetch_etude_checkpoint(
+                ArtifactRef(
+                    uri=member.uri, sha256=member.sha256, size_bytes=member.size_bytes
+                ),
+                Path(temp) / str(index),
+            )
+            if index < len(ledgers):
+                with path.open() as stream:
+                    count = sum(
+                        json.loads(row)["attempt"]["outcome"] == "unreadable"
+                        for row in stream
+                    )
+                unreadable = (unreadable or 0) + count
+            else:
+                counts = json.loads(path.read_bytes())["counts_by_kind"].values()
+                dropped = (dropped or 0) + sum(row["dropped_actions"] for row in counts)
+            if path.parent == Path(temp):
+                path.unlink()
+    return unreadable, dropped
+
+
+def training_readings(
+    state: ExperimentState, source: Path | str
+) -> tuple[list[TrainingGuards], list[TrainingDiagnostics]]:
     runs, _ = encoder_runs(state)
     if not runs:
-        return []
-    data = {
-        run.address: run
-        for run in read_all(
-            source,
-            state.experiment,
-            metrics=frozenset(limits),
-        )
-    }
+        return [], []
+    # Numeric projections drop the text columns that hold execution receipts.
+    data = {run.address: run for run in read_all(source, state.experiment)}
     guards = []
+    diagnostics = []
     expected = np.arange(1, ENDPOINT.updates + 1)
     for arm in runs:
         run = data.get(arm.run.stored_address or arm.run.address)
+        finished = arm.run.state == "finished"
         peaks = {}
         failures = []
-        for metric, limit in limits.items():
+        pending = []
+        for metric, limit in GUARD_LIMITS.items():
+            points = run.points(metric, "updates") if run is not None else None
+            if points is not None and len(points):
+                if not np.isfinite(points.y).all():
+                    failures.append(f"{metric}: nonfinite reading")
+                    continue
+                value = float(points.y.max())
+                peaks[metric] = value
+                if (
+                    value > limit
+                    or metric.endswith("selected_abs_max")
+                    and value == limit
+                ):
+                    failures.append(f"{metric}: peak {value:g}, limit {limit:g}")
+            if points is None or not np.array_equal(points.x, expected):
+                (failures if finished else pending).append(
+                    f"{metric}: incomplete u1–u{ENDPOINT.updates} history"
+                )
+        guards.append(
+            TrainingGuards(
+                arm.run.line, arm.run.state, peaks, tuple(failures), tuple(pending)
+            )
+        )
+
+        missing = ["combat/attack/saturated", "combat/block/saturated"]
+        all_action = {}
+        for metric, aggregate in ((ALL_ACTION_MAX, np.max), (ALL_ACTION_MEAN, np.mean)):
             points = run.points(metric, "updates") if run is not None else None
             if (
                 points is None
                 or not np.array_equal(points.x, expected)
                 or not np.isfinite(points.y).all()
             ):
-                failures.append(f"{metric}: incomplete u1–u{ENDPOINT.updates} history")
-                continue
-            value = float(points.y.max())
-            peaks[metric] = value
-            if value > limit or metric.endswith("selected_abs_max") and value == limit:
-                failures.append(f"{metric}: peak {value:g}, limit {limit:g}")
-        guards.append(TrainingGuards(arm.run.line, peaks, tuple(failures)))
-    return guards
+                missing.append(metric)
+            else:
+                all_action[metric] = float(aggregate(points.y))
+        receipt = {
+            metric.removeprefix("execution/"): tuple(
+                sorted(
+                    {
+                        label
+                        for block in (run.blocks if run is not None else ())
+                        for column in block.header.series
+                        if column.name == metric
+                        for label in column.labels
+                        if label is not None
+                    }
+                )
+            )
+            for metric in EXECUTION_METRICS
+        }
+        missing.extend(
+            f"execution/{name}" for name, values in receipt.items() if not values
+        )
+        unreadable, dropped = (
+            retained_training_counts(run)
+            if arm.run.state in ("finished", "failed") and run is not None
+            else (None, None)
+        )
+        if unreadable is None:
+            missing.append("unreadable_games")
+        if dropped is None:
+            missing.append("first_64_dropped_actions")
+        file = arm.run.stored.file if arm.run.stored is not None else None
+        assert file is not None and file.config_json is not None
+        config = Config.model_validate_json(file.config_json)
+        diagnostics.append(
+            TrainingDiagnostics(
+                arm.run.line,
+                all_action.get(ALL_ACTION_MAX),
+                all_action.get(ALL_ACTION_MEAN),
+                unreadable,
+                dropped,
+                {
+                    "backend": config.backend,
+                    "device": config.device,
+                    "precision": recommended_training_precision(
+                        config.device, config.scene
+                    ),
+                },
+                receipt,
+                tuple(missing),
+            )
+        )
+    return guards, diagnostics
+
+
+@dataclass(frozen=True)
+class WideEncoder:
+    state: Literal["pending", "ineligible", "guard failed", "selected"]
+    encoder: str | None
+    reasons: tuple[str, ...]
 
 
 def wide_encoder(
-    scores: Sequence[DealScore], guards: Sequence[TrainingGuards]
-) -> str | None:
-    """Apply the pre-scoring selection rule once the primary endpoint clears guards."""
-    if len(guards) != len(ENCODERS) * len(ENDPOINT.seeds) or any(
-        guard.failures for guard in guards
-    ):
-        return None
-    primary = next(
-        (score.rate for score in scores if score.label == "encoder-equal-time"), None
+    scores: Sequence[DealScore], guards: Sequence[TrainingGuards], timing: EqualTime
+) -> WideEncoder:
+    """Apply the frozen switch rule and the dated fallback after replay and guards."""
+    failures = tuple(
+        f"{guard.line}: {reason}" for guard in guards for reason in guard.failures
     )
-    if primary is None:
-        return None
-    return "transformer" if primary.mean >= 0.55 and primary.lower > 0.5 else "gru"
+    if failures:
+        return WideEncoder("guard failed", None, failures)
+    failed = tuple(
+        f"{guard.line}: training failed"
+        for guard in guards
+        if guard.training_state == "failed"
+    )
+    if failed:
+        return WideEncoder("ineligible", None, failed)
+    if len(guards) != len(ENCODERS) * len(ENDPOINT.seeds) or any(
+        guard.pending for guard in guards
+    ):
+        return WideEncoder(
+            "pending", None, ("awaiting complete training guard histories",)
+        )
+    if timing.state == "pending":
+        return WideEncoder("pending", None, timing.reasons)
+    endpoint = (
+        f"encoder-u{ENDPOINT.updates}"
+        if timing.state == "ineligible"
+        else "encoder-equal-time"
+    )
+    rate = next((score.rate for score in scores if score.label == endpoint), None)
+    if rate is None:
+        return WideEncoder(
+            "pending", None, (f"awaiting replay-complete {endpoint} grid",)
+        )
+    if timing.state == "ineligible":
+        return WideEncoder(
+            "selected", "gru", ("incumbent retained, equal-time endpoint unavailable",)
+        )
+    if rate.mean >= 0.55 and rate.lower > 0.5:
+        return WideEncoder(
+            "selected", "transformer", ("equal-time score cleared the switch bar",)
+        )
+    return WideEncoder(
+        "selected", "gru", ("equal-time score did not clear the switch bar",)
+    )
+
+
+@dataclass(frozen=True)
+class ScoreReadout:
+    scores: list[DealScore]
+    missing: list[str]
+    equal_time: Literal["pending", "ineligible", "eligible"]
+    equal_time_reasons: tuple[str, ...]
+    training_guards: list[TrainingGuards]
+    training_diagnostics: list[TrainingDiagnostics]
+    encoder_for_wide_run: WideEncoder
 
 
 def main() -> None:
-    import argparse
-    from dataclasses import asdict
-    import json
-
     parser = argparse.ArgumentParser(
         description="Read replay-complete Scene deal scores"
     )
     parser.add_argument("--source", required=True)
     args = parser.parse_args()
     state = observe(args.source, "tla_scene_scale")
-    scores, missing = endpoint_scores(state, args.source)
-    guards = training_guards(state, args.source)
-    print(
-        json.dumps(
-            {
-                "scores": [asdict(score) for score in scores],
-                "ineligible": missing,
-                "training_guards": [asdict(guard) for guard in guards],
-                "encoder_for_wide_run": wide_encoder(scores, guards),
-            },
-            indent=2,
-        )
+    scores, missing, timing = endpoint_scores(state, args.source)
+    guards, diagnostics = training_readings(state, args.source)
+    readout = ScoreReadout(
+        scores,
+        missing,
+        timing.state,
+        timing.reasons,
+        guards,
+        diagnostics,
+        wide_encoder(scores, guards, timing),
     )
+    print(TypeAdapter(ScoreReadout).dump_json(readout, indent=2).decode())
 
 
 def report() -> Report:
