@@ -1211,8 +1211,14 @@ impl<'game> Projection<'game> {
                     } else {
                         Some(AskTerm::SelectCards)
                     };
+                    // A look at the library's top asks with its captured
+                    // predicate, as a search asks with its zone's.
                     self.ask_text = program(&(
-                        from.as_ref().map(|from| (from.zone, &from.predicate)),
+                        from.as_ref()
+                            .map(|from| (from.zone, &from.predicate))
+                            .or(inspected
+                                .as_ref()
+                                .map(|predicate| (ZoneType::Library, predicate))),
                         min.saturating_sub(selected.len()),
                         max - selected.len(),
                     ))?;

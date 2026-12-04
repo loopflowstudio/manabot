@@ -57,7 +57,13 @@ impl Projection<'_> {
         choice: &Decision,
     ) -> Result<usize, SceneReadError> {
         let node = self.resolving_node(frame, choice)?;
-        if frame.batch.is_some() {
+        // A move that only reorders a library asks its order beside an
+        // empty batch; only a pending event is the prompt.
+        if frame
+            .batch
+            .as_ref()
+            .is_some_and(|batch| batch.cursor < batch.events.len())
+        {
             self.event_prompt(frame)?;
             self.context.push((answer(AnswerLabel::Resolving), node));
         } else {
