@@ -17,6 +17,7 @@ from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 from functools import partial
+from math import prod
 import os
 from pathlib import Path
 import random
@@ -1216,13 +1217,22 @@ def resume_training(
     state = require_continuation(backend)
     counts = Counts()
     restored: RestoredContinuation | None = None
-    model = settings.model.checkpoint_payload()
+    model = (
+        asdict(settings.scene)
+        if settings.scene is not None
+        else settings.model.checkpoint_payload()
+    )
     learning = settings.learning.model_dump(mode="json")
     agent = learner.agent
     if admission is not None:
         assert setup is not None
         admitted = admission.settings
-        resume_model(ModelConfig.from_checkpoint(admitted["model"]), settings.model)
+        if admitted.get("scene") != settings.scene:
+            raise ValueError("saved Scene architecture differs from this run")
+        if settings.scene is None:
+            if "model" not in admitted:
+                raise ValueError("saved v11 training attempt has no model")
+            resume_model(ModelConfig.from_checkpoint(admitted["model"]), settings.model)
         resume_observation(
             ObservationConfig.from_checkpoint(admitted["observation"]),
             settings.observation,
@@ -1255,7 +1265,14 @@ def resume_training(
                 f"resume from the revision that started the run ({written_by})"
             )
         if counts.model is not None:
-            resume_model(ModelConfig.from_checkpoint(counts.model), settings.model)
+            if settings.scene is None:
+                resume_model(ModelConfig.from_checkpoint(counts.model), settings.model)
+            elif "width" in counts.model:
+                if counts.model != model:
+                    raise ValueError("saved Scene architecture differs from this run")
+            # compatibility: remove in 0.4.0 (Scene v11 model companion)
+            # Early Scene saves carried a v11 model in counts. The attempt
+            # above binds their Scene configuration, and restore checks tensors.
         resume_teacher(counts.teacher_sha256, teacher_sha256, updates=counts.updates)
         if counts.learning is not None:
             resume_learning(counts.learning, learning)
@@ -1416,7 +1433,18 @@ def self_play(
         )
 
         coordinates = {"updates": counts.updates, **clocks(counts)}
-        if coordinates.keys() - {clock.name for clock in run.clocks}:
+        if settings.scene is not None:
+            run.log(
+                {
+                    "model/parameters": sum(
+                        prod(shape)
+                        for shape in state.parameter_shapes(learner.agent).values()
+                    ),
+                    "model/feedforward_dim": settings.scene.feedforward_dim,
+                },
+                **coordinates,
+            )
+        elif coordinates.keys() - {clock.name for clock in run.clocks}:
             # An implicit track declares clocks on use. Record the starting
             # position without advancing the first step or publishing a policy.
             run.log(**coordinates)

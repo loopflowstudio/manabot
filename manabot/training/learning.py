@@ -8,9 +8,11 @@ from pydantic import Field, model_validator
 from manabot.infra.config import (
     BF16_MIN_HIDDEN_DIM,
     ModelConfig,
+    aligned_training_head_width,
     cuda_bf16_model_supported,
 )
 from manabot.infra.schema import Strict
+from manabot.scene.config import SceneConfig
 
 BatchClosure = Literal["exact-quota", "complete-games"]
 
@@ -231,7 +233,7 @@ TrainingBackend = Literal["torch", "mlx"]
 
 def recommended_training_precision(
     device: TrainingDevice,
-    model: ModelConfig,
+    model: ModelConfig | SceneConfig,
     *,
     backend: TrainingBackend = "torch",
 ) -> Precision:
@@ -245,12 +247,19 @@ def recommended_training_precision(
         raise ValueError(f"unsupported training backend: {backend!r}")
     if device not in ("cpu", "mps", "cuda"):
         raise ValueError(f"unsupported training device: {device!r}")
+    width = model.width if isinstance(model, SceneConfig) else model.hidden_dim
     if backend == "mlx":
         if device == "cuda":
             raise ValueError("MLX training does not support CUDA")
-        if device == "mps" and model.hidden_dim >= BF16_MIN_HIDDEN_DIM:
+        if device == "mps" and width >= BF16_MIN_HIDDEN_DIM:
             return "bf16"
         return "float32"
-    if device == "cuda" and cuda_bf16_model_supported(model):
+    bf16 = (
+        model.width >= BF16_MIN_HIDDEN_DIM
+        and aligned_training_head_width(model.width, model.heads)
+        if isinstance(model, SceneConfig)
+        else cuda_bf16_model_supported(model)
+    )
+    if device == "cuda" and bf16:
         return "bf16"
     return "float32"

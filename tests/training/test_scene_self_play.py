@@ -1,6 +1,7 @@
 """Exercise Scene through native self-play, rollout admission and Adam."""
 
-from contextlib import closing, nullcontext
+from collections.abc import Callable
+from contextlib import ExitStack, closing, nullcontext
 from functools import partial
 import json
 from pathlib import Path
@@ -108,6 +109,7 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
 @pytest.mark.parametrize(
     "scene",
     [
+        pytest.param(SceneConfig(64, 4, 2), id="w64l2-gru"),
         pytest.param(SceneConfig(160, 5, 8), id="w160l8-gru"),
         pytest.param(SceneConfig(160, 5, 8, "transformer"), id="w160l8-transformer"),
         pytest.param(SceneConfig(160, 5, 4), id="w160l4-gru"),
@@ -213,6 +215,8 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                     f"max legal log-prob error {(policy - reference[0]).abs().max().item():.8g}, "
                     f"max value error {(value - reference[1]).abs().max().item():.8g}"
                 )
+            if scene == SceneConfig(384, 6, 4) and step == 0:
+                scene_parity_diagnostics(model, learner, admitted, rows, warm, device)
             try:
                 for source, scores in results.items():
                     torch.testing.assert_close(
@@ -223,7 +227,10 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                         msg=lambda message: f"{source}: {message}",
                     )
             except AssertionError:
-                scene_parity_diagnostics(model, learner, admitted, rows, warm, device)
+                if scene != SceneConfig(384, 6, 4) or step != 0:
+                    scene_parity_diagnostics(
+                        model, learner, admitted, rows, warm, device
+                    )
                 raise
             if step == 0:
                 actions = torch.from_numpy(sampled.actions).to(device)
@@ -258,15 +265,74 @@ def scene_parity_diagnostics(
         inference.forward_distribution(warm_input)
         grouped = on_device(model.prepare(rows, inference=True), device)
         warmed = model.encode_programs(grouped.programs, inference)
+        cold, hot = (
+            critic_stages(model, grouped, programs) for programs in (uncached, warmed)
+        )
+        deltas = {
+            stage: (value - cold[stage]).abs().max().item()
+            for stage, value in hot.items()
+        }
         print(
             f"Program encoder grad-mode delta {(uncached - programs).abs().max().item():.8g}, "
             f"program encoder cache-group delta {(warmed - uncached).abs().max().item():.8g}, "
-            f"trunk grad-mode delta at fixed programs {(same_programs - nodes).abs().max().item():.8g}"
+            f"trunk grad-mode delta at fixed programs {(same_programs - nodes).abs().max().item():.8g}, "
+            f"warm/cold critic stage deltas {deltas}"
+        )
+        linear = model.value_node.forward
+
+        def float32_value_node(nodes: torch.Tensor) -> torch.Tensor:
+            with torch.autocast(model.device_type, enabled=False):
+                return linear(nodes.float())
+
+        with patch.object(model.value_node, "forward", float32_value_node):
+            cold, hot = (
+                critic_stages(model, grouped, programs)
+                for programs in (uncached, warmed)
+            )
+        print(
+            "warm/cold with fp32 value_node: "
+            f"{(hot['value'] - cold['value']).abs().max().item():.8g}"
         )
 
 
+def critic_stages(
+    model: ScenePolicy, admitted: PreparedScene[torch.Tensor], programs: torch.Tensor
+) -> dict[str, torch.Tensor]:
+    outputs: dict[str, torch.Tensor] = {}
+
+    def record(
+        stage: str,
+    ) -> Callable[[torch.nn.Module, tuple[object, ...], torch.Tensor], None]:
+        def save(
+            _module: torch.nn.Module, _inputs: tuple[object, ...], output: torch.Tensor
+        ) -> None:
+            outputs[stage] = output.float()
+
+        return save
+
+    def pooled(_module: torch.nn.Module, inputs: tuple[torch.Tensor, ...]) -> None:
+        (value_input,) = inputs
+        outputs["pooled"] = value_input[:, : model.config.width].float()
+        outputs["value_input"] = value_input.float()
+
+    with ExitStack() as hooks:
+        for stage, block in enumerate(model.blocks):
+            hooks.callback(
+                block.register_forward_hook(record(f"block {stage + 1}")).remove
+            )
+        hooks.callback(
+            model.value_node.register_forward_hook(record("value_node")).remove
+        )
+        hooks.callback(model.value.register_forward_pre_hook(pooled).remove)
+        encoded = model.encode_batch(admitted.graph, programs)
+        outputs["trunk"] = encoded.nodes.float()
+        _, values = model.readout(admitted.graph, encoded)
+        outputs["value"] = values
+    return outputs
+
+
 def test_tla_scene_scale_bench_declarations() -> None:
-    stage_a = tla_scene_scale.training_jobs()
+    stage_a = tla_scene_scale.training_jobs(stage="bench-a")
     stage_b = tla_scene_scale.training_jobs(stage="bench-b")
     encoder_rows = tla_scene_scale.training_jobs(stage="bench-encoder-rows")
     assert {job.config.scene.encoder for job in stage_a} == {"gru", "transformer"}
@@ -293,7 +359,7 @@ def test_tla_scene_scale_cpu_smoke(
         pytest.skip("fetch the pinned TLA trophy corpus to run the CPU smoke")
     (job,) = [
         job
-        for job in tla_scene_scale.training_jobs()
+        for job in tla_scene_scale.encoder_jobs()
         if job.config.scene.encoder == encoder
     ]
     smoke = job.smoke
@@ -310,6 +376,12 @@ def test_tla_scene_scale_cpu_smoke(
     loaded, _ = TorchBackend().load_policy(policy)
     assert isinstance(loaded, ScenePolicy)
     assert loaded.config == job.config.scene
+    assert loaded.blocks[0].mlp[0].out_features == loaded.config.feedforward_dim == 800
+    assert loaded.parameter_count == sum(p.numel() for p in loaded.parameters())
+    (record,) = (tmp_path / "out").glob("runs/**/_training/config.json")
+    recorded = json.loads(record.read_bytes())["settings"]
+    assert recorded["scene"] == smoke.model_dump(mode="json")["scene"]
+    assert "model" not in recorded
     saved = read_state(tmp_path / "out" / "state")
     assert saved is not None and saved.record.at["updates"] == 1
     (evaluation,) = tla_scene_scale.eval_jobs(

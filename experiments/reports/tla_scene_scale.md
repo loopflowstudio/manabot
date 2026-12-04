@@ -39,12 +39,13 @@ USD 0.00.
 
 ## Validate and inspect
 
-Fetch the TLA trophy pool corpus once per worktree, validate the bench stages
-offline, and run the Scene parity and recipe smoke tests.
+Fetch the TLA trophy pool corpus once per worktree. Check the u300 jobs and
+the three L4 bench stages offline, then run the Scene parity and smoke tests.
 
 ```sh
 doppler run -p manabot -c prd -- uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
 ETUDE_HOME=$(mktemp -d) uv run --no-sync etude check experiments/tla_scene_scale.py
+ETUDE_HOME=$(mktemp -d) uv run --no-sync etude check experiments/tla_scene_scale.py --stage bench-a
 ETUDE_HOME=$(mktemp -d) uv run --no-sync etude check experiments/tla_scene_scale.py --stage bench-b
 ETUDE_HOME=$(mktemp -d) uv run --no-sync etude check experiments/tla_scene_scale.py --stage bench-encoder-rows
 uv run --no-sync python -m pytest -qs \
@@ -62,7 +63,7 @@ export ETUDE_HOME="$scene_smoke/home" ETUDE_TRACK_DIR="$scene_smoke/track"
 export ETUDE_OUTPUT_DIR="$scene_smoke/eval-out" MANABOT_EVAL_DEVICE=cpu
 mkdir -p "$ETUDE_OUTPUT_DIR"
 for encoder in gru transformer; do
-  job="bench-w160l8-${encoder}-r64-fp32-critic"
+  job="scene-w160l8-${encoder}"
   config=$(uv run --no-sync python -c 'import sys; from experiments.tla_scene_scale import training_jobs; print(next(job.smoke.model_dump_json() for job in training_jobs() if job.name == sys.argv[1]))' "$job")
   uv run --no-sync etude train experiments/tla_scene_scale.py --job "$job" --seed 40901 --config "$config"
 done
@@ -535,7 +536,18 @@ Under `tla_scene_scale/bench-w384l8-transformer-r64-fp32-critic@40901`,
 Etude retained `out/game-journals/{operation.json,escalations.jsonl,stacks.txt,vector-0.snapshot.json}`.
 The launcher showed update 7, while the durable metrics and rolling save
 both end at update 6. The benchmark has its initial raw policy and no
-update-8 milestone. The stall's cause remains open.
+update-8 milestone. The final remote action remains unknown.
+
+On the same native source as the rental, replay stream 56 (seed 52493)
+from the retained snapshot with a one-slot vector, outcomes-only step
+buffers, the recorded player setups, and `skip_trivial=true`. Action 235
+(zero-based raw index 1, `DeclineChoice` in `LookAndSelect`) took 47.44 s
+in gameplay. A native stack sample three seconds into the call found
+`Game::priority_action_space` checking activation affordability through
+`CoupledPayment::plan` and recursive `CoupledSearch::visit` / `after`.
+The sampled branch was evaluating the layered board for mana triggers in
+`Game::produce_tap`. This is a slow action in the acknowledged prefix.
+The engine follow-up is MTG-701.
 
 The stalled run was cancelled and Etude confirmed rental deletion. The
 launcher estimated **USD 0.32** for the shared machine and showed **USD
@@ -559,9 +571,7 @@ before pricing. Its solo 64-row run provides parity and six memory readings.
 Investigate the native collection stall before relying on that configuration
 for full training.
 
-The current Pass 2 spending cap, or an archive-compatible placement,
-must be settled before full training. Playing strength and encoder
-selection await held-out games.
+Playing strength and encoder selection await held-out games.
 
 ## Endpoint amendment, 2026-12-04
 
@@ -578,6 +588,27 @@ endpoint requires verified two-process training windows for both seed pairs
 and four comparable saved active clocks within 15%. The u400 archives remain
 strength anchors on the primary deals. Pass 3 compares depth at 256 rows
 for both w160l4 and w160l8. w384l4 is excluded after its critic parity failure.
+
+The u300 recipe's local GRU smoke logged an 800-wide trunk FFN and
+5,043,202 trainable parameters from the loaded Scene architecture. Its
+raw u1 checkpoint (`810af9ffea92836215b72d8be7d26dd48e536f12b11c7a2ea6b85944c428f9a0`)
+reopened and delivered four valid Command-replayed legs against the
+pinned screen-ep2 control on Torch CPU. This smoke checks the serving path.
+
+### Wide critic diagnostic
+
+With a fixed forward mode at w384l4, both printings paths use the same
+graph and differ only in their program vectors. On MPS BF16, cache
+grouping changed program vectors by `1.19e-7`. The first appreciable
+amplification was at trunk block 2 (max delta `0.00195`). It reached
+`0.015625` at the BF16 `value_node` projection, then `0.00368` after
+pooling and `0.000130` at the final critic. Running only `value_node`
+in float32 changed that final delta to `0.000184`, within the original
+`0.002` tolerance but larger on this device. CPU float32 stayed within
+`5.97e-7`. The L4 evidence identifies warm printing-group differences
+as the input to the failing critic. Its intermediate-stage measurement
+and float32 projection probe still require CUDA. Shared forward arithmetic
+stays fixed, and w384l4 remains excluded.
 
 ## Scoring & guards
 
@@ -614,6 +645,27 @@ Command replay over all four crossed deck/seat legs per deal:
   - Combat-probe saturation (`combat/attack/saturated`,
     `combat/block/saturated`) explicitly marked **unmeasured** for Scene
 
+### Read scores from one source
+
+Use the same Etude source for training records, launcher placement and
+replay deliveries. From the launcher that holds the RunPod statuses, run:
+
+```sh
+doppler run -p manabot -c prd -- uv run --no-sync etude eval experiments/tla_scene_scale.py --source r2://manabot/jobs
+doppler run -p manabot -c prd -- uv run --no-sync python -m experiments.tla_scene_scale --source r2://manabot/jobs
+```
+
+The JSON readout includes checkpoint lines, digests, updates and active
+clocks, execution receipts, incomplete deal indices, guard readings and
+the encoder selected for the wide run. Each equal-time seed pair needs
+two started writers on the same RunPod L4 with two occupied slots. The
+overlap starts at the later writer start and ends at the earlier u300 save.
+Each eligible checkpoint must follow a u0 save within that overlap. The
+scorer uses the latest common active time with four saved checkpoints
+within 15%. It withholds pooled scores until all four seed pairings have
+all four valid legs on every deal. Etude can retry failed deals with
+`--retry-failed`. The fixture exercises all these comparisons with synthetic weights and results in a local Etude store.
+
 ### Archived v11 recipe benchmarks
 
 Each archived opponent is pinned by full SHA-256 digest, byte count, and
@@ -622,6 +674,10 @@ recipe benchmark:
 
 | Benchmark | Run address | Seed | Active s | SHA-256 prefix | Recipe notes |
 | --- | --- | ---: | ---: | --- | --- |
+| `screen-ep1 u300` | `tla_aligned_bf16/screen-ep1@40901` | 40901 | 18,712 | `6897cd27dc9c` | 33,978,842 bytes |
+| `screen-ep1 u300` | `tla_aligned_bf16/screen-ep1@40902` | 40902 | 19,799 | `faa1dd2625d9` | 33,978,842 bytes |
+| `screen-ep2 u300` | `tla_aligned_bf16/screen-ep2@40901` | 40901 | 22,912 | `33ff427c1484` | 33,978,842 bytes |
+| `screen-ep2 u300` | `tla_aligned_bf16/screen-ep2@40902` | 40902 | 23,856 | `f78dde4b91ee` | 33,978,842 bytes |
 | `screen-ep1 u400` | `tla_aligned_bf16/screen-ep1@40901` | 40901 | 25,462 | `f7a23886b03b` | `v11 w160l8` `5×32`, FFN 1,280, 1 ep, no QK norm / z-loss |
 | `screen-ep1 u400` | `tla_aligned_bf16/screen-ep1@40902` | 40902 | 26,027 | `ae53acd268c6` | `v11 w160l8` `5×32`, FFN 1,280, 1 ep, no QK norm / z-loss |
 | `screen-ep2 u400` | `tla_aligned_bf16/screen-ep2@40901` | 40901 | 31,286 | `c4c90b1b86aa` | `v11 w160l8` `5×32`, FFN 1,280, 2 ep, no QK norm / z-loss (`tla-v2`) |

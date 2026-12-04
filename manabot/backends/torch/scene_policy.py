@@ -82,8 +82,9 @@ def multiplicity_keys(
 
 
 class SceneBlock(nn.Module):
-    def __init__(self, width: int, heads: int) -> None:
+    def __init__(self, config: SceneConfig) -> None:
         super().__init__()
+        width, heads = config.width, config.heads
         self.heads = heads
         self.attention_norm = nn.LayerNorm(width)
         self.qkv = nn.Linear(width, 3 * width)
@@ -102,9 +103,9 @@ class SceneBlock(nn.Module):
         nn.init.zeros_(self.reverse_message.weight)
         self.mlp_norm = nn.LayerNorm(width)
         self.mlp = nn.Sequential(
-            layer_init(nn.Linear(width, heads * width)),
+            layer_init(nn.Linear(width, config.feedforward_dim)),
             nn.ReLU(),
-            layer_init(nn.Linear(heads * width, width)),
+            layer_init(nn.Linear(config.feedforward_dim, width)),
         )
 
     def forward(
@@ -208,7 +209,7 @@ class ScenePolicy(nn.Module):
         self.operand = nn.Linear(1, width, bias=False)
         self.offered = nn.Embedding(2, width)
         self.edge_norm = nn.LayerNorm(width)
-        self.blocks = nn.ModuleList(SceneBlock(width, heads) for _ in range(depth))
+        self.blocks = nn.ModuleList(SceneBlock(self.config) for _ in range(depth))
         self.norm = nn.LayerNorm(width)
         self.score = nn.Sequential(
             layer_init(nn.Linear(4 * width, width)),

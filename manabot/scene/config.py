@@ -26,3 +26,7 @@ class SceneConfig:
             raise ValueError("Scene depth must be nonnegative")
         if self.encoder not in ("transformer", "gru", "separate-gru"):
             raise ValueError(f"unknown Scene program encoder {self.encoder!r}")
+
+    @property
+    def feedforward_dim(self) -> int:
+        return self.heads * self.width

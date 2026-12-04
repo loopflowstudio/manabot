@@ -20,6 +20,7 @@ from manabot.infra.config import MatchConfig
 from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.model.world import checkpoint_source
+from manabot.scene.config import SceneConfig
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import Learning
 from manabot.training.state.policy_sources import AdmittedPolicies, retain_policy
@@ -64,7 +65,8 @@ class SnapshotRequirements(TypedDict, total=False):
 
 
 class AdmittedSettings(TypedDict):
-    model: dict[str, object]
+    model: NotRequired[dict[str, object]]
+    scene: NotRequired[SceneConfig | None]
     observation: dict[str, object]
     learning: dict[str, object]
     # compatibility: remove in 0.4.0 (implicit training saves)
@@ -240,6 +242,8 @@ def resolved_settings(settings: SelfPlay) -> dict[str, object]:
     # serialize a multi-megabyte sampled roster into the attempt.
     sources = {"match", "deck_source", "pretrained", "teacher"}
     referenced = {name for name in sources if getattr(settings, name) is not None}
+    if settings.scene is not None:
+        referenced.add("model")
     values = settings.model_dump(mode="json", exclude={"world"} | referenced)
     values["run_settings"] = explicit_fields(settings.run_settings)
     if settings.game_errors is not None:

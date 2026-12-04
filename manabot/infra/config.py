@@ -493,8 +493,11 @@ class ModelConfig(BaseConfig):
 
 
 def has_aligned_head_width(model: ModelConfig) -> bool:
-    head_width = model.hidden_dim // model.num_attention_heads
-    return head_width % ATTENTION_HEAD_ALIGNMENT == 0
+    return aligned_training_head_width(model.hidden_dim, model.num_attention_heads)
+
+
+def aligned_training_head_width(width: int, heads: int) -> bool:
+    return (width // heads) % ATTENTION_HEAD_ALIGNMENT == 0
 
 
 def cuda_bf16_model_supported(model: ModelConfig) -> bool:
@@ -508,12 +511,17 @@ def cuda_bf16_model_supported(model: ModelConfig) -> bool:
 
 def validate_training_model(model: ModelConfig) -> ModelConfig:
     """Check alignment at recipe declaration so frozen models can still load."""
-    if model.attention_on and not has_aligned_head_width(model):
+    if model.attention_on:
+        validate_training_head_width(model.hidden_dim, model.num_attention_heads)
+    return model
+
+
+def validate_training_head_width(width: int, heads: int) -> None:
+    if not aligned_training_head_width(width, heads):
         raise ValueError(
             f"training attention head width must be divisible by {ATTENTION_HEAD_ALIGNMENT} "
-            f"(hidden_dim={model.hidden_dim}, num_attention_heads={model.num_attention_heads})"
+            f"(hidden_dim={width}, num_attention_heads={heads})"
         )
-    return model
 
 
 class RewardConfig(BaseConfig):
