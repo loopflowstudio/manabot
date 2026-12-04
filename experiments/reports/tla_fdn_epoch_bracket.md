@@ -43,6 +43,20 @@ The six runs share rental `rp-l40s-s6-6e4cb9c80e7d`. At update 100, both two-epo
 | `ep4-lr1` | 40 | 25 | 54 | 57 |
 | `ep4-lr3` | 32 | 16 | 58 | 57 |
 
+### Training health
+
+Active seconds and Adam steps per update are means across all delivered rows. Entropy, collection KL, critic explained variance and clip fraction are means over the final 20 delivered updates. Logit z RMS is the square root of mean logit z-loss over the same window. No update recorded a rejected or skipped step, nonfinite value or legal-probability underflow across 2,106 delivered rows.
+
+
+| Arm | Updates with metrics | Adam steps/update | Active s/update | Entropy | Collection KL | Critic EV | Logit z RMS | Clip fraction | Rejected steps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `ep1-lr1` | 400 | 40.4 | 51.3 | 0.341 | 0.0140 | 0.928 | 2.89 | 0.081 | 0 |
+| `ep1-lr4` | 106 | 41.4 | 60.9 | 0.510 | 0.0129 | 0.925 | 2.23 | 0.113 | 0 |
+| `ep2-lr1` | 400 | 82.4 | 71.7 | 0.386 | 0.0287 | 0.923 | 2.16 | 0.155 | 0 |
+| `ep2-lr3` | 400 | 80.9 | 70.9 | 0.418 | 0.0273 | 0.929 | 2.16 | 0.174 | 0 |
+| `ep4-lr1` | 400 | 158.7 | 93.8 | 0.528 | 0.0548 | 0.917 | 1.80 | 0.372 | 0 |
+| `ep4-lr3` | 400 | 161.4 | 93.0 | 0.564 | 0.0570 | 0.923 | 1.64 | 0.370 | 0 |
+
 ## Interpretation
 
 The update-100 results favor two epochs in equal-update head-to-head play on this seed. Later milestones and matched-time games address whether that advantage lasts or offsets the extra optimizer passes. The standing `tla-v3` recipe uses one epoch at the baseline rate.
