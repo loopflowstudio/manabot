@@ -1377,8 +1377,9 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
 
   - **Object reads.** `selector.count()` (`EffectValue::Objects`) counts the
     objects an `ObjectSelector` names (`Each`, `ZoneMatching`, `Zone`,
-    `Matching`, etc., including `Scope::YouOwnOpponentsControl` for permanents
-    you own that an opponent controls). `Moved.count()` counts committed
+    `Matching`, etc.). Use `Scope::Permanents(Whose { owned_by: Actor::You,
+    controlled_by: Actor::Opponent })` for permanents you own that an opponent
+    controls. `Moved.count()` counts committed
     moves. A filtered `Moved` count and a `Moved` property read both consider
     battlefield departures using last known information and other live
     arrivals using their current characteristics. A sacrificed token can

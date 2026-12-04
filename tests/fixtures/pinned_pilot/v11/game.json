@@ -792,5 +792,5 @@
     "winner": 1
   },
   "reason": "MTG-685 gives target clauses a zone set and shares ownership and control restrictions with trigger subjects and battlefield scopes.",
-  "revision": "63d2a764cda202514cfe2d81a1e2bf8e46cb2216"
+  "revision": "355fe6a0640070fa2b178cc174ee2462bc857d8f"
 }
