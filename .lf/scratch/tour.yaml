@@ -1,21 +1,29 @@
-at: aa40b806f78de0378ef3330847edc488e9de6a6b
+at: 60e9acdd20dcbe5d2a41c80e530959ab4711abc9
 first:
   - path: docs/deck-building.md
     why: Select a Limited format by host set
+  - path: docs/engine.md
+    why: Document FRA Constructed vs Limited Special Guests
   - path: scripts/cards/limited_sheets.py
-    why: FRA main-set membership and Special Guests release date
+    why: Whole-set FRA rule and Special Guests release date
   - path: scripts/cards/refresh_printings.py
-    why: Build the catalog index from those rules
+    why: Build boosters.tsv from the shared sheet rules
   - path: managym/cards/tests/cards/scryfall.rs
-    why: Exact union of FRA printings and ten guests
+    why: Exact union of 285 FRA printings and ten guests
   - path: tests/training/test_format_legality.py
-    why: Validate a pool-backed deck through the Python format
+    why: Validate a pool-backed FRA deck in Python
   - path: tests/infra/test_card_coverage_audit.py
-    why: Check booster targets and release-date selection
+    why: Check FRA booster target and unflagged-set fallback
   - path: managym/cards/src/boosters.tsv
-    why: Generated catalog memberships
+    why: Generated catalog memberships (+295 fra entries)
   - path: .lf/wave/coverage/targets/fra-boosters.tsv
-    why: Generated coverage targets for 280 non-basic cards
+    why: Generated coverage targets for 280 non-basic FRA cards
 hide:
   - path: .lf/scratch/concept-review.page.html
     why: Archived concept review
+  - path: .lf/scratch/qa.page.html
+    why: Archived QA report source
+  - path: .lf/scratch/qa.html
+    why: Compiled QA report
+  - path: .lf/scratch/ship-review.page.html
+    why: Ship-review page source

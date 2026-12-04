@@ -185,3 +185,8 @@ Academy while keeping the existing local logging and supported dependency range.
 - The Rust catalog test checks exact FRA membership. The Python test uses
   the public format to count 295 cards, admit a pool-backed deck containing
   Ajani Resolute and Necrodominance, and reject Force of Negation.
+- Headless ship-review kept `WHOLE_SET_BOOSTERS = {"fra"}`, the `2026-10-02`
+  release-date selector for `fra-spg`, and the FRA-scoped `boosters.tsv` diff
+  unchanged, left `LimitedSheet.indexed_in_boosters` removal and the 28-row
+  Scryfall snapshot drift with MTG-729 (no duplicate Task filed), and advanced
+  to delivery; Questions 1–2 remain open on `ship-review.page.html`.
