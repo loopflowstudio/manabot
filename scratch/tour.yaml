@@ -1,9 +1,13 @@
-at: 8b0c14613789a6c85d475aa897f0cdc5b75295c1
+at: 0109238b8c2fc92d45f9d176fc82dc025dffec36
 first:
   - path: experiments/reports/tla_compile.md
-    why: Same-host timing results, cold-start cost and incomplete control
+    why: Timing, replay, and the failed v3 numerical gate
   - path: experiments/tla_compile.py
-    why: One-host Etude job and retained cell measurements
+    why: Etude jobs for timing and fixed-input parity
+  - path: manabot/backends/torch/capture.py
+    why: Bounded capture of real collection and learner inputs
+  - path: tests/model/test_backend_capture.py
+    why: Parity check detects a changed critic
   - path: tests/training/test_tla_trophy_recipe.py
     why: Matched settings for both target model sizes
 hide: []
