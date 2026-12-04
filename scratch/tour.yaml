@@ -1,21 +1,23 @@
-at: 1af830d99dae215eb4f6d50f88ea404494d14f6e
+at: 3d0c4108563a8851bac51246c6ccbc9fa3907283
 first:
   - path: scratch/plan.md
-    why: Cohort, card witnesses and measured Dollhouse costs.
+    why: Card cohort, handoff checks and measured Dollhouse costs.
   - path: managym/cards/src/vow.rs
-    why: Printed cards and the abilities they compose.
-  - path: managym/state/src/ability.rs
-    why: Bindings required by each numeric expression.
+    why: Printed card text beside each executable ability.
+  - path: managym/state/src/card.rs
+    why: Cleave costs, spell profiles and printed permissions.
+  - path: managym/src/flow/cast_permission.rs
+    why: Face eligibility and visibility of exiled cards.
   - path: managym/src/flow/play.rs
-    why: Spell pricing supplies the selected face.
-  - path: managym/src/flow/resolution.rs
-    why: Evaluates source and cast bindings in composed expressions.
+    why: Priority routes and costs for each spell face.
+  - path: managym/src/flow/decision.rs
+    why: Resolution offers and execution share cast choices.
   - path: managym/src/flow/layers.rs
-    why: Independent batches share counts and skip dependency probes.
-  - path: managym/tests/rules/cr_613_continuous_effects.rs
-    why: Dependency ordering, cache invalidation and source-relative counts.
+    why: Controller counts and dependency ordering for Dollhouse.
   - path: managym/cards/tests/cards/vow.rs
-    why: Legal plays exercise Prowler discounts and Dollhouse activations.
+    why: Play scenarios for the VOW cards.
+  - path: managym/src/flow/resolution_tests.rs
+    why: Paid and free cleave through replayable Commands.
   - path: managym/examples/bench_states/vow.rs
     why: Recreates the measured boards through legal actions.
 hide: []

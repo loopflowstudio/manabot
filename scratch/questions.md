@@ -230,3 +230,10 @@ For the disjoint-batch pass, use the retained slice 1 release records and
 probe binary as the baseline. The intervening commits changed tests and
 notes. The Prowler comparison uses the same binary and the same three sizes
 as Dollhouse, so both pricing and dependency selection get a behavior check.
+
+### Compress pass
+
+Keep one price on each visible card permission. Select the first permitted
+spell in the engine's profile order and fall back to a permitted land with
+no mana cost. Chandra exiling Twinmaw Stormbrood exercises the case where
+only the Omen qualifies. Each legal cast still names its own profile.

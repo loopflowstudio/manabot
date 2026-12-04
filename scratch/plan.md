@@ -143,6 +143,27 @@ Cohort: 51 Innistrad: Crimson Vow cards (49 first-printed in `managym/cards/src/
 - Slice 2 roots at `b9a48390d` (debug, CARGO_BUILD_JOBS=2): vow 196, fra 87/fdn 205/tla 236/a_c 98/observability 504 passed in 71 s (other roots' order as cargo printed). verify_plan receipt for Slices 1–2 not recorded; run it with `--base d4e96339b` at handoff.
 - Slice 7 handoff at `43ea36278` (2026-12-03): card roots vow/d_g/catalog/observability pass; `vow_stress_shapes_reach_their_choices_at_every_size` passes; conformance_tests (after the fixture fix `26bbed280`), catalog `scryfall::` 11, engine `state_edit` 23 pass. Release cp313 extension installed atomically; text observation 14, input scales 14, effect vocabulary/admission/pinned pilot 21, named layout/batch archive 34 pass. `refresh_printings.py` changes no VOW row (other sets' drift left out, see questions.md). Academy fixtures refreshed. Authored-match authority/parity/learn evidence 16 pass after re-recording. `verify_plan.py run --base d4e96339b`: every Rust stage passes (2185 card tests, semantic conformance 20, rules 293, bench_states 6); Python stage 530 passed, 3 failed in `tests/eval/test_experiment_files.py` (trophy job) for want of `duckdb` (the optional `eval` extra) in the local venv — environmental, deferred to CI. Total ≈ 25 min of checks.
 
+### Compress handoff at `3d0c41085`
+
+A resolving effect now executes the cast it offered. The Inspired Idea
+Command test exercises both paths. A free offer casts the front and keeps
+all five mana. A paid offer casts the cleaved spell and spends {3}{U}{U}.
+Both Commands reproduce the same state on a fork and reject replay against
+the advanced game.
+
+Play, Scene and v11 use the grant's face restrictions. Chandra's exile
+scenario now covers a white Twinmaw Stormbrood whose red Omen, Charring
+Bite, costs {1}{R}. Both viewers see that cost and the Omen is the only
+profile offered. Grant labels and payment previews use the same mana-symbol
+formatter.
+
+The final Rust run passed 338 tests in one two-job build. It included all
+277 VOW scenarios, seven related HOB scenarios, all three conformance
+checks, all 11 Scryfall catalog checks and 40 engine tests, including the
+23 state-edit checks. The card crate check also passed. With the rebuilt
+CPython 3.13 development extension installed atomically, all 14 selected
+text-observation label and field checks and all 14 input-scale tests passed.
+
 ## Review passes
 - Pass 1 (`aa7da96c7`): four `Fix here` findings (F1 face down had two owners, F2 `ExiledPlay` flag bag, F3 permission rows ignored `PlayGrant.spells`, F4 stale CLAUDE.md line), all fixed in Pass 8 (`80c21f4cd`; fixtures `ad8eff7f2`, Scene receipts re-recorded `18155bd43`). Pass 8 checks: card roots, engine lib 664, rules 293, interchangeable 26, possible worlds 8, pinned pilot/vocabulary/admission 34 (no token drift), text observation + input scales 137, Academy fixtures, conformance 20 and authority/parity/learn 16.
 - Pass 2 (`29eb46acd`, at `18155bd43`): all five targets met, no new findings; reran the Hauken, Flameshape and Chandra target tests.
@@ -161,7 +182,7 @@ All met at `18155bd43` (concept review pass 2). None open.
 - **`tests/eval/test_experiment_files.py` trophy job** needs `duckdb` (optional `eval` extra); deferred to CI.
 - **`verify_plan.py run --base d4e96339b`** not rerun after Pass 8; left to CI.
 - **Derived `CastPermissionData.face_down` (Drop).** Repeats the card row's `face_down`; kept so stored token streams keep their values.
-- **Split-permission price (Drop).** `grant_card_cast_cost` prices the first permitted face; no card in this batch permits both faces of an MDFC at different costs.
+- **Split-permission price (Drop).** The visible card permission prices the first permitted spell face; no card in this batch permits both faces of an MDFC at different costs.
 
 ## Card performance check
 
