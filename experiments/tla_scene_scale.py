@@ -92,7 +92,15 @@ BENCH = replace(
 
 
 ENCODERS = ("gru", "transformer")
-ENDPOINT = replace(MEDIUM, updates=300, max_hours=8.3, max_attempts=1)
+ENDPOINT = replace(
+    MEDIUM, updates=300, max_hours=7, max_usd=Decimal("5"), max_attempts=1
+)
+ENCODER_COHORT = frozenset(
+    f"{encoder}@{seed}" for encoder, seed in product(ENCODERS, ENDPOINT.seeds)
+)
+ENCODER_GPUS = frozenset(
+    ("NVIDIA RTX PRO 6000 Blackwell Server Edition", "NVIDIA L40S")
+)
 PRIMARY_DEALS = range(64)
 PROGRESS_DEALS = range(32)
 ANCHOR_DEALS = range(160, 192)
@@ -178,18 +186,19 @@ def train(config: Config) -> None:
     tla_trophy.train_settings(settings(config), config)
 
 
-def wait_for_encoder(
-    peer_directory: Path, encoder: str, *, timeout: float = 120
-) -> None:
-    """Release both writers before either can publish u0."""
-    peer_directory.mkdir(parents=True, exist_ok=True)
-    (peer_directory / encoder).touch()
-    peer = next(name for name in ENCODERS if name != encoder)
+def wait_for_encoders(directory: Path, label: str, *, timeout: float = 300) -> None:
+    """Keep all four runs at startup until every Etude writer has opened."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / label).touch()
     deadline = monotonic() + timeout
-    while not (peer_directory / peer).exists():
+    while missing := ENCODER_COHORT.difference(
+        path.name for path in directory.iterdir()
+    ):
         remaining = deadline - monotonic()
         if remaining <= 0:
-            raise TimeoutError(f"paired Scene writer {peer} did not start")
+            raise TimeoutError(
+                f"Scene writers did not start: {', '.join(sorted(missing))}"
+            )
         sleep(min(0.25, remaining))
 
 
@@ -204,13 +213,12 @@ def train_paired(config: Config) -> None:
             # files outside the track store so the courier has nothing to ship.
             peers = (
                 Path(os.environ["ETUDE_TRACK_DIR"]).parent
-                / "scene-pairs"
+                / "scene-encoders"
                 / os.environ["ETUDE_EXPERIMENT"]
                 / os.environ["ETUDE_COMMIT"]
-                / str(run.seed)
             )
-            wait_for_encoder(peers, config.scene.encoder)
-            print(f"Scene writers ready for seed {run.seed}", flush=True)
+            wait_for_encoders(peers, f"{config.scene.encoder}@{run.seed}")
+            print("All four Scene encoder writers ready", flush=True)
         self_play(resolved, run, updates=config.updates, backend=backend)
 
 
@@ -389,25 +397,29 @@ def run_placement(arm: EncoderRun) -> tuple[Status, RunWriter] | EqualTime:
         return EqualTime(
             "pending", (f"{arm.label}: awaiting launcher and writer records",)
         )
+    size = len(ENCODER_COHORT)
     if (
         status.attempts != 1
-        or status.shared > 2
+        or status.shared > size
         or status.done
-        and status.shared != 2
+        and status.shared != size
         or len(stored.writers) != 1
         or status.hardware is not None
         and (
             not isinstance(status.hardware, GPU)
-            or status.hardware.id not in ("L4", "NVIDIA L4")
+            or status.hardware.id not in ENCODER_GPUS
             or status.hardware.count != 1
         )
     ):
         return EqualTime(
-            "ineligible", (f"{arm.label}: requires one writer and a two-slot L4",)
+            "ineligible",
+            (
+                f"{arm.label}: expected one writer on a PRO 6000 or L40S shared by four runs",
+            ),
         )
     (writer,) = stored.writers
     if (
-        status.shared != 2
+        status.shared != size
         or status.machine is None
         or status.hardware is None
         or status.attempt is None
@@ -415,7 +427,7 @@ def run_placement(arm: EncoderRun) -> tuple[Status, RunWriter] | EqualTime:
         or writer.commit is None
     ):
         return EqualTime(
-            "pending", (f"{arm.label}: awaiting complete two-slot placement evidence",)
+            "pending", (f"{arm.label}: awaiting complete four-run placement evidence",)
         )
     if writer.attempt != status.attempt:
         return EqualTime(
@@ -426,114 +438,18 @@ def run_placement(arm: EncoderRun) -> tuple[Status, RunWriter] | EqualTime:
 
 def equal_time(runs: Sequence[EncoderRun]) -> EqualTime:
     """Check immutable starts before selecting saves from the shared active window."""
-    eligible: dict[str, list[CheckpointRecord]] = {}
-    findings: list[EqualTime] = []
-    revisions: set[str | None] = set()
-    for seed in ENDPOINT.seeds:
-        paired = [arm for arm in runs if arm.seed == seed]
-        if len(paired) != 2:
-            findings.append(
-                EqualTime("pending", (f"seed {seed}: awaiting both encoder runs",))
-            )
-            continue
-        first, second = (run_placement(arm) for arm in paired)
-        if isinstance(first, EqualTime) or isinstance(second, EqualTime):
-            findings.extend(
-                item for item in (first, second) if isinstance(item, EqualTime)
-            )
-            continue
-        a, left = first
-        b, right = second
-        revisions.update((left.commit, right.commit))
-        # Launcher attempts identify the actual allocation. The worker may omit
-        # its provider pod ID, but two recorded pod IDs must agree.
-        pods = {pod for pod in (left.pod, right.pod) if pod is not None}
-        if a.machine != b.machine or left.attempt == right.attempt or len(pods) > 1:
-            findings.append(
-                EqualTime("ineligible", (f"seed {seed}: writers did not share one L4",))
-            )
-            continue
-        start = max(left.started_ms, right.started_ms)
-        origins = [arm.saved.get(0) for arm in paired]
-        for arm, origin in zip(paired, origins, strict=True):
-            if origin is None or origin.wall_ms is None:
-                findings.append(
-                    EqualTime(
-                        "pending", (f"{arm.label}: awaiting timestamped u0 save",)
-                    )
-                )
-            elif origin.wall_ms < start:
-                early = (start - origin.wall_ms) / 1000
-                findings.append(
-                    EqualTime(
-                        "ineligible",
-                        (
-                            f"{arm.label}: u0 precedes shared writer start by {early:.3f} s",
-                        ),
-                    )
-                )
-        endpoints = []
-        for arm, writer in zip(paired, (left, right), strict=True):
-            stored = arm.run.stored
-            assert stored is not None
-            outcome = stored.outcome
-            endpoint = arm.saved.get(ENDPOINT.updates)
-            if arm.run.state == "failed":
-                findings.append(
-                    EqualTime(
-                        "ineligible",
-                        (
-                            f"{arm.label}: training failed before a finished u{ENDPOINT.updates} save",
-                        ),
-                    )
-                )
-            elif outcome is not None and outcome.writer != writer.writer:
-                findings.append(
-                    EqualTime(
-                        "ineligible",
-                        (f"{arm.label}: outcome differs from started writer",),
-                    )
-                )
-            elif (
-                outcome is None
-                or outcome.state != "finished"
-                or endpoint is None
-                or endpoint.wall_ms is None
-            ):
-                findings.append(
-                    EqualTime(
-                        "pending",
-                        (f"{arm.label}: awaiting finished u{ENDPOINT.updates} save",),
-                    )
-                )
-            else:
-                endpoints.append(endpoint.wall_ms)
-        if len(endpoints) != 2:
-            continue
-        end = min(endpoints)
-        for arm, origin in zip(paired, origins, strict=True):
-            if origin is None or origin.wall_ms is None or origin.wall_ms < start:
-                continue
-            eligible[arm.label] = [
-                saved
-                for update, saved in arm.saved.items()
-                if 0 < update <= ENDPOINT.updates
-                and saved.wall_ms is not None
-                and origin.wall_ms <= saved.wall_ms <= end
-            ]
-            if not eligible[arm.label]:
-                findings.append(
-                    EqualTime(
-                        "ineligible",
-                        (f"{arm.label}: no active checkpoint in shared window",),
-                    )
-                )
-    if len(revisions) > 1:
-        findings.append(
-            EqualTime(
-                "ineligible", ("encoder writers used different source revisions",)
-            )
+    labels = {arm.label for arm in runs}
+    if len(labels) != len(runs) or labels - ENCODER_COHORT:
+        return EqualTime("ineligible", ("unexpected encoder runs in comparison",))
+    if missing := ENCODER_COHORT - labels:
+        return EqualTime(
+            "pending", (f"awaiting encoder runs: {', '.join(sorted(missing))}",)
         )
+
+    placements = [run_placement(arm) for arm in runs]
+    findings = [
+        placement for placement in placements if isinstance(placement, EqualTime)
+    ]
     if findings:
         state = (
             "ineligible"
@@ -542,6 +458,93 @@ def equal_time(runs: Sequence[EncoderRun]) -> EqualTime:
         )
         return EqualTime(
             state, tuple(reason for item in findings for reason in item.reasons)
+        )
+    placed = [
+        placement for placement in placements if not isinstance(placement, EqualTime)
+    ]
+    writers = [writer for _, writer in placed]
+    # Launcher attempts identify the actual allocation. The worker may omit
+    # its provider pod ID, but recorded pod IDs must agree.
+    pods = {writer.pod for writer in writers if writer.pod is not None}
+    if (
+        len({status.machine for status, _ in placed}) != 1
+        or len(
+            {
+                status.hardware.id
+                for status, _ in placed
+                if isinstance(status.hardware, GPU)
+            }
+        )
+        != 1
+        or len({writer.attempt for writer in writers}) != len(runs)
+        or len(pods) > 1
+    ):
+        return EqualTime(
+            "ineligible", ("encoder writers did not share one GPU allocation",)
+        )
+    if len({writer.commit for writer in writers}) != 1:
+        return EqualTime(
+            "ineligible", ("encoder writers used different source revisions",)
+        )
+
+    start = max(writer.started_ms for writer in writers)
+    origins: dict[str, int] = {}
+    endpoints: list[int] = []
+    invalid: list[str] = []
+    pending: list[str] = []
+    for arm, writer in zip(runs, writers, strict=True):
+        origin = arm.saved.get(0)
+        if origin is None or origin.wall_ms is None:
+            pending.append(f"{arm.label}: awaiting timestamped u0 save")
+        elif origin.wall_ms < start:
+            early = (start - origin.wall_ms) / 1000
+            invalid.append(
+                f"{arm.label}: u0 precedes shared writer start by {early:.3f} s"
+            )
+        else:
+            origins[arm.label] = origin.wall_ms
+
+        stored = arm.run.stored
+        assert stored is not None
+        outcome = stored.outcome
+        endpoint = arm.saved.get(ENDPOINT.updates)
+        if arm.run.state == "failed":
+            invalid.append(
+                f"{arm.label}: training failed before a finished u{ENDPOINT.updates} save"
+            )
+        elif outcome is not None and outcome.writer != writer.writer:
+            invalid.append(f"{arm.label}: outcome differs from started writer")
+        elif (
+            outcome is None
+            or outcome.state != "finished"
+            or endpoint is None
+            or endpoint.wall_ms is None
+        ):
+            pending.append(f"{arm.label}: awaiting finished u{ENDPOINT.updates} save")
+        else:
+            endpoints.append(endpoint.wall_ms)
+    if invalid:
+        return EqualTime("ineligible", tuple(invalid + pending))
+    if pending:
+        return EqualTime("pending", tuple(pending))
+
+    end = min(endpoints)
+    eligible = {
+        arm.label: [
+            saved
+            for update, saved in arm.saved.items()
+            if 0 < update <= ENDPOINT.updates
+            and saved.wall_ms is not None
+            and origins[arm.label] <= saved.wall_ms <= end
+        ]
+        for arm in runs
+    }
+    if missing := [label for label, saves in eligible.items() if not saves]:
+        return EqualTime(
+            "ineligible",
+            tuple(
+                f"{label}: no active checkpoint in shared window" for label in missing
+            ),
         )
 
     def seconds(record: CheckpointRecord) -> float:
@@ -775,9 +778,7 @@ def comparisons(
                         ANCHOR_DEALS,
                     )
                 )
-    missing.append(
-        "Colab archive equal time: void for the selected RunPod L4 placement"
-    )
+    missing.append("Colab archive equal time: void for the packed RunPod placement")
     return matchups, missing, timing
 
 

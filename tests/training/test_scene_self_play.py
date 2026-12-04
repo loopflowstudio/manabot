@@ -351,27 +351,27 @@ def test_tla_scene_scale_bench_declarations() -> None:
     assert score is not None and score.table == "plays"
 
 
-def test_scene_scale_rendezvous_waits_for_both_encoders(
+def test_scene_scale_rendezvous_waits_for_all_four_writers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    peers = tmp_path / "paired"
-    arrivals = []
+    peers = tmp_path / "packed"
+    first = "gru@40901"
+    outstanding = ["transformer@40901", "gru@40902", "transformer@40902"]
+    expected = {first}
 
-    def start_transformer(seconds: float) -> None:
+    def start_peer(seconds: float) -> None:
         assert seconds > 0
-        assert (peers / "gru").is_file()
-        assert not (peers / "transformer").exists()
-        tla_scene_scale.wait_for_encoder(peers, "transformer", timeout=0)
-        arrivals.append("transformer")
+        assert {path.name for path in peers.iterdir()} == expected
+        label = outstanding.pop(0)
+        (peers / label).touch()
+        expected.add(label)
 
-    monkeypatch.setattr(tla_scene_scale, "sleep", start_transformer)
-    tla_scene_scale.wait_for_encoder(peers, "gru")
-    assert arrivals == ["transformer"]
+    monkeypatch.setattr(tla_scene_scale, "sleep", start_peer)
+    tla_scene_scale.wait_for_encoders(peers, first)
+    assert not outstanding
 
-    with pytest.raises(
-        TimeoutError, match="paired Scene writer transformer did not start"
-    ):
-        tla_scene_scale.wait_for_encoder(tmp_path / "other-seed", "gru", timeout=0)
+    with pytest.raises(TimeoutError, match="Scene writers did not start: gru@40902"):
+        tla_scene_scale.wait_for_encoders(tmp_path / "another-commit", first, timeout=0)
 
 
 @pytest.mark.parametrize(

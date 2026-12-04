@@ -38,7 +38,7 @@ def test_encoder_grid_scores_complete_deals(
     assert len(jobs) == 2 and all(job.seeds == (40901, 40902) for job in jobs)
     assert (
         sum(len(job.seeds) * job.max_usd for job in jobs if job.max_usd is not None)
-        == 12
+        == 20
     )
     for job in jobs:
         assert (job.config.updates, job.config.streams, job.config.rows) == (
@@ -138,9 +138,9 @@ def test_encoder_grid_scores_complete_deals(
             attempts=1,
             rental_ended=True,
             attempt=writer.attempt,
-            machine=f"fixture-machine-{run.seed}",
-            hardware=GPU(id="NVIDIA L4", count=1),
-            shared=2,
+            machine="fixture-machine",
+            hardware=GPU(id="NVIDIA RTX PRO 6000 Blackwell Server Edition", count=1),
+            shared=4,
             usd=0,
         )
         runs.append(
@@ -151,7 +151,6 @@ def test_encoder_grid_scores_complete_deals(
                 standing=Standing.model_construct(status=status),
             )
         )
-    # Each paired allocation stays live through both example endpoints.
     state = replace(state, runs=tuple(runs))
     arms, errors = study.encoder_runs(state)
     assert not errors
@@ -160,6 +159,65 @@ def test_encoder_grid_scores_complete_deals(
     assert timing.state == "eligible" and not timing.reasons and selected is not None
     assert {saved.at["training_seconds"] for saved in selected.values()} == {300}
     assert study.equal_time(arms[:1]).state == "pending"
+
+    for hardware in ("NVIDIA L40S", "NVIDIA L4"):
+        moved = replace(
+            state,
+            runs=tuple(
+                replace(
+                    run,
+                    standing=Standing.model_construct(
+                        status=run.status.model_copy(
+                            update={"hardware": GPU(id=hardware, count=1)}
+                        )
+                    ),
+                )
+                for run in runs
+                if run.status is not None
+            ),
+        )
+        moved_arms, errors = study.encoder_runs(moved)
+        assert not errors
+        assert study.equal_time(moved_arms).state == (
+            "eligible" if hardware == "NVIDIA L40S" else "ineligible"
+        )
+
+    last = runs[-1]
+    assert last.status is not None
+    split = replace(
+        state,
+        runs=(
+            *runs[:-1],
+            replace(
+                last,
+                standing=Standing.model_construct(
+                    status=last.status.model_copy(update={"machine": "other-machine"})
+                ),
+            ),
+        ),
+    )
+    split_arms, _ = study.encoder_runs(split)
+    assert study.equal_time(split_arms).reasons == (
+        "encoder writers did not share one GPU allocation",
+    )
+
+    # One seed's final save cuts off other seeds' solo saves as well.
+    early_finish = replace(
+        last,
+        checkpoints=type(last.checkpoints)(
+            cp.model_copy(update={"wall_ms": 370_000})
+            if cp.at["updates"] == 300
+            else cp
+            for cp in last.checkpoints
+        ),
+    )
+    shared_arms, _ = study.encoder_runs(replace(state, runs=(*runs[:-1], early_finish)))
+    shared = study.equal_time(shared_arms)
+    assert shared.state == "eligible" and shared.checkpoints is not None
+    assert {cp.at["training_seconds"] for cp in shared.checkpoints.values()} == {
+        225,
+        250,
+    }
 
     early_runs = []
     for run in runs:

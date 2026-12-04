@@ -40,7 +40,7 @@ USD 0.00.
 ## Validate and inspect
 
 Fetch the TLA trophy pool corpus once per worktree. Check the u300 jobs and
-the three L4 bench stages offline, then run the Scene parity and smoke tests.
+the three historical L4 bench stages offline, then run the Scene parity and smoke tests.
 
 ```sh
 doppler run -p manabot -c prd -- uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
@@ -63,7 +63,7 @@ export ETUDE_HOME="$scene_smoke/home" ETUDE_TRACK_DIR="$scene_smoke/track"
 export ETUDE_OUTPUT_DIR="$scene_smoke/eval-out" MANABOT_EVAL_DEVICE=cpu
 mkdir -p "$ETUDE_OUTPUT_DIR"
 for encoder in gru transformer; do
-  job="scene-w160l8-${encoder}"
+  job="scene-w160l8-paired-${encoder}"
   config=$(uv run --no-sync python -c 'import sys; from experiments.tla_scene_scale import training_jobs; print(next(job.smoke.model_dump_json() for job in training_jobs() if job.name == sys.argv[1]))' "$job")
   uv run --no-sync etude train experiments/tla_scene_scale.py --job "$job" --seed 40901 --config "$config"
 done
@@ -736,8 +736,43 @@ submissions and the Colab fallback stopped before a writer opened.
 The six-vCPU RunPod L4 template also reported no availability. Etude
 rejected the L40S quote because the job caps did not cover the rental
 window. The three submissions added USD 0.00 to the launcher ledger and
-left no rentals or queued runs. CUDA parity, writer start order and
-playing strength for the fresh pair await an L4 placement.
+left no rentals or queued runs. They yielded no fresh CUDA parity or
+playing-strength evidence.
+
+#### Four-run placement amendment on 2026-12-04 UTC
+
+The repaired comparison submits both encoders and both seeds in one launch on
+`rp-pro6000-s4` (RTX PRO 6000 Blackwell), with `rp-l40s-s6` as the fallback.
+The [packing bench](gpu_packing_bench.md) measured 36.6 seconds per update for
+four v11 writers on Blackwell and 72.8 on L40S. Those measurements inform
+placement. Scene's four-run pace still needs a measurement. Each job has seven
+hours and a USD 5.00 cap. The Blackwell template's hourly ceiling of USD 2.75
+leaves room for 15 minutes of startup inside the USD 20.00 comparison cap.
+The USD 21.31 ledger ceiling rounds up the comparison cap plus prior settled
+spend. Etude quoted USD 19.50 for the four jobs on one Blackwell at USD
+2.69/hour, including startup. Pass 3 retains up to USD 9.00 within the
+remaining study budget and requires a completed Pass 2e comparison.
+
+Every job runs its CUDA BF16 collection/learner gate before opening its writer.
+All four writers on the same allocation and revision must start before any
+initial save. Equal-time scoring excludes saves after the first u300
+save on that allocation and still requires four active clocks within 15%.
+Equal-update scoring still seats all four seed pairings at u300 on the same
+64 held-out deals. Archived Colab comparisons use equal updates and the
+declared strength anchors.
+
+Quote all four jobs together before launching. Use the full committed revision
+and the launcher that owns the rental and study ledger.
+
+```sh
+etude limit set tla_scene_scale --max-usd 21.31
+etude launch experiments/tla_scene_scale.py --revision COMMIT \
+  --rent rp-pro6000-s4 --source r2://manabot/jobs --quote
+```
+
+Submit the quoted command without `--quote` when it prices one allocation for
+all four jobs. If Blackwell refuses capacity, quote and submit
+`rp-l40s-s6` with the same jobs and revision.
 
 ### Wide critic diagnostic
 
@@ -762,8 +797,8 @@ Command replay over all four crossed deck/seat legs per deal:
 
 - **Primary endpoints (64 deals, `held_out_deal(0..63)`):**
   - `w160l8-transformer` vs `w160l8-gru` across all four seed pairings (1,024
-    crossed games) at `u300`. Equal-time scoring for the fresh pair requires
-    verified shared writer starts as described above.
+    crossed games) at `u300`. Equal-time scoring for the fresh cohort requires four verified writer
+    starts on the same supported GPU allocation.
   - Each trained arm vs `native-v4` (fresh Torch `float32` games; archived
     heuristic curves stay out of primary tables).
   - `w160l8` arms vs archived `v11 w160l8` (`screen-ep1@4090{1,2}` and
@@ -781,7 +816,7 @@ Command replay over all four crossed deck/seat legs per deal:
 - **Five training guards:**
   - `numerical/rejected_steps == 0` and `numerical/nonfinite_count == 0`
   - `behavior_log_ratio_selected_abs_max < 0.2`
-  - Memory per process on 2-slot L4: `coordinates/rss_bytes <= 24 GiB` and
+  - Per-process memory guardrails carried forward from the L4 bench: `coordinates/rss_bytes <= 24 GiB` and
     allocator-reserved peak VRAM `coordinates/vram_peak_bytes <= 11 GiB`
 - **Descriptive diagnostics:**
   - The peak all-action `behavior_log_ratio_abs_max` and the mean of the

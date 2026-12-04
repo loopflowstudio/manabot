@@ -413,22 +413,20 @@ this allocation open (its question 2); `ship-review` surfaces it.
 
 - Pass 2d `0bd3912a7` repaired flashback and exile-from-hand Scene reads, removed the v11 model companion, verified all 26 prefixes and both CPU policies, and closed the frozen trial in the report.
 
-### Pass 2e: fresh synchronized pair to u300, scoring
+### Pass 2e: fresh synchronized comparison to u300, scoring
 
-- `aab088c24` gave the corrected comparison fresh job names and a writer
-  rendezvous after the CUDA gates. Local verification passed. The report
-  records three admission refusals and no new runs or spend.
-- Requires rentable two-slot L4 capacity. Requote and submit
-  `experiments/tla_scene_scale.py` at `aab088c24295` separately for seeds
-  40901 and 40902. Allow USD 13.50 on the Etude study ledger to cover the
-  USD 1.30 already committed and the four USD 3 job caps. If using the
-  second RunPod template, enable one rental on `mtg699-rp-l4-s2`.
-  Run the CUDA BF16 gate on each seed's shared L4 and verify both writers
-  started before either u0.
-  A startup order failure leaves only the equal-update comparison eligible.
-  USD 12 cap. Score the u300 grid on
-  `held_out_deal(0..63)` with the existing command; apply the frozen switch
-  bar; GRU fallback rule as before.
+- `aab088c24` added fresh jobs and CUDA gates. `ee5189bdb` recorded three L4
+  admission refusals, zero starts and zero new spend.
+- Submit both seeds and encoders together on `rp-pro6000-s4`, with
+  `rp-l40s-s6` as the fallback. The four USD 5 job caps buy one shared
+  seven-hour window with startup. The authorized comparison cap is USD 20
+  beyond USD 1.30 already committed. Keep Pass 3 within its original cap
+  and the remaining study budget.
+- Verify CUDA BF16 parity on the assigned hardware and all four writer starts
+  before any u0. The equal-time window ends at the first u300 save of any run.
+  Score the u300 grid on `held_out_deal(0..63)` and apply the frozen switch bar.
+  An ineligible equal-time endpoint still uses the prior GRU fallback after a
+  complete equal-update grid and passing guards.
 
 ### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless the bar switches)
 

@@ -190,3 +190,13 @@ Started at `bfd7b9407dd2bf1f93ec2636a28ee1abe849cf14`. The diff verifier
 passed in 129.297 s (238 passed, eight CUDA cases skipped locally). The
 public API matched and the package boundary checks passed (51 passed, one
 skipped in 13.51 s). Etude validated all four fresh job declarations.
+
+## Pass 2e packing
+
+Use the same seven-hour window and USD 5 per-run cap for either GPU. This
+covers Blackwell at the template ceiling with startup and keeps the work
+comparable if the launcher needs L40S. Keep the tested 256-stream
+training settings and the L4-derived per-process memory guards. The packing
+bench's throughput is for v11 and does not predict a guaranteed Scene finish.
+The remaining study budget for Pass 3 is the lower of USD 9 and the original
+USD 24 study ceiling less settled spend.
