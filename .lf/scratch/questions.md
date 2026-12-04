@@ -48,3 +48,8 @@ Keep the MLX model field allowlist in the evaluation loader alongside the
 header check so admission works without Torch or MLX installed. Apply the
 same check in the throughput CLI before choosing precision, and in its
 managed worker when reporting the selected device.
+
+## From the 2026-12-04 built-branch concept review
+
+- **Captured update stays a Torch tool (made for review, reversible).** `experiments/tla_compile.py` (`v3-parity-rerun`) checks compiled vs eager CUDA on a captured update. Headless choice: keep `torch/capture.py` with `minibatches`, `Targets`, `Settings` moved in; delete the rest of `parity.py`. Alternative: treat the check as a one-time gate, drop the job from the declaration and delete capture (freeze commit `4cd8e2b30fd3` keeps it).
+- **PR #736 now conflicts with `main`.** The review now also recommends this Task landing first; #736 rebases.
