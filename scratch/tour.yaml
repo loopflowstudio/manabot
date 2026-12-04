@@ -1,14 +1,14 @@
-at: 7c1d3b447353c208bd7d5be1e54eac081b638828
+at: 25f1c26f513f2f0b688a126167325a81aac36ebe
 first:
   - path: experiments/reports/tla_scene_throughput.md
-    why: Matched L4 results, CUDA parity, and scoring protocol
+    why: Matched L4 results, strength sizing, and scoring protocol
   - path: scratch/plan.md
     why: Revised priorities after measuring the eager scorer
   - path: experiments/tla_scene_throughput.py
-    why: Etude stages, checkpoint pairings, and replay-checked evaluation
+    why: Training ceilings, fixed seatings, and missing-anchor reasons
+  - path: tests/eval/test_tla_scene_throughput.py
+    why: Renderer evidence and unique match scheduling across panels
   - path: experiments/tla_scene_timing.py
     why: Serial timing arms and paired retained-minibatch traces
   - path: scripts/bench_training_update.py
     why: Isolated Etude update execution and metric readback
-  - path: tests/eval/test_tla_scene_throughput.py
-    why: Timing schedule, phase denominators, and deck-disjoint scoring

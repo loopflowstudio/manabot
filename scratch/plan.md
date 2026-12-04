@@ -30,13 +30,18 @@ From the concept review at `99edbc42a` (`scratch/concept-review.html`). The next
 - **1c** `01c7b73f3`/`7c1d3b447` L4 timing on `tla_scene_throughput/timing@60901` (launch `a39391a7dee2`); target met; rental gone.
 - **Realign (this step):** retired runtime passes; corrected `manabot/backends/README.md` (no shared chunked GRU or Scene `lookup` claims) and the report's head-width sentence.
 
-### Pass 2 (next): fix the launch and readout, then train
-
-Delivers targets 1–3 and 5 in code and tests, then the smoke and the four strength runs (target 6, training half). Sync first. Tests: renderer test (target 2/3), ceiling declaration, `etude check`, existing scheduling tests. Teaches the real Scene seconds/update and whether u475-ish partners land inside the window.
+- **2** `25f1c26f5` fixes the Scene ceiling at u500, shares identical matches across fixed-seating curves, and writes every equal-time anchor's admission row. The synced L4 smoke delivered u10, passed BF16 parity and replay, and measured 22.40 active seconds/update over u6–u10. Etude queued both fresh seed pairs on `25f1c26f513f2f0b688a126167325a81aac36ebe`; training delivery and rental cleanup are pending.
 
 ### Pass 3: score and publish
 
-Score per the design below on the frozen deals; fill the report (equal-time, equal-update, `native-v4` curves, replay/error/cutoff receipts, cost, the dated "unoptimized scorer met the prediction" line). If the cap ends a run early, use surviving raw milestones and flag each missing anchor.
+Confirm the four strength runs are terminal and their rentals are deleted. Score
+the delivered raw milestones at `25f1c26f5` on Torch CPU float32. Read the
+admission rows with `equal_time_table` in `experiments/tla_scene_throughput.py`
+and fill `experiments/reports/tla_scene_throughput.md` with the equal-time,
+equal-update and `native-v4` scores, each matchup's receipts and launcher spend.
+Resample complete four-leg deal means with `bootstrap_mean_interval` from
+`manabot/eval/results.py` and report each seed separately. Use surviving raw
+milestones and show missing anchors if a run stops early.
 
 ## Equal-time comparison design (`experiments/tla_scene_throughput.py`)
 
