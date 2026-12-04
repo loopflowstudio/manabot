@@ -227,7 +227,11 @@ impl Game {
     }
 
     pub(crate) fn change_life(&mut self, player: PlayerId, delta: i32) -> bool {
-        self.apply_immediate_event(ProposedEvent::LifeChange { player, delta })
+        self.apply_immediate_event(ProposedEvent::LifeChange {
+            player,
+            delta,
+            lifelink: None,
+        })
     }
 
     pub(super) fn can_gain_life(&self, player: PlayerId) -> bool {

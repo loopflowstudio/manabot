@@ -1,3 +1,4 @@
+use crate::state::ability::Modes;
 mod manual_payment;
 
 use super::{
@@ -1840,7 +1841,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             Effect::If {
                 then, otherwise, ..
             } => then.iter().chain(otherwise).any(adds_mana),
-            Effect::Modal { modes } => modes.iter().flatten().any(adds_mana),
+            Effect::Modal(Modes { modes, .. }) => modes.iter().flatten().any(adds_mana),
             _ => false,
         }
     }
@@ -2182,7 +2183,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     let operation = Operation::Spell(AnnouncedSpell {
         object: hunter_card,
         cast: Default::default(),
-        mode: None,
+        chosen_modes: Vec::new(),
         targets: vec![],
         target_req_indices: vec![],
         target_divisions: vec![],
@@ -2268,7 +2269,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     let op = Operation::Spell(AnnouncedSpell {
         object: spell,
         cast: Default::default(),
-        mode: None,
+        chosen_modes: Vec::new(),
         targets: vec![],
         target_req_indices: vec![],
         target_divisions: vec![],
@@ -2361,7 +2362,7 @@ fn payable_fixed_sufficient_and_useful_taps_dedup_preserve_exact_semantics() {
     let op = Operation::Spell(AnnouncedSpell {
         object: hunter,
         cast: Default::default(),
-        mode: None,
+        chosen_modes: Vec::new(),
         targets: vec![],
         target_req_indices: vec![],
         target_divisions: vec![],

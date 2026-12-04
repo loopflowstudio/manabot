@@ -66,6 +66,7 @@ def test_evaluation_environment_hashes_playing_code(
         "manabot/eval/tla_control.py",
         "manabot/eval/card_schedule.py",
         "manabot/backends/README.md",
+        "manabot/scene/collection.py",
     ):
         changed_source = root / source
         assert scorer_identity() == (environment, match_key), source
@@ -73,6 +74,7 @@ def test_evaluation_environment_hashes_playing_code(
         "manabot/backends/torch/facts.py",
         "manabot/backends/torch/shared_effects.py",
         "manabot/recipes/tla_trophy_pools.py",
+        "manabot/scene/input.py",
         "manabot/eval/tla_trophy_deals.py",
         "manabot/eval/vector.py",
         "manabot/eval/match.py",
@@ -176,7 +178,8 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
     )
     target: EvalTarget = "cpu"
     caches = {"cpu": agents.policy_cache("cpu"), "mlx": agents.policy_cache("mlx")}
-    monkeypatch.setattr(tla_trophy_deals, "select_device", lambda: target)
+    monkeypatch.setattr(batch_play, "match_uses_scene", lambda *_: False)
+    monkeypatch.setattr(batch_play, "select_device", lambda **_: target)
     monkeypatch.setattr(agents, "_worker_policies", caches.__getitem__)
     played: list[str] = []
 

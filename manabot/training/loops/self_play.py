@@ -57,6 +57,8 @@ from manabot.model.world import (
 )
 from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.protocol import BackendPolicy
+from manabot.scene.config import SceneConfig
+from manabot.scene.rows import SceneSpace
 from manabot.training.combat_probe import combat_probe
 from manabot.training.corpus import (
     log_corpus_outcomes,
@@ -93,6 +95,7 @@ from manabot.training.rollout.snapshots import (
 )
 from manabot.training.state.backend import (
     Continuation,
+    ScenePolicyFactory,
     SelfPlayBackend,
     SelfPlayLearner,
     SelfPlayRuntime,
@@ -189,6 +192,7 @@ class SelfPlay(BaseModel):
     deck_source: UniformDecks | None = None
     observation: ObservationConfig = ObservationConfig()
     model: ModelConfig = ModelConfig()
+    scene: SceneConfig | None = None
     learning: Learning | DampedPolicyLearning
     behavior: Behavior = "current-self"
     streams: int = Field(default=4, ge=2)
@@ -226,8 +230,8 @@ class SelfPlay(BaseModel):
     # Checkpoint at absolute updates 0, n, 2n, …; a continued run keeps the grid.
     checkpoint_every: int | None = Field(default=None, ge=1)
     checkpoint_weights: Literal["ema", "raw"] = "ema"
-    # Keep Adam state for forks after the rolling save advances.
-    checkpoint_learner: bool = True
+    # Keep Adam state for families that can fork after the rolling save advances.
+    checkpoint_learner: bool = Field(default_factory=lambda data: data["scene"] is None)
     # Optional decoupled opponent-deck hypothesizer co-trained from recorded closed games.
     deck_belief: DeckBeliefTraining | None = None
     hand_belief: HandBeliefTraining | None = None
@@ -355,6 +359,18 @@ class SelfPlay(BaseModel):
                 )
         if self.hand_belief is not None:
             self.hand_belief.encoder_config(self.model)
+        if self.scene is not None:
+            if self.checkpoint_learner:
+                raise ValueError(
+                    "checkpoint_learner=True requires a learner milestone fork reader. "
+                    "Scene has no fork reader. Set checkpoint_learner=False for Scene."
+                )
+            if self.model.recent_events or self.model.decision_memory != "none":
+                raise ValueError("Scene training requires history to be disabled")
+            if self.pretrained is not None or self.teacher is not None:
+                raise ValueError("Scene training requires fresh weights")
+            if self.deck_belief is not None or self.hand_belief is not None:
+                raise ValueError("Scene training has no belief co-training")
         self.observation = self.observation.model_copy(
             update={"policy_history_version": 1 if self.model.recent_events else 0}
         )
@@ -437,7 +453,9 @@ def self_play_collector(
     elif settings.snapshot is not None and snapshot_bank is None:
         snapshot_bank = SnapshotBank(settings.snapshot, scorer=snapshot_scorer)
     collector = open_collector(
-        ObservationSpace(settings.observation),
+        SceneSpace.from_config(settings.observation)
+        if settings.scene is not None
+        else ObservationSpace(settings.observation),
         Match(root_match(settings)),
         Reward(RewardConfig()),
         num_envs=settings.streams,
@@ -553,6 +571,8 @@ def load_published_policy(
             bucketed_shapes=settings.bucketed_shapes,
             live_tokens=settings.live_tokens,
         )
+    if isinstance(published_space, SceneSpace):
+        raise ValueError(f"{role} checkpoint uses Scene; this run requires v11")
     if mismatch := policy_input_mismatch(published_space, space):
         raise ValueError(f"{role} policy has another observation config ({mismatch})")
     if settings.deck_source is not None:
@@ -629,22 +649,34 @@ def create(
 ) -> tuple[SelfPlayLearner, BackendPolicy | None]:
     """Fresh weights from `seed` (or the pretrained policy), EMA a copy, fresh Adam."""
     backend = backend or default_backend()
-    space = ObservationSpace(settings.observation)
-    published = None
-    source = checkpoint or settings.pretrained
-    if source is not None:
-        published = load_published_policy(
-            settings, space, backend, role="pretrained", source=source
+    if settings.scene is not None:
+        runtime = backend.runtime
+        if not isinstance(runtime, ScenePolicyFactory):
+            raise ValueError(f"{backend.name} does not train Scene policies")
+        backend.seed(seed)
+        agent = runtime.create_scene_policy(
+            SceneSpace.from_config(settings.observation), settings.scene
         )
-    backend.seed(seed)
-    agent = backend.runtime.create_policy(
-        space,
-        settings.model,
-        pretrained=published,
-        precision=settings.precision,
-        bucketed_shapes=settings.bucketed_shapes,
-        live_tokens=settings.live_tokens,
-    ).to(settings.device)
+    else:
+        space = ObservationSpace(settings.observation)
+        source = checkpoint or settings.pretrained
+        published = (
+            load_published_policy(
+                settings, space, backend, role="pretrained", source=source
+            )
+            if source is not None
+            else None
+        )
+        backend.seed(seed)
+        agent = backend.runtime.create_policy(
+            space,
+            settings.model,
+            pretrained=published,
+            precision=settings.precision,
+            bucketed_shapes=settings.bucketed_shapes,
+            live_tokens=settings.live_tokens,
+        )
+    agent = agent.to(settings.device)
     learner = backend.runtime.create_learner(
         agent,
         settings.device,

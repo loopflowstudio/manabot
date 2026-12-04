@@ -29,17 +29,15 @@ fn emerald_charm() -> CardDefinition {
             name: "Emerald Charm".into(),
             mana_cost: Some(ManaCost::parse("{G}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::Untap { what: permanent }],
-                    vec![Effect::Destroy { what: non_aura }],
-                    vec![Effect::ApplyContinuous {
-                        affected: ObjectSelector::Target(TargetSpec::Creature),
-                        modification: Modification::LoseKeywords(Keywords::of(&[Keyword::Flying])),
-                        duration: EffectDuration::EndOfTurn,
-                    }],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::Untap { what: permanent }],
+                vec![Effect::Destroy { what: non_aura }],
+                vec![Effect::ApplyContinuous {
+                    affected: ObjectSelector::Target(TargetSpec::Creature),
+                    modification: Modification::LoseKeywords(Keywords::of(&[Keyword::Flying])),
+                    duration: EffectDuration::EndOfTurn,
+                }],
+            ])],
             text_box: "Choose one —\n• Untap target permanent.\n• Destroy target non-Aura enchantment.\n• Target creature loses flying until end of turn.".into(),
             ..Default::default()
         },

@@ -25,19 +25,17 @@ fn slagstorm() -> CardDefinition {
             name: "Slagstorm".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::deal_damage(
-                        3,
-                        ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
-                    )],
-                    vec![Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::EachPlayer,
-                        amount: 3.into(),
-                    }],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::deal_damage(
+                    3,
+                    ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+                )],
+                vec![Effect::DealDamageToPlayer {
+                    by: None,
+                    player: PlayerSelector::EachPlayer,
+                    amount: 3.into(),
+                }],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
