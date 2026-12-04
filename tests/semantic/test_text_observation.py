@@ -295,7 +295,9 @@ def test_native_decision_demo_retains_all_alternatives_and_collision(
     assert "power/toughness unavailable" not in blockers
     assert "power/toughness 2/2" in blockers
     modes = (tmp_path / "mode/prompt.txt").read_text().split("Legal actions:\n", 1)[1]
-    assert all(f"mode {index}" in modes for index in (1, 2, 3))
+    assert counts["mode"] == 2
+    assert "mode 1" in modes and "gets -1/-1" in modes
+    assert "mode 2" in modes and "+1/+1 counters" in modes
     assert "kicker {4}" in (tmp_path / "optional_payment/prompt.txt").read_text()
 
 

@@ -465,6 +465,14 @@ impl Game {
                 }
             }
             Action::Decline { .. }
+                if matches!(self.pending_choice, Some(PendingChoice::SpellMode { .. }))
+                    || self
+                        .placing_trigger()
+                        .is_some_and(|trigger| self.pending_mode_rule(trigger).is_some()) =>
+            {
+                Some("Finish choosing modes".into())
+            }
+            Action::Decline { .. }
                 if matches!(
                     &self.pending_choice,
                     Some(PendingChoice::KickerChoice { object, cast, .. })
@@ -817,14 +825,10 @@ impl Game {
                 let modes = if let Some(PendingChoice::SpellMode { object, cast, .. }) =
                     &self.pending_choice
                 {
-                    cast.spell(&self.state[*object]).spell_modes()?
+                    &cast.spell(&self.state[*object]).spell_modes()?.modes
                 } else {
                     let trigger = self.state.trigger_placement.as_ref()?.placing.as_ref()?;
-                    let Effect::TriggerModes { modes, .. } = self.pending_mode_rule(trigger)?
-                    else {
-                        return None;
-                    };
-                    modes
+                    &self.pending_mode_rule(trigger)?.modes
                 };
                 Some(effects_description(modes.get(mode)?))
             }
@@ -937,7 +941,7 @@ impl Game {
         }
     }
 
-    fn manifest_cost(&self, object: ObjectId) -> Option<&ManaCost> {
+    pub(crate) fn manifest_cost(&self, object: ObjectId) -> Option<&ManaCost> {
         self.state.permanent_of(object)?;
         let card = &self.state[object];
         if !card.is_face_down() {
@@ -1185,9 +1189,10 @@ impl Game {
         if self.cast_source_prohibited(player, object) {
             return None;
         }
-        let spell = cast.spell(&self.state[object]);
-        if spell.spell_modes().is_some() && self.legal_spell_modes(player, object, cast).is_empty()
-        {
+        if matches!(
+            self.spell_mode_selection(player, object, cast, &[]),
+            super::modes::ModeSelection::Impossible
+        ) {
             return None;
         }
         let cast = self.cast_with_available_targets(player, object, cast)?;
@@ -1263,19 +1268,20 @@ impl Game {
                 player,
                 object,
                 cast,
-            } => Some(ActionSpace {
-                player: Some(*player),
-                kind: ActionSpaceKind::Modal,
-                actions: self
-                    .legal_spell_modes(*player, *object, *cast)
-                    .into_iter()
-                    .map(|mode| Action::ChooseMode {
-                        player: *player,
-                        mode,
-                    })
-                    .collect(),
-                focus: vec![self.state[object].id],
-            }),
+                chosen_modes,
+            } => {
+                let super::modes::ModeSelection::Choose(actions) =
+                    self.spell_mode_selection(*player, *object, *cast, chosen_modes)
+                else {
+                    return None;
+                };
+                Some(ActionSpace {
+                    player: Some(*player),
+                    kind: ActionSpaceKind::Modal,
+                    actions,
+                    focus: vec![self.state[object].id],
+                })
+            }
             PendingChoice::AnnounceX {
                 player,
                 object,
@@ -1393,7 +1399,7 @@ impl Game {
                 let requirements = targeting
                     .cast
                     .spell(&self.state[targeting.object])
-                    .target_requirements_for_mode(targeting.mode);
+                    .target_requirements_for_modes(&targeting.chosen_modes);
                 let chosen_in_req = targeting.clause_slots(targeting.requirement_index).count();
                 let x = i32::from(targeting.cast.x);
                 let kicked = targeting.cast.kicked;
@@ -1789,10 +1795,10 @@ impl Game {
             {
                 self.choose_spell_cost(*player, *mode)
             }
-            Action::ChooseMode { player, mode }
+            Action::ChooseMode { .. } | Action::Decline { .. }
                 if matches!(self.pending_choice, Some(PendingChoice::SpellMode { .. })) =>
             {
-                self.spell_mode_action(*player, *mode)
+                self.spell_mode_action(action)
             }
             Action::ChooseMode { player, mode }
                 if matches!(self.pending_choice, Some(PendingChoice::AnnounceX { .. })) =>

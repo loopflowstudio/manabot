@@ -748,29 +748,32 @@ impl TurnState {
         self.turn_based_actions_complete = false;
     }
 
+    pub(super) fn next_step_position(&self) -> (usize, usize) {
+        if self.current_step + 1 < PHASE_STEPS[self.current_phase].len() {
+            (self.current_phase, self.current_step + 1)
+        } else if self.current_phase_kind() == PhaseKind::Combat
+            && !self.additional_combats.is_empty()
+        {
+            (self.current_phase, 0)
+        } else {
+            ((self.current_phase + 1) % PHASE_STEPS.len(), 0)
+        }
+    }
+
     fn advance_step_position(&mut self) {
         self.reset_step();
 
-        if self.current_step + 1 < PHASE_STEPS[self.current_phase].len() {
-            self.current_step += 1;
+        let ended_combat = self.current_step_kind() == StepKind::EndOfCombat;
+        (self.current_phase, self.current_step) = self.next_step_position();
+        if ended_combat {
+            self.combat_attackers = self
+                .additional_combats
+                .pop()
+                .and_then(|combat| combat.attackers.map(Box::new));
+        }
+        if self.current_step_kind() != StepKind::Untap {
             return;
         }
-
-        self.current_step = 0;
-        if self.current_phase_kind() == PhaseKind::Combat {
-            // CR 500.8: an additional combat phase follows this one.
-            if let Some(combat) = self.additional_combats.pop() {
-                self.combat_attackers = combat.attackers.map(Box::new);
-                return;
-            }
-            self.combat_attackers = None;
-        }
-        if self.current_phase + 1 < PHASE_STEPS.len() {
-            self.current_phase += 1;
-            return;
-        }
-
-        self.current_phase = 0;
         self.turn_number += 1;
         // CR 305.2 — The land-play allowance resets each new turn.
         self.lands_played = 0;

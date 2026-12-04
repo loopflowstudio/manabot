@@ -66,6 +66,7 @@ from manabot.policy.spans import (
     RowSpans,
     batch_layout,
 )
+from manabot.scene.rows import SceneRows
 import managym
 
 __all__ = [
@@ -515,9 +516,18 @@ type FactLayout = Literal["padded", "used_columns", "live_rows", "bucketed_live_
 FACT_LAYOUTS: tuple[FactLayout, ...] = get_args(FactLayout.__value__)
 
 
-@dataclass(frozen=True)
 class Prepared[A]:
-    """One admitted observation batch, ready for a backend policy."""
+    """An admitted policy input on the host or on its backend device."""
+
+    batch: int
+    legal: A
+    legal_support: bool
+    bucket_needs: np.ndarray | None
+
+
+@dataclass(frozen=True)
+class V11Prepared[A](Prepared[A]):
+    """The v11 observation layout with its native joins already resolved."""
 
     batch: int
     agent_player: A
@@ -727,7 +737,7 @@ def prepare(
     belief: BeliefRows[Array] | None = None,
     admit: bool = True,
     include_programs: bool = True,
-) -> Prepared[Array]:
+) -> V11Prepared[Array]:
     """Admit packed game rows and build the arrays a backend forward reads.
 
     `attention` and `facts` choose the object-attention and fact layouts
@@ -818,7 +828,7 @@ def prepare(
             np.frombuffer(slots, np.int64),
             np.frombuffer(mask, np.float32).reshape(obs.batch.batch_size, 1, 1, width),
         )
-    return Prepared(
+    return V11Prepared(
         **arrays,
         batch=obs.batch.batch_size,
         legal_support=legal_support,
@@ -866,11 +876,22 @@ def prepare(
 
 
 def reference_distribution(
-    obs: PolicyObservation | ObservationSpans, kind: str
+    obs: PolicyObservation | ObservationSpans | SceneRows, kind: str
 ) -> Array:
     """Full-support KL reference [B,A], with zero mass off the legal offers."""
     if kind not in {"uniform", "action_type_uniform"}:
         raise ValueError(f"unknown reference: {kind}")
+    if isinstance(obs, SceneRows):
+        counts = obs.action_counts
+        rows = np.repeat(np.arange(len(obs)), counts)
+        ends = counts.cumsum()
+        slots = np.arange(counts.sum()) - np.repeat(ends - counts, counts)
+        types = (
+            obs.action_columns(rows, slots, range(ACTION_TYPE_DIM))
+            if kind == "action_type_uniform"
+            else None
+        )
+        return offer_probabilities((len(obs), obs.action_capacity), rows, slots, types)
     if kind == "uniform" and isinstance(
         obs, (ObservationSelection, managym.ObservationBatch)
     ):

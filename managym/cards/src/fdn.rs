@@ -1,4 +1,5 @@
 //! Foundations cards, expressed in the engine's shared rules vocabulary.
+use managym_state::ability::Modes;
 use managym_state::ability::{
     Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
     Effect, EffectValue, EntryCounters, Except, KeywordAction, LibraryEnd, ObjectProperty,
@@ -1793,7 +1794,7 @@ fn wardens_of_the_cycle() -> CardDefinition {
                     TurnCount::CreaturesDied,
                     1,
                 )),
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     modes: vec![
                         vec![Effect::gain_life(2)],
@@ -1807,7 +1808,7 @@ fn wardens_of_the_cycle() -> CardDefinition {
                     ],
                     up_to: None,
                     unchosen: false,
-                }],
+                })],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -2463,15 +2464,13 @@ fn goblin_surprise() -> CardDefinition {
             name: "Goblin Surprise".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::each(Scope::YouControl, CardPredicate::creature()),
-                        Modification::pump(2, 0),
-                    )],
-                    vec![Effect::create_tokens("token.goblin_1_1_r", 2)],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each(Scope::YouControl, CardPredicate::creature()),
+                    Modification::pump(2, 0),
+                )],
+                vec![Effect::create_tokens("token.goblin_1_1_r", 2)],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -2488,18 +2487,16 @@ fn seekers_folly() -> CardDefinition {
             name: "Seeker's Folly".into(),
             mana_cost: Some(ManaCost::parse("{2}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::Discard {
-                        what: ObjectSelector::Target(TargetSpec::Opponent),
-                        count: 2,
-                    }],
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::each(Scope::OpponentsControl, CardPredicate::creature()),
-                        Modification::pump(-1, -1),
-                    )],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::Discard {
+                    what: ObjectSelector::Target(TargetSpec::Opponent),
+                    count: 2,
+                }],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each(Scope::OpponentsControl, CardPredicate::creature()),
+                    Modification::pump(-1, -1),
+                )],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -3357,7 +3354,7 @@ fn apothecary_stomper() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: false,
@@ -3369,7 +3366,7 @@ fn apothecary_stomper() -> CardDefinition {
                         )],
                         vec![Effect::gain_life(4)],
                     ],
-                }],
+                })],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -3398,15 +3395,13 @@ fn spinner_of_souls() -> CardDefinition {
                         CardPredicate::creature().and_not(CardPredicate::token()),
                     ),
                 },
-                effects: vec![Effect::Modal {
-                    modes: vec![
-                        vec![Effect::RevealUntil {
-                            predicate: CardPredicate::creature(),
-                            to: ZoneType::Hand,
-                        }],
-                        vec![],
-                    ],
-                }],
+                effects: vec![Effect::choose_one(vec![
+                    vec![Effect::RevealUntil {
+                        predicate: CardPredicate::creature(),
+                        to: ZoneType::Hand,
+                    }],
+                    vec![],
+                ])],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -4070,7 +4065,7 @@ fn kykar_zephyr_awakener() -> CardDefinition {
                     targets: managym_state::ability::SpellTargetFilter::Any,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     unchosen: false,
                     up_to: None,
@@ -4093,7 +4088,7 @@ fn kykar_zephyr_awakener() -> CardDefinition {
                         }],
                         vec![Effect::create_tokens("token.flying_spirit", 1)],
                     ],
-                }],
+                })],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -4695,7 +4690,7 @@ fn sylvan_scavenging() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: false,
@@ -4718,7 +4713,7 @@ fn sylvan_scavenging() -> CardDefinition {
                             otherwise: vec![],
                         }],
                     ],
-                }],
+                })],
             }],
             text_box: text_box.into(),
             ..Default::default()

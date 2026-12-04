@@ -10,9 +10,9 @@ fix on the review page for `realign`. Do not edit code during review.
    changed policy/belief/search architecture line by line against the incumbent
    baseline (`manabot/backends/torch/policy.py`, `semantic_cards.py`,
    `managym/src/agent/observation_layout.rs`, and the frontier recipe). Check:
-   - Input features and observable board facts (e.g., `summoning_sick`,
-     `lands_played_this_turn`, layered P/T, combat state, counters, target
-     instruction spans, pending items).
+   - Compare visible board facts and legal choices. Before adding a card-specific
+     offer kind, trace the same choice on two cards. Show how both encode the
+     instruction and its legal targets, or identify the player-visible difference.
    - Card representation: avoid per-card ID shortcuts (`self.cards`) unless
      explicitly justified; prefer shared program encodings and check how
      `TokenKind::DefinitionRef` resolves.
@@ -39,11 +39,11 @@ fix on the review page for `realign`. Do not edit code during review.
      (belief encoders must drop `offered` edges and never read action-space
      size).
 
-3. **Curve and failure diagnosis before rerunning.** When an experiment trails
-   the baseline (for example, learning strongly on its own curve while losing
-   head to head), inspect the actual training/evaluation code, profiler
-   receipts, and checkpoints for confounds before approving another paid run.
-   Never recommend retrying an unfixed or confounded comparison.
+3. **Judge strength on held-out deals.** Play candidate and incumbent head to
+   head and against a common heuristic. Use the same deals with seats swapped.
+   Default to at least 50 deals per training seed and checkpoint. Label smaller
+   panels preliminary. When the candidate trails, check training and evaluation
+   code, profiles and checkpoints for confounds before a paid rerun.
 
 4. **Shared contracts and boundaries.** Verify `uv run python
    scripts/public_api.py check`, `tests/test_package_boundaries.py`, and that

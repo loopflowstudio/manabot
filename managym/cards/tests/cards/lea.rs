@@ -565,8 +565,8 @@ fn cr_707_10_fork_changes_the_copy_color_and_keeps_the_mode() {
     else {
         panic!("expected Emerald Charm and its copy");
     };
-    assert_eq!(charm.mode, Some(2));
-    assert_eq!(copy.mode, charm.mode);
+    assert_eq!(charm.chosen_modes, [2]);
+    assert_eq!(copy.chosen_modes, charm.chosen_modes);
     assert_eq!(s.game().state[charm.object].colors(), [Color::Green].into());
     assert_eq!(s.game().state[copy.object].colors(), [Color::Red].into());
     resolve_top(&mut s);

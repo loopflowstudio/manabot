@@ -1,6 +1,8 @@
 // triggers.rs
 // Triggered ability processing: event handling, trigger matching, and target selection.
 
+use super::modes::ModeSelection;
+use crate::state::ability::Modes;
 use std::{collections::BTreeSet, sync::Arc};
 
 use crate::{
@@ -485,7 +487,7 @@ impl Game {
         }
     }
 
-    fn placing_trigger(&self) -> Option<&PendingTrigger> {
+    pub(super) fn placing_trigger(&self) -> Option<&PendingTrigger> {
         self.state.trigger_placement.as_ref()?.placing.as_ref()
     }
 
@@ -780,43 +782,21 @@ impl Game {
             };
             // CR 700.2b: a modal trigger's mode is chosen first; with no
             // mode that has legal targets it is removed (CR 700.2a).
-            if let Some(Effect::TriggerModes {
-                modes,
-                min,
-                up_to,
-                unchosen,
-            }) = self.pending_mode_rule(&trigger)
-            {
-                let legal = self.legal_trigger_modes(&trigger, modes, *unchosen);
-                let min_required = if up_to.is_some() { *min } else { 1 };
-                let optional = up_to.is_some() && trigger.chosen_modes.len() >= *min;
-                if up_to.as_ref().is_some_and(|limit| {
-                    let limit = usize::try_from(self.controller_value(limit, trigger.controller))
-                        .unwrap_or(0);
-                    trigger.chosen_modes.len() >= limit
-                        || (legal.is_empty() && trigger.chosen_modes.len() >= min_required)
-                }) {
-                    trigger.modes_chosen = true;
-                } else if legal.is_empty()
-                    || trigger.chosen_modes.len() + legal.len() < min_required
-                {
-                    continue;
-                } else {
-                    let controller = trigger.controller;
-                    self.state.trigger_placement_mut().as_mut().unwrap().placing = Some(trigger);
-                    return Some(ActionSpace {
-                        player: Some(controller),
-                        kind: ActionSpaceKind::Modal,
-                        actions: legal
-                            .into_iter()
-                            .map(|mode| Action::ChooseMode {
-                                player: controller,
-                                mode,
-                            })
-                            .chain(optional.then_some(Action::Decline { player: controller }))
-                            .collect(),
-                        focus: Vec::new(),
-                    });
+            if let Some(rule) = self.pending_mode_rule(&trigger) {
+                match self.trigger_mode_selection(&trigger, rule) {
+                    ModeSelection::Impossible => continue,
+                    ModeSelection::Complete => trigger.modes_chosen = true,
+                    ModeSelection::Choose(actions) => {
+                        let controller = trigger.controller;
+                        self.state.trigger_placement_mut().as_mut().unwrap().placing =
+                            Some(trigger);
+                        return Some(ActionSpace {
+                            player: Some(controller),
+                            kind: ActionSpaceKind::Modal,
+                            actions,
+                            focus: Vec::new(),
+                        });
+                    }
                 }
             }
             let Some(requirements) = self.trigger_requirements(&trigger) else {
@@ -866,47 +846,36 @@ impl Game {
     pub(crate) fn pending_mode_rule<'a>(
         &'a self,
         trigger: &'a PendingTrigger,
-    ) -> Option<&'a Effect> {
+    ) -> Option<&'a Modes> {
         if trigger.modes_chosen {
             return None;
         }
         self.pending_trigger_rule(trigger)?.modes()
     }
 
-    /// Modes the placing trigger may choose next: every required target has
-    /// a legal candidate, it is not chosen already, and an "unchosen" rule's
-    /// source has not chosen it before.
-    fn legal_trigger_modes(
-        &self,
-        trigger: &PendingTrigger,
-        modes: &[Vec<Effect>],
-        unchosen: bool,
-    ) -> Vec<usize> {
-        let source = trigger
+    fn trigger_mode_selection(&self, trigger: &PendingTrigger, rule: &Modes) -> ModeSelection {
+        let chosen_before = trigger
             .source_ref()
-            .and_then(|object| self.lookup_current_permanent(object).ok());
-        let chosen_before = source
-            .filter(|_| unchosen)
+            .filter(|_| rule.unchosen)
+            .and_then(|object| self.lookup_current_permanent(object).ok())
             .map(|id| self.chosen_modes(id))
             .unwrap_or_default();
-        (0..modes.len())
-            .filter(|mode| !trigger.chosen_modes.contains(mode) && !chosen_before.contains(mode))
-            .filter(|mode| {
-                effect_target_requirements(&modes[*mode])
+        self.mode_selection(trigger.controller, rule, &trigger.chosen_modes, |index| {
+            !chosen_before.contains(&index)
+                && effect_target_requirements(&rule.modes[index])
                     .iter()
-                    .filter(|requirement| requirement.min > 0)
                     .all(|requirement| {
-                        self.legal_clause_targets(
-                            requirement,
-                            trigger.controller,
-                            trigger.source_identity,
-                        )
-                        .take(requirement.min)
-                        .count()
-                            >= requirement.min
+                        requirement.min == 0
+                            || self
+                                .legal_clause_targets(
+                                    requirement,
+                                    trigger.controller,
+                                    trigger.source_identity,
+                                )
+                                .nth(requirement.min - 1)
+                                .is_some()
                     })
-            })
-            .collect()
+        })
     }
 
     /// Choose the placing modal trigger's mode; its targets follow.
@@ -918,41 +887,28 @@ impl Game {
         let trigger = self
             .placing_trigger()
             .ok_or_else(|| AgentError("no pending trigger mode".into()))?;
-        let Some(Effect::TriggerModes {
-            modes,
-            up_to,
-            unchosen,
-            ..
-        }) = self.pending_mode_rule(trigger)
-        else {
+        let Some(rule) = self.pending_mode_rule(trigger) else {
             return Err(AgentError("no pending trigger mode".into()));
         };
-        if trigger.controller != player
-            || !self
-                .legal_trigger_modes(trigger, modes, *unchosen)
-                .contains(&mode)
+        if !matches!(self.trigger_mode_selection(trigger, rule), ModeSelection::Choose(actions) if actions.contains(&Action::ChooseMode {player, mode}))
         {
             return Err(AgentError("illegal trigger mode".into()));
         }
-        let single = up_to.is_none();
-        let source = trigger.source_ref().filter(|_| *unchosen);
+        let source = trigger.source_ref().filter(|_| rule.unchosen);
         let placing = self.placing_trigger_mut().expect("validated trigger");
         placing.chosen_modes.push(mode);
-        if single {
-            placing.modes_chosen = true;
-            if let Some(permanent) =
-                source.and_then(|object| self.lookup_current_permanent(object).ok())
-            {
-                self.apply_continuous(
-                    source,
-                    player,
-                    self.affected_permanent(permanent),
-                    Modification::ModeChosen {
-                        mode: u8::try_from(mode).unwrap_or(u8::MAX),
-                    },
-                    EffectDuration::Indefinite,
-                );
-            }
+        if let Some(permanent) =
+            source.and_then(|object| self.lookup_current_permanent(object).ok())
+        {
+            self.apply_continuous(
+                source,
+                player,
+                self.affected_permanent(permanent),
+                Modification::ModeChosen {
+                    mode: u8::try_from(mode).unwrap_or(u8::MAX),
+                },
+                EffectDuration::Indefinite,
+            );
         }
         Ok(())
     }
@@ -961,13 +917,9 @@ impl Game {
         let trigger = self
             .placing_trigger()
             .ok_or_else(|| AgentError("no pending trigger".into()))?;
-        if let Some(Effect::TriggerModes {
-            up_to: Some(_),
-            min,
-            ..
-        }) = self.pending_mode_rule(trigger)
-        {
-            if trigger.controller != player || trigger.chosen_modes.len() < *min {
+        if let Some(rule) = self.pending_mode_rule(trigger) {
+            if !matches!(self.trigger_mode_selection(trigger, rule), ModeSelection::Choose(actions) if actions.contains(&Action::Decline {player}))
+            {
                 return Err(AgentError("trigger cannot decline mode".into()));
             }
             self.placing_trigger_mut()

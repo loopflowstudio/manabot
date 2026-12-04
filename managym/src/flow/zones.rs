@@ -894,7 +894,7 @@ impl Game {
                 target_divisions: Vec::new(),
                 kicked: cast.kicked,
                 x: cast.x,
-                mode: None,
+                chosen_modes: Vec::new(),
                 spent: Default::default(),
             }));
         object

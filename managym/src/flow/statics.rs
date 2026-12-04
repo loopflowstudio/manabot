@@ -26,7 +26,7 @@ use crate::{
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
-        permanent::EntryChoice,
+        permanent::{EntryChoice, Permanent},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource},
         subtype::{is_creature_type, CreatureTypes},
         zone::ZoneType,
@@ -321,6 +321,19 @@ impl Characteristics {
     #[inline]
     pub fn restricted_by_summoning_sickness(&self) -> bool {
         self.is_creature() && !self.keywords.has(Keyword::Haste)
+    }
+
+    /// Spent activations that are currently exhaust abilities.
+    pub(crate) fn exhausted_abilities(&self, permanent: &Permanent) -> i32 {
+        permanent
+            .spent_abilities
+            .iter()
+            .filter(|index| {
+                self.activated_abilities
+                    .get(**index)
+                    .is_some_and(|ability| ability.restrictions.exhaust)
+            })
+            .count() as i32
     }
 
     /// Printed or granted land.

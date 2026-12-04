@@ -40,7 +40,7 @@ from manabot.eval.agent_loader import (
     validate_eval_precision,
 )
 from manabot.eval.agents import PolicyCache, scalar_players
-from manabot.eval.batch_play import BatchReport, play_deals
+from manabot.eval.batch_play import BatchReport, combine_reports, play_deals
 from manabot.eval.pairing import PairingSpec, play_pairing
 from manabot.eval.results import EvaluationRow
 from manabot.eval.tla_trophy_deals import (
@@ -191,22 +191,7 @@ def managed_reports(out: Path, deals: int) -> tuple[EvalTarget, list[BatchReport
         )
     if len(devices) != 1:
         raise RuntimeError(f"Etude workers used different devices: {sorted(devices)}")
-    reports = [
-        BatchReport(
-            matches=sum(report.matches for report in waves),
-            seconds=sum(report.seconds for report in waves),
-            play_seconds=sum(report.play_seconds for report in waves),
-            load_seconds=sum(report.load_seconds for report in waves),
-            forward_seconds=sum(report.forward_seconds for report in waves),
-            forward_rows=tuple(
-                rows for report in waves for rows in report.forward_rows
-            ),
-            process_peak_rss_bytes=max(
-                report.process_peak_rss_bytes for report in waves
-            ),
-        )
-        for _, waves in sorted(workers.items())
-    ]
+    reports = [combine_reports(waves) for _, waves in sorted(workers.items())]
     return devices.pop(), reports
 
 

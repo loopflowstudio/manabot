@@ -70,19 +70,17 @@ fn fierce_empath() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::Modal {
-                    modes: vec![
-                        vec![Effect::search_library(
-                            CardPredicate {
-                                min_mana_value: Some(6),
-                                ..CardPredicate::creature()
-                            },
-                            1.into(),
-                            vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                        )],
-                        vec![],
-                    ],
-                }],
+                vec![Effect::choose_one(vec![
+                    vec![Effect::search_library(
+                        CardPredicate {
+                            min_mana_value: Some(6),
+                            ..CardPredicate::creature()
+                        },
+                        1.into(),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    )],
+                    vec![],
+                ])],
             )],
             text_box: text_box.into(),
             ..Default::default()

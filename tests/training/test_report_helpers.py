@@ -85,9 +85,11 @@ def test_head_to_head_refuses_an_empty_selection() -> None:
 
 
 def test_frontier_selects_only_recorded_head_to_head_seatings() -> None:
-    hours, updates = report().evals[2:]
-    assert isinstance(hours, Curve)
-    assert isinstance(updates, Curve)
+    curves = {
+        curve.title: curve for curve in report().evals if isinstance(curve, Curve)
+    }
+    hours = curves["Large vs Small at fixed training time"]
+    updates = curves["Large vs Small at fixed # updates"]
     assert hours.matches == tuple(
         selection
         for name in (

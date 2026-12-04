@@ -21,7 +21,7 @@ fn resolve_bolt_with_drivers(
     seed: u64,
     transforms: &[Option<DamageTransform>],
     target: PlayerId,
-    first_replacement: Option<usize>,
+    first_replacement: Option<&str>,
 ) -> (i32, Vec<GameEvent>) {
     let mut s = Scenario::new(
         deck(&[("Gray Ogre", 40)]),
@@ -69,7 +69,12 @@ fn resolve_bolt_with_drivers(
     if let Some(first_replacement) = first_replacement {
         assert_eq!(s.action_space().player, Some(target));
         assert_eq!(s.life(target.0), 20, "proposal has not committed");
-        crate::support::play::choose_mode(&mut s, first_replacement);
+        let labels = crate::support::inspect::mode_labels(&s);
+        let choice = labels
+            .iter()
+            .position(|label| label == first_replacement)
+            .expect("offered replacement");
+        s.step_action(choice);
     }
     let life = s.life(target.0);
     let events = s.drain_events();
@@ -116,8 +121,18 @@ fn cr_616_affected_player_chooses_replacement_order() {
         Some(DamageTransform::Prevent(1)),
         Some(DamageTransform::Double),
     ];
-    let first = resolve_bolt_with_drivers(614_002, drivers, PlayerId(0), Some(0));
-    let replay = resolve_bolt_with_drivers(614_002, drivers, PlayerId(0), Some(0));
+    let first = resolve_bolt_with_drivers(
+        614_002,
+        drivers,
+        PlayerId(0),
+        Some("Gray Ogre: Prevent 1 damage"),
+    );
+    let replay = resolve_bolt_with_drivers(
+        614_002,
+        drivers,
+        PlayerId(0),
+        Some("Gray Ogre: Prevent 1 damage"),
+    );
 
     assert_eq!(
         first, replay,
@@ -132,8 +147,12 @@ fn cr_616_affected_player_chooses_replacement_order() {
         gain_ordinal: 0,
     }));
 
-    let (reverse_life, reverse_events) =
-        resolve_bolt_with_drivers(614_002, drivers, PlayerId(0), Some(1));
+    let (reverse_life, reverse_events) = resolve_bolt_with_drivers(
+        614_002,
+        drivers,
+        PlayerId(0),
+        Some("Gray Ogre: Double the damage"),
+    );
     assert_eq!(reverse_life, 15, "(3 * 2) - 1 damage");
     assert_eq!(committed_damage(&reverse_events, PlayerId(0)), Some(5));
 }

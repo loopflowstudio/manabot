@@ -173,3 +173,7 @@
   record viewer rather than a renamed `PlayGrant` field. F2:
   `PlayExiledWithSource` loses its four terms (only Hauken's Insight uses it);
   re-add terms when a second card needs another combination.
+
+- **Sync with Scene.** Academy fixtures on both sides use the same setups and
+  Commands. Replay main's fixture inputs against the combined catalog and
+  record conformance under `scene-vow-cleave-cemetery`, keeping main's receipts.
