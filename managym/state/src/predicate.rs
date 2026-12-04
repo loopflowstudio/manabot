@@ -5,7 +5,7 @@
 use super::card::{CardType, Keyword, PrintedCharacteristics};
 use super::game_object::ObjectKind;
 use super::mana::Color;
-use super::permanent::EntryChoice;
+use super::permanent::{CounterKind, EntryChoice};
 
 /// How the candidate relates to the source of the asking ability.
 #[derive(
@@ -127,9 +127,10 @@ pub struct CardPredicate {
     pub in_combat: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub token: bool,
-    /// "with a +1/+1 counter on it": only permanents carry counters.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub with_counter: bool,
+    /// "with a [kind] counter on it": a permanent, or one as it last
+    /// existed. Card-only matching refuses it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub with_counter: Option<CounterKind>,
     /// "attacking": all currently attacking permanents, including those put in attacking.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attacking: bool,
@@ -436,7 +437,7 @@ impl CardPredicate {
         let has_type = |ty| object.types.types.contains(&ty);
         let has_color = |color: Color| object.color_bits() & color.bit() != 0;
         self.matches(source, |p| {
-            !p.with_counter
+            p.with_counter.is_none()
                 && !p.attacking
                 && !p.attacked_this_turn
                 && !p.tapped

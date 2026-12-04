@@ -1551,7 +1551,7 @@ fn badgermole() -> CardDefinition {
             }],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::YouControl(CardPredicate {
-                    with_counter: true,
+                    with_counter: Some(CounterKind::PlusOnePlusOne),
                     card_type: Some(CardType::Creature),
                     ..Default::default()
                 }),
@@ -2659,7 +2659,12 @@ fn dai_li_agents() -> CardDefinition {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     effects: vec![Effect::DrainLife {
-                        amount: EffectValue::CreaturesWithCounters,
+                        amount: EffectValue::BattlefieldMatching {
+                            predicate: CardPredicate {
+                                with_counter: Some(CounterKind::PlusOnePlusOne),
+                                ..CardPredicate::creature()
+                            },
+                        },
                     }],
                 },
             ],
@@ -5053,7 +5058,7 @@ fn hog_monkey() -> CardDefinition {
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::PermanentYouControl {
                         predicate: CardPredicate {
-                            with_counter: true,
+                            with_counter: Some(CounterKind::PlusOnePlusOne),
                             card_type: Some(CardType::Creature),
                             ..Default::default()
                         },

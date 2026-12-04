@@ -725,6 +725,14 @@ pub enum Condition {
     SourceMatches(CardPredicate),
     /// The source's current attachment has these characteristics.
     AttachedMatches(CardPredicate),
+    /// "as long as an [attachment] is attached to a [host] you control"
+    /// (Bride's Gown): some permanent matching `attachment`, whoever
+    /// controls it, is attached to a permanent matching `host` that the
+    /// source's controller controls (CR 301.5, 303.4).
+    AttachedToYours {
+        attachment: CardPredicate,
+        host: CardPredicate,
+    },
     /// Triggering question: the permanent whose event fired the trigger has
     /// (or, once it has left, had) counters on it ("if it had counters on
     /// it").
@@ -1004,6 +1012,7 @@ impl Condition {
             | Condition::SourceSaddled
             | Condition::SourceMatches(_)
             | Condition::AttachedMatches(_)
+            | Condition::AttachedToYours { .. }
             | Condition::TriggeringHadCounters
             | Condition::TriggeringMatches(_)
             | Condition::OpponentControlsMoreCreatures
@@ -1490,8 +1499,6 @@ pub enum EffectValue {
     /// outside one.
     ChosenNumber,
     NegativeX,
-    /// Creatures `controller` controls with +1/+1 counters on them (Dai Li Agents).
-    CreaturesWithCounters,
     BattlefieldMatching {
         predicate: CardPredicate,
     },
@@ -1572,6 +1579,9 @@ pub enum EffectValue {
     Sum(Vec<EffectValue>),
     /// The least of the values ("to a maximum of 10").
     Min(Vec<EffectValue>),
+    /// The greatest of the values ("the greatest number of creatures a
+    /// player controls").
+    Max(Vec<EffectValue>),
     /// The greatest power among creatures `controller` controls that match
     /// [predicate] ("non-Human creatures you control"); 0 with none.
     GreatestPowerYouControl {
@@ -2663,6 +2673,10 @@ pub enum Effect {
         spending: Option<ManaSpending>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
+        /// "You may cast [predicate] spells from among them": only a spell
+        /// matching it may be cast this way (CR 601.3), read per face.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        spells: Option<CardPredicate>,
     },
     /// "You may look at that card for as long as it remains exiled": the
     /// resolving player may look at each face-down exiled card `what` names
@@ -4095,6 +4109,7 @@ impl Effect {
                 face_down: false,
                 spending: None,
                 condition: None,
+                spells: None,
             },
         ]
     }
@@ -4534,7 +4549,9 @@ impl EffectValue {
             | Self::TriggeringManaValue
             | Self::SpellsCastBeforeTriggering(_) => read == ContextRead::TriggeringObject,
             Self::Scaled { value: inner, .. } => inner.reads(read),
-            Self::Sum(values) | Self::Min(values) => values.iter().any(|value| value.reads(read)),
+            Self::Sum(values) | Self::Min(values) | Self::Max(values) => {
+                values.iter().any(|value| value.reads(read))
+            }
             Self::Property { of, .. }
             | Self::Objects { of, .. }
             | Self::DistinctKeywords { of, .. }
@@ -4548,7 +4565,9 @@ impl EffectValue {
         match self {
             Self::SourcePower | Self::SharedCardTypesWithExiledWithSource => true,
             Self::Scaled { value: inner, .. } => inner.reads_source(),
-            Self::Sum(values) | Self::Min(values) => values.iter().any(Self::reads_source),
+            Self::Sum(values) | Self::Min(values) | Self::Max(values) => {
+                values.iter().any(Self::reads_source)
+            }
             Self::Property { of, .. }
             | Self::Objects { of, .. }
             | Self::DistinctKeywords { of, .. } => of.reads_source(),
@@ -4558,7 +4577,9 @@ impl EffectValue {
     pub fn is_resolution_only(&self) -> bool {
         match self {
             Self::Scaled { value: inner, .. } => inner.is_resolution_only(),
-            Self::Sum(values) | Self::Min(values) => values.iter().any(Self::is_resolution_only),
+            Self::Sum(values) | Self::Min(values) | Self::Max(values) => {
+                values.iter().any(Self::is_resolution_only)
+            }
             // Player reads outside a resolution name players by their
             // relation to the controller; a target names one only as the
             // ability resolves.

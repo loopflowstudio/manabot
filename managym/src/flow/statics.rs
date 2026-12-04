@@ -26,7 +26,7 @@ use crate::{
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
-        permanent::{CounterKind, EntryChoice},
+        permanent::EntryChoice,
         predicate::{CardPredicate, GraveyardArrival, PredicateSource},
         subtype::{is_creature_type, CreatureTypes},
         zone::ZoneType,
@@ -423,9 +423,9 @@ pub(super) struct PlayerPlayRules {
     /// each permanent type from their graveyard once per turn (Muldrotha):
     /// its object and public id.
     pub graveyard_type_sources: Vec<(ObjectId, crate::state::game_object::PublicId)>,
-    /// Counter kinds marking exiled cards this player doesn't own that they
-    /// may play during their turn, spending mana of any type (Tinybones).
-    pub exile_counter_plays: Vec<CounterKind>,
+    /// Terms letting this player play exiled cards that carry a counter
+    /// (Tinybones, Grolnok), each once.
+    pub exile_counter_plays: Vec<crate::state::card::CounterExilePlay>,
     /// Land plays beyond the first this turn (CR 305.2) granted by
     /// permanents: the seat's own grants plus each "each player" grant.
     pub extra_land_plays: u32,
@@ -769,9 +769,9 @@ impl Game {
                         }
                         StaticAbility::AdditionalLandPlayEachPlayer => land_plays_each_player += 1,
                         StaticAbility::AdditionalLandPlay => permissions.extra_land_plays += 1,
-                        StaticAbility::PlayUnownedExiledWithCounter(kind) => {
-                            if !permissions.exile_counter_plays.contains(kind) {
-                                permissions.exile_counter_plays.push(*kind)
+                        StaticAbility::PlayExiledWithCounter(terms) => {
+                            if !permissions.exile_counter_plays.contains(terms) {
+                                permissions.exile_counter_plays.push(*terms)
                             }
                         }
                         StaticAbility::PlayGraveyardByPermanentType => permissions
@@ -1928,6 +1928,7 @@ impl Game {
             } => EffectValue::scale(read(value), *factor, *divisor),
             EffectValue::Sum(values) => values.iter().map(read).sum(),
             EffectValue::Min(values) => values.iter().map(read).min().unwrap_or(0),
+            EffectValue::Max(values) => values.iter().map(read).max().unwrap_or(0),
             EffectValue::Property {
                 of,
                 property,
@@ -2476,6 +2477,21 @@ impl Game {
             Condition::AttachedMatches(predicate) => source_id()
                 .and_then(|id| self.attached_permanent(id))
                 .is_some_and(|id| self.permanent_matches_predicate(id, predicate, asker)),
+            Condition::AttachedToYours { attachment, host } => {
+                let attachments: Vec<PermanentId> = [PlayerId(0), PlayerId(1)]
+                    .into_iter()
+                    .flat_map(|player| self.iter_battlefield_permanents(player))
+                    .filter(|&id| self.permanent_matches_predicate(id, attachment, asker))
+                    .collect();
+                attachments.into_iter().any(|id| {
+                    self.attached_permanent(id).is_some_and(|attached| {
+                        self.state.permanents[attached]
+                            .as_ref()
+                            .is_some_and(|p| p.controller == controller)
+                            && self.permanent_matches_predicate(attached, host, asker)
+                    })
+                })
+            }
             Condition::SourceMatches(predicate) => asker.object().is_some_and(|object| {
                 self.recorded_object_matches_predicate(object, predicate, asker)
             }),
@@ -2719,6 +2735,7 @@ mod cache_tests {
         effect::{EffectDuration, Modification},
         mana::Mana,
         payment::How,
+        permanent::CounterKind,
         player::PlayerConfig,
     };
 

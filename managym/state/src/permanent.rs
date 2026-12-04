@@ -64,6 +64,13 @@ pub enum CounterKind {
     Judgment,
     /// No rules meaning of its own; cards count it (Soulcipher Board).
     Omen,
+    /// No rules meaning of its own; Toxrill shrinks creatures by it.
+    Slime,
+    /// No rules meaning of its own; Grolnok lets its controller play the
+    /// exiled cards they own that have one.
+    Croak,
+    /// No rules meaning of its own; Investigator's Journal removes it to draw.
+    Suspect,
 }
 
 impl CounterKind {
@@ -100,6 +107,9 @@ impl CounterKind {
             CounterKind::Bloodline => "bloodline",
             CounterKind::Judgment => "judgment",
             CounterKind::Omen => "omen",
+            CounterKind::Slime => "slime",
+            CounterKind::Croak => "croak",
+            CounterKind::Suspect => "suspect",
         }
     }
 
@@ -111,7 +121,7 @@ impl CounterKind {
         }
     }
 
-    pub const ALL: [CounterKind; 30] = [
+    pub const ALL: [CounterKind; 33] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -142,6 +152,9 @@ impl CounterKind {
         CounterKind::Bloodline,
         CounterKind::Judgment,
         CounterKind::Omen,
+        CounterKind::Slime,
+        CounterKind::Croak,
+        CounterKind::Suspect,
     ];
 }
 

@@ -744,6 +744,7 @@ vow.bloodsworn_squire	dbl
 vow.bloodtithe_harvester	dbl inr pio plst
 vow.bloodvial_purveyor	dbl pvow
 vow.bloody_betrayal	dbl sld
+vow.brides_gown	dbl
 vow.brine_comber	dbl
 vow.by_invitation_only	dbl prm pvow
 vow.catapult_fodder	dbl
@@ -753,6 +754,7 @@ vow.cemetery_illuminator	dbl prm pvow
 vow.cemetery_protector	dbl prm pvow
 vow.cemetery_prowler	dbl prm pvow
 vow.ceremonial_knife	dbl
+vow.chandra_dressed_to_kill	dbl inr prm pvow
 vow.child_of_the_pack	dbl
 vow.chill_of_the_grave	dbl
 vow.circle_of_confinement	dbl
@@ -760,6 +762,7 @@ vow.cloaked_cadet	dbl
 vow.cobbled_lancer	dbl inr
 vow.concealing_curtains	dbl prm pvow
 vow.cradle_of_safety	dbl
+vow.creepy_puppeteer	dbl prm pvow
 vow.cruel_witness	dbl j25
 vow.cultivator_colossus	dbl inr prm pvow
 vow.curse_of_hospitality	dbl prm pvow
@@ -769,6 +772,7 @@ vow.dig_up	dbl plst prm pvow
 vow.diregraf_scavenger	dbl j25
 vow.distracting_geist	dbl
 vow.diver_skaab	dbl
+vow.dollhouse_of_horrors	dbl prm pvow
 vow.dominating_vampire	dbl pvow
 vow.dormant_grove	dbl
 vow.dorothea_vengeful_victim	dbl pvow
@@ -788,12 +792,15 @@ vow.fell_stinger	dbl pio plst prm
 vow.fierce_retribution	dbl otp plst
 vow.fleeting_spirit	dbl
 vow.flourishing_hunter	dbl j22
+vow.foreboding_statue	dbl
 vow.geistlight_snare	dbl inr
 vow.geralf_visionary_stitcher	dbl pvow
 vow.gift_of_fangs	dbl j25
 vow.gluttonous_guest	dbl inr j25
 vow.graf_reaver	dbl prm pvow
 vow.grisly_ritual	dbl
+vow.grolnok_the_omnivore	dbl pvow
+vow.grooms_finery	dbl
 vow.gryff_rider	dbl
 vow.gryffwing_cavalry	dbl
 vow.gutter_skulker	dbl
@@ -816,6 +823,7 @@ vow.infestation_expert	dbl
 vow.innocent_traveler	dbl
 vow.inspired_idea	dbl prm pvow
 vow.into_the_night	dbl
+vow.investigators_journal	cmm dbl prm pvow
 vow.jacob_hauken_inspector	dbl pvow
 vow.katilda_dawnhart_martyr	dbl pvow
 vow.kaya_geist_hunter	dbl prm pvow tdc
@@ -886,6 +894,7 @@ vow.stormchaser_drake	dbl
 vow.supernatural_rescue	dbl
 vow.syphon_essence	dbl
 vow.torens_fist_of_the_angels	dbl inr pvow
+vow.toxrill_the_corrosive	dbl plst pvow sld
 vow.traveling_minister	dbl plst
 vow.twinblade_geist	dbl inr
 vow.ulvenwald_oddity	dbl prm pvow

@@ -343,14 +343,18 @@ impl Game {
                                 .map(|(source, _)| PlayRoute::ExiledWithSource(*source)),
                         );
                     }
-                    if zone == ZoneType::Exile && active && !own {
+                    if zone == ZoneType::Exile {
                         if let Some(counters) = self.state.object_counters.get(&object) {
                             routes.extend(
                                 permissions
                                     .exile_counter_plays
                                     .iter()
-                                    .filter(|kind| counters.get(**kind) > 0)
-                                    .map(|kind| PlayRoute::ExileCounter(*kind)),
+                                    .filter(|terms| {
+                                        (active || !terms.own_turn_only)
+                                            && terms.owner.includes(player, card.owner)
+                                            && counters.get(terms.counter) > 0
+                                    })
+                                    .map(|terms| PlayRoute::ExileCounter(*terms)),
                             );
                         }
                     }
@@ -571,6 +575,9 @@ impl Game {
             }
             PlayRoute::Grant(key) => self.grant_by_key(object, key).is_some_and(|grant| {
                 (!land || grant.play_lands)
+                    && grant.spells.as_ref().is_none_or(|spells| {
+                        !land && cast.matches_spell(self, object, spells, Asker::SourceNotKept)
+                    })
                     && (cast.profile.is_front()
                         || (!grant.on_adventure && !grant.foretold && !grant.flashback))
                     // A grant naming its own cost is an alternative cost
@@ -953,10 +960,9 @@ impl Game {
         // CR 601.2h: any-type spending applies to the total cost, once
         // additional costs and reductions are settled (CR 601.2f): Tinybones's
         // stash, an exact grant's permission, or a static ability.
-        let mut spending = if matches!(cast.route, Some(PlayRoute::ExileCounter(_))) {
-            Some(ManaSpending::AnyType)
-        } else {
-            cast.grant(self, object).and_then(|grant| grant.spending)
+        let mut spending = match cast.route {
+            Some(PlayRoute::ExileCounter(terms)) => terms.spending,
+            _ => cast.grant(self, object).and_then(|grant| grant.spending),
         };
         self.for_each_functioning_static(Some(player), |source, ability| {
             if let StaticAbility::SpendAnyManaToCast(predicate) = ability {

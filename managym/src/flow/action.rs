@@ -162,9 +162,9 @@ impl Game {
                         Some(cost) => format!("with disturb for {}", cost_label(cost)),
                         None => "with disturb".into(),
                     },
-                    PlayRoute::ExileCounter(kind) => format!(
+                    PlayRoute::ExileCounter(terms) => format!(
                         "from exile with a {} counter",
-                        kind.name().replace('_', " ")
+                        terms.counter.name().replace('_', " ")
                     ),
                 };
                 let verb = if card.types.is_land() { "Play" } else { "Cast" };

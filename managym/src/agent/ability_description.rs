@@ -941,6 +941,11 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "the attached permanent is {}",
             predicate_description(predicate, "permanent")
         ),
+        Condition::AttachedToYours { attachment, host } => format!(
+            "{} is attached to {} you control",
+            predicate_description(attachment, "permanent"),
+            predicate_description(host, "permanent")
+        ),
         Condition::SourceMatches(predicate) => {
             format!("this is {}", predicate_description(predicate, "permanent"))
         }
@@ -1166,8 +1171,11 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if *no_counters {
         terms.push("with no counters on it".into());
     }
-    if *with_counter {
-        terms.push("with a +1/+1 counter on it".into());
+    if let Some(kind) = with_counter {
+        terms.push(format!(
+            "with a {} counter on it",
+            counter_description(*kind)
+        ));
     }
     if *entered_this_turn {
         terms.push("that entered this turn".into());
@@ -1580,6 +1588,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::Fixed(value) => value.to_string(),
         EffectValue::Sum(values) => each(values).join(" plus "),
         EffectValue::Min(values) => format!("the least of {}", each(values).join(" and ")),
+        EffectValue::Max(values) => format!("the greatest of {}", each(values).join(" and ")),
         EffectValue::NegativeX => {
             format!("minus {}", value_description(triggering, &EffectValue::X))
         }
@@ -1692,9 +1701,6 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::OwnedPermanentsOpponentsControl => {
             "the number of permanents you own that your opponents control".into()
-        }
-        EffectValue::CreaturesWithCounters => {
-            "the number of creatures you control with +1/+1 counters".into()
         }
         EffectValue::BattlefieldMatching { predicate } => format!(
             "the number of {} you control",
@@ -2333,7 +2339,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Destroy { what } => format!("Destroy {}",selector_description(triggering, what)),
         Airbend { what: what @ ObjectSelector::Each { .. } } => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
-        GrantPlay { what, until, play_lands, flashback, face_down: _, spending, condition } => {
+        GrantPlay { what, until, play_lands, flashback, face_down: _, spending, condition, spells } => {
             let window = match until {
                 crate::state::ability::PlayWindow::ThisTurn => "this turn",
                 crate::state::ability::PlayWindow::ThroughYourNextTurn => "until the end of your next turn",
@@ -2349,7 +2355,14 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                     Some(ManaSpending::AnyType) => ", spending mana as though it were mana of any type",
                     None => "",
                 };
-                format!("You may {verb} {} {window}{condition}{spending}", selector_description(triggering, what))
+                match spells {
+                    Some(spells) => format!(
+                        "You may cast {} from among {} {window}{condition}{spending}",
+                        predicate_description(spells, "spells"),
+                        selector_description(triggering, what)
+                    ),
+                    None => format!("You may {verb} {} {window}{condition}{spending}", selector_description(triggering, what)),
+                }
             }
         }
         Remember { what } => format!("Choose {}", selector_description(triggering, what)),

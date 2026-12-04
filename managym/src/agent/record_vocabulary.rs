@@ -503,6 +503,7 @@ mod tests {
                 face_down: true,
                 spending: None,
                 condition: Some(wizard.clone()),
+                spells: None,
             }],
             otherwise: Effect::exile_top_to_play(1, PlayWindow::ThisTurn),
         };

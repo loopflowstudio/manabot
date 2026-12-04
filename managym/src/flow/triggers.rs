@@ -134,6 +134,11 @@ struct TriggerOwner {
 enum TriggerMember {
     Event,
     Combatant(PermanentId),
+    /// A declared attacker of an exactly-sized attack, with the others
+    /// declared beside it ("that creature" of "if you attacked with exactly
+    /// one other creature", CR 508.1). A creature put onto the battlefield
+    /// attacking later was never declared (CR 508.4).
+    AttackerWith(PermanentId, Vec<PermanentId>),
     AttackBatch(Vec<PermanentId>),
     Cards(Vec<ObjectId>),
     CombatHit(CombatPlayerHit),
@@ -1700,6 +1705,12 @@ impl Game {
                         )
                 });
                 match per {
+                    Per::Object if matches!(size, AttackSize::Exact(_)) => {
+                        for id in matching {
+                            let others = attackers.iter().copied().filter(|&o| o != id).collect();
+                            emit(condition, TriggerMember::AttackerWith(id, others));
+                        }
+                    }
                     Per::Object => {
                         for id in matching {
                             emit(condition, TriggerMember::Combatant(id));
@@ -1848,10 +1859,12 @@ impl Game {
             return Vec::new();
         }
         let objects: Vec<ObjectId> = match member {
-            TriggerMember::AttackBatch(matching) => matching
-                .iter()
-                .filter_map(|&id| self.permanent_object(id))
-                .collect(),
+            TriggerMember::AttackBatch(matching) | TriggerMember::AttackerWith(_, matching) => {
+                matching
+                    .iter()
+                    .filter_map(|&id| self.permanent_object(id))
+                    .collect()
+            }
             TriggerMember::Cards(cards) => cards.clone(),
             _ => return Vec::new(),
         };
@@ -1882,7 +1895,9 @@ impl Game {
         event: &GameEvent,
     ) -> Option<Target> {
         match member {
-            TriggerMember::Combatant(id) => return Some(Target::Permanent(*id)),
+            TriggerMember::Combatant(id) | TriggerMember::AttackerWith(id, _) => {
+                return Some(Target::Permanent(*id))
+            }
             TriggerMember::CombatHit(hit) if reads_triggering => {
                 return self.permanent_or_lki(hit.source).map(Target::Permanent);
             }

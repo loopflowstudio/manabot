@@ -28,6 +28,7 @@ use crate::{
         ability::LinkedGrant,
         game_object::{CardId, ObjectId, PlayerId},
         mana::{ManaCost, ManaSpending},
+        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -49,9 +50,9 @@ pub enum PlayRoute {
         permanent_id: crate::state::game_object::PublicId,
         kind: crate::state::card::CardType,
     },
-    /// A card someone else owns, in exile with a counter of this kind, on
-    /// its player's turn (Tinybones's stash counters).
-    ExileCounter(crate::state::permanent::CounterKind),
+    /// A card in exile with a counter that a permanent's terms name
+    /// (Tinybones's stash counters, Grolnok's croak counters).
+    ExileCounter(crate::state::card::CounterExilePlay),
     /// The card's own printed permission to cast it from its owner's
     /// graveyard for an additional cost other than flashback (Quilled
     /// Greatwurm's counters).
@@ -129,6 +130,10 @@ pub struct PlayGrant {
     /// How freely mana may be spent on the cast (CR 609.4b).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spending: Option<ManaSpending>,
+    /// Only a spell matching this may be cast with the grant ("you may cast
+    /// red spells from among them").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spells: Option<CardPredicate>,
     /// Usable only on a turn after this one ("cast it on a later turn").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after_turn: Option<u32>,
@@ -176,6 +181,7 @@ impl PlayGrant {
             waterbend: false,
             flash: false,
             spending: None,
+            spells: None,
             after_turn: None,
             foretold: false,
             on_adventure: false,

@@ -22905,5 +22905,140 @@
     "power": "*",
     "toughness": "*",
     "type_line": "Creature — Plant Beast"
+  },
+
+  "Toxrill, the Corrosive": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{5}{B}{B}",
+    "name": "Toxrill, the Corrosive",
+    "oracle_text": "At the beginning of each end step, put a slime counter on each creature you don't control.\nCreatures you don't control get -1/-1 for each slime counter on them.\nWhenever a creature you don't control with a slime counter on it dies, create a 1/1 black Slug creature token.\n{U}{B}, Sacrifice a Slug: Draw a card.",
+    "power": "7",
+    "toughness": "7",
+    "type_line": "Legendary Creature — Slug Horror"
+  },
+
+  "Grolnok, the Omnivore": {
+    "colors": [
+      "G",
+      "U"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{2}{G}{U}",
+    "name": "Grolnok, the Omnivore",
+    "oracle_text": "Whenever a Frog you control attacks, mill three cards.\nWhenever a permanent card is put into your graveyard from your library, exile it with a croak counter on it.\nYou may play lands and cast spells from among cards you own in exile with croak counters on them.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Frog"
+  },
+
+  "Dollhouse of Horrors": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{5}",
+    "name": "Dollhouse of Horrors",
+    "oracle_text": "{1}, {T}, Exile a creature card from your graveyard: Create a token that's a copy of the exiled card, except it's a 0/0 Construct artifact in addition to its other types and it has \"This token gets +1/+1 for each Construct you control.\" It gains haste until end of turn. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+
+  "Bride's Gown": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Bride's Gown",
+    "oracle_text": "Equipped creature gets +2/+0. It gets an additional +0/+2 and has first strike as long as an Equipment named Groom's Finery is attached to a creature you control.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+
+  "Groom's Finery": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Groom's Finery",
+    "oracle_text": "Equipped creature gets +2/+0. It gets an additional +0/+2 and has deathtouch as long as an Equipment named Bride's Gown is attached to a creature you control.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+
+  "Chandra, Dressed to Kill": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}{R}",
+    "name": "Chandra, Dressed to Kill",
+    "oracle_text": "+1: Add {R}. Chandra deals 1 damage to up to one target player or planeswalker.\n+1: Exile the top card of your library. If it's red, you may cast it this turn.\n−7: Exile the top five cards of your library. You may cast red spells from among them this turn. You get an emblem with \"Whenever you cast a red spell, this emblem deals X damage to any target, where X is the amount of mana spent to cast that spell.\"",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Planeswalker — Chandra"
+  },
+
+  "Foreboding Statue": {
+    "colors": [],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{3}",
+    "name": "Foreboding Statue",
+    "oracle_text": "{T}: Add one mana of any color. Put an omen counter on this creature.\nAt the beginning of your end step, if there are three or more omen counters on this creature, untap it, then transform it.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Artifact Creature — Construct"
+  },
+
+  "Forsaken Thresher": {
+    "colors": [],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "",
+    "name": "Forsaken Thresher",
+    "oracle_text": "At the beginning of your first main phase, add one mana of any color.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Artifact Creature — Construct"
+  },
+
+  "Investigator's Journal": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{2}",
+    "name": "Investigator's Journal",
+    "oracle_text": "This artifact enters with a number of suspect counters on it equal to the greatest number of creatures a player controls.\n{2}, {T}, Remove a suspect counter from this artifact: Draw a card.\n{2}, Sacrifice this artifact: Draw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Book Clue"
+  },
+
+  "Creepy Puppeteer": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Creepy Puppeteer",
+    "oracle_text": "Haste\nWhenever this creature attacks, if you attacked with exactly one other creature this combat, you may have that creature's base power and toughness become 4/3 until end of turn.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Creature — Human Rogue"
   }
 }

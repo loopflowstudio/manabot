@@ -158,7 +158,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::PlayExiledWithSource(_)
         | StaticAbility::SpendAnyManaToCast(_)
         | StaticAbility::PlayGraveyardByPermanentType
-        | StaticAbility::PlayUnownedExiledWithCounter(_)
+        | StaticAbility::PlayExiledWithCounter(_)
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)

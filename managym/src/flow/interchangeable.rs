@@ -556,6 +556,7 @@ impl<'a> ReferenceCensus<'a> {
                 waterbend: _,
                 flash: _,
                 spending: _,
+                spells: _,
                 after_turn: _,
                 foretold: _,
                 on_adventure: _,

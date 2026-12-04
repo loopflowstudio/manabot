@@ -8437,3 +8437,284 @@ fn cultivator_colossus_repeats_land_and_draw_until_declined() {
     assert_eq!((view.power, view.toughness), (3, 3), "three lands");
     assert_eq!(hand(&s, 0).len(), 3);
 }
+
+/// Each end step puts a slime counter on each creature Toxrill's controller
+/// doesn't control, and each shrinks it by -1/-1 (layer 7c). A creature that
+/// dies of them still had them as it last existed (CR 603.10a), so it makes
+/// a Slug; its own creatures are untouched.
+#[test]
+fn toxrill_slime_counters_shrink_and_trigger_slugs_via_lki() {
+    let mut s = five_color_setup(&["Toxrill, the Corrosive", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Toxrill, the Corrosive");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, theirs, CounterKind::Slime), 1);
+    assert_eq!(s.game().characteristics(theirs).pt(), (1, 1));
+    assert_eq!(counters_of(&s, mine, CounterKind::Slime), 0);
+    assert_eq!(s.game().characteristics(mine).pt(), (2, 2));
+    assert!(s.battlefield_permanents_named(0, "Slug Token").is_empty());
+
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Slug Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// Grolnok exiles each permanent card milled from its controller's library
+/// with a croak counter; its controller may play them under the normal
+/// rules: the Forest as a land play on their turn, the flash Stasis Snare on
+/// the opponent's turn, paying its colors (no any-mana spending). A second
+/// Grolnok's permission reads the same counters.
+#[test]
+fn grolnok_casts_owned_croak_exile_on_opponents_turn_without_any_mana() {
+    let mut s = five_color_setup(&[
+        "Grolnok, the Omnivore",
+        "Stasis Snare",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    let grolnok = s
+        .game_mut()
+        .scenario_force_battlefield(PlayerId(0), "Grolnok, the Omnivore", true)
+        .unwrap();
+    let milled = pin_top(&mut s, &["Stasis Snare", "Lightning Bolt", "Forest"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, grolnok);
+    settle(&mut s);
+    let [snare, bolt, forest] = [milled[0], milled[1], milled[2]];
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    for card in [snare, forest] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        let exiled = now(&s, card);
+        assert_eq!(
+            s.game().state.object_counters[&exiled].get(CounterKind::Croak),
+            1
+        );
+    }
+
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let land = now(&s, forest);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+    );
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    s.set_player_mana_pool(0, "RRR");
+    let exiled = now(&s, snare);
+    assert!(!castable(&mut s, exiled), "its own colors, not any mana");
+    let source = card_of(&s, grolnok);
+    move_card(&mut s, source, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "1WW");
+    assert!(!castable(&mut s, exiled), "no Grolnok, no permission");
+    s.game_mut()
+        .scenario_force_battlefield(PlayerId(0), "Grolnok, the Omnivore", true)
+        .unwrap();
+    s.set_player_mana_pool(0, "1WW");
+    assert!(castable(&mut s, exiled), "flash on the opponent's turn");
+}
+
+/// Dollhouse of Horrors copies the card its cost exiled (CR 400.7j): a 0/0
+/// artifact Construct Gray Ogre with "+1/+1 for each Construct you control"
+/// and haste until end of turn. A second token grows both.
+#[test]
+fn dollhouse_copies_cost_exiled_creature_as_construct_scaling_with_constructs() {
+    let mut s = five_color_setup(&["Dollhouse of Horrors", "Gray Ogre"]);
+    let dollhouse = s.force_permanent_on_battlefield(0, "Dollhouse of Horrors");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, dollhouse, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    let tokens = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(tokens.len(), 1);
+    let first = tokens[0];
+    let view = s.game().characteristics(first);
+    assert!(view.types.is_artifact() && view.types.is_creature());
+    assert!(view.subtypes.iter().any(|t| t == "Construct"));
+    assert!(view.subtypes.iter().any(|t| t == "Ogre"));
+    assert_eq!(view.pt(), (1, 1), "0/0 plus one Construct");
+    assert!(keywords(&s, first).has(Keyword::Haste));
+
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.game_mut().state.permanents[dollhouse]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, dollhouse, 0);
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(tokens.len(), 2);
+    for token in tokens {
+        assert_eq!(s.game().characteristics(token).pt(), (2, 2));
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(
+        !keywords(&s, first).has(Keyword::Haste),
+        "until end of turn"
+    );
+}
+
+fn equip(s: &mut Scenario, equipment: PermanentId, creature: PermanentId) {
+    activate(s, equipment, 0);
+    assert!(s.choose_target(Target::Permanent(creature)));
+    spend_colorless(s);
+    settle(s);
+}
+
+/// Each wedding Equipment gives +2/+0, and +0/+2 with its keyword while the
+/// other is attached to a creature its controller controls, on the same
+/// creature or another.
+#[test]
+fn brides_gown_and_grooms_finery_complete_each_other_on_your_creatures() {
+    let mut s = five_color_setup(&["Bride's Gown", "Groom's Finery", "Gray Ogre"]);
+    let gown = s.force_permanent_on_battlefield(0, "Bride's Gown");
+    let finery = s.force_permanent_on_battlefield(0, "Groom's Finery");
+    let bride = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let groom = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    equip(&mut s, gown, bride);
+    assert_eq!(s.game().characteristics(bride).pt(), (4, 2));
+    assert!(!keywords(&s, bride).has(Keyword::FirstStrike));
+
+    equip(&mut s, finery, groom);
+    assert_eq!(s.game().characteristics(bride).pt(), (4, 4));
+    assert!(keywords(&s, bride).has(Keyword::FirstStrike));
+    assert_eq!(s.game().characteristics(groom).pt(), (4, 4));
+    assert!(keywords(&s, groom).has(Keyword::Deathtouch));
+    assert!(!keywords(&s, groom).has(Keyword::FirstStrike));
+
+    equip(&mut s, finery, bride);
+    assert_eq!(s.game().characteristics(bride).pt(), (6, 6));
+    assert!(keywords(&s, bride).has(Keyword::FirstStrike));
+    assert!(keywords(&s, bride).has(Keyword::Deathtouch));
+    assert_eq!(s.game().characteristics(groom).pt(), (2, 2));
+}
+
+/// Chandra's −7 exiles five cards she lets her controller cast only as red
+/// spells this turn, and the emblem deals the mana spent on each red spell
+/// to any target.
+#[test]
+fn chandra_ultimate_casts_red_spells_and_emblem_deals_mana_spent() {
+    let mut s = five_color_setup(&["Chandra, Dressed to Kill", "Lightning Bolt", "Divination"]);
+    let chandra = s.force_permanent_on_battlefield(0, "Chandra, Dressed to Kill");
+    game::set_counters(&mut s, chandra, CounterKind::Loyalty, 7);
+    let top = pin_top(
+        &mut s,
+        &["Lightning Bolt", "Divination", "Forest", "Island", "Plains"],
+    );
+    activate(&mut s, chandra, 2);
+    settle(&mut s);
+    for card in &top {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+    }
+    s.set_player_mana_pool(0, "2U");
+    let divination = now(&s, top[1]);
+    assert!(!castable(&mut s, divination), "Divination is blue");
+    let land = now(&s, top[2]);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == land)),
+        "a land is no red spell"
+    );
+    s.set_player_mana_pool(0, "R");
+    let bolt = now(&s, top[0]);
+    assert!(castable(&mut s, bolt));
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        target_opponent(&mut s);
+    }
+    settle(&mut s);
+    s.assert_life(1, 20 - 3 - 1);
+}
+
+/// Foreboding Statue's omen counter is part of its mana ability, so paying
+/// with it puts the counter on at once (CR 605.3b). With three, its
+/// controller's end step untaps and transforms it.
+#[test]
+fn foreboding_statue_counts_omens_off_the_stack_and_transforms() {
+    let mut s = five_color_unfunded_setup(&["Foreboding Statue", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let statue = s
+        .game_mut()
+        .scenario_force_battlefield(PlayerId(0), "Foreboding Statue", true)
+        .unwrap();
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    assert_eq!(counters_of(&s, statue, CounterKind::Omen), 1);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "only the Bolt");
+    settle(&mut s);
+    s.assert_life(1, 17);
+
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(name(&s, statue), "Foreboding Statue", "one omen is too few");
+    set_counters(&mut s, statue, CounterKind::Omen, 3);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(name(&s, statue), "Forsaken Thresher");
+    assert!(!inspect::tapped(&s, statue));
+    assert_eq!(s.game().characteristics(statue).pt(), (5, 5));
+}
+
+/// Investigator's Journal enters with suspect counters equal to the most
+/// creatures any one player controls, and removes one to draw.
+#[test]
+fn investigators_journal_counts_the_greatest_creature_count() {
+    let mut s = five_color_setup(&["Investigator's Journal", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    let journal = play::enter_and_settle(&mut s, "Investigator's Journal");
+    let journal = permanent_of(&s, journal).expect("on the battlefield");
+    assert_eq!(counters_of(&s, journal, CounterKind::Suspect), 3);
+    let cards = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, journal, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, journal, CounterKind::Suspect), 2);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+}
+
+/// Creepy Puppeteer remembers the one other creature declared beside it
+/// (CR 508.1) and may make it 4/3 until end of turn; with two others it
+/// does not trigger.
+#[test]
+fn creepy_puppeteer_resets_its_one_co_attacker() {
+    let mut s = five_color_setup(&["Creepy Puppeteer", "Gray Ogre"]);
+    let puppeteer = s.force_permanent_on_battlefield(0, "Creepy Puppeteer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[puppeteer, ogre]);
+    play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let chosen = card_of(&s, ogre);
+    select_card(&mut s, chosen);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 3));
+    assert_eq!(s.game().characteristics(puppeteer).pt(), (4, 3));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+
+    let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, other);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[puppeteer, ogre, other]);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(other).pt(), (2, 2));
+}

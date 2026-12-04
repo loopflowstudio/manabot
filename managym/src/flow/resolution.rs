@@ -600,15 +600,11 @@ impl Game {
                 .map(|value| self.effect_value_in(value, frame, slot, asker))
                 .min()
                 .unwrap_or(0),
-            EffectValue::CreaturesWithCounters => self
-                .layer_views(self.iter_battlefield_permanents(controller))
-                .filter(|(id, view)| {
-                    view.is_creature()
-                        && self.state.permanents[*id]
-                            .as_ref()
-                            .is_some_and(|p| p.counter_count(CounterKind::PlusOnePlusOne) > 0)
-                })
-                .count() as i32,
+            EffectValue::Max(values) => values
+                .iter()
+                .map(|value| self.effect_value_in(value, frame, slot, asker))
+                .max()
+                .unwrap_or(0),
             EffectValue::BattlefieldMatching { predicate } => {
                 self.count_battlefield_matching(controller, predicate, asker) as i32
             }
@@ -2475,6 +2471,7 @@ impl Game {
                 face_down,
                 spending,
                 condition,
+                spells,
             } => {
                 let turn = self.state.turn.turn_number;
                 let origin = frame
@@ -2504,6 +2501,7 @@ impl Game {
                         face_down: *face_down,
                         spending: *spending,
                         condition: condition.clone(),
+                        spells: spells.clone(),
                         ..PlayGrant::new(object, frame.controller)
                     };
                     self.state.cast_permissions.grant(grant);
@@ -4093,7 +4091,7 @@ impl Game {
             ObjectSelector::Paid(how) => frame
                 .spent
                 .paid_as(*how)
-                .filter(|object| self.state.live(*object).is_some())
+                .filter_map(|object| self.paid_appearance(object, *how))
                 .collect(),
             ObjectSelector::Remembered => frame
                 .remembered
@@ -4457,6 +4455,23 @@ impl Game {
     }
 
     /// Read the current form or the exact appearance's final values (CR 608.2h).
+    /// What an object that paid a cost is now: the exiled card an "exile a
+    /// card" cost made (CR 400.7j: "the exiled card"), otherwise the paying
+    /// appearance while it remains.
+    fn paid_appearance(&self, object: ObjectId, how: How) -> Option<ObjectId> {
+        if how == How::Exiled {
+            if let Some(exiled) = self
+                .state
+                .zones
+                .successor(object)
+                .filter(|exiled| self.state.zones.zone_of(*exiled) == Some(ZoneType::Exile))
+            {
+                return Some(exiled);
+            }
+        }
+        self.state.live(object).is_some().then_some(object)
+    }
+
     fn copiable_values_or_lki(&self, copied: ObjectId) -> Option<CopiableValues> {
         let content = default_content_pack();
         if self.state.object(copied).is_ok() {

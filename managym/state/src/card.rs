@@ -2,11 +2,11 @@ use std::{collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
     ability::{
-        effect_target_requirements, Ability, Condition, Effect, EffectValue, ObjectSelector,
+        effect_target_requirements, Ability, Actor, Condition, Effect, EffectValue, ObjectSelector,
         PaymentCost, TargetRequirement, TargetSpec,
     },
     game_object::ObjectId,
-    mana::{Color, Colors, Mana, ManaCost},
+    mana::{Color, Colors, Mana, ManaCost, ManaSpending},
     payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -811,6 +811,9 @@ pub enum ReplacementEffect {
 
 /// Later instructions can affect life or damage without restoring a payment
 /// resource. They must also be untargeted (CR 605.1a).
+/// An instruction a mana ability may carry beyond its output without
+/// becoming a stack ability (CR 605.1a): untargeted life changes, and
+/// counters on the source itself (Foreboding Statue's omen counter).
 fn is_mana_suffix_effect(effect: &Effect) -> bool {
     matches!(
         effect,
@@ -818,6 +821,10 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
             | Effect::DrainLife { .. }
             | Effect::LoseLife { .. }
             | Effect::DealDamageToPlayer { .. }
+            | Effect::PutCounters {
+                on: ObjectSelector::This,
+                ..
+            }
     ) && effect.target_spec().is_none()
 }
 
@@ -1483,6 +1490,20 @@ pub struct ExiledPlay {
     pub own_turn_only: bool,
 }
 
+/// The terms of a permission to play exiled cards that carry a counter
+/// (CR 122.1): whose cards (`owner`, relative to the permission's
+/// controller), "during your turn" (`own_turn_only`), and how freely mana
+/// may be spent to cast them (CR 609.4b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct CounterExilePlay {
+    pub counter: CounterKind,
+    pub owner: Actor,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own_turn_only: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spending: Option<ManaSpending>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SpellCostReduction {
     pub first_on_own_turn: bool,
@@ -1792,10 +1813,9 @@ pub enum StaticAbility {
     PlayExiledWithSource(ExiledPlay),
     SpendAnyManaToCast(CardPredicate),
     PlayGraveyardByPermanentType,
-    /// "During your turn, you may play cards you don't own with [kind]
-    /// counters on them from exile, and mana of any type can be spent to
-    /// cast those spells" (Tinybones, Bauble Burglar).
-    PlayUnownedExiledWithCounter(CounterKind),
+    /// "You may play [owner's] cards in exile with [kind] counters on them"
+    /// (Tinybones's stash counters, Grolnok's croak counters).
+    PlayExiledWithCounter(CounterExilePlay),
     /// "Equipped creature has \"...\"": an activated ability the creature
     /// this is attached to has, listed after its own in printed order.
     AttachedHas(ActivatedAbilityDefinition),

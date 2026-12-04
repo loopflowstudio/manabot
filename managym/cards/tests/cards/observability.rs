@@ -82,10 +82,10 @@ use managym::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-            CardType, EntersUnder, ExiledPlay, InsetSpell, Keyword, Keywords, ObjectDefinition,
-            PrintedCharacteristics, Restriction, SacrificeCost, SetCharacteristics,
-            SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticLandType,
-            StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
+            CardType, CounterExilePlay, EntersUnder, ExiledPlay, InsetSpell, Keyword, Keywords,
+            ObjectDefinition, PrintedCharacteristics, Restriction, SacrificeCost,
+            SetCharacteristics, SpellCostReduction, StaticAbility, StaticKeywordGrant,
+            StaticLandType, StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
             TargetCostReduction, TriggeredManaAbility, TriggeredManaOutput,
         },
         mana::{Mana, ManaCost, ManaSpending},
@@ -1040,7 +1040,7 @@ const EFFECT_VARIANTS: usize = 106;
 fn effect_witnesses() -> Vec<Effect> {
     let creature = CardPredicate::creature;
     let target = || TargetSpec::Creature;
-    let value = || EffectValue::CreaturesWithCounters;
+    let value = || EffectValue::CardsInHand;
     let draw = || vec![Effect::draw_cards(EffectValue::Fixed(1))];
     vec![
         Effect::CreateTokenCopy {
@@ -1290,6 +1290,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 count: 1,
                 predicate: CardPredicate::subtype("Wizard"),
             }),
+            spells: None,
         },
         Effect::Remember {
             what: ObjectSelector::chosen(CardPredicate::creature()),
@@ -1807,6 +1808,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SourceCountersAtLeast { .. } => "Condition::SourceCountersAtLeast",
         Condition::SourceMatches(_) => "Condition::SourceMatches",
         Condition::AttachedMatches(_) => "Condition::AttachedMatches",
+        Condition::AttachedToYours { .. } => "Condition::AttachedToYours",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
         Condition::SourceTapped => "Condition::SourceTapped",
         Condition::SourceAttackingAlone => "Condition::SourceAttackingAlone",
@@ -1902,6 +1904,10 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::SourceSaddled,
         Condition::SourceMatches(CardPredicate::subtype("Scout")),
         Condition::AttachedMatches(CardPredicate::creature()),
+        Condition::AttachedToYours {
+            attachment: CardPredicate::subtype("Equipment"),
+            host: CardPredicate::creature(),
+        },
         Condition::TargetCardExiled(CardPredicate::creature()),
         Condition::TriggeringHadCounters,
         Condition::TriggeringMatches(CardPredicate {
@@ -2190,12 +2196,12 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         StaticAbility::PlayGraveyardByPermanentType => witnessed(
             "StaticAbility::PlayGraveyardByPermanentType", Seen::Actions("each remaining permanent type offers a graveyard play"), "Muldrotha, the Gravetide","fdn","muldrotha_and_zul_offer_independent_casts",
         ),
-        StaticAbility::PlayUnownedExiledWithCounter(_) => witnessed(
-            "StaticAbility::PlayUnownedExiledWithCounter",
-            Seen::Actions("stash-marked exiled cards are offered as plays on its controller's turn"),
-            "Tinybones, Bauble Burglar",
-            "fdn",
-            "tinybones_stashes_discards_and_plays_them_on_its_turn",
+        StaticAbility::PlayExiledWithCounter(_) => witnessed(
+            "StaticAbility::PlayExiledWithCounter",
+            Seen::Actions("counter-marked exiled cards are offered as plays under the permission's terms"),
+            "Grolnok, the Omnivore",
+            "vow",
+            "grolnok_casts_owned_croak_exile_on_opponents_turn_without_any_mana",
         ),
         StaticAbility::SpendAnyManaToCast(_) => witnessed("StaticAbility::SpendAnyManaToCast", Seen::Actions("creature spells can spend any mana"), "Vizier of the Menagerie", "tdm", "vizier_filters_twinmaw_profiles_and_mana"),
         StaticAbility::PlayExiledWithSource(_) => witnessed(
@@ -2512,7 +2518,12 @@ fn static_witnesses() -> Vec<StaticAbility> {
             },
         },
         StaticAbility::PlayGraveyardByPermanentType,
-        StaticAbility::PlayUnownedExiledWithCounter(CounterKind::Stash),
+        StaticAbility::PlayExiledWithCounter(CounterExilePlay {
+            counter: CounterKind::Stash,
+            owner: Actor::Opponent,
+            own_turn_only: true,
+            spending: None,
+        }),
         StaticAbility::CastFromLibraryTop {
             predicate: creature(),
             once_each_turn: true,

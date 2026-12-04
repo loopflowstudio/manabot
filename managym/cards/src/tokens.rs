@@ -67,6 +67,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         insect_1_1_bg_flying(),
         faerie_1_1_u_flying(),
         zombie_2_2_b(),
+        slug_1_1_b(),
         dog_1_1_w(),
         beast_3_3_g(),
         beast_4_4_g(),
@@ -877,6 +878,19 @@ fn zombie_2_2_b() -> TokenDefinition {
             face([CardType::Creature], &["Zombie"], ""),
             2,
             2,
+            [Color::Black],
+        ),
+    )
+}
+
+fn slug_1_1_b() -> TokenDefinition {
+    token(
+        "token.slug_1_1_b",
+        "6e2ae34f-4558-46e0-95c5-e00d813fa355",
+        creature(
+            face([CardType::Creature], &["Slug"], ""),
+            1,
+            1,
             [Color::Black],
         ),
     )

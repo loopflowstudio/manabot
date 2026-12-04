@@ -394,7 +394,7 @@ fn coupled_counted_tap_reads_counters_removed_by_mana() {
     game.state[counted_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::tap(
             CardPredicate {
-                with_counter: true,
+                with_counter: Some(CounterKind::PlusOnePlusOne),
                 ..CardPredicate::creature()
             },
             1,
@@ -456,7 +456,7 @@ fn check_counter_discount(tap_source: bool, life_cost: u32) {
         .statics
         .push(StaticAbility::ActivatedAbilitiesCostLess {
             predicate: CardPredicate {
-                with_counter: true,
+                with_counter: Some(CounterKind::PlusOnePlusOne),
                 ..CardPredicate::creature()
             },
             generic: 1,

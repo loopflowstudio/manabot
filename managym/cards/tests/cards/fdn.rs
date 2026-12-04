@@ -6704,9 +6704,9 @@ fn a_later_tinybones_plays_an_earlier_stash_beside_an_exact_grant() {
     let offered = routes(&mut s);
     assert_eq!(offered.len(), 2, "{offered:?}");
     assert!(matches!(offered[0], Some(PlayRoute::Grant(_))));
-    assert_eq!(
-        offered[1],
-        Some(PlayRoute::ExileCounter(CounterKind::Stash))
+    assert!(
+        matches!(offered[1], Some(PlayRoute::ExileCounter(terms)) if terms.counter == CounterKind::Stash),
+        "{offered:?}"
     );
     let exile_offers = s
         .action_space()

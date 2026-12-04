@@ -703,7 +703,7 @@ impl ReadSet {
             self.fields |= POWER;
         }
         self.state.tapped |= p.tapped;
-        self.state.counters |= p.no_counters || p.with_counter;
+        self.state.counters |= p.no_counters || p.with_counter.is_some();
         self.state.history |= p.entered_this_turn;
         for child in p.any_of.iter().chain(&p.none_of) {
             self.predicate(child);
@@ -739,7 +739,7 @@ impl ReadSet {
     fn value(&mut self, value: &EffectValue) {
         match value {
             EffectValue::Scaled { value: inner, .. } => self.value(inner),
-            EffectValue::Sum(values) | EffectValue::Min(values) => {
+            EffectValue::Sum(values) | EffectValue::Min(values) | EffectValue::Max(values) => {
                 values.iter().for_each(|value| self.value(value))
             }
             EffectValue::GraveyardMatching { predicate, .. } if predicate.reads_power() => {
@@ -747,10 +747,6 @@ impl ReadSet {
             }
             EffectValue::SourcePower => self.fields |= POWER,
             EffectValue::GreatestSharedCreatureType => self.fields |= CARD_TYPES | SUBTYPES,
-            EffectValue::CreaturesWithCounters => {
-                self.fields |= CARD_TYPES;
-                self.state.counters = true;
-            }
             EffectValue::GreatestPowerYouControl { predicate } => {
                 self.fields |= CARD_TYPES | POWER;
                 self.predicate(predicate);
@@ -812,6 +808,10 @@ impl ReadSet {
             | Condition::SourceMatches(predicate)
             | Condition::AttachedMatches(predicate) => {
                 self.predicate(predicate);
+            }
+            Condition::AttachedToYours { attachment, host } => {
+                self.predicate(attachment);
+                self.predicate(host);
             }
             Condition::AllOf(conditions) | Condition::AnyOf(conditions) => {
                 for condition in conditions {
@@ -2647,6 +2647,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 .map(|value| self.value(value, at))
                 .min()
                 .unwrap_or(0),
+            EffectValue::Max(values) => values
+                .iter()
+                .map(|value| self.value(value, at))
+                .max()
+                .unwrap_or(0),
             EffectValue::CardsInHand => self.input.zone_size(ZoneType::Hand, controller) as i32,
             EffectValue::OwnedPermanentsOpponentsControl if self.input.entering().is_some() => {
                 self.controlled(self.input.game().next_player(controller))
@@ -2755,16 +2760,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 all + counts.into_values().max().unwrap_or(0)
             }
-            EffectValue::CreaturesWithCounters => controlled()
-                .filter(|&id| {
-                    self.view(id).is_creature()
-                        && self
-                            .input
-                            .permanent(id)
-                            .counter_count(CounterKind::PlusOnePlusOne)
-                            > 0
-                })
-                .count() as i32,
             EffectValue::AttackingMatching { predicate }
             | EffectValue::BattlefieldMatching { predicate } => controlled()
                 .filter(|&id| {
@@ -2837,6 +2832,21 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 .and_then(|id| self.input.attached(id))
                 .filter(|&id| self.get(id).is_some() && self.input.phased_in(id))
                 .is_some_and(|id| self.matches(id, predicate, Some(source))),
+            Condition::AttachedToYours { attachment, host } => {
+                let controller = self.controller_of(source);
+                self.live.iter().copied().any(|id| {
+                    self.input.phased_in(id)
+                        && self.matches(id, attachment, Some(source))
+                        && self
+                            .input
+                            .attached(id)
+                            .filter(|&id| self.get(id).is_some() && self.input.phased_in(id))
+                            .is_some_and(|id| {
+                                self.controller(id) == controller
+                                    && self.matches(id, host, Some(source))
+                            })
+                })
+            }
             Condition::SourceMatches(predicate) => source.permanent.map_or_else(
                 || {
                     let matches = self.input.game().off_battlefield_matcher(
@@ -3933,7 +3943,8 @@ impl CharacteristicView<'_> {
                 && (!p.no_abilities || !self.derived.has_abilities(self.statics_present))
                 && (!p.no_counters || self.counters.is_empty())
                 && (!p.in_combat || self.derived.in_combat())
-                && (!p.with_counter || self.counters.get(CounterKind::PlusOnePlusOne) > 0)
+                && p.with_counter
+                    .is_none_or(|kind| self.counters.get(kind) > 0)
                 && (!p.attacking || self.attacking)
                 && (!p.attacked_this_turn
                     || matches!(self.derived, DerivedStatus::Live { game, object, .. }

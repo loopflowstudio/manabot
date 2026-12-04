@@ -789,6 +789,7 @@ fn gandalf_goblins_bane() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::subtype("Wizard"),
                 }),
+                spells: None,
             },
         ],
         text_box: adventure_text.into(),
