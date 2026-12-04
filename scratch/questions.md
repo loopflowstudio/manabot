@@ -1,9 +1,21 @@
-MTG-689 measures progress of one seed first. Use two seeds per L4 only for the separate packing and memory comparison. Use the last tla-v2 model and learning settings on the Task's current engine, roster and Rust preparation so the two arms at each size differ only in forward execution. Jack Heart approved USD 10 total on December 3 for one dedicated L4. Run v3 solo first, then v2 solo, same-row parity and packed headroom in that order. The other Tasks' L4s and the completed aligned-BF16 experiment's budget belong to those runs. The solo driver limits Inductor to two compiler workers and samples 0.2% of games in both arms. Use the stored experiment limit with the Etude 0.5.3 launcher and keep the worker at locked SDK 0.5.1.
+# Open questions & reversible assumptions (MTG-582)
 
-For the corrected run, Colab refused the allocation and the shared Etude server lacked its RunPod credential. RunPod reported L4 availability with the Doppler credential injected locally. The isolated Etude launcher in `.runs/mtg689/runpod-launcher` has a USD 9 stored limit within the original USD 10 total, accounting for the first allocation separately. Use that launcher home to inspect and settle `tla_compile/solo-timing@0`. Both arms use the synced Task source `86765084374102714a740276f7fdec6accaa6d4d`; the canceled first attempt used an older engine.
+1. **Four cards needing small extensions to existing rules types (`Boarded Window`, `Screaming Swarm`, `Cartographer's Survey`, `Syncopate`)**:
+   - The MTG-582 task description noted "Composes existing engine features only ... stop and split if a card needs a new rules type."
+   - Direct inspection of `managym/state/src/` and `managym/src/flow/` found that 38 of the 42 missing cards (plus all 8 already-defined cards) compose cleanly from today's types, while 4 cards hit small gaps in existing enums/structs (none requiring a new major rules authority):
+     - `Boarded Window`: `PlayerTurnHistory::damage_taken` / `TurnCount::DamageTaken` (to distinguish damage dealt from life lost under CR 120.3 / 119.7) and `StaticScope::AttackingYou` (to exclude creatures attacking a planeswalker under CR 506.3 / 508.5).
+     - `Screaming Swarm` + `Cartographer's Survey`: `LibraryEnd::{FromTop(u8), BottomRandom}` (which also unifies and deletes `Effect::PlaceTargetInLibrary` and `EventBinding::PlaceInLibrary`) plus 1-line `TriggerMember::AttackBatch` handling in `triggers.rs::event_amount`.
+     - `Syncopate`: `{X}` mana-cost substitution from `frame.x` and `exile: bool` on `Effect::CounterUnlessPays`.
+   - **Assumption taken**: Planned all 4 as isolated Slices 1–3 ahead of the 38 composing cards (Slices 4–6) so MTG-582 delivers the entire 50-card cohort faithfully with zero one-off shortcuts. Because Slices 1–3 are completely isolated, any of them can still be split into a separate PR cleanly if preferred at `ship-review`.
 
-Use the first v3 eager update of seed 40901 for the fixed inputs. Retain calls 0, 31 and 127, the first learner minibatch and its initial raw weights. Sample 2% of games to give the replay check completed games from this single update. Bound the next allocation to one hour and USD 1.50 inside the existing USD 9 experiment ceiling.
+2. **First-printing set placement for 4 reprints (`Syncopate`, `Bramble Armor`, `Crushing Canopy`, `Mulch`)**:
+   - The task description says "Each VOW PR adds definitions to `managym/cards/src/vow.rs`", while the catalog invariant (`managym/cards/tests/cards/scryfall.rs`) requires every card to live in the set file of its first printing (`ody.rs`, `mid.rs`, `xln.rs`, `sth.rs`), with `vow` in `reprints.tsv` and `boosters.tsv` (matching `akh.doomed_dissenter` in MTG-580).
+   - **Assumption taken**: Authored those 4 in their first-printing set files (`ody.rs`, `mid.rs`, `xln.rs`, `sth.rs`) with `vow` printing rows so `scryfall::` conformance passes.
 
-The cleanup uses a local child process for the memory sampler and CPU captures for parity checks. The frozen L4 receipts supply the CUDA measurements.
+3. **Slice 1 stores `combat_damage_taken`, not a total `damage_taken`**:
+   - `PlayerTurnHistory` already records `noncombat_damage_taken`. A total `damage_taken` beside it would store the same noncombat damage twice in one turn-state row.
+   - **Assumption taken**: added the orthogonal `combat_damage_taken` (v11 `player_turn_state` column 28) and made `TurnCount::DamageTaken` read `combat_damage_taken + noncombat_damage_taken`. Both count damage dealt while a life total can't change and skip prevented damage, so the sum is CR 120.3's damage dealt. Renaming later is a one-column change.
 
-The publish sync inherited ML research workflow edits from local `main`. Match those paths to the GitHub base in a new commit so the CUDA review stays scoped and the frozen experiment commits keep their identities.
+4. **Concept review at e07b11726 — `SelectCards` selection domain**: took the recommended single `SelectionDomain { Zone, LibraryTop }` over renaming `inspected` (keeps a duplicate predicate and reader fallback). Reversible until main records snapshots with it.
+
+5. **N1 (open, separate Task)**: rename `ActionSpaceKind::LookAndSelect` / `PromptKind::LookAndSelect` to a generic selection name (keep integer 6), or keep the historical name? Touches Academy's prompt string; not done here.

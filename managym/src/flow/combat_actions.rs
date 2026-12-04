@@ -8,14 +8,23 @@ use crate::{
     flow::{
         decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution},
         game::{CombatDamagePass, Game},
-        proposed_event::{EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent},
+        proposed_event::{EventBinding, ProposedDamageTarget, ProposedEvent},
         statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
         card::{BlockRestriction, CombatRule, Restriction, StaticAbility},
-        game_object::{PermanentId, PlayerId},
+        game_object::{ObjectId, PermanentId, PlayerId},
     },
 };
+
+/// The next blocker whose share of the attacker’s damage is still a choice.
+pub(crate) struct CombatDamageSplit {
+    pub attacker: ObjectId,
+    pub blocker: ObjectId,
+    pub minimum: i32,
+    pub remaining: i32,
+    pub last: bool,
+}
 
 /// What one creature may answer in the sequential attack declaration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,11 +75,10 @@ impl Game {
             } = ability
             {
                 if *rule == wanted
-                    && super::layers::matches_static_scope(
+                    && self.matches_static_scope(
                         scope,
                         source.permanent,
                         source.controller,
-                        source.permanent.and_then(|id| self.attached_permanent(id)),
                         id,
                         controller,
                         |predicate| super::layers::matches_view(self, id, predicate, view, None),
@@ -163,6 +171,18 @@ impl Game {
             StaticAbility::CantBeBlockedIf(condition)
                 if self.condition_holds(condition, controller, None, source, None))
             })
+    }
+
+    /// Whether `attacker` is attacking `player` itself, not a planeswalker
+    /// or battle they control or protect (CR 506.2, 508.1b).
+    pub(crate) fn attacking_player(&self, attacker: PermanentId, player: PlayerId) -> bool {
+        self.state.combat.as_ref().is_some_and(|combat| {
+            combat.defender(attacker) == Some(AttackTarget::Player(player))
+                && self.state.permanents[attacker]
+                    .as_ref()
+                    .is_some_and(|permanent| permanent.attacking)
+                && !self.is_phased_out(attacker)
+        })
     }
 
     /// Defenders a creature can attack in a two-player game (CR 508.1b, 508.4).
@@ -323,6 +343,21 @@ impl Game {
         Ok(())
     }
 
+    pub(super) fn first_strikers(&self) -> impl Iterator<Item = PermanentId> + '_ {
+        self.state
+            .combat
+            .iter()
+            .flat_map(|combat| {
+                combat
+                    .attackers()
+                    .chain(combat.attacker_to_blockers.values().flatten().copied())
+            })
+            .filter(|id| {
+                self.still_in_combat(*id)
+                    && self.creature_deals_damage_in_pass(*id, CombatDamagePass::FirstStrike)
+            })
+    }
+
     pub(crate) fn resolve_combat_damage(&mut self) {
         let Some(combat) = &self.state.combat else {
             return;
@@ -330,14 +365,7 @@ impl Game {
         let pass = if combat.regular_damage_step {
             CombatDamagePass::NormalWithFirstStrike
         } else {
-            let first_strikers: Vec<_> = combat
-                .attackers()
-                .chain(combat.attacker_to_blockers.values().flatten().copied())
-                .filter(|id| {
-                    self.still_in_combat(*id)
-                        && self.creature_deals_damage_in_pass(*id, CombatDamagePass::FirstStrike)
-                })
-                .collect();
+            let first_strikers: Vec<_> = self.first_strikers().collect();
             if first_strikers.is_empty() {
                 CombatDamagePass::Normal
             } else {
@@ -356,15 +384,33 @@ impl Game {
         pass: CombatDamagePass,
         assigned: Vec<i32>,
     ) {
-        match self.combat_damage_batch(pass, &assigned) {
-            Ok(batch) => {
-                frame.batch = Some(batch);
+        let mut events = Vec::new();
+        let result = self.visit_combat_damage(pass, &assigned, |source, target, amount| {
+            events.push(ProposedEvent::Damage {
+                source: Some(source),
+                target,
+                amount,
+                combat: true,
+            });
+        });
+        match result {
+            None => {
+                frame.batch = Some(self.event_batch(EventBinding::Combat, events));
                 self.run_frame(frame);
             }
-            Err(decision) => {
+            Some(split) => {
                 *self.state.suspended_decision_mut() = Some(SuspendedResolution {
                     frame,
-                    decision: *decision,
+                    decision: Decision::AssignCombatDamage {
+                        player: self.active_player(),
+                        attacker: split.attacker,
+                        blocker: split.blocker,
+                        minimum: split.minimum,
+                        remaining: split.remaining,
+                        last: split.last,
+                        pass,
+                        assigned,
+                    },
                 });
             }
         }
@@ -409,18 +455,18 @@ impl Game {
         }
     }
 
-    /// One combat damage step (CR 510.2): every assignment is dealt, then
-    /// the creatures that dealt damage to a player are announced together
-    /// for "deals combat damage to a player" triggers.
-    fn combat_damage_batch(
+    /// Visit the assignments already determined for this damage step, stopping at
+    /// the first unanswered split. Only discretionary splits consume a choice.
+    /// Scene reads the same source, recipient and amount that CR 510.2 will deal.
+    pub(crate) fn visit_combat_damage(
         &self,
         pass: CombatDamagePass,
         assignments: &[i32],
-    ) -> Result<EventBatch, Box<Decision>> {
+        mut assign: impl FnMut(ObjectId, ProposedDamageTarget, i32),
+    ) -> Option<CombatDamageSplit> {
         let combat = self.state.combat.as_ref().expect("combat damage step");
         let board = self.layer_board();
         let mut choices = assignments.iter().copied();
-        let mut events = Vec::new();
 
         for attacker_id in combat.attackers() {
             let defender = match combat.defender(attacker_id) {
@@ -435,7 +481,7 @@ impl Game {
             if !self.still_in_combat(attacker_id) {
                 continue;
             }
-            let attacker_ref = self.permanent_object(attacker_id);
+            let attacker_ref = self.live_permanent(attacker_id).object;
             let attacker_deals = self.creature_deals_damage_in_pass(attacker_id, pass);
 
             let attacker_damage = self.combat_damage_amount(attacker_id, board.view(attacker_id));
@@ -455,20 +501,17 @@ impl Game {
                 .collect();
 
             for blocker_id in &blockers {
-                let blocker_ref = self.permanent_object(*blocker_id);
+                let blocker_ref = self.live_permanent(*blocker_id).object;
                 if !self.creature_deals_damage_in_pass(*blocker_id, pass) {
                     continue;
                 }
                 let blocker_damage =
                     self.combat_damage_amount(*blocker_id, board.view(*blocker_id));
-                if let Some(target) = attacker_ref {
-                    events.push(ProposedEvent::Damage {
-                        source: blocker_ref,
-                        target: ProposedDamageTarget::Object(target),
-                        amount: blocker_damage,
-                        combat: true,
-                    });
-                }
+                assign(
+                    blocker_ref,
+                    ProposedDamageTarget::Object(attacker_ref),
+                    blocker_damage,
+                );
             }
 
             if !attacker_deals {
@@ -507,39 +550,30 @@ impl Game {
                 } else if let Some(amount) = choices.next() {
                     amount
                 } else {
-                    return Err(Box::new(Decision::AssignCombatDamage {
-                        player: self.active_player(),
-                        attacker: attacker_ref.unwrap(),
+                    return Some(CombatDamageSplit {
+                        attacker: attacker_ref,
                         blocker: blocker.object,
                         minimum,
                         remaining: remaining_damage,
                         last,
-                        pass,
-                        assigned: assignments.to_vec(),
-                    }));
+                    });
                 };
                 can_trample &= assigned >= lethal;
-                events.push(ProposedEvent::Damage {
-                    source: attacker_ref,
-                    target: ProposedDamageTarget::Object(blocker.object),
-                    amount: assigned,
-                    combat: true,
-                });
+                assign(
+                    attacker_ref,
+                    ProposedDamageTarget::Object(blocker.object),
+                    assigned,
+                );
                 remaining_damage -= assigned;
             }
 
             if let Some(target) = defender.filter(|_| {
                 !combat.is_blocked(attacker_id) || (can_trample && remaining_damage > 0)
             }) {
-                events.push(ProposedEvent::Damage {
-                    source: attacker_ref,
-                    target,
-                    amount: remaining_damage,
-                    combat: true,
-                });
+                assign(attacker_ref, target, remaining_damage);
             }
         }
-        Ok(self.event_batch(EventBinding::Combat, events))
+        None
     }
 
     fn creature_deals_damage_in_pass(

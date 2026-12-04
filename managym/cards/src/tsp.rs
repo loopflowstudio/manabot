@@ -29,7 +29,7 @@ fn cancel() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::Spell),
+                what: ObjectSelector::Target(TargetSpec::spell()),
                 exile: false,
             }],
             text_box: "Counter target spell.".into(),
@@ -100,9 +100,7 @@ fn paradise_plume() -> CardDefinition {
                     CardPredicate::default().with_source(SourceRelation::ChosenColor),
                 ),
                 intervening_if: None,
-                effects: vec![Effect::Modal {
-                    modes: vec![vec![Effect::gain_life(1)], vec![]],
-                }],
+                effects: vec![Effect::choose_one(vec![vec![Effect::gain_life(1)], vec![]])],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],

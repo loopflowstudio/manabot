@@ -5,7 +5,8 @@ use crate::{
     cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::{
-        decision::Decision,
+        cast_permission::FaceDownExile,
+        decision::{Decision, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{CastChoices, Game},
         proposed_event::{
@@ -15,8 +16,8 @@ use crate::{
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
-        ability::DayNight,
-        card::{CardDefId, Keyword, PrintedCharacteristics, StaticAbility},
+        ability::{DayNight, LibraryEnd},
+        card::{CardDefId, Keyword, PrintedCharacteristics, ReplacementEffect, StaticAbility},
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
@@ -473,13 +474,32 @@ impl Game {
         self.state.zones.size(ZoneType::Hand, player) as i32
     }
 
+    /// Draw `amount` cards outside a resolving instruction, running each
+    /// replacement's instructions as its own frame.
     pub fn draw_cards(&mut self, player: PlayerId, amount: usize) {
-        self.draw(player, amount, false);
+        let mut owed = amount;
+        while let Some((replacement, rest)) = self.draw(player, owed, false) {
+            self.run_frame(replacement);
+            owed = rest;
+        }
     }
 
-    pub(super) fn draw(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
+    /// Draw up to `amount` cards one at a time (CR 121.2). When a draw would
+    /// be replaced (CR 614.1a), stop before it and return the replacement's
+    /// frame with the draws still owed after it; the caller runs them in
+    /// that order. A replaced draw draws nothing, so it cannot lose the game
+    /// to an empty library (CR 121.4).
+    pub(super) fn draw(
+        &mut self,
+        player: PlayerId,
+        amount: usize,
+        draw_step: bool,
+    ) -> Option<(EffectFrame, usize)> {
         self.refresh_visible_cards();
-        for _ in 0..amount {
+        for index in 0..amount {
+            if let Some(replacement) = self.draw_replacement(player) {
+                return Some((replacement, amount - index - 1));
+            }
             let Some(object) = self.state.zones.top(ZoneType::Library, player) else {
                 self.state.players[player.0].drew_when_empty = true;
                 break;
@@ -501,6 +521,27 @@ impl Game {
             self.presentation_drawn(player, drawn, draw_step);
             self.refresh_visible_cards();
         }
+        None
+    }
+
+    /// The frame of the functioning "if [who] would draw a card, ...
+    /// instead" replacement for `player`'s next draw, run as the source's
+    /// controller. With several, the first in seat and zone order applies.
+    fn draw_replacement(&self, player: PlayerId) -> Option<EffectFrame> {
+        let (source, controller, effects) =
+            self.functioning_replacements(None)
+                .find_map(|(source, controller, _, effect)| match effect {
+                    ReplacementEffect::DrawInstead { who, effects }
+                        if who.includes(controller, player) =>
+                    {
+                        Some((source, controller, effects.clone()))
+                    }
+                    _ => None,
+                })?;
+        let mut frame = EffectFrame::new(controller, effects);
+        frame.bind_source(Some(source), Some(source));
+        frame.completion = FrameCompletion::Continue;
+        Some(frame)
     }
 
     /// Tap a permanent, emitting a `PermanentTapped` event on the
@@ -853,7 +894,7 @@ impl Game {
                 target_divisions: Vec::new(),
                 kicked: cast.kicked,
                 x: cast.x,
-                mode: None,
+                chosen_modes: Vec::new(),
                 spent: Default::default(),
             }));
         object
@@ -914,11 +955,10 @@ impl Game {
             Some(ZoneType::Library)
                 if matches!(
                     binding,
-                    EventBinding::PlaceInLibrary { .. }
-                        | EventBinding::Moved {
-                            library_end: Some(crate::state::ability::LibraryEnd::Bottom),
-                            ..
-                        }
+                    EventBinding::Moved {
+                        library_end: Some(end),
+                        ..
+                    } if *end != LibraryEnd::Top
                 ) => {}
             Some(ZoneType::Library) => {
                 self.place_library_arrival(owner, first, usize::MAX);
@@ -941,29 +981,36 @@ impl Game {
 
     /// Place the surviving arrivals of one event in draw order. The owner
     /// knows the relative order they chose for two constituent cards.
-    pub(super) fn place_library_arrivals(&mut self, result: &EventResult, second_from_top: bool) {
+    pub(super) fn place_library_arrivals(&mut self, result: &EventResult, end: LibraryEnd) {
         let mut arrivals = result
             .arrivals()
             .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Library));
         let Some(first) = arrivals.next() else {
             return;
         };
-        let second = arrivals.next();
+        let second = arrivals.next(); // A melded permanent has two physical cards.
         let owner = self.state[first].owner;
-        // The arrivals entered above the previous top. Insert each
-        // at the same index so the first chosen is drawn first.
-        let index = if second_from_top {
-            self.state
-                .zones
-                .size(ZoneType::Library, owner)
-                .saturating_sub(2 + usize::from(second.is_some()))
-        } else {
-            0
-        };
+        let index = self.library_index(owner, end, 1 + usize::from(second.is_some()));
         self.place_library_arrival(owner, first, index);
         if let Some(second) = second {
+            // Inserting both at the same index leaves the first chosen on top.
             self.place_library_arrival(owner, second, index);
             self.arrange_library_objects(owner, &[first, second]);
+        }
+    }
+
+    /// The index (0 is the bottom) that puts `count` cards already in
+    /// `owner`'s library at `end`. A library too short for "Nth from the
+    /// top" puts them on the bottom (CR 401.5).
+    pub(crate) fn library_index(&self, owner: PlayerId, end: LibraryEnd, count: usize) -> usize {
+        match end {
+            LibraryEnd::Top => usize::MAX,
+            LibraryEnd::Bottom | LibraryEnd::BottomRandom => 0,
+            LibraryEnd::FromTop(n) => self
+                .state
+                .zones
+                .size(ZoneType::Library, owner)
+                .saturating_sub(usize::from(n.max(1)) - 1 + count),
         }
     }
 
@@ -1276,6 +1323,12 @@ impl Game {
             self.state
                 .turn
                 .record_graveyard_arrival(object_id, old_zone == Some(ZoneType::Battlefield));
+        }
+        if to_zone == ZoneType::Exile && entry_face_down {
+            self.state
+                .cast_permissions
+                .face_down
+                .push(FaceDownExile::new(object_id));
         }
         if to_zone == ZoneType::Exile && !entry.counters.is_empty() {
             self.state

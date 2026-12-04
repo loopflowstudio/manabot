@@ -50,7 +50,7 @@ from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import Settings, Targets
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, corpus_path
-from manabot.training.learning import recommended_training_precision
+from manabot.training.learning import IterationSchedule, recommended_training_precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.panels import self_play_report
 from manabot.training.state.continuation import LEARNER_FILE
@@ -91,6 +91,14 @@ def settings(
         else tla_trophy.Config(checkpoint_every=8, record_games=record_games)
     )
     base = tla_trophy.settings(config)
+    # Retain the schedule used by the published timing cells.
+    base = base.model_copy(
+        update={
+            "learning": base.learning.model_copy(
+                update={"iteration_schedule": IterationSchedule(steps=2000)}
+            )
+        }
+    )
     if size == "small":
         model = base.model.model_copy(
             update={

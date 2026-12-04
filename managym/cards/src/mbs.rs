@@ -25,19 +25,17 @@ fn slagstorm() -> CardDefinition {
             name: "Slagstorm".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::deal_damage(
-                        3,
-                        ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
-                    )],
-                    vec![Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::EachPlayer,
-                        amount: 3.into(),
-                    }],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::deal_damage(
+                    3,
+                    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                )],
+                vec![Effect::DealDamageToPlayer {
+                    by: None,
+                    player: PlayerSelector::EachPlayer,
+                    amount: 3.into(),
+                }],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -64,7 +62,10 @@ fn massacre_wurm() -> CardDefinition {
                     },
                     intervening_if: None,
                     effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::each(Scope::OpponentsControl, CardPredicate::creature()),
+                        ObjectSelector::each(
+                            Scope::controlled_by(Actor::Opponent),
+                            CardPredicate::creature(),
+                        ),
                         Modification::pump(-2, -2),
                     )],
                 },
@@ -103,7 +104,7 @@ fn black_sun_s_zenith() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::put_counters(
-                    ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+                    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
                     CounterKind::MinusOneMinusOne,
                     EffectValue::X,
                 ),

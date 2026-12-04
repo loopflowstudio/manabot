@@ -1,4 +1,5 @@
 //! Magic Origins.
+use managym_state::ability::Modes;
 use managym_state::ability::PaymentCost;
 use managym_state::ability::{
     Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, TargetSpec,
@@ -46,7 +47,7 @@ fn sphinx_s_tutelage() -> CardDefinition {
                 effects: vec![Effect::RepeatWhile {
                     effects: vec![Effect::MillCards {
                         count: EffectValue::Fixed(2),
-                        target: Some(TargetSpec::Opponent),
+                        target: Some(TargetSpec::opponent()),
                         player: None,
                     }],
                     condition: Condition::ObjectsShareColor {
@@ -159,17 +160,17 @@ fn demonic_pact() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: true,
                     modes: vec![
-                        vec![Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::AnyTarget)), Effect::gain_life(4)],
-                        vec![Effect::Discard { what: ObjectSelector::Target(TargetSpec::Opponent), count: 2 }],
+                        vec![Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::any_target())), Effect::gain_life(4)],
+                        vec![Effect::Discard { what: ObjectSelector::Target(TargetSpec::opponent()), count: 2 }],
                         vec![Effect::draw_cards(EffectValue::Fixed(2))],
                         vec![Effect::LoseGame],
                     ],
-                }],
+                })],
             }],
             ..Default::default()
         },
@@ -229,12 +230,10 @@ fn skyraker_giant() -> CardDefinition {
 
 fn harbinger_of_the_tides() -> CardDefinition {
     let text = "You may cast this spell as though it had flash if you pay {2} more to cast it. (You may cast it any time you could cast an instant.)\nWhen this creature enters, you may return target tapped creature an opponent controls to its owner's hand.";
-    let target = TargetSpec::PermanentOpponentControls {
-        predicate: CardPredicate {
-            tapped: true,
-            ..CardPredicate::creature()
-        },
-    };
+    let target = TargetSpec::permanent_opponent_controls(CardPredicate {
+        tapped: true,
+        ..CardPredicate::creature()
+    });
     CardDefinition {
         key: "ori.harbinger_of_the_tides",
         scryfall_id: "94ca53de-cffb-4740-b318-a4ebfb3a31af",
@@ -254,17 +253,14 @@ fn harbinger_of_the_tides() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
                     requirement: managym_state::ability::TargetRequirement::one(target.clone()),
-                    effects: vec![Effect::SelectCards {
-                        may: false,
-                        distinct_names: false,
-                        from: ObjectSelector::Target(target),
-                        predicate: CardPredicate::default(),
-                        max_mana_value: None,
-                        min: 0,
-                        max: EffectValue::Fixed(1),
-                        effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                        if_declined: vec![],
-                    }],
+                    effects: vec![Effect::select_cards(
+                        ObjectSelector::Target(target),
+                        CardPredicate::default(),
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                        vec![],
+                    )],
                 }],
             }],
             ..Default::default()
@@ -325,9 +321,13 @@ fn dwynen_gilt_leaf_daen() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![Effect::gain_life(EffectValue::AttackingMatching {
-                    predicate: elf,
-                })],
+                effects: vec![Effect::gain_life(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        attacking: true,
+                        ..elf
+                    })
+                    .count(),
+                )],
             }],
             text_box: text_box.into(),
             ..Default::default()

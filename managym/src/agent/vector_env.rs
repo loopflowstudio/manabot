@@ -818,6 +818,31 @@ impl VectorEnv {
             .collect()
     }
 
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn scene_rows(
+        &mut self,
+        active: &[bool],
+        capacity: usize,
+        overflow: crate::agent::observation_encoder::ActionOverflow,
+    ) -> Result<Vec<Option<Result<crate::Scene, crate::SceneReadError>>>, ObservationWriteError>
+    {
+        self.validate_actions_len(active.len())?;
+        self.map_active_slots(
+            Some(active),
+            || None,
+            |_, env, state| {
+                state.readable()?;
+                let count = crate::agent::observation_encoder::policy_action_count(
+                    env.action_count()?,
+                    capacity,
+                    overflow,
+                )?;
+                Ok(Some(env.scene(count)))
+            },
+        )
+    }
+
     /// Retain the exact surfaced offers before a strict batch can mutate any row.
     /// Paused streams need no frame and must not be queried for a live decision.
     pub fn semantic_decision_frames_json(
@@ -1206,7 +1231,6 @@ impl VectorEnv {
 
     fn validate_step(&self, actions: &[i64], active: Option<&[bool]>) -> Result<(), AgentError> {
         self.validate_actions_len(actions.len())?;
-        self.validate_ready_for_step()?;
         if let Some(mask) = active {
             self.validate_actions_len(mask.len())?;
         }

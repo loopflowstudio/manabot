@@ -45,7 +45,7 @@ def test_archive_roundtrip_preserves_live_rows_and_layout(
     batch: managym.ObservationBatch,
 ) -> None:
     fields = batch.layout.csr_fields["player_turn_state"]
-    assert fields[-1][:2] == ("plus_one_counters_put_on_creatures", "int32")
+    assert fields[-1][:2] == ("combat_damage_taken", "int32")
     dtype = np.dtype([(name, kind) for name, kind, _ in fields])
     values = batch.tables()["player_turn_state"][2]
     rows = np.frombuffer(values, dtype).reshape(-1, 2)
@@ -100,7 +100,8 @@ def test_format_one_archive_without_new_limits() -> None:
 
 # Each writer stored a prefix of today's packed row. Keep the suffixes in
 # wire order so the fixture also detects a reordered or renamed column.
-TURN_BEFORE_COUNTERS = ("plus_one_counters_put_on_creatures",)
+TURN_BEFORE_COMBAT_DAMAGE = ("combat_damage_taken",)
+TURN_BEFORE_COUNTERS = ("plus_one_counters_put_on_creatures", *TURN_BEFORE_COMBAT_DAMAGE)
 TURN_BEFORE_PROLIFERATE = ("proliferated", *TURN_BEFORE_COUNTERS)
 TURN_BEFORE_LAST_TURN_FIELDS = (
     "spells_cast_last_turn",
@@ -112,11 +113,16 @@ DAY_NIGHT = {
     "agent_player": ("is_day", "is_night"),
     "opponent_player": ("is_day", "is_night"),
 }
+ATTACHED_PLAYER = ("attached_to_me", "attached_to_opponent")
+PERMANENT_SUFFIXES = {
+    "agent_permanents": ATTACHED_PLAYER,
+    "opponent_permanents": ATTACHED_PLAYER,
+}
 FRA_TABLE_SUFFIXES = {
     **DAY_NIGHT,
     "name_candidates": ("artifact_only",),
-    "agent_permanents": ("double_faced_orientation",),
-    "opponent_permanents": ("double_faced_orientation",),
+    "agent_permanents": ("double_faced_orientation", *ATTACHED_PLAYER),
+    "opponent_permanents": ("double_faced_orientation", *ATTACHED_PLAYER),
 }
 
 
@@ -137,10 +143,15 @@ FRA_TABLE_SUFFIXES = {
                     "searched_library",
                     *TURN_BEFORE_LAST_TURN_FIELDS,
                 ),
-                "agent_permanents": ("dealt_combat_damage", "double_faced_orientation"),
+                "agent_permanents": (
+                    "dealt_combat_damage",
+                    "double_faced_orientation",
+                    *ATTACHED_PLAYER,
+                ),
                 "opponent_permanents": (
                     "dealt_combat_damage",
                     "double_faced_orientation",
+                    *ATTACHED_PLAYER,
                 ),
             },
             id="pre-fra",
@@ -152,23 +163,46 @@ FRA_TABLE_SUFFIXES = {
         ),
         pytest.param(
             "af9b62781fe2a9588ed776bc070ed2c2225bb8d46c62b4e8fc369024e6b3ed60",
-            {**DAY_NIGHT, "player_turn_state": TURN_BEFORE_PROLIFERATE},
+            {
+                **DAY_NIGHT,
+                **PERMANENT_SUFFIXES,
+                "player_turn_state": TURN_BEFORE_PROLIFERATE,
+            },
             id="pre-vow-and-proliferate",
         ),
         pytest.param(
             "df9ded6e1356188c0b90f4cbde667b44f9cb1854accdccc5664796f5668364df",
-            {"player_turn_state": TURN_BEFORE_PROLIFERATE},
+            {**PERMANENT_SUFFIXES, "player_turn_state": TURN_BEFORE_PROLIFERATE},
             id="pre-proliferate",
         ),
         pytest.param(
             "90bfdfa6122573b6cbaef97a382586207f4a3242170ff9c0fd46e03a3fae6e13",
-            {**DAY_NIGHT, "player_turn_state": TURN_BEFORE_COUNTERS},
+            {
+                **DAY_NIGHT,
+                **PERMANENT_SUFFIXES,
+                "player_turn_state": TURN_BEFORE_COUNTERS,
+            },
             id="pre-vow",
         ),
         pytest.param(
             "e126e507e9dc554e4f121a8563c6fb0394a29e7b03b979fe135a2bfb6a15bf73",
-            {"player_turn_state": TURN_BEFORE_COUNTERS},
+            {**PERMANENT_SUFFIXES, "player_turn_state": TURN_BEFORE_COUNTERS},
             id="pre-counters",
+        ),
+        pytest.param(
+            "c990e2eb9ef1fa7b5562e021e94747b255f529ac73950e980146b094adbcc8aa",
+            {**PERMANENT_SUFFIXES, "player_turn_state": TURN_BEFORE_COMBAT_DAMAGE},
+            id="pre-attached-player-and-combat-damage",
+        ),
+        pytest.param(
+            "d211a69815147b61a304fc10cb0d208de911448765f3f76b02acaa252284ee0d",
+            {"player_turn_state": TURN_BEFORE_COMBAT_DAMAGE},
+            id="pre-combat-damage",
+        ),
+        pytest.param(
+            "dcd2612b1a4a1160dea665298ffe7979b50ff03769aada7bdd7538ffbc44c220",
+            PERMANENT_SUFFIXES,
+            id="pre-attached-player",
         ),
     ],
 )

@@ -124,6 +124,15 @@ pub enum Modification<N = i32> {
     KeepUnspentMana(Color),
     /// Rules effect on a player: no maximum hand size (CR 402.2).
     NoMaximumHandSize,
+    /// Rules effect on a player: their maximum hand size changes by this
+    /// much ("is reduced by three", CR 402.2); deltas add, and the result is
+    /// never below zero.
+    ModifyMaxHandSize(i32),
+    /// Rules effect on the game, recorded on the player who created it:
+    /// damage can't be prevented (CR 615.12). Prevention effects and
+    /// protection's damage prevention don't apply while it lasts; other
+    /// replacement effects on damage still do.
+    DamageCantBePrevented,
     /// One more land play for the affected player (CR 305.2).
     AdditionalLandPlay,
     /// CR 606.3 timing permission on the affected player.
@@ -169,6 +178,9 @@ pub enum Modification<N = i32> {
     /// A later type change that replaces its creature types or removes
     /// Creature ends it; losing abilities does not.
     AllCreatureTypes,
+    /// Replacement on a player: tokens that would be created under their
+    /// control are created this many times over instead (CR 614.1a).
+    MultiplyTokens(i32),
 }
 
 impl<N> Modification<N> {
@@ -248,6 +260,8 @@ impl<N> Modification<N> {
             Self::LoyaltyAtInstantSpeed(p) => Modification::LoyaltyAtInstantSpeed(p.clone()),
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
             Self::NoMaximumHandSize => Modification::NoMaximumHandSize,
+            Self::ModifyMaxHandSize(delta) => Modification::ModifyMaxHandSize(*delta),
+            Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
             Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
@@ -259,6 +273,7 @@ impl<N> Modification<N> {
             Self::ModeChosen { mode } => Modification::ModeChosen { mode: *mode },
             Self::HasAbilitiesOfSource => Modification::HasAbilitiesOfSource,
             Self::AllCreatureTypes => Modification::AllCreatureTypes,
+            Self::MultiplyTokens(multiplier) => Modification::MultiplyTokens(*multiplier),
         }
     }
 }
@@ -276,6 +291,10 @@ pub enum CopyException<N = i32> {
     GrantActivated(Box<ActivatedAbilityDefinition>),
     GrantTriggered(Box<Ability>),
     GrantStatic(Box<StaticAbility>),
+    /// "Except it has [ability] if that creature doesn't have [ability]"
+    /// (Flesh Duplicate): granted only when the copiable values have no
+    /// static of the same kind, whatever its amount.
+    GrantStaticIfAbsent(Box<StaticAbility>),
     Nonlegendary,
     AddKeywords(Keywords),
     SetBasePt {
@@ -302,6 +321,9 @@ impl<N> CopyException<N> {
             Self::GrantActivated(ability) => CopyException::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => CopyException::GrantTriggered(ability.clone()),
             Self::GrantStatic(ability) => CopyException::GrantStatic(ability.clone()),
+            Self::GrantStaticIfAbsent(ability) => {
+                CopyException::GrantStaticIfAbsent(ability.clone())
+            }
             Self::Nonlegendary => CopyException::Nonlegendary,
             Self::AddKeywords(keywords) => CopyException::AddKeywords(*keywords),
         }
@@ -323,7 +345,9 @@ impl<N: Clone> CopyException<N> {
             Self::BecomeCreature => Modification::BecomeCreature,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
-            Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
+            Self::GrantStatic(ability) | Self::GrantStaticIfAbsent(ability) => {
+                Modification::GrantStatic(ability.clone())
+            }
             Self::Nonlegendary => Modification::Nonlegendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
         }
@@ -377,7 +401,17 @@ impl CopyException {
                 definition.activated_abilities.push((**ability).clone())
             }
             Self::GrantTriggered(ability) => definition.abilities.push((**ability).clone()),
-            Self::GrantStatic(ability) => definition.statics.push((**ability).clone()),
+            Self::GrantStatic(ability) => definition.add_static((**ability).clone()),
+            Self::GrantStaticIfAbsent(ability) => {
+                let kind = std::mem::discriminant(&**ability);
+                if !definition
+                    .statics
+                    .iter()
+                    .any(|present| std::mem::discriminant(present) == kind)
+                {
+                    definition.add_static((**ability).clone());
+                }
+            }
             Self::Nonlegendary => definition
                 .supertypes
                 .retain(|supertype| !supertype.eq_ignore_ascii_case("legendary")),

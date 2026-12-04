@@ -1074,6 +1074,10 @@
             "kind": "field",
             "required": true
           },
+          "scene_settings": {
+            "kind": "field",
+            "required": false
+          },
           "seat": {
             "kind": "field",
             "required": true
@@ -1089,6 +1093,10 @@
           "stream": {
             "kind": "field",
             "required": true
+          },
+          "unreadable_site": {
+            "kind": "field",
+            "required": false
           },
           "valid_samples": {
             "kind": "field",
@@ -1111,6 +1119,10 @@
             "required": false
           },
           "threshold": {
+            "kind": "field",
+            "required": false
+          },
+          "unreadable_threshold": {
             "kind": "field",
             "required": false
           },
@@ -1170,6 +1182,14 @@
             "required": false
           },
           "stop_reason": {
+            "kind": "field",
+            "required": false
+          },
+          "unreadable_counts": {
+            "kind": "field",
+            "required": false
+          },
+          "unreadable_recent": {
             "kind": "field",
             "required": false
           },
@@ -3450,6 +3470,9 @@
             "kind": "attribute"
           },
           "cards_from_library_to_graveyard": {
+            "kind": "attribute"
+          },
+          "combat_damage_taken": {
             "kind": "attribute"
           },
           "creatures_died": {

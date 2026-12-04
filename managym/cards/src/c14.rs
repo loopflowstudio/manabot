@@ -20,7 +20,7 @@ fn jazal_goldmane() -> CardDefinition {
         attacking: true,
         ..CardPredicate::creature()
     };
-    let count = ObjectSelector::each(Scope::Battlefield, attacking.clone()).count();
+    let count = ObjectSelector::each(Scope::BATTLEFIELD, attacking.clone()).count();
     CardDefinition {
         key: "c14.jazal_goldmane",
         scryfall_id: "c410d530-e9fc-4dc0-a4bd-70bd70aaf0c7",

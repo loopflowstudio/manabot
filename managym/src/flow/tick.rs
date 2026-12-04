@@ -5,6 +5,7 @@ use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     flow::{
         combat_actions::AttackObligation,
+        decision::{EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{Game, GameOutcome, GameProcedure},
         priority::LoopSample,
@@ -12,7 +13,6 @@ use crate::{
         turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
     },
     state::{
-        card::StaticAbility,
         game_object::{PermanentId, PlayerId},
         permanent::CounterKind,
         zone::ZoneType,
@@ -171,6 +171,44 @@ impl Game {
         }
     }
 
+    pub(crate) fn visible_step(&self) -> StepKind {
+        let step = self.state.turn.current_step_kind();
+        if step == StepKind::CombatDamage
+            && self
+                .state
+                .combat
+                .as_ref()
+                .is_some_and(|c| c.in_first_strike_damage_step())
+        {
+            StepKind::FirstStrikeCombatDamage
+        } else {
+            step
+        }
+    }
+
+    /// The step the players enter if everyone passes on an empty stack.
+    #[cfg(any(feature = "python", test))]
+    pub(crate) fn step_after_passes(&self) -> StepKind {
+        let turn = &self.state.turn;
+        if turn.cleanup_priority {
+            return StepKind::Cleanup;
+        }
+        if self.visible_step() == StepKind::FirstStrikeCombatDamage {
+            return StepKind::CombatDamage;
+        }
+        let active = self.active_player();
+        let mut position = turn.next_step_position();
+        while let Some(step) = self.skipped_step(active, position) {
+            position = super::turn::position_after(position.0, step);
+        }
+        match PHASE_STEPS[position.0][position.1] {
+            StepKind::CombatDamage if self.first_strikers().next().is_some() => {
+                StepKind::FirstStrikeCombatDamage
+            }
+            next => next,
+        }
+    }
+
     fn turn_tick(&mut self) -> Option<ActionSpace> {
         let step = self.state.turn.current_step_kind();
 
@@ -207,13 +245,7 @@ impl Game {
         self.on_step_end(step);
         // Read before writing: a mutable borrow of `state` advances every
         // derived-cache revision, and most damage steps have no second pass.
-        if step == StepKind::CombatDamage
-            && self
-                .state
-                .combat
-                .as_ref()
-                .is_some_and(|combat| combat.in_first_strike_damage_step())
-        {
+        if self.visible_step() == StepKind::FirstStrikeCombatDamage {
             self.state.combat.as_mut().unwrap().regular_damage_step = true;
             self.state.turn.step_initialized = false;
             self.state.turn.turn_based_actions_complete = false;
@@ -224,7 +256,7 @@ impl Game {
             self.state.turn.start_cleanup();
         } else {
             self.state.advance_step();
-            self.skip_combat_phases_if_required();
+            self.skip_steps_if_required();
         }
 
         None
@@ -241,16 +273,33 @@ impl Game {
         self.state.turn.start_cleanup();
     }
 
-    /// A player skipping their combat phases passes from the precombat main
-    /// phase to the postcombat one, past any additional combat (CR 500.11).
-    fn skip_combat_phases_if_required(&mut self) {
-        while self.state.turn.current_phase_kind() == PhaseKind::Combat
-            && self.state.turn.current_step == 0
-            && self.skips_combat_phases(self.active_player())
-        {
-            self.state.turn.current_step = PHASE_STEPS[PhaseKind::Combat as usize].len() - 1;
+    /// Pass over the steps the active player skips (CR 614.10): a skipped
+    /// step has no turn-based actions, triggers or priority. A player
+    /// skipping their combat phases passes from the precombat main phase to
+    /// the postcombat one, past any additional combat (CR 500.11).
+    fn skip_steps_if_required(&mut self) {
+        loop {
+            let turn = &self.state.turn;
+            let position = (turn.current_phase, turn.current_step);
+            let Some(step) = self.skipped_step(self.active_player(), position) else {
+                return;
+            };
+            self.state.turn.current_step = step;
             self.remember_player_information(false);
             self.state.advance_step();
+        }
+    }
+
+    /// The one skip rule (CR 614.10): `None` when `active` plays the step at
+    /// `(phase, step)`, otherwise the step of that phase to advance from.
+    /// Skipping the combat phase passes over all of its steps (CR 500.11).
+    fn skipped_step(&self, active: PlayerId, (phase, step): (usize, usize)) -> Option<usize> {
+        if phase == PhaseKind::Combat as usize && step == 0 && self.skips_combat_phases(active) {
+            Some(PHASE_STEPS[phase].len() - 1)
+        } else if self.skips_step(active, PHASE_STEPS[phase][step]) {
+            Some(step)
+        } else {
+            None
         }
     }
 
@@ -281,6 +330,14 @@ impl Game {
             };
             self.state.events_mut().push(event.clone());
             self.emit_observation_event(event);
+            // What an extra turn's creator arranged "during that turn" starts
+            // with it (CR 500.7), before anything in the turn can happen.
+            if let Some(turn) = self.state.turn.beginning.take() {
+                let mut frame = EffectFrame::new(turn.player, turn.during);
+                frame.source_identity = turn.source;
+                frame.completion = FrameCompletion::Continue;
+                self.run_frame(frame);
+            }
         }
         // Emitted (not just logged) so step-based triggers such as
         // "at the beginning of your upkeep" can see it.
@@ -332,9 +389,9 @@ impl Game {
             || self
                 .state
                 .cast_permissions
-                .grants
+                .face_down
                 .iter()
-                .any(|grant| grant.face_down)
+                .any(|record| record.viewer.is_some())
             || self.captured_bindings().any(|binding| {
                 binding.known_to.contains(&true)
                     && self.state.live(binding.object) == Some(binding.object)
@@ -408,7 +465,9 @@ impl Game {
                 let is_first_player_first_turn =
                     self.state.turn.turn_number == 1 && active == PlayerId(0);
                 if !is_first_player_first_turn {
-                    self.draw(active, 1, true);
+                    if let Some((replacement, _)) = self.draw(active, 1, true) {
+                        self.run_frame(replacement);
+                    }
                 }
                 None
             }
@@ -512,16 +571,17 @@ impl Game {
                 None
             }
             StepKind::Cleanup => {
+                // CR 514.1 — The active player discards down to their
+                // maximum hand size.
                 let player = self.active_player();
-                let unlimited = self.has_no_maximum_hand_size_effect(player)
-                    || self.has_functioning_static(Some(player), |_, ability| {
-                        matches!(ability, StaticAbility::NoMaximumHandSize)
-                    });
                 let hand_size = self.state.zones.size(ZoneType::Hand, player);
-                if !unlimited && hand_size > 7 {
+                let excess = self
+                    .maximum_hand_size(player)
+                    .map_or(0, |maximum| hand_size.saturating_sub(maximum));
+                if excess > 0 {
                     self.suspend_rule_decision(crate::flow::decision::Decision::Discard {
                         player,
-                        remaining: hand_size - 7,
+                        remaining: excess,
                         selected: Vec::new(),
                     });
                     return self.suspended_decision_action_space();

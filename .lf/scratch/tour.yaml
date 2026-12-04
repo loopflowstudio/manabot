@@ -1,0 +1,29 @@
+at: 2100c2e99aa121b1d37656a9798b96d6939c7d4e
+first:
+  - path: docs/experiments.md
+    why: Screen budgets and endpoints against shorter controls
+  - path: manabot/recipes/tla_trophy.md
+    why: Schedule amendment and its training evidence
+  - path: .lf/skills/experiment-design.md
+    why: Raised horizons and warm-Adam fork guidance
+  - path: manabot/recipes/tla_trophy_cohort.py
+    why: Preset checkpoint grids and frozen control pins
+  - path: manabot/recipes/tla_trophy.py
+    why: Learning schedule follows the champion horizon
+  - path: experiments/tla_frontier.py
+    why: Archived MTG-609 launch settings pinned locally
+  - path: manabot/eval/tla_control.py
+    why: Checkpoint pairing, endpoint selection and deal readout
+  - path: tests/training/test_tla_trophy_recipe.py
+    why: Resolved 4,000-step schedule and preset caps
+  - path: tests/training/test_tla_trophy_cohort.py
+    why: Preserved frozen pins and overlap invariants
+  - path: tests/eval/test_tla_control.py
+    why: Cross-horizon evaluation scheduling and caps
+  - path: tests/eval/test_tla_endpoints.py
+    why: Off-stride endpoints, duplicate saves and early release
+  - path: tests/eval/test_tla_report.py
+    why: Charts for candidates that outpace their controls
+hide:
+  - path: .lf/scratch/qa.html
+    why: Generated compiled QA review page

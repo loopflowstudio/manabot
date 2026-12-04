@@ -1,3 +1,4 @@
+use managym::state::ability::Modes;
 use managym::{
     agent::action::ActionSpaceKind,
     flow::{
@@ -299,13 +300,13 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
-        effects: vec![Effect::TriggerModes {
+        effects: vec![Effect::TriggerModes(Modes {
             modes: vec![
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         min: 2,
                         max: 2,
-                        ..TargetRequirement::one(TargetSpec::CreatureOpponentControls)
+                        ..TargetRequirement::one(TargetSpec::creature_opponent_controls())
                     },
                     effects: Vec::new(),
                 }],
@@ -314,7 +315,7 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
             min: 0,
             up_to: None,
             unchosen: false,
-        }],
+        })],
     }];
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     assert_eq!(modes(&s), [1], "one opposing creature, two targets");
@@ -335,7 +336,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
     use managym::{
         agent::observation::Observation,
         state::{
-            ability::{Ability, Actor, Condition, Effect, TriggerCondition},
+            ability::{Ability, Actor, Condition, Effect, ObjectSelector, TriggerCondition},
             player::ManaPayment,
             predicate::CardPredicate,
         },
@@ -346,17 +347,16 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
     let object = card_of(&s, giant);
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
-        intervening_if: Some(Condition::ControlsAtLeast {
-            distinct_names: false,
-            count: 2,
-            predicate: CardPredicate::creature(),
-        }),
-        effects: vec![Effect::TriggerModes {
+        intervening_if: Some(Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+            2,
+        )),
+        effects: vec![Effect::TriggerModes(Modes {
             modes: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
             min: 0,
             up_to: None,
             unchosen: false,
-        }],
+        })],
     }];
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let ogre_card = card_of(&s, ogre);
@@ -426,17 +426,16 @@ fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resoluti
     let source = s.force_permanent_on_battlefield(0, "Hill Giant");
     let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let condition = Condition::ControlsAtLeast {
-        distinct_names: false,
-        count: 2,
-        predicate: CardPredicate::creature(),
-    };
+    let condition = Condition::at_least(
+        ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+        2,
+    );
     let effects = vec![Effect::TargetClause {
-        requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+        requirement: TargetRequirement::one(TargetSpec::creature_opponent_controls()),
         effects: vec![Effect::OnNthResolutionThisTurn {
             n: 1,
             effect: Box::new(Effect::put_counters(
-                ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
                 CounterKind::PlusOnePlusOne,
                 1,
             )),
@@ -513,14 +512,16 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
         controller: PlayerId(0),
         source_identity: AbilitySource::new(object, Some(object)),
         remembered: Vec::new(),
-        effects: DelayedEffects::new(vec![Effect::TriggerModes {
+        effects: DelayedEffects::new(vec![Effect::TriggerModes(Modes {
             modes: vec![
                 vec![Effect::gain_life(1)],
                 vec![
                     Effect::TargetClause {
-                        requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                        requirement: TargetRequirement::one(
+                            TargetSpec::creature_opponent_controls(),
+                        ),
                         effects: vec![Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                            ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
                             CounterKind::PlusOnePlusOne,
                             1,
                         )],
@@ -531,7 +532,7 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
             min: 0,
             up_to: None,
             unchosen: false,
-        }]),
+        })]),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::ThisTurn,
     });
@@ -775,7 +776,7 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
         let mut s = five_color_setup(&["Hill Giant", "Gray Ogre"]);
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         let giant_card = card_of(&s, giant);
-        let spec = TargetSpec::CreatureOpponentControls;
+        let spec = TargetSpec::creature_opponent_controls();
         s.game_mut().state[giant_card].abilities = vec![Ability::Triggered {
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
             intervening_if: None,

@@ -3,6 +3,8 @@ requires: an experiment module at a committed revision
 produces: completed Etude runs recorded in `experiments/reports/<name>.md` by commit, run ID and cost
 action_style: procedural
 ---
+Read `experiments/AGENTS.md` before starting.
+
 Run the experiment through Etude and record each run in `experiments/reports/<name>.md`.
 
 1. Launch from a committed revision and record the commit and Etude run ID in

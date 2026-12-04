@@ -27,7 +27,11 @@ use super::ContentError;
 use crate::cards::content_pack::ContentPack;
 use crate::state::{
     ability::{Effect, TargetRequirement},
-    card::{CardDefId, ObjectDefinition, PrintedCharacteristics, QualityLeaf},
+    card::{
+        ActivatedAbilityDefinition, CardDefId, ObjectDefinition, PrintedCharacteristics,
+        QualityLeaf,
+    },
+    mana::SpendingContext,
 };
 
 /// What a token's value means. Numbering is part of the learning schema.
@@ -143,6 +147,19 @@ pub fn definition_tokens(
         .collect())
 }
 
+/// The effective cost and instructions in catalog form. Layers stamp payment
+/// context and grant provenance onto a live ability; object references belong
+/// in the viewer's joins, outside its text.
+pub(crate) fn public_activation(
+    ability: &ActivatedAbilityDefinition,
+) -> ActivatedAbilityDefinition {
+    let mut public = ability.clone();
+    public.mana_cost.purpose = SpendingContext::Resolving;
+    public.granted_by = None;
+    public.acquired = None;
+    public
+}
+
 /// Serialize a resolved rules value with the same vocabulary as card programs.
 pub fn rules_tokens<T: Serialize>(
     value: &T,
@@ -153,8 +170,7 @@ pub fn rules_tokens<T: Serialize>(
     Ok(writer.into_rules_tokens())
 }
 
-/// Serialize a definition for the exhaustive witness that aggregates missing pairs.
-#[cfg(feature = "fixtures")]
+/// Serialize a definition for a caller that admits its own vocabulary.
 #[doc(hidden)]
 pub fn definition_tokens_unchecked(
     definition: &ObjectDefinition,
@@ -165,8 +181,7 @@ pub fn definition_tokens_unchecked(
     Ok(writer.tokens)
 }
 
-/// Serialize rules for the exhaustive witness that aggregates missing pairs.
-#[cfg(feature = "fixtures")]
+/// Serialize rules for a caller that admits its own vocabulary.
 #[doc(hidden)]
 pub fn rules_tokens_unchecked<T: Serialize>(
     value: &T,
@@ -323,6 +338,11 @@ impl<'p> TokenWriter<'p> {
     /// Append to one retained-program stream without allocating a writer per field.
     pub(crate) fn append_rules<T: Serialize>(&mut self, value: &T) -> Result<(), ContentError> {
         value.serialize(self)
+    }
+
+    /// Append a complete rules value already encoded with this writer's pack.
+    pub(crate) fn append_rules_tokens(&mut self, tokens: &[(u16, i32)]) {
+        self.tokens.extend_from_slice(tokens);
     }
 
     fn field_value<T: ?Sized + Serialize>(
@@ -604,7 +624,11 @@ impl<'a, 'p> ser::Serializer for &'a mut TokenWriter<'p> {
         name: &'static str,
         _: usize,
     ) -> Result<Compound<'a, 'p>, ContentError> {
-        self.open(name);
+        // A modal variant already delimits these fields. Keep the printed
+        // program identical when a spell or trigger still chooses one mode.
+        if name != "Modes" {
+            self.open(name);
+        }
         self.depth += 1;
         let top = self.depth == 1 && name == "CardDefinition";
         Ok(Compound::new(self, name, None, top))
@@ -677,7 +701,9 @@ impl<'a, 'p> Compound<'a, 'p> {
 
     fn end_struct(self) -> Result<(), ContentError> {
         self.writer.depth -= 1;
-        self.writer.close(self.name, self.variant);
+        if self.name != "Modes" {
+            self.writer.close(self.name, self.variant);
+        }
         Ok(())
     }
 

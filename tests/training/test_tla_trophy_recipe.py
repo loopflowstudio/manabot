@@ -1,5 +1,6 @@
 """The standing TLA recipe trains stabilized w384l8 with one epoch."""
 
+from decimal import Decimal
 from pathlib import Path
 
 from etude.carriage import publication
@@ -20,6 +21,7 @@ from manabot.policy.catalog import fresh_policy_tables
 from manabot.pools import Pool, PoolSplit
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, SMALL, Preset
+from manabot.training.learning import IterationSchedule
 import managym
 
 
@@ -59,6 +61,9 @@ def test_standing_settings_use_stabilized_w384l8(
     assert medium.precision == "bf16"
     assert medium.learning.minibatch_rows == 256
     assert medium.learning.epochs == 1
+    assert medium.learning.iteration_schedule == IterationSchedule(
+        steps=4000, reference_steps=10_000
+    )
     assert medium.learning.logit_z_loss == 1e-4
     assert medium.observation.max_facts == 2048
     assert medium.observation.max_stack_objects == 32
@@ -138,6 +143,9 @@ def test_compile_benchmark_uses_the_same_workload_at_both_sizes(
     assert large.precision == "bf16"
     assert large.streams == 256
     assert large.learning.minibatch_rows == 256
+    assert large.learning.iteration_schedule == IterationSchedule(
+        steps=2000, reference_steps=10_000
+    )
     assert large.run_settings.record_games == 0.002
 
 
@@ -205,10 +213,17 @@ def test_training_job_uses_its_preset_grid_and_caps(preset: Preset) -> None:
     assert job.max_attempts == preset.max_attempts
 
 
-@pytest.mark.parametrize("override", [{"updates": 401}, {"checkpoint_every": 100}])
+def test_standing_trial_horizons_and_caps() -> None:
+    assert MEDIUM == Preset("medium", 800, 100, (40901, 40902), 44, Decimal("6.00"), 8)
+    assert LARGE == Preset("large", 4000, 200, (40902,), 140, Decimal("18.00"), 16)
+    (job,) = tla_trial_template.training_jobs()
+    assert (job.config.updates, job.config.checkpoint_every) == (800, 100)
+
+
+@pytest.mark.parametrize("override", [{"updates": 400}, {"checkpoint_every": 50}])
 def test_job_rejects_configs_off_the_preset(override: dict[str, int]) -> None:
     with pytest.raises(
-        ValueError, match="medium requires updates=400, checkpoint_every=50"
+        ValueError, match="medium requires updates=800, checkpoint_every=100"
     ):
         tla_trophy.training_job(
             "example",

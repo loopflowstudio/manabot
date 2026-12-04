@@ -12903,6 +12903,18 @@
     "toughness": "1",
     "type_line": "Creature — Bear Wizard"
   },
+  "Sublime Epiphany": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{U}{U}",
+    "name": "Sublime Epiphany",
+    "oracle_text": "Choose one or more —\n• Counter target spell.\n• Counter target activated or triggered ability.\n• Return target nonland permanent to its owner's hand.\n• Create a token that's a copy of target creature you control.\n• Target player draws a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
   "Suki, Courageous Rescuer": {
     "colors": [
       "W"
@@ -22532,5 +22544,2112 @@
     "power": "5",
     "toughness": "5",
     "type_line": "Creature — Crocodile"
+  },
+
+  "Fierce Retribution": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Fierce Retribution",
+    "oracle_text": "Cleave {5}{W} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDestroy target [attacking] creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Lantern Flare": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Lantern Flare",
+    "oracle_text": "Cleave {X}{R}{W} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nLantern Flare deals X damage to target creature or planeswalker and you gain X life. [X is the number of creatures you control.]",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Alchemist's Retrieval": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{U}",
+    "name": "Alchemist's Retrieval",
+    "oracle_text": "Cleave {1}{U} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nReturn target nonland permanent [you control] to its owner's hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Lunar Rejection": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Lunar Rejection",
+    "oracle_text": "Cleave {3}{U} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nReturn target [Wolf or Werewolf] creature to its owner's hand.\nDraw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Wash Away": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{U}",
+    "name": "Wash Away",
+    "oracle_text": "Cleave {1}{U}{U} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nCounter target spell [that wasn't cast from its owner's hand].",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Winged Portent": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{1}{U}{U}",
+    "name": "Winged Portent",
+    "oracle_text": "Cleave {4}{G}{U} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDraw a card for each creature you control [with flying].",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Dread Fugue": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{B}",
+    "name": "Dread Fugue",
+    "oracle_text": "Cleave {2}{B} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nTarget player reveals their hand. You choose a nonland card from it [with mana value 2 or less]. That player discards that card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Parasitic Grasp": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Parasitic Grasp",
+    "oracle_text": "Cleave {1}{B}{B} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nParasitic Grasp deals 3 damage to target [Human] creature. You gain 3 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Path of Peril": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{1}{B}{B}",
+    "name": "Path of Peril",
+    "oracle_text": "Cleave {4}{W}{B} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDestroy all creatures [with mana value 2 or less].",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Dig Up": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{G}",
+    "name": "Dig Up",
+    "oracle_text": "Cleave {1}{B}{B}{G} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nSearch your library for a [basic land] card, [reveal it,] put it into your hand, then shuffle.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Hullbreaker Horror": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{5}{U}{U}",
+    "name": "Hullbreaker Horror",
+    "oracle_text": "Flash\nThis spell can't be countered.\nWhenever you cast a spell, choose up to one —\n• Return target spell you don't control to its owner's hand.\n• Return target nonland permanent to its owner's hand.",
+    "power": "7",
+    "toughness": "8",
+    "type_line": "Creature — Kraken Horror"
+  },
+  "Reckless Impulse": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Reckless Impulse",
+    "oracle_text": "Exile the top two cards of your library. Until the end of your next turn, you may play those cards.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Cemetery Protector": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{2}{W}{W}",
+    "name": "Cemetery Protector",
+    "oracle_text": "Flash\nWhen this creature enters, exile a card from a graveyard.\nWhenever you play a land or cast a spell, if it shares a card type with the exiled card, create a 1/1 white Human creature token.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Human Soldier"
+  },
+
+  "Cemetery Illuminator": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{1}{U}{U}",
+    "name": "Cemetery Illuminator",
+    "oracle_text": "Flying\nWhenever this creature enters or attacks, exile a card from a graveyard.\nYou may look at the top card of your library any time.\nOnce each turn, you may cast a spell from the top of your library if it shares a card type with a card exiled with this creature.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Spirit"
+  },
+
+  "Cemetery Desecrator": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{4}{B}{B}",
+    "name": "Cemetery Desecrator",
+    "oracle_text": "Menace\nWhen this creature enters or dies, exile another card from a graveyard. When you do, choose one —\n• Remove X counters from target permanent, where X is the mana value of the exiled card.\n• Target creature an opponent controls gets -X/-X until end of turn, where X is the mana value of the exiled card.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Zombie"
+  },
+
+  "Cemetery Gatekeeper": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "First strike"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Cemetery Gatekeeper",
+    "oracle_text": "First strike\nWhen this creature enters, exile a card from a graveyard.\nWhenever a player plays a land or casts a spell, if it shares a card type with the exiled card, this creature deals 2 damage to that player.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Vampire"
+  },
+
+  "Cemetery Prowler": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Vigilance"
+    ],
+    "mana_cost": "{1}{G}{G}",
+    "name": "Cemetery Prowler",
+    "oracle_text": "Vigilance\nWhenever this creature enters or attacks, exile a card from a graveyard.\nSpells you cast cost {1} less to cast for each card type they share with cards exiled with this creature.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Wolf"
+  },
+
+  "Jacob Hauken, Inspector": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Jacob Hauken, Inspector",
+    "oracle_text": "{T}: Draw a card, then exile a card from your hand face down. You may look at that card for as long as it remains exiled. You may pay {4}{U}{U}. If you do, transform Jacob Hauken.",
+    "power": "0",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Advisor"
+  },
+
+  "Hauken's Insight": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "",
+    "name": "Hauken's Insight",
+    "oracle_text": "At the beginning of your upkeep, exile the top card of your library face down. You may look at that card for as long as it remains exiled.\nOnce during each of your turns, you may play a land or cast a spell from among the cards exiled with this permanent without paying its mana cost.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Enchantment"
+  },
+
+  "Curse of Hospitality": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Curse of Hospitality",
+    "oracle_text": "Enchant player\nCreatures attacking enchanted player have trample.\nWhenever a creature deals combat damage to enchanted player, that player exiles the top card of their library. Until end of turn, that creature's controller may play that card and they may spend mana as though it were mana of any color to cast that spell.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura Curse"
+  },
+
+  "Eruth, Tormented Prophet": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}{R}",
+    "name": "Eruth, Tormented Prophet",
+    "oracle_text": "If you would draw a card, exile the top two cards of your library instead. You may play those cards this turn.",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Wizard"
+  },
+
+  "Kaya, Geist Hunter": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [],
+    "loyalty": "3",
+    "mana_cost": "{1}{W}{B}",
+    "name": "Kaya, Geist Hunter",
+    "oracle_text": "+1: Creatures you control gain deathtouch until end of turn. Put a +1/+1 counter on up to one target creature token you control.\n−2: Until end of turn, if one or more tokens would be created under your control, twice that many of those tokens are created instead.\n−6: Exile all cards from all graveyards, then create a 1/1 white Spirit creature token with flying for each card exiled this way.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Planeswalker — Kaya"
+  },
+
+  "Alchemist's Gambit": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{1}{R}{R}",
+    "name": "Alchemist's Gambit",
+    "oracle_text": "Cleave {4}{U}{U}{R} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nTake an extra turn after this one. During that turn, damage can't be prevented. [At the beginning of that turn's end step, you lose the game.]\nExile Alchemist's Gambit.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Inspired Idea": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Cleave"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Inspired Idea",
+    "oracle_text": "Cleave {3}{U}{U} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDraw three cards. [Your maximum hand size is reduced by three for the rest of the game.]",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "By Invitation Only": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}{W}",
+    "name": "By Invitation Only",
+    "oracle_text": "Choose a number between 0 and 13. Each player sacrifices that many creatures of their choice.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Cultivator Colossus": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{4}{G}{G}{G}",
+    "name": "Cultivator Colossus",
+    "oracle_text": "Trample\nCultivator Colossus's power and toughness are each equal to the number of lands you control.\nWhen this creature enters, you may put a land card from your hand onto the battlefield tapped. If you do, draw a card and repeat this process.",
+    "power": "*",
+    "toughness": "*",
+    "type_line": "Creature — Plant Beast"
+  },
+
+  "Toxrill, the Corrosive": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{5}{B}{B}",
+    "name": "Toxrill, the Corrosive",
+    "oracle_text": "At the beginning of each end step, put a slime counter on each creature you don't control.\nCreatures you don't control get -1/-1 for each slime counter on them.\nWhenever a creature you don't control with a slime counter on it dies, create a 1/1 black Slug creature token.\n{U}{B}, Sacrifice a Slug: Draw a card.",
+    "power": "7",
+    "toughness": "7",
+    "type_line": "Legendary Creature — Slug Horror"
+  },
+
+  "Grolnok, the Omnivore": {
+    "colors": [
+      "G",
+      "U"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{2}{G}{U}",
+    "name": "Grolnok, the Omnivore",
+    "oracle_text": "Whenever a Frog you control attacks, mill three cards.\nWhenever a permanent card is put into your graveyard from your library, exile it with a croak counter on it.\nYou may play lands and cast spells from among cards you own in exile with croak counters on them.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Frog"
+  },
+
+  "Dollhouse of Horrors": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{5}",
+    "name": "Dollhouse of Horrors",
+    "oracle_text": "{1}, {T}, Exile a creature card from your graveyard: Create a token that's a copy of the exiled card, except it's a 0/0 Construct artifact in addition to its other types and it has \"This token gets +1/+1 for each Construct you control.\" It gains haste until end of turn. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+
+  "Bride's Gown": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Bride's Gown",
+    "oracle_text": "Equipped creature gets +2/+0. It gets an additional +0/+2 and has first strike as long as an Equipment named Groom's Finery is attached to a creature you control.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+
+  "Groom's Finery": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Groom's Finery",
+    "oracle_text": "Equipped creature gets +2/+0. It gets an additional +0/+2 and has deathtouch as long as an Equipment named Bride's Gown is attached to a creature you control.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+
+  "Chandra, Dressed to Kill": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "loyalty": "3",
+    "mana_cost": "{1}{R}{R}",
+    "name": "Chandra, Dressed to Kill",
+    "oracle_text": "+1: Add {R}. Chandra deals 1 damage to up to one target player or planeswalker.\n+1: Exile the top card of your library. If it's red, you may cast it this turn.\n−7: Exile the top five cards of your library. You may cast red spells from among them this turn. You get an emblem with \"Whenever you cast a red spell, this emblem deals X damage to any target, where X is the amount of mana spent to cast that spell.\"",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Planeswalker — Chandra"
+  },
+
+  "Foreboding Statue": {
+    "colors": [],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{3}",
+    "name": "Foreboding Statue",
+    "oracle_text": "{T}: Add one mana of any color. Put an omen counter on this creature.\nAt the beginning of your end step, if there are three or more omen counters on this creature, untap it, then transform it.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Artifact Creature — Construct"
+  },
+
+  "Forsaken Thresher": {
+    "colors": [],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "",
+    "name": "Forsaken Thresher",
+    "oracle_text": "At the beginning of your first main phase, add one mana of any color.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Artifact Creature — Construct"
+  },
+
+  "Investigator's Journal": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{2}",
+    "name": "Investigator's Journal",
+    "oracle_text": "This artifact enters with a number of suspect counters on it equal to the greatest number of creatures a player controls.\n{2}, {T}, Remove a suspect counter from this artifact: Draw a card.\n{2}, Sacrifice this artifact: Draw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Book Clue"
+  },
+
+  "Creepy Puppeteer": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Creepy Puppeteer",
+    "oracle_text": "Haste\nWhenever this creature attacks, if you attacked with exactly one other creature this combat, you may have that creature's base power and toughness become 4/3 until end of turn.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Creature — Human Rogue"
+  },
+
+  "Thalia, Guardian of Thraben": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "First strike"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Thalia, Guardian of Thraben",
+    "oracle_text": "First strike\nNoncreature spells cost {1} more to cast.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Human Soldier"
+  },
+
+  "Splendid Reclamation": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Splendid Reclamation",
+    "oracle_text": "Return all land cards from your graveyard to the battlefield tapped.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Wedding Announcement": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Wedding Announcement",
+    "oracle_text": "At the beginning of your end step, put an invitation counter on this enchantment. If you attacked with two or more creatures this turn, draw a card. Otherwise, create a 1/1 white Human creature token. Then if this enchantment has three or more invitation counters on it, transform it.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Wedding Festivity": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "",
+    "name": "Wedding Festivity",
+    "oracle_text": "Creatures you control get +1/+1.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Biolume Egg": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Transform",
+      "Defender",
+      "Scry"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Biolume Egg",
+    "oracle_text": "Defender\nWhen this creature enters, scry 2.\nWhen you sacrifice this creature, return it to the battlefield transformed under its owner's control at the beginning of the next end step.",
+    "power": "0",
+    "toughness": "4",
+    "type_line": "Creature — Serpent Egg"
+  },
+
+  "Biolume Serpent": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "",
+    "name": "Biolume Serpent",
+    "oracle_text": "Sacrifice two Islands: This creature can't be blocked this turn.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Serpent"
+  },
+
+  "Consuming Tide": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}{U}",
+    "name": "Consuming Tide",
+    "oracle_text": "Each player chooses a nonland permanent they control. Return all nonland permanents not chosen this way to their owners' hands. Then you draw a card for each opponent who has more cards in their hand than you.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Witness the Future": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Witness the Future",
+    "oracle_text": "Target player shuffles up to four target cards from their graveyard into their library. You look at the top four cards of your library, then put one of those cards into your hand and the rest on the bottom of your library in a random order.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Demonic Bargain": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Demonic Bargain",
+    "oracle_text": "Exile the top thirteen cards of your library, then search your library for a card. Put that card into your hand, then shuffle.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Dreadfeast Demon": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{5}{B}{B}",
+    "name": "Dreadfeast Demon",
+    "oracle_text": "Flying\nAt the beginning of your end step, sacrifice a non-Demon creature. If you do, create a token that's a copy of this creature.",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Creature — Demon"
+  },
+
+  "Edgar's Awakening": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{B}{B}",
+    "name": "Edgar's Awakening",
+    "oracle_text": "Return target creature card from your graveyard to the battlefield.\nWhen you discard this card, you may pay {B}. When you do, return target creature card from your graveyard to your hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Sorin the Mirthless": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "loyalty": "4",
+    "mana_cost": "{2}{B}{B}",
+    "name": "Sorin the Mirthless",
+    "oracle_text": "+1: Look at the top card of your library. You may reveal that card and put it into your hand. If you do, you lose life equal to its mana value.\n−2: Create a 2/3 black Vampire creature token with flying and lifelink.\n−7: Sorin deals 13 damage to any target. You gain 13 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Planeswalker — Sorin"
+  },
+
+  "Change of Fortune": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{R}",
+    "name": "Change of Fortune",
+    "oracle_text": "Discard your hand, then draw a card for each card you've discarded this turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Honeymoon Hearse": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Honeymoon Hearse",
+    "oracle_text": "Trample\nTap two untapped creatures you control: This Vehicle becomes an artifact creature until end of turn.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Artifact — Vehicle"
+  },
+
+  "Manaform Hellkite": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{R}{R}",
+    "name": "Manaform Hellkite",
+    "oracle_text": "Flying\nWhenever you cast a noncreature spell, create an X/X red Dragon Illusion creature token with flying and haste, where X is the amount of mana spent to cast that spell. Exile that token at the beginning of the next end step.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Dragon"
+  },
+
+  "Stensia Uprising": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}{R}",
+    "name": "Stensia Uprising",
+    "oracle_text": "At the beginning of your end step, create a 1/1 red Human creature token. Then if you control exactly thirteen permanents, you may sacrifice this enchantment. When you do, it deals 7 damage to any target.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Glorious Sunrise": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}{G}",
+    "name": "Glorious Sunrise",
+    "oracle_text": "At the beginning of combat on your turn, choose one —\n• Creatures you control get +1/+1 and gain trample until end of turn.\n• Target land gains \"{T}: Add {G}{G}{G}\" until end of turn.\n• Draw a card if you control a creature with power 3 or greater.\n• You gain 3 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Ancient Lumberknot": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}{G}",
+    "name": "Ancient Lumberknot",
+    "oracle_text": "Each creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Creature — Treefolk"
+  },
+
+  "Wandering Mind": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{1}{U}{R}",
+    "name": "Wandering Mind",
+    "oracle_text": "Flying\nWhen this creature enters, look at the top six cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Horror"
+  },
+
+  "Attercop": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach",
+      "Deathtouch",
+      "Landfall"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Attercop",
+    "oracle_text": "Reach, deathtouch\nLandfall — Whenever a land you control enters, this creature gets +1/+1 until end of turn.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Spider"
+  },
+
+  "Bejeweled Warg": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Treasure",
+      "Trample"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Bejeweled Warg",
+    "oracle_text": "Trample\nWhenever this creature deals combat damage to a player, choose one —\n• Put a +1/+1 counter on target Wolf you control.\n• Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Wolf"
+  },
+
+  "Bilbo's Deadly Slice": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}{B}",
+    "name": "Bilbo's Deadly Slice",
+    "oracle_text": "Destroy target creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Boughside Wanderers": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{4}{G}{G}",
+    "name": "Boughside Wanderers",
+    "oracle_text": "When this creature enters, look at the top four cards of your library. You may reveal a permanent card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nLandfall — Whenever a land you control enters, this creature gets +2/+2 until end of turn.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Elf Scout"
+  },
+
+  "Burn, Burn, Tree and Fern": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{R}",
+    "name": "Burn, Burn, Tree and Fern",
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — This Saga deals 6 damage to target creature an opponent controls.\nII — Destroy target artifact an opponent controls.\nIII, IV — Add {R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Saga"
+  },
+
+  "Cantankerous Keepers": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Affinity",
+      "Mill"
+    ],
+    "mana_cost": "{5}{G}",
+    "name": "Cantankerous Keepers",
+    "oracle_text": "Affinity for Elves (This spell costs {1} less to cast for each Elf you control.)\nWhen this creature enters, mill four cards, then put all Elf cards from among them into your hand.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Creature — Elf Soldier"
+  },
+
+  "Confusticate and Bebother": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Confusticate and Bebother",
+    "oracle_text": "Choose one —\n• Counter target spell unless its controller pays {4}.\n• Draw two cards, then discard a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Crude Bent Blade": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Crude Bent Blade",
+    "oracle_text": "When this Equipment enters, target opponent sacrifices a creature of their choice.\nEquipped creature gets +2/+1.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+
+  "Dori, Bearer of Friends": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Treasure",
+      "Trample"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Dori, Bearer of Friends",
+    "oracle_text": "Trample\nWhen Dori enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Dwarf Warrior"
+  },
+
+  "Duskwatch Hunter": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B/G}",
+    "name": "Duskwatch Hunter",
+    "oracle_text": "This creature can't be blocked by tokens.\nWhen this creature enters, put a +1/+1 counter on target creature.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Wolf"
+  },
+
+  "Dwarven Provisioner": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Dwarven Provisioner",
+    "oracle_text": "{3}{W}: Creatures you control get +1/+1 until end of turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Dwarf Citizen"
+  },
+
+  "Dáin's Company": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}{W}",
+    "name": "Dáin's Company",
+    "oracle_text": "This creature has lifelink as long as you control another Dwarf.\nWhen this creature enters, look at the top four cards of your library. You may reveal a Dwarf or Equipment card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Dwarf Warrior"
+  },
+
+  "Eagle of the Great Shelf": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{4}{W}",
+    "name": "Eagle of the Great Shelf",
+    "oracle_text": "Flying\nWhenever this creature attacks, it gets +1/+1 until end of turn for each other creature you control.",
+    "power": "2",
+    "toughness": "5",
+    "type_line": "Creature — Bird Soldier"
+  },
+
+  "Elven Passage": {
+    "colors": [],
+    "keywords": [
+      "Behold"
+    ],
+    "mana_cost": "",
+    "name": "Elven Passage",
+    "oracle_text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. You may behold an Elf. If you do, untap that land. (To behold an Elf, choose an Elf you control or reveal an Elf card from your hand.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+
+  "Elven Raft-Steerer": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Elven Raft-Steerer",
+    "oracle_text": "Landfall — Whenever a land you control enters, choose one —\n• Tap target creature an opponent controls.\n• Untap target creature you control.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Elf Pilot"
+  },
+
+  "Elvenking's Harper": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Elvenking's Harper",
+    "oracle_text": "{4}{U}: Target creature can't be blocked this turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Elf Bard"
+  },
+
+  "Fateful Discovery": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{U}{U}",
+    "name": "Fateful Discovery",
+    "oracle_text": "Whenever an artifact you control enters, draw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Front Porch Sentries": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Front Porch Sentries",
+    "oracle_text": "When this creature dies, target creature an opponent controls gets -1/-1 until end of turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Goblin Soldier"
+  },
+
+  "Getaway Barrel": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{R}",
+    "name": "Getaway Barrel",
+    "oracle_text": "When this artifact is put into a graveyard from the battlefield, reveal the top thirteen cards of your library. Put a random creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+
+  "Giant's Boulder": {
+    "colors": [],
+    "keywords": [
+      "Scry"
+    ],
+    "mana_cost": "{1}",
+    "name": "Giant's Boulder",
+    "oracle_text": "When this artifact enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)\n{1}, {T}: Add one mana of any color.\n{7}, {T}, Sacrifice this artifact: Destroy target permanent.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+
+  "Gigantic Big Bear": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Hexproof",
+      "Haste"
+    ],
+    "mana_cost": "{5}{G}{G}",
+    "name": "Gigantic Big Bear",
+    "oracle_text": "This spell can't be countered.\nHexproof, haste",
+    "power": "10",
+    "toughness": "7",
+    "type_line": "Creature — Bear"
+  },
+
+  "Guardian of the Halls": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Guardian of the Halls",
+    "oracle_text": "Trample\n{5}{G}{G}: Put three +1/+1 counters on this creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Elf Soldier"
+  },
+
+  "Hobbit Hole": {
+    "colors": [],
+    "keywords": [
+      "Cycling",
+      "Halflingcycling"
+    ],
+    "mana_cost": "",
+    "name": "Hobbit Hole",
+    "oracle_text": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nHalflingcycling {4} ({4}, Discard this card: Search your library for a Halfling card, reveal it, put it into your hand, then shuffle.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+
+  "Large Bear": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [
+      "Reach",
+      "Haste",
+      "Trample"
+    ],
+    "mana_cost": "{3}{B/G}{B/G}",
+    "name": "Large Bear",
+    "oracle_text": "Reach, trample, haste",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Creature — Bear"
+  },
+
+  "Last Light of Durin's Day": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Mountaincycling",
+      "Landcycling",
+      "Typecycling",
+      "Cycling"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Last Light of Durin's Day",
+    "oracle_text": "Whenever a Mountain you control enters, put a quest counter on this enchantment. If it has six or more quest counters on it, sacrifice it. If you do, search your hand and/or library for a Dragon card and put it onto the battlefield. If you search your library this way, shuffle.\nMountaincycling {2} ({2}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Little Bear": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{2}{G}",
+    "name": "Little Bear",
+    "oracle_text": "Flash\nWhen this creature enters, untap another target creature you control. If that creature is a Bear, put a +1/+1 counter on it.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Bear"
+  },
+
+  "Mirkwood Meditator": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Mirkwood Meditator",
+    "oracle_text": "Landfall — Whenever a land you control enters, you may have this creature's base power and toughness become 4/2 until end of turn.",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Creature — Elf Druid"
+  },
+
+  "Nori, Teller of Tales": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R/W}",
+    "name": "Nori, Teller of Tales",
+    "oracle_text": "Whenever Nori attacks, target attacking creature gains first strike until end of turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Dwarf Bard"
+  },
+
+  "Old Fat Spider": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach"
+    ],
+    "mana_cost": "{4}{G}{G}",
+    "name": "Old Fat Spider",
+    "oracle_text": "Reach\nThis creature can't be blocked by creatures with power 2 or less.\nWhenever this creature becomes the target of a spell or ability an opponent controls, draw a card.",
+    "power": "6",
+    "toughness": "7",
+    "type_line": "Creature — Spider"
+  },
+
+  "Old Thrush": {
+    "colors": [],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}",
+    "name": "Old Thrush",
+    "oracle_text": "Flying\nWhen this creature enters, you gain 2 life. You may search your library for a basic land card, reveal it, then shuffle and put that card on top.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Bird"
+  },
+
+  "Orcrist, Goblin-cleaver": {
+    "colors": [],
+    "keywords": [
+      "Treasure",
+      "Equip"
+    ],
+    "mana_cost": "{3}",
+    "name": "Orcrist, Goblin-cleaver",
+    "oracle_text": "Equipped creature gets +2/+2 and has trample.\nWhenever equipped creature deals combat damage to a player, choose a creature type. Create a Treasure token for each creature you control of that type.\nEquip {3}",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact — Equipment"
+  },
+
+  "Ordinary Bear": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Ordinary Bear",
+    "oracle_text": "",
+    "power": "4",
+    "toughness": "5",
+    "type_line": "Creature — Bear"
+  },
+
+  "Part in Friendship": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{G}",
+    "name": "Part in Friendship",
+    "oracle_text": "Whenever a nontoken creature you control dies, reveal cards from the top of your library until you reveal a creature card. If its mana value is less than or equal to the number of lands you control, put it onto the battlefield. Otherwise, put it into your hand. Put the rest on the bottom of your library in a random order. This ability triggers only once each turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Quarrel": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Quarrel",
+    "oracle_text": "Target creature you control deals damage equal to its power to target creature an opponent controls.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Ravenhill Flock": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{3}{U}",
+    "name": "Ravenhill Flock",
+    "oracle_text": "Flying\nWhenever you draw a card, put a +1/+1 counter on this creature.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Bird"
+  },
+
+  "Reverent Howl": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Reverent Howl",
+    "oracle_text": "Choose one —\n• Target player draws two cards and loses 2 life.\n• Target creature gets +2/+2 and gains lifelink until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Riddles in the Dark": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Riddles in the Dark",
+    "oracle_text": "Look at the top four cards of your library and separate them into a face-down pile and a face-up pile. An opponent chooses one of the piles. Put that pile into your hand and the other into your graveyard.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Roads Go Ever, Ever On": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Roads Go Ever, Ever On",
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Search your library for up to two basic Plains cards, exile them, then shuffle. You gain 2 life.\nII, III — Put a card exiled with this Saga into its owner's hand.\nIV — Whenever you attack this turn, target creature you control gets +1/+1 until end of turn for each Plains you control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Saga"
+  },
+
+  "Settle the Wreckage": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}{W}",
+    "name": "Settle the Wreckage",
+    "oracle_text": "Exile all attacking creatures target player controls. That player may search their library for that many basic land cards, put those cards onto the battlefield tapped, then shuffle.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Smaug's Fury": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Smaug's Fury",
+    "oracle_text": "Target creature gets +3/+0 and gains reach and first strike until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Stone by Sunlight": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Stone by Sunlight",
+    "oracle_text": "Choose one —\n• Destroy target creature with power 4 or greater.\n• Until end of turn, target creature becomes an artifact in addition to its other types and gains indestructible. (Damage and effects that say \"destroy\" don't destroy it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Stony-Voiced Goblins": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Stony-Voiced Goblins",
+    "oracle_text": "When this creature enters, each opponent discards a card.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Goblin Bard"
+  },
+
+  "Thorin's Last Stand": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}{W}",
+    "name": "Thorin's Last Stand",
+    "oracle_text": "Choose one —\n• Creatures you control get +2/+1 until end of turn.\n• Destroy target artifact or enchantment. You gain 2 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Through the Forest Gate": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{6}{G}{G}",
+    "name": "Through the Forest Gate",
+    "oracle_text": "Look at the top twenty cards of your library, put any number of land cards from among them onto the battlefield tapped, then shuffle. You gain 8 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Thrór's Map": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{2}",
+    "name": "Thrór's Map",
+    "oracle_text": "When Thrór's Map enters, search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n{2}, {T}: Draw a card, then discard a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact"
+  },
+
+  "Troll Negotiations": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Fight"
+    ],
+    "mana_cost": "{2}{G}{G}",
+    "name": "Troll Negotiations",
+    "oracle_text": "Put two +1/+1 counters on target creature you control. Then it fights target creature an opponent controls. (Each deals damage equal to its power to the other.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Troop of Ponies": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{2}",
+    "name": "Troop of Ponies",
+    "oracle_text": "{2}, {T}, Sacrifice this creature: Search your library for up to two basic land cards, reveal them, put one onto the battlefield tapped and the other into your hand, then shuffle.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Horse"
+  },
+
+  "Uneasy Partings": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{U}",
+    "name": "Uneasy Partings",
+    "oracle_text": "This spell costs {1} less to cast if it targets an attacking nontoken creature.\nTarget creature's owner puts it on their choice of the top or bottom of their library.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Warg Tactics": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Warg Tactics",
+    "oracle_text": "Choose one —\n• Destroy target creature with flying.\n• Put a +1/+1 counter on target creature you control. It gains trample and hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Well-Worn Spatula": {
+    "colors": [],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{1}",
+    "name": "Well-Worn Spatula",
+    "oracle_text": "When this Equipment enters, you gain 2 life.\nEquipped creature gets +1/+1.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+
+  "Wood Elves": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Wood Elves",
+    "oracle_text": "When this creature enters, search your library for a Forest card, put that card onto the battlefield, then shuffle.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Elf Scout"
+  },
+
+  "Necrodominance": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}{B}{B}",
+    "name": "Necrodominance",
+    "oracle_text": "Skip your draw step.\nAt the beginning of your end step, you may pay any amount of life. If you do, draw that many cards.\nYour maximum hand size is five.\nIf a card or token would be put into your graveyard from anywhere, exile it instead.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Enchantment"
+  },
+
+  "Flesh Duplicate": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}{U}",
+    "name": "Flesh Duplicate",
+    "oracle_text": "You may have this creature enter as a copy of any creature on the battlefield, except it has vanishing 3 if that creature doesn't have vanishing. (A permanent with vanishing 3 enters with three time counters on it. At the beginning of your upkeep, remove a time counter from it. When the last is removed, sacrifice it.)",
+    "power": "0",
+    "toughness": "0",
+    "type_line": "Creature — Shapeshifter Rebel"
+  },
+
+  "Consign to Memory": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Replicate"
+    ],
+    "mana_cost": "{U}",
+    "name": "Consign to Memory",
+    "oracle_text": "Replicate {1} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target triggered ability or colorless spell.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Mind Twist": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{B}",
+    "name": "Mind Twist",
+    "oracle_text": "Target player discards X cards at random.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Root Maze": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Root Maze",
+    "oracle_text": "Artifacts and lands enter tapped.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Austere Command": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{W}{W}",
+    "name": "Austere Command",
+    "oracle_text": "Choose two —\n• Destroy all artifacts.\n• Destroy all enchantments.\n• Destroy all creatures with mana value 3 or less.\n• Destroy all creatures with mana value 4 or greater.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Eye of Ugin": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Eye of Ugin",
+    "oracle_text": "Colorless Eldrazi spells you cast cost {2} less to cast.\n{7}, {T}: Search your library for a colorless creature card, reveal it, put it into your hand, then shuffle.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Land"
+  },
+
+  "Splinter Twin": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{2}{R}{R}",
+    "name": "Splinter Twin",
+    "oracle_text": "Enchant creature\nEnchanted creature has \"{T}: Create a token that's a copy of this creature, except it has haste. Exile that token at the beginning of the next end step.\"",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura"
+  },
+  "Boarded Window": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{3}",
+    "name": "Boarded Window",
+    "oracle_text": "Creatures attacking you get -1/-0.\nAt the beginning of each end step, if you were dealt 4 or more damage this turn, exile this artifact.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Screaming Swarm": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Mill"
+    ],
+    "mana_cost": "{5}{U}",
+    "name": "Screaming Swarm",
+    "oracle_text": "Flying\nWhenever you attack with one or more creatures, target player mills that many cards. (To mill a card, a player puts the top card of their library into their graveyard.)\n{2}{U}: Put this card from your graveyard into your library second from the top.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Bird Horror"
+  },
+  "Cartographer's Survey": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Cartographer's Survey",
+    "oracle_text": "Look at the top seven cards of your library. Put up to two land cards from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Syncopate": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{U}",
+    "name": "Syncopate",
+    "oracle_text": "Counter target spell unless its controller pays {X}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Arm the Cathars": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}{W}",
+    "name": "Arm the Cathars",
+    "oracle_text": "Until end of turn, target creature gets +3/+3, up to one other target creature gets +2/+2, and up to one other target creature gets +1/+1. Those creatures gain vigilance until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Piercing Light": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Scry"
+    ],
+    "mana_cost": "{W}",
+    "name": "Piercing Light",
+    "oracle_text": "Piercing Light deals 2 damage to target attacking or blocking creature. Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Sanctify": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Sanctify",
+    "oracle_text": "Destroy target artifact or enchantment. You gain 3 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Dreadlight Monstrosity": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Ward"
+    ],
+    "mana_cost": "{4}{U}{U}",
+    "name": "Dreadlight Monstrosity",
+    "oracle_text": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\n{3}{U}{U}: This creature can't be blocked this turn. Activate only if you own a card in exile.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Creature — Crab Horror"
+  },
+  "Scattered Thoughts": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{U}",
+    "name": "Scattered Thoughts",
+    "oracle_text": "Look at the top four cards of your library. Put two of those cards into your hand and the rest into your graveyard.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Serpentine Ambush": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Serpentine Ambush",
+    "oracle_text": "Until end of turn, target creature becomes a blue Serpent with base power and toughness 5/5.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Thirst for Discovery": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Thirst for Discovery",
+    "oracle_text": "Draw three cards. Then discard two cards unless you discard a basic land card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Bleed Dry": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}{B}",
+    "name": "Bleed Dry",
+    "oracle_text": "Target creature gets -13/-13 until end of turn. If that creature would die this turn, exile it instead.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Courier Bat": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Courier Bat",
+    "oracle_text": "Flying\nWhen this creature enters, if you gained life this turn, return up to one target creature card from your graveyard to your hand.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Bat"
+  },
+  "Persistent Specimen": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}",
+    "name": "Persistent Specimen",
+    "oracle_text": "{2}{B}: Return this card from your graveyard to the battlefield tapped.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Skeleton"
+  },
+  "Honored Heirloom": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{3}",
+    "name": "Honored Heirloom",
+    "oracle_text": "{T}: Add one mana of any color.\n{2}, {T}: Exile target card from a graveyard.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Lantern of the Lost": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{1}",
+    "name": "Lantern of the Lost",
+    "oracle_text": "When this artifact enters, exile target card from a graveyard.\n{1}, {T}, Exile this artifact: Exile all cards from all graveyards, then draw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Bramble Armor": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Bramble Armor",
+    "oracle_text": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+1.\nEquip {4} ({4}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Crushing Canopy": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Crushing Canopy",
+    "oracle_text": "Choose one —\n• Destroy target creature with flying.\n• Destroy target enchantment.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Mulch": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Mulch",
+    "oracle_text": "Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Ancestral Anger": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}",
+    "name": "Ancestral Anger",
+    "oracle_text": "Target creature gains trample and gets +X/+0 until end of turn, where X is 1 plus the number of cards named Ancestral Anger in your graveyard.\nDraw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Daybreak Combatants": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Daybreak Combatants",
+    "oracle_text": "Haste (This creature can attack and {T} as soon as it comes under your control.)\nWhen this creature enters, target creature gets +2/+0 until end of turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Warrior"
+  },
+  "End the Festivities": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}",
+    "name": "End the Festivities",
+    "oracle_text": "End the Festivities deals 1 damage to each opponent and each creature and planeswalker they control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Flame-Blessed Bolt": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}",
+    "name": "Flame-Blessed Bolt",
+    "oracle_text": "Flame-Blessed Bolt deals 2 damage to target creature or planeswalker. If that creature or planeswalker would die this turn, exile it instead.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Frenzied Devils": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{4}{R}",
+    "name": "Frenzied Devils",
+    "oracle_text": "Haste\nWhenever you cast a noncreature spell, this creature gets +2/+2 until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Devil"
+  },
+  "Kessig Flamebreather": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Kessig Flamebreather",
+    "oracle_text": "Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Creature — Human Shaman"
+  },
+  "Pyre Spawn": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Pyre Spawn",
+    "oracle_text": "When this creature dies, it deals 3 damage to any target.",
+    "power": "6",
+    "toughness": "4",
+    "type_line": "Creature — Elemental"
+  },
+  "Bramble Wurm": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach",
+      "Trample"
+    ],
+    "mana_cost": "{6}{G}",
+    "name": "Bramble Wurm",
+    "oracle_text": "Reach, trample\nWhen this creature enters, you gain 5 life.\n{2}{G}, Exile this card from your graveyard: You gain 5 life.",
+    "power": "7",
+    "toughness": "6",
+    "type_line": "Creature — Wurm"
+  },
+  "Crawling Infestation": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{2}{G}",
+    "name": "Crawling Infestation",
+    "oracle_text": "At the beginning of your upkeep, you may mill two cards. (You may put the top two cards of your library into your graveyard.)\nWhenever one or more creature cards are put into your graveyard from anywhere during your turn, create a 1/1 green Insect creature token. This ability triggers only once each turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Dawnhart Disciple": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Dawnhart Disciple",
+    "oracle_text": "Whenever another Human you control enters, this creature gets +1/+1 until end of turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Warlock"
+  },
+  "Massive Might": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Massive Might",
+    "oracle_text": "Target creature gets +2/+2 and gains trample until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Reclusive Taxidermist": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Reclusive Taxidermist",
+    "oracle_text": "This creature gets +3/+2 as long as there are four or more creature cards in your graveyard.\n{T}: Add one mana of any color.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Druid"
+  },
+  "Retrieve": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Retrieve",
+    "oracle_text": "Return up to one target creature card and up to one target noncreature permanent card from your graveyard to your hand. Exile Retrieve.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Spiked Ripsaw": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{2}{G}",
+    "name": "Spiked Ripsaw",
+    "oracle_text": "Equipped creature gets +3/+3.\nWhenever equipped creature attacks, you may sacrifice a Forest. If you do, that creature gains trample until end of turn.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Spore Crawler": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Spore Crawler",
+    "oracle_text": "When this creature dies, draw a card.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Fungus"
+  },
+  "Toxic Scorpion": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Deathtouch"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Toxic Scorpion",
+    "oracle_text": "Deathtouch\nWhen this creature enters, another target creature you control gains deathtouch until end of turn.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Scorpion"
+  },
+  "Witch's Web": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Witch's Web",
+    "oracle_text": "Target creature gets +3/+3 and gains reach until end of turn. Untap it.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Vilespawn Spider": {
+    "colors": [
+      "G",
+      "U"
+    ],
+    "keywords": [
+      "Reach",
+      "Mill"
+    ],
+    "mana_cost": "{G}{U}",
+    "name": "Vilespawn Spider",
+    "oracle_text": "Reach\nAt the beginning of your upkeep, mill a card. (Put the top card of your library into your graveyard.)\n{2}{G}{U}, {T}, Sacrifice this creature: Create a 1/1 green Insect creature token for each creature card in your graveyard. Activate only as a sorcery.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Spider"
+  },
+  "Deathcap Glade": {
+    "colors": [],
+    "keywords": [],
+    "name": "Deathcap Glade",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {B} or {G}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Dreamroot Cascade": {
+    "colors": [],
+    "keywords": [],
+    "name": "Dreamroot Cascade",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {G} or {U}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Shattered Sanctum": {
+    "colors": [],
+    "keywords": [],
+    "name": "Shattered Sanctum",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {W} or {B}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Stormcarved Coast": {
+    "colors": [],
+    "keywords": [],
+    "name": "Stormcarved Coast",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {U} or {R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Sundown Pass": {
+    "colors": [],
+    "keywords": [],
+    "name": "Sundown Pass",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {R} or {W}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
   }
 }

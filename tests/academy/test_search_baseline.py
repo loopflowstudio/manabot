@@ -114,7 +114,8 @@ def test_baseline_session_encodes_the_card_catalog_once_per_loaded_policy(
     made one-world, depth-one decisions exceed the 30-second ceiling."""
     path = tmp_path / "untrained-smoke.pt"
     write_search_checkpoint(path)
-    session = BaselineSession(PolicySpec("manabot", str(path)), seed=0)
+    session = BaselineFactory(PolicySpec("manabot", str(path))).load(seat=0, seed=0)
+    assert isinstance(session, BaselineSession)
     env = managym.Env(seed=3, skip_trivial=True)
     obs, _ = env.reset(
         [
@@ -152,7 +153,8 @@ def test_baseline_session_projects_signed_outcome_estimates_onto_their_range(
     fail the decision (and end a Play game) on a -1.01 estimate."""
     path = tmp_path / "untrained-smoke.pt"
     write_search_checkpoint(path)
-    session = BaselineSession(PolicySpec("manabot", str(path)), seed=0)
+    session = BaselineFactory(PolicySpec("manabot", str(path))).load(seat=0, seed=0)
+    assert isinstance(session, BaselineSession)
     monkeypatch.setattr(
         "manabot.backends.torch.bot.evaluate_observation",
         lambda scope, space, observation: ((1.0,), estimate),

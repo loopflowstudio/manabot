@@ -1,6 +1,6 @@
 """The torch learner: optimizer state, precision and the guarded update step.
 
-`Learner` bundles a trainable `ActorCritic` with its Adam optimizer, its
+`Learner` bundles a trainable policy with its Adam optimizer, its
 forward precision and a profiler; the updates in `manabot.training.updates`
 step it through `Learner.loss` and `Learner.step`, the two calls every
 backend's learner has. `gradient_step` runs backward, global-norm clipping and the
@@ -32,7 +32,6 @@ from manabot.training.updates.health import (
 if TYPE_CHECKING:
     # Annotations only: the update step and EMA serve any model, so importing
     # them loads neither the player's network nor the training configuration.
-    from manabot.backends.torch.policy import ActorCritic
     from manabot.policy.checkpoint import ParameterArrays
     from manabot.training.learning import Precision
     from manabot.training.updates.health import StepRecorder, StepSample
@@ -230,7 +229,7 @@ def _use_fused_adam(device: torch.device, parameters: list[nn.Parameter]) -> boo
     )
 
 
-class Learner:
+class Learner[M: nn.Module]:
     """Trainable policy and Adam state shared by every update.
 
     The profiler times learning phases between existing device waits; it adds
@@ -239,7 +238,7 @@ class Learner:
 
     def __init__(
         self,
-        agent: "ActorCritic",
+        agent: M,
         device: torch.device | str,
         *,
         minibatch_rows: int,
@@ -259,9 +258,9 @@ class Learner:
         # Checkpoint admission returns eval mode. Recurrent CUDA kernels need
         # a training-mode forward before backward, including on warm starts.
         self.agent = agent.to(self.device).train()
-        # CUDA training compiles the post-guard forward body with Inductor by
-        # default; CPU, MPS, standalone evaluation, and debug forwards stay eager.
-        self.agent._compile_forward = compile_forward and self.device.type == "cuda"
+        # v11 policies opt into Inductor for CUDA training.
+        if hasattr(self.agent, "_compile_forward"):
+            self.agent._compile_forward = compile_forward and self.device.type == "cuda"
         self.minibatch_rows = minibatch_rows
         self.precision: Precision = precision
         # The learning rule sets the rate before stepping; retain the initial

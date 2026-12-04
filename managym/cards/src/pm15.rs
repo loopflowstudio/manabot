@@ -11,12 +11,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 }
 
 fn reclamation_sage() -> CardDefinition {
-    let target = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
-            ..Default::default()
-        },
-    };
+    let target = TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+        ..Default::default()
+    });
     let text_box = "When this creature enters, you may destroy target artifact or enchantment.";
     CardDefinition {
         key: "pm15.reclamation_sage",
@@ -32,12 +30,10 @@ fn reclamation_sage() -> CardDefinition {
                 TriggerSubject::This,
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(target.clone()),
-                    effects: vec![Effect::Modal {
-                        modes: vec![
-                            vec![Effect::destroy(ObjectSelector::Target(target))],
-                            vec![],
-                        ],
-                    }],
+                    effects: vec![Effect::choose_one(vec![
+                        vec![Effect::destroy(ObjectSelector::Target(target))],
+                        vec![],
+                    ])],
                 }],
             )],
             text_box: text_box.into(),

@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-vow-training-disturb.json`.
+  traces must match the per-case `trace_sha256` in `evidence-fra-special-guests-hob-batch-1-vow-commons.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,13 +19,13 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The `vow-training-disturb` receipts bind the combined catalog with the VOW
-training, exploit, Zombie, counter, Disturb, Spirit and Aura batches.
-The `vow-training-exploit` and `state-triggers` receipts retain their
-original evidence.
+The active `fra-special-guests-hob-batch-1-vow-commons` receipts bind the first Hobbit
+batch, the eight additional FRA Special Guests and the Crimson Vow commons,
+slow lands and reprints in one catalog. The preceding catalog receipts retain
+their original evidence.
 Match-state hash version 41 covers day or night and the completed turn's
-active seat, casts and player histories, including +1/+1 counters put on
-creatures in the combined engine. The `fra-rules-examples-vow-combined`,
+active seat, casts and player histories, including combat damage dealt to
+players and +1/+1 counters put on creatures. The `fra-rules-examples-vow-combined`,
 `fra-rules-examples-vow`, `vow-day-night` and `fra-rules-examples` receipts
 retain their original evidence. The earlier `cr-effects-fra-history` receipts
 retain version 40. The `cr-effects-cast-counts` and `cr-effects-turn-history`
@@ -34,7 +34,9 @@ receipts retain version 39, the `cr-effects-token-names` and
 `cr-effects-announcement` receipts version 37. The authored trace takes two
 explicit keep Commands, then follows the seeded priority line.
 Generate its authority with `uv run --extra dev python -m scripts.generate_authored_match_receipt`
-and its parity with `uv run --extra dev python -m conformance.authored_match_parity write`.
+and bind its SHA-256 and terminal state digest in
+`conformance/authored_match_parity.py`. Generate the parity receipt with
+`uv run --extra dev python -m conformance.authored_match_parity write`.
 Earlier receipts and public-commitment evidence remain bound to the revisions
 that recorded them.
 

@@ -19,7 +19,14 @@ from types import ModuleType
 from etude.checkpoints import CheckpointRecord
 from etude.controller.declarations import asked, read_experiment, read_training_jobs
 from etude.errors import EtudeError
-from etude.eval.records import TOURNAMENT_FILE, Match, Tournament, TournamentRun
+from etude.eval.records import (
+    TOURNAMENT_FILE,
+    CheckpointPlayer,
+    Code,
+    Match,
+    Tournament,
+    TournamentRun,
+)
 from etude.eval.tournament import evaluating
 from etude.jobs import (
     Checkpoints,
@@ -50,6 +57,7 @@ from experiments import (
     tla_frontier,
     tla_frontier_snapshots,
     tla_learning_utilization,
+    tla_scene_parity,
     tla_trial_template,
     tla_trophies,
     tla_trophies_colab,
@@ -114,6 +122,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         {"solo-timing": 1, "v3-parity-rerun": 1, "integrated-scale": 1},
     ),
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
+    (tla_scene_parity, (), {"scene-smoke": 1, "scene-medium": 2}),
     (
         tla_frontier_snapshots,
         (),
@@ -193,6 +202,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
+        "tla_scene_parity",
         "tla_teacher_actor_rows",
         "tla_trophies",
         "tla_trophies_colab",
@@ -728,14 +738,223 @@ def test_frontier_eval_jobs_declare_one_typed_pass(tmp_path: Path) -> None:
     (job,) = tla_frontier.eval_jobs(state)
     assert isinstance(job, EvalJob)
     plain = job.plain()
-    assert plain.name == "tla-frontier-c5fba4-paired-v1-agents-v1"
+    assert plain.name == f"tla-frontier-c5fba4-paired-{HEURISTIC_VERSION}-agents-v1"
     assert "UV_NO_SYNC" not in {v.name for v in plain.environment}
     assert "--extra evaluation" in plain.command
     assert plain.setup is not None and "--extra evaluation" in plain.setup
     seatings = job.recorded().tournament.seatings
     assert {tag for seating in seatings for tag in seating.tags} >= {
-        "heuristic-w64",
-        "heuristic-w160l8",
+        f"heuristic-w64-{HEURISTIC_VERSION}",
+        f"heuristic-w160l8-{HEURISTIC_VERSION}",
+    }
+    heuristic = next(
+        seating.matches()[0].players[1]
+        for seating in job.tournament.seatings
+        if f"heuristic-w64-{HEURISTIC_VERSION}" in seating.tags
+    )
+    assert heuristic.config["version"] == HEURISTIC_VERSION
+    assert code_seat(heuristic) == NativeHeuristic(max_actions=64)
+
+
+def test_frontier_medium_input_training_and_evaluation_use_matched_seeds(
+    tmp_path: Path,
+) -> None:
+    state = ExperimentState(experiment=tla_frontier.MEDIUM_INPUT_COMPARISON)
+    path = EXPERIMENTS / "tla_frontier.py"
+    jobs = read_training_jobs(path, state=state, local=True)
+    expected = {"scene-medium", "v11-medium"}
+    assert {(job.job.name, job.seed) for job in jobs} == {
+        (name, seed) for name in expected for seed in (40901, 40902)
+    }
+    for job in tla_frontier.training_jobs(state=state):
+        assert job.config.updates == 400
+        assert job.config.streams == 16
+        assert job.max_usd == Decimal("4.50")
+        settings = tla_frontier.settings(job.config, compare_inputs=True)
+        assert settings.checkpoint_every == 50
+        assert settings.checkpoint_weights == "raw"
+
+    def run(job: str, seed: int, updates: tuple[int, ...]) -> TrainingRunSummary:
+        return _finished_run(
+            tmp_path, updates, name=f"{job}@{seed}", job=job, seed=seed
+        )
+
+    scene_one = run("scene-medium", 40901, (50, 100, 400))
+    v11_two = run("v11-medium", 40902, (50, 100, 400))
+    assert not tla_frontier.eval_jobs(replace(state, runs=(scene_one, v11_two)))
+    runs = (
+        scene_one,
+        v11_two,
+        run("v11-medium", 40901, (50, 100)),
+        run("scene-medium", 40902, (50, 400)),
+    )
+    (evaluation,) = asked(read_experiment(path).eval, replace(state, runs=runs))
+    assert isinstance(evaluation, EvalJob)
+    seatings = evaluation.tournament.seatings
+    assert all(seating.seeds == "one" for seating in seatings)
+    refs = {
+        record.ref.key: (run.seed, int(record.at["updates"]))
+        for run in runs
+        for record in run.checkpoints
+    }
+    matched = Counter()
+    for seating in seatings:
+        (match,) = seating.matches()
+        candidate, opponent = match.players
+        assert isinstance(candidate, CheckpointPlayer)
+        assert isinstance(opponent, CheckpointPlayer)
+        seed_update = refs[candidate.checkpoint.key]
+        assert seed_update == refs[opponent.checkpoint.key]
+        matched[seed_update] += 1
+    assert matched == {
+        (40901, 50): 16,
+        (40901, 100): 16,
+        (40902, 50): 16,
+        (40902, 400): 16,
+    }
+
+
+def test_frontier_medium_rerun_scores_available_checkpoints_against_fixed_anchors(
+    tmp_path: Path,
+) -> None:
+    state = ExperimentState(experiment=tla_frontier.MEDIUM_INPUT_RERUN)
+    path = EXPERIMENTS / "tla_frontier.py"
+    jobs = read_training_jobs(path, state=state, local=True)
+    assert {(job.job.name, job.seed) for job in jobs} == {
+        (family, seed)
+        for family in ("scene-medium", "v11-medium")
+        for seed in (40903, 40904)
+    }
+    for job in tla_frontier.training_jobs(state=state):
+        settings = tla_frontier.settings(job.config, compare_inputs=True)
+        assert job.config.updates == 400
+        assert settings.checkpoint_every == 50
+        assert settings.checkpoint_weights == "raw"
+        assert settings.game_errors.unreadable_threshold == (
+            0.01 if job.name == "scene-medium" else 0
+        )
+        assert job.max_usd == Decimal("4.50")
+
+    runs = (
+        _finished_run(tmp_path, updates, name=f"{job}@{seed}", job=job, seed=seed)
+        for job, seed, updates in (
+            ("scene-medium", 40903, (50, 150, 400)),
+            ("v11-medium", 40903, (50,)),
+            ("v11-medium", 40904, (50, 400)),
+        )
+    )
+    runs = tuple(runs)
+    refs = {
+        record.ref.key: (run.job, run.seed, int(record.at["updates"]))
+        for run in runs
+        for record in run.checkpoints
+    }
+    (evaluation,) = asked(read_experiment(path).eval, replace(state, runs=runs))
+    assert isinstance(evaluation, EvalJob)
+    schedules: dict[str, set[int]] = {}
+    keys = set()
+    for seating in evaluation.tournament.seatings:
+        assert seating.seeds == "one"
+        (match,) = seating.matches()
+        assert match.key not in keys
+        keys.add(match.key)
+        name, _, _ = seating.name.rpartition(" group ")
+        schedules.setdefault(name, set()).add(
+            tla_frontier.Pair.model_validate(match.config).deal
+        )
+        candidate, opponent = match.players
+        if "vs-native-v4" in seating.tags:
+            assert isinstance(opponent, Code)
+            assert code_seat(opponent) == NativeHeuristic(max_actions=64)
+            assert opponent.config["version"] == "native-v4"
+        if "vs-retained-v11-u50" in seating.tags:
+            assert opponent == tla_frontier.V11_U50_ANCHOR
+        if "vs-own-u50" in seating.tags:
+            assert isinstance(candidate, CheckpointPlayer)
+            assert isinstance(opponent, CheckpointPlayer)
+            family, seed, update = refs[candidate.checkpoint.key]
+            assert update == 400
+            assert refs[opponent.checkpoint.key] == (family, seed, 50)
+
+    deals = {pair.deal for pair in tla_frontier.PROTOCOL.pairs[:8]}
+    assert schedules == {
+        "Scene vs v11 at update 50 seed 40903": {
+            pair.deal for pair in tla_frontier.PROTOCOL.pairs
+        },
+        "scene u400 seed 40903 vs own u50": deals,
+        "v11 u400 seed 40904 vs own u50": deals,
+        **{
+            f"{family} u{update} seed {seed} vs {anchor}": deals
+            for family, seed, updates in (
+                ("scene", 40903, (50, 150, 400)),
+                ("v11", 40903, (50,)),
+                ("v11", 40904, (50, 400)),
+            )
+            for update in updates
+            for anchor in ("native-v4", "v11 u50@40902")
+        },
+    }
+
+
+def test_scene_parity_scores_each_endpoint_on_crossed_frontier_deals(
+    tmp_path: Path,
+) -> None:
+    experiment = tla_scene_parity.EXPERIMENT
+    experiment_file = EXPERIMENTS / f"{experiment}.py"
+    smoke, medium = tla_scene_parity.training_jobs()
+    assert smoke.config.updates == 10
+    assert smoke.seeds == (tla_scene_parity.SMOKE_SEED,)
+    settings = tla_frontier.settings(medium.config, compare_inputs=True)
+    assert settings.scene is not None
+    assert (settings.scene.width, settings.scene.heads, settings.scene.depth) == (
+        64,
+        4,
+        2,
+    )
+    assert settings.precision == "bf16" and settings.scene.encoder == "gru"
+    assert settings.checkpoint_every == 50 and settings.checkpoint_weights == "raw"
+    assert settings.collection_rows == settings.learner_rows == 16
+    assert smoke.max_usd + len(medium.seeds) * medium.max_usd == Decimal(11)
+
+    runs = tuple(
+        _finished_run(
+            tmp_path,
+            (50, 400),
+            name=f"scene-medium@{seed}",
+            job="scene-medium",
+            seed=seed,
+        )
+        for seed in medium.seeds
+    )
+    state = ExperimentState(experiment=experiment, runs=runs)
+    (evaluation,) = asked(read_experiment(experiment_file).eval, state)
+    by_seed = {run.checkpoints.last.ref.key: run for run in runs}
+    counts: Counter[tuple[int, str]] = Counter()
+    for seating in evaluation.tournament.seatings:
+        assert seating.seeds == "one"
+        candidate, opponent = seating.players
+        assert isinstance(candidate, CheckpointPlayer)
+        run = by_seed[candidate.checkpoint.key]
+        tag = seating.tags[0]
+        counts[run.seed, tag] += 1
+        if tag == "vs-v11-u400":
+            assert opponent == tla_scene_parity.CONTROLS[
+                medium.seeds.index(run.seed)
+            ].player(400)
+        if tag == "vs-own-u50":
+            assert isinstance(opponent, CheckpointPlayer)
+            assert opponent.checkpoint == run.checkpoints.at("updates", 50).last.ref
+        if tag == "vs-retained-v11-u50":
+            assert opponent == tla_frontier.V11_U50_ANCHOR
+    assert counts == {
+        (seed, tag): count
+        for seed in medium.seeds
+        for tag, count in (
+            ("vs-v11-u400", 16),
+            ("vs-native-v4", 8),
+            ("vs-retained-v11-u50", 8),
+            ("vs-own-u50", 8),
+        )
     }
 
 

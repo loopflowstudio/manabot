@@ -14,10 +14,11 @@ run the cross-consumer checks below and rewrite the page only if one fails.
    When combat rules expose a gap in grouped declarations, trace both attack
    requirements and restrictions through the grouped decision API and Academy draft.
    Flag broken replay/forks, missing stale rejection, viewer-privacy leaks,
-   silent choice truncation or frozen input-version drift. When payment changed, verify competing legal
-   spends (auto spends the most restricted applicable pooled mana first, manual
-   keeps meaningful choices, receipt separates committed contributions from
-   floating mana).
+   silent choice truncation or frozen input-version drift. For competing legal
+   spends, check automatic spending order (most restricted applicable mana first),
+   manual choices and the receipt's split between committed and floating mana.
+   When a card introduces X to a cost the heuristic scores, vary the announced X
+   and check that the heuristic reads the same amount the engine charges.
 2. **Inward composability.** Trace an authored card through each changed
    mechanism and a second caller where one exists. Identify who owns its caches
    and where work grows with board size. Check the plan's stress shapes for `card-perf`.

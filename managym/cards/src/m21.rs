@@ -1,7 +1,9 @@
 //! Core Set 2021.
+use managym_state::ability::Modes;
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+    Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+    PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    TurnCount,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
@@ -22,7 +24,70 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         primal_might(),
         sanguine_indulgence(),
         shipwreck_dowser(),
+        sublime_epiphany(),
     ]
+}
+
+fn sublime_epiphany() -> CardDefinition {
+    let nonland = TargetSpec::permanent(CardPredicate::nonland());
+    let clause = |spec, effect| Effect::TargetClause {
+        requirement: TargetRequirement::one(spec),
+        effects: vec![effect],
+    };
+    let clauses = [
+        clause(
+            TargetSpec::spell(),
+            Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell()),
+                exile: false,
+            },
+        ),
+        clause(
+            TargetSpec::ability(),
+            Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::ability()),
+                exile: false,
+            },
+        ),
+        clause(
+            nonland.clone(),
+            Effect::return_to_hand(ObjectSelector::Target(nonland)),
+        ),
+        clause(
+            TargetSpec::creature_you_control(),
+            Effect::CreateTokenCopy {
+                count: 1.into(),
+                of: ObjectSelector::Target(TargetSpec::creature_you_control()),
+                exceptions: vec![],
+                tapped_and_attacking: false,
+            },
+        ),
+        clause(
+            TargetSpec::player(),
+            Effect::ForPlayer {
+                player: PlayerSelector::Target(Box::new(TargetSpec::player())),
+                effects: vec![Effect::draw_cards(1.into())],
+            },
+        ),
+    ];
+    CardDefinition {
+        key: "m21.sublime_epiphany",
+        scryfall_id: "ad1bcb44-a562-4f66-b862-6d0ef3546ab4",
+        printed: PrintedCharacteristics {
+            name: "Sublime Epiphany".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::Modal(Modes {
+                min: 1,
+                up_to: Some(5.into()),
+                modes: clauses.into_iter().map(|clause| vec![clause]).collect(),
+                unchosen: false,
+            })],
+            text_box: "Choose one or more —\n• Counter target spell.\n• Counter target activated or triggered ability.\n• Return target nonland permanent to its owner's hand.\n• Create a token that's a copy of target creature you control.\n• Target player draws a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn primal_might() -> CardDefinition {
@@ -36,7 +101,7 @@ fn primal_might() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
+                    requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::ClauseTarget(0),
                         Modification::ModifyPt {
@@ -46,7 +111,10 @@ fn primal_might() -> CardDefinition {
                     )],
                 },
                 Effect::TargetClause {
-                    requirement: TargetRequirement::up_to(1, TargetSpec::CreatureOpponentControls),
+                    requirement: TargetRequirement::up_to(
+                        1,
+                        TargetSpec::creature_opponent_controls(),
+                    ),
                     effects: vec![Effect::fight_last_target()],
                 },
             ],
@@ -86,10 +154,11 @@ fn mazemind_tome() -> CardDefinition {
             ],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::State(Condition::SourceCountersAtLeast {
-                    kind: CounterKind::Page,
-                    count: 4,
-                }),
+                condition: TriggerCondition::State(Condition::at_least(
+                    ObjectSelector::This
+                        .property(ObjectProperty::Counters(CounterKind::Page), Aggregate::Sum),
+                    4,
+                )),
                 effects: vec![
                     Effect::exile(ObjectSelector::This),
                     Effect::if_you_do(vec![Effect::gain_life(4)]),
@@ -104,9 +173,7 @@ fn mazemind_tome() -> CardDefinition {
 
 fn sanguine_indulgence() -> CardDefinition {
     let text_box = "This spell costs {3} less to cast if you've gained 3 or more life this turn.\nReturn up to two target creature cards from your graveyard to your hand.";
-    let spec = TargetSpec::GraveyardCardYouOwn {
-        predicate: CardPredicate::creature(),
-    };
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
     CardDefinition {
         key: "m21.sanguine_indulgence",
         scryfall_id: "abfcd08a-cfb5-4d34-b950-f57a88c5cb8e",
@@ -150,9 +217,7 @@ fn shipwreck_dowser() -> CardDefinition {
                 Ability::when_enters(
                     TriggerSubject::This,
                     vec![Effect::return_to_hand(ObjectSelector::Target(
-                        TargetSpec::GraveyardCardYouOwn {
-                            predicate: CardPredicate::instant_or_sorcery(),
-                        },
+                        TargetSpec::graveyard_card_you_own(CardPredicate::instant_or_sorcery()),
                     ))],
                 ),
             ],
@@ -190,13 +255,11 @@ fn heartfire_immolator() -> CardDefinition {
                 mana_cost: ManaCost::parse("{R}"),
                 costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::deal_damage(
-                    EffectValue::SourcePower,
-                    ObjectSelector::Target(TargetSpec::Permanent {
-                        predicate: CardPredicate {
-                            card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                            ..Default::default()
-                        },
-                    }),
+                    ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                    ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+                        card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                        ..Default::default()
+                    })),
                 )],
                 ..Default::default()
             }],
@@ -226,11 +289,10 @@ fn garruks_uprising() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    intervening_if: Some(Condition::ControlsAtLeast {
-                        count: 1,
-                        predicate: powerful.clone(),
-                        distinct_names: false,
-                    }),
+                    intervening_if: Some(Condition::at_least(
+                        ObjectSelector::each_you_control(powerful.clone()).count(),
+                        1,
+                    )),
                     effects: vec![draw.clone()],
                 },
                 Ability::when_enters(TriggerSubject::you_control(powerful), vec![draw]),

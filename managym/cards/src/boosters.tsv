@@ -77,6 +77,7 @@ dka.afflicted_deserter	dka
 dka.drogskol_reaver	2x2 dka
 dka.huntmaster_of_the_fells	dka inr
 dka.predator_ooze	dka
+dka.thalia_guardian_of_thraben	a25 dbl dka mom vow
 dmu.balmor_battlemage_captain	dmu fdn
 dmu.bite_down	dmu fdn
 dmu.garna_bloodfist_of_keld	dmu
@@ -130,6 +131,7 @@ emn.harmless_offering	emn
 emn.imprisoned_in_the_moon	emn fdn inr tla
 emn.midnight_scavengers	emn inr
 emn.mirrorwing_dragon	emn inr tla
+emn.splendid_reclamation	dbl emn vow
 eoe.lumen_class_frigate	eoe
 eoe.plasma_bolt	eoe
 eoe.tapestry_warden	eoe
@@ -405,6 +407,7 @@ lea.island	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala avr bbd bfz blb b
 lea.juggernaut	10e 2ed 3ed bbd dmr dom dst ema fbb fdn j22 jmp lea leb m11 m15 me4 sum
 lea.lightning_bolt	2ed 2x2 3ed 4ed a25 clb fbb fin jmp lea leb m10 m11 me1 mm2 stx sum tla
 lea.llanowar_elves	10e 2ed 3ed 4ed 5ed 6ed 7ed 9ed dom ema fbb fdn lea leb m10 m11 m12 sum
+lea.mind_twist	2ed 3ed 4ed fbb lea leb me3 sum
 lea.mountain	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala arn avr bbd bfz blb bro chk cmm dft dmu dom dsk dtk ecl eld eoe fbb fdn fin frf hou ice iko inv isd j22 jmp kld klr ktk lci lea leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs me1 me3 mh2 mh3 mid mir mkm mmq mom mrd neo nph ody one ons ori otj rav rix roe rtr shm snc soi som spm stx sum thb ths tla tmp tpr tsp usg vow war woe xln zen znr
 lea.plains	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala avr bbd bfz blb bro chk cmm dft dmu dom dsk dtk ecl eld eoe fbb fdn fin frf hou ice iko inv isd j22 jmp kld klr ktk lci lea leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs me1 me3 mh2 mh3 mid mir mkm mmq mom mrd neo nph ody one ons ori otj rav rix roe rtr shm snc soi som spm stx sum thb ths tla tmp tpr tsp usg vow war woe xln zen znr
 lea.savannah_lions	2ed 3ed 4ed 8ed 9ed a25 dmr fbb fdn j22 lea leb me4 sum
@@ -415,6 +418,7 @@ lea.swamp	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala avr bbd bfz blb br
 lea.unsummon	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed con fbb hou lea leb m10 m11 m12 m13 m20 sum
 lea.wall_of_stone	2ed 3ed 4ed 5ed 8ed fbb lea leb sum
 lea.war_mammoth	2ed 3ed 4ed 5ed fbb lea leb me4 sum
+lrw.austere_command	2xm cmr ima lrw
 lrw.imperious_perfect	cmr ema j22 lrw
 lrw.silvergill_adept	lrw rix
 m10.act_of_treason	a25 gtc jmp ktk m10 m11 m12 m14 m19 m20 ori rna rvr
@@ -484,6 +488,7 @@ m21.mazemind_tome	bro m21
 m21.primal_might	m21
 m21.sanguine_indulgence	m21
 m21.shipwreck_dowser	cmm m21
+m21.sublime_epiphany	m21
 m21.wildwood_scourge	cmm fdn m21
 mbs.black_sun_s_zenith	mbs tla
 mbs.massacre_wurm	j22 m21 mbs
@@ -499,7 +504,10 @@ mh1.sunbaked_canyon	mh1 tla
 mh2.carth_the_lion	mh2
 mh2.tireless_provisioner	j21 mh2
 mh2.vile_entomber	mh2
+mh3.consign_to_memory	mh3
+mh3.necrodominance	mh3
 mid.bloodtithe_collector	dbl mid
+mid.bramble_armor	dbl mid vow
 mid.cathar_commando	dbl fdn inr mid
 mid.consider	dbl mid
 mid.croaking_counterpart	dbl mid
@@ -533,6 +541,7 @@ neo.uncharted_haven	blb neo
 ody.entomb	dmr ema ody uma
 ody.recoup	ody
 ody.standstill	ody tla
+ody.syncopate	dbl dom fin inr ody rtr vow
 ody.tarnished_citadel	ody tla
 ody.zombify	8ed 9ed a25 fdn ody
 ogw.ayli_eternal_pilgrim	ogw
@@ -567,6 +576,7 @@ pm15.reclamation_sage	2xm cmr fdn j22 m15 m19 tsr
 por.cruel_tutor	tla
 por.raging_goblin	10e 6ed 7ed 8ed 9ed exo m10
 por.wind_drake	6ed 7ed 8ed 9ed dgm kld m10 m13 tmp tpr
+por.wood_elves	7ed 8ed 9ed exo
 prtr.dryad_militant	rtr
 psal.frenzied_goblin	a25 fdn j22 m15 rav
 psal.three_dreams	rav tla
@@ -598,6 +608,7 @@ roe.evolving_wilds	afr akh akr bfz bro clb cn2 dbl dka dtk ecl fdn iko ima inr j
 roe.fleeting_distraction	avr cn2 fdn j22 roe
 roe.pelakka_wurm	cns m19 mm2 roe
 roe.prophetic_prism	a25 clb cmm cmr gtc jmp kld klr one roe woe
+roe.splinter_twin	mm2 roe
 roe.training_grounds	mat roe tla
 roe.wall_of_omens	2x2 ema fin roe
 roe.wildheart_invoker	a25 cmr jmp roe
@@ -637,6 +648,7 @@ som.steel_hellkite	som
 spm.supportive_parents	spm
 sth.fling	akh dka eld jmp m11 m12 sth
 sth.intruder_alarm	8ed sth tla woe
+sth.mulch	dbl isd sth tpr vow
 sth.wall_of_tears	sth
 sth.youthful_knight	10e eld mm3 sth tpr
 stx.burrog_befuddler	stx
@@ -958,6 +970,7 @@ tla.zuko_s_exile	tla
 tmp.lobotomy	inv tmp
 tmp.overrun	10e cn2 fdn m10 m12 ody tmp tpr
 tmp.rolling_thunder	bfz tmp tpr
+tmp.root_maze	10e tmp
 tmp.unstable_shapeshifter	tmp
 tsp.cancel	10e akh ala ktk m10 m11 m12 m14 m19 m21 rtr tsp xln zen
 tsp.mystical_teachings	mm3 tsp tsr
@@ -976,16 +989,23 @@ vis.emerald_charm	dmr vis
 vis.man_o_war	a25 dmr ema j21 mh1 vis vma
 vis.prosperity	6ed tla vis
 vow.aim_for_the_head	dbl vow
+vow.alchemists_gambit	dbl vow
+vow.alchemists_retrieval	dbl vow
 vow.alluring_suitor	dbl vow
+vow.ancestral_anger	dbl inr vow
+vow.ancient_lumberknot	dbl vow
 vow.angelic_quartermaster	dbl vow
 vow.anje_maid_of_dishonor	dbl vow
 vow.apprentice_sharpshooter	dbl vow
 vow.archghoul_of_thraben	dbl inr vow
+vow.arm_the_cathars	dbl vow
 vow.ascendant_packleader	dbl vow
 vow.avabruck_caretaker	dbl vow
 vow.ballista_watcher	dbl vow
 vow.belligerent_guest	dbl vow
 vow.binding_geist	dbl vow
+vow.biolume_egg	dbl inr vow
+vow.bleed_dry	dbl vow
 vow.blood_fountain	dbl vow
 vow.blood_hypnotist	dbl vow
 vow.blood_petal_celebrant	dbl inr vow
@@ -995,29 +1015,60 @@ vow.bloodsworn_squire	dbl vow
 vow.bloodtithe_harvester	dbl inr vow
 vow.bloodvial_purveyor	dbl vow
 vow.bloody_betrayal	dbl vow
+vow.boarded_window	dbl inr vow
+vow.bramble_wurm	dbl inr vow
+vow.brides_gown	dbl vow
 vow.brine_comber	dbl vow
+vow.by_invitation_only	dbl vow
+vow.cartographers_survey	dbl vow
 vow.catapult_fodder	dbl vow
+vow.cemetery_desecrator	dbl vow
+vow.cemetery_gatekeeper	dbl vow
+vow.cemetery_illuminator	dbl vow
+vow.cemetery_protector	dbl vow
+vow.cemetery_prowler	dbl vow
 vow.ceremonial_knife	dbl vow
+vow.chandra_dressed_to_kill	dbl inr vow
+vow.change_of_fortune	dbl vow
 vow.child_of_the_pack	dbl vow
 vow.chill_of_the_grave	dbl vow
 vow.circle_of_confinement	dbl vow
 vow.cloaked_cadet	dbl vow
 vow.cobbled_lancer	dbl inr vow
 vow.concealing_curtains	dbl vow
+vow.consuming_tide	dbl vow
+vow.courier_bat	dbl vow
 vow.cradle_of_safety	dbl vow
+vow.crawling_infestation	cmm dbl vow
+vow.creepy_puppeteer	dbl vow
 vow.cruel_witness	dbl vow
+vow.cultivator_colossus	dbl inr vow
+vow.curse_of_hospitality	dbl vow
+vow.dawnhart_disciple	dbl inr vow
 vow.dawnhart_geist	dbl vow
+vow.daybreak_combatants	dbl vow
+vow.deathcap_glade	dbl inr vow
+vow.demonic_bargain	dbl vow
 vow.desperate_farmer	dbl inr vow
+vow.dig_up	dbl vow
 vow.diregraf_scavenger	dbl vow
 vow.distracting_geist	dbl vow
 vow.diver_skaab	dbl vow
+vow.dollhouse_of_horrors	dbl vow
 vow.dominating_vampire	dbl vow
 vow.dormant_grove	dbl vow
 vow.dorothea_vengeful_victim	dbl vow
+vow.dread_fugue	dbl vow
+vow.dreadfeast_demon	dbl vow
+vow.dreadlight_monstrosity	dbl vow
+vow.dreamroot_cascade	dbl inr vow
 vow.dreamshackle_geist	dbl vow
 vow.drogskol_infantry	dbl vow
 vow.dying_to_serve	dbl vow
 vow.edgar_charmed_groom	dbl vow
+vow.edgars_awakening	dbl inr vow
+vow.end_the_festivities	dbl vow
+vow.eruth_tormented_prophet	dbl vow
 vow.estwald_shieldbasher	dbl vow
 vow.faithbound_judge	dbl vow
 vow.falkenrath_celebrants	dbl vow
@@ -1025,14 +1076,21 @@ vow.falkenrath_forebear	dbl vow
 vow.fear_of_death	dbl vow
 vow.fearful_villager	dbl vow
 vow.fell_stinger	dbl vow
+vow.fierce_retribution	dbl vow
+vow.flame_blessed_bolt	dbl vow
 vow.fleeting_spirit	dbl vow
 vow.flourishing_hunter	dbl j22 vow
+vow.foreboding_statue	dbl vow
+vow.frenzied_devils	dbl vow
 vow.geistlight_snare	dbl inr vow
 vow.geralf_visionary_stitcher	dbl vow
 vow.gift_of_fangs	dbl vow
+vow.glorious_sunrise	dbl vow
 vow.gluttonous_guest	dbl inr vow
 vow.graf_reaver	dbl vow
 vow.grisly_ritual	dbl vow
+vow.grolnok_the_omnivore	dbl vow
+vow.grooms_finery	dbl vow
 vow.gryff_rider	dbl vow
 vow.gryffwing_cavalry	dbl vow
 vow.gutter_skulker	dbl vow
@@ -1044,27 +1102,40 @@ vow.henrika_domnathi	dbl vow
 vow.heron_blessed_geist	dbl vow
 vow.heron_of_hope	dbl vow
 vow.hiveheart_shaman	dbl vow
+vow.honeymoon_hearse	dbl inr vow
+vow.honored_heirloom	dbl vow
 vow.hookhand_mariner	dbl vow
 vow.hopeful_initiate	dbl inr vow
 vow.howling_moon	dbl vow
 vow.howlpack_piper	dbl vow
+vow.hullbreaker_horror	dbl inr vow
 vow.hungry_ridgewolf	dbl inr vow
 vow.ill_tempered_loner	dbl vow
 vow.infestation_expert	dbl vow
 vow.innocent_traveler	dbl vow
+vow.inspired_idea	dbl vow
 vow.into_the_night	dbl vow
+vow.investigators_journal	dbl vow
+vow.jacob_hauken_inspector	dbl vow
 vow.katilda_dawnhart_martyr	dbl vow
+vow.kaya_geist_hunter	dbl vow
+vow.kessig_flamebreather	dbl vow
 vow.kessig_wolfrider	dbl vow
 vow.kindly_ancestor	dbl vow
 vow.lacerate_flesh	dbl vow
 vow.laid_to_rest	dbl vow
 vow.lambholt_raconteur	dbl vow
 vow.lantern_bearer	dbl inr vow
+vow.lantern_flare	dbl vow
+vow.lantern_of_the_lost	dbl vow
 vow.lightning_wolf	dbl vow
+vow.lunar_rejection	dbl vow
 vow.magma_pummeler	dbl vow
+vow.manaform_hellkite	dbl vow
 vow.markov_purifier	dbl vow
 vow.markov_retribution	dbl vow
 vow.markov_waltzer	dbl inr vow
+vow.massive_might	dbl vow
 vow.militia_rallier	dbl vow
 vow.mindleech_ghoul	dbl vow
 vow.mirrorhall_mimic	dbl vow
@@ -1083,23 +1154,36 @@ vow.ollenbock_escort	dbl vow
 vow.overcharged_amalgam	dbl inr vow
 vow.packsong_pup	dbl j22 vow
 vow.panicked_bystander	dbl vow
+vow.parasitic_grasp	dbl vow
 vow.parish_blade_trainee	dbl vow
 vow.patchwork_crawler	dbl vow
+vow.path_of_peril	dbl vow
+vow.persistent_specimen	dbl vow
+vow.piercing_light	dbl vow
 vow.pointed_discussion	dbl vow
+vow.pyre_spawn	dbl vow
 vow.radiant_grace	dbl vow
 vow.ragged_recluse	dbl vow
+vow.reckless_impulse	dbl vow
+vow.reclusive_taxidermist	dbl vow
 vow.rending_flame	dbl vow
 vow.repository_skaab	dbl vow
 vow.resistance_squad	dbl vow
 vow.restless_bloodseeker	dbl inr vow
+vow.retrieve	dbl vow
 vow.rot_tide_gargantua	dbl vow
 vow.runebound_wolf	dbl inr vow
 vow.runo_stromkirk	dbl vow
 vow.rural_recruit	dbl vow
+vow.sanctify	dbl vow
 vow.sanguine_statuette	dbl vow
 vow.savior_of_ollenbock	dbl vow
 vow.sawblade_slinger	dbl vow
+vow.scattered_thoughts	dbl vow
+vow.screaming_swarm	dbl vow
 vow.selhoff_entomber	dbl vow
+vow.serpentine_ambush	dbl vow
+vow.shattered_sanctum	dbl inr vow
 vow.sheltering_boughs	dbl vow
 vow.sigardas_imprisonment	dbl vow
 vow.sigardas_summons	dbl vow
@@ -1108,14 +1192,23 @@ vow.skulking_killer	dbl vow
 vow.skull_skaab	dbl vow
 vow.skywarp_skaab	dbl vow
 vow.snarling_wolf	dbl mid vow
+vow.sorin_the_mirthless	dbl vow
 vow.soulcipher_board	dbl inr vow
+vow.spiked_ripsaw	dbl vow
+vow.spore_crawler	dbl inr vow
 vow.sporeback_wolf	dbl j22 vow
 vow.steelclad_spirit	dbl vow
+vow.stensia_uprising	dbl vow
 vow.stitched_assistant	dbl vow
+vow.stormcarved_coast	dbl inr vow
 vow.stormchaser_drake	dbl vow
+vow.sundown_pass	dbl inr vow
 vow.supernatural_rescue	dbl vow
 vow.syphon_essence	dbl vow
+vow.thirst_for_discovery	dbl vow
 vow.torens_fist_of_the_angels	dbl inr vow
+vow.toxic_scorpion	dbl vow
+vow.toxrill_the_corrosive	dbl vow
 vow.traveling_minister	dbl vow
 vow.twinblade_geist	dbl inr vow
 vow.ulvenwald_oddity	dbl vow
@@ -1126,19 +1219,26 @@ vow.unholy_officiant	dbl vow
 vow.vampire_slayer	dbl vow
 vow.vampires_kiss	dbl vow
 vow.vampires_vengeance	dbl vow
+vow.vilespawn_spider	dbl inr vow
 vow.voice_of_the_blessed	dbl inr vow
 vow.volatile_arsonist	dbl vow
 vow.voldaren_bloodcaster	dbl inr vow
 vow.voldaren_epicure	dbl inr vow
 vow.voldaren_estate	dbl vow
 vow.voltaic_visionary	dbl vow
+vow.wandering_mind	dbl inr vow
 vow.wanderlight_spirit	dbl vow
+vow.wash_away	dbl vow
 vow.weary_prisoner	dbl vow
 vow.weaver_of_blossoms	dbl vow
+vow.wedding_announcement	dbl inr vow
 vow.wedding_invitation	dbl vow
 vow.wedding_security	dbl vow
 vow.welcoming_vampire	dbl vow
 vow.whispering_wizard	dbl vow
+vow.winged_portent	dbl vow
+vow.witchs_web	dbl vow
+vow.witness_the_future	dbl vow
 vow.wolf_strike	dbl vow
 vow.wolfkin_outcast	dbl vow
 vow.wretched_throng	dbl inr vow
@@ -1156,13 +1256,16 @@ woe.stroke_of_midnight	fdn fin woe
 wth.fervor	6ed 7ed m13 tla wth
 wwk.basilisk_collar	2xm clb mm3 wwk
 wwk.dragonmaster_outcast	bfz wwk
+wwk.eye_of_ugin	mm2 wwk
 wwk.kalastria_highborn	wwk
 wwk.pulse_tracker	wwk
 xln.bishops_soldier	xln
+xln.crushing_canopy	dbl grn jmp uma vow xln
 xln.dive_down	xln
 xln.new_horizons	jmp war xln
 xln.pirate_s_cutlass	cmr jmp xln
 xln.rivers_rebuke	xln
+xln.settle_the_wreckage	xln
 xln.sorcerous_spyglass	eld lci tsr xln
 xln.storm_fleet_spy	xln
 zen.adventuring_gear	fdn j22 zen

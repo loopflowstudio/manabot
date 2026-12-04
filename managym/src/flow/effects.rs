@@ -22,10 +22,12 @@ use crate::{
     state::{
         card::{CardDefId, Keyword, Keywords, PrintedCharacteristics},
         effect::{Affected, ContinuousEffect, EffectDuration, Modification},
-        game_object::{ObjectId, PermanentId, PlayerId},
+        game_object::{ObjectId, PermanentId, PlayerId, PublicId},
         mana::Color,
     },
 };
+
+use super::turn::StepKind;
 
 impl Game {
     /// Record a continuous effect with a new timestamp. Every object in a set
@@ -256,6 +258,65 @@ impl Game {
     pub fn has_no_maximum_hand_size_effect(&self, player: PlayerId) -> bool {
         self.player_effects(player)
             .any(|effect| effect.modification == Modification::NoMaximumHandSize)
+    }
+
+    /// `player`'s maximum hand size (CR 402.2): seven, changed by every
+    /// effect that changes it in timestamp order (CR 613.11), never below
+    /// zero, or `None` while the latest setting says they have none. A
+    /// later "is N" replaces an earlier "no maximum", and a change applies
+    /// only while there is a maximum to change.
+    pub fn maximum_hand_size(&self, player: PlayerId) -> Option<usize> {
+        use crate::state::card::StaticAbility;
+        // A static setting replaces everything before it (CR 613.11). After
+        // the last setting, additions commute and "no maximum" wins outright.
+        let mut latest = PublicId(0);
+        let mut maximum = Some(7);
+        self.for_each_functioning_static(Some(player), |source, ability| {
+            let setting = match ability {
+                StaticAbility::NoMaximumHandSize => None,
+                StaticAbility::SetMaxHandSize(size) => Some(i64::from(*size)),
+                _ => return,
+            };
+            let timestamp = source
+                .permanent
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .map_or_else(
+                    || self.state[source.object].id,
+                    |permanent| permanent.timestamp,
+                );
+            if timestamp >= latest {
+                latest = timestamp;
+                maximum = setting;
+            }
+        });
+        let mut maximum = maximum?;
+        for effect in self
+            .player_effects(player)
+            .filter(|effect| effect.timestamp >= latest)
+        {
+            match effect.modification {
+                Modification::NoMaximumHandSize => return None,
+                Modification::ModifyMaxHandSize(delta) => maximum += i64::from(delta),
+                _ => {}
+            }
+        }
+        Some(maximum.max(0) as usize)
+    }
+
+    /// Whether `player` skips `step` of their turns ("Skip your draw step",
+    /// CR 614.10).
+    pub(crate) fn skips_step(&self, player: PlayerId, step: StepKind) -> bool {
+        let Some(step) = super::triggers::turn_step(step) else {
+            return false;
+        };
+        self.has_functioning_static(Some(player), |_, ability| {
+            *ability == crate::state::card::StaticAbility::SkipStep(step)
+        })
+    }
+
+    /// Whether damage can be prevented: no effect says it can't (CR 615.12).
+    pub(crate) fn damage_can_be_prevented(&self) -> bool {
+        !(0..2).any(|seat| self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented))
     }
 
     /// Whether `player`'s next creature card may be cast with flash timing.

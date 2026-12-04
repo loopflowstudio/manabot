@@ -50,7 +50,9 @@ use managym::{
     search_state::witness,
     state::{
         ability::{Effect, ObjectSelector},
-        card::{ActivatedAbilityDefinition, Keyword, Keywords, SpellProfile, StaticAbility},
+        card::{
+            ActivatedAbilityDefinition, CardType, Keyword, Keywords, SpellProfile, StaticAbility,
+        },
         effect::{CopyEffect, CopyException, EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, Mana, ManaCost, ManaExpiry, ManaRestriction, SpendingContext},
@@ -370,7 +372,7 @@ fn airbenders_reversal_destroys_an_attacker_or_airbends_your_creature() {
 /// An earthbent land is a creature, so Airbender's Reversal may airbend it.
 /// Airbend grants "you may cast", and a land can't be cast (CR 305.9): while
 /// earthbend's return trigger waits, the Mountain in exile carries a
-/// cast-only grant, which never plays a land
+/// cast-only grant that viewers don't list and that never plays a land
 /// (`flow::action::identity_tests::an_airbent_land_cannot_be_played`).
 #[test]
 fn airbending_an_earthbent_land_grants_no_land_play() {
@@ -406,8 +408,8 @@ fn airbending_an_earthbent_land_grants_no_land_play() {
         .iter()
         .find(|card| card.id == s.game().state[exiled].id.0 as i32)
         .unwrap();
-    let permission = &card.cast_permissions[0];
-    assert!(!permission.play_lands && permission.cost.is_none());
+    // A land can't be cast, so the airbend grant permits nothing to list.
+    assert!(card.cast_permissions.is_empty());
     // Earthbend returns it to the battlefield, ending the grant.
     settle(&mut s);
     assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
@@ -1524,6 +1526,8 @@ fn elemental_teachings_finds_distinct_lands_and_the_opponent_bins_two() {
             "viewer {viewer} on a fork"
         );
     }
+    assert_eq!(offered_cards(&s).len(), 3);
+    assert!(!offered_cards(&s).contains(&first));
     let second = chosen[1];
     choose(
         &mut s,
@@ -2847,8 +2851,9 @@ fn azula_announces_both_modes_then_binds_independent_targets_including_same_obje
         };
         let spell = cast(&mut s, "Azula Always Lies");
         assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand));
-        assert_eq!(s.action_space().actions.len(), 3);
-        choose_mode(&mut s, 2);
+        assert_eq!(s.action_space().actions.len(), 2);
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 1);
         assert!(s.choose_target(Target::Permanent(first)));
         assert!(s.choose_target(Target::Permanent(second)));
         settle(&mut s);
@@ -4562,7 +4567,7 @@ fn fortune_teller_clue_sacrifices_to_draw_and_ceases_to_exist() {
 }
 
 #[test]
-fn gather_creates_per_plains_and_scry_can_reverse_top_cards_privately() {
+fn gather_creates_per_plains_and_scry_orders_both_library_ends_privately() {
     let mut s = five_color_setup(&["Gather the White Lotus"]);
     s.force_permanent_on_battlefield(0, "Plains");
     s.force_permanent_on_battlefield(0, "Plains");
@@ -4572,29 +4577,40 @@ fn gather_creates_per_plains_and_scry_can_reverse_top_cards_privately() {
     pass_until(&mut s, ActionSpaceKind::Scry);
     assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 2);
     assert_eq!(s.action_space().actions.len(), 4);
-    let other = Observation::for_player(s.game(), PlayerId(1));
-    assert!(other
-        .opponent_cards
-        .iter()
-        .all(|c| c.zone != ZoneType::Library));
-    for object in objects.iter().rev() {
-        let index = s
-            .action_space()
-            .actions
-            .iter()
-            .position(
-                |a| matches!(a, Action::ScryCard { object: c, to_bottom: false, .. } if c == object),
-            )
-            .unwrap();
-        s.step_action(index);
+    for to_bottom in [false, true] {
+        let mut branch = s.clone();
+        for object in objects.iter().rev() {
+            let other = Observation::for_player(branch.game(), PlayerId(1));
+            assert!(other.opponent.known_library.is_empty());
+            assert!(other
+                .opponent_cards
+                .iter()
+                .all(|c| c.zone != ZoneType::Library));
+            assert_eq!(library_top(&branch, 0), objects[0]);
+            let index = branch
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| {
+                    matches!(a, Action::ScryCard { object: c, to_bottom: bottom, .. }
+                        if c == object && *bottom == to_bottom)
+                })
+                .unwrap();
+            branch.step_action(index);
+        }
+        let cards = branch
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0));
+        let expected = [now(&branch, objects[1]), now(&branch, objects[0])];
+        if to_bottom {
+            assert_eq!([cards[0], cards[1]], expected);
+        } else {
+            assert_eq!(cards.last(), Some(&expected[0]));
+            assert_eq!(cards[cards.len() - 2], expected[1]);
+        }
     }
-    let library = s
-        .game()
-        .state
-        .zones
-        .zone_objects(ZoneType::Library, PlayerId(0));
-    assert_eq!(library[library.len() - 1], objects[1]);
-    assert_eq!(library[library.len() - 2], objects[0]);
 }
 
 #[test]
@@ -6294,6 +6310,20 @@ fn white_lotus_tile_adds_one_color_for_the_largest_shared_type() {
     activate(&mut s, tile, 0);
     choose_mode(&mut s, 3);
     assert_eq!(*pool(&s), Mana::parse("RRR"));
+
+    until_end_of_turn(
+        &mut s,
+        elves,
+        Modification::SetTypes {
+            types: vec![CardType::Kindred, CardType::Enchantment],
+            subtypes: vec!["Ogre".into()],
+        },
+    );
+    s.set_player_mana_pool(0, "0");
+    untap(&mut s, tile);
+    activate(&mut s, tile, 0);
+    choose_mode(&mut s, 3);
+    assert_eq!(*pool(&s), Mana::parse("RRR"), "includes Kindred permanents");
 }
 
 #[test]
@@ -11627,7 +11657,9 @@ fn elemental_new_decisions_replay_reject_stale_commands_and_restore_exact_forks(
     let target = s.force_permanent_on_battlefield(0, "Gnarled Professor");
     cast(&mut s, "Azula Always Lies");
     assert_choice_contract(&s);
-    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 0);
+    assert_choice_contract(&s);
+    choose_mode(&mut s, 1);
     assert_choice_contract(&s);
     assert!(s.choose_target(Target::Permanent(target)));
     assert_choice_contract(&s);
@@ -14546,8 +14578,13 @@ fn bumi_chooses_up_to_one_mode_per_lesson_in_your_graveyard() {
     let forest = s.force_permanent_on_battlefield(0, "Forest");
     enter_battlefield(&mut s, "Bumi, King of Three Trials");
     pass_until(&mut s, ActionSpaceKind::Modal);
-    choose_mode(&mut s, 2);
     choose_mode(&mut s, 0);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. })));
+    choose_mode(&mut s, 2);
     assert_eq!(
         s.action_space().kind,
         ActionSpaceKind::ChooseTarget,
@@ -15249,7 +15286,10 @@ fn avatar_kuruk_makes_spirits_and_takes_an_extra_turn() {
     s.set_player_mana_pool(0, "20");
     activate(&mut s, kuruk, 0);
     settle(&mut s);
-    assert_eq!(s.game().state.turn.extra_turns, vec![PlayerId(0)]);
+    assert_eq!(
+        s.game().state.turn.extra_turns,
+        vec![managym::flow::turn::ExtraTurn::plain(PlayerId(0))]
+    );
     let turn = s.game().state.turn.turn_number;
     s.advance_until(
         |sc| sc.game().state.turn.turn_number == turn + 1,
@@ -17015,6 +17055,14 @@ fn water_tribe_rallier_filters_library_using_sukis_current_cda_power() {
         s.set_player_mana_pool(0, "5");
         activate(&mut s, rallier, 0);
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        if creatures > 3 {
+            // Suki's power is 4, so no looked-at card qualifies and the
+            // whole look goes to the bottom without a choice.
+            settle(&mut s);
+            assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            continue;
+        }
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         let obs = Observation::for_player(s.game(), PlayerId(0));
         assert_eq!(
@@ -17025,15 +17073,10 @@ fn water_tribe_rallier_filters_library_using_sukis_current_cda_power() {
                 .power,
             creatures
         );
-        let available = offered_cards(&s);
-        assert_eq!(available.contains(&top[0]), creatures <= 3);
+        assert!(offered_cards(&s).contains(&top[0]));
         assert_choice_contract(&s);
-        if creatures <= 3 {
-            select_card(&mut s, top[0]);
-            assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
-        } else {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        }
+        select_card(&mut s, top[0]);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     }
 }
@@ -17710,7 +17753,11 @@ fn secret_of_bloodbending_overlap_resolves_the_chooser_once_and_latest_control_w
 #[test]
 fn secret_of_bloodbending_uses_the_next_extra_turn_without_controlling_the_following_turn() {
     let mut s = bloodbending_setup(0, true);
-    s.game_mut().state.turn.extra_turns.push(PlayerId(1));
+    s.game_mut()
+        .state
+        .turn
+        .extra_turns
+        .push(managym::flow::turn::ExtraTurn::plain(PlayerId(1)));
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(s.game().agent_player(), PlayerId(0));
     assert!(s.game().player_control_views()[0].effective);

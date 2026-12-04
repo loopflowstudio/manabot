@@ -112,13 +112,11 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
             }
             match amount {
                 EffectValue::Fixed(1) => Some(format!("Firebending {red}")),
-                EffectValue::SourcePower | EffectValue::BattlefieldMatching { .. } => {
-                    Some("Firebending X".into())
-                }
-                _ => None,
+                EffectValue::Fixed(_) => None,
+                _ => Some("Firebending X".into()),
             }
         }
-        [Effect::CounterUnlessPays { cost }]
+        [Effect::CounterUnlessPays { cost, exile: false }]
             if matches!(
                 condition,
                 TriggerCondition::BecomesTargeted {

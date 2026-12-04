@@ -8,6 +8,7 @@ use super::{
     observation_rows::{Cell, RowWriter, Table},
 };
 
+use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::state::ability::LibraryEnd;
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +18,7 @@ use crate::{
         decision::{Decision, EffectFrame, ManaProduction, ResolutionRef, SuspendedResolution},
         game::{ActivationSource, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation},
+        selection_sampling::VisibleObjects,
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
@@ -302,6 +304,18 @@ impl ProgramProjection {
 }
 
 impl ContinuationFrame {
+    /// v11 can join one printed mode by index. Several modes need their selected program.
+    fn spell_modes(
+        &mut self,
+        spell: &crate::state::card::PrintedCharacteristics,
+        chosen: &[usize],
+    ) {
+        self.mode = crate::state::ability::single_mode(chosen);
+        if chosen.len() > 1 {
+            self.program(&spell.spell_effects_for_modes(chosen));
+        }
+    }
+
     fn program(&mut self, effects: &[crate::state::ability::Effect]) {
         let ProgramProjection {
             tokens,
@@ -361,6 +375,113 @@ pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
     .then_some(spent)
 }
 
+impl<'a> VisibleObjects<'a> {
+    pub(crate) fn reference(&self, object: ObjectId) -> VisibleReference {
+        let (game, viewer) = (self.game, self.viewer);
+        if game.state.live(object).is_none() {
+            if let Some(card) = game.state.card_id(object).filter(|card| {
+                let owner = game.state.cards[*card].owner;
+                game.outside_game_card(owner, object).is_some()
+                    && (owner == viewer || game.revealed_outside_game().contains(&object))
+            }) {
+                let card = &game.state.cards[card];
+                return VisibleReference {
+                    object: Some(card.public_id.0 as i32),
+                    definition: Some(card.definition.0),
+                    player: None,
+                };
+            }
+            return VisibleReference {
+                definition: game
+                    .object_lki(object)
+                    .and_then(|lki| lki.definition_id.catalog_id())
+                    .map(|id| id.0),
+                ..VisibleReference::default()
+            };
+        }
+        let record = &game.state[object];
+        let zone = game.state.zones.zone_of(object);
+        // Ordinary visibility needs no walk of retained event batches. Only
+        // otherwise hidden objects need the prospective-entry permission.
+        let visible = matches!(
+            zone,
+            Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack | ZoneType::Command)
+        ) || match zone {
+            Some(ZoneType::Exile) => !game.hides_face_down_exile(object, viewer),
+            Some(ZoneType::Hand) => {
+                game.shares_information(viewer, record.owner)
+                    || self.opponent_hand().contains(&object)
+            }
+            Some(ZoneType::Library) => self.library(record.owner).binary_search(&object).is_ok(),
+            _ => false,
+        };
+        if !visible && self.public().binary_search(&object).is_err() {
+            return VisibleReference::default();
+        }
+        let permanent = game
+            .state
+            .permanent_of(object)
+            .and_then(|id| game.state.permanents[id].as_ref());
+        VisibleReference {
+            object: Some(permanent.map_or(record.id, |p| p.id).0 as i32),
+            definition: permanent
+                .map_or_else(
+                    || record.definition_id.catalog_id(),
+                    |p| game.observed_permanent_definition(viewer, p),
+                )
+                .map(|id| id.0),
+            player: None,
+        }
+    }
+
+    pub(crate) fn object_reference(&self, object_id: ObjectId) -> VisibleReference {
+        self.game
+            .state
+            .live(object_id)
+            .map(|object| self.reference(object))
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn target(&self, target: Target) -> VisibleTarget<'a> {
+        let game = self.game;
+        let stack = if matches!(target, Target::StackSpell(_) | Target::StackAbility(_)) {
+            game.stack_index_of(target)
+                .map(|index| &game.state.stack_objects[index])
+        } else {
+            None
+        };
+        let reference = match target {
+            Target::Player(player) => VisibleReference::player(player.0),
+            // A departed permanent keeps its public definition (CR 603.10a).
+            Target::Permanent(id) => match game.permanent_object(id) {
+                Some(object) => self.reference(object),
+                None => VisibleReference::definition(
+                    game.departed_permanent_lki(id)
+                        .map(|lki| lki.definition_id.0),
+                ),
+            },
+            Target::StackSpell(_) | Target::StackAbility(_) => match stack {
+                Some(entry) => VisibleReference {
+                    object: Some(entry.id().0 as i32),
+                    definition: entry.source_definition_id().catalog_id().map(|id| id.0),
+                    player: None,
+                },
+                // A departed spell keeps its public definition (CR 608.2h).
+                None => VisibleReference::definition(match target {
+                    Target::StackSpell(object) => game
+                        .state
+                        .spell_lki
+                        .get(&object)
+                        .map(|spell| spell.definition_id.0),
+                    _ => None,
+                }),
+            },
+            Target::GraveyardCard(object) => self.reference(object),
+        };
+        VisibleTarget { reference, stack }
+    }
+}
+
 impl Game {
     /// Whether retained inputs can recover an activation from catalog joins.
     /// Execution always consumes the captured effects, regardless of this answer.
@@ -391,72 +512,11 @@ impl Game {
         definition.is_some_and(|definition| definition.effects == effects)
     }
     pub(crate) fn visible_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {
-        if self.state.live(object).is_none() {
-            if let Some(card) = self.state.card_id(object).filter(|card| {
-                let owner = self.state.cards[*card].owner;
-                self.outside_game_card(owner, object).is_some()
-                    && (owner == viewer || self.revealed_outside_game().contains(&object))
-            }) {
-                let card = &self.state.cards[card];
-                return VisibleReference {
-                    object: Some(card.public_id.0 as i32),
-                    definition: Some(card.definition.0),
-                    player: None,
-                };
-            }
-            return VisibleReference {
-                definition: self
-                    .object_lki(object)
-                    .and_then(|lki| lki.definition_id.catalog_id())
-                    .map(|id| id.0),
-                ..VisibleReference::default()
-            };
-        }
-        let record = &self.state[object];
-        let zone = self.state.zones.zone_of(object);
-        // Ordinary visibility needs no walk of retained event batches. Only
-        // otherwise hidden objects need the prospective-entry permission.
-        let objects = self.visible_objects(viewer);
-        let visible = matches!(
-            zone,
-            Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack | ZoneType::Command)
-        ) || match zone {
-            Some(ZoneType::Exile) => !self.hides_face_down_exile(object, viewer),
-            Some(ZoneType::Hand) => {
-                self.shares_information(viewer, record.owner)
-                    || objects.opponent_hand().contains(&object)
-            }
-            Some(ZoneType::Library) => objects.library(record.owner).binary_search(&object).is_ok(),
-            _ => false,
-        };
-        if !visible && objects.public().binary_search(&object).is_err() {
-            return VisibleReference::default();
-        }
-        let permanent = self
-            .state
-            .permanent_of(object)
-            .and_then(|id| self.state.permanents[id].as_ref());
-        VisibleReference {
-            object: Some(permanent.map_or(record.id, |p| p.id).0 as i32),
-            definition: permanent
-                .map_or_else(
-                    || record.definition_id.catalog_id(),
-                    |p| self.observed_permanent_definition(viewer, p),
-                )
-                .map(|id| id.0),
-            player: None,
-        }
+        self.visible_objects(viewer).reference(object)
     }
 
-    pub(crate) fn object_reference(
-        &self,
-        object_id: ObjectId,
-        viewer: PlayerId,
-    ) -> VisibleReference {
-        self.state
-            .live(object_id)
-            .map(|object| self.visible_reference(object, viewer))
-            .unwrap_or_default()
+    pub(crate) fn object_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {
+        self.visible_objects(viewer).object_reference(object)
     }
 
     pub(crate) fn sees_printing(&self, object: ObjectId, viewer: PlayerId) -> bool {
@@ -483,41 +543,7 @@ impl Game {
     }
 
     pub(crate) fn visible_target(&self, target: Target, viewer: PlayerId) -> VisibleTarget<'_> {
-        let stack = if matches!(target, Target::StackSpell(_) | Target::StackAbility(_)) {
-            self.stack_index_of(target)
-                .map(|index| &self.state.stack_objects[index])
-        } else {
-            None
-        };
-        let reference = match target {
-            Target::Player(player) => VisibleReference::player(player.0),
-            // A departed permanent keeps its public definition (CR 603.10a).
-            Target::Permanent(id) => match self.permanent_object(id) {
-                Some(object) => self.visible_reference(object, viewer),
-                None => VisibleReference::definition(
-                    self.departed_permanent_lki(id)
-                        .map(|lki| lki.definition_id.0),
-                ),
-            },
-            Target::StackSpell(_) | Target::StackAbility(_) => match stack {
-                Some(entry) => VisibleReference {
-                    object: Some(entry.id().0 as i32),
-                    definition: entry.source_definition_id().catalog_id().map(|id| id.0),
-                    player: None,
-                },
-                // A departed spell keeps its public definition (CR 608.2h).
-                None => VisibleReference::definition(match target {
-                    Target::StackSpell(object) => self
-                        .state
-                        .spell_lki
-                        .get(&object)
-                        .map(|spell| spell.definition_id.0),
-                    _ => None,
-                }),
-            },
-            Target::GraveyardCard(object) => self.visible_reference(object, viewer),
-        };
-        VisibleTarget { reference, stack }
+        self.visible_objects(viewer).target(target)
     }
 
     fn clause_targets(
@@ -570,19 +596,24 @@ impl Game {
         // Scheduled phases/turns are public. Newest insertions happen first;
         // mode is the ordinal, not a raw object identity. A resume turn is
         // retained after queued extra turns, and current combat uses mode 0.
-        for (index, player) in self
+        // An extra turn's program is what its creator arranged for that turn.
+        for (index, (player, during)) in self
             .state
             .turn
             .extra_turns
             .iter()
             .rev()
-            .chain(self.state.turn.resume_with.iter())
+            .map(|turn| (turn.player, turn.during.as_slice()))
+            .chain(self.state.turn.resume_with.map(|player| (player, &[][..])))
             .enumerate()
         {
+            let program = ProgramProjection::of(during);
             frames.push(ContinuationFrame {
                 kind: kind::SCHEDULED_TURN,
                 controller: player.0,
                 mode: Some(index),
+                program: program.tokens,
+                program_description: program.description,
                 ..Default::default()
             });
         }
@@ -843,7 +874,7 @@ impl Game {
             StackObject::Spell(spell) => {
                 frame.kind = kind::SPELL;
                 frame.source = self.object_reference(spell.object, viewer);
-                frame.mode = spell.mode;
+                frame.spell_modes(&self.state[spell.object], &spell.chosen_modes);
                 frame.granted_keywords = KeywordData::from_keywords(
                     &self.spell_keywords(spell.object, spell.controller),
                 )
@@ -914,7 +945,10 @@ impl Game {
         frame.kicked = targeting.cast.kicked;
         frame.spell_profile = spell_profile_code(targeting.cast.profile);
         frame.x = i32::from(targeting.cast.x);
-        frame.mode = targeting.mode;
+        frame.spell_modes(
+            targeting.cast.spell(&self.state[targeting.object]),
+            &targeting.chosen_modes,
+        );
         frame.active_clause = Some(targeting.requirement_index);
         frame.targets = self.clause_targets(
             &targeting.chosen,
@@ -1009,7 +1043,10 @@ impl Game {
                 frame.kicked = spell.cast.kicked;
                 frame.spell_profile = spell_profile_code(spell.cast.profile);
                 frame.x = i32::from(spell.cast.x);
-                frame.mode = spell.mode;
+                frame.spell_modes(
+                    spell.cast.spell(&self.state[spell.object]),
+                    &spell.chosen_modes,
+                );
                 frame.targets = self.clause_targets(
                     &spell.targets,
                     &spell.target_req_indices,
@@ -1017,7 +1054,13 @@ impl Game {
                     viewer,
                 );
             }
-            PendingChoice::SpellMode { object, cast, .. } => {
+            PendingChoice::SpellMode {
+                object,
+                cast,
+                chosen_modes,
+                ..
+            } => {
+                frame.spell_modes(cast.spell(&self.state[*object]), chosen_modes);
                 frame.source = self.object_reference(*object, viewer);
                 frame.kicked = cast.kicked;
                 frame.spell_profile = spell_profile_code(cast.profile);
@@ -1248,7 +1291,7 @@ impl Game {
             Operation::Spell(AnnouncedSpell {
                 object,
                 cast,
-                mode,
+                chosen_modes,
                 targets,
                 target_req_indices,
                 target_divisions,
@@ -1258,7 +1301,7 @@ impl Game {
                 frame.kicked = cast.kicked;
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
-                frame.mode = *mode;
+                frame.spell_modes(cast.spell(&self.state[*object]), chosen_modes);
                 frame.targets =
                     self.clause_targets(targets, target_req_indices, target_divisions, viewer);
             }
@@ -1313,7 +1356,6 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::SelectCards { walk: Some(_), .. } => obligation::EACH_PLAYER_CHOOSES,
         Decision::SelectCards { .. } => 28,
         Decision::Scry { .. } => obligation::SCRY,
-        Decision::LookAndSelect { .. } => 9,
         Decision::Modal { .. } | Decision::NameCard { .. } => 10,
         Decision::Learn { .. } => 11,
         Decision::Discard { .. } => 12,
@@ -1326,14 +1368,10 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::Retarget { .. } => 21,
         Decision::ManifestDread { .. } => 33,
         Decision::Surveil { .. } => obligation::SURVEIL,
-        Decision::OrderLibrary {
-            end: LibraryEnd::Bottom,
-            ..
-        } => obligation::ORDER_LIBRARY_BOTTOM,
-        Decision::OrderLibrary {
-            end: LibraryEnd::Top,
-            ..
-        } => obligation::ORDER_LIBRARY_TOP,
+        Decision::OrderLibrary { end, .. } => match OrderedEnd::from(*end) {
+            OrderedEnd::Bottom => obligation::ORDER_LIBRARY_BOTTOM,
+            OrderedEnd::Top => obligation::ORDER_LIBRARY_TOP,
+        },
         Decision::OrderSpellCopies { .. } => obligation::ORDER_SPELL_COPIES,
     }
 }
@@ -1738,7 +1776,6 @@ mod tests {
                 player,
                 from: None,
                 pool: vec![],
-                inspected: false,
                 candidates: vec![],
                 selected: vec![],
                 min: 0,
@@ -1754,7 +1791,6 @@ mod tests {
                 player,
                 from: None,
                 pool: vec![],
-                inspected: false,
                 candidates: vec![],
                 selected: vec![],
                 min: 0,
@@ -1806,17 +1842,6 @@ mod tests {
                 exceptions: vec![],
                 recipients: vec![],
                 next: 0,
-            },
-            Decision::LookAndSelect {
-                to_battlefield: false,
-                random_order: true,
-                reveal: false,
-                player,
-                looked: vec![],
-                predicate: predicate.clone(),
-                selected: 0,
-                min_select: 0,
-                max_select: 1,
             },
             Decision::DiscardFromRevealedHand {
                 player,
