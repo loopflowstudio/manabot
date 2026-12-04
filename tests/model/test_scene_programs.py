@@ -219,21 +219,22 @@ def test_card_bank_reuses_inference_states_and_refreshes_after_weight_changes() 
         torch.manual_seed(609)
         model = ScenePolicy(32, 4, depth=1, encoder="transformer").eval()
     rows = SceneRows.from_scene(observe(env), 64)
+    inputs = on_device(model.prepare(rows, inference=True), "cpu")
 
     with (
         closing(model.scene_inference()) as inference,
-        patch.object(
-            model, "encode_program_tokens", wraps=model.encode_program_tokens
-        ) as encode,
+        patch.object(model, "_encode_printing", wraps=model._encode_printing) as encode,
     ):
         cold = inference.evaluate_rows(rows)
-        assert encode.call_count == 2
+        assert tuple(call.args[0] for call in encode.call_args_list) == (
+            inputs.programs.card_definitions
+        )
+        encode.reset_mock()
         torch.testing.assert_close(inference.evaluate_rows(rows), cold)
-        assert encode.call_count == 3
+        encode.assert_not_called()
 
     with torch.no_grad():
         model.transformer[0].linear2.bias[0].add_(2)
-        inputs = on_device(model.prepare(rows, inference=True), "cpu")
         updated = model.forward_distribution(inputs)
     assert not torch.allclose(updated[0][inputs.legal], cold[0][inputs.legal])
 
