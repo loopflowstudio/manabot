@@ -1,27 +1,29 @@
-at: 55f2f3f3c5acc4549aaa8f590f1ede39c98f7a9d
+at: 2d6d974db8beec08116439fa0bd160117d10169e
 first:
   - path: experiments/reports/tla-scene-object-stats.md
-    why: FDN and TLA scores plus measured layout costs
+    why: Held-out scores, training time and layout costs
   - path: experiments/ledger.tsv
     why: Card frames retained as a private opt-in
+  - path: manabot/README.md
+    why: Choose the layout for training and serving
   - path: docs/engine.md
     why: Card characteristics and disclosure at a decision
   - path: docs/training.md
     why: Layout retained in unreadable decision receipts
+  - path: managym/src/scene/nodes.rs
+    why: Native columns and compact evergreen flags
+  - path: managym/src/scene/objects.rs
+    why: Zone and ownership for occurrences and inventory
+  - path: manabot/scene/input.py
+    why: Native schema shared by preparation and checkpoints
+  - path: manabot/scene/checkpoint.py
+    why: Admit learned columns from current and historical writers
   - path: experiments/tla_frontier.py
     why: Recipe selection and checkpoint decision settings
-  - path: managym/src/scene/nodes.rs
-    why: Base columns, optional frames and evergreen keyword order
-  - path: manabot/scene/checkpoint.py
-    why: Exact column admission for both checkpoint layouts
   - path: manabot/training/rollout/collection.py
-    why: Capture the failed projection's layout before reset
+    why: Capture the layout at the failing decision
   - path: manabot/training/state/game_errors.py
-    why: Persist and read the private replay layout
-  - path: manabot/scene/input.py
-    why: Shared printing catalog and layout-specific column readings
-  - path: managym/src/scene/objects.rs
-    why: Live frames, remembered positions and sideboard inventory
+    why: Replay the layout carried by each unreadable attempt
   - path: managym/src/scene/mod.rs
     why: Stack spells, pending copies and graph bindings
   - path: managym/src/scene/choices.rs
@@ -45,7 +47,7 @@ first:
   - path: tests/eval/test_pairing_play.py
     why: Both Scene layouts register and enforce the cap
   - path: tests/training/test_scene_self_play.py
-    why: Replay reproduces a layout-specific projection failure
+    why: Reproduce failure from memory and on disk
   - path: tests/model/test_scene_board_facts.py
     why: Characteristic-defining power through scry and casting
   - path: tests/model/test_scene_learn.py
@@ -71,7 +73,7 @@ first:
   - path: tests/model/test_scene_checkpoint.py
     why: Shared host programs and checkpoint reopening
   - path: scratch/questions.md
-    why: Replay evidence and pass verification
+    why: Packed byte parity and native footprint measurements
 hide:
   - path: scratch/concept-review.html
     why: Compiled from concept-review.page.html
