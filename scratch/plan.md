@@ -10,43 +10,38 @@ Work from native-v4 at `88a57c219`. All trial source, scripts, decisions and rec
 - Pass 4 verified the full-swing and bite-spell reversals and reproduced the pass 2 and 3 controls. Declaration alone gained +2.60 points in 384 screen games and +1.04 in 192 disjoint confirmation games. The combined arm gained +2.08 and +1.04 points. Base `88a57c219`, manifest `30ed7bf2`, source and receipts in `.runs/mtg687/pass4/`.
 - Pass 5 passed all reversal fixtures and changed 82/7,999 first-main views (1.03%) versus v4. Over 2,304 crossed games it lost 0.95 points (paired 95% interval −1.78 to −0.13), with zero invalids. Held-out stays closed. Rules base `88a57c219`, manifest `bdb665e2`, evidence and source in `.runs/mtg687/pass5/`.
 
-## Pass 5 result and review (`scratch/concept-review.html`, pass 5 state)
+- Pass 6 froze the attribution build (manifest `555a6a57`, rules base `88a57c219`): eight 2,304-leg arms, all-off identical to v4 on 28,195 matched views, 25 native reversals reproduced. Receipts in `.runs/mtg687/pass6/`, copied outside the worktree to `/Users/jack/src/mtg687-receipts/pass6/` (89 MB, reproduces passes 1–6) with the inventory.
 
-Pass 5 replaced the five additive bonuses with one ordered `Verdict` (tier, then v4 material) and priced the reply once with v4's block search; it lost 0.95 points over 2,304 crossed games (interval −1.78 to −0.13). Matched-view mean/p99 2.11/80.46 µs on TLA; +0.131 ms of 5.41 ms per TLA game. Games/s ratios ran 0.34 to 20.96 across repetitions, so laptop games/s cannot carry a 95% bar. Full receipts in `.runs/mtg687/pass5/report.md`.
+## Result: the trial is closed, no v5
 
-What the review established (by substance):
-- The tier is sound only where every competing play is projected by the same search (the declaration loop). In first main, unprojected plays inherit the position's tier, so any projectable creature outranks v4's whole score. TLA deal 38: Earth Kingdom Soldier beat Allies at Last every turn until turn 27, where casting it won and passing lost (`pass5/tla-deal-38-1-0.trace`).
-- `LethalNext` mixes a checked block-search result with a clock-inequality estimate (`race.rs:229-238`); estimate tiers (`Behind`, `Even`, `Ahead`) veto a better v4 score.
-- Pass 5 also removed v4's own multi-source `bite`/`bite_sources`/`bite_gain` scoring and replaced it with single-source `power_damage_removal`, with no flag: an incumbent change outside every arm.
-- Of 82 first-main changes vs v4, only 27 (0.34%) move with any consumer flag; 36 TLA and 19 FDN survive every single ablation (unflagged edits: power-damage rewrite, 10,000 unblockable-lethal score, `impact >= 100` promoted to `LethalNow`). The 1% reach gate passed on changes the forecast did not make.
-- The screen played one arm, so −0.95 cannot be split between the declaration rewrite (99 TLA declarations changed, down from pass 4's 196) and the noncombat tiers.
-- `DeadToReply` checks visible creatures, not activations (TLA deal 16: animated Forest line).
-- Noncombat reach of a two-swing visible-board forecast is 13–27 of ~8,000 first-main views across both shapes, versus 1,249/2,779 for the earlier Python search: the decisions exist; this forecast does not find them at this cost.
+- **Best candidate.** The checked-outcome candidate is pass 5's declaration rerank with every other flag off. It gained +0.39 points (−0.04 to +0.82) over 2,304 legs, changing 179 of 4,720 declarations and no other decision. Adding it to the other flags gained +0.48 (+0.09 to +0.87). Nothing measured approaches the +3 bar, and it changes no noncombat decision.
+- **What hurt.** The remaining pass 5 flags cost 1.43 points (−2.17 to −0.69); the development tier alone cost 0.69 (−1.22 to −0.17). About −0.7 is unattributed between the unscored power-damage rewrite, engines and interactions; v4's bite scoring is retained either way.
+- **Reach.** Forecast consumers changed 26 of 7,999 first-main views (0.33%); the earlier Python search changed 1,249 of 2,779 precombat decisions. The decisions exist; a two-swing visible-board forecast does not find them.
+- **Screen size.** Pass 4 read +2.60 (+0.78 to +4.43) on 384 tuned games and +0.48 on 2,304. Effects available here are under a point; a screen that cannot resolve half a point cannot steer them.
+- **Regime.** Train-split TLA/FDN trophy deals, v4 as incumbent and opponent; no held-out, trained-opponent, replay-verification or final throughput run (reserved for a candidate that cleared development).
+- Production keeps `native-v4`; `HEURISTIC_VERSION` is unchanged and nothing enters git. The 25 rules each carry a status (existing in v4, tested, or deferred) in [the inventory](limited-inventory.md).
 
-## Pass 6 result
+## What the person receives
 
-- Pass 6 froze the ignored attribution build at manifest `555a6a57` on rules base `88a57c219`. It restored v4 bite scoring behind the power-damage flag, reproduced 25 native reversals and matched all-off to v4 on all 28,195 sampled decisions. The eight 2,304-leg ledgers, bootstrap summary, source and report are in `.runs/mtg687/pass6/`.
+The closing report `.runs/mtg687/pass6/report.md` (copy in `/Users/jack/src/mtg687-receipts/pass6/report.md`) and the 25-rule inventory. Headless choice (review question 1, option a): no commit, report and inventory handed over at ship-review, receipts kept outside the worktree. Passed over: committing the null under `experiments/reports/` (the repository rule) because the Task forbids committing negative results; a person may choose it.
 
-The historical pass 4 declaration arm gained +0.48 points against v4 (paired 95% interval −0.43 to +1.39), so the plan's positive lower-bound gate for a checked-outcome candidate did not open. It was paired with its pass 2 control because its earlier “declaration-only” label left the pass 2 engine and protection flags enabled. Pass 5 reproduced its −0.95 points. Without declarations it lost 1.43 points (−2.17 to −0.69). Adding declarations back recovered +0.48 points (+0.09 to +0.87). With every other flag disabled, declarations gained +0.39 points (−0.04 to +0.82). Removing the development tier recovered +0.69 points (+0.17 to +1.22), although that arm still scored −0.26 against v4. The FDN deal 67 replay follows both development choices through the next first main and shows the recovered win.
+## What would reopen it
 
-In the matched views, forecast consumers for development, countering, removal timing and protection changed 26 distinct first-main choices out of 7,999 (0.33%). The power-damage scoring rewrite changed 51 choices when ablated, compared with 82 changes in full pass 5 versus v4. These measurements come from the same live offers, so the original 1% first-main rate did not show material reach for the forecast. The development tier also hurt the aggregate paired result. The remaining dispositions are in [the 25-rule inventory](limited-inventory.md).
+A bounded native search over precombat decisions, as its own Task with a speed bar set for it and a 2,304-leg screen from its first pass (review question 3b). Not filed headlessly.
 
-No candidate cleared development. The population was train-split TLA and FDN trophy deals, with v4 at `88a57c219` as incumbent and opponent. The forecast saw visible creatures over the attack and reply, with one extra checked attack for declaration lethal. The production selector retains native-v4. Held-out play, the pinned trained-opponent comparison, full replay verification and final native throughput remain deferred.
+## Review targets
 
-## Final bar (unchanged)
+Met by this realign (pass 6 review findings 1–5): candidate named by its own number in plan, report and inventory row 12; status column on all 25 rules; small-screen limit in the report; receipts outside the worktree; plan closed. No code target remains.
 
-Held-out TLA and FDN play, full replay verification and the pinned TLA QK-RMS u400 comparison require a candidate that clears development. At least +3 points averaged equally across sets, a paired 95% interval above even, no material format regression, corroboration against the trained opponent and at least 95% of optimized v4 native games/s. Shipping diff: `combat/race.rs`, edits to `combat.rs`, `priority.rs`, `impact.rs`, `knowledge.rs`, directed tests; no `Trial` thread-local, no `heuristic_v4/` or `heuristic_pass1/` copies.
+## Open for a person
 
-## Open choices
-
-- Irreversible, needs a person before shipping: if v5 ships, does `native-v4` stay selectable in the same build as a frozen anchor, or is it reproduced from its commit? (`HEURISTIC_VERSION` in `manabot/sim/heuristic.py` stays `native-v4` until then.)
-- Restating the final speed bar in selector time instead of laptop games/s (review question 4) is a person's call; pass 5 showed laptop games/s ratios too noisy (0.34–20.96) to carry it.
-- Whether a confirmed ~+2-point combat-only gain may open held-out play below the +3 bar (review question 2), and whether a combat-only v5 satisfies the brief's "noncombat decisions must materially change" (question 3). Headless default: keep +3 and the noncombat requirement; report a smaller gain as measured.
+- Accept the null and choose where the report lives (question 1: Task only, or commit under `experiments/reports/`).
+- The +0.39 declaration rerank: record only (default) or its own v4-patch Task (question 2).
+- Bounded native search as a separate outcome (question 3).
+- Moot unless a v5 exists later: `native-v4` selectable beside v5, and restating the speed bar in selector time.
 
 ## Deferred findings
 
-- Widening `DeadToReply` to activations (deal 16) and the forecast to triggers and later spells. Drop: it is the bounded search again and fails the speed bar by construction; a separate bounded-native-search outcome with its own speed bar would be a new Task if a person wants it (review question 3c).
-- `Trial` and `Consumer::mark` thread-locals. Drop: harness-only, never ship.
-
-- Combat triggers and later spells are outside the forecast (TLA screen deal 7 lost to a full swing that tapped an animated Forest). Drop for this candidate: widening the forecast adds machinery; the DeadToReply tier makes the reply a hard veto instead.
-- The opening, scry, mana sequencing, sweeper and library-count ideas remain deferred. The complete dispositions are in [the inventory](limited-inventory.md).
+- Scoring the power-damage rewrite's isolated games (one more 2,304-leg arm). Drop: no decision depends on it.
+- Widening `DeadToReply` to activations and the forecast to triggers and later spells. Drop: that is the bounded search above.
+- `Trial`, `Consumer` and `heuristic_pass4` exist only in ignored source. Drop.
