@@ -1,4 +1,4 @@
-at: e0eae4ab4dab987881c06d6c9c65c3439c1f6e25
+at: c9c60e666852c79010b5460fce9b648acc25ef26
 first:
   - path: scratch/plan.md
     why: Eight guests, rules decisions, measurements and handoff checks
@@ -26,6 +26,8 @@ first:
     why: Replicate validates the announced count once
   - path: managym/src/flow/resolution.rs
     why: Random discards and stack target legality
+  - path: managym/src/scene/replacements.rs
+    why: Life-payment groups preserve the upper bound in Scene
   - path: managym/cards/src/tmp.rs
     why: Four guests composed from existing effects
   - path: managym/cards/src/lrw.rs
@@ -35,6 +37,8 @@ first:
     why: Directed rules tests and interactions between guests
   - path: managym/src/flow/step_skip_tests.rs
     why: Priority previews agree with actual steps
+  - path: managym/src/scene/tests.rs
+    why: Scene life-payment upper-bound regression test
   - path: managym/examples/bench_states/spg.rs
     why: Five registered recipes and their measured decision points
 hide:
