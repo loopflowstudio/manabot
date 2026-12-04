@@ -53,6 +53,7 @@ from experiments import (
     opponent_memory,
     seat_comparison,
     tla_aligned_bf16,
+    tla_fdn_value_head,
     tla_frontier,
     tla_frontier_snapshots,
     tla_learning_utilization,
@@ -115,6 +116,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
             **{name: 2 for name in tla_aligned_bf16.SCREEN_ARMS},
         },
     ),
+    (tla_fdn_value_head, (), {"scalar": 2, "wdl": 2}),
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
     (tla_scene_parity, (), {"scene-smoke": 1, "scene-medium": 2}),
     (
@@ -192,6 +194,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "opponent_memory",
         "seat_comparison",
         "tla_aligned_bf16",
+        "tla_fdn_value_head",
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
@@ -369,6 +372,38 @@ def _finished_run(
         ),
         seed=seed,
     )
+
+
+def test_value_head_evaluation_lowers_only_paired_raw_checkpoints(
+    tmp_path: Path,
+) -> None:
+    runs = tuple(
+        _finished_run(
+            tmp_path, (100, 200, 400), name=f"{arm}@{seed}", job=arm, seed=seed
+        )
+        for arm in tla_fdn_value_head.ARMS
+        for seed in tla_fdn_value_head.SEEDS
+    )
+    runs = tuple(
+        replace(
+            run,
+            checkpoints=Checkpoints(
+                saved.model_copy(update={"file": f"{saved.ordinal}-raw.safetensors"})
+                for saved in run.checkpoints
+            ),
+        )
+        for run in runs
+    )
+    state = ExperimentState(experiment="fixture", runs=runs)
+    assert not tla_fdn_value_head.eval_jobs(replace(state, runs=runs[:2]))
+
+    jobs = tla_fdn_value_head.eval_jobs(state)
+    assert len(jobs) == 8
+    for job in jobs:
+        seatings = job.tournament.seatings
+        assert len(seatings) == 160
+        assert set(Counter(seating.config.seed for seating in seatings).values()) == {5}
+        assert len(job.lower(state, lines=state.lines).inputs) == 4
 
 
 def test_trophy_calibration_job_and_held_out_deals(tmp_path: Path) -> None:
