@@ -1128,6 +1128,23 @@ Rebuilding the restored base engine with the compiler cache disabled reproduced 
 
 **Disposition.** Reverted the shortcut and its trial assertion. The recorded cold saving did not meet the curated workload condition. The pass verifier against `f6d296bff` selected no checks for the three scratch files (0.13 s). All planned rules changes are already built. Performance review should attribute the repeated release increase before choosing another implementation in `managym/src/flow/mana/coupled.rs`. The separate 1.62–1.78% excess on the 761 matched stack-parent playouts remains unexplained. Full debug Rust, the CI Engine Budget and Academy end-to-end remain with CI.
 
+#### Performance review after Slice 23 — decision pass 14
+
+Pass 13 asked whether a forced zero-fee activation could skip its intermediate failure key. Slice 23 removed all 32 such keys on the 32-ready Wolfrider board, saved 7.29% of cold priority instructions and retained all 35 memo hits on the failed control. The offers, ordered witnesses, checkpoint observations and captures matched. The shortcut was reverted after the curated controls regressed. The retained engine is still `699797e8c`. Its `managym` tree matches both the trial base `f6d296bff` and review HEAD `41abbbf92` (`a07b952be`).
+
+**Independent release comparison.** On the same M4 Max with rustc 1.98.1, I rebuilt the archived base and replayed the Slice 23 source edit in that archive. Both arms used the same path, locked dependencies, default features and unchanged CI drivers. The rebuilt base's machine-code sections matched the retained executables byte for byte. Each instruction reading covers one uninstrumented process.
+
+| Workload | Base | Trial | Change | Behavior in both arms |
+|---|---:|---:|---:|---|
+| `bench_steps`, 512 games | 35.915B | 36.225B | +0.86% | 116,980 steps, digest `14244426205035033196`, zero caps |
+| `bench_search`, 120 decisions | 674.968B | 683.587B | +1.28% | Same ordered action counts and three full score digests, 22,720 simulations, zero caps |
+
+**Where the regression occurs.** The earlier debugger run supplied no hit count. Separate LLVM coverage runs on the retained source reproduced both complete workload outputs and counted **zero** calls to `CoupledSearch::visit`, `expand` and `ManaProducer::begin` in either workload. The shortcut is inside that search. Separate CPU profiles also reproduced the outputs. The executable code changed outside the edited function. For example, the layer evaluator used by `compute_board` occupied 19,588 bytes at base and 20,688 in the trial. It accounted for 1,276/32,374 base and 900/20,825 trial search PC samples. This rules out executing the shortcut as the source of the curated increase. The samples do not assign that increase to the evaluator or quantify the contribution from any single function.
+
+**Next experiment.** Move the comparison to the branch's pre-announcement cast-cost check in `managym/src/flow/play.rs`. Coverage counted 260,934 calls to `spell_cost_reads_the_game` in the games and 6,663,868 in search, with zero hypothetical stack moves in both. The retained search CPU profile had 11 samples in `layer_board` and eight in `functioning_object_statics_indexed` at the two call sites in this check. Test borrowing the cached cost-reduction flag with `with_layer_board` and skipping object ability context when the object's printed static list is empty. Keep the full functioning-ability and announcement checks for qualifying reductions. Measure the check on matched play and rerun both default-feature release controls. Use Gran-Gran's graveyard Lesson in `managym/cards/tests/cards/tla.rs` and Tolarian Terror in `managym/cards/tests/cards/dmu.rs` as positive controls.
+
+**Iterate.** The retained engine's 1.62–1.78% excess on 761 matched stack-parent playouts remains open. The seven changed trajectories stay outside that comparison. The new profile establishes a frequent branch-specific cost, though its recoverable share is unknown. Cold priority still costs 2.76× on the 16→32 ready-Clone doubling in Slice 23, and Feed selection last measured 2.22× on 32→64 Foods. All 50 manual-payment debug tests passed again, including the final red retry and failure memoization. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI. General layer evaluation and history copying remain separate engine-performance work.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.

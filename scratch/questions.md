@@ -75,3 +75,5 @@
 - Slice 22 bounded each trial's cache by permanent and ability slot, retaining the last finalized list across sibling forks. The second trial bypassed the cache on any board with mana triggers. The release controls rejected both choices.
 
 - Slice 23 uses two ready Clones, two graveyard cards and no lands as the failed payment control. Both Clones can supply cards for exile, but their mana falls one short. This exercises converging failures under the same priority query as the successful controls.
+
+- Pass 14 chooses the pre-announcement cost check for the next trial because both curated workloads execute it and neither enters the coupled proof. Its share of the 761 matched playouts' excess still needs measurement.
