@@ -907,6 +907,13 @@ def test_pending_exude_toxin_x_replays_payment_and_resolution_shuffle() -> None:
             assert item.characteristics.name == "Exude Toxin"
             assert item.characteristics.mana_cost.mana_value == 2
             assert item.effective_mana_value == 3
+            wire = obs.toJSON()
+            assert "effective_mana_value" not in json.loads(wire)["stack_objects"][0]
+            restored_observation = managym.Observation.from_json(wire)
+            assert restored_observation.stack_objects[0].effective_mana_value == 3
+            assert restored_observation.toJSON() == wire
+            item.x = 2
+            assert item.effective_mana_value == 4
         assert (
             sum(p.tapped for p in branch.observation_for_player(0).agent_permanents)
             == 3

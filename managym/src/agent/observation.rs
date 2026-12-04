@@ -585,11 +585,19 @@ pub fn spell_profile_code(profile: SpellProfile) -> u8 {
 
 impl StackObjectData {
     pub fn effective_mana_value(&self) -> Option<u8> {
-        self.spell.as_ref().map(|spell| {
-            spell
-                .mana_cost
-                .mana_value_at(self.x.clamp(0, i32::from(u8::MAX)) as u8)
-        })
+        self.spell.as_ref().map(|spell| spell.effective_mana_value)
+    }
+
+    /// Update a detached observation's X and any mana value derived from its face cost.
+    pub fn set_x(&mut self, x: i32) {
+        if let Some(spell) = &mut self.spell {
+            // Detached Python views can edit X. Keep a rules value that
+            // came from a different cost, such as a disturbed Aura's front.
+            if spell.effective_mana_value == SpellData::face_mana_value(&spell.mana_cost, self.x) {
+                spell.effective_mana_value = SpellData::face_mana_value(&spell.mana_cost, x);
+            }
+        }
+        self.x = x;
     }
 }
 
@@ -1766,6 +1774,7 @@ impl Observation {
             is_copy: !object.is_card(),
             has_announced_x: has_x,
             cast_from_graveyard: object.is_card() && spell.cast_from == ZoneType::Graveyard,
+            effective_mana_value: game.object_mana_value(spell.object),
             characteristics: {
                 let (power, toughness) = game.object_pt(spell.object);
                 CharacteristicsData {
@@ -3096,8 +3105,17 @@ pub struct SpellData {
     pub is_copy: bool,
     pub has_announced_x: bool,
     pub cast_from_graveyard: bool,
+    /// Rules mana value on the stack, including the announced X.
+    pub effective_mana_value: u8,
     pub characteristics: CharacteristicsData,
 }
+
+impl SpellData {
+    pub(super) fn face_mana_value(cost: &ManaCost, x: i32) -> u8 {
+        cost.mana_value_at(x.clamp(0, i32::from(u8::MAX)) as u8)
+    }
+}
+
 impl std::ops::Deref for SpellData {
     type Target = CharacteristicsData;
     fn deref(&self) -> &Self::Target {

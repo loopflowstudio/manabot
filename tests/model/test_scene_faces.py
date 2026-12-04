@@ -1,18 +1,22 @@
 """Follow alternate faces from a legal offer to the zone their spell reaches."""
 
 from dataclasses import fields, replace
+import json
 
 import pytest
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.env.observation import ObservationSpace, column
 from manabot.scene.input import SceneInput
 from manabot.semantic.learning import TOKEN_KINDS
+from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
+from tests.fixtures.observation_rows import observation_arrays
 from tests.fixtures.scene_nodes import (
     about,
     answer,
@@ -67,6 +71,37 @@ def test_disturb_mana_value_at_target_payment_and_stack() -> None:
         assert frame["mana_value"] == 2
         assert frame["stack_depth"] == depth
         assert frame["is_enchantment"] == 1
+
+    space = ObservationSpace()
+    for viewer in (0, 1):
+        observation = env.observation_for_player(viewer)
+        [spell] = observation.stack_objects
+        assert spell.characteristics is not None
+        assert spell.characteristics.name == "Drogskol Armaments"
+        assert spell.characteristics.mana_cost.mana_value == 0
+        assert spell.effective_mana_value == 2
+        row = observation_arrays(space, observation)["stack"][0]
+        assert row[column("stack", "mana_value")] == 0.0
+        assert row[column("stack", "effective_mana_value")] == pytest.approx(0.2)
+
+        wire = observation.toJSON()
+        data = json.loads(wire)
+        [entry] = data["stack_objects"]
+        assert entry["effective_mana_value"] == 2
+        restored = managym.Observation.from_json(wire)
+        assert restored.stack_objects[0].effective_mana_value == 2
+        assert restored.toJSON() == wire
+        del entry["effective_mana_value"]
+        legacy = managym.Observation.from_json(json.dumps(data))
+        assert legacy.stack_objects[0].effective_mana_value == 0
+        assert json.loads(legacy.toJSON()) == data
+
+    first = env.current_agent_index()
+    assert first is not None
+    assert "cost {0}; mana value 2" in capture_text_decision(env).text
+    choose(env, "Pass priority")
+    assert env.current_agent_index() == 1 - first
+    assert "cost {0}; mana value 2" in capture_text_decision(env).text
 
 
 def test_cascade_offers_both_faces_of_regent_and_declining(policy: ScenePolicy) -> None:

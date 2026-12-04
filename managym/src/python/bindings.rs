@@ -2500,7 +2500,7 @@ impl PyStackObject {
     }
     #[setter]
     fn set_x(&mut self, value: i32) {
-        self.data.x = value;
+        self.data.set_x(value);
     }
     #[getter]
     fn granted_keywords(&self) -> Option<PyKeywords> {

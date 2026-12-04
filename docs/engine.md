@@ -175,6 +175,12 @@ Live `viewer_state_hash` values reflect the names in canonical observation
 JSON. Policy inputs and decision memory keep the stored step indices `0..=11`.
 Both damage steps use index `7`, and cleanup uses `11`.
 
+On the stack, `StackObject.effective_mana_value` includes the announced X and
+uses the front face's cost for a transforming back face cast with disturb.
+The spell's printed mana cost still describes the face being cast. Observation
+JSON records `effective_mana_value` on a stack entry when it differs from the
+face cost with X. Earlier observations use the cost and X they recorded.
+
 ### Executing an action
 
 Whatever chose the action, the engine checks it again before anything changes.
