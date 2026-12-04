@@ -8,6 +8,10 @@
 - **Expose `ManaSpent` and `PlayGrantExtension` as `pub(crate)` for struct-literal exhaustiveness (reversible, for review).** Taken: `pub(crate)` struct + fields so `record_vocabulary::tests` constructs complete literals without `..Default::default()`. Alternative: `#[cfg(test)]` constructor helpers in their defining modules.
 - **Keep historical unused `runtime_tokens()` and `EXECUTION_TEXT` entries intact (reversible).** Removing them would require classifying retirements in `token_renames.rs` and checking checkpoint compatibility, which is out of scope for MTG-736.
 
+- `Game::draw_replacement` uses the first eligible replacement. The Necrodominance fixture changes Eruth's replacement instructions to scry so it can observe the retained number during a real draw-replacement suspension.
+- Resolution payment advances its first component. The projection copies that payment only when it needs to move selected objects into viewer joins.
+- The Python workflow needs the locked dev environment and a dev extension. Debug assertions are useful for the policy admission regression, so use the dev build described by the verifier.
+
 # MTG-725 open questions
 
 - **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of

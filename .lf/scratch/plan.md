@@ -17,8 +17,7 @@ silent drift between `managym` rules types and `managym.runtime_tokens()`.
   `InputRows::read(...)`, `missing_program_tokens(&frame.effect_execution) == ∅`,
   and Python v11 policy preparation without error.
 - `managym.runtime_tokens()` includes `(3, "EntryChoice::Number", 0x08c00736)`,
-  `(1, "/EntryChoice::Number", 0x6317e6a4)` (hashes taken from `name_value`,
-  not from this plan; the review could not recompute them), `(6, "cycling", ...)`, and every
+  `(1, "/EntryChoice::Number", 0x6317e6a4)`, `(6, "cycling", 0x7e695746)`, and every
   resolving `CostComponent` variant and field emitted by `Decision::Payment`.
 - Every audited runtime-serialized engine-crate enum and struct is registered
   from one witness per variant (pattern => value) in
@@ -38,7 +37,7 @@ silent drift between `managym` rules types and `managym.runtime_tokens()`.
 1. Debug Rust exhaustive vocabulary & card observation regressions:
    ```sh
    CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 -p managym-engine -E 'test(record_vocabulary) | test(effect_execution)'
-   CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 -p managym-cards --test vow --test mh3 --test observability -E 'test(by_invitation_only) | test(necrodominance) | test(every_effect_variant_reaches_the_learning_tokens)'
+   CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 -p managym-cards --test vow --test m --test observability -E 'test(by_invitation_only) | test(necrodominance) | test(every_effect_variant_reaches_the_learning_tokens)'
    ```
    Expected: all tests pass in debug with `TokenWriter::into_rules_tokens` debug
    assertions active; `by_invitation_only` verifies `EntryChoice::Number` tokens
@@ -46,10 +45,10 @@ silent drift between `managym` rules types and `managym.runtime_tokens()`.
 
 2. Native extension rebuild + Python v11 policy admission & live preparation:
    ```sh
-   (cd managym && uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels)
+   (cd managym && uv run --project .. --extra play maturin build --profile dev -i ../.venv/bin/python -m Cargo.toml -o target/wheels)
    # atomically install matching _managym.cpython-313-darwin.so into managym/
    uv run --no-sync python scripts/public_api.py check
-   uv run --no-sync --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q
+   uv run --no-sync python -m pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q
    ```
    Expected: `public_api.py check` passes; `test_effect_vocabulary.py` admits
    `(1, 0x6317e6a4)` and `(3, 0x08c00736)` AND prepares a live suspended
@@ -201,9 +200,9 @@ Every production runtime token emitter in `managym/src/` was audited (excluding
   `ChooseEntryValue` and the suspended post-`ChooseValue` sacrifice decision.
 - `managym/cards/tests/cards/mh3.rs`: debug observation + `InputRows::read` +
   `missing_program_tokens` regression for `Necrodominance` at `ChooseEntryValue`
-  and at a suspended post-`ChooseValue` `OrderReplacement` decision (using
-  `Sakashima of a Thousand Faces` + two `Eruth, Tormented Prophet` draw
-  replacements).
+  and during a post-choice draw replacement that suspends on a scry choice.
+  The fixture substitutes scry for Eruth’s replacement instructions. The draw
+  path applies the first eligible replacement directly.
 - `tests/model/test_effect_vocabulary.py`: incident-key regression for
   `(1, 0x6317e6a4)` and `(3, 0x08c00736)` plus live end-to-end v11 policy
   preparation on a suspended `By Invitation Only` game.
@@ -278,40 +277,13 @@ The next concept review passes when:
 
 ## Passes
 
-### Pass 1 — Witness-derived registration, incident fixes, Rust regressions
+Pass 1 is committed in `3c3af5ad483b63af2778939beac3cf450e32c052` with witness-derived registration, viewer-safe payment references and the debug card regressions.
 
-1. Write the `Pattern => value` witness macro in `record_vocabulary.rs` and a
-   name-reporting path on the token writer used only in registration.
-2. Convert every audited engine-crate type (list in the audit above: core
-   brief list, `EntryChoiceKind`, `CardType`, `StateBasedAction`,
-   `ManaRestriction`, `SpendEffect`, `PaymentCost`, `CopyException`,
-   `ReplacementEffect`, `LinkedGrant`, `CreatureTypes`, the 9 serialized
-   `Modification` variants, the 4 `GameEvent` completions, and structs
-   `CastChoices`, `CounterProvenance`, `ManaSpent`, `PlayGrantExtension`,
-   `ZoneSelection`, `HybridAnnouncement`, `Help`, `EffectiveTrigger`,
-   `ManaClass`/`Mana`) to witnesses, including `EntryChoice::Number` and the 7
-   resolving `CostComponent` variants; delete their typed lists. Keep the
-   no-live-type list.
-3. Add `"cycling"` to `EXECUTION_TEXT`; `pub(crate)` on `ManaSpent` and
-   `PlayGrantExtension`.
-4. Project `selected`/`choosing_from` in `Decision::Payment` as joins (or
-   clear them) and add a debug test reaching a mid-payment `RemoveCounters`
-   or `TapPower` with ids set.
-5. Tests: witness-matches-pattern test; a key-superset test against the
-   previous key set (every old key survives); `cycling: true` projection
-   test; By Invitation Only (vow.rs) and Necrodominance (mh3.rs) debug
-   observation + `InputRows::read` + `missing_program_tokens` regressions as
-   specified in "Affected surfaces".
-6. Verify in debug: `cargo fmt --check`, `cargo check -p managym --features
-   python`, nextest on `record_vocabulary`, `effect_execution`,
-   `token_renames`, and cards `vow`, `mh3`, `observability`.
-
-Teaches: whether the name-reporting writer stays off the hot path cleanly
-(else fall back to 1b) and how many incidental keys the witnesses add.
+Pass 1 started at `e646510a05f3cf1aea3f56026e2298a1a40453c7`. Directed nextest passed 35 checks in 15.77 seconds of test time and 456.78 seconds including the unoptimized debug build. The comparison against the previous runtime registrations passed and its temporary typed inventory was removed. Formatting and the diff check passed. The Python-feature binding check passed in 57.27 seconds. The diff verifier stopped at preflight because this checkout lacks Maturin and pytest. Its broad card selection is deferred to CI.
 
 ### Pass 2 — Rebuild, Python regressions, final validation
 
-1. Atomic `maturin build --release` and `.so` install.
+1. Set up the locked Python environment as in [Verify a diff locally](../../docs/development.md#verify-a-diff-locally). Build the dev extension with Maturin and install the matching `.so` atomically.
 2. `tests/model/test_effect_vocabulary.py`: incident-key regression for the
    two `EntryChoice::Number` keys (values from `name_value`) and live v11
    preparation on a suspended By Invitation Only game.
