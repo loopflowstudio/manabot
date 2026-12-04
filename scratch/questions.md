@@ -1206,3 +1206,27 @@ in the parity report at `33a21a0f1`.
 - Q1a taken: batch actor, critic and kind projections once per execution chunk; measure on identical retained rows. 1b (keep per-game calls) passed over. For review.
 - Q2a taken: score the last Scene checkpoint inside each matched v11 u400 active-time budget (u150/50903, u200/50904) locally, exploratory, separate from the frozen prediction. For review.
 - Attachment-to-player sync (`613950d14`) scheduled in R14 with a Radiant Restraints Scene test.
+
+## R14 implementation evidence
+
+- Pass base `191913c5b` already contained the sync to main `6e4efc10a`.
+  Both attachment projection paths use the same permanent-or-player lookup.
+  The directed Rust test drove the ordinary Aura, the Radiant Restraints
+  player choice, the resolved edge and its removal. The native isolated
+  failure recovery test also passed.
+- `92d870649` packs the selected games for the projections and readouts.
+  The scoped `verify_plan.py run --base 191913c5b` rebuilt the dev engine
+  and passed 223 checks in 883.664 s. The public API check passed.
+  Package boundaries passed 51 checks in 201.40 s with one skip. Focused
+  Scene and recovery checks passed 11 in 49.59 s with the CUDA leg skipped.
+- CPU fused-Adam collection and learner forwards agreed before and after the
+  update with zero legal log-probability error and `5.96e-8` maximum value
+  error. A separate two-stream TLA update took 105 optimizer steps and
+  replayed both completed games. The reopened raw policy
+  `bcf4508eb920d284c3eda1b8b563117b9a98e93cc047cb981424fa34e59c12a5`
+  scored identically and the learner milestone was
+  `069fe0f108dec82fd69449def69db26675ce52ec560b53b06d7b8d14ccb02342`.
+- Used interleaved CPU timings on the shared host. The report records the
+  per-phase timings and retained-checkpoint comparisons. The benchmark and
+  replay receipts are under `.runs/mtg-609-r14/`. Full Rust debug checks
+  and Engine Budget remain with CI.

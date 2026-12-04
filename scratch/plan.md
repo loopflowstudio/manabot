@@ -383,54 +383,26 @@ item without private operands.
 10. `scripts/public_api.py check`, package boundaries, release and report
     helper tests pass; the deletion list for each family is written down.
 
-## Review targets (R14 must make these true)
+## R14 review evidence
 
-Review at `e4fb564e3` (page `scratch/concept-review.html`): all five R12d
-targets met (frozen inference owns printings, one reduction, fused-Adam
-regression, shared counter-payment authority, repaired smoke and paired result
-recounted from delivered rows). Reopened u400 checkpoints agree train-mode vs
-inference within 9.5e-7 / 1.0e-7 at CPU fp32. The frozen joint prediction
-failed on time only (1.981×, 1.575× v11 active seconds; scores 30/64, 39/64).
-Remaining findings, all `Fix here` in R14:
+The R13 review at `e4fb564e3` verified all five R12d targets. The frozen u400
+prediction failed on training time, with both scores clearing 45%. R14 used
+the headless choices to batch the heads and score the latest checkpoints
+inside the v11 active-time budgets.
 
-1. **Synced attachment endpoints.** After `lf sync main` (origin/main
-   `6e4efc10a` includes `613950d14`: `AttachmentTarget` is a permanent or a
-   player), `scene/mod.rs:731–736` and `replacements.rs:213–215` resolve the
-   existing `attached` edge once to the viewer's permanent reference or the
-   existing Player node, for a pending entry and a standing Aura (same two
-   cases as main's `effect_execution.rs::attachment_reference`). A Scene test
-   drives `vow.rs::radiant_restraints_returned_without_an_attachment_chooses_a_player`'s
-   position: choosing the player, the resolved Player link, its disappearance on
-   departure, beside an ordinary permanent Aura. Keep main's isolated
-   vector-step recovery and learner fork milestones compatible with the Scene
-   failed-slot receipt and fresh-weight admission. Frozen evaluation revision
-   stays `0ebc997d0`.
-2. **One batched head pass per execution chunk (Q1a taken, headless; for
-   review).** Host preparation flattens each requested chunk (including shuffled
-   learner rows from different native batches) into one coordinate space with
-   node boundaries, offer→game slots and viewer/Turn indices; `SceneRow` stays
-   the immutable replay/selection reference. Each kind projection, the actor and
-   the critic run once per chunk (critic reduces by game with the count-weighted
-   fp32 mean); scores scatter into native slots as v11's actor does. Checks:
-   module-call hook shows one call each on the 16-row Opt fixture (was 16);
-   scalar vs mixed-size batches agree in forward and backward; offer
-   permutation; empty per-kind slices; stacked counts; frozen-owner parity
-   repeated; both retained u400 checkpoints reopen and score identically
-   (checkpoint and rule representation unchanged). Measure prep, forward and
-   backward on identical retained rows before/after (local CPU at test-fixture
-   size; L4 timing only if a rental is otherwise needed). Alternative 1b (keep
-   the measured implementation) passed over: per-game calls are an accidental
-   execution difference against the wall-time goal.
-3. **Fixed-time readout (Q2a taken, headless; for review).** Score the latest
-   stored Scene checkpoint inside each matched v11 u400 active-time budget —
-   u150 (3,234 s ≤ 3,938 s) for 50903, u200 (4,233 s ≤ 5,204 s) for 50904 —
-   against the same v11 u400 controls on the same 16 deals, both seats,
-   whole-deal intervals, unused time stated. No training rental. Reported in
-   `experiments/reports/tla_scene_parity.md` as an exploratory section, separate
-   from the frozen prediction. Alternative 2b (equal-update result only) passed
-   over: the goal is strength per wall time and the evaluation is cheap.
+- The main sync at `191913c5b` shares the attachment lookup between standing
+  Auras and pending entries. The Radiant Restraints and isolated recovery
+  tests passed.
+- The 16-decision chunk now invokes each projection and readout once.
+  CPU time fell 24–27% on identical rows across the two retained checkpoints.
+  Scalar scores were identical and the batched values and legal scores agreed
+  within `1e-6`. Full-update L4 timing remains unmeasured.
+- Under the matched v11 budgets, Scene 50903 u150 scored 19/64 and Scene
+  50904 u200 scored 32/64. All 128 games passed Command replay. The
+  paired-deal intervals, unused time and CPU timing are in the report.
+  [Parity report](../experiments/reports/tla_scene_parity.md)
 
-## Next passes
+## Recent passes
 
 - **R11 (training complete, `2151e94cf`).** Scene 40904 u400: 17/64 vs v11 u400
   (whole-deal 95% CI 17.2–34.4%), 31/32 vs own u50, 0/32 vs heuristic; 1.20× v11
@@ -443,14 +415,10 @@ Remaining findings, all `Fix here` in R14:
   parity and u10 Command replay passed.
 - **R13 report** (`33a21a0f1`). Both u400 seeds cleared the 45% v11 score
   target at 30/64 and 39/64. Both exceeded 1.5× control active time at 1.981×
-  and 1.575×. All 320 crossed games passed replay. Next is ML review of the
-  [parity report](../experiments/reports/tla_scene_parity.md). The broader
-  Rust debug suite and Engine Budget remain with CI.
-- **R13 ML review** (`e4fb564e3`): R12d targets met; findings above.
-- **R14 (next, one pass).** Sync main and fix attachment endpoints (target 1),
-  batch heads and projections per chunk with before/after timing (target 2),
-  fixed-time local readout (target 3). Teaches whether Scene's time gap is
-  mostly per-game execution and whether Scene leads at equal wall time.
+  and 1.575×. All 320 crossed games passed replay.
+  [Parity report](../experiments/reports/tla_scene_parity.md)
+- **R13 ML review** (`e4fb564e3`): verified R12d and set the R14 targets.
+- **R14** (`92d870649`, `daa63df75`): verified the sync, batched Scene scoring and replayed the fixed-time comparison. Ready for ML review.
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 

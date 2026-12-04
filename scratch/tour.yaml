@@ -1,9 +1,17 @@
-at: 33a21a0f1d704d6422f86b1f7431764999db4cdd
+at: daa63df75779f5167e63d2cd934386518d4460bf
 first:
   - path: experiments/reports/tla_scene_parity.md
-    why: Shows the parity gate, timing, scores and replay evidence
+    why: Shows paired strength, training budgets and CPU timings
+  - path: docs/engine.md
+    why: Describes the viewer graph and legal-offer scoring
+  - path: managym/src/scene/mod.rs
+    why: Resolves Scene attachments to permanents and players
+  - path: managym/src/scene/replacements.rs
+    why: Uses the same attachment endpoint during pending entries
+  - path: manabot/scene/input.py
+    why: Packs selected rows with game boundaries and offer slots
   - path: manabot/backends/torch/scene_policy.py
-    why: Owns the shared printed-program encoder and frozen inference scope
+    why: Batches projections and readouts and owns printing encodings
   - path: manabot/backends/torch/collection.py
     why: Closes the collector's printing table before learning
   - path: manabot/eval/agent_loader.py
@@ -12,6 +20,10 @@ first:
     why: Binds the scalar player's catalog lifetime
   - path: manabot/sim/policy_provider.py
     why: Gives Academy sessions their own printing tables
+  - path: tests/model/test_scene_vector.py
+    why: Checks batched calls, gradients and native slot ordering
+  - path: managym/src/scene/tests.rs
+    why: Drives the player Aura choice through Scene
   - path: tests/training/test_scene_self_play.py
     why: Reproduces the fused Adam failure across scopes
   - path: tests/model/test_scene_optional_payments.py
