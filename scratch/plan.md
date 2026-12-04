@@ -47,6 +47,7 @@ Ledger note: `fra.jsonl` covers the 285 main-set FRA cards only (not SPG). Two c
 - **Directed Rust test:** `cards::mh3::necrodominance_max_hand_size_five_and_timestamp_order` — (a) with 7 cards in hand at cleanup, Necrodominance forces discarding 2 cards down to 5 (and exiles them); (b) permanent with `NoMaximumHandSize` (`Thought Vessel` / `Reliquary Tower` / `Proft's Eidetic Memory` or catalog equivalent) entering *before* Necrodominance yields max hand size 5; entering *after* Necrodominance yields no maximum hand size; (c) `Inspired Idea`'s `ModifyMaxHandSize(-3)` before Necrodominance yields 5, after Necrodominance yields 2.
 
 ### M3. Owner-scoped card-or-token graveyard replacement (`CR 614.1a`, `CR 614.6`, `CR 400.3`)
+- **As built (`70d1980cd`):** `GraveyardMover::OwnedBy(Actor)` — ownership only, no token flag or predicate; matched in `battlefield_graveyard_replacements`.
 - **Single engine owner:** `GraveyardMover::OwnedMatching { owner: Actor, include_tokens: bool, predicate: CardPredicate }` in `managym/state/src/card.rs`, evaluated in `Game::battlefield_graveyard_replacements` (`managym/src/flow/proposed_event.rs:2451`) and classified as battlefield-functioning in `managym/src/flow/functioning_abilities.rs:270`.
 - **Shape:** Extends `ReplacementEffect::GraveyardInstead { what, to }` (reusing the exact replacement pipeline already shared by `Dryad Militant`, `Progenitus`, and `Gravebane Zombie`) without altering existing `GraveyardMover::Matching(CardPredicate)` token keys. In `battlefield_graveyard_replacements`, `OwnedMatching` matches when `(include_tokens || face.is_card()) && owner.includes(controller, face.owner)` and `predicate` holds (using `printing_matches_predicate` for hand discards and `object_matches_predicate` otherwise). Because `zone_move_replacements` already runs for all battlefield deaths (including tokens), hand discards (`hand_replacements`), library mills, and stack departures, and `FrameCompletion::ResolveSpell` moves a resolving spell *after* its effects complete, every Necrodominance ruling falls out automatically:
   - Cards and tokens owned by you dying, milled, countered, or discarded are exiled instead; dies triggers do not fire; discarded cards still count as discarded (`DiscardCause` / `frame.this_way` / `TurnCount::CardsDiscarded`).
@@ -63,6 +64,7 @@ Ledger note: `fra.jsonl` covers the 285 main-set FRA cards only (not SPG). Two c
 - **Directed Rust test:** `cards::mh3::necrodominance_exiles_owned_cards_and_tokens_from_anywhere_and_self_destruction` — mirror XMage's `NecrodominanceTest` (owned creature + token dying trigger no dies ability and go to exile; opponent creature dies normally and triggers dies; milled card and discarded card are exiled while discard count still increments; `Austere Command` owned by Necrodominance's controller destroying enchantments exiles Necrodominance and then puts `Austere Command` into the graveyard).
 
 ### M4. Variable optional life payment (`CR 119.4`, `CR 119.4b`, `CR 119.8`, `CR 119.3`, `CR 608.2d`)
+- **As built (`70d1980cd`):** `Effect::ChooseValue { kind: EntryChoiceKind::LifeToPay, effects }` on the existing `Decision::ChooseEntryValue` + `NameScope`; `Game::payable_life` sizes the scope; the choice pays life as it binds `ChosenNumber`. The `OptionalLifePaymentX` / `ChooseLifePayment` design below was not built.
 - **Single engine owner:** `Effect::OptionalLifePaymentX { if_paid: Vec<Effect> }` in `managym/state/src/ability.rs` (parallel to `Effect::OptionalManaPaymentX { if_paid }`), `Decision::ChooseLifePayment { player: PlayerId, scope: NameScope, if_paid: Vec<Effect> }` in `managym/src/flow/decision.rs`, and `Game::max_payable_life(player)` in `managym/src/flow/payment.rs` backed by the single life-payment authority (`can_pay_life` + `pay_life_cost`).
 - **Shape:** When `Effect::OptionalLifePaymentX { if_paid }` executes:
   - Compute `max = self.max_payable_life(frame.controller)` (`0` if `!self.can_pay_life(player, 1)` — covering both `life <= 0` per CR 119.4 and `Modification::LifeTotalCantChange` per CR 119.8 — else `life as u32`).
@@ -139,18 +141,7 @@ Ledger note: `fra.jsonl` covers the 285 main-set FRA cards only (not SPG). Two c
 
 ## Build slices (riskiest primitive first)
 
-### Slice 1 — Necrodominance: Step Skipping, Timestamp Max Hand Size, Owned Graveyard Exile, & Variable Life Payment (M1–M4)
-- **Cards (1):** `mh3.necrodominance` (creates `managym/cards/src/mh3.rs` mounted in `managym/cards/sets/m/src/lib.rs`, and `managym/cards/tests/cards/mh3.rs` mounted in `managym/cards/tests/m.rs`).
-- **Engine & state changes:**
-  - `managym/state/src/card.rs`: `StaticAbility::SkipStep(TurnStep)`, `StaticAbility::SetMaxHandSize(u8)`, `GraveyardMover::OwnedMatching { owner, include_tokens, predicate }`.
-  - `managym/state/src/ability.rs`: `Effect::OptionalLifePaymentX { if_paid }`.
-  - `managym/src/flow/{effects.rs, tick.rs, proposed_event.rs, functioning_abilities.rs, payment.rs, decision.rs, resolution.rs, action.rs, interchangeable.rs}`: `skips_step` + `skip_steps_if_required`, timestamp-ordered `maximum_hand_size`, `OwnedMatching` in `battlefield_graveyard_replacements`, `max_payable_life` + `Decision::ChooseLifePayment` with `NameScope`.
-  - Observation / text / token / Scene surfaces: `agent/{ability_description.rs, continuation.rs, decision_memory.rs, decision_surface.rs, effect_execution.rs, observation.rs}`, `decision_context.rs`, `scene/{choices.rs, replacements.rs, words.rs}`, `cards/tests/cards/observability.rs`. (No new v11 columns; `no_maximum_hand_size` preserved for all existing games.)
-- **Obsolete symbols deleted:** `Game::skip_combat_phases_if_required` (subsumed into `Game::skip_steps_if_required` in `tick.rs`).
-- **Test roots & focused filters:**
-  - Card roots: `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test m mh3:: --test observability`
-  - Engine/rules filters: `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib max_hand_size`, `cargo test --test rules_tests skip`, `uv run --no-project python scripts/card_tests.py`
-- **Key interactions verified:** draw-step skip (with triggers + priority skipped, restored if Necrodominance leaves during upkeep); timestamp ordering between Necrodominance (5), `NoMaximumHandSize` permanents/effects, and `ModifyMaxHandSize(-3)`; owned cards & tokens exiled from battlefield/hand/library/stack with no dies triggers while opponent creatures die normally; self-destruction by own spell puts the spell into the graveyard; variable life payment (0, positive, exact lethal, locked under `LifeTotalCantChange`, grouped `NameScope` at 100+ life).
+### Slice 1 — Necrodominance (M1–M4): built in `70d1980cd`. 5 directed tests in `cards/tests/cards/mh3.rs`; observability + catalog roots, `rules_tests` (296), `card_tests.py` pass. M3 shipped as `GraveyardMover::OwnedBy(Actor)`; M4 shipped as `EntryChoiceKind::LifeToPay` on the existing `ChooseEntryValue` number choice (no new Effect/Decision; payments cap at 255). See `scratch/questions.md`. Deferred to CI/handoff: Python suites (no built extension in this checkout), full card roots, reprints/boosters/Scryfall rows (Slice 4).
 
 ### Slice 2 — Flesh Duplicate: Vanishing N, `CounterKind::Time`, `LastCounterRemoved`, & Conditional Copy Exception (M5)
 - **Cards (1):** `who.flesh_duplicate` (creates `managym/cards/src/who.rs` mounted in `managym/cards/sets/s_z/src/lib.rs`, and `managym/cards/tests/cards/who.rs` mounted in `managym/cards/tests/s_z.rs`).
@@ -211,4 +202,4 @@ Ledger note: `fra.jsonl` covers the 285 main-set FRA cards only (not SPG). Two c
     - `uv run --extra dev pytest tests/env/test_game_state_edits.py -q` (since `CounterKind::Time` touches `state_edit`)
 
 ## Handoff check record
-- Pending implementation (planned at `46012558b3`).
+- Pending final slice. Slice 1 (`70d1980cd`): `cargo test -p managym-cards --test m mh3::` (5 pass), `--test observability --test catalog` (99 + 22 pass), `nextest -p managym --test rules_tests` (296 pass, 49 s), `scripts/card_tests.py` pass.
