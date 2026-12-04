@@ -6,9 +6,9 @@ action_style: procedural
 Read `experiments/AGENTS.md` before starting.
 
 Write what the runs showed in `experiments/reports/<name>.md`, the experiment's
-only report. Capture knowledge that informs later experiments in the report and
-ledger. Move the standing recipe forward by integrating verified wins into the
-applicable default as part of delivery.
+only report. Record what later experiments can reuse in the report and ledger.
+Apply a verified win to the default for the measured workload. For a hardware
+win, update the launch command or template people copy for that workload.
 
 1. Section order: question, method, results, what they support,
    recommendation, caveats. List each run's commit, run ID and cost, and keep

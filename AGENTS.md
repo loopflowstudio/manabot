@@ -10,7 +10,8 @@
 - Before working under `managym/cards/`, read `managym/cards/AGENTS.md`.
 
 Read every listed guide that covers your work, including parent directories.
-Package READMEs explain how the subsystem works. Agent guides record its constraints.
+Package READMEs explain how each subsystem works today. In agent guides, state
+the current constraint and omit who decided it and when.
 
 Never add "Co-Authored by:" tags in commits
 
@@ -152,12 +153,9 @@ benchmarks or demos, on local, CI or remote hosts. No CPU burners (`yes`),
 busy loops, stress tools or artificial resource pressure. Use controlled
 fixtures and injected measurements; see [TESTING.md](TESTING.md).
 
-**Keep full-size workloads off the development host.** The laptop runs many
-Tasks, builds and a person's applications at once, and one process that
-exhausts memory resets all of them. On 2026-12-01 a single local MLX
-self-play update (256 streams, w384l8 student with a w160l8 teacher) reached
-102.8 GiB on the 128 GiB M4 Max and reset the machine; Loopflow then restarted
-every interrupted run, including the one that caused it.
+**Keep full-size workloads off the development host.** One 256-stream MLX
+self-play update (w384l8 student, w160l8 teacher) used 102.8 GiB on the
+128 GiB M4 Max, enough to reset the shared machine.
 
 - Run training updates, throughput benchmarks and learner probes at recipe
   size (hundreds of streams, wide models) on a rented GPU. Locally run the
