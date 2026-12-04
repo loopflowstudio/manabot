@@ -149,23 +149,34 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                     jobs.append(
                         matchup(pop, seed, arm, "early-native-v4", early, None, 32)
                     )
+                if final := grid.get(MEDIUM.updates):
+                    jobs.append(
+                        matchup(
+                            pop, seed, arm, "native-v4", final, None, ENDPOINT_DEALS
+                        )
+                    )
             if MEDIUM.updates not in complete or MEDIUM.updates not in exact:
                 continue
             candidate, control = exact[MEDIUM.updates], complete[MEDIUM.updates]
-            native_endpoints: list[tuple[BatchClosure, CheckpointRef]] = [
-                ("exact-quota", candidate),
-                ("complete-games", control),
-            ]
             if pair := time_pair(exact, complete):
                 jobs.append(
                     matchup(
                         pop, seed, "exact-quota", "equal-time", *pair, ENDPOINT_DEALS
                     )
                 )
-                if pair[0].key != candidate.key:
-                    native_endpoints.append(("exact-quota", pair[0]))
-                if pair[1].key != control.key:
-                    native_endpoints.append(("complete-games", pair[1]))
+                for arm, checkpoint in zip(reversed(ARMS), pair, strict=True):
+                    if checkpoint.at["updates"] != MEDIUM.updates:
+                        jobs.append(
+                            matchup(
+                                pop,
+                                seed,
+                                arm,
+                                "native-v4",
+                                checkpoint,
+                                None,
+                                ENDPOINT_DEALS,
+                            )
+                        )
             jobs.append(
                 matchup(
                     pop,
@@ -177,12 +188,6 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                     ENDPOINT_DEALS,
                 )
             )
-            for arm, checkpoint in native_endpoints:
-                jobs.append(
-                    matchup(
-                        pop, seed, arm, "native-v4", checkpoint, None, ENDPOINT_DEALS
-                    )
-                )
     return jobs
 
 

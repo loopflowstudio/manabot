@@ -39,5 +39,6 @@ Etude admitted these four run IDs at the revision above. At 19:02 UTC, two had r
 
 - 2026-12-04 UTC — At the first u100 checkpoint, Etude 0.5.3 rejected the duplicate tournament name in `_eval_job` before scoring. Removed the redundant argument. Both SDK versions declared the same 32 TLA and 32 FDN deals for `exact-quota@40901`. [Launcher compatibility Task](loopflow://manabot/task/6122bc)
 - 2026-12-04 UTC — Etude queued `tla_batch_closure/evals-35552c5bc0b9` on owned `mini-r2` from scoring revision `e0c68a6a2e`. Seed 40902's exact-quota learner started on two-slot L4 `colab-l4-4x-s2-b9eb8d249180`, sharing with `tla_fdn_champion/w384l8@65501`.
+- 2026-12-04 UTC — Released each u800 policy's two 160-deal native-v4 evaluations when that policy is saved. An offline comparison found identical tournament declarations once both arms were available, including the matched-time matchup.
 
 At u1 each exact-quota seed completed four games. The bootstrap fractions were 98.46% (40901) and 98.46% (40902), with value-target standard deviations of 0.100 and 0.093, respectively. The first complete-games seed to reach u1 (40902) completed 259 games, with a zero bootstrap fraction and a target standard deviation of 0.189. These are opening-update diagnostics. The held-out comparisons are pending.
