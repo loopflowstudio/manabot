@@ -21,3 +21,4 @@
 
 - Compare decision throughput within each training seed. Seed 66901 uses Colab L4, and the requested seed 66902 placement uses the existing shared RTX PRO 6000 Blackwell rental. Record the actual concurrent load and launcher cost for each.
 - On the shared 16 GiB Mini, use one Etude evaluation worker, one four-leg deal per assignment, and a 128 MiB MLX buffer cache. Keep the declared deals, opponents, replay checks, and calibration precision.
+- Use one fifth attempt for scalar seed 66901 to carry its u393 rolling save through u400 within the original dollar cap. After both Blackwell workers stopped, resume seed 66902 together on Colab G4. Keep the launcher costs and the cross-device timing visible.

@@ -81,16 +81,16 @@ The checks found zero numerical faults in the delivered updates. All 44 failed g
 
 ### Run inventory and costs
 
-Freeze commit: `0c2590dd62201186b45606f6e008ee0dbcfb3ed3`. All delivered evidence—both update-200 raw policies, exposure and health summaries, game-attempt ledgers, 44 deterministic replay reproductions, and action-cutoff samples—is published in the artifact store and tracked in [`experiments/data.manifest.json`](../data.manifest.json).
+Etude reported the following states and cumulative costs at 19:54 UTC on December 4. Every training attempt used commit `0c2590dd62201186b45606f6e008ee0dbcfb3ed3`.
 
-| Etude run ID | Frozen commit | Last observed update | Latest rolling save in R2 | Raw checkpoints in R2 | Last launcher cost shown |
-| --- | --- | --- | --- | --- | --- |
-| `tla_fdn_value_head/scalar@66901` | `0c2590dd6220` | 235 (metrics) | 233 (`save-00000067`) | 0, 100, 200 | ~$0.80, before rental end |
-| `tla_fdn_value_head/wdl@66901` | `0c2590dd6220` | 228 (metrics) | 225 (`save-00000067`) | 0, 100, 200 | ~$0.80, before rental end |
-| `tla_fdn_value_head/scalar@66902` | `0c2590dd6220` | 1 (launcher) | None delivered | 0 | ~$0.01, cancelled |
-| `tla_fdn_value_head/wdl@66902` | `0c2590dd6220` | Not started | None | None | No machine acquired |
+| Etude run ID | Released updates in R2 metrics | Latest rolling save | Raw updates in R2 | Launcher cost |
+| --- | ---: | ---: | --- | ---: |
+| `tla_fdn_value_head/scalar@66901` | 393 | 393 | 0, 100, 200, 300 | ~$1.43 |
+| `tla_fdn_value_head/wdl@66901` | 400 | 400 | 0, 100, 200, 300, 400 | ~$1.42 |
+| `tla_fdn_value_head/scalar@66902` | 21 | 21 | 0 | ~$0.57 |
+| `tla_fdn_value_head/wdl@66902` | 24 | 20 | 0 | ~$0.18 |
 
-Etude's Colab provider confirmed at 15:11 UTC on December 4 that neither training rental was assigned and the account had zero active assignments. The last R2 session output arrived at 14:26 UTC. Final launcher costs and the exact remaining balance under the $6.00 experiment ceiling are unknown while the Etude server on `mini-r2` is offline. Owned evaluation on `mini-r2` has $0.00 rental cost.
+WDL on seed 66901 succeeded. The L4 used for its final attempt was released. The other three runs were queued after Colab declined capacity. Both seed 66902 workers on Blackwell stopped. Other experiments still occupy their shared rental. Evaluation uses owned `mini-r2` at $0.00 rental cost.
 
 ### Dated change log
 
@@ -107,24 +107,23 @@ Etude's Colab provider confirmed at 15:11 UTC on December 4 that neither trainin
 - **2026-12-04 18:55 UTC.** After direct admission on Blackwell encountered a missing launcher credential, a busy supply lock, and a refusal to fund the full 5.9-hour window, Etude's queue placed `scalar@66902` and `wdl@66902` together on the existing `rp-pro6000-s8-5c12f36fe9e7` rental. Both were setting up on the frozen revision, sharing the machine with five other runs.
 - **2026-12-04 19:24 UTC.** The shared Blackwell ran the first eight updates in 648 active seconds for scalar and 673 for WDL. Etude stopped scalar's first Blackwell attempt after 21 reported updates and automatically allocated its third of four attempts. Requested cancellation of the pair to preserve the final scalar attempt and the remaining budget for Colab. The worker cancelled the third scalar attempt before setup. Its courier needed the run address from the existing assignment to deliver that cancellation receipt. [Etude cancellation defect](loopflow://etude/task/f141f9)
 
+- **2026-12-04 19:47 UTC.** WDL on seed 66901 finished u400 with 16,955,871 learner decisions and 109,015 completed games in 35,159 active seconds. Scalar saved u393 when its fourth attempt ended. Queued a fifth attempt for its last seven updates with an 11.85-hour cumulative time allowance and the original dollar cap. Both seed 66902 arms entered the G4 queue together after the Blackwell cancellation receipts arrived. Colab declined immediate admission to both the L4 and G4.
+- **2026-12-04 19:54 UTC.** Etude sealed 126 four-leg u200 deal matches on `mini-r2`. All 504 games passed replay. The scalar–heuristic matchup finished both sets. Scalar scored 46.9% on Foundations and 38.3% on Avatar, or 42.6% averaged equally (whole-deal 95% interval 37.5–47.7%). Head-to-head play and calibration are pending.
+
 ### Training ledgers, numerical health, failed-game replays, and action cutoffs
 
-**Numerical health:** Every delivered update row on seed 66901 (updates 1–235 for `scalar@66901`, updates 1–228 for `wdl@66901`) reported `0.0` across `numerical/nonfinite_count`, `numerical/rejected_steps`, `numerical/skipped_steps`, `numerical/legal_underflow_count`, and `numerical/empty_actor_batch`. `scalar@66902` delivered no numerical-health rows. Both seed 66901 runs recorded `stored_outcome.state = "stopped"` with `dropped = 0`, `incomplete = 0`.
+All five numerical health counters were zero on every delivered update for each arm. Coverage was 393 and 400 rows for scalar and WDL on seed 66901, and 21 and 24 rows on seed 66902. The counters cover nonfinite values, rejected steps, skipped steps, legal-action underflow, and empty actor batches.
 
-**Game-attempt ledgers and deterministic replays:** The five ledgers record **127,323 attempts**. Of those, 127,279 games completed and 44 failed with `resource_limit` (0.035% of attempts).
+Across nine training ledger segments, 230,564 game attempts completed and 52 hit an observation capacity (0.023% of 230,616 attempts). All 52 failed attempts replayed on the frozen source with matching action binding, failure decision, and error. The artifact store holds the seed, matchup, original action prefix, final frame, and reconstructed Commands. Attempt counts include a scalar seed 66902 game that recurred after training restarted from initialization.
 
-| Run | Ledger segment | Completed games | Resource-limit failures | Replays matched (binding, decision, error) |
-| --- | --- | ---: | ---: | ---: |
-| `scalar@66901` | Initial rental (`u0 → u169`) | 46,148 | 17 | 17 / 17 |
-| `scalar@66901` | Resume (`attempts-0001`) | 18,465 | 6 | 6 / 6 |
-| `wdl@66901` | Initial rental (`u0 → u169`) | 46,107 | 15 | 15 / 15 |
-| `wdl@66901` | Resume (`attempts-0001`) | 16,301 | 5 | 5 / 5 |
-| `scalar@66902` | Cancelled third-slot attempt (`attempts-0000`) | 258 | 1 | 1 / 1 |
-| **Total** | | **127,279** | **44** | **44 / 44** |
+| Run | Completed attempts by segment | Capacity failures by segment | Failures reproduced |
+| --- | --- | --- | ---: |
+| `scalar@66901` | 46,148 / 18,465 / 43,213 | 17 / 6 / 1 | 24 |
+| `wdl@66901` | 46,107 / 16,301 / 47,691 | 15 / 5 / 2 | 22 |
+| `scalar@66902` | 258 / 5,706 | 1 / 2 | 3 |
+| `wdl@66902` | 6,675 | 3 | 3 |
 
-- Failure causes: **38** exceeded 96 permanents on one side (`agent_permanents` or `opponent_permanents > 96`, tracked in [MTG-548](loopflow://manabot/task/MTG-548)) and **6** exceeded 32 stack objects (`stack 33 > 32`, tracked in [MTG-584](loopflow://manabot/task/MTG-584)).
-- All 44 reproduced deterministically on the frozen source (`matches_binding`, `at_retained_failure`, and `matches_error` all `true`); the first 32 were replayed on `mini-r2` and the remaining 12 locally after `mini-r2` went offline. Published files retain each seed, matchup, original action prefix, final frame, and reconstructed revision-bound Commands.
-- The original `wdl@66901` log recorded an HTTP 400 during final transfer of its first game-attempt ledger, but the R2 object was readable in full and contained 46,107 completed games (matching the saved game counter exactly) plus 15 failures.
+In 44 failed attempts one side exceeded 96 permanents. The remaining eight exceeded 32 stack objects. The original WDL segment on seed 66901 logged an HTTP 400 during final transfer, but the R2 ledger included all 46,107 completed games plus the 15 failures. [Permanent limit (MTG-548)](loopflow://manabot/task/MTG-548) · [Stack limit (MTG-584)](loopflow://manabot/task/MTG-584)
 
 **First-legal action cutoffs:**
 
@@ -133,10 +132,13 @@ Etude's Colab provider confirmed at 15:11 UTC on December 4 that neither trainin
 | `scalar@66901` | `action-cutoff-4f25e5af88174deea4ae6844734a3d6e.json` | 17,552.7 | 7,020,211 | 1 | 4 | ChooseTarget (1) |
 | `scalar@66901` | `action-cutoff-3f1363dc29744759b6f19260de1e1e92.json` | 67.8 | 41,904 | 32 | 123 | Priority (28), LookAndSelect (3), ChooseTarget (1) |
 | `wdl@66901` | `action-cutoff-3daa7413cb4a437db247affec7630ce7.json` | 17,694.6 | 7,116,103 | 2 | 9 | DeclareBlocker (2) |
+| `scalar@66901` | `action-cutoff-0d6ab3e21164465e9b70bf2c89439d13.json` | 12,819.8 | 7,282,360 | 0 | 0 | — |
+| `wdl@66901` | `action-cutoff-d804d0a6d71e452a9606f436b724eebf.json` | 12,551.4 | 7,408,766 | 0 | 0 | — |
+| `scalar@66902` | `action-cutoff-81e1376c6b884847a9e3b1fe0444431a.json` | 1,491.7 | 865,751 | 0 | 0 | — |
 
 ### Published artifacts and checkpoint digests
 
-All 22 result files under `experiments/data/tla_fdn_value_head/` are uploaded to the artifact store and verified against [`experiments/data.manifest.json`](../data.manifest.json). Fetch them with:
+The 38 result files under `experiments/data/tla_fdn_value_head/` are uploaded to the artifact store and verified against [`experiments/data.manifest.json`](../data.manifest.json). Fetch them with:
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/tla_fdn_value_head
@@ -149,7 +151,7 @@ uv run --extra artifacts python -m manabot.data fetch experiments/data/tla_fdn_v
 
 ### Recovery and diagnostic commands
 
-When `mini-r2` recovers, inspect its existing evaluation process and local Etude records before retrying matches or launching additional rentals. Fetch the two manifest corpora and set the experiment ceiling before launching with Etude SDK 0.5.3. Submit paired arms to `--rent colab-l4-4x-s3` (or `colab-g4-s8` if quoted within the same ceiling), keeping both arms of a seed on the same hardware class and each run within its $1.50 cumulative allowance.
+Inspect the current evaluation and local Etude records on `mini-r2` before retrying matches or launching additional rentals. Fetch the two manifest corpora and set the experiment ceiling before launching with Etude SDK 0.5.3. Submit paired arms to `--rent colab-l4-4x-s3` (or `colab-g4-s8` if quoted within the same ceiling), keeping both arms of a seed on the same hardware class and each run within its $1.50 cumulative allowance.
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json experiments/data/mtg540/pools-v1/corpus.json

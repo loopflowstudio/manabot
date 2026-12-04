@@ -113718,6 +113718,10 @@
    "sha256": "8582b54e459a267fa4888f7f5d3a3544a3bc5e434eba28b9c79fd4873a288115",
    "bytes": 113208466
   },
+  "experiments/data/tla_fdn_value_head/scalar@66901/action-cutoff-0d6ab3e21164465e9b70bf2c89439d13.json": {
+   "sha256": "4d46d16fe6063596407f7876fdbece8cacea332636b5770fd589db98440db92c",
+   "bytes": 913972
+  },
   "experiments/data/tla_fdn_value_head/scalar@66901/action-cutoff-3f1363dc29744759b6f19260de1e1e92.json": {
    "sha256": "21baa29d7d0556fe9f98bf72ab211345fb849faea2dba4cc3c3d55ea92387d8b",
    "bytes": 931894
@@ -113729,6 +113733,10 @@
   "experiments/data/tla_fdn_value_head/scalar@66901/attempts-0001.json": {
    "sha256": "4d4994655a751115e3f5d4d05d9d8c1aa9d754bfa5c28aec71064ecca47f9fd6",
    "bytes": 60008
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66901/attempts-0002.json": {
+   "sha256": "0fd268d9ddcb374c802e7dd0acf7d933dd1245b3f0af5e6c3a86ace16d8bc563",
+   "bytes": 19625
   },
   "experiments/data/tla_fdn_value_head/scalar@66901/attempts-u169.json": {
    "sha256": "e638a15bb0e1ec6807ffb46223c942525d2b52f958a367dba2f6cac34f30e1de",
@@ -113742,9 +113750,17 @@
    "sha256": "b8c4382412c64addab14079adf42853bc3659a61acaf312a31cf8a4e56f5d046",
    "bytes": 190237
   },
+  "experiments/data/tla_fdn_value_head/scalar@66901/replays-0002.json": {
+   "sha256": "03892b57f825fd9c41b71d9aeca8c621fdbbc6406412ee5eaf43334d90606d15",
+   "bytes": 52125
+  },
   "experiments/data/tla_fdn_value_head/scalar@66901/replays-u169.json": {
    "sha256": "07d93a1175d22701a30381d3e5e0d914c46f85411475a276866325eeedbd2777",
    "bytes": 479374
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66901/training-u393.json": {
+   "sha256": "0130533a2517a52c969ef7f94685a6d6b07685e87d9671eae20c6021aa10ee23",
+   "bytes": 2321
   },
   "experiments/data/tla_fdn_value_head/scalar@66901/u169.json": {
    "sha256": "525549467838a824a0fa00cc957e1e5f261e75a0474240fa562ad95af67ee478",
@@ -113754,9 +113770,17 @@
    "sha256": "1fbbd98dcf1aa7e6616bb84314c6b4f3b2f45f675f529316012308bb3dc32995",
    "bytes": 831
   },
+  "experiments/data/tla_fdn_value_head/scalar@66902/action-cutoff-81e1376c6b884847a9e3b1fe0444431a.json": {
+   "sha256": "1d1a7aea9f6d4a8b432c0e8752977885a5d08ce5534ede37bb2107edaefb0a6f",
+   "bytes": 913960
+  },
   "experiments/data/tla_fdn_value_head/scalar@66902/attempts-0000.json": {
    "sha256": "5fe9b8212f96eb5c6ab9fc5866b68e55bc460466b3e3204ae9a5db3726d55945",
    "bytes": 9707
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66902/attempts-0001.json": {
+   "sha256": "fd8d8cf4315bf6d0ab06da034995a0599d39de04a658dc7adbb104f6c1d10a86",
+   "bytes": 23927
   },
   "experiments/data/tla_fdn_value_head/scalar@66902/delivery.json": {
    "sha256": "bed72bdf3f799921d484a171a0b6ec0d24d41e41c391c9ec5dbaa7749a51fb5c",
@@ -113766,17 +113790,37 @@
    "sha256": "3525f14cfe3a7ba5c6b0a7dc86d0c496d7077eece5fdcc79d0f70476bef2da30",
    "bytes": 29203
   },
+  "experiments/data/tla_fdn_value_head/scalar@66902/replays-0001.json": {
+   "sha256": "ba88b821357fbc661926d737a503a20e975ba2754cba35cb0b758f313b5d3b67",
+   "bytes": 93566
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66902/training-u21.json": {
+   "sha256": "8c071838a220eda0d789eaec5c4b590d2a191caf44009c0580c3745258fc71c2",
+   "bytes": 1084
+  },
   "experiments/data/tla_fdn_value_head/wdl@66901/00000200-raw.safetensors": {
    "sha256": "49f97a20410bb0487e0af5dd5fb43f56f5423ed3e83a794096cbe6a9f56d7c74",
+   "bytes": 113211554
+  },
+  "experiments/data/tla_fdn_value_head/wdl@66901/00000400-raw.safetensors": {
+   "sha256": "d67258378cd397fbb56f4f33cf7bb008d44e3fbd6aa4709bc2a3058965e49d47",
    "bytes": 113211554
   },
   "experiments/data/tla_fdn_value_head/wdl@66901/action-cutoff-3daa7413cb4a437db247affec7630ce7.json": {
    "sha256": "9f7480ba7696c492c660ae67fd9135b902fbd53f6e8e72c588a88bc3cd21b4fd",
    "bytes": 919941
   },
+  "experiments/data/tla_fdn_value_head/wdl@66901/action-cutoff-d804d0a6d71e452a9606f436b724eebf.json": {
+   "sha256": "4e5c460846095ac331ef3db0203c77e3784704e068d209d56ab7d8fc715fda70",
+   "bytes": 913967
+  },
   "experiments/data/tla_fdn_value_head/wdl@66901/attempts-0001.json": {
    "sha256": "c17a75397fa60864db7b14d595b24a0a81ec3ffede70f673c7a85b682e8f1d17",
    "bytes": 41977
+  },
+  "experiments/data/tla_fdn_value_head/wdl@66901/attempts-0002.json": {
+   "sha256": "1ee5c7e4bd3ff81066c32dedb45a205c56eb64537a54f8ff848aee2941948b97",
+   "bytes": 15683
   },
   "experiments/data/tla_fdn_value_head/wdl@66901/attempts-u169.json": {
    "sha256": "6e212004c668c6c91ca447460909068e4a0a416403291ca048fd1f2f50bc9351",
@@ -113790,9 +113834,17 @@
    "sha256": "d6b990030a8db682e9b024eba5ccc22ce5791be113615d0fea18ff362c0a307c",
    "bytes": 107117
   },
+  "experiments/data/tla_fdn_value_head/wdl@66901/replays-0002.json": {
+   "sha256": "5ac102750283ad94891605a3024765746749805159be898bde2f195363806b76",
+   "bytes": 37481
+  },
   "experiments/data/tla_fdn_value_head/wdl@66901/replays-u169.json": {
    "sha256": "3207377c51f40fe6857180c55b4aaceba3182b9df9b1655a243a760fd42d4e93",
    "bytes": 366477
+  },
+  "experiments/data/tla_fdn_value_head/wdl@66901/training-final.json": {
+   "sha256": "49b9fd6a388191933246d7d336bd6eab457b27a5041d4b781d6e48aed5633e12",
+   "bytes": 3516
   },
   "experiments/data/tla_fdn_value_head/wdl@66901/u169.json": {
    "sha256": "f98036681659e835ff037cacad109aee6090a26a86fc510d70b8680124b9e789",
@@ -113801,6 +113853,18 @@
   "experiments/data/tla_fdn_value_head/wdl@66901/u200.json": {
    "sha256": "20ba9731643dc99958ce19c7997518d04822b5d7036d3ea125587b44d5da3f4b",
    "bytes": 827
+  },
+  "experiments/data/tla_fdn_value_head/wdl@66902/attempts-0000.json": {
+   "sha256": "59f9ce1be0bab5f567a32344497223474306c06a92fa692d8237379844cf4241",
+   "bytes": 26431
+  },
+  "experiments/data/tla_fdn_value_head/wdl@66902/replays-0000.json": {
+   "sha256": "29755818b7f410b93634c0b7418f104b166a82cc115bc5dc25dbe29348b9045f",
+   "bytes": 76593
+  },
+  "experiments/data/tla_fdn_value_head/wdl@66902/training-u24.json": {
+   "sha256": "8b1b1b9efb3249ca4a219a436580828f6ff1244ab0eeaedbb808d0c503406d75",
+   "bytes": 1083
   },
   "experiments/data/tla_learning_utilization/cost_and_utilization_breakdown.svg": {
    "sha256": "045a2268f993c6fb927f058bfcce5af52fd2f79e888f06d519439d063afeb3c1",
