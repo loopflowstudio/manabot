@@ -321,7 +321,8 @@ matched its frozen digest and named `25f1c26f513f` as its writer.
 
 Etude sealed 1,536 standing deals and their replay evidence in
 `r2://manabot/jobs/tla_scene_throughput`, under run
-`tla-scene-throughput-agents-v1-72817fda9529`. The supplying deals contain
+`tla-scene-throughput-agents-v1-72817fda9529`. The renderer uses that run's
+recorded seatings, checkpoints, outcomes and replay receipts. Those deals contain
 6,144 attempted legs, 6,143 valid outcomes, and 6,144 successful Command
 replays, including the interrupted leg. Scoring used local compute.
 
@@ -333,10 +334,10 @@ of both attempts replayed. A second retry,
 release optimization and reached `ObservationCapacity` at
 `opponent_permanents 113 > 96`. The deal kept its original match key
 `5beec510ab648d427f3cb42c7a6ab082b0f6c772dea3e913d4803be1f6f660bd`,
-checkpoints, seeds, and time limit in both retries. The supplying attempt
-has 63 complete deals and three valid legs of deal 39. This limits the
-frozen study to one complete equal-update seed pair. The arena retains
-both timeouts and the capacity error.
+checkpoints, seeds, and time limit in both retries. The arena retains both
+recovery runs as diagnostics. In the sealed scoring run, seed 60903 has
+63 complete equal-update deals and three valid legs of deal 39. This limits
+the frozen study to one complete equal-update seed pair.
 
 ## Running
 

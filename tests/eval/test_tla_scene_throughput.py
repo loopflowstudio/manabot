@@ -7,6 +7,7 @@ from pathlib import Path
 
 from etude.checkpoints import CheckpointRecord
 from etude.controller.declarations import read_training_jobs
+from etude.eval.query import statsdb
 from etude.eval.records import Benchmark, Match, assemble
 from etude.eval.result import Result
 from etude.eval.tournament import evaluating, played
@@ -18,6 +19,7 @@ import pytest
 
 from experiments import tla_scene_throughput as study, tla_scene_timing as timing
 from experiments.tla_frontier import corpus
+from manabot.eval.tla_control import read_endpoint_deals
 from manabot.eval.tla_trophy_deals import held_out_deal, held_out_pairing
 from manabot.infra.identity import canonical_sha256
 from manabot.recipes.tla_trophy_pools import POOLS, corpus_input, corpus_path
@@ -267,7 +269,7 @@ def deal_result(
     )
 
 
-def test_report_requires_complete_replayed_deals_and_shows_missing_admission(
+def test_report_uses_sealed_seatings_and_complete_replayed_deals(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "home"))
@@ -345,12 +347,57 @@ def test_report_requires_complete_replayed_deals_and_shows_missing_admission(
                 ),
             )
 
+    superseded = next(
+        call.match
+        for call in calls
+        if call.seating == study.seating_name(first, "time", 400, 0)
+    )
+    with evaluating(
+        job.tournament.environment,
+        experiment=experiment,
+        matches=[superseded],
+        directory=tmp_path,
+        run="later-delivery",
+    ) as active:
+        active.store(
+            superseded, deal_result(superseded, (0, 0, 0, 0), tmp_path / "blobs")
+        )
+    with statsdb(experiment, tmp_path) as db:
+        [latest] = read_endpoint_deals(
+            [superseded], db=db, environment=job.tournament.environment
+        )
+    assert (latest.run, latest.score) == ("later-delivery", 0)
+
+    scene_run = f"scene@{first}"
+    with recording(
+        experiment=experiment,
+        run=scene_run,
+        job="scene",
+        seed=first,
+        config=study.recipe("scene", 400),
+        clocks=("updates", "training_seconds"),
+        directory=tmp_path,
+        strict=True,
+        resume=True,
+    ) as active:
+        newer = checkpoint(scene_run, 405, 200)
+        active.checkpoint(newer.artifact, newer.at)
+    updated = state_of(read_all(tmp_path, experiment), experiment, retained=())
+    new_time_partner = next(
+        point.candidate
+        for point in study.comparison_schedule(updated)
+        if point.seed == first and point.panel == "time" and point.update == 400
+    )
+    assert new_time_partner is not None and new_time_partner.at["updates"] == 405
+
     view = study.report(source=tmp_path)
     assert (
         f"| {first} | Equal time | u400 | u400 | 75.0% (50.0%–100.0%) | 6/0/2 | 8/8/8 |"
         in view
     )
     assert f"| {first} | Equal updates | u400 | u400 | 75.0% (50.0%–100.0%) |" in view
+    assert f"| {first} | scene u400 | v11 u400 | 12.5% (0.0%–25.0%) |" in view
+    assert "u405" not in view
     assert f"| {second} | u400 | u400 at 200.00 s," in view
     assert "| Missing | 183.00 s | No Scene raw milestone in the 5% window |" in view
     assert f"| {second} | Equal time | Missing | u400 | — | — | 0/0/0 |" in view

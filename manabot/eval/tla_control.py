@@ -448,8 +448,9 @@ def read_endpoint_deals(
     *,
     db: DuckDBPyConnection,
     environment: Environment,
+    run: str | None = None,
 ) -> list[EndpointDeal]:
-    """Attach the supplying delivery to each match, preserving schedule order."""
+    """Attach deliveries from a named run, or the latest in the environment."""
     if not matches:
         return []
     keys = [match.key for match in matches]
@@ -468,17 +469,20 @@ def read_endpoint_deals(
                 where p.game between 0 and 3 and p.valid and p.score in (0, 0.5, 1)
             ) = 4 then avg(p.score) end
         """
-    # `newest` names the delivery Etude credits across tournament families.
+    delivery = "m.newest = 1" if run is None else "m.run = ? and m.state = 'done'"
+    parameters = [environment.identity, keys]
+    if run is not None:
+        parameters.append(run)
     rows = db.execute(
         f"""
         select m.match, m.run, m.execution, {score}
         from matches m join runs r using (run)
         {join}
-        where r.environment = ? and m.newest = 1
-          and m.match in (select unnest(?::varchar[]))
+        where r.environment = ? and m.match in (select unnest(?::varchar[]))
+          and {delivery}
         group by m.match, m.run, m.execution
     """,
-        [environment.identity, keys],
+        parameters,
     ).fetchall()
 
     config = TypeAdapter(Config)

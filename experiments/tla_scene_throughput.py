@@ -16,14 +16,16 @@ from pathlib import Path
 import re
 from typing import TYPE_CHECKING, Literal, overload
 
-from etude.checkpoints import CheckpointRecord
+from etude.checkpoints import CheckpointRecord, CheckpointRef
 from etude.eval.query import read_blobs, statsdb
 from etude.eval.records import (
     Benchmark,
+    CheckpointPlayer,
     Code,
     Match,
     Seating,
     TournamentRun,
+    assemble,
     checkpoint_player,
 )
 from etude.eval.result import Emit
@@ -204,7 +206,7 @@ def training_jobs(
     ]
 
 
-def active_seconds(checkpoint: CheckpointRecord) -> float | None:
+def active_seconds(checkpoint: CheckpointRecord | CheckpointRef) -> float | None:
     seconds = checkpoint.at.get("training_seconds")
     return (
         seconds if seconds is not None and isfinite(seconds) and seconds > 0 else None
@@ -359,31 +361,13 @@ def clock_label(seconds: float | None) -> str:
     return "Unavailable" if seconds is None else f"{seconds:,.2f} s"
 
 
-def checkpoint_label(point: CheckpointRecord | Code | None) -> str:
-    if isinstance(point, Code):
-        return "native-v4"
+def checkpoint_label(point: CheckpointRecord | CheckpointRef | None) -> str:
     if point is None:
         return "Missing"
     return (
         f"u{frontier.checkpoint_update(point)} at {clock_label(active_seconds(point))}, "
         f"`{point.artifact.sha256}`"
     )
-
-
-def equal_time_table(points: Sequence[Comparison]) -> str:
-    """Write the admission ledger even when a Scene partner cannot be played."""
-    rows = [
-        "| Seed | v11 anchor | v11 raw checkpoint | Scene raw checkpoint | Last Scene clock | Admission |",
-        "| --- | --- | --- | --- | ---: | --- |",
-    ]
-    for point in points:
-        if point.panel == "time":
-            rows.append(
-                f"| {point.seed} | u{point.update} | {checkpoint_label(point.opponent)} "
-                f"| {checkpoint_label(point.candidate)} | {clock_label(point.last_scene_seconds)} "
-                f"| {point.missing_reason or 'Admitted'} |"
-            )
-    return "\n".join(rows)
 
 
 def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
@@ -538,7 +522,7 @@ def read_deal_games(
     return {key: DealGames(scores[key], receipts[key]) for key in keys}
 
 
-def raw_update(checkpoint: CheckpointRecord | None) -> str:
+def raw_update(checkpoint: CheckpointRef | None) -> str:
     return (
         "Missing"
         if checkpoint is None
@@ -603,22 +587,28 @@ def report(*, source: Path | str | None = None) -> Report | str:
         raise ValueError(
             f"expected one stored tournament for {SCORED_RUN}, found {len(held)}"
         )
-    environment = TournamentRun.model_validate_json(
-        storage.get(held[0])
-    ).tournament.environment
-    points = list(comparison_schedule(state))
-    schedules = [
-        [match for seating in point.seatings() for match in seating.matches()]
-        for point in points
-    ]
-    matches = {match.key: match for schedule in schedules for match in schedule}
+    tournament = TournamentRun.model_validate_json(storage.get(held[0]))
+    seatings: dict[str, list[Match]] = defaultdict(list)
+    for call in assemble([tournament]).schedule():
+        assert call.seating is not None
+        seatings[call.seating].append(call.match)
+    matches = {match.key: match for seating in seatings.values() for match in seating}
     with statsdb(EXPERIMENT, storage) as db:
         deliveries = read_endpoint_deals(
-            list(matches.values()), db=db, environment=environment
+            list(matches.values()),
+            db=db,
+            environment=tournament.tournament.environment,
+            run=SCORED_RUN,
         )
         games = read_deal_games(db, storage, deliveries)
     delivered = {deal.match.key: deal for deal in deliveries}
 
+    admission = [
+        "### Equal-time admission",
+        "",
+        "| Seed | v11 anchor | v11 raw checkpoint | Scene raw checkpoint | Last Scene clock | Admission |",
+        "| --- | --- | --- | --- | ---: | --- |",
+    ]
     head_to_head = [
         "#### Scene vs v11",
         "",
@@ -638,37 +628,78 @@ def report(*, source: Path | str | None = None) -> Report | str:
         "| --- | --- | ---: | --- |",
     ]
     progress_rows = []
-    scored_checkpoints: dict[tuple[int, Family, int], CheckpointRecord] = {}
+    scored_checkpoints: dict[tuple[int, Family, int], CheckpointRef] = {}
+    time_points = {
+        (point.seed, point.update): point
+        for point in comparison_schedule(state)
+        if point.panel == "time"
+    }
+    panels: tuple[tuple[Panel, tuple[int, ...]], ...] = (
+        ("time", ANCHORS),
+        ("updates", (ENDPOINT,)),
+        ("scene", PROGRESS),
+        ("v11", PROGRESS),
+        ("partner", ANCHORS),
+    )
+    coordinates = (
+        (seed, panel, update)
+        for seed in SEEDS
+        for panel, updates in panels
+        for update in updates
+    )
     # Every comparison uses the same resample indices in frozen deal order.
     deals = len(DEAL_INDICES)
     resamples = np.random.default_rng(6510).integers(0, deals, (2000, deals))
-    for point, schedule in zip(points, schedules, strict=True):
+    for seed, panel, update in coordinates:
+        schedule = [
+            match
+            for index in DEAL_INDICES
+            for match in seatings.get(seating_name(seed, panel, update, index), ())
+        ]
+        if panel == "partner" and not schedule:
+            continue
+        candidate = opponent = None
+        if schedule:
+            first, second = schedule[0].players
+            assert isinstance(first, CheckpointPlayer)
+            candidate = first.checkpoint
+            if isinstance(second, CheckpointPlayer):
+                opponent = second.checkpoint
+        if panel == "time":
+            point = time_points[seed, update]
+            if not schedule:
+                assert not isinstance(point.opponent, Code)
+                opponent = point.opponent.ref if point.opponent else None
+            status = (
+                "Admitted"
+                if schedule
+                else point.missing_reason or "No recorded seating"
+            )
+            admission.append(
+                f"| {seed} | u{update} | {checkpoint_label(opponent)} "
+                f"| {checkpoint_label(candidate)} | {clock_label(point.last_scene_seconds)} "
+                f"| {status} |"
+            )
         row = score_row(schedule, delivered, games, resamples)
-        candidate = raw_update(point.candidate)
-        if point.panel in ("time", "updates"):
-            comparison = "Equal time" if point.panel == "time" else "Equal updates"
-            assert not isinstance(point.opponent, Code)
+        if panel in ("time", "updates"):
+            comparison = "Equal time" if panel == "time" else "Equal updates"
             head_to_head.append(
-                f"| {point.seed} | {comparison} | {candidate} | {raw_update(point.opponent)} | {row} |"
+                f"| {seed} | {comparison} | {raw_update(candidate)} | {raw_update(opponent)} | {row} |"
             )
         else:
-            family = "scene" if point.panel == "partner" else point.panel
-            anchor = f"v11 u{point.update}" if point.panel == "partner" else "—"
-            update = (
-                frontier.checkpoint_update(point.candidate)
-                if point.candidate
-                else point.update
+            family = "scene" if panel == "partner" else panel
+            anchor = f"v11 u{update}" if panel == "partner" else "—"
+            scored_update = (
+                frontier.checkpoint_update(candidate) if candidate else update
             )
-            if point.candidate is not None and any(
-                match.key in games for match in schedule
-            ):
-                scored_checkpoints[point.seed, family, update] = point.candidate
+            if candidate is not None and any(match.key in games for match in schedule):
+                scored_checkpoints[seed, family, scored_update] = candidate
             progress_rows.append(
                 (
-                    point.seed,
+                    seed,
                     family,
-                    update,
-                    f"| {point.seed} | {family} {candidate} | {anchor} | {row} |",
+                    scored_update,
+                    f"| {seed} | {family} {raw_update(candidate)} | {anchor} | {row} |",
                 )
             )
     for (seed, family, update), policy in sorted(scored_checkpoints.items()):
@@ -679,7 +710,7 @@ def report(*, source: Path | str | None = None) -> Report | str:
         )
     return "\n\n".join(
         (
-            "### Equal-time admission\n\n" + equal_time_table(points),
+            "\n".join(admission),
             "\n".join(head_to_head),
             "\n".join(progress + [row for *_, row in sorted(progress_rows)]),
             "\n".join(checkpoints),
