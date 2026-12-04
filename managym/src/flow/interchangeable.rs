@@ -2253,6 +2253,19 @@ fn decompose_foldable_action(action: &Action) -> Option<(ActionShell, FoldSubjec
 }
 
 impl Game {
+    /// Pair each candidate with whether live rules state names it individually.
+    pub(super) fn object_references<'a>(
+        &'a self,
+        objects: &'a [ObjectId],
+    ) -> impl Iterator<Item = (ObjectId, bool)> + 'a {
+        let census = ReferenceCensus::run(self, objects);
+        objects
+            .iter()
+            .copied()
+            .enumerate()
+            .map(move |(index, object)| (object, census.is_named(index)))
+    }
+
     /// Folded copies for the currently published action space, as
     /// `(surviving_action_index, folded_object)` pairs.
     pub fn action_aliases(&self) -> &[(usize, ObjectId)] {
