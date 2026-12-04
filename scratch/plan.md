@@ -47,65 +47,62 @@ F1 (unreadable decision settles one game, `GameOutcome="unreadable"`), F2
 this branch does not land soon), F3 (Scene anchors) and F4 (decision-only
 `replay_config`) closed in R8/R9. Detail in git history of this file.
 
-## ML-parity review 2026-12-03 (Astra, at `251b6de12`; page `scratch/concept-review.html`)
+## ML-parity review 2026-12-03 (Astra, at `251b6de12`): settled
 
-Headline: **a saved Scene policy does not reproduce its own collection
-distribution.** Seed-40904 u400 raw checkpoint (sha256 `755c60e9…`), CPU fp32,
-`priority_root(("Opt","Unsummon","Island"),("Island","Island","Hill Giant"))`,
-seed 609: train-mode max |Δ legal log-prob| 0.0083, |Δ value| 0.035; eval-mode
-control 2.4e-7 / 1.5e-8. Cause: `identity_dropout` redraws a whole-lookup mask
-on every forward while the collector runs in `.train()` under `no_grad` and its
-RNG snapshot covers only the action sampler. The R11 17/64 result therefore
-measures this implementation, not the Scene representation.
+M1–M7 (card identity without learned ids or dropout, v11-style critic/actor/
+projection, Turn rulebook removed, board facts, contextual GRU at depth 2 and
+LR cap 1e-4) were built in R12a/R12b/R12d and verified by the R13 review
+(`e4fb564e3`). Detail in git history of this file.
 
-Findings, each scheduled in R12 below:
+## R14 ML review 2026-12-03 (at `0425aa655`, commit `127c1083e`; page `scratch/concept-review.html`)
 
-- **M1 Card identity.** `input.py:54–86,205–219,395–399` splits printed text by
-  definition reference; `scene_policy.py:299–315,348–422` embeds a learned id at
-  the node and inside words; `scene/checkpoint.py:23–71` and
-  `backends/torch/checkpoint.py:365–384` bind/reorder those rows. Delete the
-  split, `node_cards`, dropout config and card-weight rebinding. A printing is
-  its public program via `card_bank`; a `DefinitionRef` inside an instruction
-  expands to the same content on the host (live reference closure, back-edge
-  to the generic reference marker on a cycle; 295/1,616 catalog definitions
-  hold references, Hare Apparent self-references). Keep catalog coordinates
-  for host lookup, word binding and printed-content digest. Naming keeps a
-  public name literal on name/group endpoints and committed choices (Bear Cub
-  and Runeclaw Bear have byte-identical programs).
-- **M2 Critic.** `scene_policy.py:214–217,513–525` vs `policy.py:238–251,991–1015`:
-  use `sum(count·relu(W h + b))/sum(count)` over live nodes (fp32 accumulate),
-  concat viewer and Turn rows, hidden ReLU layer, scalar out. Pooling physical
-  rows or pooling before the nonlinearity is wrong (three Islands → one row).
-- **M3 Actor.** Keep source/target/binding/multiplicative inputs; hidden linear
-  via `layer_init`, final gain 0.01, zero bias, ReLU.
-- **M4 Projection.** `scene_policy.py:423–436`: one two-layer `ProjectionLayer`
-  per kind; printed-card stream, summed live text and node columns each get
-  their own LayerNorm; absent streams are exact zero. Multiplicity stays in
-  the count path.
-- **M5 Turn rule names.** Delete the nine constant rulebook words copied onto
-  every Turn (`scene/mod.rs:971,1103–1113`). **Taken (headless), for review:**
-  revisits the redesign's fixed rulebook; alternative was keeping it as a
-  harmless constant. Passed over because it is a constant offset the Turn kind
-  embedding already supplies, and it costs preparation every frame.
-- **M6 Board facts (Q1a taken).** Readiness from the shared predicate at
-  `agent/observation.rs:1875` (haste, layered creature status);
-  `lands_played_this_turn` on the active Player (zero otherwise; effect-put
-  lands do not count; not v11's `LAND_ENTERED`); effective type and evergreen
-  keyword changes from the viewer-safe characteristics (earthbent land →
-  creature with haste); token status (Epiphany copy); spent exhaust (Bitter
-  Work in 3 frontier mains, Mai in 8). Redundant printed mana/frame columns are
-  a later one-factor test, not in the first comparison (Q1b passed over).
-- **M7 Encoder (Q2a taken).** Contextual packed GRU, depth 2, LR cap 1e-4,
-  preserving native instruction spans. No depth/LR change in the first
-  comparison. Q2b (one-factor development screen before the paired run) passed
-  over: a one-seed screen cannot settle strength, and changing several things
-  at once would blur the result.
-- Kept as intentional differences: shared board attention, six relation kinds,
-  offered/committed split with per-direction/per-status degree sums, log-count
-  key bias, pre-norm graph trunk, zero-init message outputs (gradients verified
-  nonzero after one step).
-- Offered edges carry private legality; a belief encoder (MTG-659) must derive a
-  viewer-only input before message passing. Deferred below.
+All three R14 targets met (sync, batched heads, fixed-time readout). Research
+readout: keep v11 as the frontier default on this evidence; a CUDA speed
+claim for R14 needs both families measured on the same retained rows (see
+Deferred). Three Fix here findings, all scheduled in R15:
+
+- **E1 Mixed-match device selection.** `eval/agent_loader.select_device()`
+  prefers MLX before it knows the families; a mixed Scene/v11 match then
+  fails with "Scene checkpoints require the Torch evaluation backend" before
+  the first move. Reproduced with MLX availability simulated at the selector
+  and the real u150 Scene / u400 v11 files. Q1a taken (headless, for review):
+  read the assigned checkpoints' families first and pick a common supported
+  Torch target (MPS, else CPU) for automatic or generic Metal selection;
+  explicit MLX with a Scene player raises a family-specific error; v11-only
+  matches keep today's default; record the device actually used. Apply at
+  both composition roots (`eval/agents.py:453` scalar cache,
+  `eval/tla_trophy_deals.py:128` batched). Alternative 1b (require an
+  explicit override) passed over: it gives up a working MPS forward.
+- **E2 Learner milestones.** `checkpoint_learner=True` writes a Scene learner
+  file whose only consumer (`SelfPlay.pretrained`, `self_play.py:359–365,
+  786–796`, `state/learner_checkpoint.py:91–100`) refuses it. Q2a taken
+  (headless, for review): keep fresh-weight Scene starts and refuse
+  `checkpoint_learner=True` for Scene at recipe admission with a message
+  naming the missing fork reader; rolling recovery and raw/EMA publication
+  unchanged. Alternative 2b (warm Scene forks) passed over: needs decodable
+  Scene architecture/word bindings in the fork record and a parent-to-child
+  optimizer-step test — a separate outcome.
+- **E3 Standing scorer identity.** `eval/tla_trophy_deals.py:147–214`
+  fingerprints `manabot/backends`, `manabot/policy` and the engine but not
+  `manabot/scene/` (the worker runs `SceneSpec.prepare` and
+  `input.prepare_rows`); changed `scene/input.py` bytes give the same
+  environment identity. Add the Scene inference-side sources; frozen results
+  keep their recorded identities.
+
+## Review targets (R15)
+
+1. With MLX reported available and no explicit device, a mixed Scene/v11
+   trophy match (scalar `scalar_players` and batched `play_deals`) reaches its
+   first native choice on a Torch device, and the run records that device.
+   A v11-only match still selects MLX. An explicit MLX request with a Scene
+   player raises an error naming the Scene family.
+2. A Scene recipe with `checkpoint_learner=True` is refused at admission
+   (before collection) with a message naming the unsupported fork; a Scene
+   recipe without it still trains, rolls, resumes and publishes as before.
+3. `test_evaluation_environment_hashes_playing_code` (or its neighbour) shows
+   a change to `manabot/scene/input.py` changes the standing environment
+   identity.
+4. `scripts/public_api.py check` and package-boundary tests still pass.
 
 ## Outcome
 
@@ -418,7 +415,8 @@ inside the v11 active-time budgets.
   and 1.575×. All 320 crossed games passed replay.
   [Parity report](../experiments/reports/tla_scene_parity.md)
 - **R13 ML review** (`e4fb564e3`): verified R12d and set the R14 targets.
-- **R14** (`92d870649`, `daa63df75`): verified the sync, batched Scene scoring and replayed the fixed-time comparison. Ready for ML review.
+- **R14** (`92d870649`, `daa63df75`): sync, batched Scene scoring and the fixed-time readout; ML review `127c1083e` met all three targets.
+- **R15 (next, one pass):** E1–E3 above. Teaches nothing new about learning; closes the last front-door failures before ship-review.
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 
@@ -484,6 +482,7 @@ library migration and accounting for these v11 consumers.
   now uses `ProjectionLayer` and `layer_init` from v11's `policy.py`; the v11
   deletion inventory must keep them with the GRU and attention helpers.
   Recorded in the inventory note above when v11 retirement is planned.
+- **CUDA timing of batched R14 scoring** (both families on the same retained frontier rows, same weights, BF16 collection and learner checks): File Task — only needed if a decision depends on Scene's CUDA speed; v11 stays the default.
 - **Equal-time training comparison beyond the readout** (a new paired run
   timed by budget rather than updates): File Task if R14's readout and batching
   change the picture; not needed for this Task's Done when.

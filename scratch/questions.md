@@ -1230,3 +1230,8 @@ in the parity report at `33a21a0f1`.
   per-phase timings and retained-checkpoint comparisons. The benchmark and
   replay receipts are under `.runs/mtg-609-r14/`. Full Rust debug checks
   and Engine Budget remain with CI.
+
+## R14 ML review choices (2026-12-03, headless)
+
+- Q1a taken: mixed Scene/v11 matches auto-select a common Torch target (MPS, else CPU) when MLX is available; explicit MLX + Scene raises. Alternative 1b: require an explicit override.
+- Q2a taken: Scene recipes refuse `checkpoint_learner=True` at admission. Alternative 2b: support warm Scene forks (separate outcome).
