@@ -369,24 +369,24 @@ extension rebuild, `test_pinned_pilot.py`, Engine Budget, Scene projection
 of a trigger division (compiled, not exercised), the full suites and
 `verify_plan.py`.
 
-### Slice 5 — Composing HOB batch (22 cards) + remaining tokens
+### Slice 5 — done in `8ffb97526` (22 composing cards, `recruit()`, Dwarf / 6/6 Dragon / Stone Boulder tokens)
 
-- **Cards unlocked (22 HOB cards):** All 22 cards in Section 1A.
-- **Tokens added (3):** `token.dwarf_2_2_r`, `token.dragon_6_6_r_flying`, `token.stone_boulder` (`managym/cards/src/tokens.rs`).
-- **Files:** `managym/cards/src/{tokens,hob}.rs`, `managym/cards/tests/cards/hob.rs` (add shared `recruit()` helper in `hob.rs`).
-- **Card test roots & focused Cargo filters:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test catalog`
-- **Interactions (author synergy suite at end of `hob.rs`):**
-  - `Recruit` + `Bard, King of Dale` (draws 2, discards 1 nonland, creates **2** Human Soldiers) + exile-replacement on discard (nonland still triggers token via `CardsThisWayMatch`).
-  - `Dwarven Shortsword` + `Bard, King of Dale` (creates two 2/2 Dwarves; player chooses which one to attach to via `SelectCards` from `CreatedThisWay`).
-  - `Silvan Reveler` + discard-exile replacement (exiled land is NOT in graveyard, so it does not enter tapped) vs ordinary land discard (enters tapped) + graveyard landfall return.
-  - `The Black Arrow` + `Old Fat Spider Can't See Me` (prevented 1 damage does NOT destroy the Dragon because `DamagedThisWay` is empty).
-  - `Pinecone Strike` / `Gnashing of Teeth` + `Head of the Hunt` (competing `ExileIfWouldDie` ordering).
-  - `Sound the Trumpets` on uncounterable MV <= 2 spell (still recruits).
-  - `The Misty Mountains Cold` with 4 Treasures + `The Sackville-Bagginses` token-sacrifice life-loss trigger.
-- **Surfaces changed:** Catalog definitions & tokens only; zero engine or Python schema changes.
-- **Cache & scaling:** No new caches; `Esgaroth Garrison` uses existing `pt_cda()` Layer 7a read-set cache.
-- **Obsolete symbols deleted:** None.
+As planned: catalog-only, no engine or schema change. `recruit()` reads the
+discard's `CardsThisWay` LKI, so a Necrodominance-exiled nonland discard still
+makes the Soldier (tested under Bard: two draws, two Soldiers). Findings
+against the sketches: The Misty Mountains Cold is "If you do" (`if_you_do`
+after `sacrifice_this`), not reflexive; Celebrate is "for each opponent"
+(one up-to-one target in two-player); Great Gilded Boat is "whenever you
+attack". The Black Arrow + Old Fat Spider sketch is moot: chapter II prevents
+damage from a *creature*, and the Arrow is not one — the test covers
+Dragon vs non-Dragon instead. Not exercised: Pinecone/Gnashing vs Head of the
+Hunt ordering, an uncounterable spell under Sound the Trumpets, and directed
+tests for Iron Hills Blacksmith, The Mountain-king's Return, Great Gilded Boat
+and Long Lake Nuisance (pure compositions of tested helpers). New shared
+helpers in `hob.rs`: `recruit`, `enters_or_attacks`, `exile_if_it_dies`,
+`hob_equipment`, `hob_saga`. Checks (debug): `--test hob` 89 ok, `catalog`
+22 ok, `observability` 101 ok. Deferred to CI: extension rebuild,
+`test_pinned_pilot.py`, full suites, `verify_plan.py`.
 
 ### Slice 6 — Stress states, fixtures, ledger, and card-batch handoff checks
 
