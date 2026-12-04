@@ -6,7 +6,6 @@ offered edges and the critic reads the board, viewer, and turn.
 """
 
 from collections.abc import Sequence
-from itertools import accumulate
 from typing import NamedTuple, overload
 
 import numpy as np
@@ -26,8 +25,10 @@ from manabot.scene.input import (
     CardBatch,
     PreparedScene,
     ProgramTable,
+    SceneBatch,
+    SceneGraph,
     SceneInput,
-    SceneNodes,
+    pack_nodes,
     prepare,
     prepare_card_batch,
     prepare_rows,
@@ -111,7 +112,7 @@ class SceneBlock(nn.Module):
         nodes: Tensor,
         edges: Edges,
         offsets: Tensor,
-        lengths: list[int],
+        lengths: tuple[int, ...],
         log_count: Tensor,
     ) -> Tensor:
         q, k, v = (
@@ -347,7 +348,7 @@ class ScenePolicy(nn.Module):
         cards = programs.new_zeros((len(definitions), self.config.width))
         return cards.index_add(0, printed.card, programs[printed.text])
 
-    def encode_nodes(self, scene: SceneNodes[Tensor], programs: Tensor) -> Tensor:
+    def encode_nodes(self, scene: SceneGraph[Tensor], programs: Tensor) -> Tensor:
         nodes = self.words(scene.node_kind)
         printed = self.printed_norm(programs[scene.printed_text])
         text = nodes.new_zeros(nodes.shape).index_add(
@@ -374,55 +375,67 @@ class ScenePolicy(nn.Module):
         table = scenes[0].programs
         if any(scene.programs is not table for scene in scenes):
             raise ValueError("Scene minibatch must be prepared together")
-        return self.score_batch(scenes, table)
+        logits, values = self.score_batch(self.pack_inputs(scenes), table)
+        return list(
+            zip(
+                logits.split([len(s.offer_edges) for s in scenes]),
+                values.unbind(),
+                strict=True,
+            )
+        )
 
     def forward_distribution(
         self, obs: Prepared[Tensor], *, inference: "SceneInference | None" = None
     ) -> tuple[Tensor, Tensor]:
         if not isinstance(obs, PreparedScene):
             raise TypeError("ScenePolicy requires prepared Scene rows")
-        scores = self.score_batch(obs.nodes, obs.programs, inference)
-        logits, values = zip(*scores, strict=True)
-        padded = torch.nn.utils.rnn.pad_sequence(logits, batch_first=True)
-        return F.pad(padded, (0, obs.legal.shape[1] - padded.shape[1])), torch.stack(
-            values
-        )[:, None]
+        logits, values = self.score_batch(obs.graph, obs.programs, inference)
+        scores = logits.new_zeros(obs.legal.numel()).index_copy(
+            0, obs.offer_slots, logits
+        )
+        return scores.view_as(obs.legal), values[:, None]
 
     def score_batch(
         self,
-        scenes: Sequence[SceneNodes[Tensor]],
+        scene: SceneBatch[Tensor],
         table: ProgramTable[Tensor],
         inference: "SceneInference | None" = None,
-    ) -> list[tuple[Tensor, Tensor]]:
-        programs = self.encode_programs(table, inference)
-        encoded = self.encode_scenes(scenes, programs)
-        return [
-            self.readout(scene, states)
-            for scene, states in zip(scenes, encoded, strict=True)
-        ]
+    ) -> tuple[Tensor, Tensor]:
+        encoded = self.encode_batch(scene, self.encode_programs(table, inference))
+        return self.readout(scene, encoded)
+
+    def pack_inputs(self, scenes: Sequence[SceneInput[Tensor]]) -> SceneBatch[Tensor]:
+        device = self.words.weight.device
+        return pack_nodes(scenes, torch.cat, lambda array: from_numpy(array, device))
 
     def encode_scenes(
-        self, scenes: Sequence[SceneNodes[Tensor]], programs: Tensor
+        self, scenes: Sequence[SceneInput[Tensor]], programs: Tensor
     ) -> tuple[EncodedScene, ...]:
-        lengths = [len(scene.node_kind) for scene in scenes]
-        offsets = list(accumulate(lengths, initial=0))
-        nodes = torch.cat([self.encode_nodes(scene, programs) for scene in scenes])
-        source = torch.cat(
-            [s.edge_source + i for s, i in zip(scenes, offsets[:-1], strict=True)]
+        """Return per-game states for probes that inspect or blank exact spans."""
+        batch = self.pack_inputs(scenes)
+        nodes, bindings = self.encode_batch(batch, programs)
+        return tuple(
+            EncodedScene(*states)
+            for states in zip(
+                nodes.split(batch.node_lengths),
+                bindings.split([len(s.edge_source) for s in scenes]),
+                strict=True,
+            )
         )
-        target = torch.cat(
-            [s.edge_target + i for s, i in zip(scenes, offsets[:-1], strict=True)]
-        )
-        roles = self.words(torch.cat([s.edge_kind for s in scenes]))
-        texts = programs[torch.cat([s.edge_span for s in scenes])]
-        labels = programs[torch.cat([s.edge_label for s in scenes])]
-        literals = programs[torch.cat([s.edge_literal for s in scenes])]
-        operands = self.operand(torch.cat([s.edge_slot for s in scenes])[:, None])
-        offered = torch.cat([s.edge_offered for s in scenes]).long()
+
+    def encode_batch(self, scene: SceneBatch[Tensor], programs: Tensor) -> EncodedScene:
+        nodes = self.encode_nodes(scene, programs)
+        offered = scene.edge_offered.long()
         bindings = self.edge_norm(
-            roles + texts + labels + literals + operands + self.offered(offered)
+            self.words(scene.edge_kind)
+            + programs[scene.edge_span]
+            + programs[scene.edge_label]
+            + programs[scene.edge_literal]
+            + self.operand(scene.edge_slot[:, None])
+            + self.offered(offered)
         )
-        counts = torch.cat([s.node_count for s in scenes])
+        source, target = scene.edge_source, scene.edge_target
+        counts = scene.node_count
         edges = Edges(
             source,
             target,
@@ -430,21 +443,15 @@ class ScenePolicy(nn.Module):
             message_weights(target, source, offered, counts),
             message_weights(source, target, offered, counts),
         )
-        boundaries = torch.tensor(offsets, device=nodes.device)
         log_count = counts.log()
         for block in self.blocks:
-            nodes = block(nodes, edges, boundaries, lengths, log_count)
-        return tuple(
-            EncodedScene(*states)
-            for states in zip(
-                self.norm(nodes).split(lengths),
-                bindings.split([len(s.edge_source) for s in scenes]),
-                strict=True,
+            nodes = block(
+                nodes, edges, scene.node_offsets, scene.node_lengths, log_count
             )
-        )
+        return EncodedScene(self.norm(nodes), bindings)
 
     def readout(
-        self, scene: SceneNodes[Tensor], encoded: EncodedScene
+        self, scene: SceneBatch[Tensor], encoded: EncodedScene
     ) -> tuple[Tensor, Tensor]:
         offers = scene.offer_edges
         source = encoded.nodes[scene.edge_source[offers]]
@@ -457,10 +464,22 @@ class ScenePolicy(nn.Module):
         # equivalence-class size. Both reductions accumulate in fp32.
         live = self.value_node(encoded.nodes).relu().float()
         count = scene.node_count.float()
-        pooled = (live * count[:, None]).sum(0) / count.sum()
+        games = len(scene.node_lengths)
+        totals = count.new_zeros(games).index_add(0, scene.node_games, count)
+        pooled = (
+            live.new_zeros((games, live.shape[1])).index_add(
+                0, scene.node_games, live * count[:, None]
+            )
+            / totals[:, None]
+        )
         value = self.value(
             torch.cat(
-                (pooled, encoded.nodes[scene.viewer_player], encoded.nodes[scene.turn])
+                (
+                    pooled,
+                    encoded.nodes[scene.viewer_players],
+                    encoded.nodes[scene.turns],
+                ),
+                dim=1,
             )
         )
         return logits.squeeze(-1), value.squeeze(-1)

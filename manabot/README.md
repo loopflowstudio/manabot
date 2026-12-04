@@ -1364,7 +1364,10 @@ checkpoints store `policy_input: "scene"`, their decision settings, their
 architecture receipt, and their writer's learned word keys and node-column
 layout (with the printed-content digest on training saves); collection and
 learner forwards reproduce the same legal log-probabilities and values at
-fixed weights and precision. All-Scene game receipts store the shared decision
+fixed weights and precision. Collection and learning pack each execution
+chunk for one set of node projections and policy and value readouts. Each
+game keeps its own attention sequence and legal action slots.
+All-Scene game receipts store the shared decision
 settings. Scene training records unreadable decisions in the
 [game failure ledger](../docs/training.md#game-failures). Loading a Scene
 checkpoint made with an earlier architecture or node layout reports its

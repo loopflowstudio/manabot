@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from functools import cache, cached_property
+from itertools import accumulate
 from typing import NamedTuple
 
 import numpy as np
@@ -356,7 +357,7 @@ def prepare_card_batch[A](
 
 
 @dataclass(frozen=True)
-class SceneNodes[A]:
+class SceneGraph[A]:
     # Gather each distinct program once per use, then sum at its owning node.
     node_text: A
     text_node: A
@@ -376,6 +377,10 @@ class SceneNodes[A]:
     edge_offered: A
     # Gather the scored edges in action order from the same table used by the trunk.
     offer_edges: A
+
+
+@dataclass(frozen=True)
+class SceneNodes[A](SceneGraph[A]):
     viewer_player: int
     turn: int
     actions: tuple[int, ...]
@@ -387,11 +392,23 @@ class SceneInput[A](SceneNodes[A]):
 
 
 @dataclass(frozen=True)
+class SceneBatch[A](SceneGraph[A]):
+    """One execution chunk in a shared node and edge coordinate space."""
+
+    node_offsets: A
+    node_lengths: tuple[int, ...]
+    node_games: A
+    viewer_players: A
+    turns: A
+
+
+@dataclass(frozen=True)
 class PreparedScene[A](Prepared[A]):
     batch: int
     legal: A
-    nodes: tuple[SceneNodes[A], ...]
+    graph: SceneBatch[A]
     programs: ProgramTable[A]
+    offer_slots: A
     legal_support: bool = True
     bucket_needs: None = None
 
@@ -492,6 +509,69 @@ def prepare_nodes[A](
     )
 
 
+def pack_nodes[A](
+    scenes: Sequence[SceneNodes[A]],
+    concatenate: Callable[[tuple[A, ...]], A],
+    indices: Callable[[np.ndarray], A],
+) -> SceneBatch[A]:
+    """Rebase joins after selection, which can reorder or repeat native rows."""
+    lengths = tuple(len(scene.node_kind) for scene in scenes)
+    offsets = tuple(accumulate(lengths, initial=0))
+    positions = offsets[:-1]
+    edges = tuple(accumulate((len(scene.edge_source) for scene in scenes), initial=0))[
+        :-1
+    ]
+    return SceneBatch(
+        node_text=concatenate(tuple(s.node_text for s in scenes)),
+        text_node=concatenate(
+            tuple(s.text_node + i for s, i in zip(scenes, positions, strict=True))
+        ),
+        node_kind=concatenate(tuple(s.node_kind for s in scenes)),
+        node_count=concatenate(tuple(s.node_count for s in scenes)),
+        printed_text=concatenate(tuple(s.printed_text for s in scenes)),
+        value_nodes=tuple(
+            concatenate(
+                tuple(group + i for group, i in zip(groups, positions, strict=True))
+            )
+            for groups in zip(*(s.value_nodes for s in scenes), strict=True)
+        ),
+        node_values=tuple(
+            concatenate(groups)
+            for groups in zip(*(s.node_values for s in scenes), strict=True)
+        ),
+        edge_source=concatenate(
+            tuple(s.edge_source + i for s, i in zip(scenes, positions, strict=True))
+        ),
+        edge_target=concatenate(
+            tuple(s.edge_target + i for s, i in zip(scenes, positions, strict=True))
+        ),
+        edge_span=concatenate(tuple(s.edge_span for s in scenes)),
+        edge_label=concatenate(tuple(s.edge_label for s in scenes)),
+        edge_literal=concatenate(tuple(s.edge_literal for s in scenes)),
+        edge_kind=concatenate(tuple(s.edge_kind for s in scenes)),
+        edge_slot=concatenate(tuple(s.edge_slot for s in scenes)),
+        edge_offered=concatenate(tuple(s.edge_offered for s in scenes)),
+        offer_edges=concatenate(
+            tuple(s.offer_edges + i for s, i in zip(scenes, edges, strict=True))
+        ),
+        node_offsets=indices(np.asarray(offsets, dtype=np.int64)),
+        node_lengths=lengths,
+        node_games=indices(np.repeat(np.arange(len(scenes), dtype=np.int64), lengths)),
+        viewer_players=indices(
+            np.asarray(
+                [s.viewer_player + i for s, i in zip(scenes, positions, strict=True)],
+                dtype=np.int64,
+            )
+        ),
+        turns=indices(
+            np.asarray(
+                [s.turn + i for s, i in zip(scenes, positions, strict=True)],
+                dtype=np.int64,
+            )
+        ),
+    )
+
+
 def prepare[A](
     scenes: Sequence[_Scene | SceneRow],
     vocabulary: Vocabulary,
@@ -506,7 +586,7 @@ def prepare[A](
         batch = PackedScenes.from_scenes(native)
         packed = (batch.row(i) for i in range(len(native)))
     rows = [scene if isinstance(scene, SceneRow) else next(packed) for scene in scenes]
-    nodes, table = prepare_batch(
+    nodes, table = bind_rows(
         rows,
         vocabulary,
         array,
@@ -516,7 +596,7 @@ def prepare[A](
     return [SceneInput(**vars(node), programs=table) for node in nodes]
 
 
-def prepare_batch[A](
+def bind_rows[A](
     scenes: Sequence[SceneRow],
     vocabulary: Vocabulary,
     array: Callable[[np.ndarray], A],
@@ -539,7 +619,7 @@ def prepare_rows(
     counts = rows.action_counts
     if ((counts < 1) | (counts > rows.action_capacity)).any():
         raise ValueError("Scene offers exceed the admitted action support")
-    nodes, programs = prepare_batch(
+    nodes, programs = bind_rows(
         rows.scenes,
         vocabulary,
         np.asarray,
@@ -547,4 +627,19 @@ def prepare_rows(
         prepare_cards=prepare_cards,
     )
     legal = np.arange(rows.action_capacity) < counts[:, None]
-    return PreparedScene(len(rows), legal, nodes, programs)
+    offer_slots = np.fromiter(
+        (
+            i * rows.action_capacity + slot
+            for i, scene in enumerate(nodes)
+            for slot in scene.actions
+        ),
+        dtype=np.int64,
+        count=int(counts.sum()),
+    )
+    return PreparedScene(
+        len(rows),
+        legal,
+        pack_nodes(nodes, np.concatenate, np.asarray),
+        programs,
+        offer_slots,
+    )

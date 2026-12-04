@@ -1,5 +1,6 @@
 """Score live Scene rows and replay the selected offers through native slots."""
 
+from collections import Counter
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
@@ -9,17 +10,91 @@ import numpy as np
 import pytest
 import torch
 
+from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.observation import step_buffers
 from manabot.scene.input import program_vocabulary
-from manabot.scene.rows import SceneSpace
+from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
+from manabot.verify.scene_modes import choose, pay
+from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene
 from managym.format import Constructed
 from managym.recording import GameRecord
-from tests.fixtures.scene_nodes import ask_text, offer_edges, word
+from tests.fixtures.scene_nodes import ask_text, enable_messages, offer_edges, word
+
+
+def test_scene_execution_chunk_batches_projections_and_heads() -> None:
+    env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
+    opening = SceneRows.from_scene(_scene(env), 64)
+    choose(env, "(Opt)")
+    pay(env)
+    scry_pending = SceneRows.from_scene(_scene(env), 64)
+    retained = SceneRows.concatenate((opening, scry_pending))
+    assert len({len(row.nodes) for row in retained.scenes}) == 2
+    assert len(set(retained.action_counts)) == 2
+    rows = retained.select(np.tile([1, 0], 8))
+    torch.manual_seed(609)
+    policy = ScenePolicy(64, 4, depth=2)
+    enable_messages(policy)
+
+    def score(rows: SceneRows) -> tuple[torch.Tensor, torch.Tensor]:
+        prepared = policy.prepare_admitted(rows)
+        assert any(len(values) == 0 for values in prepared.graph.node_values)
+        return policy.forward_distribution(on_device(prepared, "cpu"))
+
+    calls: Counter[torch.nn.Module] = Counter()
+
+    def count(module: torch.nn.Module, _inputs: object, _output: object) -> None:
+        calls[module] += 1
+
+    modules = (*policy.columns, policy.score, policy.value_node, policy.value)
+    hooks = [module.register_forward_hook(count) for module in modules]
+    try:
+        batch = score(rows)
+    finally:
+        for hook in hooks:
+            hook.remove()
+    assert calls == dict.fromkeys(modules, 1)
+
+    single = [score(rows.select(slice(i, i + 1))) for i in range(len(rows))]
+    separate = tuple(torch.cat(parts) for parts in zip(*single, strict=True))
+    torch.testing.assert_close(batch, separate, atol=2e-6, rtol=1e-5)
+
+    def gradients(
+        scores: tuple[torch.Tensor, ...],
+    ) -> tuple[torch.Tensor | None, ...]:
+        logits, values = scores
+        loss = (logits * torch.arange(logits.shape[1])).mean() + values.mean()
+        return torch.autograd.grad(loss, tuple(policy.parameters()), allow_unused=True)
+
+    torch.testing.assert_close(
+        gradients(batch), gradients(separate), atol=2e-6, rtol=1e-5
+    )
+
+
+@torch.no_grad()
+def test_scene_execution_chunk_scatters_to_native_offer_slots() -> None:
+    scene = _scene(priority_root(("Opt",), ("Island", "Island")))
+    packed = PackedScenes.from_scenes([scene])
+    edges = packed.edges.copy()
+    offered = edges["offered"]
+    live = offered >= 0
+    assert live.sum() > 1
+    offered[live] = offered[live][::-1]
+    reordered = replace(packed, edges=edges)
+    rows = SceneRows((packed.row(0), reordered.row(0)), 64)
+    policy = ScenePolicy(32, 4, depth=1)
+    enable_messages(policy)
+    prepared = on_device(policy.prepare(rows), "cpu")
+    logits, values = policy.forward_distribution(prepared)
+    assert logits[0].unique().numel() > 2
+    count = int(live.sum())
+    torch.testing.assert_close(logits[0, :count], logits[1, :count].flip(0))
+    assert torch.count_nonzero(logits[:, count:]) == 0
+    torch.testing.assert_close(values[0], values[1])
 
 
 @torch.no_grad()
