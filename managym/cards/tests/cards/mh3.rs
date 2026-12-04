@@ -9,7 +9,10 @@ use crate::support::{
     },
 };
 use managym::{
-    agent::{action::ActionSpaceKind, observation::Observation},
+    agent::{
+        action::{Action, ActionSpaceKind},
+        observation::Observation,
+    },
     flow::turn::StepKind,
     state::{
         effect::{EffectDuration, Modification},
@@ -395,6 +398,27 @@ fn consign_to_memory_targets_triggered_abilities_and_colorless_spells() {
         "Lightning Bolt resolved"
     );
     assert_eq!(swiftspear_power(&s), 4, "three prowess triggers resolved");
+}
+
+#[test]
+fn consign_to_memory_rechecks_the_chosen_replicate_payment() {
+    let mut s = consign_setup();
+    let ring = consign_stack(&mut s);
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Consign to Memory");
+    let maximum = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::ChooseMode { mode: 3, .. }))
+        .unwrap();
+
+    // The issued count is now one beyond what this caster can pay.
+    s.set_player_mana_pool(0, "2U");
+    let error = s.game_mut().step(maximum).unwrap_err();
+    assert_eq!(error.0, "illegal value of X");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::StackSpell(ring)));
 }
 
 /// Replicate {1} copies Consign to Memory once; the copy takes a new

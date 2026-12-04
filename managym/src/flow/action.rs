@@ -1286,8 +1286,7 @@ impl Game {
                 cast,
             } => Some(x_action_space(
                 *player,
-                self.legal_x_values(*player, *object, *cast)
-                    .into_iter()
+                self.legal_x_values(*player, *object, *cast, 0..=u8::MAX)
                     .map(i32::from),
                 vec![self.state[object].id],
             )),
