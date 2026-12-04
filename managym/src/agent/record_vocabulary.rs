@@ -270,7 +270,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             "GameEvent",
             &["Scried", "Surveilled", "LibrarySearched", "Proliferated"][..],
         ),
-        ("SpellProfile", &["Omen", "BackFace"][..]),
+        ("SpellProfile", &["Omen", "BackFace", "Cleaved"][..]),
         (
             "LibraryEnd",
             &["Top", "Bottom", "FromTop", "BottomRandom"][..],
@@ -500,8 +500,9 @@ mod tests {
                 until: PlayWindow::WhileExiled,
                 play_lands: true,
                 flashback: false,
-                face_down: true,
+                spending: None,
                 condition: Some(wizard.clone()),
+                spells: None,
             }],
             otherwise: Effect::exile_top_to_play(1, PlayWindow::ThisTurn),
         };
@@ -603,7 +604,11 @@ mod tests {
             free: true,
             resolving: true,
         });
-        for profile in [SpellProfile::Omen, SpellProfile::BackFace] {
+        for profile in [
+            SpellProfile::Omen,
+            SpellProfile::BackFace,
+            SpellProfile::Cleaved,
+        ] {
             check(&CastChoices {
                 profile,
                 ..Default::default()

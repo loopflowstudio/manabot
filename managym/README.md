@@ -756,7 +756,10 @@ costs refresh separately. While the ability layer reads one unchanged board,
 it remembers the last simple card-type threshold it checked. Copies of
 Hallowed Haunting reuse the seven-enchantment result until a different
 controller, card type or count replaces it.
-Each grant still applies in dependency and timestamp order.
+Each grant still applies in dependency and timestamp order. During a batch of
+power and toughness modifiers, Dollhouse of Horrors tokens with the same
+controller share one Construct count. The next batch counts from its updated
+board. Source-relative counts use each source separately.
 On an unchanged position, Voldaren Estates controlled
 by the same player share one Vampire count. A discount that reads its source
 checks that source separately. Trigger kinds follow raw layer dependencies. Immutable

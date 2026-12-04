@@ -33,7 +33,13 @@ use crate::{
         zone::ZoneType,
     },
 };
-use std::{borrow::Cow, cell::Cell, ops::Range, sync::Arc};
+use std::{
+    borrow::Cow,
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    ops::Range,
+    sync::Arc,
+};
 
 impl Game {
     /// Form and layer-1 copy records determine the copiable face. Later
@@ -635,6 +641,7 @@ impl ReadSet {
                 SUBTYPES
             }
             Some(SourceRelation::ChosenColor) => COLORS,
+            Some(SourceRelation::SharesCardTypeWithExiledWithSource) => CARD_TYPES,
             None => 0,
         };
         if p.named.is_some() {
@@ -667,7 +674,7 @@ impl ReadSet {
             self.fields |= POWER;
         }
         self.state.tapped |= p.tapped;
-        self.state.counters |= p.no_counters || p.with_counter;
+        self.state.counters |= p.no_counters || p.with_counter.is_some();
         self.state.history |= p.entered_this_turn;
         for child in p.any_of.iter().chain(&p.none_of) {
             self.predicate(child);
@@ -756,6 +763,10 @@ impl ReadSet {
             }
             Condition::SourceMatches(predicate) | Condition::AttachedMatches(predicate) => {
                 self.predicate(predicate)
+            }
+            Condition::AttachedToYours { attachment, host } => {
+                self.predicate(attachment);
+                self.predicate(host);
             }
             Condition::AllOf(conditions) | Condition::AnyOf(conditions) => {
                 for condition in conditions {
@@ -866,7 +877,7 @@ impl SourcePlan {
             | StaticScope::OpponentsControl(p)
             | StaticScope::AttackingYou(p)
             | StaticScope::SpellsYouControl(p) => reads.predicate(p),
-            StaticScope::This | StaticScope::Attached => {}
+            StaticScope::This | StaticScope::Attached | StaticScope::AttackingEnchantedPlayer => {}
         }
         if let Some(condition) = &self.condition {
             reads.condition(condition);
@@ -1276,6 +1287,9 @@ fn type_threshold(condition: &Condition) -> Option<(CardType, usize)> {
     (*predicate == CardPredicate::card_type(kind)).then_some((kind, usize::try_from(count).ok()?))
 }
 
+/// Source-independent "each you control" counts on one immutable layer board.
+type ControlledCounts = [RefCell<BTreeMap<Box<CardPredicate>, i32>>; 2];
+
 /// Reused scratch buffers across all layer passes in one `evaluate_board`.
 #[derive(Default)]
 struct PassScratch {
@@ -1610,12 +1624,15 @@ pub(super) fn evaluate_board<T>(
                         && entry.is_none()
                         && matches!(layer, Layer::Ability | Layer::ModifyPower);
                     let mut batch = LayerBatch::default();
+                    let counts =
+                        (share && layer == Layer::ModifyPower).then(ControlledCounts::default);
                     for &i in &pass.pending {
                         let range = eval.instruction_range(
                             &nodes[i],
                             layer,
                             &mut pass.instructions,
                             share.then_some(&mut batch),
+                            counts.as_ref(),
                         );
                         pass.ranges.push(range);
                     }
@@ -1998,9 +2015,47 @@ struct LayerValueEnv<'a, 'live, 'seeds, I> {
     source: Option<NodeSource>,
     affected: Option<ObjectId>,
     controller: PlayerId,
+    counts: Option<&'a ControlledCounts>,
 }
 
 impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
+    fn push_target_instructions(
+        &self,
+        plan: &SourcePlan,
+        layer: Layer,
+        target: PermanentId,
+        out: &mut Vec<Instruction>,
+    ) {
+        let resolve = |n| evaluate_value(self, n);
+        for (part, (part_layer, op)) in plan.parts.iter().enumerate() {
+            if *part_layer != layer {
+                continue;
+            }
+            let value = match op {
+                Operation::Modify(Modification::Control) => ResolvedValue::Control(self.controller),
+                Operation::Control(player) => ResolvedValue::Control(*player),
+                Operation::Modify(Modification::SetBasePt { power, toughness }) => {
+                    ResolvedValue::SetBasePt {
+                        power: power.as_ref().map(resolve),
+                        toughness: toughness.as_ref().map(resolve),
+                    }
+                }
+                Operation::Modify(Modification::ModifyPt { power, toughness }) => {
+                    ResolvedValue::ModifyPt {
+                        power: resolve(power),
+                        toughness: resolve(toughness),
+                    }
+                }
+                _ => ResolvedValue::None,
+            };
+            out.push(Instruction {
+                target,
+                part,
+                value,
+            });
+        }
+    }
+
     fn permanent_of(&self, object: ObjectId) -> Option<PermanentId> {
         let input = self.eval.input;
         input
@@ -2202,14 +2257,24 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
 
     fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32> {
         if let (None, Some(predicate)) = (zone, of.as_each_you_control()) {
-            let eval = self.eval;
-            let source = eval.predicate_source(predicate, self.source);
-            let reads_abilities = predicate.reads_abilities();
-            return Some(
+            let scan = || {
+                let eval = self.eval;
+                let source = eval.predicate_source(predicate, self.source);
+                let reads_abilities = predicate.reads_abilities();
                 eval.controlled(self.controller)
                     .filter(|&id| eval.matches_in_layer(id, predicate, source, reads_abilities))
-                    .count() as i32,
-            );
+                    .count() as i32
+            };
+            if let Some(counts) = self.counts.filter(|_| !predicate.reads_source()) {
+                let mut counts = counts[self.controller.0].borrow_mut();
+                if let Some(&count) = counts.get(predicate) {
+                    return Some(count);
+                }
+                let count = scan();
+                counts.insert(Box::new(predicate.clone()), count);
+                return Some(count);
+            }
+            return Some(scan());
         }
         let mut count = 0;
         self.for_each_object(of, |object, permanent| {
@@ -2346,20 +2411,27 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         // A disjoint read/write pair cannot change the other's instructions.
         // Summaries are conservative; true dependencies still use CR 613.8's
         // before/after semantic comparison. Granted statics force rediscovery.
+        let read_fields = |node: &EvalNode| {
+            // An unbound instruction also reads whether its ability still exists.
+            node.reads(seeds).fields | if node.is_bound() { 0 } else { ABILITIES }
+        };
         writes.clear();
+        let mut batch_reads = 0;
+        let mut batch_writes = 0;
         let mut grants_static = false;
         for (slot, &index) in pending.iter().enumerate() {
+            batch_reads |= read_fields(&nodes[index]);
             if ranges[slot].is_empty() {
                 writes.push(0);
             } else {
                 let (w, g) = nodes[index].layer_writes_and_grant_static(seeds, layer);
                 writes.push(w);
+                batch_writes |= w;
                 grants_static |= g;
             }
         }
         let plausible = |a: usize, b: usize| {
             let node = &nodes[pending[a]];
-            let reads = node.reads(seeds).fields | if node.is_bound() { 0 } else { ABILITIES };
             // An unconditional attachment reads only its own controller
             // in layer 2. Independent Auras can apply in one timestamp pass.
             if layer == Layer::Control
@@ -2370,9 +2442,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             {
                 return false;
             }
-            a != b && node.cda(seeds) == nodes[pending[b]].cda(seeds) && reads & writes[b] != 0
+            a != b
+                && node.cda(seeds) == nodes[pending[b]].cda(seeds)
+                && read_fields(node) & writes[b] != 0
         };
-        let independent = !grants_static && !(0..n).any(|a| (0..n).any(|b| plausible(a, b)));
+        let independent = !grants_static
+            && (batch_reads & batch_writes == 0
+                || !(0..n).any(|a| (0..n).any(|b| plausible(a, b))));
         if independent && !cfg!(debug_assertions) {
             selected.extend(0..n);
             selected.sort_by_key(timestamp_order);
@@ -2419,7 +2495,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         true
                     } else {
                         probe.clear();
-                        after.instruction_range(&nodes[other], layer, probe, None);
+                        after.instruction_range(&nodes[other], layer, probe, None, None);
                         instructions[ranges[a].clone()] != *probe.as_slice()
                     };
                     dependencies[a * n + b] = changed;
@@ -2513,52 +2589,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
     }
 
-    fn push_target_instructions(
-        &self,
-        source: NodeSource,
-        controller: PlayerId,
-        plan: &SourcePlan,
-        layer: Layer,
-        target: PermanentId,
-        out: &mut Vec<Instruction>,
-    ) {
-        let resolve = |n| {
-            self.layer_value(
-                n,
-                controller,
-                Some(source),
-                Some(self.input.permanent(target).object),
-            )
-        };
-        for (part, (part_layer, op)) in plan.parts.iter().enumerate() {
-            if *part_layer != layer {
-                continue;
-            }
-            let value = match op {
-                Operation::Modify(Modification::Control) => ResolvedValue::Control(controller),
-                Operation::Control(player) => ResolvedValue::Control(*player),
-                Operation::Modify(Modification::SetBasePt { power, toughness }) => {
-                    ResolvedValue::SetBasePt {
-                        power: power.as_ref().map(resolve),
-                        toughness: toughness.as_ref().map(resolve),
-                    }
-                }
-                Operation::Modify(Modification::ModifyPt { power, toughness }) => {
-                    ResolvedValue::ModifyPt {
-                        power: resolve(power),
-                        toughness: resolve(toughness),
-                    }
-                }
-                _ => ResolvedValue::None,
-            };
-            out.push(Instruction {
-                target,
-                part,
-                value,
-            });
-        }
-    }
-
     /// Caller guarantees `self.exists(node)` (verified in `pending` filter and
     /// `next_effects` probe before calling).
     fn instruction_range(
@@ -2567,6 +2597,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         layer: Layer,
         out: &mut Vec<Instruction>,
         mut batch: Option<&mut LayerBatch>,
+        counts: Option<&ControlledCounts>,
     ) -> Range<usize> {
         let start = out.len();
         debug_assert!(self.exists(node));
@@ -2617,13 +2648,23 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
             },
         };
+        let push_target = |controller, id, out: &mut Vec<Instruction>| {
+            let env = LayerValueEnv {
+                eval: self,
+                source: Some(source),
+                controller,
+                affected: Some(self.input.permanent(id).object),
+                counts,
+            };
+            env.push_target_instructions(plan, layer, id, out);
+        };
         if let Some(targets) = bound_targets {
             if targets.is_empty() {
                 return start..out.len();
             }
             let controller = self.controller_of(source);
             for &id in targets {
-                self.push_target_instructions(source, controller, plan, layer, id, out);
+                push_target(controller, id, out);
             }
             return start..out.len();
         }
@@ -2640,7 +2681,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             StaticScope::This => {
                 if let Some(id) = source.permanent.filter(|&id| self.get(id).is_some()) {
                     let controller = self.controller(id);
-                    self.push_target_instructions(source, controller, plan, layer, id, out);
+                    push_target(controller, id, out);
                 }
                 return start..out.len();
             }
@@ -2651,7 +2692,23 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     .filter(|&id| self.get(id).is_some())
                 {
                     let controller = self.controller_of(source);
-                    self.push_target_instructions(source, controller, plan, layer, id, out);
+                    push_target(controller, id, out);
+                }
+                return start..out.len();
+            }
+            StaticScope::AttackingEnchantedPlayer => {
+                let enchanted = source
+                    .permanent
+                    .filter(|&id| self.get(id).is_some())
+                    .and_then(|aura| self.input.permanent(aura).attached_player());
+                if let Some(player) = enchanted {
+                    let controller = self.controller_of(source);
+                    let game = self.input.game();
+                    for &id in self.targets {
+                        if game.attacking_player(id, player) {
+                            push_target(controller, id, out);
+                        }
+                    }
                 }
                 return start..out.len();
             }
@@ -2703,7 +2760,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     .is_none_or(|attackers| attackers[id.0])
                 && self.matches_in_layer(id, predicate, pred_source, reads_abilities)
             {
-                self.push_target_instructions(source, controller, plan, layer, id, out);
+                push_target(controller, id, out);
             }
         }
         let range = start..out.len();
@@ -2764,6 +2821,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 source,
                 affected,
                 controller,
+                counts: None,
             },
             value,
         )
@@ -2807,6 +2865,21 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 .and_then(|id| self.input.attached(id))
                 .filter(|&id| self.get(id).is_some() && self.input.phased_in(id))
                 .is_some_and(|id| self.matches(id, predicate, Some(source))),
+            Condition::AttachedToYours { attachment, host } => {
+                let controller = self.controller_of(source);
+                self.live.iter().copied().any(|id| {
+                    self.input.phased_in(id)
+                        && self.matches(id, attachment, Some(source))
+                        && self
+                            .input
+                            .attached(id)
+                            .filter(|&id| self.get(id).is_some() && self.input.phased_in(id))
+                            .is_some_and(|id| {
+                                self.controller(id) == controller
+                                    && self.matches(id, host, Some(source))
+                            })
+                })
+            }
             Condition::SourceMatches(predicate) => source.permanent.map_or_else(
                 || {
                     let matches = self.input.game().off_battlefield_matcher(
@@ -2854,7 +2927,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             return predicate.reads_source().then(|| PredicateSource {
                 name: &self.view(id).name,
                 chosen: self.input.permanent(id).chosen.as_deref(),
-                has_exiled_name: None,
+                any_exiled: None,
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -3840,7 +3913,8 @@ impl CharacteristicView<'_> {
                 && (!p.no_abilities || !self.derived.has_abilities(self.statics_present))
                 && (!p.no_counters || self.counters.is_empty())
                 && (!p.in_combat || self.derived.in_combat())
-                && (!p.with_counter || self.counters.get(CounterKind::PlusOnePlusOne) > 0)
+                && p.with_counter
+                    .is_none_or(|kind| self.counters.get(kind) > 0)
                 && (!p.attacking || self.attacking)
                 && (!p.attacked_this_turn
                     || matches!(self.derived, DerivedStatus::Live { game, object, .. }
@@ -3884,6 +3958,7 @@ impl CharacteristicView<'_> {
                     self.name,
                     |c| self.colors.contains(&c),
                     |s| self.has_subtype(s),
+                    |t| self.types.types.contains(&t),
                 )
         })
     }
@@ -3921,6 +3996,7 @@ fn effect_value_respects_layer_bindings() {
         source: Some(NodeSource::command(object)),
         affected: Some(object),
         controller,
+        counts: None,
     };
     assert_read_availability(&env, ValueNeeds::SOURCE.union(ValueNeeds::AFFECTED));
     assert_eq!(read_value(&env, &ObjectSelector::Affected.count()), Some(1));

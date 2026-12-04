@@ -64,6 +64,15 @@ pub enum CounterKind {
     Judgment,
     /// No rules meaning of its own; cards count it (Soulcipher Board).
     Omen,
+    /// No rules meaning of its own; Toxrill shrinks creatures by it.
+    Slime,
+    /// No rules meaning of its own; Grolnok lets its controller play the
+    /// exiled cards they own that have one.
+    Croak,
+    /// No rules meaning of its own; Investigator's Journal removes it to draw.
+    Suspect,
+    /// No rules meaning of its own; Wedding Announcement counts it.
+    Invitation,
 }
 
 impl CounterKind {
@@ -100,6 +109,10 @@ impl CounterKind {
             CounterKind::Bloodline => "bloodline",
             CounterKind::Judgment => "judgment",
             CounterKind::Omen => "omen",
+            CounterKind::Slime => "slime",
+            CounterKind::Croak => "croak",
+            CounterKind::Suspect => "suspect",
+            CounterKind::Invitation => "invitation",
         }
     }
 
@@ -111,7 +124,7 @@ impl CounterKind {
         }
     }
 
-    pub const ALL: [CounterKind; 30] = [
+    pub const ALL: [CounterKind; 34] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -142,6 +155,10 @@ impl CounterKind {
         CounterKind::Bloodline,
         CounterKind::Judgment,
         CounterKind::Omen,
+        CounterKind::Slime,
+        CounterKind::Croak,
+        CounterKind::Suspect,
+        CounterKind::Invitation,
     ];
 }
 
@@ -240,6 +257,7 @@ pub enum EntryChoice {
     CreatureType(String),
     CardName(String),
     Opponent(PlayerId),
+    Number(u8),
 }
 
 /// Damage that still matters after marked damage is removed.

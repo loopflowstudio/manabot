@@ -173,6 +173,18 @@ impl Game {
             })
     }
 
+    /// Whether `attacker` is attacking `player` itself, not a planeswalker
+    /// or battle they control or protect (CR 506.2, 508.1b).
+    pub(crate) fn attacking_player(&self, attacker: PermanentId, player: PlayerId) -> bool {
+        self.state.combat.as_ref().is_some_and(|combat| {
+            combat.defender(attacker) == Some(AttackTarget::Player(player))
+                && self.state.permanents[attacker]
+                    .as_ref()
+                    .is_some_and(|permanent| permanent.attacking)
+                && !self.is_phased_out(attacker)
+        })
+    }
+
     /// Defenders a creature can attack in a two-player game (CR 508.1b, 508.4).
     pub(crate) fn attack_targets(
         &self,

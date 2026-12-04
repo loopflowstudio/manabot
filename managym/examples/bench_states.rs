@@ -49,6 +49,12 @@ const STATES: &[(&str, &str)] = &[
     ("survey-selection", "Cartographer's Survey sees min(N, 7) slow and basic lands among its seven cards beside Crawling Infestation"),
     ("swarm-attack", "Screaming Swarm, Dawnhart Disciple and N Gray Ogres attack beside Crawling Infestation; the Swarm mills that many"),
     ("cathars-targets", "Arm the Cathars chooses three distinct targets among N Gray Ogres"),
+    ("cleave-hand", "N cleave cards in hand cycling Fierce Retribution, Lantern Flare, Alchemist's Retrieval, Wash Away and Path of Peril, eight lands, four creatures per side and a floating pool; every card offers both profiles"),
+    ("prowler-exile", "The four Cemetery creatures with N exiled cards cycling every card type linked among them, and a hand of each type; spell-cost pricing reads the links"),
+    ("toxrill-slime", "Toxrill facing N opposing creatures with distinct slime counts; the end step adds one to each, kills some and makes a Slug for each"),
+    ("grolnok-croak", "Grolnok and N owned permanent cards in exile with croak counters; every exiled card is a play offer"),
+    ("kaya-tokens", "Kaya's −6 under its −2 doubling record exiles N cards across both graveyards for 2N Spirits"),
+    ("dollhouse-constructs", "Dollhouse of Horrors after N activations, each Construct copying a creature card and counting every Construct, with N creature cards left to exile"),
     ("blood-payment", "Restless Bloodseeker, N Blood, N cards in hand and one graveyard Falkenrath Forebear; reserve two Blood"),
     ("forebear-graveyard", "Same Blood payment with N graveyard Falkenrath Forebears"),
     ("blood-listeners", "Sacrifice a Blood among N Gluttonous Guests beside Blood Hypnotist, Sanguine Statuette, Welcoming Vampire and Voldaren Bloodcaster"),
@@ -318,7 +324,13 @@ fn recipe(name: &str, size: usize) -> Recipe {
         | "syncopate-payment"
         | "survey-selection"
         | "swarm-attack"
-        | "cathars-targets" => vow::seats(name, size, &mut seats),
+        | "cathars-targets"
+        | "cleave-hand"
+        | "prowler-exile"
+        | "toxrill-slime"
+        | "grolnok-croak"
+        | "kaya-tokens"
+        | "dollhouse-constructs" => vow::seats(name, size, &mut seats),
         "blood-payment" | "forebear-graveyard" => {
             seats[0].add("Restless Bloodseeker", 1);
             seats[0].add("Swamp", 1);
@@ -1934,7 +1946,13 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         | "syncopate-payment"
         | "survey-selection"
         | "swarm-attack"
-        | "cathars-targets" => {
+        | "cathars-targets"
+        | "cleave-hand"
+        | "prowler-exile"
+        | "toxrill-slime"
+        | "grolnok-croak"
+        | "kaya-tokens"
+        | "dollhouse-constructs" => {
             result.extend(vow::checkpoints(recipe, root));
             return result;
         }
@@ -3088,6 +3106,27 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn vow_stress_shapes_reach_their_choices_at_every_size() {
+        for name in [
+            "cleave-hand",
+            "prowler-exile",
+            "toxrill-slime",
+            "grolnok-croak",
+            "kaya-tokens",
+            "dollhouse-constructs",
+        ] {
+            for size in [4, 8, 16] {
+                let recipe = recipe(name, size);
+                let points = checkpoints(&build(&recipe), &recipe);
+                assert!(points.len() > 1, "{name} at {size}");
+                for (label, env) in &points {
+                    assert!(env.action_count().unwrap() > 1, "{name} {label} at {size}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn recipes_reach_large_boards_and_real_combat_choices() {
         for &(name, _) in STATES {

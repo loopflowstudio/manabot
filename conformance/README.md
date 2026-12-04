@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-vow-commons.json`.
+  traces must match the per-case `trace_sha256` in `evidence-vow-combined.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,14 +19,15 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The `vow-commons` receipts bind the catalog with the Crimson Vow commons,
-slow lands and reprints, and the engine that records combat damage dealt to
-players. The `scene-vow-training-disturb-composed-values`,
+The `vow-combined` receipts bind the Crimson Vow commons, slow lands and
+reprints together with the cleave, Cemetery, planeswalker and rare batch.
+The `scene-vow-cleave-cemetery-composed-values`,
+`scene-vow-training-disturb-composed-values`,
 `scene-vow-training-disturb`, `vow-training-disturb`, `vow-training-exploit`
 and `state-triggers` receipts retain their original evidence.
 Match-state hash version 41 covers day or night and the completed turn's
-active seat, casts and player histories, including +1/+1 counters put on
-creatures in the combined engine. The `fra-rules-examples-vow-combined`,
+active seat, casts and player histories, including combat damage dealt to
+players and +1/+1 counters put on creatures. The `fra-rules-examples-vow-combined`,
 `fra-rules-examples-vow`, `vow-day-night` and `fra-rules-examples` receipts
 retain their original evidence. The earlier `cr-effects-fra-history` receipts
 retain version 40. The `cr-effects-cast-counts` and `cr-effects-turn-history`

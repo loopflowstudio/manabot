@@ -382,3 +382,15 @@ Validation for the pass: `cargo check -p managym-cards`, engine lib tests for re
 - All five Academy opening fixtures replayed with their recorded offer labels, and 37 Academy navigation, Learn and experience tests passed. The authored match retained the acting seat and offer label of all 174 Commands. Its new live, headless and replay receipt records 175 matching checkpoints on each surface. Scene now represents Thirst for Discovery's basic-land payment and decline offers.
 - The rebuilt extension matched `tests/public_api.json`. It passed 126 tests covering archive restore, named observations, input scales, the pinned pilot, effect tokens, record coverage, Scene and turn-history text. All eight authored authority and parity tests passed.
 - b4c52bc78: `verify_plan.py run --base 9d40c7ce3` ran every check green in 19 min 33 s: 3 conformance, 295 rules, 2,183 card, 58 engine and 40 vector tests, then the rebuilt dev extension passed 286 Python tests (including Scene library search). The receipt was not written because `scratch/plan.md` was edited during the run ("Verification inputs changed"); the change was scratch-only. Rerun it for a receipt if delivery requires one.
+
+## Sync with the VOW cleave and Cemetery batch
+
+The combined catalog keeps both VOW batches and their directed tests.
+Witness the Future and Wandering Mind use the shared library selection
+instruction. The archive reader accepts v11 rows from either side of the sync,
+including archives that contain only one batch's appended columns.
+
+The combined catalog regenerated all five Academy openings with their
+recorded offers. Semantic conformance preserved the outcomes and command
+counts of all 14 cases (2,810 Commands). The authored match preserved its
+174 choices and winner. Its two library looks use the shared “Select” label.

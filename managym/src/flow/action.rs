@@ -2,8 +2,8 @@
 // Player action computation and action space construction.
 
 use crate::agent::ability_description::{
-    counter_description, effects_description, mana_choices_description, mana_description,
-    pending_trigger_description, token_creation_description,
+    cost_description, counter_description, effects_description, mana_choices_description,
+    mana_description, pending_trigger_description, token_creation_description,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::state::ability::LibraryEnd;
@@ -21,9 +21,9 @@ use crate::{
     },
     state::{
         ability::{Effect, EffectValue},
-        card::{ActivationZone, CastOption},
+        card::{ActivationZone, CastOption, PrintedCharacteristics, SpellProfile},
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
-        mana::{Color, Mana, ManaCost},
+        mana::{Color, ManaCost},
         payment::Toward,
         player::ManaFloats,
         zone::ZoneType,
@@ -111,13 +111,11 @@ impl Game {
                     ),
                     PlayRoute::Grant(key) => {
                         let grant = self.grant_by_key(*object, *key)?;
-                        let price = self.grant_cast_cost(grant, card).map(|cost| {
-                            if cost.mana_value == 0 && cost.x == 0 {
-                                "{0}".into()
-                            } else {
-                                format!("{}{}", "{X}".repeat(cost.x as usize), cost_label(&cost))
-                            }
-                        });
+                        let price = if action.spell_profile() == SpellProfile::Cleaved {
+                            None // The cleave label already names its cost.
+                        } else {
+                            self.grant_cast_cost(grant, card)
+                        };
                         let route = if grant.foretold {
                             "using foretell".to_string()
                         } else if grant.on_adventure {
@@ -132,12 +130,20 @@ impl Game {
                         };
                         format!(
                             "{route}{}",
-                            price.map(|cost| format!(" for {cost}")).unwrap_or_default()
+                            price
+                                .map(|cost| format!(" for {}", cost_description(&cost)))
+                                .unwrap_or_default()
                         )
                     }
                     PlayRoute::PrintedFlashback => "with printed flashback".into(),
                     PlayRoute::GrantedFlashback => "with granted flashback".into(),
-                    PlayRoute::LibraryTop => "from library".into(),
+                    PlayRoute::LibraryTop | PlayRoute::LibraryTopOnce(_) => "from library".into(),
+                    PlayRoute::ExiledWithSource(source) => {
+                        format!(
+                            "from among the cards exiled with {}",
+                            self.state[*source].name
+                        )
+                    }
                     PlayRoute::Hand => "from hand".into(),
                     PlayRoute::FreeFromHand => "from hand without paying its mana cost".into(),
                     PlayRoute::PrintedGraveyard => {
@@ -145,16 +151,20 @@ impl Game {
                         format!("from graveyard by removing {count} counters")
                     }
                     PlayRoute::Disturb => match self.state[*object].disturb() {
-                        Some(cost) => format!("with disturb for {}", cost_label(cost)),
+                        Some(cost) => format!("with disturb for {}", cost_description(cost)),
                         None => "with disturb".into(),
                     },
-                    PlayRoute::ExileCounter(kind) => format!(
+                    PlayRoute::ExileCounter(terms) => format!(
                         "from exile with a {} counter",
-                        kind.name().replace('_', " ")
+                        terms.counter.name().replace('_', " ")
                     ),
                 };
                 let verb = if card.types.is_land() { "Play" } else { "Cast" };
-                Some(format!("{verb} {} {terms}", card.name))
+                Some(format!(
+                    "{verb} {}{} {terms}",
+                    card.name,
+                    cleave_label(action.spell_profile(), card)
+                ))
             }
             Action::CastSpell {
                 object,
@@ -169,7 +179,11 @@ impl Game {
                 let face = default_content_pack()
                     .spell_definition(&self.state[*object], action.spell_profile())?;
                 let verb = if face.types.is_land() { "Play" } else { "Cast" };
-                Some(format!("{verb} {}", face.name))
+                Some(format!(
+                    "{verb} {}{}",
+                    face.name,
+                    cleave_label(action.spell_profile(), face)
+                ))
             }
             Action::ActivateAbility {
                 player,
@@ -223,7 +237,7 @@ impl Game {
                 Some(format!(
                     "Activate ability of {}: pay {}{also_tap} and {grantor_cost} {} (permanent {}) — {}",
                     view.name,
-                    crate::agent::ability_description::cost_description(&ability.mana_cost),
+                    cost_description(&ability.mana_cost),
                     self.characteristics(grantor).name,
                     self.state.permanents[grantor].as_ref()?.id.0,
                     effects_description(&ability.effects)
@@ -279,7 +293,7 @@ impl Game {
             Action::TurnFaceUp { object, .. } => Some(format!(
                 "Turn {} face up for {}",
                 self.state[*object].retained_base().1.name,
-                crate::agent::ability_description::cost_description(self.manifest_cost(*object)?)
+                cost_description(self.manifest_cost(*object)?)
             )),
             Action::Foretell {
                 object: object_id, ..
@@ -291,15 +305,16 @@ impl Game {
                         CastOption::ExileFromHand => Some(
                             "Exile a card from your hand instead of paying the mana cost".into(),
                         ),
-                        CastOption::AlternativeMana(cost) => {
-                            Some(format!("Pay {} instead of the mana cost", cost_label(cost)))
-                        }
+                        CastOption::AlternativeMana(cost) => Some(format!(
+                            "Pay {} instead of the mana cost",
+                            cost_description(cost)
+                        )),
                         CastOption::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())
                         }
                         CastOption::FlashSurcharge(cost) => Some(format!(
                             "Pay {} more to cast as though it had flash",
-                            cost_label(cost)
+                            cost_description(cost)
                         )),
                         CastOption::Kicker => None,
                     }
@@ -651,6 +666,9 @@ impl Game {
                     (EntryChoiceKind::CreatureType, NameOption::Name(row)) => {
                         format!("Choose {}", creature_type_names()[row])
                     }
+                    (EntryChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
+                        format!("Choose {}", usize::from(min) + row)
+                    }
                     (EntryChoiceKind::CreatureType, NameOption::Group(group)) => format!(
                         "Types {} through {}",
                         creature_type_names()[group.start],
@@ -811,19 +829,20 @@ impl Game {
     /// Cards `player` might play at priority: their hand and graveyard, and
     /// exiled cards they hold grants for, and a library top a permanent lets
     /// them cast. `priority_actions_for_object` prices each route.
-    fn priority_candidate_objects(
-        &self,
+    fn priority_candidate_objects<'a>(
+        &'a self,
         player: PlayerId,
-        board: &LayerBoard,
-    ) -> impl Iterator<Item = ObjectId> + '_ {
-        let library_top = (!board.play_rules[player.0].library_spells.is_empty())
+        board: &'a LayerBoard,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        let rules = &board.play_rules[player.0];
+        let library_top = (!rules.library_spells.is_empty() || !rules.library_once.is_empty())
             .then(|| self.library_top_card(player))
             .flatten();
         self.state
             .zone_cards(ZoneType::Hand, player)
             .chain(self.state.zone_cards(ZoneType::Graveyard, player))
             .map(|card| self.state.object_of(card))
-            .chain(self.exile_playable_objects(player))
+            .chain(self.exile_playable_objects(player, rules))
             .chain(library_top.map(|card| self.state.object_of(card)))
     }
 
@@ -1904,20 +1923,6 @@ fn toward_keyword(toward: Toward) -> &'static str {
     }
 }
 
-/// A mana cost as its symbols: generic first, then colors.
-pub(crate) fn cost_label(cost: &ManaCost) -> String {
-    let mut label = String::new();
-    if cost.generic() > 0 {
-        label.push_str(&format!("{{{}}}", cost.generic()));
-    }
-    let colored = Mana {
-        mana: cost.cost[..6].try_into().expect("six colored mana slots"),
-        ..Default::default()
-    };
-    label.push_str(&mana_description(&colored));
-    label
-}
-
 /// The word a `ChooseObject` action starts with: what the instruction does
 /// to the chosen permanent.
 fn choice_verb(effect: &Effect) -> &'static str {
@@ -1937,6 +1942,17 @@ fn choice_verb(effect: &Effect) -> &'static str {
         } => "Return",
         _ => "Choose",
     }
+}
+
+/// A cleaved cast keeps the card's name (CR 702.148a), so its offer names
+/// the cost that selects the cleaved text.
+fn cleave_label(profile: SpellProfile, face: &PrintedCharacteristics) -> String {
+    if profile == SpellProfile::Cleaved {
+        if let Some(cost) = face.cleave_cost() {
+            return format!(" for its cleave cost {}", cost_description(cost));
+        }
+    }
+    String::new()
 }
 
 #[cfg(test)]

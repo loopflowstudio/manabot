@@ -10,13 +10,14 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-    CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
-    EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-    ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
-    StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TargetCostReduction,
+    CardDefinition, CardType, CardTypes, CounterExilePlay, DamageRecipient, DamageSource,
+    DamageTransform, EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility,
+    PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SourceQuality,
+    SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
+    TargetCostReduction,
 };
 use managym_state::effect::{CopyException, Modification};
-use managym_state::mana::{Color, Mana, ManaCost};
+use managym_state::mana::{Color, Mana, ManaCost, ManaSpending};
 use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::{CardPredicate, SourceRelation};
@@ -598,8 +599,9 @@ fn chandra_flameshaper() -> CardDefinition {
                                 until: PlayWindow::ThisTurn,
                                 play_lands: true,
                                 flashback: false,
-                                face_down: false,
+                                spending: None,
                                 condition: None,
+                                spells: None,
                             }],
                             if_declined: Vec::new(),
                         },
@@ -694,11 +696,7 @@ fn fishing_pole() -> CardDefinition {
                         1,
                     ),
                     then: vec![
-                        Effect::RemoveCounters {
-                            from: ObjectSelector::This,
-                            up_to: 1,
-                            chosen: Some(CounterKind::Bait),
-                        },
+                        Effect::remove_counter(ObjectSelector::This, CounterKind::Bait),
                         Effect::create_tokens("token.fish", 1),
                     ],
                     otherwise: Vec::new(),
@@ -2664,7 +2662,7 @@ fn inspiring_paladin() -> CardDefinition {
                 ),
                 StaticAbility::continuous(
                     StaticScope::YouControl(CardPredicate {
-                        with_counter: true,
+                        with_counter: Some(CounterKind::PlusOnePlusOne),
                         ..CardPredicate::creature()
                     }),
                     Some(Condition::YourTurn),
@@ -3429,8 +3427,9 @@ fn zul_ashur_lich_lord() -> CardDefinition {
                     until: PlayWindow::ThisTurn,
                     play_lands: false,
                     flashback: false,
-                    face_down: false,
+                    spending: None,
                     condition: None,
+                    spells: None,
                 }],
                 ..Default::default()
             }],
@@ -3668,9 +3667,12 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                     otherwise: vec![],
                 }],
             }],
-            statics: vec![StaticAbility::PlayUnownedExiledWithCounter(
-                CounterKind::Stash,
-            )],
+            statics: vec![StaticAbility::PlayExiledWithCounter(CounterExilePlay {
+                counter: CounterKind::Stash,
+                owner: Actor::Opponent,
+                own_turn_only: true,
+                spending: Some(ManaSpending::AnyType),
+            })],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{B}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -3715,8 +3717,9 @@ fn sphinx_of_forgotten_lore() -> CardDefinition {
                     until: PlayWindow::ThisTurn,
                     play_lands: false,
                     flashback: true,
-                    face_down: false,
+                    spending: None,
                     condition: None,
+                    spells: None,
                 }],
             }],
             ..Default::default()
@@ -4469,8 +4472,9 @@ fn strongbox_raider() -> CardDefinition {
                             until: PlayWindow::ThroughYourNextTurn,
                             play_lands: true,
                             flashback: false,
-                            face_down: false,
+                            spending: None,
                             condition: None,
+                            spells: None,
                         }],
                         if_declined: Vec::new(),
                     },

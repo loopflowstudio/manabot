@@ -136,6 +136,11 @@ struct TriggerOwner {
 enum TriggerMember {
     Event,
     Combatant(PermanentId),
+    /// A declared attacker of an exactly-sized attack, with the others
+    /// declared beside it ("that creature" of "if you attacked with exactly
+    /// one other creature", CR 508.1). A creature put onto the battlefield
+    /// attacking later was never declared (CR 508.4).
+    AttackerWith(PermanentId, Vec<PermanentId>),
     AttackBatch(Vec<PermanentId>),
     Cards(Vec<ObjectId>),
     CombatHit(CombatPlayerHit),
@@ -262,6 +267,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::DealsDamage { .. } => EventKinds::of(EventKind::DamageDealt),
         TriggerCondition::IsDealtDamage { .. } => EventKinds::of(EventKind::PermanentDealtDamage),
         TriggerCondition::PlaysExiledWithThis { .. } => EventKinds::of(EventKind::ExiledCardPlayed),
+        TriggerCondition::PlaysLand { .. } => EventKinds::of(EventKind::LandPlayed),
         TriggerCondition::DealsCombatDamage { to: None, .. } => {
             EventKinds::of(EventKind::CombatDamageTotals)
         }
@@ -1378,10 +1384,10 @@ impl Game {
                 // CR 607.2a, 607.5: the set this trigger was printed in or
                 // acquired with, which a linked exile must share.
                 let set = match origin {
-                    TriggerAbility::Printed(_) => AbilitySet::Printed(source.definition),
+                    TriggerAbility::Printed(_) => Self::printed_set(source.definition),
                     TriggerAbility::Granted(slot) => granted[slot]
                         .acquired
-                        .map_or(AbilitySet::Printed(source.definition), AbilitySet::Acquired),
+                        .map_or(Self::printed_set(source.definition), AbilitySet::Acquired),
                 };
                 self.collect_occurrences(
                     leaf,
@@ -1654,6 +1660,12 @@ impl Game {
                         )
                 });
                 match per {
+                    Per::Object if matches!(size, AttackSize::Exact(_)) => {
+                        for id in matching {
+                            let others = attackers.iter().copied().filter(|&o| o != id).collect();
+                            emit(condition, TriggerMember::AttackerWith(id, others));
+                        }
+                    }
                     Per::Object => {
                         for id in matching {
                             emit(condition, TriggerMember::Combatant(id));
@@ -1802,10 +1814,12 @@ impl Game {
             return Vec::new();
         }
         let objects: Vec<ObjectId> = match member {
-            TriggerMember::AttackBatch(matching) => matching
-                .iter()
-                .filter_map(|&id| self.permanent_object(id))
-                .collect(),
+            TriggerMember::AttackBatch(matching) | TriggerMember::AttackerWith(_, matching) => {
+                matching
+                    .iter()
+                    .filter_map(|&id| self.permanent_object(id))
+                    .collect()
+            }
             TriggerMember::Cards(cards) => cards.clone(),
             _ => return Vec::new(),
         };
@@ -1836,7 +1850,9 @@ impl Game {
         event: &GameEvent,
     ) -> Option<Target> {
         match member {
-            TriggerMember::Combatant(id) => return Some(Target::Permanent(*id)),
+            TriggerMember::Combatant(id) | TriggerMember::AttackerWith(id, _) => {
+                return Some(Target::Permanent(*id))
+            }
             TriggerMember::CombatHit(hit) if reads_triggering => {
                 return self.permanent_or_lki(hit.source).map(Target::Permanent);
             }
@@ -1868,6 +1884,10 @@ impl Game {
             } => Some(Target::StackAbility(*ability)),
             _ if !reads_triggering => None,
             GameEvent::SpellCast { object_id, .. } => Some(Target::StackSpell(*object_id)),
+            GameEvent::LandPlayed { land, .. } => self
+                .lookup_current_permanent(*land)
+                .ok()
+                .map(Target::Permanent),
             // "Destroy that creature" after "deals damage to a Vampire": the
             // damaged permanent, live or as it last existed.
             GameEvent::DamageDealt {
@@ -1955,6 +1975,7 @@ impl Game {
             },
             GameEvent::SpellCast { caster, .. } => Some(*caster),
             GameEvent::CardDrawn { player, .. } => Some(*player),
+            GameEvent::LandPlayed { player, .. } => Some(*player),
             GameEvent::CardsDiscarded { player, .. } => Some(*player),
             GameEvent::LoyaltyAbilityActivated { player, .. }
             | GameEvent::CardCycled { player, .. } => Some(*player),
@@ -2476,7 +2497,7 @@ impl Game {
                             object,
                             controller: owner,
                             present: source_present,
-                            set: Some(AbilitySet::Printed(self.state[object].definition_id)),
+                            set: Some(Self::printed_set(self.state[object].definition_id)),
                         },
                         training_attackers,
                         &mut |_, _| matched = true,
@@ -2903,6 +2924,21 @@ impl Game {
                         )
                     })
             }
+            (
+                TriggerCondition::PlaysLand { who, predicate },
+                GameEvent::LandPlayed { player, land },
+            ) => {
+                let linked = set.map(|set| LinkedAbilitySource {
+                    creator: source_object,
+                    set,
+                });
+                who.includes(source_controller, *player)
+                    && self.object_matches_predicate(
+                        *land,
+                        predicate,
+                        linked.map_or(Asker::Source(source_object), Asker::Linked),
+                    )
+            }
             (TriggerCondition::SourceDealsDamage, GameEvent::SourceDealtDamage { source, .. }) => {
                 *source == source_object
             }
@@ -3236,6 +3272,9 @@ impl Game {
                         (DamageRecipientFilter::Any, _) => true,
                         (DamageRecipientFilter::Player(actor), DamageTarget::Player(player)) => {
                             actor.includes(source_controller, *player)
+                        }
+                        (DamageRecipientFilter::EnchantedPlayer, DamageTarget::Player(player)) => {
+                            self.enchanted_player(source_object) == Some(*player)
                         }
                         (
                             DamageRecipientFilter::Permanent(recipient),

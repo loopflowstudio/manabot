@@ -273,7 +273,7 @@ pub struct CastPermissionData {
     /// This exact exiled copy stays prepared while linked to its source.
     #[serde(default)]
     pub prepared: bool,
-    /// Face down in exile without Foretell: seen only by whoever may play it.
+    /// Its card lies face down in exile without Foretell (CR 406.3).
     #[serde(default)]
     pub face_down: bool,
     /// "You may play": a land face may be played. Otherwise only spells are cast.
@@ -572,7 +572,7 @@ pub struct StackObjectData {
 }
 
 /// The observed code of a printed spell profile: 0 the front face, 1 an
-/// Adventure, 2 an Omen. Offers and announcement frames share it, and its
+/// Adventure, 2 an Omen, 3 a modal back face, 4 a cleaved spell. Offers and announcement frames share it, and its
 /// category columns read it, so a new profile appends a code.
 pub fn spell_profile_code(profile: SpellProfile) -> u8 {
     match profile {
@@ -580,6 +580,7 @@ pub fn spell_profile_code(profile: SpellProfile) -> u8 {
         SpellProfile::Adventure => 1,
         SpellProfile::Omen => 2,
         SpellProfile::BackFace => 3,
+        SpellProfile::Cleaved => 4,
     }
 }
 
@@ -692,7 +693,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 47] = [
+pub const MODIFICATION_NAMES: [&str; 50] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -740,6 +741,9 @@ pub const MODIFICATION_NAMES: [&str; 47] = [
     "CantBeCountered",
     "Copy",
     "StateBasedActionDoesntApply",
+    "MultiplyTokens",
+    "ModifyMaxHandSize",
+    "DamageCantBePrevented",
 ];
 
 impl ContinuousEffectData {
@@ -889,6 +893,15 @@ impl ContinuousEffectData {
                 "ModeChosen"
             }
             Modification::HasAbilitiesOfSource => "HasAbilitiesOfSource",
+            Modification::MultiplyTokens(multiplier) => {
+                data.amount = Some(*multiplier);
+                "MultiplyTokens"
+            }
+            Modification::ModifyMaxHandSize(delta) => {
+                data.amount = Some(*delta);
+                "ModifyMaxHandSize"
+            }
+            Modification::DamageCantBePrevented => "DamageCantBePrevented",
         };
         debug_assert!(
             MODIFICATION_NAMES.contains(&name),
@@ -1707,7 +1720,7 @@ impl Observation {
                 .turn
                 .extra_turns
                 .iter()
-                .filter(|taker| **taker == player)
+                .filter(|turn| turn.player == player)
                 .count() as u32,
             additional_combats: if game.active_player() == player {
                 game.state.turn.additional_combats.len() as u32
@@ -2105,13 +2118,9 @@ impl Observation {
             face_down: game.is_face_down_in_exile(object_id),
             cast_permissions: game
                 .play_grants_on(object_id)
-                .map(|(grant, caster)| {
-                    CastPermissionData::from_grant(
-                        game,
-                        grant,
-                        caster,
-                        game.grant_card_cast_cost(grant),
-                    )
+                .filter_map(|(grant, caster)| {
+                    let face = game.grant_display_face(grant)?;
+                    Some(CastPermissionData::from_grant(game, grant, caster, face))
                 })
                 .collect(),
             x: None,
@@ -2565,6 +2574,7 @@ impl Observation {
             | GameEvent::SourceDealtDamage { .. }
             | GameEvent::PermanentDealtDamage { .. }
             | GameEvent::ExiledCardPlayed { .. }
+            | GameEvent::LandPlayed { .. }
             | GameEvent::CombatDamageToPlayers { .. }
             | GameEvent::CombatDamageTotals { .. }
             | GameEvent::LibrarySearched { .. }

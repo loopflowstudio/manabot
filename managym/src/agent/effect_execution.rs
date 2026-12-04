@@ -668,7 +668,7 @@ impl<'a> Projection<'a> {
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
-            FrameCompletion::Continue | FrameCompletion::PlayLand => {
+            FrameCompletion::Continue | FrameCompletion::PlayLand(_) => {
                 self.field("return", &"turn action")
             }
             FrameCompletion::EndTurn => {
@@ -682,9 +682,10 @@ impl<'a> Projection<'a> {
                 self.field("return", &"finish state-based actions");
                 self.completion(next);
             }
-            FrameCompletion::Frame(_) | FrameCompletion::ResolutionPayment(_) => {
-                self.field("return", &"caller frame")
-            }
+            FrameCompletion::Frame(_)
+            | FrameCompletion::Selection(_)
+            | FrameCompletion::Pass(_)
+            | FrameCompletion::ResolutionPayment(_) => self.field("return", &"caller frame"),
             FrameCompletion::Decision(_) => self.field("return", &"saved decision"),
             FrameCompletion::ManaOutput(output) => {
                 self.summary(|| "Produce the mana after the remaining costs.".into());

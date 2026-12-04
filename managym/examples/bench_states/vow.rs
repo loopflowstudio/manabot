@@ -4,12 +4,52 @@ use managym::{
         action::{Action, ActionSpaceKind},
         env::Env,
     },
-    flow::{game::Game, trigger::ExileLink},
+    flow::{game::Game, trigger::ExileLink, turn::StepKind},
     state::{
-        ability::AbilitySet, game_object::PlayerId, mana::Mana, permanent::CounterKind,
+        ability::AbilitySet,
+        effect::{Affected, EffectDuration, Modification},
+        game_object::PlayerId,
+        mana::Mana,
+        permanent::CounterKind,
         zone::ZoneType,
     },
 };
+
+/// Cards cycling every card type, for exiled and graveyard pools.
+const TYPED_CARDS: &[&str] = &[
+    "Gray Ogre",
+    "Lightning Bolt",
+    "Forest",
+    "Juggernaut",
+    "Stasis Snare",
+    "Splendid Reclamation",
+    "Sol Ring",
+    "Sorin the Mirthless",
+];
+/// Owned permanent cards Grolnok's controller may play from exile.
+const PERMANENT_CARDS: &[&str] = &[
+    "Gray Ogre",
+    "Forest",
+    "Stasis Snare",
+    "Sol Ring",
+    "Juggernaut",
+    "Hill Giant",
+    "Island",
+    "Sorin the Mirthless",
+];
+const CREATURE_CARDS: &[&str] = &[
+    "Gray Ogre",
+    "Hill Giant",
+    "Craw Wurm",
+    "Shivan Dragon",
+    "Juggernaut",
+];
+const CEMETERIES: &[&str] = &[
+    "Cemetery Prowler",
+    "Cemetery Protector",
+    "Cemetery Gatekeeper",
+    "Cemetery Illuminator",
+];
 
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let seat = &mut seats[0];
@@ -113,6 +153,47 @@ pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
             seat.add("Gray Ogre", size);
             seat.hand.push("Arm the Cathars".into());
         }
+        "cleave-hand" => {
+            seat.hand = [
+                "Fierce Retribution",
+                "Lantern Flare",
+                "Alchemist's Retrieval",
+                "Wash Away",
+                "Path of Peril",
+            ]
+            .iter()
+            .cycle()
+            .take(size)
+            .map(|&name| name.into())
+            .collect();
+            seat.cycle(&["Plains", "Island", "Swamp", "Mountain"], 8);
+            seat.cycle(&["Gray Ogre", "Hill Giant"], 4);
+            seats[1].cycle(&["Gray Ogre", "Hill Giant"], 4);
+        }
+        "prowler-exile" => {
+            for &cemetery in CEMETERIES {
+                seat.add(cemetery, 1);
+            }
+            seat.graveyard = cycle(TYPED_CARDS, size);
+            seat.hand = cycle(TYPED_CARDS, TYPED_CARDS.len());
+        }
+        "toxrill-slime" => {
+            seat.add("Toxrill, the Corrosive", 1);
+            seats[1].cycle(&CREATURE_CARDS[..4], size);
+        }
+        "grolnok-croak" => {
+            seat.add("Grolnok, the Omnivore", 1);
+            seat.graveyard = cycle(PERMANENT_CARDS, size);
+        }
+        "kaya-tokens" => {
+            seat.add("Kaya, Geist Hunter", 1);
+            seat.graveyard = cycle(TYPED_CARDS, size / 2);
+            seats[1].graveyard = cycle(TYPED_CARDS, size - size / 2);
+        }
+        "dollhouse-constructs" => {
+            seat.add("Dollhouse of Horrors", 1);
+            seat.graveyard = cycle(CREATURE_CARDS, 2 * size);
+        }
         _ => unreachable!(),
     }
     // Keep priority visible while spells, triggers and combat damage settle.
@@ -163,6 +244,87 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 .add(&Mana::parse(pool), None);
             if recipe.state == "cathars-targets" {
                 distinguish(game, "Gray Ogre", 0);
+            }
+        }
+        "prowler-exile" | "grolnok-croak" => {
+            // Each Cemetery exiles a share of the graveyard as its entry
+            // would; Grolnok's croak counters mark each milled permanent card.
+            let game = env.fixture_game_mut();
+            let sources: Vec<_> = game
+                .state
+                .zones
+                .battlefield_objects(PlayerId(0))
+                .iter()
+                .copied()
+                .filter(|&object| CEMETERIES.contains(&game.state[object].name.as_str()))
+                .collect();
+            let cards = game
+                .state
+                .zones
+                .zone_objects(ZoneType::Graveyard, PlayerId(0))
+                .to_vec();
+            for (index, card) in cards.into_iter().enumerate() {
+                let exiled_object = game.move_object(card, ZoneType::Exile);
+                if let Some(&source) = sources.get(index % sources.len().max(1)) {
+                    let ability_set = AbilitySet::Printed(game.state[source].definition_id);
+                    game.state.exile_links.push(ExileLink {
+                        source,
+                        ability_set,
+                        exiled_object,
+                        returns: false,
+                    });
+                } else {
+                    game.state
+                        .object_counters
+                        .entry(exiled_object)
+                        .or_default()
+                        .change(CounterKind::Croak, 1);
+                }
+            }
+            game.state.players[0]
+                .mana_pool
+                .add(&Mana::parse("5WWUUBBRRGG"), None);
+        }
+        "cleave-hand" => {
+            env.fixture_game_mut().state.players[0]
+                .mana_pool
+                .add(&Mana::parse("5WWUUBBRRGG"), None);
+        }
+        "toxrill-slime" => {
+            // Half die together when the end-step counter lands.
+            let state = &mut *env.fixture_game_mut().state;
+            let mut index = 0;
+            for permanent in state.permanents.iter_mut().flatten() {
+                let object = &state.objects[permanent.object.slot()];
+                let Some(toughness) = object.copiable_face().toughness else {
+                    continue;
+                };
+                if permanent.controller == PlayerId(1) && toughness > 1 {
+                    let slime = if index < recipe.size / 2 {
+                        toughness - 1
+                    } else {
+                        index as i32 % (toughness - 1)
+                    };
+                    permanent.change_counters(CounterKind::Slime, slime);
+                    index += 1;
+                }
+            }
+        }
+        "kaya-tokens" => {
+            // The −2's doubling record, already applied this turn.
+            let game = env.fixture_game_mut();
+            game.apply_continuous(
+                None,
+                PlayerId(0),
+                [Affected::Player(PlayerId(0))],
+                Modification::MultiplyTokens(2),
+                EffectDuration::EndOfTurn,
+            );
+            let state = &mut *game.state;
+            for permanent in state.permanents.iter_mut().flatten() {
+                if state.objects[permanent.object.slot()].name == "Kaya, Geist Hunter" {
+                    permanent.change_counters(CounterKind::Loyalty, 9);
+                }
             }
         }
         "necroduality-copies" => {
@@ -414,6 +576,66 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             }
             points
         }
+        "cleave-hand" | "prowler-exile" | "grolnok-croak" => {
+            let choice = follow(root, &[("cast", 0)]);
+            assert_ne!(choice.action_space_kind(), Some(Priority));
+            vec![("cast-choice".into(), choice)]
+        }
+        "toxrill-slime" => {
+            let trigger = before_resolution(end_step_trigger(root), false);
+            let mut resolved = follow(&trigger, &[("resolve", 0)]);
+            assert_eq!(
+                resolved
+                    .fixture_game_mut()
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, PlayerId(1))
+                    .len(),
+                recipe.size / 2
+            );
+            vec![
+                ("resolution".into(), trigger),
+                ("after-slime".into(), resolved),
+            ]
+        }
+        "kaya-tokens" => {
+            let resolving = before_resolution(follow(root, &[("activate", 2)]), false);
+            let mut after = settle(follow(&resolving, &[("resolve", 0)]));
+            let game = after.fixture_game_mut();
+            let spirits = game
+                .state
+                .permanents
+                .iter()
+                .flatten()
+                .filter(|p| game.state[p.object].name == "Spirit Token")
+                .count();
+            assert_eq!(spirits, 2 * recipe.size);
+            vec![("resolution".into(), resolving), ("spirits".into(), after)]
+        }
+        "dollhouse-constructs" => {
+            let mut env = root.fork().unwrap();
+            for _ in 0..recipe.size {
+                env = settle(follow(&ready_dollhouse(env), &[("activate", 0)]));
+            }
+            let game = env.fixture_game_mut();
+            let constructs = game
+                .state
+                .zones
+                .battlefield_objects(PlayerId(0))
+                .iter()
+                .filter_map(|&object| game.state.permanent_of(object))
+                .filter(|&id| {
+                    let view = game.characteristics(id);
+                    view.subtypes.iter().any(|subtype| subtype == "Construct")
+                })
+                .count();
+            assert_eq!(constructs, recipe.size);
+            let exile = follow(&ready_dollhouse(env.fork().unwrap()), &[("activate", 0)]);
+            // Identical cards fold into one offer per name.
+            let names = recipe.size.min(CREATURE_CARDS.len());
+            assert_eq!(exile.action_count().unwrap(), names);
+            vec![("constructs".into(), env), ("exile-choice".into(), exile)]
+        }
         _ => unreachable!(),
     }
 }
@@ -430,4 +652,65 @@ fn declare_all_but_one(root: &Env, attackers: usize) -> Env {
         Some(ActionSpaceKind::DeclareAttacker)
     );
     env
+}
+
+fn cycle(names: &[&str], size: usize) -> Vec<String> {
+    names
+        .iter()
+        .cycle()
+        .take(size)
+        .map(|&name| name.into())
+        .collect()
+}
+
+/// Untap Dollhouse of Horrors and float its {1}, as a new turn would.
+fn ready_dollhouse(mut env: Env) -> Env {
+    let game = env.fixture_game_mut();
+    for permanent in game.state.permanents.iter_mut().flatten() {
+        permanent.tapped = false;
+    }
+    game.state.players[0].mana_pool.add(&Mana::parse("1"), None);
+    env.scenario_refresh().unwrap();
+    env
+}
+
+/// Resolve the stack, taking the first offer of each choice, until priority
+/// returns with nothing on it.
+fn settle(mut env: Env) -> Env {
+    for _ in 0..256 {
+        if env.action_space_kind() == Some(ActionSpaceKind::Priority)
+            && env.fixture_game_mut().state.stack_objects.is_empty()
+        {
+            return env;
+        }
+        let next = first_action(&mut env, "resolve").unwrap_or(0);
+        env.step(next as i64).unwrap();
+    }
+    panic!("VOW fixture never settled");
+}
+
+/// Pass through combat to the first priority with an end step trigger.
+fn end_step_trigger(root: &Env) -> Env {
+    let mut env = root.fork().unwrap();
+    for _ in 0..256 {
+        let game = env.fixture_game_mut();
+        if game.state.turn.current_step_kind() == StepKind::End
+            && !game.state.stack_objects.is_empty()
+            && env.action_space_kind() == Some(ActionSpaceKind::Priority)
+        {
+            return env;
+        }
+        let offered = actions(&mut env);
+        let next = offered
+            .iter()
+            .position(|a| {
+                matches!(
+                    a,
+                    Action::PassPriority { .. } | Action::DeclareAttacker { attack: None, .. }
+                )
+            })
+            .unwrap_or(0);
+        env.step(next as i64).unwrap();
+    }
+    panic!("never reached the end step trigger");
 }

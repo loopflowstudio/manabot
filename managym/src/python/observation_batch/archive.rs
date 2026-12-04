@@ -123,16 +123,38 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    let mut saved = layout.clone();
-    // Turn history grew one column at a time; each writer stored a prefix.
-    for width in [
+    // The two VOW batches each appended fields to a different table.
+    let mut before_combat_damage = layout.clone();
+    truncate_columns(
+        &mut before_combat_damage,
+        "player_turn_state",
         turn_state::COMBAT_DAMAGE_TAKEN,
+    )?;
+    if writer_schema == schema(&before_combat_damage) {
+        return Ok(before_combat_damage);
+    }
+    let mut saved = layout.clone();
+    for key in ["agent_permanents", "opponent_permanents"] {
+        truncate_columns(&mut saved, key, permanent::ATTACHED_TO_ME)?;
+    }
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+    truncate_columns(
+        &mut saved,
+        "player_turn_state",
+        turn_state::COMBAT_DAMAGE_TAKEN,
+    )?;
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+    truncate_columns(
+        &mut saved,
+        "player_turn_state",
         turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES,
-    ] {
-        truncate_columns(&mut saved, "player_turn_state", width)?;
-        if writer_schema == schema(&saved) {
-            return Ok(saved);
-        }
+    )?;
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
     }
     // Writers shipped day/night and proliferate independently. Try the
     // day/night-only layout before removing day/night from the older layouts.
