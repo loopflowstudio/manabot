@@ -292,7 +292,7 @@ generic amass test is its evidence.
 Checks (debug): `-p managym-engine --lib` 707 ok (45 s with build);
 `rules_tests` 301 ok (42 s); all `-p managym-cards` roots ok (40 s);
 `cargo check -p managym --features python` clean. Deferred to CI: Engine
-Budget, Python suites, extension rebuild, `scripts/verify_plan.py`.
+Budget, Python suites, extension rebuild, and `scripts/verify_plan.py` over the whole branch.
 
 ### Slice 3 — done in `b045c6b0e` (`M3` + `M4` + Head of the Hunt, Old Fat Spider Can't See Me)
 
@@ -322,7 +322,7 @@ proposed_event effects shared_effects observation` 39 ok; `--test fra --
 garruk` 2 ok; `cargo check -p managym --features python` clean. Deferred to
 CI: Engine Budget, full Rust and Python suites (including
 `test_pinned_pilot.py` for the appended modification name and grown duration
-category), extension rebuild, `scripts/verify_plan.py`.
+category), extension rebuild, and `scripts/verify_plan.py` over the whole branch.
 
 ### Slice 4a — done in `d1aa39aea` (`M5` + Dáin Ironfoot + `token.axe`)
 
@@ -435,7 +435,8 @@ which the release extension was built and installed). All checks pass:
 | `pytest tests/semantic/test_text_observation.py -k "label or every_observed_field"` | 14 ok | 2 s |
 | `pytest tests/model/test_input_scales.py test_effect_vocabulary.py test_admission.py test_checkpoint_binding.py test_record_coverage.py test_pinned_pilot.py` | 78 ok | 35 s |
 | `pytest tests/semantic/test_current_content.py` | 19 ok | <1 s |
+| `scripts/verify_plan.py run --base 467df788b` (slice 6 pass; 285 pytest) | ok | 258 s |
 
 Deferred to CI: Engine Budget (release `bench_search`/`bench_steps`; draws
 go through the batch path since Slice 1), the full Rust and Python suites,
-`scripts/verify_plan.py`.
+and `scripts/verify_plan.py` over the whole branch.
