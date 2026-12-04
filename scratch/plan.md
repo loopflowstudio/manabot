@@ -276,3 +276,26 @@ The uninstrumented release examples replayed 117,146 decisions across 512 games 
 |---|---:|---:|---:|---:|---:|
 | `bench_steps` | 36,487,982,109 | 36,496,893,482 | +0.024% | 2.92 s | 3.24 s |
 | `bench_search` | 651,042,922,909 | 650,869,074,079 | -0.027% | 42.38 s | 58.25 s |
+
+## MTG-703 engine performance review
+
+**Advance.** Both changes met the targets from `115679bde`. At 16 lands, Forest Gate retired 59% fewer instructions across all picks and entry. Settle retired 52% fewer across its picks and 49% fewer from a cold fork before exile through tapped entry. Forest Gate built one visible library per referenced owner per projection. Settle encoded each of 16 departed creatures once, including the first projection. Holding the choices and observations fixed, neither repeated computation remains a target on these boards.
+
+### Branch base and final engine
+
+One sequential pair per benchmark on the M4 Max with rustc 1.98.1, using `cargo build --locked --release` and the default features. Base `9b7f9d32d` and candidate `6c80e014c` have identical curated examples, matchup sources and lockfile. The candidate engine tree matches `89f6e2f09`.
+
+| Benchmark | Base retired instructions | Candidate retired instructions | Change | Wall seconds, base → candidate | User CPU seconds, base → candidate |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps` | 36,921,238,708 | 36,509,641,052 | -1.11% | 3.72 → 4.17 | 2.79 → 2.80 |
+| `bench_search` | 655,952,325,128 | 650,794,315,245 | -0.79% | 43.45 → 41.75 | 41.91 → 40.18 |
+
+The 512 games matched the base step digest `14376018159429316568` and all 117,146 decisions. Each of the three 40-decision searches matched its full BLAKE3 score digest, action counts and simulation count (8,640 / 7,360 / 6,784). Both builds had zero cap hits. Both curated workloads retired fewer instructions than the branch base. The wall times varied on this shared host. CI retains its same-runner wall-time gate and full integration suites.
+
+### Remaining growth
+
+Doubling accepted lands from 8 to 16 still cost 2.20× the instructions for Forest Gate's picks and 2.86× for Settle's picks (2.54× from Settle's cold fork through entry). The chooser's successive observations on Forest Gate contained 44 → 152 legal actions in total. Settle's successive continuation frames contained 4,998 → 18,958 execution tokens in total. Each new choice still presents the relevant alternatives and the facts for every retained departure. These counts explain why a linear total across all picks would be an inappropriate acceptance test.
+
+A fresh 1 ms CPU sample on the default 4/8/16 choice boards captured two measured `Env::step` stacks for Forest Gate and eight for Settle. One Forest Gate stack reached field-name hashing during reference projection, the other reached trigger collection on entry. Two Settle stacks reached field-name hashing from `Projection::lki`, and one reached variant hashing while serializing an event. These small samples locate work without estimating its share. Shared field-name hashing already runs through `Projection::field_tokens` and `TokenWriter` at the branch base. Record it for **engine-performance** in `managym/src/agent/effect_execution.rs` and `managym/src/cards/tokens.rs`. The profile identified no further card-specific duplication.
+
+The review reproduced the combined choice digest `630a79cb5ecb761515890cf47c10894f97bf85e58b1ba385e8a9da26be77f462`. The seven-board resolution and choice digest also matched the original run. The fresh-versus-cached fork test and all five debug benchmark self-tests passed again. The preceding passes compared both seats' frames, observations and legal actions at 52 Forest Gate and 40 Settle checkpoints, including restore, determinization and decline on Settle. The seven-board step and all-layer digests stayed fixed through both changes.
