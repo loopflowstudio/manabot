@@ -506,8 +506,9 @@ def test_quick_search_matches_academy_on_cpu(
         ) -> tuple[np.ndarray, np.ndarray | None]:
             logits, critic = original_forward(self, batch, values=values)
             if batch.batch == 1 and batch.legal[0].sum() == 3:
-                # Leave two supported offers and one positive prior below the floor.
-                logits[0, :3] = [0.0, 0.0, -7.0]
+                # The first prior leads by more than any signed value difference.
+                # The third offer has positive prior below the floor.
+                logits[0, :3] = [2.25, 0.0, -7.0]
             return logits, critic
 
         monkeypatch.setattr(PolicyEvaluator, "_forward", fix_root_prior)
@@ -518,7 +519,8 @@ def test_quick_search_matches_academy_on_cpu(
         (base,) = search.policy_probabilities(logits, batch.action_counts)
         prior, actions = search.restrict_prior(base, config.prior_floor)
         assert actions == [0, 1] and base[2] > 0
-        seed = 11
+        # This seed draws above 0.995, past the first offer for all signed values.
+        seed = 53
         snapshot = engine.snapshot()
         request = search_seat.SearchRequest(
             config, resident, ref.key, prior, actions, seed, monotonic()

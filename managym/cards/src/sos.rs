@@ -2,11 +2,13 @@
 use super::enters_prepared;
 use managym_cards_shared::lightning_bolt_printed;
 use managym_state::ability::Modes;
+use managym_state::ability::{CompareOp, PlayerQuantity, Scope};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, LibraryEnd, ObjectSelector, PaymentCost,
-        Per, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, Condition, Effect, EffectValue, LibraryEnd, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -807,14 +809,11 @@ fn emeritus_of_abundance() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                intervening_if: Some(Condition::ControlsAtLeast {
-                    count: 8,
-                    distinct_names: false,
-                    predicate: CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    },
-                }),
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                        .count(),
+                    8,
+                )),
                 effects: vec![Effect::Prepare {
                     what: ObjectSelector::This,
                 }],
@@ -1066,7 +1065,12 @@ fn emeritus_of_truce() -> CardDefinition {
                         effects: vec![Effect::create_tokens("token.inkling", 1)],
                     },
                     Effect::If {
-                        condition: Condition::OpponentControlsMoreCreatures,
+                        condition: Condition::compare(
+                            ObjectSelector::each(Scope::OpponentsControl, CardPredicate::creature())
+                                .count(),
+                            CompareOp::Gt,
+                            ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+                        ),
                         then: vec![Effect::Prepare { what: ObjectSelector::This }],
                         otherwise: vec![],
                     },
@@ -1081,7 +1085,7 @@ fn emeritus_of_truce() -> CardDefinition {
                     Effect::exile(ObjectSelector::Target(TargetSpec::Creature)),
                     Effect::ForPlayer {
                         player: PlayerSelector::TargetController,
-                        effects: vec![Effect::gain_life(EffectValue::TargetPower)],
+                        effects: vec![Effect::gain_life(ObjectSelector::Target(TargetSpec::Creature).property(ObjectProperty::Power, Aggregate::Sum))],
                     },
                 ],
                 ..Default::default()
@@ -1167,7 +1171,11 @@ fn joined_researchers() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::FirstStrike]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
-                intervening_if: Some(Condition::OpponentHasMoreCardsInHand),
+                intervening_if: Some(Condition::compare(
+                    EffectValue::player(PlayerSelector::EachOpponent, PlayerQuantity::CardsInHand),
+                    CompareOp::Gt,
+                    EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
+                )),
                 effects: vec![Effect::Prepare {
                     what: ObjectSelector::This,
                 }],

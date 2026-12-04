@@ -21,6 +21,7 @@ use crate::state::{
     },
 };
 use crate::{
+    agent::ability_description::describe_value,
     cards::content_pack::default_content_pack,
     flow::{event::GameEvent, game::Game},
     state::{
@@ -647,6 +648,7 @@ impl ReplacementCandidate {
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!("Discard into {to:?} instead")
             }
+            ReplacementEffect::DrawInstead { .. } => "Replace the draw".into(),
             ReplacementEffect::ExileIfWouldDie { .. } => "Exile instead of dying".into(),
             ReplacementEffect::AdventureExile => "Exile on Adventure".into(),
             ReplacementEffect::EntersPrepared => "Enter prepared".into(),
@@ -669,13 +671,7 @@ impl ReplacementCandidate {
                 "Enter tapped".into()
             }
             ReplacementEffect::EntersWithCounters { kind, count, .. } => {
-                let count = match count {
-                    EffectValue::Fixed(n) => n.to_string(),
-                    EffectValue::X => "X".into(),
-                    EffectValue::GreatestPowerYouControl { .. } => "greatest power".into(),
-                    EffectValue::BattlefieldMatching { .. } => "number already controlled".into(),
-                    _ => "computed".into(),
-                };
+                let count = describe_value(count);
                 format!("Enter with {count} {} counters", kind.name())
             }
             ReplacementEffect::UnspentManaBecomesRed => "Unspent mana becomes red".into(),
@@ -793,6 +789,7 @@ impl EntryQuestion {
             EntryChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
             EntryChoiceKind::Opponent => 1,
             EntryChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
+            EntryChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
         };
         Decision::ChooseEntryValue {
             player,
@@ -1144,6 +1141,20 @@ impl Game {
                 to: ZoneType::Graveyard,
                 entry: ZoneEntry::default(),
             };
+        }
+        // A resolved "twice that many of those tokens are created instead"
+        // on the creating player (CR 614.1a). Multiplying commutes with every
+        // token replacement, so the order the affected player would choose
+        // (CR 616.1) cannot change the result; each record applies once.
+        if let ProposedEvent::CreateTokens {
+            controller, count, ..
+        } = &mut event
+        {
+            for record in self.player_effects(*controller) {
+                if let Modification::MultiplyTokens(multiplier) = record.modification {
+                    *count = count.saturating_mul(multiplier).max(0);
+                }
+            }
         }
         Some(PendingEvent {
             event,
@@ -2598,7 +2609,27 @@ impl Game {
         })
     }
 
+    /// Replacement and prevention effects for one damage event. While
+    /// damage can't be prevented, prevention effects don't apply and other
+    /// replacements still do (CR 615.12).
     fn damage_replacements(
+        &self,
+        damage_source: Option<ObjectId>,
+        target: ProposedDamageTarget,
+        combat: bool,
+    ) -> Vec<ReplacementCandidate> {
+        let mut candidates = self.damage_replacement_candidates(damage_source, target, combat);
+        if candidates
+            .iter()
+            .any(|candidate| candidate.effect.prevents_damage())
+            && !self.damage_can_be_prevented()
+        {
+            candidates.retain(|candidate| !candidate.effect.prevents_damage());
+        }
+        candidates
+    }
+
+    fn damage_replacement_candidates(
         &self,
         damage_source: Option<ObjectId>,
         target: ProposedDamageTarget,
@@ -2986,16 +3017,11 @@ impl Game {
                 DamageTransform::Double => *amount = amount.saturating_mul(2),
                 // Damage reduced to zero is no longer dealt (release notes).
                 DamageTransform::Add(additional) if *amount > 0 => {
-                    let mut frame = super::decision::EffectFrame::new(
-                        self.source_controller(candidate.identity.source)
-                            .unwrap_or(PlayerId(0)),
-                        Vec::new(),
-                    );
-                    frame.bind_source(
-                        Some(candidate.identity.source),
-                        Some(candidate.identity.source),
-                    );
-                    let added = self.effect_value(additional, &frame).max(0);
+                    let source = candidate.identity.source;
+                    let controller = self.source_controller(source).unwrap_or(PlayerId(0));
+                    let added = self
+                        .bound_value(additional, controller, Some(source), None)
+                        .max(0);
                     *amount = amount.saturating_add(added);
                 }
                 DamageTransform::Add(_) => {}

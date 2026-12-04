@@ -270,7 +270,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             "GameEvent",
             &["Scried", "Surveilled", "LibrarySearched", "Proliferated"][..],
         ),
-        ("SpellProfile", &["Omen", "BackFace"][..]),
+        ("SpellProfile", &["Omen", "BackFace", "Cleaved"][..]),
         ("LibraryEnd", &["Top", "Bottom"][..]),
         // Supported stack-ability targeting has no printed card program yet.
         ("TargetSpec", &["Ability"][..]),
@@ -486,14 +486,13 @@ mod tests {
     #[test]
     fn play_grant_conditions_are_found_at_any_depth() {
         use crate::state::{
-            ability::{Condition, Effect, PlayWindow},
+            ability::{Condition, Effect, ObjectSelector, PlayWindow},
             predicate::CardPredicate,
         };
-        let wizard = Condition::ControlsAtLeast {
-            distinct_names: false,
-            count: 1,
-            predicate: CardPredicate::default(),
-        };
+        let wizard = Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate::default()).count(),
+            1,
+        );
         let nested = Effect::If {
             condition: Condition::YourTurn,
             then: vec![Effect::GrantPlay {
@@ -501,8 +500,9 @@ mod tests {
                 until: PlayWindow::WhileExiled,
                 play_lands: true,
                 flashback: false,
-                face_down: true,
+                spending: None,
                 condition: Some(wizard.clone()),
+                spells: None,
             }],
             otherwise: Effect::exile_top_to_play(1, PlayWindow::ThisTurn),
         };
@@ -607,7 +607,11 @@ mod tests {
             free: true,
             resolving: true,
         });
-        for profile in [SpellProfile::Omen, SpellProfile::BackFace] {
+        for profile in [
+            SpellProfile::Omen,
+            SpellProfile::BackFace,
+            SpellProfile::Cleaved,
+        ] {
             check(&CastChoices {
                 profile,
                 ..Default::default()

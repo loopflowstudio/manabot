@@ -124,6 +124,12 @@ fn earlier_archive_layout(
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
     let mut saved = layout.clone();
+    for key in ["agent_permanents", "opponent_permanents"] {
+        truncate_columns(&mut saved, key, permanent::ATTACHED_TO_ME)?;
+    }
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
     truncate_columns(
         &mut saved,
         "player_turn_state",

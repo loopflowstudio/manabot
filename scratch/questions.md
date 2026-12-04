@@ -39,3 +39,9 @@ experiments that had chosen other shapes (`tla_frontier` unbucketed,
 `seat_comparison` unbucketed) now train with the derived shapes; reproduce
 their old behavior from their commits. `BaselineConfig.padded_shapes` is gone
 with them.
+
+For the MTG-677 sync at `ade0ca784c`, keep the shared-inference plan and
+reading order here. Search notes have dedicated `scratch/search-sweep-*`
+paths, and the Crimson Vow notes remain at the incoming revision. The CPU
+parity test uses MTG-677's prior and seed through the shared evaluator to
+keep its distinct argmax and sampled action across platforms.

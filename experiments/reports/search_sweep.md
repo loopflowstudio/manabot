@@ -247,15 +247,16 @@ MTG-693 covers shared inference in the paired arena.
 ### High-budget GPU preset
 
 For offline search on an L4, use `SearchConfig(rollouts=1000, depth=40,
-alpha=0.002, beta=0.02, prior_floor=0)` with CUDA compaction. For paired
-arena play, use those settings in `LocalSearchConfig` with
-`sampling="physical_deal"` and `decision_seconds=30`. The target rounds up to
-whole worlds after restricting the prior, giving each searched offer the same
-number of rollouts. At this budget the width-64 checkpoint
+alpha=0.002, beta=0.02, prior_floor=0)` with CUDA compaction. The target
+rounds up to whole worlds after restricting the prior, giving each searched
+offer the same number of rollouts. At this budget the width-64 checkpoint
 took 3.77–4.18 s and the bf16 champion took 6.99–8.48 s across the three
 position medians, about 3.0–3.3× and 5.5–6.7× the paper's 1.26 s,
-respectively. This preset has latency measurements. The paired strength
-results below apply to the width-64 checkpoint at 16 worlds and depth 12.
+respectively. `LocalSearchConfig` accepts the same budget and coefficients
+with `sampling="physical_deal"`. The pooled arena uses padded evaluation on
+CUDA and retains the checkpoint's action overflow setting. The paired
+strength results below use 16 worlds at depth 12. Arena latency and
+strength at the 1,000-rollout budget remain unmeasured.
 Academy's Quick and Thorough budgets on the hosted checkpoint fit locally on
 the M4 Max. Serving the depth-40 preset would have a different latency target.
 
@@ -399,8 +400,10 @@ same resample.
 The observed scores met both prediction thresholds. Beta 0.02's interval
 lies above 55% against the raw policy. The paired difference interval spans
 zero and the predicted five-point gain, so Quick and Thorough retain beta 1. These games compare each arm with the
-same raw checkpoint. Direct matches between arms, matches against a common
-heuristic, equal-wall-time play and champion strength remain unmeasured.
+same raw checkpoint and precede the arena's adoption of the shared evaluator
+that clips signed outcomes to [−1, 1]. Direct matches between arms, matches
+against a common heuristic, equal-wall-time play and champion strength remain
+unmeasured.
 
 Colab refused L4 and G4 allocations. A first RunPod L4 attempt was cancelled
 before play because the per-experiment storage prefix could not serve the
