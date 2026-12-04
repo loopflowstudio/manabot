@@ -282,3 +282,16 @@ Academy Play still uses the action-aligned surface for casting. The compound
 cast tests exercise experimental native offers, and the Game follow-up owns
 one-step Play. The separate Chosen and Each follow-up (`3fc77a`) stays outside
 this pass. Engine Budget timing remains with PR CI.
+
+## Compress verification at `3271e3b5a`
+
+Battlefield effects and copy-on-entry choices share one ordered traversal
+that checks each permanent's owner. Compound casts build the displayed
+candidate and its exact Command binding together. The Bolt Bend test replays
+both targets from the same root and checks which stack entry each selects.
+
+`CARGO_BUILD_JOBS=2 cargo check -p managym-cards` passed. The focused nextest
+run passed 106 tests across ten binaries, including conformance, Scryfall
+catalog checks, state edits, scoped effects, copy choices, heuristic decisions
+and structured Commands. The rebuilt CPython 3.13 development extension
+passed all 14 selected text-label and field checks and all 14 input-scale tests.

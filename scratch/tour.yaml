@@ -1,49 +1,51 @@
-at: 1fa304bf13a7326a9a7f00ae51bc9e1cf8fa0612
+at: 3271e3b5a8400507e59550013e91e2e3989728f9
 first:
   - path: docs/engine.md
-    why: Author cross-zone targets and state whose objects qualify
+    why: Author targets across zones and restrict ownership or control
   - path: managym/state/src/ability.rs
-    why: Target clauses, trigger subjects, and battlefield scopes
+    why: Target clauses and shared ownership and control restrictions
   - path: managym/state/src/zone.rs
     why: Zone membership and canonical serialization
-  - path: managym/src/flow/triggers.rs
-    why: Ordered offers and live or departed trigger subjects
-  - path: managym/src/flow/resolution.rs
-    why: Target legality, shared battlefield scopes, and source-power bounds
-  - path: managym/src/flow/layers.rs
-    why: Ownership checks while evaluating continuous effects
-  - path: managym/src/flow/sba.rs
-    why: Player Aura attachment uses the same selector
   - path: managym/cards/src/fdn.rs
-    why: Fiendish Panda and Alesha use source-power bounds
-  - path: managym/src/agent/ability_description.rs
-    why: Whose wording and one-sentence reanimation
-  - path: managym/src/agent/heuristic/impact.rs
-    why: Score targets from their visible characteristics
-  - path: managym/src/agent/heuristic/knowledge.rs
-    why: Classify returns from a graveyard
+    why: Fiendish Panda and Alesha bound targets by source power
+  - path: managym/src/flow/triggers.rs
+    why: Offer order and trigger subjects after a zone change
+  - path: managym/src/flow/resolution.rs
+    why: Target rechecks, source power, and battlefield scope traversal
+  - path: managym/src/flow/proposed_event.rs
+    why: Copy choices use the same battlefield traversal
+  - path: managym/src/flow/layers.rs
+    why: Apply ownership restrictions during continuous effects
+  - path: managym/src/flow/sba.rs
+    why: Player Aura attachment shares the target selector
   - path: managym/src/agent/decision_surface.rs
-    why: Compose casts using native target legality and stack labels
-  - path: managym/tests/rules/structured_offers.rs
-    why: Lower casts with four target kinds into Commands
-  - path: managym/tests/rules/cr_608_resolution.rs
-    why: Chosen and Each honor their own eligibility rules
+    why: Build each cast candidate with its exact Command binding
+  - path: managym/src/agent/ability_description.rs
+    why: Describe target restrictions and bounded graveyard returns
+  - path: managym/src/agent/heuristic/impact.rs
+    why: Score eligible targets from their visible characteristics
+  - path: managym/src/agent/heuristic/knowledge.rs
+    why: Recognize graveyard returns and controller-qualified damage counts
   - path: managym/src/cards/token_renames.rs
-    why: Retire target and scope vocabulary from earlier checkpoints
+    why: Classify retired target and scope vocabulary
   - path: managym/src/flow/target_authority_tests.rs
     why: Offer order, stolen creatures, and departed sources
   - path: managym/src/flow/resolution_tests.rs
     why: Spells and abilities interleave newest first
+  - path: managym/tests/rules/cr_608_resolution.rs
+    why: Choosing and sweeping reach creatures with targeting protection
+  - path: managym/tests/rules/structured_offers.rs
+    why: Replay every offered cast target from the same position
   - path: managym/cards/tests/cards/observability.rs
-    why: Clause restrictions reach the learning vocabulary
+    why: Target restrictions reach the learning vocabulary
   - path: conformance/README.md
-    why: Current corpus and authored replay receipts
+    why: Semantic corpus and authored replay receipts
   - path: tests/fixtures/pinned_pilot/v11/game.json
     why: Declared vocabulary change and retained pilot game
 hide:
   - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-target-clauses-composed-values.json
-    why: Generated receipt for the same Command tape
+    why: Generated receipt for the retained Command tape
   - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-target-clauses-composed-values.json
     why: Generated checkpoints and source fingerprints
   - path: managym/academy/fixtures/
-    why: Regenerated digests for the same offers and Commands
+    why: Refreshed digests for the same offers and Commands
