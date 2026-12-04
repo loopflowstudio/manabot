@@ -287,7 +287,8 @@ editing frozen snapshots.
   Concept review 4 (`8bd8fd837`) found all five Pass 4 targets met; zero
   Standard gaps on the 2026-12-04 snapshot, 3.27 s / 116 MiB full run.
 - Pass 5 — nine committed main-booster lists drive offline and bulk Limited
-  coverage, missing cards and first ownership (`2783012b3`).
+  coverage, missing cards and first ownership (`2783012b3`). Concept review 5
+  met all targets; seven stale review rows removed in realign.
 
 ### Evidence (Pass 5)
 
@@ -303,8 +304,6 @@ editing frozen snapshots.
 - Pass verifier from `0c0a150a5` passed 22 Rust catalog tests and 241 Python
   tests in 139.799 s including the dev build. Frozen December parity,
   workflow validation, Ruff and Git diff checks passed.
-- If concept review 5 raises another Fix-here membership finding, stop for
-  review. Reviews 2–4 each met their targets and found another ownership gap.
 
 ### Evidence (Passes 1–3, reuse; do not rerun)
 
@@ -336,31 +335,24 @@ editing frozen snapshots.
 
 ## Review targets
 
-Pass 5 must make these true (checked first by concept review 5):
+Concept review 5 (`b00f03575`) found all five Pass 5 targets met and no
+further membership gap; the concept loop stops. Its one Fix-here finding
+(seven planning rows for cards main built after the conversion: Syncopate and
+six VOW commons) was applied in realign: `review.jsonl` 3,007 → 3,000 rows,
+offline `report` prints zero `admitted_review` lines, audit tests pass.
 
-1. `refresh` writes `targets/<set>-boosters.tsv` for each set target whose
-   main-set booster flags are populated (vow, fdn, tla, spm, ecl, eoe, dft,
-   fin, tdm) and none for unflagged hosts (fra, hob, msh, sos, tmt, trk);
-   `refresh` in a temporary directory reproduces every committed file byte
-   for byte.
-2. `report` reads the `Limited (main)` row from that file in both modes: the
-   offline `report --set tdm` row has numbers (271 total, not
-   `requires --bulk`), unflagged hosts still print `booster_flags_unpopulated`,
-   and offline and bulk agree on every row. The bulk-only main-booster branch
-   (`coverage.py` ~868–889, `selected_ids.update(inventory.booster…)`) is gone.
-3. `report --set tdm --missing` and `report --set fin --missing` list
-   Cori-Steel Cutter and Vivi Ornitier offline; Ownership gives them to
-   `tdm-boosters` / `fin-boosters` (Stage 1), not Gaelaria. Gran-Gran and
-   Badgermole Cub read admitted on `tla-boosters`.
-4. A fixture test covers a banned booster card: on the `-boosters` list,
-   absent from the Standard list, present in offline `--missing`. The
-   committed-records test pins the boosters file set, so a deleted file fails CI.
-5. The guide (`managym/cards/tests/cards/README.md` Coverage) describes the
-   boosters list beside sheets; earlier behavior holds (frozen December parity,
-   FDN Demonic Pact/Maze's End verified, FRA SPG 10/10, FIN FCA 64).
+Before landing (after the last sync): run `coverage.py report` and delete the
+`review.jsonl` row of every `admitted_review` line it prints; any card PR
+merged to main meanwhile repeats this seam.
 
 ## Deferred findings
 
+- **Notes from concept review 5, no fix asked:** six newest sets (fra, hob,
+  msh, sos, tmt, trk) have no Scryfall booster flags, so their Limited (main)
+  row stands in with the Standard list; if one gets a ban, decide whether to
+  pin its boosters by fixture like `tla-tle`. `refresh` deleting a boosters
+  file when flags depopulate is a drop candidate. `--members` prints a booster
+  card under both set and boosters list (documented).
 - **Notes from concept review 4, no fix asked:** Arena buckets prints ~200
   rows per full run (revisit when Stage 3 starts); a set with no
   `targets.tsv` row prints all ~280 names on one gap line (count would do;
