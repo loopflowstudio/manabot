@@ -156,3 +156,43 @@ rg -n "\t(rejected|deferred)\t" experiments/ledger.tsv | head -n 15
 - Post-pass-4 note E (Drop): "set ledger" in card skills and "experiment ledger" do not collide.
 - Concept-review note 5 (Drop): `managym/academy/AGENTS.md` pointer and one test file holding both guide budgets and ledger schema are fine at this size.
 - Codex started inside `managym/cards/` exceeds its 32 KB combined cap (Drop: not the served use; revisit only if such sessions become common — open question 4).
+
+## MTG-703 card performance · 2026-12-04
+
+**Route to `optimize`.** Doubling the number of lands chosen from 8 to 16 multiplied retired instructions by 2.41 for Through the Forest Gate and 3.47 for Settle the Wreckage. Limit `engine-measure` to the sequence of `land-1` through `land-N` on those two boards, including the final pick that puts the lands onto the battlefield. The individual exile and land-entry steps grew approximately linearly. The aggregate result includes the cost of presenting each successive legal choice. Whether any of that cost is avoidable remains open. Shared costs confirmed on pre-existing workloads belong to `engine-performance`.
+
+### Curated benchmarks
+
+Apple M4 Max, 128 GiB, rustc 1.98.1. Base `9b7f9d32d` is the merge base with `origin/main`. Candidate engine `1f2ffdee7`. Both used the workspace default members and identical benchmark sources, built with `cargo build --locked --release --manifest-path managym/Cargo.toml --example bench_steps --example bench_search`. Each executable ran once under `/usr/bin/time -l` on the same host.
+
+| Benchmark | Base retired instructions | Candidate retired instructions | Change | Matching behavior digest |
+|---|---:|---:|---:|---|
+| `bench_steps`, 512 games | 36,919,219,807 | 36,493,289,257 | −1.15% | `14376018159429316568` over 117,146 decisions, zero capped games |
+| `bench_search`, 40 decisions per seed | 655,990,918,882 | 650,524,111,730 | −0.83% | Seeds 1, 2, 3 respectively: `10922039126271956452`, `8584956419611041454`, `2451713630975542384` |
+
+Search also matched all three full BLAKE3 score digests, every action count, 8,640 / 7,360 / 6,784 simulations and zero cap hits. The one-game and one-search-decision probes peaked below 34 MiB RSS. Both full benchmarks peaked below 35 MiB. The constructed run peaked at 41 MiB; the local runs were budgeted below 1 GiB.
+
+### New-card boards
+
+Each cell gives retired instructions in thousands, rounded to the nearest thousand. A local measurement build read macOS `proc_pid_rusage` (`ri_instructions`) immediately around each measured operation. Step cells are the median of the harness's three samples. Land totals sum those medians over every pick. The pile row sums the fork-and-determinize batches for all five splits of the same four cards, including both empty-pile cases.
+
+| Board and measured operation | Size 4 | Size 8 | Size 16 | Card boundary |
+|---|---:|---:|---:|---:|
+| Forest Gate, all land picks plus entry, two landfall observers | 2,322 | 5,505 | 13,287 | 17,572 at 20 |
+| Last Light, open library search with N distinct Dragons | 476 | 482 | 492 | Six hand Dragons offered after declining the library |
+| Getaway Barrel, reveal, random creature and random bottom | 189 | 207 | — | 229 at 13 |
+| Part in Friendship, reveal to depth N and random bottom in a 50-card library | 246 | 271 | 315 | 478 at 50 |
+| Riddles in the Dark, N opponent worlds per split | 2,632 | 5,215 | 10,404 | Four cards, five splits |
+| Settle the Wreckage, exile N attacking creatures including tokens | 483 | 768 | 1,342 | |
+| Settle the Wreckage, all N basic-land picks plus tapped entry, two landfall observers | 1,916 | 6,046 | 20,996 | |
+| Orcrist, choose Advisor and create N Treasures beside Fateful Discovery and Ravenhill Flock | 245 | 406 | 749 | |
+
+The committed harness reproduces the land-selection growth with allocation calls. Sum `allocations` over the `land-*` rows. Forest Gate used 1,414 / 3,179 / 7,192 calls and Settle used 1,102 / 2,471 / 5,686 at 4 / 8 / 16. The final land pick examined 10 / 18 / 34 trigger sources on each board.
+
+```sh
+cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- \
+  forest-gate last-light getaway-barrel part-in-friendship riddles-piles settle-wreckage orcrist-treasures \
+  --layers step:resolve,step:choice --allocations
+```
+
+The default-size step digest was `1e7555ef41165e625e7a3297be6f9c034db259415dd716bb98e5c6a1653e2fec`. Running Forest Gate alone at 20 gave `d0ef00fbc4c89ed3b243227d53288ba3252686ac62038fcb9b7933c1e139708f`. Friendship alone at 50 gave `864e7727b4c242178ea6b3233fa1562f13eec19564c98c3821ae356d67fccdba`. The instruction and allocation runs agreed on all three digests. All seven recipes also completed every default layer, including vector stepping and search, with digest `d44727a3f3b68ba6ff5771e69c3a7e58bb300ef1307165cf66fd6111963f7036`.
