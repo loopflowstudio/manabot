@@ -3,3 +3,5 @@ I used the hosted tau-x2 raw u1000 for the brief's “width-64 tla_trophies chec
 The published MTG-677 branch lacked its two measured inference commits, so the comparison base includes their source changes locally and takes MTG-681's scoped admission changes. The two timed arms use the same comparison build with explicit profiles so their clocks and backend implementation match. The pinned pre-change revision remains available to verify the padded reference's traces.
 
 I used a two-update Gray Ogre recipe with a width-64 WDL critic, EMA and one-row Torch CPU chunks for a deterministic local state check. The frozen L4 command keeps the full TLA roster and CUDA recipe.
+
+I extended the same Gray Ogre recipe and seed to 24 iterations, with full game recording and a copy of each ordinary Etude save before rolling retention removed it. Both arms used the same locked environment and an isolated Etude home because the shared launcher database requires a newer Etude.

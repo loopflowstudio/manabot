@@ -33,11 +33,15 @@ The bounded smoke wrote `.runs/mtg693/arena-cpu-smoke/{summary,performance}.json
 
 Pass 2 started at `19cb98ef2f87133721983ead9dc70544b7d3e547`. The scoped verifier passed in 707.524 s (283 passed, two skipped). The focused Torch readback, memory, timing and package-boundary checks passed in 155.90 s (72 passed, six skipped). Running with locked MLX 0.32.4 passed all 12 collection readback cases in 13.46 s and the Academy bfloat16 checkpoint case in 15.94 s. Pinned-pilot replay and vector accounting passed in 6.69 s. Ruff, the public API check and `git diff --check` passed.
 
-The local Torch CPU reference collected two batches at seed 40902 and saved 64 decisions on each arm. The digest receipt is `.runs/mtg693/deterministic/parity.json`. In both retained `damped-{A,B}` saves, all 191 learner tensors, both sampling tensors and the continuation bytes matched. Both `state.json` files record zero completed games, zero optimizer updates and zero optimizer exposures. The latest metrics show that the advantage filter retained zero of 32 rows. The receipt verifies collection through two batches. Parity after changing weights is still open.
+The earlier two-batch receipt at `.runs/mtg693/deterministic/parity.json` matched 64 decisions and all saved tensors per arm, with zero completed games and zero optimizer steps. The longer run below supersedes it.
 
-### Performance review, decision pass 1
+### Performance review
 
-**Iterate on the deterministic training check.** Run the same Gray Ogre recipe and seed long enough to complete a game and take an optimizer step, using the pinned comparison base and a clean candidate commit. Previous attempt records identify clean `5888c4fa2` and dirty `19cb98ef2`. Retain the same save ordinals from both arms, including a batch collected after weights changed. Check the step counts, raw and EMA weights, Adam state, sampled commands and RNGs against each other, and verify that the trained weights differ from initialization. This check can run locally.
+**The deterministic training trajectory matched.** Clean `5888c4fa2f` and `f71c8bc37` ran the same Gray Ogre recipe and seed 40902 for 24 iterations on Torch 2.15.0 CPU, with the same native extension (`5da14795ef06`) and lockfile (`987d796224f0`). Both completed their first two games at update 7 and took four Adam steps. Raw and EMA weights both changed from initialization. Update 8 collected 32 further decisions with the updated raw weights. Every matched save had byte-identical raw and EMA arrays, Adam moments and step tensors, per-parameter steps, host continuation and sampling RNG tensors. Across each run, all 768 sampled commands and their recorded state digests and annotations matched. The native walker verified all seven completed games and the two unfinished prefixes per arm. Final counts were 20 Adam steps and 32 optimizer exposures. A separate run of each arm also matched its own final tensors and RNGs.
+
+The [comparison receipt](../.runs/mtg693/deterministic/trajectory/parity.json) identifies the source commits and all 24 save pairs by update and digest. The adapter and raw saves are under `.runs/mtg693/deterministic/trajectory/matched/`; `compare.py` rechecks both arms in that directory. The retained-arm runs took 18.06 and 15.62 seconds, with peak RSS below 580 MB per arm. The comparison and replay took 16.02 seconds. These local runs measured deterministic behavior. Matched CUDA arena throughput, CUDA training update time, and playing strength remain unmeasured.
+
+The verifier scoped to `f71c8bc37` selected no automated checks for the two scratch notes. `git diff --check` and the deferred L4 script's Bash syntax check passed.
 
 The MTG-677 search receipt gives five whole-decision ratios per turn. Medians and ranges were 6.12× (5.90–6.67) on turn 3, 5.99× (5.55–6.20) on turn 6 and 5.08× (4.99–6.34) on turn 9. All three trace digest pairs matched. These measurements cover the earlier w64 search build. The single-arm CPU arena trace also matched its stored SHA-256 and replayed four games without mismatches. Its worker `performance.json` recorded 61.03 s of forward work over 312 calls, 23.3% of the 261.52 s wall time, with 2.48 rows/call. The deal's replay measurement was 60.50 s and overlaps play. Single-row host preparation had higher bucketed medians at both widths.
 
@@ -88,13 +92,14 @@ done > "$RESULTS/builds.txt"
 
 probe() {
   local arm=$1 size=$2 order=$3
+  shift 3
   local profile=arena checkpoint=00001000-raw.safetensors precision=float32
   if [ "$arm" = B ]; then profile=compact; fi
   if [ "$size" = w384 ]; then checkpoint=00000800-raw.safetensors; precision=bf16; fi
   (cd "$CANDIDATE" && OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
     uv run --no-sync python -m experiments.eval_throughput \
     --device cuda --runner vector --slots 64 --replay-workers 2 --workers 4 \
-    --inference-profile "$profile" --profile-inference \
+    --inference-profile "$profile" "$@" \
     --deals 128 --precision "$precision" --checkpoint "$INPUTS/$checkpoint" \
     --output-dir "$RESULTS/$size-$order-$arm")
 }
@@ -107,9 +112,13 @@ for size in w64 w384; do
     probe "$arm" "$size" "$order"
   done
 done
+for size in w64 w384; do
+  probe A "$size" diagnostic --profile-inference
+  probe B "$size" diagnostic --profile-inference
+done
 ```
 
-Before timing, run the same deal schedule from `BASE` with the original CLI and compare its retained commands with the warm arena run. Warm runs prime the host and are excluded. Each invocation opens fresh workers, so reported end-to-end seconds still include worker startup and loading. Pair samples (1,2), (3,4), (5,6), reversing the second pair. For each model report all three paired ratios and their median, absolute games/hour and play-only rate, load time, calls/rows per forward and their distribution, prepared/transfer bytes and the nested forward clocks. Retain the conservative default when gains do not separate from drift or a pair cannot finish within the cap. For correctness join every leg by deal seed, deck order and seat. Require identical per-decision sampled commands, legal support, final outcome and successful replay. Record command digest and the first divergence even if the winner agrees. Use captured real rows for legal logits and critic values with the existing parity gates (max absolute differences 1e-4 / 1e-4 at fp32, 1e-3 / 1e-2 at bf16). Repeat A if decisions diverge. A divergence remains observable at any float tolerance.
+Before timing, run the same deal schedule from `BASE` with the original CLI and compare its retained commands with the warm arena run. Warm runs prime the host and are excluded. Each invocation opens fresh workers, so reported end-to-end seconds still include worker startup and loading. Pair samples (1,2), (3,4), (5,6), reversing the second pair. For each model report all three paired ratios and their median, absolute games/hour, play-only rate and load time. Use the separate diagnostic runs for calls/rows per forward and their distribution, prepared/transfer bytes and the nested forward clocks. Retain the conservative default when gains do not separate from drift or a pair cannot finish within the cap. For correctness join every leg by deal seed, deck order and seat. Require identical per-decision sampled commands, legal support, final outcome and successful replay. Record command digest and the first divergence even if the winner agrees. Use captured real rows for legal logits and critic values with the existing parity gates (max absolute differences 1e-4 / 1e-4 at fp32, 1e-3 / 1e-2 at bf16). Repeat A if decisions diverge. A divergence remains observable at any float tolerance.
 
 ## Focused checks
 
