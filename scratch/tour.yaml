@@ -1,9 +1,11 @@
-at: 24c2f7f4e2817bdc03ac863d42cfaec8782be219
+at: 4a9d5c6b13c661e853b452fd5840a32a90114280
 first:
   - path: experiments/reports/tla_scene_throughput.md
-    why: Sealed strength, preparation results, and the Blackwell BF16 gradient failure
+    why: Sealed strength, preparation timings, and rejected CUDA trials
   - path: scratch/plan.md
     why: Optimization passes and remaining measurements
+  - path: experiments/ledger.tsv
+    why: Decisions on block compilation and chunked recurrence
   - path: manabot/backends/torch/scene_policy.py
     why: Dense message passing and MLP after jagged attention
   - path: experiments/tla_scene_timing.py
