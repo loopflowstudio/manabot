@@ -1478,3 +1478,14 @@ API snapshot matched.
    `~/.etude/launcher.sqlite` requires `etude >= 0.5.3`
    (`ondemand_startup_allowance`). Remote launches/status use
    `/Users/jack/.local/bin/etude`; offline fixtures use isolated `ETUDE_HOME`.
+
+## MTG-699 realign after concept review (2026-12-03, headless)
+
+1. **Is a win against the archived v11 recipes sufficient, or must the
+   representation be isolated with a fresh matched v11 run?** Took the former
+   (no paid v11 run; claims name whole recipes). Alternative filed as a
+   deferred Task in the plan.
+2. **Encoder switch bar:** default switches to `transformer` only at
+   equal-time score ≥ 55% with 95% deal-bootstrap lower bound > 50%; otherwise
+   GRU carries into the wide run. Reversible until Pass 2 scores exist; marked
+   for review.
