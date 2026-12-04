@@ -8,7 +8,7 @@ use crate::support::play::{
 use managym::flow::priority::MandatoryLoopWatch;
 use managym::flow::turn::StepKind;
 use managym::flow::zones::TransformCause;
-use managym::state::ability::{Modes, PaymentCost};
+use managym::state::ability::{Aggregate, Modes, ObjectProperty, ObjectSelector, PaymentCost};
 use managym::state::card::Keyword;
 use managym::state::effect::Modification;
 use managym::state::game_object::{ObjectId, PlayerId, Target};
@@ -1866,7 +1866,9 @@ fn attack_batch_spell_payment_comparison_survives_countering() {
             observation_layout::stack, observation_rows::InputRows,
         },
         state::{
-            ability::{CompareOp, Condition, Effect, EffectValue, ObjectSelector, TargetSpec},
+            ability::{
+                Aggregate, CompareOp, Condition, Effect, ObjectProperty, ObjectSelector, TargetSpec,
+            },
             player::ManaPayment,
             target::Target,
         },
@@ -1878,12 +1880,12 @@ fn attack_batch_spell_payment_comparison_survives_countering() {
             plant_in_graveyard(&mut s, 0, "Consider");
         }
         let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
-        let target = || Box::new(ObjectSelector::Target(TargetSpec::Spell));
+        let target = || ObjectSelector::Target(TargetSpec::Spell);
         s.game_mut().state[counter].spell_effects.push(Effect::If {
             condition: Condition::compare(
-                EffectValue::SpellManaSpent(target()),
+                target().property(ObjectProperty::ManaSpent, Aggregate::Sum),
                 CompareOp::Lt,
-                EffectValue::SpellManaValue(target()),
+                target().property(ObjectProperty::ManaValue, Aggregate::Sum),
             ),
             then: vec![Effect::gain_life(1)],
             otherwise: Vec::new(),
@@ -2814,11 +2816,10 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
         ogre_card,
         Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-            intervening_if: Some(Condition::ControlsAtLeast {
-                distinct_names: false,
-                count: 2,
-                predicate: CardPredicate::creature(),
-            }),
+            intervening_if: Some(Condition::at_least(
+                ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+                2,
+            )),
             effects: vec![Effect::TriggerModes(Modes {
                 modes: vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(5)]],
                 min: 0,
@@ -3646,10 +3647,11 @@ fn a_state_trigger_loop_draws_while_its_condition_stays_true() {
         card,
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::State(Condition::SourceCountersAtLeast {
-                kind: CounterKind::Page,
-                count: 4,
-            }),
+            condition: TriggerCondition::State(Condition::at_least(
+                ObjectSelector::This
+                    .property(ObjectProperty::Counters(CounterKind::Page), Aggregate::Sum),
+                4,
+            )),
             effects: vec![Effect::gain_life(1)],
         },
     );
@@ -3861,10 +3863,13 @@ fn a_finite_chain_over_counters_is_no_mandatory_loop() {
     };
 
     let (mut s, ogre) = conqueror_gain_chain(
-        Some(Condition::SourceCountersAtLeast {
-            kind: CounterKind::PlusOnePlusOne,
-            count: 1,
-        }),
+        Some(Condition::at_least(
+            ObjectSelector::This.property(
+                ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                Aggregate::Sum,
+            ),
+            1,
+        )),
         vec![
             Effect::RemoveCounters {
                 from: ObjectSelector::This,

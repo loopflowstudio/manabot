@@ -156,11 +156,9 @@ fn cemetery_recruitment() -> CardDefinition {
                 Effect::If {
                     condition: Condition::compare(
                         EffectValue::Objects {
-                            of: Box::new(ObjectSelector::Moved),
-                            predicate: Some(CardPredicate {
-                                subtype: Some("Zombie".into()),
-                                ..Default::default()
-                            }),
+                            of: Box::new(
+                                ObjectSelector::Moved.matching(CardPredicate::subtype("Zombie")),
+                            ),
                             in_zone: Some(ZoneType::Hand),
                         },
                         CompareOp::Ge,
