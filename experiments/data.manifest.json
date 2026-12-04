@@ -48966,6 +48966,10 @@
    "sha256": "c034325716cff923c330f01685848260f00cbd78c6589f8854a098d35896e305",
    "bytes": 260014
   },
+  "experiments/data/mtg696/ep1-lr4/00000100-raw.safetensors": {
+   "sha256": "aa69a9c424c2a03ae5157eb49f0a4df3165ddcf0047ceab9d0738f1e3e1ac14e",
+   "bytes": 113208466
+  },
   "experiments/data/mtg696/ep1-lr4/noncompleted-attempts.jsonl": {
    "sha256": "3ba54dc2a01f5e70bb19a771e5ace044f11e9d8b26e58f388e4a11898df8fa66",
    "bytes": 24932

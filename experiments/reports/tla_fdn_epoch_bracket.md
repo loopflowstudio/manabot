@@ -32,17 +32,20 @@ At the baseline learning rate (`0.0001` cap, `0.5` decaying numerator), the scre
 
 ## Results
 
-The six runs share rental `rp-l40s-s6-6e4cb9c80e7d`. At update 100 the one-epoch, 4× rate arm scored below 50% head-to-head against the one-epoch control on both held-out sets. It also scored fewer points against native-v4 on the same deals. Each cell includes all 32 crossed deals (128 games). The higher-rate arm stopped before its next milestone.
+The six runs share rental `rp-l40s-s6-6e4cb9c80e7d`. At update 100, both two-epoch arms scored above half the available points against the control on each set. Both four-epoch arms and the one-epoch, 4× rate arm scored below half on each set. Each cell shows points out of 128 games across all 32 crossed deals. All 2,816 games in these equal-update and heuristic comparisons produced scores.
 
-| Update-100 comparison | FDN points / 128 | TLA points / 128 |
-| --- | ---: | ---: |
-| Control vs. native-v4 | 36 (28.1%) | 27 (21.1%) |
-| 1 epoch, 4× rate vs. native-v4 | 31 (24.2%) | 26 (20.3%) |
-| 1 epoch, 4× rate vs. control | 53 (41.4%) | 62 (48.4%) |
+| Arm at update 100 | FDN vs. native-v4 | TLA vs. native-v4 | FDN vs. control | TLA vs. control |
+| --- | ---: | ---: | ---: | ---: |
+| `ep1-lr1` | 36 | 27 | — | — |
+| `ep1-lr4` | 31 | 26 | 53 | 62 |
+| `ep2-lr1` | 39 | 34 | 69 | 67 |
+| `ep2-lr3` | 41 | 32 | 71 | 68 |
+| `ep4-lr1` | 40 | 25 | 54 | 57 |
+| `ep4-lr3` | 32 | 16 | 58 | 57 |
 
 ## Interpretation
 
-The single-seed screen needs completed crossed-deal games before it can distinguish the arms. The standing `tla-v3` recipe uses one epoch at the baseline rate.
+The update-100 results favor two epochs in equal-update head-to-head play on this seed. Later milestones and matched-time games address whether that advantage lasts or offsets the extra optimizer passes. The standing `tla-v3` recipe uses one epoch at the baseline rate.
 
 ## Caveats
 
