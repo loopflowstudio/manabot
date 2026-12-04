@@ -862,14 +862,16 @@ impl CoupledSearch<'_, '_> {
                                 .map(|path| prepend(PaymentStep::Tap(source.object), path))
                             });
                     }
+                    // A zero mana fee has no alternative funding path.
+                    if activation.mana_cost.mana_value == 0 {
+                        return self.fund_upfront(game, obligations);
+                    }
                     if pool.can_pay(&activation.mana_cost) {
-                        if let Some(path) =
-                            self.fund_upfront(game.clone(), suspended.clone(), obligations)
-                        {
+                        if let Some(path) = self.fund_upfront(game.clone(), obligations) {
                             return Some(path);
                         }
                     }
-                    if activation.mana_cost.mana_value == 0 || self.prefix_taps == Some(0) {
+                    if self.prefix_taps == Some(0) {
                         return None;
                     }
                     fee_purpose = std::slice::from_ref(&activation.mana_cost.purpose);
@@ -1172,15 +1174,13 @@ impl CoupledSearch<'_, '_> {
 
     fn fund_upfront(
         &mut self,
-        game: Game,
-        caller: SuspendedResolution,
+        mut game: Game,
         obligations: &[Obligation],
     ) -> Option<Vec<PaymentStep>> {
+        let caller = game.state.suspended_decision_mut().take()?;
         let Decision::ManaUpfront { activation, .. } = &caller.decision else {
             return None;
         };
-        let mut game = game;
-        *game.state.suspended_decision_mut() = None;
         let prefix_taps = self.prefix_taps.take();
         let path = self.spend(
             game,
