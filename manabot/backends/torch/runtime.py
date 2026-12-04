@@ -11,9 +11,10 @@ from contextlib import contextmanager
 
 import torch
 
+from manabot.backends.torch.checkpoint import match_token_table
 from manabot.backends.torch.learner import Learner, apply_matmul_precision
 from manabot.backends.torch.policy import ActorCritic
-from manabot.env.observation import ObservationSpace
+from manabot.env.observation import FACT_KINDS, ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.policy.checkpoint import memory_parameter, pretrained_memory_branch
 from manabot.training.learning import Precision
@@ -60,11 +61,21 @@ def create_policy(
         readings=pretrained.readings if pretrained is not None else None,
         bucketed_shapes=bucketed_shapes,
         live_tokens=live_tokens,
+        fact_kinds=(
+            FACT_KINDS
+            if pretrained is None
+            else pretrained.facts.kind.num_embeddings - 1
+        ),
     )
     if pretrained is not None:
         weights = pretrained.state_dict()
         if any(not torch.isfinite(v).all() for v in weights.values()):
             raise ValueError("pretrained policy contains nonfinite tensors")
+        cards = pretrained.semantic_cards
+        if cards is not None and model.semantic_cards is not None:
+            match_token_table(
+                model, cards.token_embedding.num_embeddings, tuple(cards.tokens.shape)
+            )
         load_pretrained(model, weights, pretrained.config)
     return model
 

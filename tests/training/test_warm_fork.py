@@ -1,5 +1,7 @@
 """Warm forks inherit Adam while the learning schedule starts at update one."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import json
 from pathlib import Path
 from unittest.mock import Mock
@@ -11,9 +13,15 @@ import numpy as np
 from pydantic import ValidationError
 import pytest
 
+from manabot.backends.torch import policy as torch_policy, runtime as torch_runtime
+from manabot.env.match import Match
+from manabot.env.observation import FACT_KINDS, ObservationSpace, encode_policy_batch
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.model.catalog import discover_checkpoints
+from manabot.model.world import input_columns
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
+from manabot.policy.protocol import BackendPolicy
+from manabot.policy.readings import ColumnReading, Reading, Sized, fresh_readings
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.learning import (
     DampedPolicyLearning,
@@ -24,6 +32,7 @@ from manabot.training.learning import (
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.updates.damped_policy import update_damped_iteration
+import managym
 from tests.fixtures.self_play import same_arrays
 from tests.fixtures.training_records import recording
 from tests.training.backend_fixtures import installed_backend, legacy_capture
@@ -41,6 +50,43 @@ def fork_settings(*, ema: float | None = 0.999) -> SelfPlay:
             "checkpoint_learner": True,
         }
     )
+
+
+@contextmanager
+def earlier_inputs(monkeypatch: pytest.MonkeyPatch, *, backend: str) -> Iterator[None]:
+    """Write a parent from before a column, play route and fact kind were added."""
+
+    def readings(space: ObservationSpace) -> dict[str, tuple[ColumnReading, ...]]:
+        values = fresh_readings(space)
+        actions = list(values["actions"])
+        route = input_columns(space)["actions"].index("play_route")
+        actions[route] = Sized(Reading.ONE_HOT, 10)
+        values["actions"] = tuple(actions[:-1])
+        return values
+
+    with monkeypatch.context() as patch:
+        if backend == "torch":
+            patch.setattr(torch_policy, "fresh_readings", readings)
+            patch.setattr(torch_runtime, "FACT_KINDS", FACT_KINDS - 1)
+        else:
+            runtime = pytest.importorskip("manabot.backends.mlx.runtime")
+            patch.setattr(runtime, "fresh_readings", readings)
+        yield
+
+
+def same_decisions(
+    first: BackendPolicy, second: BackendPolicy, settings: SelfPlay
+) -> None:
+    assert settings.match is not None
+    env = managym.Env(seed=7, skip_trivial=True)
+    observation, _ = env.reset(Match(settings.match).to_rust())
+    batch = encode_policy_batch(first.observation_space, [observation])
+    for expected, actual in zip(
+        first.evaluate(first.prepare(batch)),
+        second.evaluate(second.prepare(batch)),
+        strict=True,
+    ):
+        np.testing.assert_array_equal(actual, expected)
 
 
 @pytest.mark.parametrize("clock", ["update", "mapped", "decisions"])
@@ -179,14 +225,17 @@ def test_fork_from_shipped_learner_after_parent_advances(
     monkeypatch.setenv("ETUDE_EXPERIMENT", "test")
     monkeypatch.setenv("ETUDE_RUN", "parent")
     monkeypatch.setenv("ETUDE_TRACK_DIR", str(track_dir))
-    with recording(
-        experiment="test",
-        run="parent",
-        seed=19,
-        clocks=CLOCKS,
-        directory=track_dir,
-        storages=(storage,),
-    ) as run:
+    with (
+        earlier_inputs(monkeypatch, backend=writer),
+        recording(
+            experiment="test",
+            run="parent",
+            seed=19,
+            clocks=CLOCKS,
+            directory=track_dir,
+            storages=(storage,),
+        ) as run,
+    ):
         self_play(parent, run, updates=4, backend=parent_backend)
         parent_out = run.out
     selected = read_state(parent_out / "state")
@@ -270,6 +319,13 @@ def test_fork_from_shipped_learner_after_parent_advances(
     initial_arrays, initial_header = read_safetensors(initial)
     same_arrays(initial_arrays, expected)
     assert initial_header["param_steps"] == header["param_steps"]
+    raw, _ = arm_backend.load_policy(parent_out / "policies/00000002-raw.safetensors")
+    started, _ = arm_backend.load_policy(arm_out / "policies/00000000-raw.safetensors")
+    assert (
+        len(started.readings["actions"])
+        == len(fresh_readings(started.observation_space)["actions"]) - 1
+    )
+    same_decisions(raw, started, arm)
     stage.unlink()
     initial.unlink()  # Observe the learner exported again after retry admission.
     assert train(arm, resume=True).name == "00000001-ema.safetensors"
@@ -379,15 +435,34 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
                 out=tmp_path / field,
             )
 
+    policy_record = json.loads(header["policy"])
+    columns = json.loads(policy_record["input_columns"])
+    columns["actions"][:2] = reversed(columns["actions"][:2])
+    policy_record["input_columns"] = json.dumps(columns)
+    reordered = tmp_path / "reordered.safetensors"
+    write_safetensors(
+        reordered, expected, {**header, "policy": json.dumps(policy_record)}
+    )
+    with pytest.raises(ValueError, match="incompatible actions columns"):
+        loop.fresh_iteration(
+            arm.model_copy(update={"pretrained": reordered}),
+            backend=backend,
+            seed=92,
+            out=tmp_path / "reordered",
+        )
 
-def test_fresh_iteration_forks_without_an_ema(tmp_path: Path) -> None:
+
+def test_fresh_iteration_forks_without_an_ema(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     backend = installed_backend("torch")
     parent = fork_settings(ema=None)
-    result = loop.fresh_iteration(
-        parent, backend=backend, seed=42, out=tmp_path / "parent"
-    )
+    with earlier_inputs(monkeypatch, backend="torch"):
+        result = loop.fresh_iteration(
+            parent, backend=backend, seed=42, out=tmp_path / "parent"
+        )
     source = result.checkpoint.with_name("00000001-learner.safetensors")
-    expected, _ = read_safetensors(source)
+    expected, header = read_safetensors(source)
     raw = {
         key.removeprefix("raw/"): value
         for key, value in expected.items()
@@ -406,3 +481,31 @@ def test_fresh_iteration_forks_without_an_ema(tmp_path: Path) -> None:
     same_arrays(backend.state.policy_arrays(fork.raw), raw)
     assert fork.ema is not None
     same_arrays(backend.state.policy_arrays(fork.ema), raw)
+    published, _ = backend.load_policy(result.checkpoint)
+    cold, _ = loop.create(
+        arm.model_copy(update={"pretrained": result.checkpoint}),
+        seed=92,
+        backend=backend,
+    )
+    assert raw["facts.kind.weight"].shape[0] == FACT_KINDS
+    same_decisions(published, fork.raw, arm)
+    same_decisions(published, cold.agent, arm)
+
+    legacy = tmp_path / "legacy-learner.safetensors"
+    header.pop("policy")
+    write_safetensors(
+        legacy,
+        {
+            key: value
+            for key, value in expected.items()
+            if not key.startswith("buffer/")
+        },
+        header,
+    )
+    with pytest.raises(ValueError, match="input readings differ"):
+        loop.fresh_iteration(
+            arm.model_copy(update={"pretrained": legacy}),
+            backend=backend,
+            seed=92,
+            out=tmp_path / "legacy",
+        )
