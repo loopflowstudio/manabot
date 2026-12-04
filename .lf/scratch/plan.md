@@ -301,21 +301,35 @@ Checks (debug): `-p managym-engine --lib` 707 ok (45 s with build);
 `cargo check -p managym --features python` clean. Deferred to CI: Engine
 Budget, Python suites, extension rebuild, `scripts/verify_plan.py`.
 
-### Slice 3 — Replacement reflexive triggers (`M3`) + source-on-battlefield prevention (`M4`) + 2 cards
+### Slice 3 — done in `b045c6b0e` (`M3` + `M4` + Head of the Hunt, Old Fat Spider Can't See Me)
 
-- **Cards unlocked (2):** `Old Fat Spider Can't See Me` (HOB 50), `Head of the Hunt` (HOB 75).
-- **Files:**
-  - `managym/state/src/{ability,effect}.rs` (`ExileIfWouldDie.then`, `EffectDuration::WhileSourceOnBattlefield`, `Modification::PreventDamageDealtBy`).
-  - `managym/src/flow/{proposed_event,effects,resolution}.rs` (`PendingEvent.reflexive_triggers`, `WhileSourceOnBattlefield` start/end lifecycle, `damage_replacement_candidates` check for `PreventDamageDealtBy`).
-  - `managym/src/agent/{ability_description,record_vocabulary,heuristic/knowledge}.rs`, `managym/cards/tests/cards/observability.rs`.
-  - `managym/cards/src/hob.rs`, `managym/cards/tests/cards/hob.rs`.
-- **Card test roots & focused Cargo filters:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test observability hob::head_of_the_hunt hob::old_fat_spider observability::every_effect_variant_reaches_the_learning_tokens`
-  - `CARGO_BUILD_JOBS=2 cargo test --test rules_tests replacement`
-- **Interactions:** `Head of the Hunt` simultaneous Wrath death (exiles opposing creatures, queues reflexive Wolf triggers); `Head of the Hunt` vs competing `ExileIfWouldDie` (no Wolf when other exile replacement wins); `Old Fat Spider Can't See Me` control change (persists), Saga IV sacrifice (ends), target losing all abilities (persists, CR 615.1a), "damage can't be prevented" (overrides, CR 615.12).
-- **Surfaces changed:** Native rules (`ExileIfWouldDie.then`, `WhileSourceOnBattlefield`, `PreventDamageDealtBy`), LLM text, append-only `EFFECT_RECORD_NAMES` / learning tokens. No Scene or Python layout change.
-- **Cache & scaling:** `PendingEvent.reflexive_triggers` is `Option<Box<...>>` (0 heap allocations on ordinary events); `PreventDamageDealtBy` scans only active continuous effects targeting `damage_source` during damage events.
-- **Obsolete symbols deleted:** None (pure additive extensions).
+Built differently from the M3/M4 sketches: `ReplacementEffect` lives in
+`state/src/card.rs`, and `ExileIfWouldDie.then` is skip-serialized when
+empty, so existing printings tokenize unchanged. `PendingEvent.reflexive` is a single
+`Option<Box<ReflexiveTrigger { source, controller, effects }>>`. Once an
+event has been redirected to exile, no `ExileIfWouldDie` applies to it again,
+so one slot is enough. The controller is captured as the replacement applies
+because the source may die in the same batch. The trigger is queued after
+commit only if an arrival is in exile. Interchangeable-object walks already
+mark it through `applied`. `PreventDamageDealtBy` becomes a
+`ModifyDamage { PreventAll }` candidate identified by
+`(damage source, record timestamp)`, so the existing CR 615.12 filter
+removes it. `EffectDuration::WhileSourceOnBattlefield` reuses
+`ContinuousEffect.source_object` and ends in `end_effects_on`. Control-change
+cleanup ignores it. The v11 effect `duration` category grows from 6 to 7.
+This is a sized reading, so stored models keep their width. The Academy badge
+and the LLM `text_observation` phrases are added. The Old Fat Spider sketch had the
+wrong chapters. The Oracle text is: I gives hexproof to a target creature you
+control, II prevents damage from up to one target creature, and III and IV
+each draw a card.
+
+Checks (debug): `--test hob --test observability` 71 + 101 ok;
+`rules_tests -- replacement prevent` 11 ok; `-p managym-engine --lib --
+proposed_event effects shared_effects observation` 39 ok; `--test fra --
+garruk` 2 ok; `cargo check -p managym --features python` clean. Deferred to
+CI: Engine Budget, full Rust and Python suites (including
+`test_pinned_pilot.py` for the appended modification name and grown duration
+category), extension rebuild, `scripts/verify_plan.py`.
 
 ### Slice 4 — Unified `Effect::Attach` & `equipped` (`M5`) + delayed `x` / `SourceOwner` / triggered division (`M6`) + 4 cards
 
