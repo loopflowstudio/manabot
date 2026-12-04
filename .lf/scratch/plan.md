@@ -75,6 +75,17 @@ The next review passes when, on a branch that contains MTG-693's `inference.py` 
 
 No published API changes; no new search algorithms (MTG-739/740/641 own theirs); no training; no bespoke Etude templates. `experiments/search_filtering.py` stays MTG-720's; migrating its runner onto the shared harness after incumbent parity is MTG-720's call (see questions).
 
+## Docs
+
+Written in place ahead of implementation:
+- `docs/evaluation.md` (`#search-evaluation` and `## Ownership`): chooser call site (`DecisionContext` -> `SearchChoice`, `SearchArm`, `BUILT_IN_CHOOSERS`, `search_environment(extra_sources=...)`, `play_search_match`, `search_eval_jobs`), ladder CLI (`smoke` and `summarize`) with illustrative output, calibration/panel/pairing rules.
+- `experiments/README.md` (`search_ladder` table row and `### Search compute-scaling ladder`): commands and deployment/panel overview linking to `docs/evaluation.md#search-evaluation` and `experiments/reports/search_program.md`.
+
+Details settled while writing the docs:
+- `DecisionContext` exposes `layout` (`managym.ObservationLayout`), `actor` (`int`), and `check_deadline()` alongside `evaluator`, `prior`, `offers`, `seed`, `deadline`, and lazy `draw_worlds(n)`, because `Evaluator` does not expose `.layout` and both `rollout_values` and `mirror_tree` require `layout`, `actor`, and `check`.
+- `SearchArm` carries an explicit optional integer `budget` alongside `algorithm` and `params` so calibration can adjust budgets generically across algorithms.
+- Thin search experiment files re-import their own `play` inside `eval_jobs` (matching `experiments/tla_trophies.py`) so Etude's `runpy` discovery receives an importable canonical callback rather than `<run_path>`.
+
 ## Deferred findings
 
 - **Migrate MTG-720's runner onto the harness** (File Task / steer MTG-720 after parity lands): avoids two incumbents long term; frozen evidence stays at its revision. Not needed for this Task's Done-when.

@@ -17,6 +17,7 @@ Training-time monitoring that calls this machinery is in
 - [What we know](#what-we-know)
 - [Quick local evaluation](#quick-local-evaluation)
 - [Etude evaluation](#etude-evaluation)
+- [Search evaluation](#search-evaluation)
 - [Continuing an evaluation](#continuing-an-evaluation)
 - [Performance evidence and calibration](#performance-evidence-and-calibration)
 - [Card data](#card-data)
@@ -797,6 +798,225 @@ Cooperative clock checks cannot interrupt a stuck native call. Worker crashes
 and retries belong to Etude's evaluation pool; callbacks do not create nested
 game processes to replace that upstream behavior.
 
+## Search evaluation
+
+Matched-wall-time search evaluation compares search algorithms on the same
+frozen checkpoint, hardware, and open-deck TLA trophy deals without writing a
+custom Etude runner. The shared internal harness lives in
+[`manabot/eval/search_benchmark.py`](../manabot/eval/search_benchmark.py) (off
+the published API, no `__all__`, and no backend/Torch/MLX imports);
+[`experiments/search_ladder.py`](../experiments/search_ladder.py) holds the
+pinned checkpoints, deal panels, CLI, and standing leaderboard schedule.
+
+### Writing and seating a chooser
+
+Write a chooser that takes a `DecisionContext` and its serializable `SearchArm`
+configuration and returns a `SearchChoice`. The chooser never receives the live
+`Env`; it evaluates leaves through the resident `Evaluator` and draws
+determinized worlds lazily through `ctx.draw_worlds(n)`. Register it in a small
+name→chooser table beside `BUILT_IN_CHOOSERS` and include its source file in
+`search_environment` so Etude fingerprints edits to the chooser:
+
+```python
+# experiments/top2_flat.py
+from pathlib import Path
+
+from etude.eval.records import Match
+from etude.eval.result import Result
+from etude.jobs import EvalJob, ExperimentState
+import numpy as np
+
+from experiments.search_ladder import W64_DEPLOYMENT
+from manabot.backends.inference import load_evaluator
+from manabot.eval.search_benchmark import (
+    BUILT_IN_CHOOSERS,
+    DecisionContext,
+    SearchArm,
+    SearchChoice,
+    SearchDeal,
+    play_search_match,
+    search_environment,
+    search_eval_jobs,
+)
+from managym.search import (
+    Root,
+    regularized_update,
+    rollout_values,
+    sample_search_target,
+    worlds_for_rollouts,
+)
+
+
+def choose_top2_flat(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
+    if float(ctx.prior.max()) >= 0.98:
+        return SearchChoice(int(ctx.prior.argmax()), reason="confidence-skip")
+
+    order = np.argsort(-ctx.prior, kind="stable")[:2]
+    restricted = np.zeros_like(ctx.prior)
+    restricted[order] = ctx.prior[order]
+    restricted /= restricted.sum()
+
+    worlds = ctx.draw_worlds(worlds_for_rollouts(arm.budget or 16, len(order)))
+    root = Root.from_physical_worlds(ctx.actor, worlds, order.tolist())
+    (result,) = rollout_values(
+        [root],
+        lambda batch: ctx.evaluator.forward(ctx.evaluator.prepare(batch)),
+        ctx.layout,
+        depth=int(arm.params.get("depth", 12)),
+        check=ctx.check_deadline,
+    )
+    q = np.full_like(ctx.prior, np.nan)
+    q[order] = result.pooled
+    target = regularized_update(
+        restricted, q, np.full_like(ctx.prior, 1.0 / len(ctx.prior)), alpha=0.02, beta=1.0
+    )
+    return SearchChoice(
+        action=sample_search_target(target, seed=ctx.seed),
+        reason="search",
+        depth=int(result.commands.max()),
+        root_branches=int(result.commands.size),
+        commands=int(result.commands.sum()),
+        mean_leaf_ply=float(result.commands.mean()),
+    )
+
+
+CHOOSERS = {**BUILT_IN_CHOOSERS, "top2_flat": choose_top2_flat}
+ENVIRONMENT = search_environment(extra_sources=(Path(__file__),))
+CANDIDATE = SearchArm(algorithm="top2_flat", budget=32, params={"depth": 12})
+
+
+def play(match: Match[SearchDeal]) -> Result:
+    return play_search_match(match, choosers=CHOOSERS, load_evaluator=load_evaluator)
+
+
+def eval_jobs(state: ExperimentState) -> list[EvalJob]:
+    # Re-import from the canonical module so Etude's runpy discovery gets an importable callback.
+    from experiments.top2_flat import play as canonical_play
+
+    return search_eval_jobs(
+        deployment=W64_DEPLOYMENT,
+        environment=ENVIRONMENT,
+        play=canonical_play,
+        arms=(CANDIDATE,),
+        panel="screen",
+    )
+```
+
+Seat the algorithm using serializable `SearchArm` values (only the algorithm
+name, optional integer `budget`, and JSON-safe `params` travel in Etude seat
+configs—no live objects or dynamic plugin installation). A skipped root (such
+as `confidence-skip` above) returns without calling `ctx.draw_worlds`, drawing
+zero worlds.
+
+### Running the ladder CLI
+
+Run a local one-deal smoke check across `raw`, `flat_mirror`, `mirror_tree`,
+and a registered chooser, or summarize recorded Etude runs into leaderboard
+tables:
+
+```bash
+uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
+uv run --extra artifacts python -m experiments.search_ladder summarize --input .runs/search-ladder
+```
+
+`smoke` plays all four replay-verified open-deck legs per deal and prints
+latency, skip, depth, and calibration diagnostics:
+
+```text
+arm          legs  verified  mean_s  p95_s  skip%  mean_depth  mean_cmds  next_budget(0.5s)
+raw          4/4   4/4       0.004   0.007  0.0%   0.0         0.0        -
+flat_mirror  4/4   4/4       0.142   0.310  31.2%  8.4         198.5      112
+mirror_tree  4/4   4/4       0.488   0.574  0.0%   2.6         164.0      128 (in-band)
+```
+
+`summarize` starts from the declared schedule, attaches the latest delivery per
+environment and match, flags missing or incomplete deals with their reason, and
+prints paired whole-deal bootstrap 95% confidence intervals, target-latency
+compliance, and the in-duel candidate/incumbent latency ratio:
+
+```text
+Deployment: w64 (fp32, mini-r2) — confirm panel 208..271 (64 deals, 256 legs)
+arm          target_s  budget  mean_s  p95_s  compliance  deals  vs_raw (95% CI)
+raw          -         -       0.004   0.007  -           64/64  50.0%  -
+flat_mirror  0.10      24      0.098   0.119  ok          64/64  58.2% [52.4%, 64.0%]
+flat_mirror  0.50      128     0.491   0.588  ok          64/64  63.7% [58.1%, 69.2%]
+flat_mirror  2.00      512     1.940   2.310  ok          64/64  66.4% [60.8%, 71.9%]
+mirror_tree  0.50      128     0.562   0.690  missed      64/64  61.3% [55.6%, 67.0%]
+
+Matched-time duel (0.50 s): mirror_tree vs flat_mirror
+deals: 64/64 complete  score: 47.7% [42.0%, 53.4%]  latency_ratio: 1.14x (cand/inc)
+```
+
+### Contract, calibration, and deal panels
+
+- **Chooser boundary and determinism.** `DecisionContext` exposes the resident
+  `Evaluator` (`prepare`, `forward`), `layout`, acting seat `actor`, root
+  viewer `prior`, legal `offers` in order, decision `seed`, `deadline`,
+  `check_deadline()`, and lazy `draw_worlds(n)` backed by seeded
+  clone-and-determinize (`physical_search_worlds`). The harness owns the
+  per-decision clock, the seeded action convention, the live `Env` step, and
+  Command replay. Two live games that differ only in hidden information present
+  equivalent `DecisionContext` inputs and produce the same choice for a fixed
+  seed and world draw.
+- **Built-in choosers and strength anchor.** `BUILT_IN_CHOOSERS` provides
+  `raw` (samples the base policy prior), `flat_mirror` (extracted incumbent
+  from `flat_choice`: 1% root probability gate, skip choice, shared world
+  prefix, signed outcomes, and mirror update), and `mirror_tree`
+  ([`manabot/sim/search/mirror_tree.py`](../manabot/sim/search/mirror_tree.py),
+  which expands every root sibling per world even past its nominal Command
+  budget). Every deployment also scores `raw` against the versioned native
+  `trophy_heuristic` on the same confirmation deals so search gains sit beside
+  an external strength anchor.
+- **Clock and execution parity.** Per-decision latency starts before root
+  preparation and ends when the chooser returns a legal action index; it
+  includes skips, world generation, and synchronous leaf inference, while
+  Command replay runs outside the clock. Calibration and confirmation use the
+  **same execution configuration** (worker count, host placement, device,
+  precision, and backend) for a given checkpoint, with one resident evaluator
+  per worker shared across both seats. Within one checkpoint, inputs,
+  preparation, value semantics, sampling, precision, and backend are identical
+  across arms.
+- **Budget calibration.** Integer budgets are calibrated on the 16-deal
+  open-deck screen (`192..207`) only. An affine `t_raw`-subtracted update
+  proposes the next integer budget with its step factor clamped to
+  `[0.25, 4.0]`. Calibration stops when mean latency lands within
+  `[0.90, 1.10]` of the target, when the chooser's minimum budget is already
+  slower than the target, or when two successive proposals give the same
+  integer, recording the closest measured budget. Budgets freeze before
+  confirmation and are never recalibrated from confirmation outcomes. A rung
+  that misses its target stays on the curve at its observed latency, labeled.
+  Summaries report absolute target compliance (`[0.90, 1.10]` mean, `≤ 1.25`
+  p95) alongside the in-duel candidate/incumbent latency ratio.
+- **Deal panels and reuse.** All deals use `decklists="open"` explicitly with
+  all four crossed legs, disjoint from the standing TLA control's scheduled
+  indices `0..191`:
+  - **Screen:** `192..207` (16 deals, budget calibration).
+  - **Confirm:** `208..271` (64 deals, frozen scoring panel; a 48-deal subset
+    is labeled preliminary).
+  - **Reserve:** `272..435` (fresh deals for later promotion panels).
+  A later challenger designed after reading leaderboard outcomes may reuse
+  `208..271` for comparison with published arms, and uses a fresh panel from
+  `272..435` for promotion.
+- **Records, pairing, and uncertainty.** Decision latency rows, four terminal
+  play receipts, and Command records live under one Etude match. `summarize`
+  reads the declared schedule, attaches the latest delivery per environment and
+  match, lists every missing or partial deal with its reason, and excludes any
+  incomplete four-leg block from estimates. Arms pair by common deal key, and
+  95% confidence intervals use a paired whole-deal bootstrap (2,000 resamples,
+  seed `738`, shared resample indices across arms) over per-deal duel scores or
+  per-deal differences against a common opponent. Failed deals retry under the
+  same keys; deliberate remeasurements distinguish themselves with `pass_id` in
+  the tournament/seating key (never in deal seeds).
+- **Deployment curves.** The standing ladder in
+  [`experiments/search_ladder.py`](../experiments/search_ladder.py) tracks two
+  separate deployment curves (`raw → ~0.1 s → ~0.5 s → ~2.0 s/decision`):
+  `w64` (`tla_trophies_floor/tau-x2@40902` u1000, fp32 on owned `mini-r2`) and
+  `w384l8` (`tla_fdn_champion/w384l8@65501` u800, bf16 on a shared RunPod CUDA
+  template). Because checkpoint, seed, update, precision, hardware, and backend
+  all differ, read them as deployment curves rather than a width ablation. The
+  living leaderboard and roadmap live in
+  [`experiments/reports/search_program.md`](../experiments/reports/search_program.md).
+
 ## Continuing an evaluation
 
 ```sh
@@ -1022,7 +1242,8 @@ Evaluation (`manabot.eval`) owns admission (`eval.admission`), requests and
 results (`eval.evaluation`, `eval.results`), paired cells (`eval.match`),
 ratings (`eval.rating`, seat-aware Bradley-Terry with paired-block bootstrap),
 in-process batched evaluation (`eval.batch_play` for vector waves and
-`play_deals`, `eval.workers` for the standalone pool), and Etude worker
+`play_deals`, `eval.workers` for the standalone pool), matched-wall-time search
+benchmarking (`eval.search_benchmark`), and Etude worker
 loading/caching (`eval.agent_loader`, `eval.agents`). Training monitoring (`manabot.eval.monitor`) holds
 the request and result of one measured checkpoint; local execution does not
 import the managed player loader. `manabot.eval.models` holds only the identities

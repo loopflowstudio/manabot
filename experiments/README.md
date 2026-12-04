@@ -58,6 +58,7 @@ has not been run, so typing the command again launches what is new.
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
 | [belief](belief.py) | a job that starts from another run | `policy`, then `sampler` from its final checkpoint once state shows it finished ([guide](../docs/training.md#a-recipe-that-starts-from-another-run)) | — | self-play curves and sampler metrics |
 | [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
+| [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals (`raw`, `flat_mirror`, `mirror_tree`, heuristic anchor) across pinned deployments | [leaderboard](reports/search_program.md) |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -127,6 +128,35 @@ uv run python -m experiments.hand_belief demo --seed 7
   (each with its deck summary, uniform hand, and predictor hand) followed by
   per-action `closed_flat_mc_scores` for both arms. After a run with
   `live --out <dir>`, pass `--checkpoint <dir>/opponent-hand-predictor.safetensors`.
+
+### Search compute-scaling ladder
+
+`experiments/search_ladder.py` runs the shared open-deck TLA search meta-benchmark
+([`manabot.eval.search_benchmark`](../docs/evaluation.md#search-evaluation))
+across the `raw → ~0.1 s → ~0.5 s → ~2.0 s/decision` compute ladder for two
+pinned deployments (`w64` fp32 on owned `mini-r2` and `w384l8` bf16 on a shared
+RunPod CUDA template):
+
+```sh
+uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
+mkdir -p .runs/search-ladder
+ETUDE_OUTPUT_DIR="$PWD/.runs/search-ladder" uv run --extra artifacts --extra evaluation \
+  etude eval experiments/search_ladder.py --source .runs/search-ladder
+uv run --extra artifacts python -m experiments.search_ladder summarize --input .runs/search-ladder
+```
+
+- `smoke --deals 1` plays four replay-verified open-deck legs per arm (`raw`,
+  `flat_mirror`, `mirror_tree`, and registered choosers) and prints latency,
+  skip, depth, and calibration diagnostics offline.
+- Calibration runs on screen deals `192..207` (16 deals) under the same worker
+  count, device, precision, and placement used for confirmation on deals
+  `208..271` (64 deals; reserve `272..435`). Budgets freeze before confirmation,
+  and `raw` vs `trophy_heuristic` anchors each deployment on the same confirm
+  deals.
+- `summarize --input <dir>` reads the declared schedule, reports any missing or
+  incomplete deals with their reasons, and renders the paired whole-deal
+  bootstrap leaderboard tables (95% CIs, target compliance, and in-duel latency
+  ratios) tracked in [`reports/search_program.md`](reports/search_program.md).
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
