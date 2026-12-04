@@ -1,7 +1,7 @@
-at: 3e8c630532c65c98e84898797644a890e24d6601
+at: 2af87d09eb7511e6e0987b8cbc2d7549e3d5193b
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: Endpoint amendment, CUDA timings, placement, and diagnostic evidence
+    why: CUDA gates, launch receipts, and equal-time eligibility
   - path: experiments/tla_scene_scale.py
     why: Training jobs, checkpoint eligibility, and deal-based scoring
   - path: manabot/training/state/run_record.py
