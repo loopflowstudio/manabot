@@ -110,6 +110,18 @@ GPU_CHECKPOINT = CheckpointRef(
     ),
     at={"updates": 1000},
 )
+CHAMPION_CHECKPOINT = CheckpointRef(
+    experiment="tla_fdn_champion",
+    job="w384l8",
+    seed=65501,
+    name="out/policies/00000800-raw.safetensors",
+    artifact=ArtifactRef(
+        uri="r2://manabot/jobs/tla_fdn_champion/w384l8@65501/out/policies/00000800-raw.safetensors",
+        sha256="07581df36235ce7ce25735521ae7c09be7d709f84ec38f9413eb55bbaf1b929b",
+        size_bytes=106746778,
+    ),
+    at={"updates": 800},
+)
 
 
 @dataclass(frozen=True)
@@ -788,21 +800,17 @@ class BenchConfig(BaseModel):
     compare_repeats: int = 5
 
 
-# Add future checkpoints (such as the w384l8 champion once MTG-681 lands) here;
-# each entry becomes one TrainingJob with its own Flame panel in `report()`.
+COMPACT_COMPARISON = {
+    "bucketed_shapes": True,
+    "live_tokens": True,
+    "torch_profile": False,
+    "compare_baseline": True,
+}
+
 BENCH_CHECKPOINTS: tuple[tuple[str, CheckpointRef, dict[str, object]], ...] = (
     ("ataraxos-w64", GPU_CHECKPOINT, {"bucketed_shapes": False, "live_tokens": False}),
-    (
-        "ataraxos-w64-compact",
-        GPU_CHECKPOINT,
-        {
-            "bucketed_shapes": True,
-            "live_tokens": True,
-            "torch_profile": False,
-            "compare_baseline": True,
-            "compare_repeats": 5,
-        },
-    ),
+    ("ataraxos-w64-compact", GPU_CHECKPOINT, COMPACT_COMPARISON),
+    ("ataraxos-w384l8", CHAMPION_CHECKPOINT, COMPACT_COMPARISON),
 )
 
 

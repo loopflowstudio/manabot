@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from experiments.search_sweep import (
+    CHAMPION_CHECKPOINT,
     GPU_CHECKPOINT,
     Budget,
     PositionRecord,
@@ -96,11 +97,20 @@ def test_finalists_share_deals_and_checkpoint_with_distinct_match_keys() -> None
 
 def test_benchmark_job_and_flame_report_declare_nested_timers() -> None:
     jobs = training_jobs()
-    assert [job.name for job in jobs] == ["ataraxos-w64", "ataraxos-w64-compact"]
-    for job in jobs:
+    assert [job.name for job in jobs] == [
+        "ataraxos-w64",
+        "ataraxos-w64-compact",
+        "ataraxos-w384l8",
+    ]
+    checkpoints = [GPU_CHECKPOINT, GPU_CHECKPOINT, CHAMPION_CHECKPOINT]
+    for job, checkpoint in zip(jobs, checkpoints, strict=True):
         assert job.inputs[0].name == "policy"
-        assert job.inputs[0].sha256 == GPU_CHECKPOINT.artifact.sha256
+        assert job.inputs[0].sha256 == checkpoint.artifact.sha256
         assert job.smoke is not None
+    compact, champion = jobs[1:]
+    assert champion.config == compact.config
+    assert champion.config.compare_baseline
+    assert champion.config.bucketed_shapes and champion.config.live_tokens
     page = report()
     assert any(panel.kind == "flame" and panel.prefix == "time/" for panel in page.perf)
 
