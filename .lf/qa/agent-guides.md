@@ -14,7 +14,7 @@ Read when the change touches agent guides (`AGENTS.md`, `CLAUDE.md` aliases), `e
   tool-output limit, it spills to a file and the agent skims it. Read its
   account of what it read.
 - To check CI selection, pipe the branch diff through the selector with
-  `git diff --name-only -z main...HEAD | bash .github/ci/select-tests.sh --by-path`.
+  `git diff --name-only -z origin/main...HEAD | bash .github/ci/select-tests.sh --by-path`.
   Guides, aliases, the ledger and `RESEARCH.md` should select only
   `python_unit`.
 - To verify local routing for an isolated guide edit, run
