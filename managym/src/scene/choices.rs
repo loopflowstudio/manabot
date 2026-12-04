@@ -20,7 +20,7 @@ use crate::{
         combat::AttackTarget,
         decision::{
             pile_members, CastOffer, Decision, Leftover, ManaProduction, ManaUpfrontActivation,
-            OfferedCards, SpendCompletion, SuspendedResolution,
+            OfferedCards, SelectionDomain, SpendCompletion, SuspendedResolution,
         },
         game::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, PendingChoice,
@@ -1184,7 +1184,6 @@ impl<'game> Projection<'game> {
                 Decision::SelectCards {
                     from,
                     pool,
-                    inspected,
                     selected,
                     min,
                     max,
@@ -1196,13 +1195,14 @@ impl<'game> Projection<'game> {
                     let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     // Looking at the library's top shows those cards in
                     // order; a search shows the whole library as its owner's.
-                    if inspected.is_some() {
+                    let looked_at = matches!(from, Some(SelectionDomain::LibraryTop(_)));
+                    if looked_at {
                         self.inspected_cards(node, pool)?;
                     }
-                    let is_search = inspected.is_none()
-                        && from
-                            .as_ref()
-                            .is_some_and(|from| from.zone == ZoneType::Library);
+                    let is_search = matches!(
+                        from,
+                        Some(SelectionDomain::Zone(from)) if from.zone == ZoneType::Library
+                    );
                     self.ask_term = if *distinct_names {
                         Some(AskTerm::DistinctNames)
                     } else if is_search {
@@ -1214,14 +1214,12 @@ impl<'game> Projection<'game> {
                     // predicate, as a search asks with its zone's.
                     self.ask_text = program(&(
                         from.as_ref()
-                            .map(|from| (from.zone, &from.predicate))
-                            .or(inspected
-                                .as_ref()
-                                .map(|predicate| (ZoneType::Library, predicate))),
+                            .map(SelectionDomain::selection)
+                            .map(|from| (from.zone, &from.predicate)),
                         min.saturating_sub(selected.len()),
                         max - selected.len(),
                     ))?;
-                    if let Some(from) = from {
+                    if let Some(from) = from.as_ref().and_then(SelectionDomain::whole_zone) {
                         let owner = self.target(Target::Player(from.owner));
                         let role = if is_search {
                             answer(AnswerLabel::Owner)

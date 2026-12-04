@@ -10,7 +10,7 @@ use rand_chacha::ChaCha8Rng;
 use crate::{
     agent::action::{ActionSpace, ActionSpaceKind, AgentError},
     flow::{
-        decision::{Decision, FrameCompletion, ResolutionRef, SpendCompletion},
+        decision::{Decision, FrameCompletion, ResolutionRef, SelectionDomain, SpendCompletion},
         game::{Game, PendingChoice},
         selection_sampling::HiddenCommitments,
     },
@@ -117,6 +117,7 @@ impl Game {
                                 fixed.extend(candidates);
                                 fixed.extend(selected);
                                 from.as_ref()
+                                    .and_then(SelectionDomain::whole_zone)
                                     .filter(|s| s.zone == ZoneType::Library)
                                     .map(|s| s.owner)
                             }

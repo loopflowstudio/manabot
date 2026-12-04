@@ -11,7 +11,7 @@ use crate::{
         cast_permission::PlayGrant,
         decision::{
             CastOffer, Decision, EffectFrame, FrameCompletion, Leftover, OfferedCards,
-            ResolutionTarget, SelectionOrigin, TargetIteration,
+            ResolutionTarget, SelectionDomain, SelectionOrigin, TargetIteration,
         },
         event::GameEvent,
         game::Game,
@@ -2410,11 +2410,13 @@ impl Game {
                 // One predicate, read once, both offers the candidates and
                 // is stored as the selection's sampling commitment. A mana
                 // value bound read now ("less than or equal to the number of
-                // lands you control") joins it, so the offer shows the limit.
+                // lands you control") joins it, so the offer shows the limit;
+                // a bound below zero admits no card.
                 let mut predicate = self.captured_selection_predicate(predicate, frame.controller);
                 let max_mv = max_mana_value
                     .as_ref()
                     .map(|value| self.effect_value(value, frame));
+                let admits_none = max_mv.is_some_and(|limit| limit < 0);
                 if let Some(bound) = max_mv.and_then(|limit| u8::try_from(limit).ok()) {
                     let predicate = predicate.to_mut();
                     predicate.max_mana_value = Some(
@@ -2445,30 +2447,25 @@ impl Game {
                 if library_top {
                     self.remember_library_objects(frame.controller, &pool);
                 }
-                let candidates: Vec<_> = pool
-                    .iter()
-                    .copied()
-                    .filter(|&object| {
-                        (outside
-                            || ((!cards_only || self.state.card_of(object).is_some())
+                // Outside-game candidates already match the predicate's
+                // printing.
+                let candidates: Vec<_> = if admits_none {
+                    Vec::new()
+                } else if outside {
+                    pool.clone()
+                } else {
+                    pool.iter()
+                        .copied()
+                        .filter(|&object| {
+                            (!cards_only || self.state.card_of(object).is_some())
                                 && self.object_matches_predicate(
                                     object,
                                     &predicate,
                                     Asker::Frame(frame),
-                                )))
-                            && max_mv.is_none_or(|limit| {
-                                let mv = if outside {
-                                    self.state
-                                        .entry_object(object)
-                                        .mana_value_cost()
-                                        .map_or(0, |cost| cost.mana_value)
-                                } else {
-                                    self.object_mana_value(object)
-                                };
-                                i32::from(mv) <= limit
-                            })
-                    })
-                    .collect();
+                                )
+                        })
+                        .collect()
+                };
                 let max = self.effect_value(max, frame).max(0) as usize;
                 let available = if *distinct_names {
                     candidates
@@ -2513,14 +2510,25 @@ impl Game {
                             _ => super::decision::SelectionOrigin::Other,
                         },
                         player: frame.controller,
-                        from: self.selection_zone(from, frame).map(|(owner, zone)| {
-                            std::sync::Arc::new(crate::state::binding::ZoneSelection {
-                                owner,
-                                zone,
-                                predicate: predicate.clone().into_owned(),
+                        from: if library_top {
+                            Some(SelectionDomain::LibraryTop(std::sync::Arc::new(
+                                crate::state::binding::ZoneSelection {
+                                    owner: frame.controller,
+                                    zone: ZoneType::Library,
+                                    predicate: predicate.into_owned(),
+                                },
+                            )))
+                        } else {
+                            self.selection_zone(from, frame).map(|(owner, zone)| {
+                                SelectionDomain::Zone(std::sync::Arc::new(
+                                    crate::state::binding::ZoneSelection {
+                                        owner,
+                                        zone,
+                                        predicate: predicate.into_owned(),
+                                    },
+                                ))
                             })
-                        }),
-                        inspected: library_top.then(|| predicate.into_owned()),
+                        },
                         pool,
                         candidates,
                         selected: Vec::new(),
@@ -2648,7 +2656,6 @@ impl Game {
                         player: frame.controller,
                         from: None,
                         pool: objects.clone(),
-                        inspected: None,
                         candidates: objects,
                         selected: Vec::new(),
                         min: 1,

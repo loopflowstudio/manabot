@@ -1722,7 +1722,6 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 from: _,
                 pool,
-                inspected: _,
                 may: _,
                 distinct_names: _,
                 candidates,

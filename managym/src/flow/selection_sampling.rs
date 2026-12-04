@@ -15,7 +15,7 @@ use crate::{
     flow::{
         decision::{
             CastOffer, Decision, EffectFrame, FrameCompletion, OfferedCards, ResolutionRef,
-            SpendCompletion, SuspendedResolution,
+            SelectionDomain, SpendCompletion, SuspendedResolution,
         },
         game::{Game, GameState},
         proposed_event::{EventBatch, ProposedEvent},
@@ -513,7 +513,7 @@ impl Game {
                     .as_ref()
                     .is_some_and(|suspended| {
                         suspended.decisions().any(|decision| {
-                            matches!(decision, Decision::SelectCards { player, from: Some(source), .. }
+                            matches!(decision, Decision::SelectCards { player, from: Some(SelectionDomain::Zone(source)), .. }
                                 if source.owner == owner && source.zone == zone
                                     && self.shares_information(viewer, *player))
                         })
@@ -916,7 +916,8 @@ impl Game {
                         min,
                         ..
                     }) => {
-                        retain(from.as_deref(), selected);
+                        let from = from.as_ref().and_then(SelectionDomain::whole_zone);
+                        retain(from.map(|source| source.as_ref()), selected);
                         if let Some(source) = from {
                             minimums.push(SelectionMinimum {
                                 source: source.as_ref().clone(),
@@ -1540,53 +1541,60 @@ impl Game {
             Decision::SelectCards {
                 from,
                 pool,
-                inspected,
                 candidates,
                 selected,
                 min,
                 ..
             } => {
                 rebind(selected.iter_mut(), &rebinding.objects);
-                if let Some(source) = from.as_ref().filter(|source| {
-                    hidden_from(self, source, rebinding.commitments.viewer)
-                        && self
-                            .state
-                            .zones
-                            .zone_objects(source.zone, source.owner)
+                match from.as_ref() {
+                    Some(SelectionDomain::Zone(source))
+                        if hidden_from(self, source, rebinding.commitments.viewer)
+                            && self
+                                .state
+                                .zones
+                                .zone_objects(source.zone, source.owner)
+                                .iter()
+                                .any(|object| !rebinding.commitments.pins(*object)) =>
+                    {
+                        *pool = self
+                            .selection_zone_objects(source.owner, source.zone)
+                            .into_iter()
+                            .filter(|&object| self.state.card_of(object).is_some())
+                            .collect();
+                        *candidates = pool
                             .iter()
-                            .any(|object| !rebinding.commitments.pins(*object))
-                }) {
-                    *pool = self
-                        .selection_zone_objects(source.owner, source.zone)
-                        .into_iter()
-                        .filter(|&object| self.state.card_of(object).is_some())
-                        .collect();
-                    *candidates = pool
-                        .iter()
-                        .copied()
-                        .filter(|&object| {
-                            self.object_matches_predicate(
-                                object,
-                                &source.predicate,
-                                Asker::SourceNotKept,
-                            )
-                        })
-                        .collect();
-                } else if let Some(predicate) = inspected {
-                    // A resampled inspected prefix holds different cards:
-                    // re-read which qualify, declining when none does.
-                    rebind(pool.iter_mut(), &rebinding.objects);
-                    *candidates = pool
-                        .iter()
-                        .copied()
-                        .filter(|&object| {
-                            self.object_matches_predicate(object, predicate, Asker::SourceNotKept)
-                        })
-                        .collect();
-                    *min = (*min).min(candidates.len());
-                } else {
-                    rebind(pool.iter_mut(), &rebinding.objects);
-                    rebind(candidates.iter_mut(), &rebinding.objects);
+                            .copied()
+                            .filter(|&object| {
+                                self.object_matches_predicate(
+                                    object,
+                                    &source.predicate,
+                                    Asker::SourceNotKept,
+                                )
+                            })
+                            .collect();
+                    }
+                    Some(SelectionDomain::LibraryTop(source)) => {
+                        // A resampled inspected prefix holds different cards:
+                        // re-read which qualify, declining when none does.
+                        rebind(pool.iter_mut(), &rebinding.objects);
+                        *candidates = pool
+                            .iter()
+                            .copied()
+                            .filter(|&object| {
+                                self.object_matches_predicate(
+                                    object,
+                                    &source.predicate,
+                                    Asker::SourceNotKept,
+                                )
+                            })
+                            .collect();
+                        *min = (*min).min(candidates.len());
+                    }
+                    _ => {
+                        rebind(pool.iter_mut(), &rebinding.objects);
+                        rebind(candidates.iter_mut(), &rebinding.objects);
+                    }
                 }
             }
             Decision::Scry {

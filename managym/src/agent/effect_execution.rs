@@ -25,7 +25,7 @@ use crate::{
     flow::{
         decision::{
             pile_members, Decision, DecisionBranch, EffectFrame, FrameCompletion, ResolutionRef,
-            SpendCompletion,
+            SelectionDomain, SpendCompletion,
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, DivisionParent, Game, PendingChoice},
@@ -1924,14 +1924,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
         }
         Decision::SelectCards {
             pool,
-            inspected,
+            from,
             selected,
             min,
             max,
             walk,
             ..
         } => {
-            if inspected.is_some() {
+            if matches!(from, Some(SelectionDomain::LibraryTop(_))) {
                 out.object_ids("inspected", pool);
             }
             if let Some(walk) = walk {

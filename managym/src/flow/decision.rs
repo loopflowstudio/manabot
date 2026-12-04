@@ -700,6 +700,51 @@ pub struct PendingManaBonus {
     pub output: crate::state::card::TriggeredManaOutput,
 }
 
+/// The zone a card selection draws from and the predicate its candidates
+/// were read with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SelectionDomain {
+    /// The whole zone ("search your library"): a resampled zone is read
+    /// again in full.
+    Zone(Arc<ZoneSelection>),
+    /// A privately looked-at library prefix (`zone` is the library): the
+    /// looked-at cards are the selection's `pool`, and a resampled prefix
+    /// re-reads its candidates against the predicate.
+    LibraryTop(Arc<ZoneSelection>),
+}
+
+impl SelectionDomain {
+    pub fn selection(&self) -> &Arc<ZoneSelection> {
+        match self {
+            Self::Zone(selection) | Self::LibraryTop(selection) => selection,
+        }
+    }
+
+    /// The selection when it spans its whole zone.
+    pub fn whole_zone(&self) -> Option<&Arc<ZoneSelection>> {
+        match self {
+            Self::Zone(selection) => Some(selection),
+            Self::LibraryTop(_) => None,
+        }
+    }
+}
+
+/// A whole-zone domain serializes as its bare selection, the form state
+/// digests already record for searches.
+impl serde::Serialize for SelectionDomain {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        match self {
+            Self::Zone(selection) => selection.serialize(serializer),
+            Self::LibraryTop(selection) => {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("library_top", selection)?;
+                map.end()
+            }
+        }
+    }
+}
+
 /// A pending mid-resolution decision, including its own bookkeeping so a
 /// multi-step choice (scry card-by-card, pick-by-pick selection) re-suspends
 /// with updated state.
@@ -906,16 +951,12 @@ pub enum Decision {
     SelectCards {
         origin: SelectionOrigin,
         player: PlayerId,
-        from: Option<Arc<ZoneSelection>>,
+        from: Option<SelectionDomain>,
         /// Complete `from` domain captured when `SelectCards` started, so
         /// `Unselected` names everything in `from` not chosen.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         #[serde(serialize_with = "crate::state::game_object::exact")]
         pool: Vec<ObjectId>,
-        /// For a privately inspected library prefix (`LibraryTop`), the
-        /// captured predicate, so a resampled prefix re-reads `candidates`.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        inspected: Option<CardPredicate>,
         #[serde(serialize_with = "crate::state::game_object::exact")]
         candidates: Vec<ObjectId>,
         #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -1197,7 +1238,7 @@ impl Decision {
             Self::SelectCards {
                 player,
                 pool,
-                inspected: Some(_),
+                from: Some(SelectionDomain::LibraryTop(_)),
                 ..
             } => Some((*player, pool)),
             Self::OrderLibrary {
@@ -1461,7 +1502,6 @@ impl Game {
                     player,
                     from: None,
                     pool,
-                    inspected: None,
                     candidates,
                     selected: Vec::new(),
                     min: walk.min,
@@ -4449,14 +4489,13 @@ impl Game {
             from,
             effects,
             if_declined,
-            inspected,
             walk,
             ..
         } = suspended.decision
         else {
             unreachable!("card selection");
         };
-        let library_top = inspected.is_some() && pool.len() == 1;
+        let library_top = matches!(from, Some(SelectionDomain::LibraryTop(_))) && pool.len() == 1;
         let unselected: Vec<ObjectId> = pool
             .into_iter()
             .filter(|object| !selected.contains(object) && self.selection_present(origin, *object))
@@ -4475,6 +4514,7 @@ impl Game {
             effects
         };
         let mut frame = suspended.frame;
+        let from = from.as_ref().and_then(SelectionDomain::whole_zone).cloned();
         frame.select_scope(selected, unselected, from, effects);
         frame.selected_library_top = library_top;
         self.run_frame(frame);
