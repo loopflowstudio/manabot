@@ -258,3 +258,11 @@ conformance receipts.
 - `OwnManaCost` has no predecessor token. The four updated definitions move
   the catalog digest within the declared pilot vocabulary change. The active
   Academy and conformance receipts replay against that catalog.
+
+## Concept review 4 (realign pass 3)
+
+- Finding 1 (carry one resolved permission view through pricing): took 1a,
+  leave it until the first non-mana `PlayCost`. Alternative 1b collapses the
+  four wrapper pairs now at the cost of a lifetime through payment, preview,
+  Scene and observation. Recorded under the plan's Deferred findings for
+  ship-review.

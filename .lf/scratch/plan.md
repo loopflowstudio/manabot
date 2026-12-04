@@ -446,35 +446,12 @@ Must survive intact:
 
 ## Review targets
 
-Targets 1–6 of concept review 2 were met on the built code (concept review 3,
-`.lf/scratch/concept-review.page.html`, at `261b321b5`). The next review passes
-when, on the built code:
-
-1. **Alternative cost is a cost fact** (review 3 finding 1). `PlayCost` has
-   `OwnManaCost` ("an alternative cost equal to its mana cost") and
-   `is_alternative()` (`!= Normal`). Recoup, Sphinx of Forgotten Lore,
-   Stingcaster Mage and Iroh's second static author
-   `PlayTerms::flashback(PlayCost::OwnManaCost)`. No legality read in
-   `play.rs` (cleave admission, ~464; alternative-cost availability, ~1357)
-   consults `leave_stack`; both ask `terms.cost.is_alternative()`. A directed
-   test shows a `Normal`-cost permission that exiles on departure still allows
-   the card's own alternatives, and the Iroh cleave refusal and target-6 offer
-   counts (Iroh + flashback sorcery: one offer at equal cost, two at unequal)
-   still hold. `OwnManaCost` is classified in `token_renames.rs` inside the
-   already-declared pilot break; no offer, label, route code or wire field moves.
-2. **One resolution per route per offer** (review 3 finding 2).
-   `permitted_priority_casts` resolves each admitted route's permission once
-   and passes `&PlayPermission` (or equivalent borrowed view) to `cast_choices`,
-   `permits_spell`, the `RouteCast` signature, `casting_mana_cost` and
-   `alternative_cost_available`; static entries hold `Arc<StaticPlay>` (or are
-   borrowed) so resolution never clones a `StaticPlay`; `play_routes` tests a
-   card's keyword scope through a scope-only accessor without building terms.
-   A `bench_states` board with Omniscience, Vizier, Muldrotha and a full
-   graveyard exists and its instruction count drops or holds versus `38e7f5b3a`'s
-   shape. Behavior unchanged: Pass 4's parity driver against `cae2b0cf2` stays
-   byte-identical and `bench_steps`/`bench_search` digests stay exact.
-3. **`RouteCast` says how to extend it**: a comment on the struct that any
-   non-mana `PlayCost` variant must enter the signature (review 3 note 1).
+All three Pass 5 targets (alternative cost as a cost fact, one resolution per
+offer, `RouteCast` extension comment) were met on the built code (concept
+review 4, `.lf/scratch/concept-review.page.html`, at `62d59acebf`), with
+nothing left for this Task to build. Remaining gate outside this checkout: the
+same-runner Engine Budget in CI once the PR exists (local: +3.38% steps,
++3.62% search instructions vs `7b6a7834c`, inside the 10% gate).
 
 ## Deferred findings
 
@@ -487,9 +464,22 @@ when, on the built code:
 - **Longer authoring for plain cases** (Hakoda 6→9 lines, Iroh 1→26) — Drop:
   no constructor helpers until HOB 4 / FIN 6 show which shapes repeat
   (review 3 note 4).
-- **Stale `CastPermissions` names** (`spent_types` records every limited route;
-  `grants` serialized as `exile_grants`) — Fix in Pass 5 only if the files are
-  already open for target 1; otherwise Drop (review 3 note 3).
+- **Stale `CastPermissions` names** (`spent_types` records every limited
+  route; `grants` serialized as `exile_grants`) — Drop: renaming moves state
+  digests and forces a third receipt recording (review 4 note 2).
+- **Chosen cast re-resolves its route** (review 4 finding 1): four wrapper
+  pairs (`cast_choices`/`priority_cast_choices`, `casting_mana_cost`,
+  `alternative_cost_available`, `has_instant_timing` and their
+  `_with_permission`/`_with_flash` forms) and six re-lookups (`play.rs` 691,
+  738, 888, 1396, 1512; `statics.rs` 2142). *Choice for review:* left (1a,
+  taken headless). *Passed over:* an `OfferedCast<'a>` view threaded through
+  payment, preview, Scene and observation, which all hold `Copy`
+  `CastChoices`. File Task with the first non-mana `PlayCost` (HOB 4 life
+  equal to mana value); rename the private resolved `PlayPermission` view
+  (`cast_permission.rs:136`) then (review 4 note 3).
+- **Curated +0.37%/+0.60% instructions Pass 4→5** — Drop: unattributed, few
+  permissions in curated decks, inside the gate; CI Engine Budget decides.
+
 ## Docs written
 
 - `docs/engine.md` (`### Play permissions` under `## Cards as programs`)
