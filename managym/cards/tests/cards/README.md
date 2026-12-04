@@ -159,8 +159,8 @@ uv run python scripts/cards/coverage.py report \
 | Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | Standard | fra | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
-| Limited (main) | fra | 280 (booster_flags_unpopulated) | — | — | 280 | — | 274 | 0 |
-| Limited (Special Guests) | fra-spg | 10 | 0 | 10 | 10 | 0 | 10 | 0 |
+| Limited (main) | fra-boosters | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
+| Limited (Special Guests) | fra-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |
 
 ## fin — Final Fantasy
 
@@ -181,9 +181,9 @@ uv run python scripts/cards/coverage.py report \
 
 - **Admitted** means an eligible definition in `managym.content_pool("world")`.
 - **Indexed** means present in `managym.set_cards([code])` (set rows) or
-  `managym/cards/src/boosters.tsv` (Limited). Sets whose Scryfall `booster`
-  flags are unpopulated show `booster_flags_unpopulated` beside the host list's
-  count. Their Special Guests and bonus sheets still report separately.
+  `managym/cards/src/boosters.tsv` (Limited). A set without a committed
+  main-booster list shows `booster_flags_unpopulated` beside its count.
+  Its Special Guests and bonus sheets still report separately.
 - **Tested** means the card's name appears as a string literal in
   `managym/cards/tests/cards/<definition_set>.rs` with comments stripped, where
   `definition_set` is the prefix of the definition key before `.`. A filler
@@ -218,8 +218,9 @@ tests.
 - `targets/<list>.tsv` (`oracle_id`, `copies`, `name`, sorted by
   `(name.casefold(), oracle_id)`): Oracle membership for each set, main-booster,
   sheet and cube list. `refresh` generates `<set>-boosters.tsv` when Scryfall
-  has populated the set's booster flags. Standard-banned cards can still
-  belong to the set's Limited work. `arena` has no membership file and is
+  has populated the set's booster flags or `WHOLE_SET_BOOSTERS` in
+  `scripts/cards/limited_sheets.py` lists the set. Standard-banned cards can
+  still belong to the set's Limited work. `arena` has no membership file and is
   computed from `--bulk`.
 - `review.jsonl` (one JSON object per `oracle_id`, sorted by `oracle_id`):
   judgment for unbuilt cards (`cohort`, optional `tier`, `dependencies` with
