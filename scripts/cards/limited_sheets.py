@@ -1,6 +1,7 @@
 """Map paper Limited sheets to the release whose boosters contain them."""
 
-from collections.abc import Iterator
+from collections import defaultdict
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import cache
 import gzip
@@ -76,6 +77,13 @@ SHEETS = (
     LimitedSheet("sos", "soa", "Mystical Archive"),
     LimitedSheet("trk", "sds", "Stardates"),
 )
+
+
+def sheets_by_code(sheets: Iterable[LimitedSheet]) -> dict[str, list[LimitedSheet]]:
+    by_code = defaultdict(list)
+    for sheet in sheets:
+        by_code[sheet.code].append(sheet)
+    return by_code
 
 
 def printings(path: Path) -> Iterator[dict]:

@@ -143,3 +143,9 @@ fixtures' entries. The refreshed receipts use the suffix
 - **Stale planning rows (concept review 5, 1a).** Taken: removed the seven
   rows for cards main built after the conversion; rerun `report` after the last
   sync before landing. Alternative 1b: leave them for the next VOW Task.
+
+## MTG-597 compression
+
+A selected authored set includes linked defects for its eligible definitions,
+including cards outside the visible membership lists. This follows the same
+selection rule as its untested-card and leftover-review problems.

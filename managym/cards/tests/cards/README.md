@@ -166,8 +166,8 @@ uv run python scripts/cards/coverage.py report \
 
 | Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Standard | fin | 305 | 300 | 5 | 7 | 7 | 4 | 298 |
-| Limited (main) | fin-boosters | 294 | 289 | 5 | 7 | 7 | 4 | 287 |
+| Standard | fin | 305 | 300 | 5 | 8 | 8 | 5 | 297 |
+| Limited (main) | fin-boosters | 294 | 289 | 5 | 8 | 8 | 5 | 286 |
 | Limited (bonus sheet) | fin-fca | 64 | 0 | 64 | 7 | 7 | 6 | 57 |
 
 ## Ownership

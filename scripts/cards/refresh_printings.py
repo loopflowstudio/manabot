@@ -14,39 +14,26 @@ from pathlib import Path
 import managym
 
 if __package__:
-    from .limited_sheets import SHEETS, main_booster, printings
+    from .limited_sheets import SHEETS, main_booster, printings, sheets_by_code
 else:
-    from limited_sheets import SHEETS, main_booster, printings
+    from limited_sheets import SHEETS, main_booster, printings, sheets_by_code
 
 PRINTINGS = Path(__file__).resolve().parents[2] / "managym/cards/src"
-
-
-def bonus_sheet_hosts() -> dict[tuple[str, str], str]:
-    """Map (sheet, printing ID) to its indexed host. A star covers the whole sheet."""
-    hosts: dict[tuple[str, str], str] = {}
-    for sheet in SHEETS:
-        if not sheet.indexed_in_boosters:
-            continue
-        for printing in sheet.printing_ids() or ("*",):
-            selector = (sheet.code, printing)
-            if selector in hosts:
-                raise ValueError(f"Duplicate bonus sheet selector: {selector}")
-            hosts[selector] = sheet.host
-    return hosts
 
 
 def refresh(bulk: Path) -> None:
     rows = {
         row["scryfall_id"]: row["key"]
         for row in managym.content_pool("world")["definitions"]
-        if row["eligibility"] == "eligible"
+        if row["eligibility"] == "eligible" and row["key"] is not None
     }
     oracle_by_key: dict[str, str] = {}
     sets_by_oracle: dict[str, set[str]] = defaultdict(set)
     boosters_by_oracle: dict[str, set[str]] = defaultdict(set)
     indexed_sets: set[str] = set()
-    bonus_hosts = bonus_sheet_hosts()
-    missing_selectors = set(bonus_hosts)
+    indexed_sheets = [sheet for sheet in SHEETS if sheet.indexed_in_boosters]
+    by_code = sheets_by_code(indexed_sheets)
+    found = defaultdict(set)
     for card in printings(bulk):
         oracle = card.get("oracle_id")
         if oracle is None:
@@ -59,19 +46,25 @@ def refresh(bulk: Path) -> None:
         if main_booster(card):
             boosters_by_oracle[oracle].add(set_code)
             indexed_sets.add(set_code)
-        for selector in ((set_code, "*"), (set_code, printing)):
-            if host := bonus_hosts.get(selector):
-                boosters_by_oracle[oracle].add(host)
-                missing_selectors.discard(selector)
+        if set_code in by_code:
+            matches = [sheet for sheet in by_code[set_code] if sheet.contains(card)]
+            if len(matches) > 1:
+                raise ValueError(
+                    f"Duplicate bonus sheet selector for {set_code} printing {printing}"
+                )
+            for sheet in matches:
+                boosters_by_oracle[oracle].add(sheet.host)
+                found[sheet].add(printing)
 
-    keys = {key for key in rows.values() if key is not None}
-    if missing := sorted(keys - oracle_by_key.keys()):
+    if missing := sorted(set(rows.values()) - oracle_by_key.keys()):
         raise ValueError(f"No Oracle ID in {bulk.name} for {', '.join(missing)}")
-    if missing_selectors:
-        raise ValueError(
-            f"Missing bonus sheet printings in {bulk.name}: {sorted(missing_selectors)}"
-        )
-    if missing_hosts := sorted(set(bonus_hosts.values()) - indexed_sets):
+    for sheet in indexed_sheets:
+        missing = sheet.printing_ids() - found[sheet]
+        if missing or not found[sheet]:
+            raise ValueError(
+                f"Missing bonus sheet printings for {sheet.slug} in {bulk.name}: {sorted(missing)}"
+            )
+    if missing_hosts := sorted({sheet.host for sheet in indexed_sheets} - indexed_sets):
         raise ValueError(
             f"Bonus sheets have no indexed host in {bulk.name}: {missing_hosts}"
         )

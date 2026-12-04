@@ -5,413 +5,35 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping
-import csv
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
 import json
 from pathlib import Path
 import re
-from tempfile import NamedTemporaryFile
-from uuid import UUID
 
 if __package__:
-    from .limited_sheets import SHEETS, LimitedSheet, main_booster, printings
+    from . import coverage_records
 else:
-    from limited_sheets import SHEETS, LimitedSheet, main_booster, printings
+    import coverage_records
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORDS = ROOT / ".lf/wave/coverage"
-TARGET_FIELDS = ("list", "kind", "label")
-MEMBER_FIELDS = ("oracle_id", "copies", "name")
-SET_KINDS = {"off-standard", "standard"}
 LIMITED_SCOPES = {
     "boosters": "Limited (main)",
     "spg": "Limited (Special Guests)",
     "bonus": "Limited (bonus sheet)",
 }
-TARGET_KINDS = SET_KINDS | {"cube", "arena"}
-NONDECK = {
-    "art_series",
-    "double_faced_token",
-    "emblem",
-    "planar",
-    "scheme",
-    "token",
-    "vanguard",
-}
-REVIEW_FIELDS = {
-    "oracle_id",
-    "cohort",
-    "tier",
-    "dependencies",
-    "obligation",
-    "uncertainty",
-    "defects",
-}
-
-
-@dataclass(frozen=True)
-class Target:
-    slug: str
-    kind: str
-    label: str
-    host: str = ""
-
-    @property
-    def stage(self) -> str:
-        return {
-            "off-standard": "VOW",
-            "standard": "Stage 1",
-            "cube": "Stage 2",
-            "arena": "Stage 3",
-        }[self.kind]
-
-
-@dataclass
-class Records:
-    targets: list[Target]
-    members: dict[str, dict[str, str]]
-    review: dict[str, dict]
-
-
-def read_tsv(path: Path, fields: tuple[str, ...]) -> Iterable[dict[str, str]]:
-    with path.open(encoding="utf-8", newline="") as source:
-        reader = csv.DictReader(source, dialect="excel-tab")
-        if tuple(reader.fieldnames or ()) != fields:
-            raise ValueError(f"{path}: expected columns {', '.join(fields)}")
-        for row in reader:
-            if None in row or None in row.values():
-                raise ValueError(f"{path}:{reader.line_num}: wrong column count")
-            yield row
-
-
-def read_targets(
-    path: Path, *, booster_hosts: Collection[str] | None = None
-) -> list[Target]:
-    targets: list[Target] = []
-    seen: set[str] = set()
-    for row in read_tsv(path, TARGET_FIELDS):
-        slug, kind, label = (row[field] for field in TARGET_FIELDS)
-        if (
-            slug in seen
-            or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug)
-            or kind not in TARGET_KINDS
-            or not label.strip()
-        ):
-            raise ValueError(f"{path}: invalid or duplicate target {row}")
-        seen.add(slug)
-        targets.append(Target(slug, kind, label))
-        if kind not in SET_KINDS:
-            continue
-        booster_slug = f"{slug}-boosters"
-        has_boosters = (
-            (path.parent / "targets" / f"{booster_slug}.tsv").is_file()
-            if booster_hosts is None
-            else slug in booster_hosts
-        )
-        limited = (
-            [Target(booster_slug, "boosters", "Main boosters", slug)]
-            if has_boosters
-            else []
-        )
-        limited.extend(
-            Target(sheet.slug, sheet.kind, sheet.label, slug)
-            for sheet in SHEETS
-            if sheet.host == slug
-        )
-        for target in limited:
-            if target.slug in seen:
-                raise ValueError(f"{path}: duplicate Limited target {target.slug}")
-            seen.add(target.slug)
-            targets.append(target)
-    return targets
-
-
-def oracle_id(value: str, path: Path) -> str:
-    try:
-        if isinstance(value, str) and str(UUID(value)) == value:
-            return value
-    except ValueError:
-        pass
-    raise ValueError(f"{path}: invalid Oracle ID {value!r}")
-
-
-def read_members(path: Path) -> dict[str, str]:
-    members: dict[str, str] = {}
-    previous = ("", "")
-    for row in read_tsv(path, MEMBER_FIELDS):
-        oid = oracle_id(row["oracle_id"], path)
-        name = row["name"]
-        position = (name.casefold(), oid)
-        if (
-            not name.strip()
-            or oid in members
-            or position <= previous
-            or not re.fullmatch(r"[1-9][0-9]*", row["copies"])
-        ):
-            raise ValueError(f"{path}: invalid, duplicate or out-of-order member {row}")
-        members[oid] = name
-        previous = position
-    return members
-
-
-def read_review(path: Path) -> dict[str, dict]:
-    review: dict[str, dict] = {}
-    previous = ""
-    with path.open(encoding="utf-8") as source:
-        for line_number, line in enumerate(source, 1):
-            row = json.loads(line)
-            if not isinstance(row, dict):
-                raise ValueError(f"{path}:{line_number}: expected a review object")
-            oid = oracle_id(row.get("oracle_id"), path)
-            if oid <= previous or row.keys() - REVIEW_FIELDS:
-                raise ValueError(
-                    f"{path}: invalid, duplicate or out-of-order review {oid}"
-                )
-            for key in row.keys() & {"cohort", "tier", "obligation", "uncertainty"}:
-                if not isinstance(row[key], str) or not row[key].strip():
-                    raise ValueError(f"{path}: {oid} has invalid {key}")
-            for key in row.keys() & {"dependencies", "defects"}:
-                pattern = r"MTG-[1-9][0-9]*" if key == "defects" else r"\S.*"
-                if not isinstance(row[key], list) or any(
-                    not isinstance(item, str) or not re.fullmatch(pattern, item)
-                    for item in row[key]
-                ):
-                    raise ValueError(f"{path}: {oid} has invalid {key}")
-            if not row.get("cohort") and (
-                not row.get("defects") or row.keys() - {"oracle_id", "defects"}
-            ):
-                raise ValueError(f"{path}: {oid} needs a cohort or a defect-only row")
-            review[oid] = row
-            previous = oid
-    return review
-
-
-def read_records(directory: Path) -> Records:
-    targets = read_targets(directory / "targets.tsv")
-    paths = {
-        target.slug: directory / "targets" / f"{target.slug}.tsv"
-        for target in targets
-        if target.kind != "arena"
-    }
-    if (
-        orphan := {path.stem for path in (directory / "targets").glob("*.tsv")}
-        - paths.keys()
-    ):
-        raise ValueError(
-            f"{directory}: unknown membership lists: {', '.join(sorted(orphan))}"
-        )
-    members = {}
-    for slug, path in paths.items():
-        try:
-            members[slug] = read_members(path)
-        except FileNotFoundError as error:
-            raise ValueError(f"{path}: missing membership list; run refresh") from error
-    return Records(targets, members, read_review(directory / "review.jsonl"))
 
 
 def first_owners(
-    ordered_lists: Iterable[str],
-    memberships: Mapping[str, Iterable[str]],
+    ordered_lists: Iterable[tuple[str, Iterable[str]]],
     admitted: Iterable[str],
 ) -> dict[str, str]:
     owners = dict.fromkeys(admitted, "main")
-    for slug in ordered_lists:
-        for oid in memberships[slug]:
+    for slug, members in ordered_lists:
+        for oid in members:
             owners.setdefault(oid, slug)
     return owners
-
-
-class OracleNames:
-    def __init__(self, names: Mapping[str, str], faces: Mapping[str, Iterable[str]]):
-        self.exact: dict[str, set[str]] = defaultdict(set)
-        self.faces: dict[str, set[str]] = defaultdict(set)
-        for oid, name in names.items():
-            self.exact[name].add(oid)
-            for face in faces.get(oid, name.split(" // ")):
-                self.faces[face].add(oid)
-
-    def resolve(self, name: str) -> str | None:
-        matches = self.exact.get(name) or self.faces.get(name, ())
-        return next(iter(matches)) if len(matches) == 1 else None
-
-
-@dataclass
-class ReleaseInventory:
-    names: dict[str, str] = field(default_factory=dict)
-    faces: dict[str, tuple[str, ...]] = field(default_factory=dict)
-    oracle_by_printing: dict[str, str] = field(default_factory=dict)
-    paper: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
-    booster: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
-    sheets: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
-    legal: set[str] = field(default_factory=set)
-    first_paper: dict[str, tuple[str, str]] = field(default_factory=dict)
-    set_release: dict[str, tuple[str, str]] = field(default_factory=dict)
-    arena: dict[str, tuple[str, str]] = field(default_factory=dict)
-    basic: set[str] = field(default_factory=set)
-
-    @classmethod
-    def load(
-        cls,
-        bulk: Path,
-        as_of: str,
-        printing_ids: set[str],
-        *,
-        sheets: tuple[LimitedSheet, ...] = (),
-    ) -> ReleaseInventory:
-        data = cls()
-        sheets_by_code = defaultdict(list)
-        fixtures_found: set[str] = set()
-        for sheet in sheets:
-            sheets_by_code[sheet.code].append(sheet)
-
-        for card in printings(bulk):
-            oid = card.get("oracle_id")
-            if not oid or card["layout"] in NONDECK:
-                continue
-            code, released = card["set"], card["released_at"]
-            if card["id"] in printing_ids:
-                data.oracle_by_printing[card["id"]] = oid
-            if oid not in data.names:
-                data.names[oid] = card["name"]
-                if faces := card.get("card_faces"):
-                    data.faces[oid] = tuple(face["name"] for face in faces)
-            is_basic = card["type_line"].startswith("Basic ")
-            if is_basic:
-                data.basic.add(oid)
-            if released > as_of:
-                continue
-            set_entry = (released, card["set_name"])
-            data.set_release[code] = min(
-                data.set_release.get(code, set_entry), set_entry
-            )
-            if "arena" in card["games"] and not is_basic:
-                entry = (released, code)
-                data.arena[oid] = min(data.arena.get(oid, entry), entry)
-            if "paper" not in card["games"]:
-                continue
-            if main_booster(card):
-                data.booster[code]
-                if not is_basic:
-                    data.booster[code].add(oid)
-            if is_basic:
-                continue
-            data.paper[code].add(oid)
-            entry = (released, code)
-            data.first_paper[oid] = min(data.first_paper.get(oid, entry), entry)
-            if card["legalities"].get("standard") == "legal":
-                data.legal.add(oid)
-            for sheet in sheets_by_code.get(code, ()):
-                if sheet.contains(card):
-                    data.sheets[sheet.slug].add(oid)
-                    fixtures_found.add(card["id"])
-
-        data.arena = {
-            oid: entry for oid, entry in data.arena.items() if oid in data.first_paper
-        }
-        for sheet in sheets:
-            if sheet.host in data.paper and (
-                missing := sheet.printing_ids() - fixtures_found
-            ):
-                raise ValueError(
-                    f"{bulk}: {sheet.slug} missing printing IDs {', '.join(sorted(missing))}"
-                )
-        return data
-
-    def members(self, target: Target) -> set[str]:
-        if target.kind == "standard":
-            return self.paper.get(target.slug, set()) & self.legal
-        if target.kind == "off-standard":
-            return self.paper.get(target.slug, set())
-        if target.kind == "boosters":
-            return self.booster[target.host]
-        if target.kind in LIMITED_SCOPES:
-            return self.sheets.get(target.slug, set())
-        raise ValueError(f"No bulk membership for {target.slug}")
-
-
-def write_tsv(path: Path, header: tuple[str, ...], rows: Iterable[tuple]) -> None:
-    path.parent.mkdir(exist_ok=True, parents=True)
-    with NamedTemporaryFile(
-        mode="w",
-        encoding="utf-8",
-        newline="",
-        dir=path.parent,
-        delete=False,
-    ) as temporary:
-        temp_path = Path(temporary.name)
-        try:
-            writer = csv.writer(temporary, dialect="excel-tab", lineterminator="\n")
-            writer.writerow(header)
-            writer.writerows(rows)
-            temporary.close()
-            temp_path.chmod(0o644)
-            temp_path.replace(path)
-        finally:
-            temp_path.unlink(missing_ok=True)
-
-
-def refresh(directory: Path, inventory: ReleaseInventory, cubes: list[str]) -> None:
-    targets = read_targets(directory / "targets.tsv", booster_hosts=inventory.booster)
-    cube_paths: dict[str, Path] = {}
-    for value in cubes:
-        slug, sep, path = value.partition("=")
-        if (
-            not sep
-            or not path
-            or slug in cube_paths
-            or not any(
-                target.slug == slug and target.kind == "cube" for target in targets
-            )
-        ):
-            raise ValueError(f"Expected a unique --cube <list>=<path>, got {value!r}")
-        cube_paths[slug] = Path(path)
-    names = OracleNames(inventory.names, inventory.faces)
-    outputs = {}
-    for target in targets:
-        if target.kind == "arena":
-            continue
-        path = directory / "targets" / f"{target.slug}.tsv"
-        if target.kind == "cube":
-            if target.slug not in cube_paths:
-                read_members(path)
-                continue
-            source = cube_paths[target.slug]
-            copies: Counter[str] = Counter()
-            for name in source.read_text(encoding="utf-8").splitlines():
-                if not name.strip():
-                    continue
-                oid = names.resolve(name.strip())
-                if oid is None:
-                    raise ValueError(
-                        f"{source}: no unique Oracle identity for {name!r}"
-                    )
-                copies[oid] += 1
-        else:
-            copies = dict.fromkeys(inventory.members(target), 1)
-            if not copies and target.kind != "boosters":
-                raise ValueError(
-                    f"No released members for {target.slug} in the bulk data"
-                )
-        outputs[path] = [
-            (oid, copies[oid], inventory.names[oid])
-            for oid in sorted(
-                copies, key=lambda oid: (inventory.names[oid].casefold(), oid)
-            )
-        ]
-    known = {target.slug for target in targets if target.kind != "arena"}
-    extra = {path.stem for path in (directory / "targets").glob("*.tsv")} - known
-    obsolete_boosters = extra & {
-        f"{target.slug}-boosters" for target in targets if target.kind in SET_KINDS
-    }
-    if orphan := extra - obsolete_boosters:
-        raise ValueError(
-            f"{directory}: unknown membership lists: {', '.join(sorted(orphan))}"
-        )
-    for path, rows in outputs.items():
-        write_tsv(path, MEMBER_FIELDS, rows)
-    for slug in obsolete_boosters:
-        (directory / "targets" / f"{slug}.tsv").unlink(missing_ok=True)
 
 
 @dataclass
@@ -446,12 +68,12 @@ class Catalog:
     def join(
         self,
         memberships: Mapping[str, Mapping[str, str]],
-        inventory: ReleaseInventory | None,
+        inventory: coverage_records.ReleaseInventory | None,
     ) -> dict[str, dict]:
         names = (
-            OracleNames(inventory.names, inventory.faces)
+            coverage_records.OracleNames(inventory.names, inventory.faces)
             if inventory
-            else OracleNames(
+            else coverage_records.OracleNames(
                 {
                     oid: name
                     for rows in memberships.values()
@@ -493,6 +115,24 @@ RUST_TOKEN = re.compile(
 BLOCK_DELIMITER = re.compile(r"/\*|\*/")
 
 
+RUST_ESCAPE = re.compile(r"\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|\r?\n\s*|.)")
+
+
+def decode_escape(match: re.Match[str]) -> str:
+    escape = match[0][1:]
+    if escape.startswith("u{"):
+        return chr(int(escape[2:-1].replace("_", ""), 16))
+    if escape.startswith("x") and len(escape) == 3:
+        return chr(int(escape[1:], 16))
+    if escape.startswith(("\n", "\r\n")):
+        return ""
+    if escape == "0":
+        return "\0"
+    if escape == "'":
+        return "'"
+    return json.loads(f'"{match[0]}"')
+
+
 def rust_strings(source: str) -> set[str]:
     strings = set()
     position = 0
@@ -508,45 +148,26 @@ def rust_strings(source: str) -> set[str]:
         elif match.group("raw"):
             strings.add(match.group("raw_text"))
         elif literal := match.group("string"):
-            # Rust and JSON share ordinary string escapes. Translate Rust's
-            # braced Unicode escapes before decoding any remaining JSON escapes.
             try:
-                # Rust has additional escapes, for example backslash-newline
-                # continuations, which are whitespace-free.
-                inner = re.sub(r"\\\r?\n\s*", "", literal[1:-1])
-                pieces = re.split(
-                    r"(\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|.))", inner
-                )
-                for index in range(1, len(pieces), 2):
-                    escape = pieces[index]
-                    if escape.startswith("\\u{"):
-                        pieces[index] = chr(int(escape[3:-1].replace("_", ""), 16))
-                    elif escape.startswith("\\x"):
-                        pieces[index] = chr(int(escape[2:], 16))
-                    elif escape == "\\0":
-                        pieces[index] = "\0"
-                    elif escape == "\\'":
-                        pieces[index] = "'"
-                    else:
-                        pieces[index] = json.loads(f'"{escape}"')
-                strings.add("".join(pieces))
+                strings.add(RUST_ESCAPE.sub(decode_escape, literal[1:-1]))
             except ValueError:
                 continue
     return strings
 
 
-def tested_names(directory: Path) -> dict[str, set[str]]:
-    return {
-        path.stem: rust_strings(path.read_text(encoding="utf-8"))
-        for path in directory.glob("*.rs")
-    }
+def test_sets_by_name(directory: Path) -> dict[str, set[str]]:
+    sets = defaultdict(set)
+    for path in directory.glob("*.rs"):
+        for name in rust_strings(path.read_text(encoding="utf-8")):
+            sets[name].add(path.stem)
+    return sets
 
 
 def open_tasks(path: Path | None) -> set[str] | None:
     if path is None:
         return None
     return {
-        (row["task"] if "task" in row else row)["identifier"]
+        row.get("task", row)["identifier"]
         for row in json.loads(path.read_text(encoding="utf-8"))
     }
 
@@ -574,7 +195,9 @@ def print_problems(problems: set[str]) -> None:
         print("None")
 
 
-def standard_target_problems(records: Records, inventory: ReleaseInventory) -> set[str]:
+def standard_target_problems(
+    records: coverage_records.Records, inventory: coverage_records.ReleaseInventory
+) -> set[str]:
     standard = [target.slug for target in records.targets if target.kind == "standard"]
     cutoff = min(
         (
@@ -614,336 +237,362 @@ def booster_index(path: Path) -> dict[str, set[str]]:
     return index
 
 
-def coverage_row(
-    scope: str,
-    slug: str,
-    ids: Iterable[str],
-    admitted: dict[str, dict],
+@dataclass
+class Coverage:
+    members: dict[str, dict[str, str]]
+    review: dict[str, dict]
+    admitted: dict[str, dict]
+    owners: dict[str, str]
+    inventory: coverage_records.ReleaseInventory | None
+
+    def cards(self, target: coverage_records.Target) -> list[tuple[str, str]]:
+        return sorted(
+            self.members[target.slug].items(),
+            key=lambda item: (item[1].casefold(), item[0]),
+        )
+
+
+def print_set_coverage(
+    coverage: Coverage,
+    host: coverage_records.Target,
+    targets: list[coverage_records.Target],
     verified: set[str],
-    index: set[str] | None,
-    inventory: ReleaseInventory | None,
-    host: str,
-    *,
-    unpopulated: bool = False,
-) -> tuple:
-    ids = set(ids)
-    present = ids & admitted.keys()
-    total = f"{len(ids)} (booster_flags_unpopulated)" if unpopulated else len(ids)
-    new = reprinted = "—" if unpopulated else "requires --bulk"
-    if inventory is not None and not unpopulated:
-        release = inventory.set_release.get(host)
-        if release is not None and ids <= inventory.first_paper.keys():
-            reprinted = sum(inventory.first_paper[oid][0] < release[0] for oid in ids)
-            new = len(ids) - reprinted
-        else:
-            new = reprinted = "dates unavailable"
-    indexed = (
-        "—" if index is None else sum(admitted[oid]["key"] in index for oid in present)
-    )
-    return (
-        scope,
-        slug,
-        total,
-        new,
-        reprinted,
-        len(present),
-        indexed,
-        len(ids & verified),
-        len(ids - present),
-    )
-
-
-def report(
-    records: Records,
-    catalog: Catalog,
-    inventory: ReleaseInventory | None,
-    selected: list[str],
-    missing: bool,
-    tasks: set[str] | None,
-    cards_dir: Path,
-    *,
-    list_members: bool = False,
+    set_index: set[str] | None,
+    booster_keys: set[str],
+    problems: set[str],
 ) -> None:
-    targets = records.targets
-    members = records.members
-    arena = next((target for target in targets if target.kind == "arena"), None)
-    if inventory is not None and arena is not None:
-        members = members | {
-            arena.slug: {oid: inventory.names[oid] for oid in inventory.arena}
-        }
-    admitted = catalog.join(members, inventory)
-    owners = first_owners(
-        (target.slug for target in targets if target.slug in members), members, admitted
-    )
-    known = {target.slug for target in targets}
-    # A named non-target release still gives the authored-set problems the old scanner exposed.
-    external = {}
-    for code in selected:
-        if code not in known:
-            external[code] = [
-                row
-                for row in catalog.definitions
-                if row["key"].partition(".")[0] == code
+    def row(target: coverage_records.Target, *, unpopulated: bool = False) -> tuple:
+        ids = coverage.members[target.slug].keys()
+        present = ids & coverage.admitted.keys()
+        kind = "boosters" if unpopulated else target.kind
+        if kind in LIMITED_SCOPES:
+            scope = LIMITED_SCOPES[kind]
+            index = None if unpopulated else booster_keys
+            problem = "missing_booster_index"
+        else:
+            scope = "Standard" if kind == "standard" else "Paper"
+            index = set_index
+            problem = "missing_set_index"
+
+        indexed = "—"
+        if index is not None:
+            unindexed = [
+                coverage.admitted[oid]
+                for oid in present
+                if coverage.admitted[oid]["key"] not in index
             ]
-            if not external[code]:
-                raise ValueError(f"Unknown target or authored set {code!r}")
-    if inventory is None and arena is not None and arena.slug in selected:
-        raise ValueError("Arena membership requires --bulk")
-    visible = [
-        target
-        for target in targets
-        if not selected or target.slug in selected or target.host in selected
-    ]
-    standard_problems = (
-        standard_target_problems(records, inventory) if inventory is not None else set()
+            indexed = len(present) - len(unindexed)
+            for card in unindexed:
+                problems.add(
+                    f"{problem}: {target.slug} — {card['key']} ({card['registry_name']})"
+                )
+
+        total = len(ids)
+        new = reprinted = "requires --bulk"
+        if unpopulated:
+            total = f"{total} (booster_flags_unpopulated)"
+            new = reprinted = "—"
+        elif (inventory := coverage.inventory) is not None:
+            release = inventory.set_release.get(host.slug)
+            if release is None or not ids <= inventory.first_paper.keys():
+                new = reprinted = "dates unavailable"
+            else:
+                reprinted = sum(
+                    inventory.first_paper[oid][0] < release[0] for oid in ids
+                )
+                new = len(ids) - reprinted
+        return (
+            scope,
+            target.slug,
+            total,
+            new,
+            reprinted,
+            len(present),
+            indexed,
+            len(ids & verified),
+            len(ids) - len(present),
+        )
+
+    title(f"{host.slug} — {host.label}")
+    has_boosters = any(target.kind == "boosters" for target in targets)
+    rows = []
+    for target in targets:
+        rows.append(row(target))
+        if target == host and not has_boosters:
+            rows.append(row(host, unpopulated=True))
+    table(
+        (
+            "Scope",
+            "List",
+            "Total",
+            "New",
+            "Reprinted",
+            "Admitted",
+            "Indexed",
+            "Verified",
+            "Missing",
+        ),
+        rows,
     )
 
-    if missing:
-        if external:
-            raise ValueError("--missing requires a target with recorded membership")
-        visible_slugs = {target.slug for target in visible}
-        for target in visible:
-            if target.slug not in members:
-                continue
-            title(f"Missing: {target.slug}")
-            rows = []
-            host_members = (
-                members[target.host]
-                if target.kind == "boosters" and target.host in visible_slugs
-                else {}
-            )
-            for oid, name in sorted(
-                members[target.slug].items(), key=lambda item: item[1].casefold()
-            ):
-                if oid in admitted or oid in host_members:
-                    continue
-                review = records.review.get(oid, {})
-                rows.append(
-                    (
-                        name,
-                        owners[oid],
-                        review.get("cohort", "—"),
-                        review.get("tier", "—"),
-                        ", ".join(review.get("dependencies", ())) or "—",
-                        review.get("obligation", "—"),
-                        review.get("uncertainty", "—"),
-                        ", ".join(review.get("defects", ())) or "—",
-                        oid,
-                    )
-                )
-            table(
-                (
-                    "Card",
-                    "Owner",
-                    "Cohort",
-                    "Tier",
-                    "Dependencies",
-                    "Obligation",
-                    "Uncertainty",
-                    "Defects",
-                    "Oracle ID",
-                ),
-                rows,
-            )
-        if standard_problems:
-            print_problems(standard_problems)
-        return
 
-    tests = tested_names(cards_dir / "tests/cards")
-    boosters = booster_index(cards_dir / "src/boosters.tsv")
-    problems = standard_problems.copy()
-    witnessed: set[str] = set()
-    verified: set[str] = set()
-    defects = {oid: review.get("defects", ()) for oid, review in records.review.items()}
-    selected_ids = set().union(*(members.get(target.slug, {}) for target in visible))
-    actual = {row["key"]: oid for oid, row in admitted.items()}
-    external_keys = {row["key"] for rows in external.values() for row in rows}
+def card_problems(
+    coverage: Coverage,
+    catalog: Catalog,
+    selected_ids: set[str],
+    selected: list[str],
+    test_sets: dict[str, set[str]],
+    tasks: set[str] | None,
+) -> set[str]:
+    problems = set()
+    oid_by_key = {row["key"]: oid for oid, row in coverage.admitted.items()}
+    inventory = coverage.inventory
     for row in catalog.definitions:
         key, name = row["key"], row["registry_name"]
-        oid = actual.get(key)
         code = key.partition(".")[0]
-        tested = name in tests.get(code, ())
-        if tested and oid is not None:
-            witnessed.add(oid)
-            if all(
-                tasks is not None and defect not in tasks
-                for defect in defects.get(oid, ())
-            ):
-                verified.add(oid)
-        if (
-            selected
-            and oid not in selected_ids
-            and key not in external_keys
-            and code not in selected
-        ):
+        oid = oid_by_key.get(key)
+        if selected and oid not in selected_ids and code not in selected:
             continue
-        if not tested and (
+        if code not in test_sets.get(name, ()) and (
             not inventory or oid not in inventory.basic or code in selected
         ):
             hints = ", ".join(
-                sorted(f"{other}.rs" for other, names in tests.items() if name in names)
+                sorted(f"{other}.rs" for other in test_sets.get(name, ()))
             )
             hint = f" (also named in {hints})" if hints else ""
             problems.add(
                 f"admitted_untested: {key} ({name}) — no literal in {code}.rs{hint}"
             )
-        if record := records.review.get(oid):
-            if "cohort" in record:
-                problems.add(
-                    f"admitted_review: {key} ({name}) — planning judgment still present"
-                )
-    for oid, linked in defects.items():
+        if "cohort" in coverage.review.get(oid, {}):
+            problems.add(
+                f"admitted_review: {key} ({name}) — planning judgment still present"
+            )
+
+    for oid, record in coverage.review.items():
+        if not record.get("defects"):
+            continue
+        card = coverage.admitted.get(oid, {})
         if (
             selected
             and oid not in selected_ids
-            and actual.get(oid) not in external_keys
+            and card.get("key", "").partition(".")[0] not in selected
         ):
             continue
-        name = admitted.get(oid, {}).get("registry_name")
-        name = name or next(
-            (rows[oid] for rows in members.values() if oid in rows), oid
+        name = card.get("registry_name") or next(
+            (rows[oid] for rows in coverage.members.values() if oid in rows), oid
         )
-        for defect in linked:
+        for defect in record["defects"]:
             status = (
                 "stale_defect"
                 if tasks is not None and defect not in tasks
                 else "open_defect"
             )
             problems.add(f"{status}: {name} — {defect}")
+    return problems
 
-    if list_members:
-        if external:
-            raise ValueError("--members requires a target with recorded membership")
-        for target in visible:
-            if target.slug not in members:
-                continue
-            title(f"Members: {target.slug}")
-            table(
-                ("Card", "Oracle ID", "Owner", "Definition", "Tested", "Verified"),
-                (
-                    (
-                        name,
-                        oid,
-                        owners[oid],
-                        admitted.get(oid, {}).get("key", "—"),
-                        "yes" if oid in witnessed else "—",
-                        "yes" if oid in verified else "—",
-                    )
-                    for oid, name in sorted(
-                        members[target.slug].items(),
-                        key=lambda item: (item[1].casefold(), item[0]),
-                    )
-                ),
-            )
-        if standard_problems:
-            print_problems(standard_problems)
+
+def report(
+    records: coverage_records.Records,
+    catalog: Catalog,
+    inventory: coverage_records.ReleaseInventory | None,
+    selected: list[str],
+    mode: str,
+    tasks: set[str] | None,
+    cards_dir: Path,
+) -> None:
+    targets = {target.slug: target for target in records.targets}
+    members = records.members
+    arena = next(
+        (target for target in targets.values() if target.kind == "arena"), None
+    )
+    if arena and inventory:
+        members = members | {
+            arena.slug: {oid: inventory.names[oid] for oid in inventory.arena}
+        }
+    elif arena and arena.slug in selected:
+        raise ValueError("Arena membership requires --bulk")
+
+    admitted = catalog.join(members, inventory)
+    owners = first_owners(
+        ((slug, members[slug]) for slug in targets if slug in members), admitted
+    )
+    external = {}
+    for code in dict.fromkeys(selected):
+        if code in targets:
+            continue
+        definitions = [
+            row for row in catalog.definitions if row["key"].partition(".")[0] == code
+        ]
+        if not definitions:
+            raise ValueError(f"Unknown target or authored set {code!r}")
+        if mode != "summary":
+            raise ValueError(f"--{mode} requires a target with recorded membership")
+        external[code] = definitions
+
+    visible = [
+        target
+        for target in targets.values()
+        if not selected or target.slug in selected or target.host in selected
+    ]
+    problems = standard_target_problems(records, inventory) if inventory else set()
+
+    coverage = Coverage(members, records.review, admitted, owners, inventory)
+    card_lists = [target for target in visible if target.slug in members]
+    if mode == "missing":
+        print_missing(coverage, card_lists)
+        if problems:
+            print_problems(problems)
         return
 
-    def row(
-        scope: str,
-        slug: str,
-        ids: Iterable[str],
-        index: set[str] | None,
-        host: str,
-        *,
-        unpopulated: bool = False,
-    ) -> tuple:
-        ids = set(ids)
-        if index is not None:
-            for oid in ids & admitted.keys():
-                key = admitted[oid]["key"]
-                if key not in index:
-                    problem = (
-                        "missing_booster_index"
-                        if scope.startswith("Limited")
-                        else "missing_set_index"
-                    )
-                    problems.add(
-                        f"{problem}: {slug} — {key} ({admitted[oid]['registry_name']})"
-                    )
-        return coverage_row(
-            scope,
-            slug,
-            ids,
-            admitted,
-            verified,
-            index,
-            inventory,
-            host,
-            unpopulated=unpopulated,
-        )
+    test_sets = test_sets_by_name(cards_dir / "tests/cards")
+    witnessed = {
+        oid
+        for oid, row in admitted.items()
+        if row["key"].partition(".")[0] in test_sets.get(row["registry_name"], ())
+    }
+    open_defects = {
+        oid
+        for oid, record in records.review.items()
+        if any(tasks is None or defect in tasks for defect in record.get("defects", ()))
+    }
+    verified = witnessed - open_defects
+    if mode == "members":
+        print_members(coverage, card_lists, witnessed, verified)
+        if problems:
+            print_problems(problems)
+        return
 
-    header = (
-        "Scope",
-        "List",
-        "Total",
-        "New",
-        "Reprinted",
-        "Admitted",
-        "Indexed",
-        "Verified",
-        "Missing",
+    selected_ids = {
+        oid for target in visible for oid in coverage.members.get(target.slug, ())
+    }
+    problems.update(
+        card_problems(coverage, catalog, selected_ids, selected, test_sets, tasks)
     )
-    by_host: dict[str, list[Target]] = defaultdict(list)
+    boosters = booster_index(cards_dir / "src/boosters.tsv")
+    by_host: dict[str, list[coverage_records.Target]] = defaultdict(list)
     for target in visible:
-        if target.kind in SET_KINDS or target.kind in LIMITED_SCOPES:
+        if target.host or target.kind in coverage_records.SET_KINDS:
             by_host[target.host or target.slug].append(target)
     for host, host_targets in by_host.items():
-        host_target = next(target for target in targets if target.slug == host)
-        title(f"{host} — {host_target.label}")
-        rows = []
-        for target in host_targets:
-            ids = members[target.slug]
-            if target.kind in SET_KINDS:
-                scope = "Standard" if target.kind == "standard" else "Paper"
-                rows.append(row(scope, host, ids, catalog.sets.get(host), host))
-                if not any(item.kind == "boosters" for item in host_targets):
-                    rows.append(
-                        row(
-                            LIMITED_SCOPES["boosters"],
-                            host,
-                            ids,
-                            None,
-                            host,
-                            unpopulated=True,
-                        )
-                    )
-            else:
-                rows.append(
-                    row(
-                        LIMITED_SCOPES[target.kind],
-                        target.slug,
-                        ids,
-                        boosters[host],
-                        host,
-                    )
-                )
-        table(header, rows)
+        print_set_coverage(
+            coverage,
+            targets[host],
+            host_targets,
+            verified,
+            catalog.sets.get(host),
+            boosters[host],
+            problems,
+        )
 
     for code, definitions in external.items():
         title(f"{code} — Authored set")
-        witnessed = sum(
-            row["registry_name"] in tests.get(code, ()) for row in definitions
+        tested = sum(
+            code in test_sets.get(row["registry_name"], ()) for row in definitions
         )
-        table(("Admitted", "Tested"), [(len(definitions), witnessed)])
+        table(("Admitted", "Tested"), [(len(definitions), tested)])
 
+    print_ownership(coverage, targets.values(), arena)
+    print_problems(problems)
+
+
+def print_missing(coverage: Coverage, targets: list[coverage_records.Target]) -> None:
+    slugs = {target.slug for target in targets}
+    for target in targets:
+        title(f"Missing: {target.slug}")
+        # In a set report, its booster section adds only the Limited-only cards.
+        shared = (
+            coverage.members[target.host]
+            if target.kind == "boosters" and target.host in slugs
+            else {}
+        )
+        rows = []
+        for oid, name in coverage.cards(target):
+            if oid in coverage.admitted or oid in shared:
+                continue
+            review = coverage.review.get(oid, {})
+            rows.append(
+                (
+                    name,
+                    coverage.owners[oid],
+                    review.get("cohort", "—"),
+                    review.get("tier", "—"),
+                    ", ".join(review.get("dependencies", ())) or "—",
+                    review.get("obligation", "—"),
+                    review.get("uncertainty", "—"),
+                    ", ".join(review.get("defects", ())) or "—",
+                    oid,
+                )
+            )
+        table(
+            (
+                "Card",
+                "Owner",
+                "Cohort",
+                "Tier",
+                "Dependencies",
+                "Obligation",
+                "Uncertainty",
+                "Defects",
+                "Oracle ID",
+            ),
+            rows,
+        )
+
+
+def print_members(
+    coverage: Coverage,
+    targets: list[coverage_records.Target],
+    witnessed: set[str],
+    verified: set[str],
+) -> None:
+    for target in targets:
+        title(f"Members: {target.slug}")
+        table(
+            ("Card", "Oracle ID", "Owner", "Definition", "Tested", "Verified"),
+            (
+                (
+                    name,
+                    oid,
+                    coverage.owners[oid],
+                    coverage.admitted.get(oid, {}).get("key", "—"),
+                    "yes" if oid in witnessed else "—",
+                    "yes" if oid in verified else "—",
+                )
+                for oid, name in coverage.cards(target)
+            ),
+        )
+
+
+def print_ownership(
+    coverage: Coverage,
+    targets: Collection[coverage_records.Target],
+    arena: coverage_records.Target | None,
+) -> None:
+    inventory = coverage.inventory
     title("Ownership")
-    counts = Counter(owners.values())
+    counts = Counter(coverage.owners.values())
     stages = {"main": "Admitted"}
     for target in targets:
         stages[target.slug] = stages[target.host] if target.host else target.stage
     table(
         ("Stage", "First owner", "Identities", "Net additions"),
-        [("Admitted", "main", len(admitted) if inventory else "requires --bulk", "—")]
+        [
+            (
+                "Admitted",
+                "main",
+                len(coverage.admitted) if inventory else "requires --bulk",
+                "—",
+            )
+        ]
         + [
             (
                 stages[target.slug],
                 target.slug,
-                len(members[target.slug]),
+                len(coverage.members[target.slug]),
                 counts[target.slug],
             )
             for target in targets
-            if target.slug in members
+            if target.slug in coverage.members
         ],
     )
     title("Arena buckets")
@@ -952,7 +601,7 @@ def report(
     elif arena is not None:
         buckets: dict[str, Counter[str]] = defaultdict(Counter)
         for oid, (_, code) in inventory.arena.items():
-            buckets[code][stages[owners[oid]]] += 1
+            buckets[code][stages[coverage.owners[oid]]] += 1
         columns = ("Admitted", "VOW", "Stage 1", "Stage 2", "Stage 3")
         ordered = sorted(
             buckets, key=lambda code: (inventory.set_release[code], code), reverse=True
@@ -973,8 +622,6 @@ def report(
 
     else:
         print("Arena target is absent from targets.tsv")
-
-    print_problems(problems)
 
 
 def main() -> None:
@@ -1022,35 +669,47 @@ def main() -> None:
     details = show.add_mutually_exclusive_group()
     details.add_argument(
         "--missing",
-        action="store_true",
+        action="store_const",
+        dest="mode",
+        const="missing",
         help="List unbuilt identities with planning judgment",
     )
     details.add_argument(
         "--members",
-        action="store_true",
+        action="store_const",
+        dest="mode",
+        const="members",
         help="List Oracle identities with their definition, owner and verification",
     )
+    show.set_defaults(mode="summary")
     args = parser.parse_args()
     try:
         if args.command == "refresh":
-            refresh(
+            coverage_records.refresh(
                 RECORDS,
-                ReleaseInventory.load(
-                    args.bulk, args.as_of.isoformat(), set(), sheets=SHEETS
+                coverage_records.ReleaseInventory.load(
+                    args.bulk,
+                    args.as_of.isoformat(),
+                    set(),
+                    sheets=coverage_records.SHEETS,
                 ),
                 args.cube,
             )
         else:
-            records = read_records(RECORDS)
+            records = coverage_records.read_records(RECORDS)
             codes = {
-                target.slug for target in records.targets if target.kind in SET_KINDS
+                target.slug
+                for target in records.targets
+                if target.kind in coverage_records.SET_KINDS
             } | set(args.set)
             catalog = Catalog.load(args.catalog_json, codes)
             printing_ids = {
                 row["scryfall_id"] for row in catalog.definitions if row["scryfall_id"]
             }
             inventory = (
-                ReleaseInventory.load(args.bulk, args.as_of.isoformat(), printing_ids)
+                coverage_records.ReleaseInventory.load(
+                    args.bulk, args.as_of.isoformat(), printing_ids
+                )
                 if args.bulk
                 else None
             )
@@ -1059,10 +718,9 @@ def main() -> None:
                 catalog,
                 inventory,
                 args.set,
-                args.missing,
+                args.mode,
                 open_tasks(args.tasks_json),
                 ROOT / "managym/cards",
-                list_members=args.members,
             )
     except (OSError, KeyError, ValueError) as error:
         parser.error(str(error))
