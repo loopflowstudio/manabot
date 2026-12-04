@@ -12,11 +12,19 @@
 - Earlier reversible choices stay (from review `7ab41bf4e`): 64 deck-disjoint deals for every panel; the 16-stream recipe as the only strength arm; equal time anchored on v11 `u200`/`u400` with the one-sided 5% window even if Scene is faster; strength framed as exploratory.
 - **Report opener stays frozen.** It predicted "optimized Scene"; the result is that the unoptimized post-R14 scorer meets the prediction. Record this as a dated line in the report, not a new protocol.
 
-## Pass 4 review results
+## Review `01a0bd7ec` (of `44bce2fc4`)
 
-- The documented report command reproduces all 23 published points, the admission table, and checkpoint ledger from the sealed Etude records. It takes means over four-leg deals in frozen order and runs the 2,000-resample bootstrap with seed 6510 once per complete point. The available-leg charts were removed.
-- The renderer fixture covers complete time and update pairs, missing admission, an invalid replayed leg, and a scored leg without replay evidence.
-- New timing receipts record the learned and observed SDPA widths. CPU diagnostic traces measured both Scene scorers at 16/24 and v11 at 16/16. The seven archived L4 files still match their delivery manifest.
+- Pass 4 targets 2–4 met (fixture covers complete/missing/invalid/receipt-less legs; timing receipts record 16/24 Scene and 16/16 v11 SDPA widths; written tables match the rendering verbatim, 60903 equal-update shown 63/64 with no interval).
+- **Target 1 unmet on run identity (Fix here).** `report()` (`experiments/tla_scene_throughput.py:590`) reduces the cited `SCORED_RUN` tournament to its environment, and `read_endpoint_deals` (`manabot/eval/tla_control.py:~470`) selects `m.newest = 1` across runs. For seed 60903 deal 39 the renderer reads recovery-01's four replay blobs, not the sealed run's (same outcomes `0, 1, invalid, 0`; leg-2 evidence SHA prefixes `96c4e5eafada` vs `b476f215122c`). All 6,144 seat-zero rows agree today, so no published number changes; the provenance claim is what is wrong.
+- Opponents are rebuilt from training listings instead of the stored tournament's 1,536 seatings and 19 checkpoint references.
+
+## Review targets (pass 5)
+
+1. The report renders every scored deal from the cited tournament run only: `report(source=...)` keeps the loaded `TournamentRun`, uses its recorded seatings/checkpoint references for played matchups, and binds delivered rows to `run = <SCORED_RUN run id>` and match key. Admission still reads the four training runs' clocks, including the unseated u400 anchor. Live endpoint standings (`newest`) keep their current behaviour for other callers.
+2. The renderer fixture adds a later delivery of an already-delivered match with different outcomes or receipts; the sealed rendering still reproduces the original figures, and the test fails if selection reverts to `newest`.
+3. Re-render from the real store: the four Markdown tables in `experiments/reports/tla_scene_throughput.md` are unchanged (or any change is explained), and the report says deal 39's recovery-01/recovery-02 records are diagnostics, not the scored source. No rescoring, no GPU.
+
+If the next review closes these and raises yet another new target, return `blocked` for a person rather than a sixth pass.
 
 ## Passes
 
@@ -26,7 +34,8 @@
 - **Realign** `8b9e7e81f`: retired runtime passes; corrected `manabot/backends/README.md` and the report's head-width sentence.
 - **2** `25f1c26f5` fixes the Scene ceiling at u500, shares identical matches across fixed-seating curves, and writes every equal-time anchor's admission row. The synced L4 smoke and all four strength runs delivered, and RunPod confirmed rental deletion. The two u200 anchors and seed 60904's u400 anchor admitted partners. Seed 60903's u400 anchor is missing a partner because Scene u500 reached 93.5% of its budget. Training receipts and active clocks are in the report.
 - **3** `e4dad1580` records scoring. Etude sealed 1,536 deals in `tla-scene-throughput-agents-v1-72817fda9529`. The report gives 6,143 valid outcomes and 6,144 Command replays, three admitted time scores, one complete equal-update score, and all 19 `native-v4` scores. Review `63361beb5` found the generated chart averages available legs (60903 equal-update shows 45.9%, 40.4–51.2%) while the Markdown says incomplete, and the written table came from an untracked `.runs/` script.
-- **4** `3233bb233` adds measured SDPA widths and `54e1b46fd` renders complete-deal tables from the sealed run. All four review targets met, with local CPU receipt validation and no new strength scoring or rental.
+- **4** `3233bb233` adds measured SDPA widths and `54e1b46fd` renders complete-deal tables. Targets 2–4 met; review `01a0bd7ec` found selection still follows the arena's newest delivery, not the cited run (one deal read from recovery-01).
+- **5 (next)** bind report selection to the cited `TournamentRun`; extend the fixture with a superseding delivery; re-render and confirm tables. Local CPU only, ~30 min.
 
 ### Incomplete point accepted (headless, for `ship-review`)
 
@@ -53,7 +62,7 @@ Whole Task `≤ USD 18`. The launcher estimate for timing and training is in the
 1. Matched single-L4 timings for pre-R14 Scene, post-R14 Scene and v11 plus wide probes, with CUDA receipts — **met** (`01c7b73f35`).
 2. Scene `≤ 1.15×` v11 warm median ms/row at 16 streams on the same L4 — **met** (0.837×).
 3. Parity: CUDA BF16 collection-vs-learner `≤ 2e-3` before and after fused Adam, zero nonfinite steps — **met**; no runtime change, so checkpoints are unchanged.
-4. Score the frozen 64-deal comparisons with complete valid Command replays and per-seed whole-deal 95% intervals — **met for 23 points in the sealed-run rendering and written report**. Seed 60903 has an explicit missing time anchor and an accepted incomplete equal-update point.
+4. Score the frozen 64-deal comparisons with complete valid Command replays and per-seed whole-deal 95% intervals — **numbers met for 23 points; provenance pending pass 5** (one deal currently read from recovery-01). Seed 60903 has an explicit missing time anchor and an accepted incomplete equal-update point.
 5. Public API, package boundaries and focused Scene checks pass, and spend is recorded in the report within USD 18 — **met**. The L4 smoke supplies the CUDA parity check.
 
 ## Deferred findings
