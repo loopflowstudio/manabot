@@ -351,11 +351,34 @@ def test_tla_scene_scale_bench_declarations() -> None:
     assert score is not None and score.table == "plays"
 
 
+def test_scene_scale_rendezvous_waits_for_both_encoders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    peers = tmp_path / "paired"
+    arrivals = []
+
+    def start_transformer(seconds: float) -> None:
+        assert seconds > 0
+        assert (peers / "gru").is_file()
+        assert not (peers / "transformer").exists()
+        tla_scene_scale.wait_for_encoder(peers, "transformer", timeout=0)
+        arrivals.append("transformer")
+
+    monkeypatch.setattr(tla_scene_scale, "sleep", start_transformer)
+    tla_scene_scale.wait_for_encoder(peers, "gru")
+    assert arrivals == ["transformer"]
+
+    with pytest.raises(
+        TimeoutError, match="paired Scene writer transformer did not start"
+    ):
+        tla_scene_scale.wait_for_encoder(tmp_path / "other-seed", "gru", timeout=0)
+
+
 @pytest.mark.parametrize(
     ("stage", "name"),
     [
-        ("encoders", "scene-w160l8-gru"),
-        ("encoders", "scene-w160l8-transformer"),
+        ("encoders", "scene-w160l8-paired-gru"),
+        ("encoders", "scene-w160l8-paired-transformer"),
         ("bench-b", "bench-w384l8-gru-r256-fp32-critic"),
     ],
 )
@@ -385,7 +408,7 @@ def test_tla_scene_scale_cpu_smoke(
 
     with monkeypatch.context() as scoped:
         scoped.setattr(ModelConfig, "__init__", reject_v11_model)
-        tla_scene_scale.train(smoke)
+        job.train(smoke)
         original = tla_scene_scale.settings(smoke)
         policy = tmp_path / "out" / "policies" / "00000001-raw.safetensors"
         loaded, _ = TorchBackend().load_policy(policy)

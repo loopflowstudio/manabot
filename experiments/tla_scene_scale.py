@@ -12,9 +12,11 @@ from decimal import Decimal
 from functools import cached_property
 from itertools import product
 import json
+import os
 from pathlib import Path
 from statistics import fmean
 from tempfile import TemporaryDirectory
+from time import monotonic, sleep
 from typing import Literal
 
 from etude.checkpoints import CheckpointRecord
@@ -43,6 +45,7 @@ from etude.records import ArtifactRef, RunWriter
 from etude.report import Curve, Matches, Report, Score
 from etude.spec import Input
 from etude.train.read import RunData, read_all
+from etude.train.tracking import track
 import numpy as np
 from pydantic import TypeAdapter
 
@@ -74,7 +77,7 @@ from manabot.recipes.tla_trophy_cohort import (
 from manabot.recipes.tla_trophy_pools import corpus_input
 from manabot.scene.config import SceneConfig
 from manabot.training.learning import recommended_training_precision
-from manabot.training.loops.self_play import SelfPlay
+from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.panels import ML, PERF
 
 BENCH = replace(
@@ -175,6 +178,42 @@ def train(config: Config) -> None:
     tla_trophy.train_settings(settings(config), config)
 
 
+def wait_for_encoder(
+    peer_directory: Path, encoder: str, *, timeout: float = 120
+) -> None:
+    """Release both writers before either can publish u0."""
+    peer_directory.mkdir(parents=True, exist_ok=True)
+    (peer_directory / encoder).touch()
+    peer = next(name for name in ENCODERS if name != encoder)
+    deadline = monotonic() + timeout
+    while not (peer_directory / peer).exists():
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"paired Scene writer {peer} did not start")
+        sleep(min(0.25, remaining))
+
+
+def train_paired(config: Config) -> None:
+    from manabot.backends import resolve
+
+    resolved = settings(config)
+    backend = resolve(config.backend)
+    with track(clocks=CLOCKS, config=config) as run:
+        if config.device == "cuda" and os.environ.get("ETUDE_ATTEMPT"):
+            # The launched slots share this worker directory. Keep the ready
+            # files outside the track store so the courier has nothing to ship.
+            peers = (
+                Path(os.environ["ETUDE_TRACK_DIR"]).parent
+                / "scene-pairs"
+                / os.environ["ETUDE_EXPERIMENT"]
+                / os.environ["ETUDE_COMMIT"]
+                / str(run.seed)
+            )
+            wait_for_encoder(peers, config.scene.encoder)
+            print(f"Scene writers ready for seed {run.seed}", flush=True)
+        self_play(resolved, run, updates=config.updates, backend=backend)
+
+
 def bench_job(
     scene: SceneConfig, rows: int, revision: str | None
 ) -> TrainingJob[Config]:
@@ -212,9 +251,9 @@ def training_jobs(
     return [
         with_parity_gate(
             tla_trophy.training_job(
-                f"scene-w160l8-{encoder}",
+                f"scene-w160l8-paired-{encoder}",
                 preset=ENDPOINT,
-                train=train,
+                train=train_paired,
                 config=tla_trophy.preset_config(
                     ENDPOINT, Config, scene=SceneConfig(160, 5, 8, encoder), rows=256
                 ),

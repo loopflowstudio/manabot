@@ -710,9 +710,12 @@ with zero mismatches, then rendered the smoke report.
 | Packed GRU | 5.15 | 1.19 | `1.19e-7` | `8a190fb79e8ef0253174926f2718f9c276a590f2cd11eebab501034f89c62a5e` |
 | Transformer | 6.78 | 2.26 | `5.96e-8` | `18db7805d6f8a6fb9dff87d9357dce2038a76c23337ffa920481d15c17b7ef6d` |
 
-Run the CUDA BF16 parity gate on the fresh pair's L4 placement.
-For each seed, verify colocated writers started before either u0 for
-equal-time admission. Keep the 1% unreadable allowance and the equal-time
+The fresh jobs are `scene-w160l8-paired-gru` and
+`scene-w160l8-paired-transformer`. Each runs the CUDA BF16 parity gate on
+its assigned L4, opens its Etude writer, and waits for the peer writer on
+that machine before entering self-play. A missing peer times out before
+the initial policy save. For each seed, verify that both writer starts
+precede both u0 saves. Keep the 1% unreadable allowance and the equal-time
 switch bar of at least 55% with a 95% whole-deal lower bound above 50%.
 Use the same 64 held-out deals, archived controls and USD 12 fresh-pair
 allocation within the USD 24 study ceiling. The new freeze will bind

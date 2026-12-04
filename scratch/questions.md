@@ -178,3 +178,15 @@ training records. Its history admission now comes from SceneSpace.
 - The public API comparison passed. Package boundary tests had 51 passes
   and one skip in 44.80 s. The standing v11 settings and run-record checks
   passed in 8.29 s. Etude validated the four u300 declarations offline.
+
+## Pass 2e writer startup
+
+Use new Etude job names within the existing study so the settled trial
+keeps its run addresses and the scorer reads the fresh cohort. After the
+CUDA gates, wait for both writers in the directory shared by the worker's
+slots. Cap the wait at two minutes to catch an absent peer before training.
+
+Started at `bfd7b9407dd2bf1f93ec2636a28ee1abe849cf14`. The diff verifier
+passed in 129.297 s (238 passed, eight CUDA cases skipped locally). The
+public API matched and the package boundary checks passed (51 passed, one
+skipped in 13.51 s). Etude validated all four fresh job declarations.

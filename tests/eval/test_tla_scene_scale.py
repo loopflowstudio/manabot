@@ -248,7 +248,7 @@ def test_encoder_grid_scores_complete_deals(
     assert all(row.training_seconds == 300 for row in pair.checkpoints)
     assert (
         pair.checkpoints[0].sha256
-        == hashlib.sha256(b"scene-w160l8-transformer@40901-u200").hexdigest()
+        == hashlib.sha256(b"scene-w160l8-paired-transformer@40901-u200").hexdigest()
     )
     assert pair.execution == ({"backend": "torch", "device": "cpu"},)
 
