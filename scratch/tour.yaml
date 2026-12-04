@@ -1,55 +1,21 @@
-at: c70ed0d4106902b79948d0603d7f84b5e08f632b
+at: 616a3943dbd8dcd3ca79cc6e7b8617835dde1020
 first:
-  - path: experiments/reports/search_sweep.md
-    why: Depth-40 latency, paired beta scores and measurement limits
-  - path: experiments/search_sweep.py
-    why: Per-position timing, offline prefixes and paired beta schedule
-  - path: docs/academy.md
-    why: Quick and Thorough budgets and deadlines
-  - path: academy/ui/src/lib/components/SearchControl.svelte
-    why: Preset selection and custom budgets
-  - path: academy/ui/src/lib/board/replay.ts
-    why: Recorded rollout totals and searched offers
   - path: docs/evaluation.md
-    why: Registering search seats for paired deals
-  - path: managym/policy.py
-    why: Batched policy contract and complete legal offers
-  - path: managym/search.py
-    why: Physical worlds, rollout values and staged decisions
-  - path: managym/src/agent/vector_env/slots.rs
-    why: Loading snapshots before the first deal
+    why: Benchmark profiles and recorded evidence
+  - path: manabot/policy/inference.py
+    why: Execution profiles, preparation, and shared host forwarding
   - path: manabot/backends/inference.py
-    why: Device, precision and frozen policy forwards
-  - path: manabot/sim/policy_provider.py
-    why: Admission, inference and recorded evaluator identity
-  - path: manabot/sim/search/local_update_receipt.py
-    why: Serialized search budgets and evidence
-  - path: manabot/sim/search/local_update.py
-    why: Compact vector rollouts and full audited receipts
-  - path: scripts/bench_local_update.py
-    why: Comparing receipt evidence and predictions on seeded openings
-  - path: manabot/sim/registration.py
-    why: Admission of physical-deal registrations
+    why: Device placement and resolved precision
+  - path: manabot/backends/torch/placement.py
+    why: Transfer, model call, and selected readback
   - path: manabot/eval/agents.py
-    why: Resident policies shared by raw and search seats
-  - path: manabot/eval/vector.py
-    why: Pooling waiting decisions and committing replayable Commands
-  - path: manabot/eval/search_seat.py
-    why: Physical roots and target sampling for paired seats
-  - path: managym/academy/analysis.py
-    why: Offer estimates from each next chooser's view
-  - path: tests/eval/test_search_sweep.py
-    why: Paired deals, registered budgets and prefix uncertainty
+    why: Resident checkpoint cache and per-seat preparation
+  - path: manabot/sim/policy_provider.py
+    why: Academy and search use the shared evaluator
+  - path: manabot/eval/batch_play.py
+    why: Worker timing and replay boundaries
+  - path: experiments/eval_throughput.py
+    why: Matched vector profiles and diagnostics
   - path: tests/eval/test_vector_eval.py
-    why: Registered Quick parity and pooled replay
-  - path: tests/sim/test_rollout_values.py
-    why: Weighted worlds, thread parity and budget prefixes
-  - path: tests/semantic/test_policy_search.py
-    why: Evaluation errors, deadlines and live authority
-  - path: tests/sim/test_local_update.py
-    why: Compact and full receipts and historical config identity
-hide:
-  - path: tests/public_api.json
-    why: Generated snapshot of additive native bindings
-  - path: uv.lock
-    why: Generated Play runtime dependency entries
+    why: Replay and forward timing checks
+hide: []
