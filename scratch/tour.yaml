@@ -1,22 +1,26 @@
-at: a53e037775064a86d336e901435b7e54ab49e76a
+at: a8b03c564a05bed6a9a6ed45d8b9e1bc350bcbf8
 first:
   - path: experiments/reports/tla_scene_throughput.md
-    why: Frozen strength results and six paired preparation workloads
+    why: Sealed strength, preparation results, and compile trial evidence
   - path: scratch/plan.md
-    why: Decisions on runtime optimization and incomplete comparisons
+    why: Optimization passes and remaining measurements
+  - path: manabot/backends/torch/scene_policy.py
+    why: Dense message passing and MLP after jagged attention
+  - path: experiments/tla_scene_timing.py
+    why: Paired L4 workloads, compiler counters, and break-even
+  - path: tests/training/test_scene_self_play.py
+    why: Collection and learner parity through fused Adam and checkpoints
+  - path: tests/eval/test_tla_scene_throughput.py
+    why: Workload receipts, frozen deals, and superseding deliveries
   - path: experiments/tla_scene_throughput.py
-    why: Shared panel schedule, sealed pairings, and replay-backed scores
+    why: Etude jobs, sealed pairings, and replay-backed scores
   - path: manabot/eval/tla_control.py
     why: Delivery selection and four-leg deal scoring
-  - path: experiments/tla_scene_timing.py
-    why: Reversed L4 pairs, workload summaries, and learner traces
   - path: manabot/scene/input.py
     why: Chunk-wide numeric projection in selection order
   - path: manabot/training/updates/damped_policy.py
-    why: Preparation and transfer timed inside learner forward
+    why: Preparation and transfer timing within learner forward
   - path: scripts/bench_training_update.py
-    why: Per-update measurements from isolated Etude runs
-  - path: tests/eval/test_tla_scene_throughput.py
-    why: Frozen deals, time windows, and superseding deliveries
+    why: Isolated Etude runs and collected-row measurements
   - path: tests/model/test_scene_vector.py
     why: Exact prepared arrays, native slots, scores, and gradients

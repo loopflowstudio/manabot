@@ -453,6 +453,15 @@ Recompiles during updates 2–5 are visible in the same receipt as the warm
 rates. A steady-state break-even estimate needs at least one update without
 compilation and positive savings against the paired eager run.
 
+The CPU smoke on `a8b03c564` collected 374 rows in two games per arm with
+81 fused Adam steps and zero nonfinite values per arm. The compiled arm
+recorded two graphs and zero graph breaks. A separate recorded CPU smoke
+reopened the raw u1 checkpoint and replayed both complete games.
+
+RunPod reported no capacity on the two study L4 templates. Colab returned
+an L4 quote, then Etude's SSH endpoint timed out before launch admission.
+L4 BF16 parity, warm rates, recompiles and break-even remain pending.
+
 ```sh
 uv run etude check experiments/tla_scene_throughput.py --stage timing-compile
 ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py \
