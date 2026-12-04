@@ -189,7 +189,7 @@ Findings for later passes:
 
 ### Slice 3a — done (`50f9f4ace`, review rows `3faf7d581`)
 
-`SpellLki.spent: PaymentReceipt`, `Condition::TriggeringSpellManaFrom(CardPredicate)` (intervening-if, live or last-known spell), `AddOneColorManaValue.restriction: Option<ManaRestriction>`; Smaug, Wicked Worm and Woodland Weavemaster. Review rows for every built HOB 3 card removed from `.lf/wave/coverage/review.jsonl` (the November ledgers are frozen since the MTG-597 merge).
+`SpellLki.spent: PaymentReceipt`, `Condition::TriggeringSpellManaFrom(CardPredicate)` (intervening-if, live or last-known spell), `AddOneColorManaValue.restriction: Option<ManaRestriction>`; Smaug, Wicked Worm and Woodland Weavemaster. Review rows for every built HOB 3 card removed from `.lf/wave/coverage/review.jsonl` (the November ledgers are frozen since the MTG-597 merge). `verify_plan.py run --base fe2c7922d` passed in 155 s (2,305 card tests, engine lib and rules, 292 Python tests).
 Findings for later passes:
 - The condition is named for the triggering spell it reads, beside `TriggeringSpellMatches`; it needs only `TRIGGERING`, so it fits intervening-if checks.
 - `SpellLki` now hashes and canonicalizes its receipt's objects (`interchangeable.rs`), which can move the Engine Budget digest.
