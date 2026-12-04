@@ -248,43 +248,20 @@ Every production runtime token emitter in `managym/src/` was audited (excluding
   `runtime_only_programs_have_catalog_tokens` value list it is checked by.
   Only the no-live-type name list stays.
 
-## Concept review 2 (as built, `d24af85f29`)
+## Concept review 3 (`3afb729638`)
 
-All five review-1 targets held. Three fix-here findings, all taken headless
-with the review's recommendation (reversible, for ship-review):
-
-1. **Stale omit name disables exhaustiveness (1a).** `witnesses!` does
-   `use $ty::*`, so a bare omitted name that is no longer a variant becomes a
-   catch-all binding; the reviewer compiled and ran a stale-`B`, uncovered-`D`
-   enum with only warnings, and no CI job denies warnings. Fix: put
-   `#[deny(unused_variables, unreachable_patterns)]` on the `_exhaustive`
-   closure binding in `managym/src/agent/record_vocabulary.rs:231`. This
-   breaks the "Done when" compile guarantee otherwise. Passed over (1b):
-   qualifying every pattern with its type path.
-2. **`GameEvent` omit list repeats the projection's closed match (2a).**
-   Replace the `witnesses!(out, GameEvent { ...; omit ...38 names })` block
-   (`record_vocabulary.rs:534`) with four plain `register_rules` values, as
-   `TriggerCondition` already does. Keep `omit` on `Modification`,
-   `CostComponent` and `EventBinding`, whose writers serialize groups whole.
-   Passed over (2b): one shape for every subset type.
-3. **`register_retained_tokens` mixes live `Effect` names with retired keys
-   (3a).** Move its five live `Effect` names into their own block in
-   `register_runtime_tokens`, leaving `register_retained_tokens` only keys no
-   live serializer writes. Passed over (3b): leave as built.
+Verdict: nothing to change. All four review-2 targets hold: a stale omit name
+fails to compile (`#[deny(unused_variables, unreachable_patterns)]` on the
+witness match), `GameEvent` is four plain `register_rules` values,
+`register_retained_tokens` holds only keys nothing writes, and the
+`runtime_tokens()` set is unchanged (3,195 triples, pass 3). Review-2 choices
+1a/2a/3a landed as recommended in `840219e10f`; they remain reversible choices
+for ship-review.
 
 ## Review targets
 
-The next concept review passes when:
-
-1. A `witnesses!` omit list containing a name that is not a variant of the
-   type fails to compile (checked once with a throwaway edit, then reverted).
-2. `GameEvent` registration is four plain values with no omit list; a new
-   `GameEvent` variant does not touch `record_vocabulary.rs`.
-3. `register_retained_tokens` registers no name the engine still writes; the
-   live `Effect` names are registered separately.
-4. `runtime_tokens()` is unchanged as a set by these three edits (compare
-   before/after), and the `record_vocabulary` + `effect_execution` nextest
-   selection passes.
+None open. Ship-review owns the headless design choices above (1a witnesses,
+2a payment joins, 3a fatal unknown tokens, review-2 1a/2a/3a, review-3 1a).
 
 ## Deferred findings
 
@@ -293,6 +270,15 @@ The next concept review passes when:
   debug check in `into_rules_tokens` plus card tests; not worth its weight here.
 - **Release runs count unknown tokens against an unknown row instead of
   stopping** (review Q3). Drop: kept fatal (3a).
+- **Five runtime-only `Effect` names typed as strings in
+  `register_runtime_tokens`** (review 3 Q1 → 1a). Drop: the cards crate's
+  `every_effect_variant_reaches_the_learning_tokens` already guards every
+  `Effect` variant exhaustively; engine-crate values would duplicate the cards
+  crate's examples. Revisit if the list grows or `Effect` witnesses move into
+  the engine crate.
+- **Skipped-value field in a witness registers nothing; missing keys print as
+  hex only** (review 3 notes). Drop: the debug `into_rules_tokens` check is the
+  backstop, and the compile error now arrives first.
 
 ## Passes
 
