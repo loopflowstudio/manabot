@@ -108,3 +108,17 @@ def test_audit_grader_labeled_fixtures_for_gpu_and_style_probes(tmp_path: Path) 
     res_good = {p.name: p for p in probe_eval_checkpoint_scanner(fake)}
     assert res_good["public_api_and_function_style"].passed
     assert res_good["typing_style_and_ruff"].passed
+
+
+def test_advisory_lint_catalog_and_lane_selection() -> None:
+    from scripts.agent_lint import load_catalog, select_lanes
+
+    catalog = load_catalog()
+    assert catalog["min_confidence"] >= 0.7
+    lanes_exp = select_lanes(catalog, ["experiments/tla_minibatch_screen.py"])
+    assert "experiments-and-defaults" in lanes_exp
+    assert "reliability-and-slop" in lanes_exp
+    assert "boundaries-and-cli" not in lanes_exp
+    lanes_eval = select_lanes(catalog, ["manabot/eval/checkpoint_inventory.py"])
+    assert "boundaries-and-cli" in lanes_eval
+    assert "experiments-and-defaults" not in lanes_eval

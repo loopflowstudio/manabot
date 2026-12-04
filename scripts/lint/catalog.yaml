@@ -1,0 +1,74 @@
+# Manabot advisory pre-PR lint catalog (Marin Layer-2 pattern).
+# Blocking deterministic checks live in ruff/cargo fmt/pytest.
+# These rules catch judgment, architecture, and test-quality defects before review.
+schema_version: 1
+min_confidence: 0.75
+lanes:
+  boundaries-and-cli:
+    applies_to: ["manabot/**/*.py", "managym/**/*.py"]
+    rules:
+      - code: mb-backend-import-in-library
+        condition: A library module under `manabot/` (outside composition roots `cli.py`, `eval/agent_loader.py`, `eval/agents.py`, `backends/`) imports `manabot.backends` or `torch` at module level or inside a metadata-only helper.
+        why: Breaks `test_only_composition_roots_choose_a_backend` and forces Torch import for metadata/CLI `--help` paths.
+        when_allowed: Composition roots listed in `manabot/backends/README.md#who-chooses-a-backend`, or `if TYPE_CHECKING:`.
+        bad_example: "`from manabot.backends import resolve` inside `manabot/eval/checkpoint_inventory.py`."
+
+      - code: mb-eager-policy-load-for-metadata
+        condition: A checkpoint inspection/inventory utility loads full tensor weights or constructs a Torch/MLX policy when `manabot.policy.checkpoint.read_metadata` or `read_safetensor_metadata` already answers the question without Torch.
+        why: Slow, requires GPU/Torch dependencies, and breaks lightweight metadata/CLI tools.
+        when_allowed: Only when the tool explicitly evaluates forward passes or tensor weights.
+        bad_example: "Calling `backend.load_policy(path)` just to read `policy_input_version` or `hidden_dim`."
+
+      - code: mb-unpublished-dunder-all
+        condition: A new internal module under `manabot/` (not in `scripts/public_api.py::PUBLIC_MODULES`) declares `__all__`.
+        why: Breaks `tests/test_public_api_contract.py::test_only_published_modules_declare_exports`.
+        when_allowed: Never on unpublished modules.
+        bad_example: "`__all__ = ['scan_checkpoints']` in `manabot/eval/checkpoint_inventory.py`."
+
+      - code: mb-orchestration-class-slop
+        condition: Introduces a stateless `*Manager`, `*Runner`, `*Executor`, `*Scanner`, or `*Service` class where plain functions plus a dataclass/TypedDict record suffice.
+        why: Violates Manabot Python style (pure functions + structured data types).
+        when_allowed: Stateful context-managed resources or `nn.Module`.
+        bad_example: "`class CheckpointScanner: def scan(self, path): ...` with no invariant state."
+
+  experiments-and-defaults:
+    applies_to: ["experiments/**/*.py", "experiments/reports/**/*.md"]
+    rules:
+      - code: mb-stale-gpu-default
+        condition: An experiment docstring, launch command, or report recommends `--rent l4` or Colab L4 for new `tla-v3` training instead of packed RunPod L40S (4-6 slots) or RTX PRO 6000 Blackwell / G4 (6-8 slots).
+        why: RunPod L40S is 2.26x faster and 1.43x cheaper/game than L4 (`experiments/reports/gpu_packing_bench.md`).
+        when_allowed: Only when reproducing a historical Colab L4 control for exact hardware parity.
+        bad_example: "`uv run etude launch experiments/foo.py --revision COMMIT --rent l4`."
+
+      - code: mb-unexpanded-launch-placeholder
+        condition: A docstring launch snippet sets a shell variable like `COMMIT=...` and then passes literal `COMMIT` instead of `$COMMIT`, or omits `--revision`.
+        why: Copy-pasted launch commands fail or launch the wrong ref.
+        when_allowed: Standalone single-line examples where `COMMIT` is clearly a placeholder without a prior `COMMIT=...` assignment.
+        bad_example: "`COMMIT=$(git rev-parse HEAD)` followed by `--revision COMMIT`."
+
+      - code: mb-noncanonical-eval-callback
+        condition: An `EvalJob`'s `play` or `play_batch` callback is defined inline inside `experiments/<name>.py` or `<run_path>` instead of imported from a canonical module.
+        why: Fails `test_declared_eval_callbacks_and_seatings_are_canonical` and worker deserialization.
+        when_allowed: Never.
+        bad_example: "Defining `def play_batch(...):` locally in `experiments/tla_minibatch_screen.py`."
+
+      - code: mb-custom-scheduler-bloat
+        condition: An exploratory experiment re-implements >150 lines of custom checkpoint grouping or equal-time matching when `manabot.eval.tla_control` or `experiments/tla_trial_template.py` helpers already cover it.
+        why: Adds fragile scheduling bugs (dropped interrupted endpoints, report-vs-code mismatches) and maintenance slop.
+        when_allowed: Only when the experiment specifically tests a new evaluation schedule not supported by existing helpers.
+        bad_example: "Writing 250 lines of hand-rolled seating-name reconstruction instead of reusing `tla_trophy` / `tla_control`."
+
+  reliability-and-slop:
+    applies_to: ["**/*.py"]
+    rules:
+      - code: mb-broad-base-exception
+        condition: Catches `BaseException` instead of `Exception` (or specific error types) in ordinary control flow.
+        why: Swallows `KeyboardInterrupt` and `SystemExit`.
+        when_allowed: Only directly around PyO3 `PanicException` (which inherits `BaseException`), explicitly catching `(Exception, BaseException)` with a narrow comment or catching `PanicException` directly.
+        bad_example: "`except BaseException as exc:` around JSON/file I/O."
+
+      - code: mb-test-misses-real-boundary
+        condition: Unit tests for a CLI or Etude experiment only call internal helper functions in-process with Torch already imported, instead of testing `python -m <module> --help` / `--json` or `etude.controller.declarations.read_training_jobs(..., local=True)` + `read_experiment`.
+        why: Misses module-startup boundary crashes, CLI argument bugs, and Etude declaration mismatches.
+        when_allowed: Pure math helpers with no CLI or Etude entry point.
+        bad_example: "Testing `main(['dir'])` in-process without checking subprocess `--help` or `read_training_jobs`."
