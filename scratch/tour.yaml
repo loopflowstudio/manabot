@@ -1,21 +1,27 @@
-at: 616a3943dbd8dcd3ca79cc6e7b8617835dde1020
+at: 2292aec2788e87d6de9e7a7f75c26dd46424f056
 first:
+  - path: docs/training.md
+    why: Collection scopes and saved inference settings
   - path: docs/evaluation.md
     why: Benchmark profiles and recorded evidence
   - path: manabot/policy/inference.py
-    why: Execution profiles, preparation, and shared host forwarding
-  - path: manabot/backends/inference.py
-    why: Device placement and resolved precision
-  - path: manabot/backends/torch/placement.py
-    why: Transfer, model call, and selected readback
+    why: Execution profiles, preparation and synchronous checkpoint evaluation
+  - path: manabot/backends/torch/policy.py
+    why: Shared model dispatch and precision
+  - path: manabot/backends/torch/collection.py
+    why: Live weights, sampled groups and critic distributions
+  - path: manabot/backends/mlx/collection.py
+    why: Model dispatch, lazy execution and grouped readback
+  - path: manabot/training/state/run_record.py
+    why: Effective profile in attempt records
   - path: manabot/eval/agents.py
-    why: Resident checkpoint cache and per-seat preparation
+    why: Resident checkpoint cache and policy preparation
   - path: manabot/sim/policy_provider.py
     why: Academy and search use the shared evaluator
-  - path: manabot/eval/batch_play.py
-    why: Worker timing and replay boundaries
   - path: experiments/eval_throughput.py
     why: Matched vector profiles and diagnostics
+  - path: tests/training/test_collection.py
+    why: Real collection dispatch and updated weights
   - path: tests/eval/test_vector_eval.py
     why: Replay and forward timing checks
 hide: []
