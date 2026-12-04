@@ -1,9 +1,11 @@
-at: 8a4068ce2e8a581c3c68342816886368c9234bca
+at: 72dfa7c0a0fdd967c5ada9ca3f2d8bb33e7cf6de
 first:
   - path: experiments/reports/credit_assignment_forks.md
     why: Fork design, checkpoint provenance and offline probe results
   - path: docs/learning.md
     why: Clock semantics and offline probe commands
+  - path: experiments/credit_assignment_forks.py
+    why: Nine arms, parent rates and evaluation checkpoints
   - path: manabot/policy/credit_clock.py
     why: Counters shared by training and the probe
   - path: managym/src/flow/turn.rs
@@ -20,12 +22,14 @@ first:
     why: Run both offline measurements from a checkpoint
   - path: manabot/eval/credit_assignment_probe.py
     why: Paired outcome estimates and filter replay
-  - path: experiments/credit_assignment_forks.py
-    why: Nine arms, milestones and matched evaluations
+  - path: manabot/eval/timing_drift.py
+    why: Score fork and parent on identical decisions
   - path: tests/training/test_credit_assignment.py
     why: Rollout, selection and gradient regression coverage
   - path: tests/eval/test_credit_assignment_probe.py
     why: CPU commands, scale calibration and fixed timing rows
+  - path: tests/eval/test_experiment_files.py
+    why: Fork settings and evaluation grid across continuations
 hide:
   - path: tests/public_api.json
     why: Generated public API snapshot
