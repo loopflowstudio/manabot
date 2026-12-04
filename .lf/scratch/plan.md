@@ -264,6 +264,14 @@ Decisions taken from the review (headless; recommended directions):
   grid equals the current standing preset's `updates`/`checkpoint_every`, and
   `experiments/tla_frontier.py`'s live import of mutable `MEDIUM`.
 
+## Written docs
+
+Drafted ahead of implementation (verify numbers and behavior match when Pass 1 lands):
+
+- `docs/experiments.md`
+- `manabot/recipes/tla_trophy.md`
+- `.lf/skills/experiment-design.md`
+
 ## Passes
 
 1. **Schedule, presets, cross-horizon control evaluation, and tests.**

@@ -41,6 +41,23 @@ recipe forward by integrating verified wins into its defaults.
 5. If the experiment needs software beyond its module, land that as an
    ordinary PR from this checkout first.
 
+For standing `tla-v3` trials (`w384l8`, 1 epoch, `minibatch_rows=256`,
+`IterationSchedule(steps=4000, reference_steps=10_000)`), `MEDIUM` runs 800
+updates (`checkpoint_every=100`, 44 h / $6.00 / 8 attempts per seed) and `LARGE`
+runs 4,000 updates (`checkpoint_every=200`, 140 h / $18.00 / 16 attempts).
+Against frozen `tla-v2` controls (`u400` / `u2000`), equal-time endpoints are
+released once the candidate passes the controls' mean final active time and
+equal-update endpoints score at the highest shared grid update (`u400` /
+`u2000`), while heuristic top-ups and anchors score at `preset.updates`. When a
+question does not require training from scratch, a shorter screen can warm-Adam
+fork from a mature champion's `out/policies/NNNNNNNN-learner.safetensors`
+milestone via `SelfPlay.pretrained` alongside a matched control arm from the
+same milestone; a fork restarts its update count (and therefore its LR and
+`tau` schedule) at zero, so hold the parent's rates with
+`base.learning.rates(fork_update + 1)` when testing late-stage behavior
+([presets](../../docs/experiments.md#presets) ·
+[reuse a published policy](../../docs/training.md#reuse-a-published-policy)).
+
 When existing evidence has already led to a decision to promote, update the
 standing recipe now and cite the previous recipe's commit. Treat outstanding
 comparisons as follow-up measurements. [Recipe promotion](../../docs/experiments.md#promotion-top-up-and-pruning)
