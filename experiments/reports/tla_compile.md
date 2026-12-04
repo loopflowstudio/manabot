@@ -2,6 +2,8 @@
 
 This timing experiment compares eager Torch with Inductor (`dynamic=True`) on the tensor body of `forward_distribution`. Both arms use 256-row optimizer minibatches, Rust host preparation and one dedicated L4. The first launch used the workload at `7b115505fe9ac5df36d0b4a000f2e2976557e2d2`. The comparison reran both arms on the synced engine. The approved rental ceiling is USD 10.
 
+**Keep eager as the CUDA default.** Inductor saved 9.25–21.65 seconds per v3 update over u3–8. Startup kept eager ahead through update 8 in every complete pair, and Inductor exceeded the eager-repeat tolerance on fixed v3 inputs.
+
 The first pass runs solo `tla-v3` (w384l8, 6×64) before `tla-v2` (w160l8, 5×32), with seeds 40901 and 40902. Each seed runs eager, compiled, compiled, eager in fresh processes with cold caches. It records eight updates per cell, including startup and the u3–8 window. The driver samples finished games at 0.2% and uses two Inductor compilation workers. Each cell retains its settings, original Etude rows, saved state, sampled games, process logs and host memory samples. The host receipt identifies the GPU, CPU, dependency versions and engine and lockfile digests.
 
 The primary reading is one seed's active seconds per update. Report paired differences, games per active hour, end-to-end elapsed time and the first cumulative crossover. Read compile and recompile logs alongside the measured window. Behavior parity on identical Prepared rows and packed memory headroom remain separate gates before promotion. Eight updates cannot establish playing strength.
@@ -61,11 +63,24 @@ The driver published the completed cells and the partial control together. The f
 | v2 | 40902 | 3 | Inductor | 391.2 | 45.76 | 20,295 | 665.8 | 689.4 |
 | v2 | 40902 | 4 | Eager, stopped | 84.4 |  |  |  | 1,265.2 |
 
-For v3, Inductor saved 19.73 and 21.65 seconds per later update on seed 40901, and 18.89 and 9.25 seconds on seed 40902, pairing cells 1/2 and 4/3. Eager took 1.22–1.59× as long over u3–8. Mean collection inference and action selection went from 21.89 to 9.72 seconds per update, and mean learning from 23.67 to 18.48 seconds. Across those updates, eager averaged 3.68–4.22 million decisions per active hour and 67–92 rows per collection call. Inductor averaged 5.17–5.82 million decisions per active hour and 85–91 rows per call. Peak summed process-tree RSS rose from 3.53 to 6.75 GiB across the arms. Peak allocated/reserved CUDA memory was 6.68/7.79 GiB eager and 6.38/7.45 GiB with Inductor.
+For v3, Inductor saved 19.73 and 21.65 seconds per later update on seed 40901, and 18.89 and 9.25 seconds on seed 40902, pairing cells 1/2 and 4/3. Eager took 1.22–1.59× as long over u3–8. Peak summed process-tree RSS rose from 3.53 to 6.75 GiB across the arms. Peak allocated/reserved CUDA memory was 6.68/7.79 GiB eager and 6.38/7.45 GiB with Inductor.
 
 The three complete v2 pairs changed later update time by +79.88, +3.51 and −4.58 seconds with Inductor. The 554.86-second update in the first compiled 40901 cell spent 521.42 seconds in native stepping. Every compiled cell hit a Dynamo recompile limit for at least one function. The v3 recompile messages ended within the first two updates. The v2 logs show recompiles beyond u2 in every cell, so its u3–8 timings include compilation. There was no cumulative crossover in any complete pair through u8.
 
 The serialized workload settings matched within each size. All completed cells recorded zero skipped and rejected steps. In each complete eager repeat pair, 781 of 805 saved tensor digests differed and Adam step counts varied. The compiled runs also diverged, so independent self-play training cannot establish same-input parity. The job retained sampled games and settings. The v2 result supplies no steady speedup claim.
+
+### Timing by phase
+
+The table uses the four complete v3 pairs and the three complete v2 pairs. Phase entries are means in seconds per update over u3–8. Calls are collection sample calls per six-update window. Rows/call and both rates show the range across cells. Decisions and games use active training hours.
+
+| Size and arm | Native step | Encoding | Inference and selection | Learning | Calls | Rows/call | Million decisions/h | Games/h |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| v3 eager | 2.97 | 0.56 | 21.89 | 23.67 | 3,944–5,377 | 67–92 | 3.68–4.22 | 15,761–17,909 |
+| v3 Inductor | 3.59 | 0.52 | 9.72 | 18.48 | 3,822–4,189 | 85–91 | 5.17–5.82 | 21,905–25,740 |
+| v2 eager | 2.56 | 0.52 | 15.72 | 18.31 | 3,791–4,545 | 75–86 | 4.59–4.89 | 20,949–23,114 |
+| v2 Inductor | 35.70 | 0.49 | 6.53 | 18.65 | 3,645–4,727 | 71–90 | 1.59–5.10 | 7,618–23,289 |
+
+The v2 compiled native-step mean includes a single 521.42-second native step phase. The solo receipts contain no evaluation `performance.json` from which to calculate evaluation's share.
 
 ## Same-row v3 result
 

@@ -1,14 +1,14 @@
-"""Compare cold eager and Inductor self-play processes on one dedicated L4.
+"""Compare eager and Inductor self-play on one dedicated L4.
 
-The outer Etude job holds the host. Every cell runs ordinary self-play in a
-fresh process and Etude home, with a private compiler cache.
+The timing job runs each cell in a fresh process and Etude home with a private
+compiler cache. The parity job compares both forwards on one captured update.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from decimal import Decimal
-from hashlib import file_digest, sha256
+from hashlib import sha256
 from importlib.metadata import version
 import json
 import os
@@ -18,7 +18,6 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from threading import Event, Thread
 import time
 from typing import Literal, NotRequired, TypedDict
 from unittest.mock import patch
@@ -41,6 +40,7 @@ from manabot.backends.torch.checkpoint import read_policy, restore_policy
 from manabot.backends.torch.learner import Learner, forward_precision
 from manabot.backends.torch.policy import ActorCritic, PolicyInference
 from manabot.experiment.setup import machine_setup
+from manabot.infra.identity import file_sha256
 from manabot.policy.captured_observations import unpack_observation
 from manabot.policy.checkpoint import read_safetensors
 from manabot.policy.prepare import Prepared
@@ -59,6 +59,7 @@ Size = Literal["v3", "v2"]
 ORDER: tuple[Arm, ...] = ("eager", "compiled", "compiled", "eager")
 SEEDS = (40901, 40902)
 CORPUS_SHA256 = "fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb"
+INDUCTOR_ENV = {"TORCHINDUCTOR_COMPILE_THREADS": "2", "TORCH_LOGS": "recompiles"}
 
 
 class Config(BaseModel):
@@ -75,9 +76,13 @@ class Cell(BaseModel):
         return 1 if self.smoke else 8
 
 
-def settings(size: Size, *, smoke: bool = False) -> SelfPlay:
+def settings(
+    size: Size, *, smoke: bool = False, record_games: float = 0.002
+) -> SelfPlay:
     config = (
-        tla_trophy.smoke_config() if smoke else tla_trophy.Config(checkpoint_every=8)
+        tla_trophy.smoke_config()
+        if smoke
+        else tla_trophy.Config(checkpoint_every=8, record_games=record_games)
     )
     base = tla_trophy.settings(config)
     if size == "v2":
@@ -100,11 +105,7 @@ def settings(size: Size, *, smoke: bool = False) -> SelfPlay:
         return SelfPlay.model_validate(
             {**base.model_dump(), "batch_closure": "exact-quota"}
         )
-    return base.model_copy(
-        update={
-            "run_settings": base.run_settings.model_copy(update={"record_games": 0.002})
-        }
-    )
+    return base
 
 
 def train_cell(config: Cell) -> None:
@@ -146,11 +147,6 @@ def cell_declaration(directory: Path, cell: Cell, seed: int) -> Path:
 
 def command_output(*command: str) -> str:
     return subprocess.check_output(command, text=True, timeout=15).strip()
-
-
-def digest(path: Path) -> str:
-    with path.open("rb") as stream:
-        return file_digest(stream, "sha256").hexdigest()
 
 
 def retain_measurement(out: Path, seed: int, updates: int) -> None:
@@ -204,41 +200,47 @@ def cgroup_readings(directory: Path, *names: str) -> dict[str, str]:
     }
 
 
-def host_readings() -> dict[str, object]:
-    return {
+def record_host(out: Path) -> None:
+    if (
+        command_output("nvidia-smi", "--query-gpu=name", "--format=csv,noheader")
+        != "NVIDIA L4"
+    ):
+        raise RuntimeError("this comparison needs one NVIDIA L4")
+    readings = {
         "hostname": platform.node(),
         "python": sys.version,
         "torch": torch.__version__,
         "etude": version("etude-sdk"),
         "revision": os.getenv("ETUDE_COMMIT"),
-        "engine_sha256": digest(Path(engine.__file__)),
-        "lock_sha256": digest(ROOT / "uv.lock"),
+        "engine_sha256": file_sha256(engine.__file__),
+        "lock_sha256": file_sha256(ROOT / "uv.lock"),
         "corpus_sha256": corpus_input().sha256,
         "cpu": command_output("lscpu"),
         "cpus": sorted(os.sched_getaffinity(0)),
         "limits": cgroup_readings(cgroup(), "memory.max", "cpu.max"),
         "gpu": command_output("nvidia-smi", "-q"),
     }
+    (out / "host.json").write_text(json.dumps(readings, indent=2))
 
 
-def sample_memory(pid: int, path: Path, stopped: Event) -> None:
-    parent = psutil.Process(pid)
+def wait_with_memory_samples(process: subprocess.Popen[bytes], path: Path) -> int:
+    parent = psutil.Process(process.pid)
     directory = cgroup()
     with path.open("w", buffering=1) as stream:
-        while not stopped.is_set():
+        while process.poll() is None:
             processes = []
             try:
                 children = [parent, *parent.children(recursive=True)]
             except psutil.NoSuchProcess:
                 break
-            for process in children:
+            for child in children:
                 try:
                     processes.append(
                         (
-                            process.pid,
-                            process.ppid(),
-                            process.name(),
-                            process.memory_info().rss,
+                            child.pid,
+                            child.ppid(),
+                            child.name(),
+                            child.memory_info().rss,
                         )
                     )
                 except psutil.NoSuchProcess:
@@ -261,7 +263,11 @@ def sample_memory(pid: int, path: Path, stopped: Event) -> None:
                 )
                 + "\n"
             )
-            stopped.wait(2)
+            try:
+                return process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                continue
+    return process.wait()
 
 
 def execute_cell(out: Path, cell: Cell, seed: int) -> None:
@@ -278,36 +284,34 @@ def execute_cell(out: Path, cell: Cell, seed: int) -> None:
         "ETUDE_HOME": str(out),
         "TORCHINDUCTOR_CACHE_DIR": str(out / "inductor"),
         "TRITON_CACHE_DIR": str(out / "triton"),
-        "TORCHINDUCTOR_COMPILE_THREADS": "2",
         "TORCHINDUCTOR_FX_GRAPH_REMOTE_CACHE": "0",
-        "TORCH_LOGS": "recompiles",
+        **INDUCTOR_ENV,
     }
     print(f"start {out.name} {cell.size} {seed} {cell.arm}", flush=True)
     started = time.time_ns()
-    with (out / "run.log").open("w") as log:
-        with subprocess.Popen(
-            [sys.executable, "-m", "etude", "train", str(declaration)],
-            env=env,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-        ) as process:
-            stopped = Event()
-            sampler = Thread(
-                target=sample_memory, args=(process.pid, out / "memory.jsonl", stopped)
+    try:
+        with (
+            (out / "run.log").open("w") as log,
+            subprocess.Popen(
+                [sys.executable, "-m", "etude", "train", str(declaration)],
+                env=env,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            ) as process,
+        ):
+            code = (
+                process.wait()
+                if cell.smoke
+                else wait_with_memory_samples(process, out / "memory.jsonl")
             )
-            if not cell.smoke:
-                sampler.start()
-            try:
-                code = process.wait()
-            finally:
-                stopped.set()
-                if not cell.smoke:
-                    sampler.join()
-    (out / "elapsed.json").write_text(
-        json.dumps({"started_ns": started, "finished_ns": time.time_ns(), "exit": code})
-    )
-    for cache in ("inductor", "triton"):
-        shutil.rmtree(out / cache, ignore_errors=True)
+        (out / "elapsed.json").write_text(
+            json.dumps(
+                {"started_ns": started, "finished_ns": time.time_ns(), "exit": code}
+            )
+        )
+    finally:
+        for cache in ("inductor", "triton"):
+            shutil.rmtree(out / cache, ignore_errors=True)
     if code:
         tail = (out / "run.log").read_text().splitlines()[-35:]
         raise RuntimeError(f"{out.name} exited {code}\n" + "\n".join(tail))
@@ -330,32 +334,23 @@ def staged_cells(out: Path) -> Iterator[Path]:
 
 
 def train(config: Config) -> None:
-    with track(config=config) as run:
+    with track(config=config) as run, staged_cells(run.out) as staging:
         if corpus_input().sha256 != CORPUS_SHA256:
             raise ValueError("the prescribed TLA pool digest changed")
         if config.smoke:
-            with staged_cells(run.out) as staging:
-                execute_cell(
-                    staging / "smoke",
-                    Cell(size="v3", arm="eager", smoke=True),
-                    SEEDS[0],
-                )
+            execute_cell(
+                staging / "smoke", Cell(size="v3", arm="eager", smoke=True), SEEDS[0]
+            )
             return
-        if (
-            command_output("nvidia-smi", "--query-gpu=name", "--format=csv,noheader")
-            != "NVIDIA L4"
-        ):
-            raise RuntimeError("this comparison needs one NVIDIA L4")
-        (run.out / "host.json").write_text(json.dumps(host_readings(), indent=2))
+        record_host(run.out)
         completed = 0
-        with staged_cells(run.out) as staging:
-            for size in ("v3", "v2"):
-                for ordinal, arm in enumerate(ORDER, 1):
-                    for seed in SEEDS:
-                        cell = staging / f"{size}-solo-{ordinal}-{arm}-{seed}"
-                        execute_cell(cell, Cell(size=size, arm=arm, smoke=False), seed)
-                        completed += 1
-                        run.log(cells=completed)
+        for size in ("v3", "v2"):
+            for ordinal, arm in enumerate(ORDER, 1):
+                for seed in SEEDS:
+                    cell = staging / f"{size}-solo-{ordinal}-{arm}-{seed}"
+                    execute_cell(cell, Cell(size=size, arm=arm, smoke=False), seed)
+                    completed += 1
+                    run.log(cells=completed)
 
 
 @dataclass(frozen=True)
@@ -387,6 +382,24 @@ class ParityReport(TypedDict):
     within_eager_repeat: bool
     verified_games: NotRequired[list[dict[str, int | None]]]
     smoke: NotRequired[bool]
+
+
+def compare_trials[T](
+    rows: int,
+    measure: Callable[[], T],
+    differences: Callable[[T, T], dict[str, float]],
+    candidate: AbstractContextManager[object],
+) -> ParityComparison:
+    reference = measure()
+    # Release the repeat's gradient arrays before allocating the candidate's.
+    repeat = differences(reference, measure())
+    with candidate:
+        actual = measure()
+    return {
+        "rows": rows,
+        "eager_repeat": repeat,
+        "candidate": differences(reference, actual),
+    }
 
 
 def forward_evidence(
@@ -449,7 +462,9 @@ def evaluate_learner(
     with learner.forward_precision():
         logits, values = learner.agent.forward_distribution(obs)
     logits, values = logits.float(), values.float()
-    logs = rl.policy_logs(logits, obs.legal)
+    logs, partition = rl.policy_logs_and_partition(
+        logits, obs.legal, check_numerics=False
+    )
     loss, _, _ = minibatch_objective(
         rl,
         logits,
@@ -461,6 +476,8 @@ def evaluate_learner(
         behavior_logs=behavior_logs,
         reference=from_numpy(targets.reference, device),
         actor_mask=actor_mask,
+        logs=logs,
+        log_partition=partition,
         categorical=learner.agent.config.value_kind == "categorical_wdl",
         clip=settings.clip,
         collection_kl=settings.collection_kl,
@@ -492,6 +509,30 @@ def evaluate_learner(
     return evidence
 
 
+def compare_collection(
+    directory: Path, agent: ActorCritic, candidate: AbstractContextManager[object]
+) -> list[ParityComparison]:
+    collection: list[ParityComparison] = []
+    calls = json.loads((directory / "calls.json").read_text())
+    with PolicyInference(agent) as inference:
+        for row in calls:
+            with np.load(
+                directory / "collection" / f"{row['index']:05d}.npz"
+            ) as arrays:
+                obs = inference.prepare(
+                    unpack_observation(arrays, agent.observation_space)
+                )
+            comparison = compare_trials(
+                obs.batch,
+                lambda: forward_evidence(obs, *agent.forward_distribution(obs)),
+                forward_differences,
+                candidate,
+            )
+            comparison["call"] = row.get("source_call", row["index"])
+            collection.append(comparison)
+    return collection
+
+
 def check_parity(
     directory: Path, workload: SelfPlay, candidate: AbstractContextManager[None]
 ) -> ParityReport:
@@ -512,35 +553,13 @@ def check_parity(
         )
 
     agent = policy()
-    collection: list[ParityComparison] = []
-    calls = json.loads((directory / "calls.json").read_text())
-    with (
-        torch.no_grad(),
-        forward_precision(precision, device),
-        PolicyInference(agent) as inference,
-    ):
-        for row in calls:
-            with np.load(
-                directory / "collection" / f"{row['index']:05d}.npz"
-            ) as arrays:
-                obs = inference.prepare(unpack_observation(arrays, checkpoint.space))
-            reference = forward_evidence(obs, *agent.forward_distribution(obs))
-            repeat = forward_evidence(obs, *agent.forward_distribution(obs))
-            with candidate:
-                actual = forward_evidence(obs, *agent.forward_distribution(obs))
-            collection.append(
-                {
-                    "call": row["source_call"],
-                    "rows": obs.batch,
-                    "eager_repeat": forward_differences(reference, repeat),
-                    "candidate": forward_differences(reference, actual),
-                }
-            )
+    with torch.no_grad(), forward_precision(precision, device):
+        collection = compare_collection(directory, agent, candidate)
     raw, targets, coefficients, _ = next(
         minibatches(directory, 1, space=checkpoint.space)
     )
     obs = on_device(agent.prepare(raw), device)
-    del agent, inference
+    del agent
 
     def measure() -> LearnerEvidence:
         learner = Learner(
@@ -551,23 +570,14 @@ def check_parity(
         )
         return evaluate_learner(learner, obs, targets, coefficients)
 
-    reference = measure()
-    repeat = measure()
-    with candidate:
-        actual = measure()
-    learner_result: ParityComparison = {
-        "rows": obs.batch,
-        "eager_repeat": learner_differences(reference, repeat),
-        "candidate": learner_differences(reference, actual),
-    }
-    comparisons = [*collection, learner_result]
+    learner_result = compare_trials(obs.batch, measure, learner_differences, candidate)
     return {
-        "checkpoint_sha256": digest(checkpoint_file),
+        "checkpoint_sha256": file_sha256(checkpoint_file),
         "collection": collection,
         "learner": learner_result,
         "within_eager_repeat": all(
             actual <= row["eager_repeat"][metric]
-            for row in comparisons
+            for row in [*collection, learner_result]
             for metric, actual in row["candidate"].items()
         ),
     }
@@ -597,29 +607,13 @@ def verify_games(directory: Path) -> list[dict[str, int | None]]:
 
 
 def train_parity(config: Config) -> None:
-    workload = settings("v3", smoke=config.smoke)
+    workload = settings("v3", smoke=config.smoke, record_games=0.02)
     indices = (0,) if config.smoke else (0, 31, 127)
-    if not config.smoke:
-        workload = workload.model_copy(
-            update={
-                "run_settings": workload.run_settings.model_copy(
-                    update={"record_games": 0.02}
-                )
-            }
-        )
     with track(clocks=CLOCKS, config=config) as run:
         if not config.smoke:
-            host = host_readings()
-            if "NVIDIA L4" not in str(host["gpu"]):
-                raise ValueError("the v3 comparison requires an NVIDIA L4")
-            (run.out / "host.json").write_text(json.dumps(host, indent=2))
+            record_host(run.out)
         directory = run.out / "capture"
         capture(directory, workload, run, collection_indices=indices, learner_count=1)
-        calls = json.loads((directory / "calls.json").read_text())
-        if tuple(row["source_call"] for row in calls) != indices:
-            raise ValueError(
-                "the capture did not reach every prescribed collection call"
-            )
         candidate = nullcontext() if config.smoke else compiled_forward()
         with runtime.scoped(workload.threads, workload.precision, workload.device):
             result = check_parity(directory, workload, candidate)
@@ -628,13 +622,19 @@ def train_parity(config: Config) -> None:
             raise ValueError("the parity capture retained no completed game")
         result["verified_games"] = games
         result["smoke"] = config.smoke
-        (run.out / "parity.json").write_text(
-            json.dumps(result, indent=2, allow_nan=False)
-        )
-        print(json.dumps(result, indent=2, allow_nan=False), flush=True)
+        receipt = json.dumps(result, indent=2, allow_nan=False)
+        (run.out / "parity.json").write_text(receipt)
+        print(receipt, flush=True)
 
 
 def training_jobs() -> list[TrainingJob[Config]]:
+    threads = tuple(
+        Variable(name=name, value="2")
+        for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
+    )
+    compile_env = tuple(
+        Variable(name=name, value=value) for name, value in INDUCTOR_ENV.items()
+    )
     return [
         TrainingJob(
             name="solo-timing",
@@ -645,10 +645,7 @@ def training_jobs() -> list[TrainingJob[Config]]:
             setup=machine_setup(" --extra artifacts"),
             extras=("artifacts",),
             inputs=(corpus_input(),),
-            environment=(
-                Variable(name="OMP_NUM_THREADS", value="2"),
-                Variable(name="MKL_NUM_THREADS", value="2"),
-            ),
+            environment=threads,
             max_hours=8,
             max_usd=Decimal("9"),
             max_attempts=1,
@@ -662,12 +659,7 @@ def training_jobs() -> list[TrainingJob[Config]]:
             setup=machine_setup(" --extra artifacts"),
             extras=("artifacts",),
             inputs=(corpus_input(),),
-            environment=(
-                Variable(name="OMP_NUM_THREADS", value="2"),
-                Variable(name="MKL_NUM_THREADS", value="2"),
-                Variable(name="TORCHINDUCTOR_COMPILE_THREADS", value="2"),
-                Variable(name="TORCH_LOGS", value="recompiles"),
-            ),
+            environment=(*threads, *compile_env),
             max_hours=1,
             max_usd=Decimal("1.50"),
             max_attempts=1,

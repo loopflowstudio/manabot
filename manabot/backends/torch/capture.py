@@ -15,7 +15,7 @@ from pathlib import Path
 import platform
 import shutil
 import time
-from typing import Any
+from typing import Any, TypedDict
 from unittest.mock import patch
 
 from etude.train.tracking import TrainingRun
@@ -35,6 +35,14 @@ from manabot.training.updates.health import CheckSet, MinibatchReadback
 from manabot.training.updates.objective import Array
 
 
+class CollectionCall(TypedDict):
+    index: int
+    source_call: int
+    B: int
+    prepare: float
+    forward: float
+
+
 def capture(
     out: Path,
     settings: SelfPlay,
@@ -43,7 +51,7 @@ def capture(
     collection_indices: tuple[int, ...] | None = None,
     learner_count: int | None = None,
 ) -> None:
-    """Record one real damped update; restore hooks even when execution fails."""
+    """Record selected inputs from one damped update and time the entire collection."""
     learning = settings.learning
     if not isinstance(learning, DampedPolicyLearning):
         raise ValueError("backend capture requires damped-policy learning")
@@ -52,7 +60,7 @@ def capture(
     (out / "learner").mkdir()
     (out / "settings.json").write_text(settings.model_dump_json(indent=2))
 
-    calls: list[dict[str, Any]] = []
+    calls: list[CollectionCall] = []
     minibatches: list[dict[str, Any]] = []
     collection_seconds = 0.0
     collection_policy = 0.0
@@ -60,7 +68,6 @@ def capture(
     recording_seconds = 0.0
     in_collection = False
     collection_index = -1
-    capturing_call = False
     original_prepare = PolicyInference.prepare
     original_forward = ActorCritic.forward_distribution
     original_collect = execution.collect
@@ -69,22 +76,23 @@ def capture(
     def prepare(
         self: PolicyInference, obs: PolicyObservation
     ) -> Prepared[torch.Tensor]:
-        nonlocal recording_seconds, collection_policy, collection_index, capturing_call
+        nonlocal recording_seconds, collection_policy, collection_index
         if not in_collection:
             return original_prepare(self, obs)
         collection_index += 1
-        capturing_call = (
-            collection_indices is None or collection_index in collection_indices
-        )
         tick = time.perf_counter()
         prepared = original_prepare(self, obs)
         elapsed = time.perf_counter() - tick
         collection_policy += elapsed
-        if not capturing_call:
+        if (
+            collection_indices is not None
+            and collection_index not in collection_indices
+        ):
             return prepared
+        index = len(calls)
         calls.append(
             {
-                "index": len(calls),
+                "index": index,
                 "source_call": collection_index,
                 "B": prepared.batch,
                 "prepare": elapsed,
@@ -93,7 +101,7 @@ def capture(
         )
         recording_start = time.perf_counter()
         np.savez(
-            out / "collection" / f"{len(calls) - 1:05d}.npz",
+            out / "collection" / f"{index:05d}.npz",
             **pack_observation(obs),
         )
         recording_seconds += time.perf_counter() - recording_start
@@ -108,7 +116,7 @@ def capture(
         if in_collection:
             elapsed = time.perf_counter() - tick
             collection_policy += elapsed
-            if capturing_call:
+            if calls and calls[-1]["source_call"] == collection_index:
                 calls[-1]["forward"] += elapsed
         return result
 
@@ -210,3 +218,11 @@ def capture(
     (out / "minibatches.json").write_text(json.dumps(minibatches, indent=1))
     (out / "capture.json").write_text(json.dumps(meta, indent=2, default=str))
     print(json.dumps(meta, indent=2, default=str))
+    if collection_indices is not None:
+        missing = set(collection_indices).difference(
+            call["source_call"] for call in calls
+        )
+        if missing:
+            raise ValueError(
+                f"capture did not reach collection calls {sorted(missing)}"
+            )

@@ -3,3 +3,5 @@ MTG-689 measures progress of one seed first. Use two seeds per L4 only for the s
 For the corrected run, Colab refused the allocation and the shared Etude server lacked its RunPod credential. RunPod reported L4 availability with the Doppler credential injected locally. The isolated Etude launcher in `.runs/mtg689/runpod-launcher` has a USD 9 stored limit within the original USD 10 total, accounting for the first allocation separately. Use that launcher home to inspect and settle `tla_compile/solo-timing@0`. Both arms use the synced Task source `86765084374102714a740276f7fdec6accaa6d4d`; the canceled first attempt used an older engine.
 
 Use the first v3 eager update of seed 40901 for the fixed inputs. Retain calls 0, 31 and 127, the first learner minibatch and its initial raw weights. Sample 2% of games to give the replay check completed games from this single update. Bound the next allocation to one hour and USD 1.50 inside the existing USD 9 experiment ceiling.
+
+The cleanup uses a local child process for the memory sampler and CPU captures for parity checks. The frozen L4 receipts supply the CUDA measurements.

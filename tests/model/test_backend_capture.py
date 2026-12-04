@@ -30,7 +30,13 @@ import managym
 from tests.fixtures.training_records import recording
 
 
-def make_capture(tmp_path_factory: pytest.TempPathFactory, *, memory: bool) -> Path:
+def make_capture(
+    tmp_path_factory: pytest.TempPathFactory,
+    *,
+    memory: bool,
+    collection_indices: tuple[int, ...] | None = None,
+    learner_count: int | None = None,
+) -> Path:
     tmp_path = tmp_path_factory.mktemp("backend-capture")
     settings = SelfPlay(
         match=MatchConfig(
@@ -80,7 +86,13 @@ def make_capture(tmp_path_factory: pytest.TempPathFactory, *, memory: bool) -> P
             seed=197,
             directory=tmp_path / "track",
         ) as run:
-            capture(out, settings, run)
+            capture(
+                out,
+                settings,
+                run,
+                collection_indices=collection_indices,
+                learner_count=learner_count,
+            )
     return out
 
 
@@ -123,7 +135,18 @@ def test_capture_replays_both_seat_update(captured: Path) -> None:
     assert_recorded_losses(out)
 
 
-def test_same_row_parity_detects_a_changed_critic(captured: Path) -> None:
+def test_same_row_parity_detects_a_changed_critic(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    captured = make_capture(
+        tmp_path_factory, memory=False, collection_indices=(1, 3), learner_count=1
+    )
+    calls = json.loads((captured / "calls.json").read_text())
+    meta = json.loads((captured / "capture.json").read_text())
+    assert meta["minibatches"] == 1
+    assert meta["collection_policy"] > sum(
+        call["prepare"] + call["forward"] for call in calls
+    )
     settings = SelfPlay.model_validate_json((captured / "settings.json").read_text())
     forward = ActorCritic._forward_distribution_body
 
@@ -138,6 +161,7 @@ def test_same_row_parity_detects_a_changed_critic(captured: Path) -> None:
         settings,
         patch.object(ActorCritic, "_forward_distribution_body", shifted),
     )
+    assert [row["call"] for row in report["collection"]] == [1, 3]
     assert report["within_eager_repeat"] is False
     assert report["learner"]["eager_repeat"]["values"] == 0.0
     assert report["learner"]["candidate"]["values"] == pytest.approx(0.25)

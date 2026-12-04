@@ -138,6 +138,7 @@ def test_compile_benchmark_uses_the_same_workload_at_both_sizes(
     assert large.precision == "bf16"
     assert large.streams == 256
     assert large.learning.minibatch_rows == 256
+    assert large.run_settings.record_games == 0.002
 
 
 def test_compile_benchmark_keeps_timed_files_out_of_the_courier(tmp_path: Path) -> None:

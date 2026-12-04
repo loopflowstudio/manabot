@@ -47,16 +47,7 @@ The first launch used the workload at `7b115505fe9ac5df36d0b4a000f2e2976557e2d2`
 
 ### Review
 
-The timing comparison uses one L4 host (`1096ba91a054`) and byte-equivalent workload settings within each model size. The table uses the four complete v3 pairs and the three complete v2 pairs. Phase entries are means in seconds per update over u3–8. Calls are collection sample calls per six-update window. Rows/call and both rates show the range across cells. Decisions and games use active training hours.
-
-| Size and arm | Native step | Encoding | Inference and selection | Learning | Calls | Rows/call | Million decisions/h | Games/h |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| v3 eager | 2.97 | 0.56 | 21.89 | 23.67 | 3,944–5,377 | 67–92 | 3.68–4.22 | 15,761–17,909 |
-| v3 Inductor | 3.59 | 0.52 | 9.72 | 18.48 | 3,822–4,189 | 85–91 | 5.17–5.82 | 21,905–25,740 |
-| v2 eager | 2.56 | 0.52 | 15.72 | 18.31 | 3,791–4,545 | 75–86 | 4.59–4.89 | 20,949–23,114 |
-| v2 Inductor | 35.70 | 0.49 | 6.53 | 18.65 | 3,645–4,727 | 71–90 | 1.59–5.10 | 7,618–23,289 |
-
-The v2 compiled native-step mean includes a single 521.42-second native step phase. The unmatched compiled 40902 repeat and its partial eager control appear separately in the [timing report](../experiments/reports/tla_compile.md#same-host-rerun). The solo receipts contain no evaluation `performance.json` from which to calculate evaluation's share.
+The [timing breakdown](../experiments/reports/tla_compile.md#timing-by-phase) gives the matched phase means, collection call counts and rates for each size.
 
 Advance the negative parity result to review. The fixed-row differences and the diverging repeat trajectories activate the standing requirement for a paired-seed learning screen before reconsidering promotion. Neither size has equal-update or equal-wall-time paired strength evidence. Keep packed headroom and integration pending that decision. Retain the v2 native stall with its partial control.
 
