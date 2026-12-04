@@ -333,6 +333,16 @@ editing frozen snapshots.
   diff check passed. Frozen December parity test passes; November ledgers and
   December snapshot match main byte for byte.
 
+### Compression checks
+
+At `83d03ddc3`, the audit and CI-selection fixtures passed all 108 tests.
+The full offline and bulk reports matched the pre-compression output byte for
+byte. A temporary CLI refresh preserved all 42 membership files and the target
+order. Both versions of the printing refresher produced identical
+`reprints.tsv` and `boosters.tsv` with the live catalog and December 4 bulk
+snapshot. A separate fixture covers an authored set with a linked defect
+outside the selected membership lists.
+
 ## Review targets
 
 Concept review 5 (`b00f03575`) found all five Pass 5 targets met and no

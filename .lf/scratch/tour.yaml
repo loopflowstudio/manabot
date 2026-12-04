@@ -1,23 +1,27 @@
-at: 2783012b376da92c71dad4f06dde605a3a783376
+at: 83d03ddc358c0bd7ef285b069c5f45d981b2cc0f
 first:
   - path: managym/cards/tests/cards/README.md
-    why: Release audit commands and new release steps
-  - path: .lf/skills/card-batch.md
-    why: Plan cohorts from the offline report
-  - path: .lf/skills/card-implement.md
-    why: Retire review rows after testing their obligations
+    why: Audit commands, sample reports and release upkeep
   - path: .lf/wave/coverage/targets.tsv
-    why: Handwritten release and cube delivery order
+    why: Delivery order for sets, cubes and Arena
   - path: scripts/cards/limited_sheets.py
-    why: Sheet order, hosts and printing selectors
+    why: Shared printing selectors for each Limited sheet
+  - path: scripts/cards/coverage_records.py
+    why: Read membership and judgment, refresh lists from printings
   - path: scripts/cards/coverage.py
-    why: Refresh booster lists and audit committed membership offline
+    why: Join admission, test evidence, defects and delivery ownership
+  - path: scripts/cards/refresh_printings.py
+    why: Apply sheet selectors to the engine's booster index
   - path: tests/infra/test_card_coverage_audit.py
-    why: Banned booster cards, Standard gaps and frozen cube parity
-  - path: .github/ci/select-tests.sh
-    why: Run offline checks for coverage record edits
+    why: Release scopes, filtered defects and frozen cube parity
   - path: .lf/wave/coverage/review.jsonl
-    why: Preserved card judgment keyed by Oracle identity
+    why: Card judgments retained by Oracle identity
+  - path: .lf/skills/card-batch.md
+    why: Plan cohorts from missing cards
+  - path: .lf/skills/card-implement.md
+    why: Retire review obligations once tested
+  - path: .github/ci/select-tests.sh
+    why: Route coverage record changes to offline tests
 hide:
   - path: .lf/wave/coverage/targets/
-    why: Generated membership tables validated by the audit tests
+    why: Generated memberships checked against the December snapshot
