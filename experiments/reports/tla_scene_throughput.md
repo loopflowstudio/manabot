@@ -232,8 +232,9 @@ seed 60904. Scene scored 51.6% on seed 60904 at the u400 time anchor.
 The interval cleared 50% for seed 60903 at u200 and included 50% at the
 other two admitted anchors. At equal updates, Scene scored 49.2% on seed
 60904. Seed 60903's equal-update score is incomplete because one leg
-exceeded v11's observation capacity. Against `native-v4` at u400, both
-families scored between 15.6% and 16.4% across the two seeds.
+timed out in the sealed run. A later diagnostic retry hit v11's observation
+capacity. Against `native-v4` at u400, both families scored between 15.6% and
+16.4% across the two seeds.
 
 Each score counts a win as one point and a draw as half a point. The
 95% intervals use 2,000 bootstrap resamples of 64 whole four-leg deals
