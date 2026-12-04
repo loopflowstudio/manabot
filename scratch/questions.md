@@ -87,3 +87,5 @@
 - Pass 16 uses the synced main revision as a second reference and holds the graveyard at 16 cards to separate the Food count from graveyard size. Only positions reaching the same payment checkpoint supply a selection measurement.
 
 - Slice 26 compares the ordinary Feed step with native trivial skipping enabled. A separate replay from each delve prompt holds the post-payment priority pass so the completed spell is still on the stack when its receipt is read.
+
+- Pass 17 uses the two-Swamp and Mountain Wolfrider boards to compare the entire optional fixed-source witness at every eligible payment check. The ordinary projection supplies the reference for both failed and successful attempts.

@@ -1275,6 +1275,29 @@ Uninstrumented default-feature release controls on the same M4 Max retired 35.88
 
 Verification at `e58f62542` passed all 88 focused debug tests (1m 32s build, 3.171s tests), including the mixed-permanent regression covering ability loss, a command-zone replacement and finality. The public API check passed. The pass verifier against `ee62da4b6` passed in 380.297s with 2,386 Rust and 218 Python tests. The full debug Rust suite, CI Engine Budget and Academy end-to-end remain deferred to CI.
 
+#### Performance review after Slice 26 — decision pass 17
+
+Pass 16 identified two replacement-source scans per candidate Food. Slice 26 reduced 136 scans to nine at 64 Foods. Native selection used 28.5% fewer instructions with 16 graveyard cards and 27.0% fewer on the stock board. The last doubling fell to 1.87× and 1.93× respectively. The implementation pass replayed all 140 receipts. This review reproduced the five-size work digest `3f64fdb0…` and observation, continuation and capture hash `a9362758…`.
+
+**Curated release controls.** Pass base `ee62da4b6` and HEAD `fd8d1a08f` (the engine tree of `e58f62542`) used the same drivers, decks, Cargo.lock, workspace-default release features and rustc 1.98.1 on one M4 Max. The benchmark feature was off. Each pair below gives process instructions in billions, base / candidate.
+
+| Workload | Base / candidate | Behavior |
+|---|---|---|
+| 512 games, three pairs | 35.858 / 35.906, 35.861 / 35.818, 35.887 / 35.825 | 116,980 steps, zero caps, digest `14244426205035033196` |
+| 120 search decisions | 673.246 / 672.792 (−0.067%) | All ordered offer counts and three score digests matched across 22,720 simulations, zero caps |
+
+The game difference changed sign across runs. Separate game CPU profiles reproduced the digest and sampled board evaluation in 24/240 base and 21/239 candidate step stacks. Together with Slice 26's release comparison, these results support the large-board Feed gain. The 0.58–0.69% excess over synced main on 761 identical playouts was last measured before Slice 26. This review compared the full drivers with the immediate base.
+
+**Cold Wolfrider priority.** On 81 fresh forks per size, the median calling-thread instruction count for native action enumeration was 1.339M / 3.129M / 8.575M at 8 / 16 / 32 ready Clones. The last doubling cost 2.74×. The 15 work rows and nine checkpoint records reproduced `43c5610d…` and `ba687ce4…`. Each root offered two actions and requested one plan. A separate CPU profile at 32 Clones found source construction in 583 of 2,721 priority samples, the producing activation's fork in 403 and the fixed-source payment check (`pure_finish`) in 85. Counts include callees and consecutive identical stacks were counted once.
+
+In that check the search copies the reserved sources, removes activations requiring a native transition, and asks for the first remaining witness. A diagnostic timed the copy and filtering separately from solving on 20 cold forks per size. At 8 / 16 / 32 Clones it prepared 61 / 177 / 601 source entries across 11 / 19 / 35 checks. One check returned a witness on each board. Median preparation cost at 32 was 254K instructions per enumeration, followed by 102K in the solver. These are component measurements. The full saving from borrowing sources is still unknown.
+
+A second diagnostic compared the entire optional sequence of payment steps from the existing `direct_witness` on the borrowed model with the ordinary projected result. It admitted only a direct obligation under `SourcePolicy::All` with every activated mode removed by the projection and no fixed tap classified as mutating. All 65 stock checks agreed, including failures and the final red retry. Replacing one Swamp with a Mountain admitted one check at each size. All three agreed and retained ordered witness digest `14941535605286724042`. This differs from the rejected output caches in Slice 22. Each comparison used the current game's reserved sources.
+
+**Iterate.** In `managym/src/flow/mana/coupled.rs::pure_finish`, test borrowing the reserved model for that direct case and calling the existing `direct_witness` in `managym/src/flow/mana.rs`. Preserve ordinary projection when a fixed tap changes, an activated mode survives, or policy or obligations require search. Compare the ordered result, including failure, against the ordinary projection in debug. Measure source entries copied and native instructions on both land controls with `managym/examples/bench_states.rs`. Exercise the two-Clone failed payment, all five colors, restored receipts and the two uninstrumented curated drivers before retaining the change. General layer evaluation and history copying remain separate engine-performance work.
+
+This review reran 50 manual-payment debug tests, the mixed replacement-source regression, three Feed tests, two Wolfrider tests and four benchmark self-tests. All 60 passed. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
