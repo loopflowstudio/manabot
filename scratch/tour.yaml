@@ -24,6 +24,8 @@ first:
     why: Matched arena trials and separate diagnostics
   - path: experiments/eval_precision_profile.py
     why: Replay captured batches and individual decisions
+  - path: experiments/search_sweep.py
+    why: Capped champion comparisons through the shared evaluator
   - path: tests/eval/test_vector_eval.py
     why: Replay, search parity and forward accounting
   - path: tests/academy/test_search_baseline.py

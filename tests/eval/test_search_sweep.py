@@ -1,24 +1,28 @@
 """Sweep prefixes preserve paired worlds and Etude's fixed-deal schedule."""
 
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from experiments.search_sweep import (
+    CHAMPION_CHECKPOINT,
     GPU_CHECKPOINT,
+    BenchConfig,
     Budget,
     PositionRecord,
     Recording,
+    ataraxos,
     ataraxos_budget,
+    open_session,
     report,
     score_prefix,
     seatings,
     training_jobs,
 )
-from manabot.infra.profiler import Profiler
-import managym
-from managym.search import Root, regularized_update, rollout_values
+from managym.search import regularized_update
+from tests.fixtures.search_checkpoint import write_search_checkpoint
 
 
 def test_prefix_uses_requested_depth_worlds_and_common_world_differences() -> None:
@@ -93,80 +97,69 @@ def test_finalists_share_deals_and_checkpoint_with_distinct_match_keys() -> None
             assert not base.config
 
 
-def test_benchmark_job_and_flame_report_declare_nested_timers() -> None:
+def test_benchmark_jobs_bind_checkpoints_budgets_and_flame_report() -> None:
     jobs = training_jobs()
-    assert [job.name for job in jobs] == ["ataraxos-w64", "ataraxos-w64-compact"]
-    for job in jobs:
+    assert [job.name for job in jobs] == [
+        "ataraxos-w64",
+        "ataraxos-w64-compact",
+        "ataraxos-w384l8-paired",
+    ]
+    checkpoints = [GPU_CHECKPOINT, GPU_CHECKPOINT, CHAMPION_CHECKPOINT]
+    for job, checkpoint in zip(jobs, checkpoints, strict=True):
         assert job.inputs[0].name == "policy"
-        assert job.inputs[0].sha256 == GPU_CHECKPOINT.artifact.sha256
+        assert job.inputs[0].sha256 == checkpoint.artifact.sha256
         assert job.smoke is not None
+    compact, champion = jobs[1:]
+    assert "compare_forward_rows" not in compact.config.model_dump()
+    assert champion.config.compare_forward_rows == 256
+    assert champion.config.compare_repeats == 3
+    assert (
+        champion.config.model_copy(
+            update={
+                "compare_forward_rows": compact.config.compare_forward_rows,
+                "compare_repeats": compact.config.compare_repeats,
+            }
+        )
+        == compact.config
+    )
+    assert champion.config.compare_baseline
+    assert champion.config.bucketed_shapes and champion.config.live_tokens
     page = report()
     assert any(panel.kind == "flame" and panel.prefix == "time/" for panel in page.perf)
 
-    engine = managym.Env(seed=42)
-    from tests.env.test_game_snapshot import setup
 
-    engine.reset(setup("open"))
-    snap = engine.snapshot()
-    viewer = snap.acting_player
-    assert viewer is not None
-    actions = list(range(engine.action_count()))
-    root = Root(viewer, [snap], [1.0], actions, [[10 + a for a in actions]])
-    profiler = Profiler(enabled=True)
-
-    def fake_eval(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
-        with profiler.track("prepare"):
-            counts = batch.action_counts
-        with profiler.track("forward"):
-            with profiler.track("transfer"):
-                pass
-            with profiler.track("model"):
-                logits = np.zeros((len(counts), max(counts)))
-                values = np.full(len(counts), 0.1)
-            with profiler.track("readback"):
-                pass
-            with profiler.track("mask"):
-                pass
-        return logits, values
-
-    with profiler.track("search"):
-        with profiler.track("rollout"):
-            rollout_values(
-                [root],
-                fake_eval,
-                managym.ObservationLayout(),
-                depth=2,
-                threads=1,
-                check=lambda: None,
-                profiler=profiler,
-            )
-    phases = profiler.flame_seconds()
-    expected = {
-        "time/search",
-        "time/search/rollout",
-        "time/search/rollout/load",
-        "time/search/rollout/step",
-        "time/search/rollout/encode",
-        "time/search/rollout/gather",
-        "time/search/rollout/prepare",
-        "time/search/rollout/forward",
-        "time/search/rollout/forward/transfer",
-        "time/search/rollout/forward/model",
-        "time/search/rollout/forward/readback",
-        "time/search/rollout/forward/mask",
-        "time/search/rollout/sample",
-    }
-    assert expected <= set(phases)
-    children_sum = sum(
-        phases[key]
-        for key in (
-            "time/search/rollout/load",
-            "time/search/rollout/step",
-            "time/search/rollout/encode",
-            "time/search/rollout/gather",
-            "time/search/rollout/prepare",
-            "time/search/rollout/forward",
-            "time/search/rollout/sample",
+def test_cpu_benchmark_times_the_real_rollout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    checkpoint = tmp_path / "search.safetensors"
+    write_search_checkpoint(checkpoint)
+    config = BenchConfig(turns=(3,), rollouts=8, depth=2, repeats=2, threads=1)
+    with open_session(checkpoint) as (descriptor, session):
+        first, second = ataraxos(descriptor, session, config)
+    assert first.target == second.target and first.action == second.action
+    for row in (first, second):
+        assert row.evaluation_rows == [row.rollouts] * config.depth
+        assert row.simulated_commands == row.rollouts * config.depth
+        phases = row.phases
+        rollout = "time/search/rollout"
+        assert row.forward_seconds == pytest.approx(phases[f"{rollout}/forward"])
+        for phase in (
+            "load",
+            "step",
+            "encode",
+            "gather",
+            "sample",
+            "prepare",
+            "forward/transfer",
+            "forward/model",
+            "forward/readback",
+            "forward/mask",
+        ):
+            assert phases[f"{rollout}/{phase}"] > 0
+        children = sum(
+            seconds
+            for name, seconds in phases.items()
+            if name.rpartition("/")[0] == rollout
         )
-    )
-    assert children_sum <= phases["time/search/rollout"] + 1e-6
+        assert children <= phases[rollout] <= phases["time/search"] <= row.seconds

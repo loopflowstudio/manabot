@@ -11,3 +11,5 @@ I kept the padded layout for caller-supplied logits functions. Those functions r
 I rebuilt the PR branch on MTG-677’s published head. It carries the measured search implementation and the checkpoint-admission prerequisite from MTG-681. The original comparison commits and catalog remain available in the local `archive/mtg-693-comparison` branch for reproducing the recorded results.
 
 I chose the RunPod RTX 4090 as the first fallback because its configured template preserves the L4 request's CPU and RAM minimums and cost less than the quoted L40S. Both timing arms must use the same rental.
+
+For the MTG-677 sync, I kept the benchmark's serialized shape switches and resolved them to the shared inference profile when opening each arm. The benchmark still reports the rollout's forward time from the same profiler that supplies its Flame phases.

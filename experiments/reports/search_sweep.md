@@ -95,17 +95,23 @@ nominal budget across different games, policies, belief models, and hardware.
 Forward and readback accounted for 80–83% of L4 rollout time, by position
 median. Peak process RSS was 2.90 GiB on M4 Max and 3.12 GiB on L4. The
 viewer-state hashes, simulated Command counts, and sampled offers matched
-across both machines.
+across both machines. The initial L4 timing predates the CUDA compaction
+comparison below.
 
 ## CUDA forward breakdown and compaction
 
-**Verdict: better.** Enabling `bucketed_shapes=True` and `live_tokens=True` on
-CUDA `BaselineSession` cuts 1,000 × 40 forward wall time on an NVIDIA L4 by
-**13.5–14.4×** (`13.8–14.0 s` down to **`0.96–1.06 s`**) and full decision wall
+Enabling `bucketed_shapes=True` and `live_tokens=True` on CUDA
+`BaselineSession` cuts width-64 forward wall time at 1,000 × 40 on an NVIDIA L4 by
+**13.2–14.4×** (`13.8–14.0 s` down to **`0.96–1.06 s`**) and full decision wall
 time by **5.1–6.1×** (`20.9–24.9 s` down to **`3.77–4.18 s`** across 5
-alternating pairs per position, zero overlap between ranges), while matching
+alternating pairs per position, no overlap between padded and compact times), while matching
 **120,080 of 120,080 simulated Commands** bit-for-bit across all three positions.
 GPU compute per decision drops from **`11.0 s`** to **`0.56–0.61 s`**.
+The compact width-384 champion in bf16 completes the same full budget in
+**6.99–8.48 s** across the three position medians in the final Flame run.
+At a shared 256-row forward cap, compaction makes the champion **10.3–10.8×**
+faster. All three sampled root offers agree, and 476 of 120,080 simulated
+Command indices differ.
 
 ### Why padded CUDA forward took 13.9 s
 
@@ -132,36 +138,36 @@ alone spending **151.6 ms/call** (56% of GPU kernel time: `aten::bmm` 70.8 ms +
 `aten::_masked_softmax` 65.6 ms + `_transform_bias_rescale_qkv` 6.5 ms) over
 482×482 padded attention matrices, with the rest of the 270.9 ms GPU compute in
 dense projections, `add`, `native_layer_norm`, `clamp_min`, `cat`, and
-`masked_fill_` over zero-padded slots. Pinned host staging (`pin_memory()` on
-493 MB every call) added another **67.8 ms/call** (`2.8 s/decision` by CUDA
-events, vs 37.0 ms unpinned).
+`masked_fill_` over zero-padded slots. The transfer probe measured **67.8 ms/call** with pinned host staging
+for 493 MB and **37.0 ms/call** unpinned.
 
 ### Etude Flame panel (9 decisions per job, NVIDIA L4, PyTorch 2.15.0+cu132, fp32)
 
-Totals below read directly from `etude.report.Flame` (`time/` prefix) over the
-three seed-42 positions × 3 repeats (warmups run before decision 1, so `untimed`
-was `0.00 s` on both jobs):
+Each Flame covers nine warmed decisions across the three seed-42 positions.
+Etude recorded host `1359d64bad82` for the padded job and `c70362e4c503` for
+the compact job. Each share uses its own job's decision wall time. The
+same-process pairs in the next comparison measure the software speedup.
 
-| Flame node (`time/...`) | Padded baseline (9d / per decision) | Share | Compact fix (9d / per decision) | Share | Speedup |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `search` (total active wall) | 186.44 s (20.72 s) | 100.0% | 35.36 s (3.93 s) | 100.0% | 5.27× |
-| `search/rollout` | 185.34 s (20.59 s) | 99.4% | 34.33 s (3.81 s) | 97.1% | 5.40× |
-| `search/rollout/forward` | 125.27 s (13.92 s) | 67.2% | 8.93 s (0.99 s) | 25.2% | **14.03×** |
-| `.../forward/sync` | 100.33 s (11.15 s) | 53.8% | 0.37 s (0.041 s) | 1.1% | 269.3× |
-| `.../forward/transfer` | 20.93 s (2.33 s) | 11.2% | 3.04 s (0.337 s) | 8.6% | 6.90× |
-| `.../forward/model` | 3.43 s (0.38 s) | 1.8% | 5.05 s (0.561 s) | 14.3% | 0.68× |
-| `.../forward/readback` | 0.08 s (0.009 s) | 0.04% | 0.04 s (0.004 s) | 0.11% | 2.07× |
-| `.../forward/mask` | 0.05 s (0.005 s) | 0.02% | 0.04 s (0.004 s) | 0.10% | 1.29× |
-| `.../forward/unattributed` | 0.45 s (0.050 s) | 0.24% | 0.39 s (0.044 s) | 1.11% | 1.16× |
-| `search/rollout/prepare` | 37.79 s (4.20 s) | 20.3% | 7.67 s (0.85 s) | 21.7% | 4.93× |
-| `search/rollout/step` | 10.23 s (1.14 s) | 5.5% | 6.04 s (0.67 s) | 17.1% | 1.70× |
-| `search/rollout/sample` | 8.73 s (0.97 s) | 4.7% | 8.60 s (0.96 s) | 24.3% | 1.02× |
-| `search/rollout/encode` | 1.66 s (0.18 s) | 0.9% | 1.60 s (0.18 s) | 4.5% | 1.04× |
-| `search/rollout/load` | 0.55 s (0.061 s) | 0.3% | 0.55 s (0.061 s) | 1.6% | 1.00× |
-| `search/rollout/gather` | 0.05 s (0.006 s) | 0.03% | 0.06 s (0.006 s) | 0.16% | 0.96× |
-| `search/rollout/unattributed` | 1.05 s (0.116 s) | 0.56% | 0.89 s (0.099 s) | 2.53% | 1.17× |
-| `search/worlds` | 0.93 s (0.104 s) | 0.50% | 0.86 s (0.095 s) | 2.42% | 1.09× |
-| `search/root` + `update` + `unattributed` | 0.16 s (0.018 s) | 0.09% | 0.18 s (0.020 s) | 0.51% | 0.90× |
+| Flame node (`time/...`) | Padded baseline (9d / per decision) | Share | Compact fix (9d / per decision) | Share |
+| --- | ---: | ---: | ---: | ---: |
+| `search` (total active wall) | 186.44 s (20.72 s) | 100.0% | 35.36 s (3.93 s) | 100.0% |
+| `search/rollout` | 185.34 s (20.59 s) | 99.4% | 34.33 s (3.81 s) | 97.1% |
+| `search/rollout/forward` | 125.27 s (13.92 s) | 67.2% | 8.93 s (0.99 s) | 25.2% |
+| `.../forward/sync` | 100.33 s (11.15 s) | 53.8% | 0.37 s (0.041 s) | 1.1% |
+| `.../forward/transfer` | 20.93 s (2.33 s) | 11.2% | 3.04 s (0.337 s) | 8.6% |
+| `.../forward/model` | 3.43 s (0.38 s) | 1.8% | 5.05 s (0.561 s) | 14.3% |
+| `.../forward/readback` | 0.08 s (0.009 s) | 0.04% | 0.04 s (0.004 s) | 0.11% |
+| `.../forward/mask` | 0.05 s (0.005 s) | 0.02% | 0.04 s (0.004 s) | 0.10% |
+| `.../forward/unattributed` | 0.45 s (0.050 s) | 0.24% | 0.39 s (0.044 s) | 1.11% |
+| `search/rollout/prepare` | 37.79 s (4.20 s) | 20.3% | 7.67 s (0.85 s) | 21.7% |
+| `search/rollout/step` | 10.23 s (1.14 s) | 5.5% | 6.04 s (0.67 s) | 17.1% |
+| `search/rollout/sample` | 8.73 s (0.97 s) | 4.7% | 8.60 s (0.96 s) | 24.3% |
+| `search/rollout/encode` | 1.66 s (0.18 s) | 0.9% | 1.60 s (0.18 s) | 4.5% |
+| `search/rollout/load` | 0.55 s (0.061 s) | 0.3% | 0.55 s (0.061 s) | 1.6% |
+| `search/rollout/gather` | 0.05 s (0.006 s) | 0.03% | 0.06 s (0.006 s) | 0.16% |
+| `search/rollout/unattributed` | 1.05 s (0.116 s) | 0.56% | 0.89 s (0.099 s) | 2.53% |
+| `search/worlds` | 0.93 s (0.104 s) | 0.50% | 0.86 s (0.095 s) | 2.42% |
+| `search/root` + `update` + `unattributed` | 0.16 s (0.018 s) | 0.09% | 0.18 s (0.020 s) | 0.51% |
 
 ### Bare-forward floor and layout ablations (turn 3, ply 0, 1,000 rows, L4 fp32)
 
@@ -178,23 +184,52 @@ median wall time; receipt in `.runs/search-profile/l4-baseline/cuda-profile-rece
 | **`bucketed_shapes + live_tokens`** | **58 / 8** | **41.6** | **20.9 ms** | **5.6 ms** | **11.9 ms** | **18.5 ms** | **18.0×** | **5.7×10⁻⁶** | **1.5×10⁻⁷** |
 | `tf32` on `bucketed + live_tokens` | 58 / 8 | 41.6 | 22.9 ms | 5.7 ms | 13.0 ms | 18.5 ms | 18.0× | 6.9×10⁻³ | 5.8×10⁻⁴ |
 
-### Matched alternating comparison on L4 (`bucketed_shapes=True, live_tokens=True`)
+### Matched padded and compact search on L4
 
-Five alternating baseline/candidate pairs per position ran in the same process
-on `rp-l4-s2-e08a8696787c` (receipt in
-`.runs/search-profile/l4-compact/matched-comparison.json`):
+Within each checkpoint, both arms use the same seed-42 open-deck positions
+on turns 3, 6, and 9, with 1,000–1,002 root rollouts at depth 40. They load the same weights
+and use the checkpoint's recommended CUDA precision. Timed pairs per
+position alternate arm order in one process after warmup. An untimed run
+traces the sampled Command indices at each branch and ply and compares the
+sampled root offer. The width-64 run used `rp-l4-s2-e08a8696787c`, with
+five timed pairs per position and one forward per ply. The champion run
+(`search_sweep/ataraxos-w384l8-paired@42`, `fae9b28fa`) used
+`rp-l4-s2-6c9c40d252d1`, with three timed pairs per position and four forwards
+per ply in each arm.
 
-| Turn | Baseline decision median (range) | Compact decision median (range) | Paired speedup (range) | Forward median (base → compact) | Prepare (base → compact) | H2D GB (base → compact) | Differing Commands | Max target / leaf diff |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 3 | 23.16 s (21.85–24.30) | **3.77 s** (3.64–3.84) | **6.12×** (5.90–6.67×) | 13.79 → 0.956 s (14.4×) | 6.47 → 0.79 s | 19.92 → 2.38 GB | 0 / 40,000 | 1.4×10⁻⁹ / 5.4×10⁻⁷ |
-| 6 | 24.93 s (23.91–25.92) | **4.18 s** (4.14–4.31) | **5.99×** (5.55–6.20×) | 13.88 → 1.002 s (13.8×) | 7.63 → 0.98 s | 19.97 → 2.53 GB | 0 / 40,000 | 3.2×10⁻¹¹ / 1.8×10⁻⁶ |
-| 9 | 20.87 s (20.18–25.68) | **4.07 s** (4.04–4.12) | **5.08×** (4.99–6.34×) | 13.98 → 1.062 s (13.5×) | 4.14 → 0.93 s | 19.95 → 2.53 GB | 0 / 40,080 | 2.4×10⁻¹¹ / 6.3×10⁻⁷ |
+| Checkpoint | Turn | Padded decision median (range) | Compact decision median (range) | Paired speedup (range) | Forward median (padded → compact) | Prepare median (padded → compact) | H2D median (padded → compact) | Differing Command indices | Max target / leaf diff |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Width 64, float32 | 3 | 23.16 s (21.85–24.30) | **3.77 s** (3.63–3.84) | **6.12×** (5.90–6.67×) | 13.79 → 0.956 s | 6.47 → 0.79 s | 19.92 → 2.38 GB | 0 / 40,000 | 1.4×10⁻⁹ / 5.4×10⁻⁷ |
+| Width 64, float32 | 6 | 24.93 s (23.91–25.92) | **4.18 s** (4.14–4.31) | **5.99×** (5.55–6.20×) | 13.88 → 1.002 s | 7.63 → 0.98 s | 19.97 → 2.53 GB | 0 / 40,000 | 3.2×10⁻¹¹ / 1.8×10⁻⁶ |
+| Width 64, float32 | 9 | 20.87 s (20.18–25.68) | **4.07 s** (4.04–4.12) | **5.08×** (4.99–6.34×) | 13.98 → 1.062 s | 4.14 → 0.93 s | 19.95 → 2.53 GB | 0 / 40,080 | 2.4×10⁻¹¹ / 6.3×10⁻⁷ |
+| Champion, bf16 | 3 | 99.02 s (98.78–99.81) | **9.19 s** (9.13–9.26) | **10.84×** (10.67–10.86×) | 89.45 → 6.18 s | 7.14 → 0.88 s | 28.31 → 2.88 GB | 198 / 40,000 | 8.9×10⁻⁴ / 0.553 |
+| Champion, bf16 | 6 | 100.94 s (99.30–101.23) | **9.71 s** (9.63–9.88) | **10.32×** (10.25–10.40×) | 89.67 → 6.27 s | 8.61 → 1.08 s | 28.42 → 3.22 GB | 104 / 40,000 | 1.8×10⁻⁷ / 1.058 |
+| Champion, bf16 | 9 | 98.90 s (98.35–99.50) | **9.15 s** (9.10–9.17) | **10.81×** (10.73–10.93×) | 88.99 → 6.08 s | 7.10 → 0.89 s | 28.35 → 2.90 GB | 174 / 40,080 | 5.7×10⁻⁸ / 0.639 |
 
-### Remaining limiters and next steps
+The champion's largest first-ply value difference was 0.00391. Some sampled
+branches then diverged, and the largest leaf value difference was 1.058.
+The root target moved by at most 0.000892 on any offer. The champion's three
+trace digests differ between arms. Agreement on the sampled root offers leaves
+equivalence across rollout trajectories and playing strength unproved.
 
-With `bucketed_shapes=True, live_tokens=True` now enabled by default for CUDA
-`BaselineSession`, GPU compute is no longer the bottleneck (`0.56–0.61 s` across
-40 plies; `forward/sync` fell from `11.15 s` to `0.041 s`). The remaining
+The first champion run (`search_sweep/ataraxos-w384l8@42`, `85ab6dbc1`)
+used `tla_fdn_champion/w384l8@65501` raw at update 800. Its nine compact
+bf16 timings averaged 7.82 s, including 4.81 s in forward and 2.99 s of that
+waiting for CUDA. These runs fit each ply into one forward. Padded bf16 ran
+out of CUDA memory on its first warmup at 1,000 rows when fact encoding
+requested another 5.86 GiB on the 22.04 GiB L4. The first matched retry
+(`search_sweep/ataraxos-w384l8-matched@42`, `97d650234`) capped both arms at
+256 rows and reached its 30-minute deadline before delivering the comparison.
+The completed retry kept the 256-row cap and used the untimed Command trace
+to warm each position. The nine separate compact Flame measurements kept
+the full frontier. They averaged 7.93 s per decision, with 4.88 s in forward
+and 3.06 s of that waiting for CUDA.
+
+### Where compact search spends time
+
+With CUDA compaction enabled, width-64 GPU compute takes `0.56–0.61 s`
+across 40 plies. The compact Flame records `0.041 s` per decision waiting at
+`forward/sync`. The remaining
 **~3.9–4.2 s/decision** on this 8-vCPU L4 splits nearly evenly across four
 host-side phases:
 1. `forward` host launch + H2D (`0.99 s`, 25.2% — `model` Python/jagged dispatch
@@ -204,21 +239,22 @@ host-side phases:
 3. `prepare` (`0.85 s`, 21.7% — Rust host preparation across 40 plies),
 4. `step` + `encode` (`0.85 s`, 21.6% — native Rust rules stepping and encoding).
 
-Reaching the ~1.3–2.0 s range at 1,000 × 40 on L4 would require addressing the
-host-side phases (vectorizing `sample` and/or overlapping `step` + `prepare`
-with GPU execution via double-buffering), not further GPU kernel work for w64.
-For wider checkpoints such as `w384l8` in bf16 (one entry in `BENCH_CHECKPOINTS`
-once MTG-681 lands), `bucketed_shapes + live_tokens` is even more critical
-because quadratic 482×482 attention and 493 MB transfers would otherwise dominate.
-The paired arena (`manabot/eval/agents.py:prepare_batch`) still hardcodes
-unbucketed padded preparation and was left untouched in this pass.
+The wider champion still spends most of the compact decision in forward.
+CUDA model events across the 256-row comparison account for 5.28–5.39 s
+per decision with compaction and 84.69–85.31 s with padding, by position median.
+MTG-693 covers shared inference in the paired arena.
 
-Both L4 rentals (`rp-l4-s2-884dfb7d8f6d`, `~$0.09`, and `rp-l4-s2-e08a8696787c`,
-`~$0.14`; **~$0.23 total**, well under the USD 3 cap) were confirmed deleted.
-Inspect the side-by-side Flame panels with:
+Etude recorded about USD 0.05 for the champion's memory-limited attempt,
+USD 0.35 for the timed-out attempt, and USD 0.29 for the completed run.
+The `search_sweep` ledger showed about USD 0.91 committed under the USD 3
+cap, including the width-64 runs. All five L4 rentals were confirmed deleted.
+The decision rows and both matched comparisons are listed in the
+[experiment data manifest](../data.manifest.json). Render the per-run
+Flame panels with the following command.
 
 ```bash
-doppler run -p manabot -c prd -- etude report experiments/search_sweep.py \
+doppler run -p manabot -c prd -- uv run --extra artifacts --extra evaluation \
+  etude report experiments/search_sweep.py \
   --source r2://manabot/jobs/search_sweep
 ```
 
@@ -347,7 +383,9 @@ same resample.
 
 The observed scores met both prediction thresholds. Beta 0.02's interval
 lies above 55% against the raw policy. The paired difference interval spans
-zero and the predicted five-point gain, so Quick and Thorough retain beta 1.
+zero and the predicted five-point gain, so Quick and Thorough retain beta 1. These games compare each arm with the
+same raw checkpoint. Direct matches between arms, matches against a common
+heuristic, equal-wall-time play and champion strength remain unmeasured.
 
 Colab refused L4 and G4 allocations. A first RunPod L4 attempt was cancelled
 before play because the per-experiment storage prefix could not serve the
@@ -356,8 +394,9 @@ contains the pinned checkpoint. Etude recorded **about USD 0.32 total**,
 including both startups and cleanup, under the USD 5 experiment limit.
 Both rentals were deleted.
 
-Earlier aligned checkpoint candidates failed local admission. MTG-681
-tracks that work.
+These aligned checkpoint candidates failed local admission during the
+playing-strength sweep. The CUDA comparison above uses the update-800 TLA
+champion, which admits after MTG-681.
 
 | Checkpoint | Admission failure |
 | --- | --- |

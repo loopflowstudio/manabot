@@ -40,9 +40,25 @@ def test_threaded_rollouts_preserve_scalar_play_and_the_source() -> None:
         [root], uniform, layout, depth=6, threads=1, check=lambda: None
     )
     timings = RolloutTimings()
+    observed_rows: list[int] = []
+    trace: list[list[int]] = []
+
+    def evaluate(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
+        observed_rows.append(batch.batch_size)
+        return uniform(batch)
+
     [parallel_threads] = rollout_values(
-        [root], uniform, layout, depth=6, threads=8, check=lambda: None, timings=timings
+        [root],
+        evaluate,
+        layout,
+        depth=6,
+        threads=8,
+        forward_rows=3,
+        command_trace=trace,
+        check=lambda: None,
+        timings=timings,
     )
+    assert max(observed_rows) == 3
     assert timings.stepping_seconds > 0
     assert timings.encoding_seconds > 0
     np.testing.assert_array_equal(scalar_threads.by_depth, parallel_threads.by_depth)
@@ -59,6 +75,9 @@ def test_threaded_rollouts_preserve_scalar_play_and_the_source() -> None:
             )
             rng = np.random.default_rng(seeds[row][col])
             for depth in range(6):
+                assert trace[depth][row * len(actions) + col] == (
+                    -1 if branch.is_game_over() else action
+                )
                 if not branch.is_game_over():
                     _, _, _, truncated, _ = branch.step(action)
                     assert not truncated

@@ -69,6 +69,8 @@ The parent's evaluation job failed because its experiment list omitted `search_s
 
 On a fresh native build of the initial publication stack, 21 focused tests passed across vector evaluation, Academy search, Torch and MLX collection, training run records and checkpoint compatibility. After syncing the updated parent, 14 focused tests passed with the retained extension for that engine source. The production arena loader opened both frozen checkpoints at their saved widths on each stack. The matched L4 runs remain deferred after the rental capacity failure.
 
+MTG-677's champion search comparison used 256 rows per forward in both arms. The three sampled root offers matched and 476 of 120,080 simulated Command indices differed (0.396%). The sync retains that benchmark, its optional Command tracing and its published receipts. Its results describe search rollouts. [Champion search timings and traces](../experiments/reports/search_sweep.md#cuda-forward-breakdown-and-compaction)
+
 ## Delete — do not maintain
 
 - The arena-only padded projection in `manabot/eval/agents.py` and per-caller reconstruction of an already admitted policy's execution settings.
