@@ -170,19 +170,14 @@ Boards to measure in `card-perf` via `bench_states` at sizes `4, 8, 16`:
 
 ## Slices (in build order, riskiest primitive first)
 
-### Slice 1 — Storied & Enduring Story + conditional trigger doubler (7 cards)
+### Slice 1 — done (`0b4de625e`..`dcf7e2008`)
 
-- **Scope:**
-  - Engine/state: `Keyword::Storied`, `Player::enduring_story`, `Condition::HasEnduringStory`, `Game::check_enduring_story()` (on battlefield entry before SBAs/ETB triggers and in `stabilize_before_priority`), `StaticAbility::TriggersAdditionalTime` optional `condition`, `PlayerData.enduring_story`, v11 `player::ENDURING_STORY`, `protocol/*.schema.json`, `ability_description.rs`, `observability.rs`.
-  - Token: `token.dwarf_2_2_r` in `managym/cards/src/tokens.rs`.
-  - Cards (7): **Ori, Keeper of Songs**, **Bombur, Gentle Dreamer**, **Óin the Brave**, **Fíli the Pathfinder**, **Thorin Oakenshield**, **Balin, Loremaster**, **Bifur, Melodic Rider**.
-- **Obsolete symbols deleted:** None (pure addition; `TriggersAdditionalTime` gains an optional defaulted field).
-- **Surfaces changed:** Native state/flow, `Observation` JSON, v11 `player` column (append-only), all 6 `protocol/*.schema.json` files, LLM text, learning tokens (`Keyword::Storied`, `Condition::HasEnduringStory`), `observability.rs`.
-- **Interactions verified:** Storied establishes before legend-rule SBA and latches permanently; Bifur entering as the 3rd historic permanent doubles its own ETB trigger; Thorin grants ward `{1}` once to an artifact creature (no double ward); Balin discards 0 or N cards, draws X, and deals X from departed LKI if removed before resolution; Fíli's nontoken Dwarf trigger does not recurse on its own 2/2 red Dwarf tokens; Bombur untaps only once storied.
-- **Checks:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test catalog --test observability`
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --test rules_tests storied`
-  - `CARGO_BUILD_JOBS=2 cargo test --test protocol_schema_tests`
+Storied, `Player::enduring_story`, `Condition::HasEnduringStory`, conditional `TriggersAdditionalTime`, `token.dwarf_2_2_r` and the 7 storied Dwarves; ledger updated. `verify_plan.py run --base 80d26ad7f` passed in 363 s (2,299 card tests, rules, conformance, engine lib, 326 Python tests); `tests/semantic/test_text_observation.py` passed separately.
+Findings for later passes:
+- The designation is reconciled by `Game::sync_enduring_story` (`flow/enduring_story.rs`) at the top of each `drain_pending_events` batch, in `settle_event_boundary`, in `stabilize_before_priority` and in `scenario_refresh_priority`. A sync only after battlefield entry missed Bifur's own trigger, because entry events reach trigger matching before stabilization. `card-perf` should time the per-batch layer-board read on `storied-bifur-dwarves`.
+- `TriggersAdditionalTime` wraps `AdditionalTriggers { predicate, condition }`. Its hand-written `Serialize` emits the bare predicate when there is no condition, so Katara's learning tokens are unchanged.
+- The v11 player width is now 79 (`ENDURING_STORY` = 78). The archive reader first truncates that column for every earlier writer. `tests/env/test_observation_batch_archive.py` still lacks a "pre-storied" parameter carrying main's current schema hash; add it at the final handoff, when that hash can be read from a main-built extension.
+- Token names render as "Dwarf Token".
 
 ### Slice 2 — Attack-tax static restriction & joint combat payment (1 card)
 
