@@ -129,6 +129,8 @@ Jack Heart: "do mlx and everything else here".
 
 MTG-689 (PR #738, open) compiles `ActorCritic._forward_distribution_body` with Inductor (`dynamic=True`) for CUDA training: 2.3–2.7× L4 inference at w64l4–w512l12; cold compile ~150–200 s. For CUDA evaluation, keep short single-checkpoint runs, MPS and CPU eager. For multi-checkpoint tournaments and large (25M+) evaluations, `PolicyEvaluator` should reuse one compiled shell per architecture, swapping weights in place (`load_policy_arrays` plus program recache) and/or sharing `TORCHINDUCTOR_CACHE_DIR`, for an expected ~1.7–2× CUDA evaluation gain. Blocked on #738 landing (no `manabot/backends/torch/compile.py` here); build it as a follow-up on the shared evaluator, not in this PR.
 
+5. **Compiled Torch is one switch (see direction.md).** Training and evaluation share the compiled forward, so turning on `torch.compile` for evaluation means setting one bit (`compiled: bool` on `InferenceExecution`/`load_evaluator`, default off). The bit uses the same compile helper as training (MTG-689's `manabot/backends/torch/compile.py`, PR #738) and does not grow a second wrapper. Whichever of #736 and #738 lands second wires it up. Large Etude evaluations of big runs set it. Keep the design open to reusing one compiled model per architecture across checkpoints.
+
 ## Delete — do not maintain
 
 - The arena-only padded projection in `manabot/eval/agents.py` and per-caller reconstruction of an already admitted policy's execution settings.
@@ -309,3 +311,10 @@ without converting test callers (`tests/model/test_decision_memory.py:502,638`,
 sits in a file this branch rewrote. Next pass: fix those callers and the
 fixture, rerun the five files, and rerun the MLX 256-row evaluation test alone.
 No new rentals.
+
+**Decision pass 2 — advance.** Test callers now pass `bucketed=<prepared>.bucket_needs is not None`
+and the MLX attention-off fixture sets `attention_qk_norm=False`; the five files pass
+(168 passed, 351 s). Public API check passes. `test_mlx_local_evaluation_and_verification[256]`
+alone hit its 240 s deadline again at load average ~30 (it printed its score before the
+deadline); deferred to CI rather than raising the deadline. PR #738 is still open, so the
+compiled-evaluation bit (item 5) waits for whichever PR lands second.
