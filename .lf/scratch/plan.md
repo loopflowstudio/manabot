@@ -200,8 +200,8 @@ Much of the November 2026 audit already landed before `d6d668c2f`: `Effect::ForE
 - **Why this fits managym:** Reusing `Decision::DivideAmount` and `Effect::WhenYouDo`'s `x: Option<Box<EffectValue>>` pattern avoids parallel mechanisms, bounds `Gandalf, Spark Starter` to at most 3 targets (3 damage with >= 1 per target), preserves exact fork/replay state, and keeps `DelayedTrigger` inline (+4 bytes).
 - **Affected workload:** Multi-target bounce & upkeep token bursts, plus ETB divided damage on wide boards; see `gandalf-spark-division` and `eagles-kicked-bounce` under `## Stress shapes`.
 - **Directed Rust tests:**
-  1. `hob::the_eagles_are_coming_kicked_captures_actual_returned_count` — Scenario: kicked Eagles targets 2 owned creatures + 1 token (and 1 creature with an Unearth-style exile-if-would-leave replacement); only the 2 non-token non-exiled creatures actually reach hand; next upkeep creates exactly 2 white 4/4 Bird Soldier tokens (even if one returned card was cast beforehand).
-  2. `hob::gandalf_wandering_wizard_owner_library_when_stolen` — Scenario: opponent steals Gandalf; opponent casts a spell while Gandalf is on battlefield -> Gandalf goes into its **owner's** library third from top (not controller's); if Gandalf leaves the battlefield in response, it stays where it went.
+  1. `hob::the_eagles_are_coming_kicked_captures_actual_returned_count` — Scenario (corrected in 4b per rulings): kicked Eagles targets 3 owned creatures + 1 token, one creature leaves in response; the 2 remaining creatures and the token reach hand and are counted (tokens count); the next upkeep creates exactly 3 Bird Soldiers, even after a returned card left the hand, and no later upkeep creates more.
+  2. `hob::gandalf_wandering_wizard_owner_library_when_stolen` — Scenario (corrected in 4b per Oracle: "{6}: Gandalf's owner shuffles him into their library and draws three cards"): opponent steals Gandalf and activates it -> Gandalf goes into its **owner's** library and the owner draws 3; if Gandalf leaves in response, it stays where it went and the owner still draws 3.
   3. `hob::gandalf_spark_starter_divided_damage_and_illegal_target` — Scenario: Gandalf ETB divides 3 damage as 2 + 1 across two creatures; first target is removed in response -> second target still takes exactly 1 damage (not 3).
 
 ---
@@ -343,29 +343,31 @@ tla, d_g, m and s_z ok; engine lib attach/equip 10 ok; `rules_tests` equip/attac
 extension rebuild, `test_pinned_pilot.py` (`AttachSourceTo` → `Attach`
 rename), Engine Budget, the full suites and `verify_plan.py`.
 
-### Slice 4b — delayed `x` / `SourceOwner` / triggered division (`M6`) + 3 cards (next)
+### Slice 4b — done in `d84cf5232` (`M6` + The Eagles Are Coming!, both Gandalfs, `token.bird_soldier_4_4_w_flying`)
 
-Remaining from the original Slice 4: `The Eagles Are Coming!`, `Gandalf,
-Wandering Wizard` and `Gandalf, Spark Starter`, with the
-`token.bird_soldier_4_4_w_flying` token. The Slice 4 notes below still apply to them.
-
-#### Original Slice 4 notes
-
-- **Cards unlocked (4):** `The Eagles Are Coming!` (HOB 12), `Gandalf, Wandering Wizard` (HOB 41), `Dáin Ironfoot` (HOB 91), `Gandalf, Spark Starter` (HOB 97).
-- **Tokens added (2):** `token.axe`, `token.bird_soldier_4_4_w_flying` (`managym/cards/src/tokens.rs`).
-- **Files:**
-  - `managym/state/src/{ability,card,game_object,predicate,trigger}.rs` (`Effect::Attach`, `CardPredicate::equipped`, `PlayerSelector::SourceOwner`, `CreateDelayedTrigger.x`, `DelayedTrigger.x`, `PendingTrigger.target_divisions`, `TriggeredAbilityOnStack.target_divisions`).
-  - `managym/src/flow/{resolution,statics,layers,triggers,game,play}.rs`, `managym/src/mana/profile.rs` (`attach_permanent_to`, `equipped` read-set & predicate, `DivisionParent::Trigger`, delayed `x`, `SourceOwner`).
-  - `managym/src/cards/token_renames.rs` (`Effect::AttachSourceTo` -> `Effect::Attach`).
-  - `managym/src/agent/{ability_description,record_vocabulary,heuristic/knowledge}.rs`, `managym/cards/tests/cards/observability.rs`.
-  - Caller updates for `Effect::Attach`: `managym/cards/src/{fra,eld,fdn,m12,tla,ths,xln,hob}.rs` (plus `tokens.rs`, `tests/cards/hob.rs`).
-- **Card test roots & focused Cargo filters:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test fra --test d_g --test fdn --test m --test tla --test s_z --test observability hob::dain hob::the_eagles hob::gandalf observability::every_effect_variant_reaches_the_learning_tokens`
-  - `CARGO_BUILD_JOBS=2 cargo test --test rules_tests divide`
-- **Interactions:** `Dáin Ironfoot` + `Bard, King of Dale` (1 reflexive trigger attaches both Axes); equipped vs Aura-enchanted attacker; `The Eagles Are Coming!` kicked vs unkicked, token/exile-replaced creatures excluded from returned count, returned card cast before upkeep still creates its Bird Soldier; `Gandalf, Wandering Wizard` stolen by opponent returns to owner's library (or does nothing if removed in response); `Gandalf, Spark Starter` 1/2/3-target division and illegal-target share loss.
-- **Surfaces changed:** Native rules, `token_renames.rs` (preserves checkpoint vector inheritance), LLM text, heuristic knowledge, append-only learning tokens. Complete sequential division offers via existing `Decision::DivideAmount`.
-- **Cache & scaling:** `CardPredicate::equipped` registers attachment & subtype reads in `layers.rs` static read-set so layer cache invalidates cleanly on equip/unequip without polling every step; `DivisionParent::Trigger` allocates only when a triggered ability divides across >= 2 targets.
-- **Obsolete symbols deleted:** `Effect::AttachSourceTo` (`managym/state/src/ability.rs` and all match arms, mapped in `token_renames.rs`).
+`CreateDelayedTrigger.x` → `DelayedTrigger.x` → fired `PendingTrigger.x`
+(delayed-trigger frames show it); `PlayerSelector::SourceOwner` shares
+`Game::object_owner` with the `ExactSource` library shuffle. Triggered
+division reuses `PendingChoice::DivideAmount` through
+`DivisionParent::Trigger { player, requirement, chosen, divisions }`: the
+trigger stays in `TriggerPlacement::placing` (bindings, stage and placement
+frames stay correct) and gets its shares written back; a divided clause caps
+its max targets at the total. Findings: the M6 test sketches were wrong
+against Oracle and rulings — returned **tokens count** for the Eagles, and
+Gandalf, Wandering Wizard is "{6}: owner shuffles him in and draws three"
+(no opponent-cast trigger); the tests follow Oracle. Unification candidate
+for review: spells still divide through two vocabularies, spell-level
+`division` + `target_shares` (`DivideAmongTargets`, before payment) and
+`TargetRequirement.division` + `target_divisions` (`DivideAmount`); triggers
+use only the latter. Checks (debug): `--test hob` 75 ok; observability 101;
+catalog 22 (after listing `token.axe` in `explicit_token_names.json`, a 4a
+miss); `n_r`/`fdn` division/delayed filters ok; `rules_tests` delayed/trigger
+46; engine lib delayed/division/trigger/interchangeable/state_edit/
+continuation 93; `match_state_hash_tests` 12; `cargo check --workspace
+--tests` and `-p managym --features python` clean. Deferred to CI: the
+extension rebuild, `test_pinned_pilot.py`, Engine Budget, Scene projection
+of a trigger division (compiled, not exercised), the full suites and
+`verify_plan.py`.
 
 ### Slice 5 — Composing HOB batch (22 cards) + remaining tokens
 
