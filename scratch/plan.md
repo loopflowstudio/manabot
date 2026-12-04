@@ -13,10 +13,10 @@
 
 Derived from `.lf/wave/infra/GOAL.md` and the brief, as amended by the concept review (choices marked for review below):
 
-1. Root `AGENTS.md` ≤ 18,000 B (hard: the only file a harness truncates); each scoped `AGENTS.md` ≤ 23,000 B (the measured harness cut; nearing it means split by directory, never squeeze). No ancestor-chain sum. Every `AGENTS.md` has an intact sibling `CLAUDE.md -> AGENTS.md` symlink. A one-off comparison shows every non-blank line of the base root `AGENTS.md` (commit 7b115505f) in exactly one new guide; and the guides stay verbatim at HEAD.
+1. Root `AGENTS.md` ≤ 18,000 B and each scoped `AGENTS.md` ≤ 23,000 B, below the measured single-file truncation limit. Split a scoped guide by directory when it nears its limit. Every `AGENTS.md` has an intact sibling `CLAUDE.md -> AGENTS.md` symlink. A one-off comparison shows every non-blank line of the base root `AGENTS.md` (commit 7b115505f) in exactly one new guide, allowing relative link target fixes.
 2. Root opens with the routing table as instructions; the test asserts it names every scoped guide and each named guide exists. `card-implement`, `engine-implement`, `experiment-*` and `academy-implement` each name their guide in one line.
-3. Editing any `AGENTS.md`, `CLAUDE.md`, or `experiments/ledger.tsv` selects only `python_unit` in CI, routes in `scripts/verify_plan.py` to `tests/infra/test_context_docs.py`, and is excluded from staged release archives in `scripts/release/prepare.py`.
-4. `experiments/ledger.tsv` passes schema and report-path validation, holds the converted `experiments/README.md#index` rows plus levers from reports since 2026-11-14 (including CUDA Graphs `reduce-overhead`, persistent `rayon-core` pool, double-buffered overlap, `exp-10` value gate, `torch.compile`, `exact-quota`, `bf16-8x20`), and `## Index` with its sub-tables is deleted from `experiments/README.md`.
+3. Editing any `AGENTS.md`, `CLAUDE.md`, `experiments/ledger.tsv`, or `manabot/RESEARCH.md` selects only `python_unit` in CI and routes in `scripts/verify_plan.py` to `tests/infra/test_context_docs.py`. The guides, aliases and ledger are excluded from staged release archives in `scripts/release/prepare.py`.
+4. `experiments/ledger.tsv` passes schema and report-path validation, holds tested levers from the old index plus levers from reports since 2026-11-14 (including CUDA Graphs `reduce-overhead`, persistent `rayon-core` pool, double-buffered overlap, `exp-10` value gate, `torch.compile`, `exact-quota`, `bf16-8x20`), and `## Index` with its sub-tables is deleted from `experiments/README.md`.
 5. `.lf/skills/experiment-{design,report,review,measure}.md`, `.lf/skills/reflect.md`, `docs/experiments.md`, and `experiments/README.md` state the two experiment goals and the ledger; `scripts/check_loopflow_workflows.py` passes.
 6. `manabot/RESEARCH.md` links (not copies) the standing recipe and retains `#what-we-know`, `#earlier-the-search-era`, `#durable-progress`, `#how-we-measure`, `#skill-rating-contract`.
 
@@ -26,7 +26,7 @@ Pass 1–3 targets all held in the 2026-12-03 concept review (`scratch/concept-r
 
 1. `managym/AGENTS.md` holds the base engine text verbatim (only `b7da0ae8b`'s link fixes kept); the comparison script reports 1,134 of 1,134 base nonblank lines present exactly once at HEAD, apart from link-target edits.
 2. `tests/infra/test_context_docs.py` fails a root `AGENTS.md` over 18,000 B and a scoped guide over 23,000 B; `.lf/skills/reflect.md` and `docs/development.md` state those two numbers and say a scoped guide near its limit splits by directory.
-3. No `promoted` ledger row is a measurement or milestone (the ~12 the review named: e.g. decisions-per-game, rules stages, `w2-179-content-pack`, `w2-215-semantic-projection`, `w2-223-typed-ir`, `structured-policy-decoder`, `w2-208-shared-content-pack`, `int-4-visit-teacher-smoke`, `tla-trophy-corpus`, `tla-colab-packed-training`); `docs/experiments.md` states the row test "could someone propose doing the opposite?"; `platform` folds into `engine`/`perf` if ≤3 rows remain.
+3. No `promoted` ledger row is a measurement or milestone (the ~12 the review named: e.g. decisions-per-game, rules stages, `w2-179-content-pack`, `w2-215-semantic-projection`, `w2-223-typed-ir`, `structured-policy-decoder`, `w2-208-shared-content-pack`, `int-4-visit-teacher-smoke`, `tla-trophy-corpus`, `tla-colab-packed-training`); `docs/experiments.md` states the row test "could someone propose doing the opposite?"; the remaining `platform` rows move to their closest existing areas if ≤3 remain.
 4. The `<sha>:path` report form is gone from the test regex and `docs/experiments.md`; `experiment-report` says the PR that lands a report replaces `PR #n` with its path.
 5. Editing `manabot/RESEARCH.md` selects `python_unit` in `select-tests.sh` and routes to `tests/infra/test_context_docs.py` in `verify_plan.py` (with `test_ci_selection.py`/`test_verify_plan.py` cases); `docs/development.md`'s CI table moves it off the no-op row.
 
@@ -60,8 +60,8 @@ Line numbers refer to base `AGENTS.md` at 7b115505f.
 The README explains how a part works; the guide holds constraints an agent would otherwise break — say that once in root.
 
 ### 3. CI selection, verify-plan, release (checked)
-- `.github/ci/select-tests.sh`: add `AGENTS.md|CLAUDE.md|*/AGENTS.md|*/CLAUDE.md|experiments/ledger.tsv) select_jobs python_unit ;;` before package globs; add `manabot/RESEARCH.md` to the docs no-op case; cover in `tests/infra/test_ci_selection.py`. (Today scoped guides would fall through to `all`, `academy_integration`, or `integration`.)
-- `scripts/verify_plan.py`: route `AGENTS.md`/`CLAUDE.md`/`experiments/ledger.tsv` to `("tests/infra/test_context_docs.py",)`; update `tests/infra/test_verify_plan.py:136`.
+- `.github/ci/select-tests.sh`: select `python_unit` for guides, aliases, `experiments/ledger.tsv` and `manabot/RESEARCH.md` before package globs. Cover in `tests/infra/test_ci_selection.py`.
+- `scripts/verify_plan.py`: route the same paths to `tests/infra/test_context_docs.py`. Cover in `tests/infra/test_verify_plan.py`.
 - `scripts/release/prepare.py`: skip `AGENTS.md`/`CLAUDE.md`; assert absence in `tests/infra/test_release.py`.
 
 ### 4. Anchors and open-PR overlap
@@ -73,10 +73,10 @@ The README explains how a part works; the guide holds constraints an agent would
 - Steer (brief owner): no mandatory follow-up Task gates. State two goals directly: (1) produce knowledge, captured in the ledger + report, that informs future experiments; (2) move the current recipe forward — completing an experiment with a verified win means integrating it into the default.
 - `experiments/ledger.tsv`, append-at-bottom, columns: `date`, `id`, `area`, `verdict`, `lever`, `effect`, `report`.
   - A row is a **lever with its current standing**; when a later experiment changes it, edit the row and move `report` (git keeps history). Multi-arm reports give one row per lever.
-  - `area`: `perf`, `training`, `arch`, `eval`, `belief`, `engine`, `platform`.
+  - `area`: `perf`, `training`, `arch`, `eval`, `belief`, `engine`.
   - `verdict`: `promoted`, `kept` (switch), `rejected`, `inconclusive`, `deferred` (measured win not yet in default) — the vocabulary `docs/experiments.md` already teaches. No `exploratory`/`unrun`: exploratory is a run class, and an unrun protocol taught nothing.
   - A `rejected`/`inconclusive` effect names its regime (width, precision, hardware, stage); cost folds into `effect` where it matters. The test requires non-empty cells; the skills state the regime rule.
-  - `report`: `experiments/reports/...` path, `PR #<n>`, or `<sha>:experiments/reports/...`.
+  - `report`: `experiments/reports/...` path or open `PR #<n>`. The PR landing the report replaces its PR references with the path.
   - *Passed over*: a `commit` column (brief listed it; reports already name commits/run IDs, and hand-copied SHAs are the column most likely wrong); a `followup_task` column (dropped per steer); keeping `experiments/README.md#index` beside the ledger (two records of one idea). Seed from the already-reviewed index rows plus reports since 2026-11-14 rather than re-deriving all 121 reports.
 - Say "experiment ledger" vs "recipe promotion history" (`manabot/recipes/tla_trophy.md` keeps its rejected-screens column).
 
@@ -91,7 +91,7 @@ The README explains how a part works; the guide holds constraints an agent would
 ### Pre-implementation docs (written in `write-docs`)
 - [docs/experiments.md](../docs/experiments.md): states the two experiment goals, adds `## Experiment ledger` with schema/query example, and distinguishes "experiment ledger" (`experiments/ledger.tsv`) from "recipe promotion history" (`manabot/recipes/tla_trophy.md`).
 - [experiments/README.md](../experiments/README.md): states the two experiment goals, adds `## Experiment ledger`, and deletes `## Index` (Pass 2 reads the pre-deletion index from base commit `7b115505fe:experiments/README.md`).
-- [docs/development.md](../docs/development.md): documents directory-scoped `AGENTS.md` guides and `CLAUDE.md` symlinks, updates the arena-suite pointer to `manabot/AGENTS.md`, documents `tests/infra/test_context_docs.py` / `verify_plan.py` / release exclusion, and updates the CI selection table (`AGENTS.md`/`CLAUDE.md`/`experiments/ledger.tsv` → `Python unit`; `manabot/RESEARCH.md` → docs no-op).
+- [docs/development.md](../docs/development.md): documents directory-scoped `AGENTS.md` guides and `CLAUDE.md` symlinks, updates the arena-suite pointer to `manabot/AGENTS.md`, documents `tests/infra/test_context_docs.py` / `verify_plan.py` / release exclusion, and updates the CI selection table.
 
 ### Pass 1 — Complete
 
@@ -114,19 +114,21 @@ Across the four infrastructure test files below, 280 tests passed in the
 201.82 s run and eight fixtures needed Maturin beside the test interpreter.
 Those eight passed in 23.76 s after installing locked Maturin 1.14.1 beside
 CPython 3.13 in a temporary uv environment. The workflow validator compiled
-seven graphs in 2.58 s with cached Loopflow 0.16.0 build `03907e431`. Root is
-12,517 B and the largest guide is 17,863 B. The removed experiment index has
-no incoming links. Full CI and live harness discovery remain deferred.
+seven graphs in 2.58 s with cached Loopflow 0.16.0 build `03907e431`. The removed
+experiment index has no incoming links. Full CI and live harness discovery
+remain deferred.
 
-### Pass 4 — Concept-review fixes (next)
+### Pass 4 — Complete
 
-Delivers review targets 1–5 above in one commit set; teaches whether verbatim engine text plus the 23,000 B scoped limit leaves room (≈2.9 KB) without another rewrite.
-- Restore `managym/AGENTS.md` from `cfa0a0c43` and reapply only the link fixes from `b7da0ae8b` (`git diff cfa0a0c43 b7da0ae8b -- managym/AGENTS.md`). Rerun the line comparison against `7b115505f:AGENTS.md`.
-- Split the size constant in `test_context_docs.py` (root 18,000; scoped 23,000); update `reflect.md:9` and `docs/development.md:420`.
-- Drop the measurement/milestone rows from `experiments/ledger.tsv`; add the row test to `docs/experiments.md#experiment-ledger`; fold `platform` if it shrinks to ≤3 rows (update area vocabulary in docs and test).
-- Remove `<sha>:` branch from the report regex/check and `docs/experiments.md:228`; add the PR-to-path sentence to `.lf/skills/experiment-report.md`.
-- Move `manabot/RESEARCH.md` from the docs no-op case (`select-tests.sh:28`) to the `python_unit` guide case; route it in `verify_plan.py`; update both tests and `docs/development.md:603`.
-- Check: the four infra test files (`--no-sync`, Maturin fixtures as in Pass 3), `scripts/check_loopflow_workflows.py`, `wc -c` on guides.
+`5a9f29de9` restored all 1,134 base guide lines at their original multiplicities after normalizing five relative link fixes, set the limits to 18,000 B for root (12,517 B) and 23,000 B for scoped guides (largest 20,116 B), reduced the ledger to 83 tested levers, and wired research edits to their anchor check.
+
+The pass-scoped verifier with `--base ea30873e961a67a168121b2cda8c8def5462804c`
+passed 245 tests in 136.628 s without an extension build. Release staging tests
+added 43 passes in 2.23 s. The workflow validator compiled all seven graphs in
+0.86 s. The targeted guard checks rejected both guide limits plus one byte,
+invalid and missing report paths, and a renamed research heading. The research
+page's 23 ledger IDs and 20 local links resolved. Review order is in
+`scratch/tour.yaml`. Full CI and live harness discovery remain deferred.
 
 ## Acceptance check and demo
 

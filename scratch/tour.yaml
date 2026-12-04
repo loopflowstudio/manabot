@@ -1,31 +1,33 @@
-at: 22447acfbbf3bd1abbc630fe50c6f6a722d52c60
+at: 5a9f29de99adb249f3067c21e619c67d08fcfc9a
 first:
   - path: AGENTS.md
     why: Repository guidance and routes into subsystems
   - path: managym/AGENTS.md
-    why: Engine guide condensed to fit the byte limit
-  - path: experiments/AGENTS.md
-    why: Experiment authoring constraints and ledger ownership
+    why: Verbatim engine rules with corrected relative links
   - path: docs/development.md
-    why: How contributors discover and verify the guides
+    why: Guide size limits and how changes are verified
   - path: docs/experiments.md
-    why: Experiment goals and the ledger's schema
+    why: Experiment goals and which results belong in the ledger
   - path: experiments/README.md
     why: Entry point for experiment authors
   - path: experiments/ledger.tsv
-    why: Current standings and evidence for measured levers
+    why: Current standings and evidence for tested levers
   - path: manabot/RESEARCH.md
     why: Current research questions grounded in the ledger
+  - path: experiments/AGENTS.md
+    why: Experiment authoring constraints and ledger ownership
   - path: .lf/skills/experiment-design.md
     why: Prior evidence informs the next experiment
   - path: .lf/skills/experiment-report.md
-    why: Reports and ledger rows capture new evidence
+    why: Update the ledger and link the landed report
   - path: .lf/skills/experiment-performance-review.md
     why: Performance reviews also record their conclusions
   - path: .lf/skills/reflect.md
-    why: Where to put rules learned during a Task
+    why: Where to put new rules and split guides
+  - path: .github/ci/select-tests.sh
+    why: Research and guide edits trigger Python unit checks
   - path: scripts/verify_plan.py
-    why: Guide and ledger checks skip the native build
+    why: Local context checks skip the native build
   - path: tests/infra/test_context_docs.py
     why: Guide routing, linked headings and ledger validation
 hide: []
