@@ -173,3 +173,8 @@ owns enabling compile in `load_evaluator` and recording it in
 The installed Academy smoke test reproduced HTTP 500 with FastAPI 0.165.1
 and OpenTelemetry 1.46. Disable FastAPI's OpenTelemetry log integration in
 Academy while keeping the existing local logging and supported dependency range.
+
+## MTG-741 assumptions and choices
+
+- **Shared `UNFLAGGED_BOOSTER_SETS = {"fra"}` in `scripts/cards/limited_sheets.py::main_booster` and committed `.lf/wave/coverage/targets/fra-boosters.tsv` (reversible, for ship-review).** Scryfall still sets `booster: false` on all 461 `fra` printings (probed 2026-12-04; all 461 map to the 285 CN 1–290 Oracle IDs with 0 exclusives). Sharing the rule in `limited_sheets.py` keeps `refresh_printings.py` and `coverage.py` on one source of truth and lets `coverage.py report --set fra` audit both `fra-boosters` (280/280) and `fra-spg` (10/10). Passed over: hand-editing `boosters.tsv` alone (overwritten on next `refresh_printings.py`), or putting an `fra`-only override inside `refresh_printings.py` only (leaves `coverage.py` reporting `booster_flags_unpopulated`).
+- **Select `fra-spg` by `released_at="2026-10-02"` with no new JSONL fixture (reversible, for ship-review).** `set:spg` + `released_at == "2026-10-02"` uniquely matches all 10 FRA Play Booster Special Guests (CN 159–168) on Scryfall and already backs `.lf/wave/coverage/targets/fra-spg.tsv`. Passed over: adding a duplicate `managym/cards/tests/fixtures/fra-spg-bonus-sheet.jsonl`.
