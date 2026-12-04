@@ -1075,6 +1075,16 @@ impl TrackedState {
         &mut self.state.turn.history[player.0]
     }
 
+    /// Record a completed draw and return its ordinal for draw triggers.
+    pub(super) fn record_draw(&mut self, player: PlayerId) -> u32 {
+        if player == self.state.turn.active_player {
+            self.state.turn.active_drew_this_step = true;
+        }
+        let history = self.turn_history_mut(player);
+        history.cards_drawn += 1;
+        history.cards_drawn
+    }
+
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
         if let Some(permanent) = self.permanent_untracked(permanent) {
             if permanent.damage_history.record_dealt_combat() {

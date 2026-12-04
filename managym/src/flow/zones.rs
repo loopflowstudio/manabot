@@ -538,14 +538,7 @@ impl Game {
         }
         let drawn = self.put_library_top_in_hand(object);
         self.capture_drawing = None;
-        let nth_this_turn = {
-            let history = self.state.turn_history_mut(player);
-            history.cards_drawn += 1;
-            history.cards_drawn
-        };
-        if player == self.active_player() {
-            self.state.turn.active_drew_this_step = true;
-        }
+        let nth_this_turn = self.state.record_draw(player);
         self.emit(GameEvent::CardDrawn {
             player,
             nth_this_turn,

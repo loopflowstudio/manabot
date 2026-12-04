@@ -2863,6 +2863,23 @@ mod cache_tests {
     }
 
     #[test]
+    fn drawing_adds_only_a_history_revision_to_the_zone_move() {
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 244, true);
+        game.keep_opening_hands();
+        let player = game.active_player();
+        let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+        let mut moved = game.clone();
+        let in_hand = moved.put_library_top_in_hand(top);
+        let mut expected = moved.state.revisions();
+        expected.history += 1;
+
+        assert_eq!(game.commit_draw(player, true), Some(in_hand));
+        assert_eq!(game.state.revisions(), expected);
+    }
+
+    #[test]
     fn recording_creature_damage_reuses_the_layer_board() {
         use crate::flow::proposed_event::ProposedDamageTarget;
 
