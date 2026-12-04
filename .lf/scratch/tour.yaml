@@ -1,24 +1,28 @@
-at: 0ee74d1b0999f2479ac53315271271031b4763b9
+at: eab7dd15f5719aa24e77691151a32a8610fd6332
 first:
   - path: managym/README.md
     why: Which Delve choices a player can make
   - path: managym/src/flow/mana/profile.rs
-    why: Which rules affect payment, checked against the catalog
+    why: Exhaustive static payment classifier and catalog guard
   - path: managym/src/flow/layers.rs
-    why: Zone dependencies and distinguishable graveyard cards
+    why: Graveyard read slice and distinguishable card keys
+  - path: managym/state/src/predicate.rs
+    why: Hashable graveyard arrival facts for card keys
   - path: managym/src/flow/game.rs
-    why: Zone moves advance the graveyard and exile revision
+    why: Graveyard/exile revision counter and DerivedCache ceiling
   - path: managym/src/flow/statics.rs
     why: Cache invalidation and reads from suppressed abilities
   - path: managym/src/flow/interchangeable.rs
-    why: Detecting references to individual candidates
+    why: Detecting live rules references to individual candidates
   - path: managym/src/flow/mana.rs
-    why: Comparing source output, spending restrictions, and tap eligibility
+    why: Parameterized equivalence matching in SourceClassCache
   - path: managym/src/flow/mana/coupled.rs
-    why: Trying one interchangeable source or card per branch
+    why: One representative per class in coupled search
   - path: managym/src/flow/mana/help.rs
-    why: Offering every legal Delve card in order
+    why: Caching Delve legality per class while offering every card
   - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Teval search bounds, payment order, and filtered Delve
+    why: Pure Delve, search bounds, payment order, filtered Delve
   - path: managym/src/flow/mana/tests/manual_payment.rs
     why: Ten-Forest search bound and payable control
+  - path: .lf/qa/engine.md
+    why: Release ceiling check and Teval payment sweep notes
