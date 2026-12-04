@@ -15,3 +15,9 @@ changing it after merge costs a second declared pilot break.
 Migrate the engine and cards together. The engine's test build links the
 card catalog, so removing the enum and migrating the catalog in successive
 passes would leave the first pass unable to compile.
+
+## 3. Player Auras from the VOW sync
+
+Use the same clause-level player selector for targeting and Aura attachment.
+The Aura keeps its existing attachment protection check when entering or
+already attached.

@@ -1,4 +1,4 @@
-at: 35257ebbec315f0486c37a174f76deee5f3d2328
+at: 56a334b9b11a60f25eda20896343c6c1b66d34f7
 first:
   - path: docs/engine.md
     why: How authors build target clauses
@@ -10,6 +10,8 @@ first:
     why: One ordered scan per candidate domain
   - path: managym/src/flow/resolution.rs
     why: Shared legality and source-power bounds
+  - path: managym/src/flow/sba.rs
+    why: Player Aura attachment uses the shared player selector
   - path: managym/src/agent/ability_description.rs
     why: How clause structure becomes player-facing text
   - path: managym/src/agent/heuristic/impact.rs
@@ -18,10 +20,22 @@ first:
     why: Live and departed source power clauses
   - path: managym/cards/src/tla.rs
     why: Power bound on a reflexive trigger
+  - path: managym/cards/src/vow.rs
+    why: Target clauses on synced VOW cards and Auras
   - path: managym/src/cards/token_renames.rs
     why: Disposition of retired learning tokens
   - path: managym/src/flow/target_authority_tests.rs
     why: Cross-zone ownership, control and legality proofs
   - path: managym/cards/tests/cards/observability.rs
     why: Structural token coverage
-hide: []
+  - path: tests/fixtures/pinned_pilot/v11/game.json
+    why: Declared vocabulary change and retained pilot game
+  - path: conformance/README.md
+    why: Current corpus and authored replay receipts
+hide:
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-target-clauses.json
+    why: Generated receipt with the same Command tape
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-target-clauses.json
+    why: Generated checkpoints and source fingerprints
+  - path: managym/academy/fixtures/
+    why: Regenerated digests for the same offers and Commands

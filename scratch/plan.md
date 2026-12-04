@@ -41,7 +41,8 @@ uv run --no-project python scripts/card_tests.py
 uv run --extra dev pytest \
   tests/model/test_pinned_pilot.py \
   tests/semantic/test_learning_projection.py \
-  tests/academy/test_play_demo.py \
+  tests/academy/test_learn_setup.py \
+  tests/academy/test_choice_navigation.py \
   -q
 uv run --extra dev python -m conformance.authored_match_parity verify
 uv run --extra dev --extra artifacts --extra reports pytest \
@@ -201,15 +202,35 @@ which already includes MTG-580 and the authoring docs.
 
 Passes 1–2 complete in `35257ebbe`. The engine and card catalog migrated together, including the power-cap clauses, token retirements and observability guards.
 
-### Pass 3: Rebuild extension, record the declared break and receipts, verify parity
+### Pass 3 complete in `89d6ecde2` and `56a334b9b`
 
-The diff verifier built and atomically installed the dev extension. Use it
-to record the fixtures. Include the before and after maximum (622 tokens
-each) in the PR.
+The pass started at `aeca21797`. The sync brought in VOW cards and player Auras
+that still used the retired variants. The migration shares the clause's player
+selector between targeting and attaching Auras. `cargo check -p managym-cards`
+passed in 1.44s, and Maturin rebuilt and installed the dev extension in 235.29s.
 
-1. `scripts/pinned_pilot.py record --reason "Reshape TargetSpec into one clause over ZoneSet with controlled_by/owned_by (MTG-685)"`; `tests/model/test_pinned_pilot.py` passes.
-2. Refresh Academy fixtures with zero offer-label mismatches; record new semantic-kernel evidence and authored-match / parity receipts.
-3. Release `bench_steps` / `bench_search` digests against `managym/perf/baseline.json`; run the acceptance commands above.
+- The declared v11 pilot recording retains its checkpoint, seed, decks,
+  83 decisions, offer fingerprints and probabilities. The synced catalog before
+  and after the migration contains 1,888 learning programs and has a 622-token
+  maximum. The pilot and learning projection passed 14 tests in 5.33s.
+- The four Academy demos and five navigation positions replayed 402 prefix
+  Commands with the same offer IDs and labels. All four demos opened at their
+  checked stops. The new `target-clauses` receipts preserve 14 semantic cases
+  and 2,810 Commands, and the 174-Command authored tape agrees across Academy,
+  headless play and replay, including both viewer presentation digests.
+  Academy passed 33 tests in 343.06s. Admission, Elemental and choice tests
+  passed all 58 in 222.74s.
+- The release build took 428.82s. `bench_steps` matched 512 games, 117,146 steps
+  and the pinned digest in 11.85s. `bench_search` matched all three pinned seed
+  digests in 68.253s. The paired timing gate runs in CI.
+- `uv run --no-sync python scripts/verify_plan.py run --base aeca21797` passed
+  for `56a334b9b` in 1,598.297s. It ran 3 catalog conformance tests in 0.042s,
+  293 rules tests in 25.919s, 20 semantic conformance tests in 15.965s,
+  2,138 card tests in 84.472s, 40 vector tests in 37.125s and 218 Python tests
+  in 23.96s. The rules suite retained its two existing ignored audit proposals.
+  The focused target tests passed 34 authority cases in 0.752s and the
+  interleaved stack case in 0.027s. Zone membership and token retirement
+  passed 5 tests in 0.182s. Formatting, scoped Ruff and `git diff --check` passed.
 
 ## Review targets
 
@@ -228,7 +249,7 @@ The next concept review passes when the code shows:
 - Note 3, `Stack` means spells / flags only meaningful on the stack → no structural change; field docs (target 5).
 - Note 4, flat `any_of` → adopted (target 3).
 - Note 5, `SourcePower` fallbacks local → adopted (section 4, target 4).
-- Program-length note → Pass 3 step 2.
+- Program-length note → Pass 3 retained the 622-token maximum.
 
 ## Deferred findings
 
