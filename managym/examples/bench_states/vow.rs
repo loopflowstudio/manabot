@@ -446,10 +446,10 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             vec![("cast-choice".into(), choice)]
         }
         "toxrill-slime" => {
-            let trigger = end_step_trigger(root);
+            let trigger = before_resolution(end_step_trigger(root), false);
             let resolved = follow(&trigger, &[("resolve", 0)]);
             vec![
-                ("slime-trigger".into(), trigger),
+                ("resolution".into(), trigger),
                 ("after-slime".into(), resolved),
             ]
         }
@@ -465,7 +465,7 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
                 .filter(|p| game.state[p.object].name == "Spirit Token")
                 .count();
             assert_eq!(spirits, 2 * recipe.size);
-            vec![("minus-six".into(), resolving), ("spirits".into(), after)]
+            vec![("resolution".into(), resolving), ("spirits".into(), after)]
         }
         "dollhouse-constructs" => {
             let mut env = root.fork().unwrap();
