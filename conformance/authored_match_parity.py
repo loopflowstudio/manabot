@@ -33,8 +33,8 @@ RECEIPT_PATH = (
     ROOT
     / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-scene-vow-cleave-cemetery.json"
 )
-AUTHORITY_SHA256 = "17d82a218f43aeea1fa883af4bf769e9913d3037ac2583b75f74d2fc621dfe48"
-TERMINAL_STATE = "d1d3a4df37ef4370e253be1700e82c129430c26340f789519a0efa78fb3809fa"
+AUTHORITY_SHA256 = "10970b08379a550125a24a9c899d6baa95821bc1e4df5a84731f981b75b7505b"
+TERMINAL_STATE = "ed064422fb3c6c2f5a59608abffd434905d69161d0c595f77831975eb05bd054"
 
 COMMAND_COUNT = 174
 
