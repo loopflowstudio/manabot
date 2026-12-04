@@ -13,6 +13,9 @@ Read [experiment practice](../docs/experiments.md) and the [Etude declarations g
   local smoke that needs no GitHub publication, run `uv run etude train` with
   the job's smoke config in a temporary `ETUDE_TRACK_DIR`, then pass that
   directory to `uv run etude smoke --step eval --step report --source`.
+- Local Etude training evaluates a job's entry point with `runpy`. When a timing
+  job starts child recipes, resolve the child config and runner by import so
+  the generated recipe can import both by module name.
 - Base training, learnability and performance trials on `experiments/tla_frontier.py`
   and its model sizes. TLA games are comparable to Elemental in size and length.
   When a recipe chooses a new architecture, call

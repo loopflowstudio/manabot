@@ -511,8 +511,31 @@ before timing. A parity miss or the absence of a repeatable 5% reduction
 refutes the prediction. The one-hour run has a USD 3.37 launcher cap,
 including startup, within the USD 18 study limit. RunPod L40S is the fallback.
 
-```sh
-uv run etude check experiments/tla_scene_throughput.py --stage timing-recurrence
-ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py \
-  --config '{"device":"cpu","compare_recurrence":true}'
-```
+On the M4 Max, CPU float32 legal log-probabilities and values agreed exactly
+at both sizes before and after fused Adam. Every packed output, sorted final
+state and gradient passed the direct recurrence comparison. The two-stream
+CPU timing smoke completed 374 rows and 81 optimizer steps per arm. A
+separate recorded candidate update at seed 60907 reopened raw u1
+(`b9eef3f9c16cf92a324de7a33694c700e78c21adb4c5ea907e4fb27107a99f43`)
+and verified both completed games across 523 recorded decisions. All smoke
+updates had zero nonfinite values.
+
+December 4, 2026. The setup gate stopped
+`tla_scene_throughput/timing-recurrence@60907` before timing on RTX PRO 6000
+Blackwell Server Edition. Etude ran commit `d60ee4099f3f` (launch
+`b5b198e7cd88`, attempt `605ed2b096d9`). Its quote was USD 3.3625 for the
+one-hour run plus 15 minutes of startup allowance. The direct CUDA packed
+recurrence differed by `2.57909e-4` on step outputs at the `1e-6` tolerance,
+with and without an initial state. The CUDA BF16 policy comparisons also
+failed their own gates.
+
+| Policy case | First failing comparison | Largest absolute error | Tolerance |
+| --- | --- | ---: | ---: |
+| w64l2, CUDA BF16 | Candidate vs eager gradient | 0.00400308 | 0.002 |
+| w160l8, CUDA BF16 | Collection vs candidate learner value | 0.00292969 | 0.002 |
+| w160l8, Linux CPU float32 | Candidate vs eager gradient after fused Adam | 0.000001073 | 0.000001 |
+
+Keep eager recurrence for Scene. The six workloads produced no warm rates or
+profiler traces. Etude estimated USD 0.06 in spend and confirmed deletion of
+`bench-rp-pro6000-e49be2178876` at 17:09:24 UTC. The retired timing stage and
+its exact gate remain at `d60ee4099f3f`, recorded by Etude under the run above.
