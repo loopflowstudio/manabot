@@ -6,7 +6,7 @@ Reversible choices taken in headless realign (2026-12-03), following the concept
 2. Dropped the `commit` column the brief listed for the ledger (Q2 → 2a); reports carry commits.
 3. Delete `experiments/README.md#index` once converted to the ledger (Q3 → 3a). Nothing links to the anchor.
 4. Open: is there a session that starts inside a subdirectory (e.g. Codex in `managym/cards/`) often enough to budget for? Assumed no.
-5. Unverified: Codex/Antigravity discovery at the root was not run here; design relies on Codex reading root-down to cwd only (its docs).
+5. Root-start QA verified Codex and Claude Code routing. Antigravity discovery remains unchecked because its CLI was unavailable.
 6. Kept documentation verification independent of a native build. The diff verifier skips the build when its selected tests are limited to the four infrastructure files checked in Pass 1.
 7. Seeded the ledger from scored and measured work, including bounded observations from the old index. Used the report's result date when available and the source history to date undated entries. The G4 epoch screen uses the four-slot Colab G4 regime from PR #692.
 8. Exact quota is `kept` because the switch shipped and its learning comparison against complete games is open. CI checks the shape of PR and pinned references and checks that live report files exist in the checkout.
@@ -16,3 +16,4 @@ Reversible choices taken in headless realign (2026-12-03), following the concept
 12. The TLA Colab width row had used the 5.4-point comparison against the heuristic as the head-to-head margin. Replaced it with the report's direct equal-update and equal-time scores.
 13. Concept review 3 (2026-12-03, after pass 4): took 1a (accept Claude Code loading a followed guide twice; no harness-specific root line; alternative 1b names Claude Code's on-read loading) and 2a (two promoted effect cells lead with what the adoption bought, plus the docs clause; alternative 2b leaves the reports to explain).
 14. Kept the ledger query and schema together in `docs/experiments.md`. The experiment README keeps its ledger heading and links authors to that example.
+15. Local `main` includes seven unrelated ML research workflow changes absent from GitHub's `main`. Restored those paths to the GitHub base on this branch so the PR only carries MTG-692. Kept branch history and local `main` intact.

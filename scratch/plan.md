@@ -148,7 +148,7 @@ rg -n "\t(rejected|deferred)\t" experiments/ledger.tsv | head -n 15
 - Review note A (Drop): `exp-03-distillation` and `teacher0-joint-value` stay `deferred`; their effect cells name the July task (question 3 → 3a).
 - Review note B (Drop): the two goals restated in ten files stays, per the brief's direction to state them directly.
 - Review note C (Drop): three skills writing the ledger follows the Graphs.
-- Review note E (deferred check, not blocking): start Codex and Antigravity at the branch root and ask which guides they received — five minutes before merge; needs a person's harness (question 5).
+- Review note E: root-start QA verified routing in Codex and Claude Code. Antigravity discovery remains unchecked because no CLI was available (question 5).
 
 - Post-pass-4 note B (publish check, not blocking): five ledger rows cite open PRs #691, #692 and #693. At publish, if any has merged, swap its `PR #n` for the report path; the test checks only reference shape.
 - Post-pass-4 note A (Drop, question 1a): double-loading of guides under Claude Code is accepted.

@@ -17,10 +17,10 @@ Read when the change touches agent guides (`AGENTS.md`, `CLAUDE.md` aliases), `e
   `git diff --name-only -z main...HEAD | bash .github/ci/select-tests.sh --by-path`.
   Guides, aliases, the ledger and `RESEARCH.md` should select only
   `python_unit`.
-- To see what local verification would run, commit a throwaway guide edit and
-  run `uv run --no-sync python scripts/verify_plan.py --base HEAD~1 plan`. It
-  should plan only `tests/infra/test_context_docs.py`. Run
-  `git reset --hard HEAD~1` afterwards.
+- To verify local routing for an isolated guide edit, run
+  `uv run --no-sync python -m pytest tests/infra/test_verify_plan.py -k context_docs -q`.
+  The tests check that the edit selects only `tests/infra/test_context_docs.py`
+  and skips the native extension build.
 - To query the ledger the way an experiment author would, run the command in
   `docs/experiments.md#experiment-ledger` as written. Then check that the
   `PR #n` references still point at open PRs.
