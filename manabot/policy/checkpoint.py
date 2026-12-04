@@ -22,7 +22,7 @@ framework.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 import json
 import logging
 from pathlib import Path
@@ -41,7 +41,7 @@ from manabot.model.architecture import (
 )
 from manabot.model.interface import model_interface, saved_readings, world_fields
 from manabot.model.world import checkpoint_source, validate_policy_input, written_at
-from manabot.policy.binding import BindingReport, bind_catalog, bind_records
+from manabot.policy.binding import BindingReport, RowBinding, bind_catalog, bind_records
 from manabot.policy.catalog import name_buffers
 from manabot.policy.prepare import Layout, Tables
 from manabot.policy.readings import Readings
@@ -265,6 +265,8 @@ class PolicyCheckpoint:
     # column of each buffer's saved prefix.
     readings: Readings
     report: BindingReport | None = None
+    # Admission records how to move other arrays stored in the same row order.
+    row_bindings: Mapping[str, RowBinding] = field(default_factory=dict)
 
     def receipt(self) -> ArchitectureReceipt:
         return architecture_receipt(

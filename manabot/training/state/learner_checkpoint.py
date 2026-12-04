@@ -7,7 +7,7 @@ check its policy inputs and record which learning settings it changed.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
@@ -129,7 +129,7 @@ def export_learner_milestone(
 
 @dataclass(frozen=True)
 class LearnerArrays:
-    raw: dict[str, np.ndarray]
+    raw: Mapping[str, np.ndarray]
     ema: dict[str, np.ndarray]
     adam: AdamState
 
@@ -182,6 +182,25 @@ def load_learner_arrays(
     if ema is not None:
         state.load_policy_arrays(ema, arrays.ema or arrays.raw)
     return state.load_adam(learner, arrays.adam)
+
+
+def bind_learner_arrays(
+    tensors: LearnerArrays, checkpoint: PolicyCheckpoint
+) -> LearnerArrays:
+    """Carry EMA and Adam through the raw policy's admitted catalog joins."""
+    ema = tensors.ema.copy()
+    adam = replace(
+        tensors.adam,
+        exp_avg=tensors.adam.exp_avg.copy(),
+        exp_avg_sq=tensors.adam.exp_avg_sq.copy(),
+    )
+    for name, rows in checkpoint.row_bindings.items():
+        if name in ema:
+            ema[name] = rows.weights(ema[name])
+        if name in adam.exp_avg:
+            adam.exp_avg[name] = rows.moments(adam.exp_avg[name])
+            adam.exp_avg_sq[name] = rows.moments(adam.exp_avg_sq[name])
+    return LearnerArrays(checkpoint.parameters, ema, adam)
 
 
 class LearningFork(TypedDict):
@@ -247,6 +266,7 @@ def read_pretrained_learner(
                 raise ValueError("input readings differ from the learner record")
             resume_buffers(inputs["buffers"], buffer_digests(buffers))
             checkpoint = admit_checkpoint(written)
+            tensors = bind_learner_arrays(tensors, checkpoint)
         elif buffers:
             raise ValueError("learner lookup buffers require a policy record")
     except (OSError, KeyError, TypeError, ValueError) as error:
@@ -281,12 +301,10 @@ def restore_pretrained_learner(
     tensors = fork.tensors
     try:
         # Older milestones carry only the digests. They must match the arm.
-        if (
-            fork.checkpoint is None
-            and fork.inputs["readings"] != setup["policy_input"]["readings"]
-        ):
-            raise ValueError("input readings differ from the requested fork")
-        resume_buffers(fork.inputs["buffers"], setup["policy_input"]["buffers"])
+        if fork.checkpoint is None:
+            if fork.inputs["readings"] != setup["policy_input"]["readings"]:
+                raise ValueError("input readings differ from the requested fork")
+            resume_buffers(fork.inputs["buffers"], setup["policy_input"]["buffers"])
         shapes = state.parameter_shapes(learner.agent)
         admit_policy_arrays(tensors.raw, shapes)
         if tensors.ema:

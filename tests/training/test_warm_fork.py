@@ -19,10 +19,20 @@ from manabot.env.observation import FACT_KINDS, ObservationSpace, encode_policy_
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.model.catalog import discover_checkpoints
 from manabot.model.world import input_columns
-from manabot.policy.checkpoint import read_safetensors, write_safetensors
+from manabot.model.writer_catalog import WriterCatalog
+from manabot.policy.binding import packed
+from manabot.policy.checkpoint import (
+    checkpoint_buffer_arrays,
+    policy_from_arrays,
+    read_safetensors,
+    take_checkpoint_buffers,
+    write_safetensors,
+)
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.readings import ColumnReading, Reading, Sized, fresh_readings
 from manabot.recipes.builders import gray_ogre_self_play
+from manabot.semantic.learning import TOKEN_KINDS
+from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
     DampedPolicyLearning,
     IterationSchedule,
@@ -31,6 +41,7 @@ from manabot.training.learning import (
 )
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
+from manabot.training.state.training_setup import buffer_digests
 from manabot.training.updates.damped_policy import update_damped_iteration
 import managym
 from tests.fixtures.self_play import same_arrays
@@ -77,9 +88,8 @@ def earlier_inputs(monkeypatch: pytest.MonkeyPatch, *, backend: str) -> Iterator
 def same_decisions(
     first: BackendPolicy, second: BackendPolicy, settings: SelfPlay
 ) -> None:
-    assert settings.match is not None
     env = managym.Env(seed=7, skip_trivial=True)
-    observation, _ = env.reset(Match(settings.match).to_rust())
+    observation, _ = env.reset(Match(loop.root_match(settings)).to_rust())
     batch = encode_policy_batch(first.observation_space, [observation])
     for expected, actual in zip(
         first.evaluate(first.prepare(batch)),
@@ -346,6 +356,233 @@ def test_fork_from_shipped_learner_after_parent_advances(
     assert "learning_fork" not in resumed
 
 
+def sampled_fork_settings() -> SelfPlay:
+    settings = fork_settings()
+    return settings.model_copy(
+        update={
+            "match": None,
+            "deck_source": UniformDecks(
+                decks=(
+                    managym.Deck({"Forest": 20, "Gray Ogre": 20}),
+                    managym.Deck({"Mountain": 20, "Gray Ogre": 20}),
+                )
+            ),
+            "model": settings.model.model_copy(update={"world": managym.WORLD_SETUP}),
+        }
+    )
+
+
+@pytest.mark.parametrize("reader", ["torch", "mlx"])
+def test_fork_rebinds_ema_and_adam_after_catalog_growth(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reader: str
+) -> None:
+    backend = installed_backend(reader)
+    parent = sampled_fork_settings()
+    with earlier_inputs(monkeypatch, backend="torch"):
+        result = loop.fresh_iteration(
+            parent, backend=installed_backend("torch"), seed=42, out=tmp_path / "parent"
+        )
+    milestone = result.checkpoint.with_name("00000001-learner.safetensors")
+    tensors, header = read_safetensors(milestone)
+    buffers = take_checkpoint_buffers(tensors)
+    record = json.loads(header["policy"])
+    writer: WriterCatalog = json.loads(record["writer_catalog"])
+    binding = json.loads(record["world_binding"])
+    inputs = json.loads(header["inputs"])
+    token_table = "semantic_cards.token_embedding.weight"
+    name_table = "name_candidates.embedding.weight"
+    token_keys = "semantic_cards.record_token_keys"
+    token_rows = "semantic_cards.record_token_rows"
+    programs = "semantic_cards.tokens"
+    new_card = writer["definition_keys"].index("vow.aim_for_the_head")
+    new_program = buffers[programs][new_card].copy()
+    new_name = "Aim for the Head"
+    names = writer["naming_catalog"]
+    name_indices = [0] + [
+        index
+        for index in range(len(names), 0, -1)
+        if names[index - 1]["name"] != new_name
+    ]
+    writer["definition_keys"].pop(new_card)
+    writer["naming_catalog"] = [names[index - 1] for index in name_indices[1:]]
+    for candidate in writer["naming_catalog"]:
+        definition = candidate["definition"]
+        if definition is not None and definition > new_card:
+            candidate["definition"] = definition - 1
+    writer["world_digest"] = binding["world_digest"] = "0" * 64
+    binding["naming_vocabulary"] = canonical_sha256(writer["naming_catalog"])
+
+    def key(kind: int, spelling: str) -> int:
+        return packed(kind, managym.catalog_token_value(spelling))
+
+    text = TOKEN_KINDS["text"]
+    variant = TOKEN_KINDS["variant"]
+    new_key = key(text, new_name)
+    seeded_key = key(text, "Ally Token")
+    renamed_key = key(variant, "Effect::Counter")
+    retired_key = key(variant, "Effect::CounterAbility")
+    rows = dict(
+        zip(buffers[token_keys].tolist(), buffers[token_rows].tolist(), strict=True)
+    )
+    renamed_row = rows[renamed_key]
+    retired_row = rows[new_key]
+    seed_row = rows[key(text, "Ally")]
+    rows[key(variant, "Effect::CounterSpell")] = rows.pop(renamed_key)
+    rows[retired_key] = rows.pop(new_key)
+    del rows[seeded_key]
+    reference = TOKEN_KINDS["definition_ref"] << 32
+    assert reference + new_card not in rows
+    rows = {
+        k - (reference + new_card < k < reference + (1 << 32)): row
+        for k, row in rows.items()
+    }
+    buffers[token_keys] = np.asarray(sorted(rows))
+    buffers[token_rows] = np.asarray([rows[k] for k in buffers[token_keys]])
+    buffers[programs] = np.delete(buffers[programs], new_card, axis=0)
+    buffers[programs][0, 0] = retired_row
+    lengths = "semantic_cards.lengths"
+    buffers[lengths] = np.delete(buffers[lengths], new_card)
+    definitions = "semantic_cards.definition_rows"
+    lookup = np.delete(buffers[definitions], new_card + 1)
+    buffers[definitions] = lookup - (lookup > new_card + 1)
+    name_defs = "name_candidates.definitions"
+    lookup = buffers[name_defs][name_indices]
+    buffers[name_defs] = lookup - (lookup > new_card + 1)
+    buffers["name_candidates.program_rows"] = buffers[definitions][buffers[name_defs]]
+
+    # Distinguish Adam rows even for parameters unused by the fixture's games.
+    steps = json.loads(header["param_steps"])
+    for name in (token_table, name_table):
+        steps[name] = int(tensors["adam/step"])
+        raw = tensors[f"raw/{name}"]
+        indices = np.arange(1, len(raw) + 1, dtype=np.float32)[:, None]
+        tensors[f"adam/exp_avg/{name}"] = np.broadcast_to(indices / 4096, raw.shape)
+        tensors[f"adam/exp_avg_sq/{name}"] = np.broadcast_to(indices / 8192, raw.shape)
+    for field in ("raw", "ema", "adam/exp_avg", "adam/exp_avg_sq"):
+        tensors[f"{field}/{name_table}"] = tensors[f"{field}/{name_table}"][
+            name_indices
+        ]
+    raw = {
+        k.removeprefix("raw/"): value
+        for k, value in tensors.items()
+        if k.startswith("raw/")
+    }
+    record.update(world_binding=json.dumps(binding), writer_catalog=json.dumps(writer))
+    receipt = policy_from_arrays(raw, buffers, record).receipt()
+    record["architecture"] = receipt.model_dump_json()
+    inputs["policy_input"]["buffers"] = buffer_digests(buffers)
+    header.update(
+        policy=json.dumps(record),
+        inputs=json.dumps(inputs),
+        param_steps=json.dumps(steps),
+    )
+    source = tmp_path / "earlier-learner.safetensors"
+    sibling = tmp_path / "earlier-raw.safetensors"
+    write_safetensors(source, {**tensors, **checkpoint_buffer_arrays(buffers)}, header)
+    write_safetensors(sibling, {**raw, **checkpoint_buffer_arrays(buffers)}, record)
+
+    arm = parent.model_copy(
+        update={
+            "pretrained": source,
+            "learning": parent.learning.model_copy(update={"warmup_updates": 1}),
+        }
+    )
+    published, _ = backend.load_policy(sibling)
+    fresh = loop.fresh_iteration(arm, backend=backend, seed=92, out=tmp_path / "fresh")
+    assert fresh.counts.optimizer_updates > int(tensors["adam/step"])
+    same_arrays(
+        backend.state.policy_arrays(fresh.raw), backend.state.policy_arrays(published)
+    )
+
+    out = tmp_path / "out"
+    monkeypatch.setenv("ETUDE_OUT", str(out))
+
+    def train(*, resume: bool = False) -> None:
+        with recording(
+            experiment="test",
+            run="catalog-fork",
+            clocks=CLOCKS,
+            directory=tmp_path / "track",
+            resume=resume,
+        ) as run:
+            self_play(arm, run, updates=1, backend=backend)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            loop, "step", Mock(side_effect=RuntimeError("interrupted before save"))
+        )
+        with pytest.raises(RuntimeError, match="interrupted before save"):
+            train()
+    initial = out / "policies/00000000-learner.safetensors"
+    restored, restored_header = read_safetensors(initial)
+    np.testing.assert_array_equal(restored["adam/step"], tensors["adam/step"])
+    assert json.loads(restored_header["param_steps"]) == steps
+    bound_rows = dict(
+        zip(
+            restored[f"buffer/{token_keys}"].tolist(),
+            restored[f"buffer/{token_rows}"].tolist(),
+            strict=True,
+        )
+    )
+    assert new_key in bound_rows
+    assert retired_key not in bound_rows
+    np.testing.assert_array_equal(restored[f"buffer/{programs}"][new_card], new_program)
+    bound_retired = restored[f"buffer/{programs}"][0, 0]
+    bound_names = {
+        candidate.name: i for i, candidate in enumerate(managym.naming_catalog(), 1)
+    }
+    writer_names = {
+        candidate["name"]: i for i, candidate in enumerate(writer["naming_catalog"], 1)
+    }
+    retained_name = writer["naming_catalog"][0]["name"]
+    assert bound_names[retained_name] != writer_names[retained_name]
+    for field in ("raw", "ema", "adam/exp_avg", "adam/exp_avg_sq"):
+        old = tensors[f"{field}/{token_table}"]
+        bound = restored[f"{field}/{token_table}"]
+        np.testing.assert_array_equal(bound[bound_rows[renamed_key]], old[renamed_row])
+        np.testing.assert_array_equal(bound[bound_retired], old[retired_row])
+        weights = field in ("raw", "ema")
+        np.testing.assert_array_equal(
+            bound[bound_rows[new_key]], old[1:].mean(0) if weights else 0
+        )
+        np.testing.assert_array_equal(
+            bound[bound_rows[seeded_key]], old[seed_row] if weights else 0
+        )
+        old = tensors[f"{field}/{name_table}"]
+        bound = restored[f"{field}/{name_table}"]
+        np.testing.assert_array_equal(
+            bound[bound_names[retained_name]], old[writer_names[retained_name]]
+        )
+        np.testing.assert_array_equal(
+            bound[bound_names[new_name]], old[1:].mean(0) if weights else 0
+        )
+    same_arrays(
+        {
+            k.removeprefix("raw/"): value
+            for k, value in restored.items()
+            if k.startswith("raw/")
+        },
+        backend.state.policy_arrays(published),
+    )
+    started, _ = backend.load_policy(initial.with_name("00000000-raw.safetensors"))
+    same_decisions(published, started, arm)
+    initial.unlink()
+    source.unlink()
+    train(resume=True)
+    same_arrays(read_safetensors(initial)[0], restored)
+
+    buffers[token_keys][0] = packed(variant, 12345)
+    inputs["policy_input"]["buffers"] = buffer_digests(buffers)
+    header["inputs"] = json.dumps(inputs)
+    write_safetensors(source, {**tensors, **checkpoint_buffer_arrays(buffers)}, header)
+    with pytest.raises(
+        ValueError, match="unexplained record_token key.*token_renames.rs"
+    ):
+        loop.fresh_iteration(
+            arm, backend=backend, seed=92, out=tmp_path / "unknown-key"
+        )
+
+
 def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discovery(
     tmp_path: Path,
 ) -> None:
@@ -363,6 +600,11 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
     assert [summary.path for summary in summaries] == [result.checkpoint]
 
     arm = fork_settings().model_copy(update={"pretrained": milestone})
+    belief = arm.model_copy(
+        update={"model": arm.model.model_copy(update={"belief_count_buckets": 1})}
+    )
+    with pytest.raises(ValueError, match="self-play does not produce belief inputs"):
+        loop.fresh_iteration(belief, backend=backend, seed=92, out=tmp_path / "belief")
     teacher = arm.model_copy(
         update={
             "teacher": milestone,
@@ -449,6 +691,84 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
             backend=backend,
             seed=92,
             out=tmp_path / "reordered",
+        )
+
+    exact = json.loads(header["policy"])
+    binding = json.loads(exact["world_binding"])
+    assert binding["setups"]
+    binding["naming_vocabulary"] = "0" * 64
+    exact["world_binding"] = json.dumps(binding)
+    different = tmp_path / "different-names.safetensors"
+    write_safetensors(different, expected, {**header, "policy": json.dumps(exact)})
+    with pytest.raises(
+        ValueError, match="world/setup/input binding differs.*naming_vocabulary"
+    ):
+        loop.fresh_iteration(
+            arm.model_copy(update={"pretrained": different}),
+            backend=backend,
+            seed=92,
+            out=tmp_path / "different-names",
+        )
+
+    legacy_tensors = {
+        key: value for key, value in expected.items() if not key.startswith("buffer/")
+    }
+    legacy_header = {key: value for key, value in header.items() if key != "policy"}
+    policy_input["policy_input"]["buffers"] = {}
+    legacy_header["inputs"] = json.dumps(policy_input)
+    legacy = tmp_path / "legacy-learner.safetensors"
+    write_safetensors(legacy, legacy_tensors, legacy_header)
+    with pytest.raises(ValueError, match="incompatible buffer"):
+        loop.fresh_iteration(
+            arm.model_copy(update={"pretrained": legacy}),
+            backend=backend,
+            seed=92,
+            out=tmp_path / "legacy-buffers",
+        )
+
+    second_moment = next(key for key in expected if key.startswith("adam/exp_avg_sq/"))
+    for value, reason in ((-1, "negative second moment"), (np.nan, "nonfinite moment")):
+        damaged = tmp_path / f"{reason}.safetensors"
+        corrupt = expected[second_moment].copy()
+        corrupt.flat[0] = value
+        write_safetensors(damaged, {**expected, second_moment: corrupt}, header)
+        with pytest.raises(ValueError, match=reason):
+            loop.fresh_iteration(
+                arm.model_copy(update={"pretrained": damaged}),
+                backend=backend,
+                seed=92,
+                out=tmp_path / reason,
+            )
+
+
+def test_learner_fork_refuses_catalog_drift_with_hashed_records(tmp_path: Path) -> None:
+    settings = sampled_fork_settings()
+    parent = settings.model_copy(
+        update={
+            "model": settings.model.model_copy(update={"record_vocabulary": "hashed"})
+        }
+    )
+    backend = installed_backend("torch")
+    result = loop.fresh_iteration(
+        parent, backend=backend, seed=42, out=tmp_path / "parent"
+    )
+    source = result.checkpoint.with_name("00000001-learner.safetensors")
+    tensors, header = read_safetensors(source)
+    record = json.loads(header["policy"])
+    for key in ("world_binding", "writer_catalog"):
+        saved = json.loads(record[key])
+        saved["world_digest"] = "0" * 64
+        record[key] = json.dumps(saved)
+    write_safetensors(source, tensors, {**header, "policy": json.dumps(record)})
+    with pytest.raises(
+        ValueError,
+        match="rebinding card programs requires the catalog record vocabulary",
+    ):
+        loop.fresh_iteration(
+            parent.model_copy(update={"pretrained": source}),
+            backend=backend,
+            seed=92,
+            out=tmp_path / "arm",
         )
 
 

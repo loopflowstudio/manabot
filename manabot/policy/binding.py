@@ -42,6 +42,32 @@ class BindingReport:
         )
 
 
+@dataclass(frozen=True)
+class RowBinding:
+    """Writer row of each bound row, or -1 for a key the writer never learned.
+
+    A new spelling can borrow another row's weights without its Adam history.
+    """
+
+    sources: np.ndarray
+    weight_seeds: tuple[tuple[int, int], ...] = ()
+
+    def weights(self, values: np.ndarray) -> np.ndarray:
+        sources = self.sources.copy()
+        for target, source in self.weight_seeds:
+            sources[target] = source
+        bound = values[sources]
+        missing = sources < 0
+        if missing.any():
+            bound[missing] = values[1:].mean(axis=0)
+        return bound
+
+    def moments(self, values: np.ndarray) -> np.ndarray:
+        bound = values[self.sources]
+        bound[self.sources < 0] = 0
+        return bound
+
+
 def packed(kind: int, value: int) -> int:
     return int(record_key(kind, np.asarray(value)))
 
@@ -86,18 +112,15 @@ def renamed_name_texts() -> list[tuple[int, int]]:
 
 
 def named_rows(
-    weights: np.ndarray, old: Sequence[str], current: Sequence[str]
-) -> np.ndarray:
-    if len(old) + 1 != len(weights) or len(set(old)) != len(old):
+    writer_rows: int, old: Sequence[str], current: Sequence[str]
+) -> RowBinding:
+    if len(old) + 1 != writer_rows or len(set(old)) != len(old):
         raise ValueError("writer names do not identify every learned row")
     missing = set(old).difference(current)
     if missing:
         raise ValueError(f"missing learned naming rows: {sorted(missing)}")
     indices = {name: i for i, name in enumerate(old, 1)}
-    mean = weights[1:].mean(axis=0)
-    return np.stack(
-        [weights[0], *(weights[indices[n]] if n in indices else mean for n in current)]
-    )
+    return RowBinding(np.array([0, *(indices.get(n, -1) for n in current)]))
 
 
 def bind_catalog(
@@ -130,7 +153,8 @@ def bind_catalog(
     stored_names = [item["name"] for item in writer["naming_catalog"]]
     names = [item["name"] for item in current["naming_catalog"]]
     params = dict(bound.parameters)
-    params[name_param] = named_rows(params[name_param], stored_names, names)
+    rows = named_rows(len(params[name_param]), stored_names, names)
+    params[name_param] = rows.weights(params[name_param])
     name_defs = np.array(
         [0]
         + [
@@ -144,8 +168,14 @@ def bind_catalog(
     buffers["name_candidates.program_rows"] = buffers["semantic_cards.definition_rows"][
         name_defs
     ]
-    return replace(bound, parameters=params, buffers=buffers), replace(
-        report, new_names=len(set(names) - set(stored_names))
+    return (
+        replace(
+            bound,
+            parameters=params,
+            buffers=buffers,
+            row_bindings={**bound.row_bindings, name_param: rows},
+        ),
+        replace(report, new_names=int(np.count_nonzero(rows.sources < 0))),
     )
 
 
@@ -199,18 +229,27 @@ def rebind(
     )
     result = dict(checkpoint.buffers)
     result.update({prefix + name: value for name, value in buffers.items()})
-    return replace(checkpoint, parameters=params, buffers=result), BindingReport(
-        stored_programs=len(programs),
-        changed_programs=binding.changed_programs,
-        new_tokens=binding.new_tokens,
-        new_names=0,
-        retired_keys=binding.retired_keys,
-        renamed_keys=binding.renamed_keys,
+    return (
+        replace(
+            checkpoint,
+            parameters=params,
+            buffers=result,
+            row_bindings={token_param: binding.rows},
+        ),
+        BindingReport(
+            stored_programs=len(programs),
+            changed_programs=binding.changed_programs,
+            new_tokens=binding.new_tokens,
+            new_names=0,
+            retired_keys=binding.retired_keys,
+            renamed_keys=binding.renamed_keys,
+        ),
     )
 
 
 @dataclass(frozen=True)
 class TokenBinding:
+    rows: RowBinding
     changed_programs: int
     new_tokens: int
     retired_keys: int
@@ -288,18 +327,10 @@ def rebind_program_tokens(
     writer_to_bound[retired_rows] = np.arange(len(move), len(move) + len(retired_rows))
     # Stored programs keep their original row. Seed the new spelling only after
     # that mapping is fixed, and only if the writer never learned the new row.
-    for target, source in seeds.items():
-        if move[target] == -1:
-            move[target] = source
-    unseen = move == -1
-    table = np.empty(
-        (len(move) + len(retired_rows), weights.shape[1]), dtype=weights.dtype
+    weight_seeds = tuple(
+        (target, source) for target, source in seeds.items() if move[target] == -1
     )
-    runtime_table = table[:embedding_rows]
-    runtime_table[~unseen] = weights[move[~unseen]]
-    if unseen.any():
-        runtime_table[unseen] = weights[1:].mean(axis=0)
-    table[len(move) :] = weights[retired_rows]
+    rows = RowBinding(np.concatenate((move, retired_rows)), weight_seeds)
     lengths = buffers["lengths"].copy()
     tokens = buffers["tokens"]
     width = max(tokens.shape[1], old["tokens"].shape[1])
@@ -319,4 +350,7 @@ def rebind_program_tokens(
         tokens[row, :length] = stored
         lengths[row] = length
     buffers.update(tokens=tokens, lengths=lengths)
-    return table, TokenBinding(changed, int(unseen.sum()), retired, renamed)
+    new_tokens = embedding_rows - len(retained) - len(weight_seeds)
+    return rows.weights(weights), TokenBinding(
+        rows, changed, new_tokens, retired, renamed
+    )
