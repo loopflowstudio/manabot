@@ -151,3 +151,13 @@ the incoming additions alongside the permission definitions and regression.
   All 12 route codes occurred in the resulting offers.
 - Keep the exact label comparison to the original base. Use the synced
   base as a second control to attribute label changes from the VOW sync.
+
+## MTG-726 decisions after concept review 3 (reversible, taken headless)
+
+- **Q1 → 1a:** add `PlayCost::OwnManaCost` and `is_alternative()`; the four
+  granted-flashback cards author it and legality stops reading `LeaveStack::Exile`
+  for "is this an alternative cost". Passed over: keep the departure inference
+  until jump-start lands. Adds one program token inside the declared pilot break.
+- **Q2 → 2a:** resolve each route's permission once per offer in this Task
+  (`Arc<StaticPlay>`, scope-only accessor). Passed over: only if CI's Engine
+  Budget fails.

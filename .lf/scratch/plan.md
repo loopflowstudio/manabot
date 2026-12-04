@@ -49,8 +49,10 @@ Included small unifications in the same Task:
 - Curated release benchmarks (`bench_steps`, `bench_search`) keep exact baseline
   digests and stay within the 10% CI performance budget.
 - Paired release games (curated matchup + permission-heavy decks covering every
-  migrated route) match base commit `b394e5e27` on every action count, offer
-  label, choice, and winner.
+  migrated route) match the synced base `cae2b0cf2` on every action count, offer
+  label, choice, and winner, and the original base `b394e5e27` on everything but
+  the `SelectCard` → `Select <card name>` labels that `cae2b0cf2` brought from
+  `main` (concept review 3, evidence call 1). Met in Pass 4; rerun after Pass 5.
 - `uv run python scripts/public_api.py check` passes with zero public API breaks;
   Academy fixtures refresh with matching offer labels; `token_renames.rs` passes
   all vocabulary checks; and the pinned pilot is updated once with a declared
@@ -442,42 +444,50 @@ Must survive intact:
 
 ## Review targets
 
-The next concept review passes when, on the built code:
+Targets 1–6 of concept review 2 were met on the built code (concept review 3,
+`.lf/scratch/concept-review.page.html`, at `261b321b5`). The next review passes
+when, on the built code:
 
-1. No static ability can be written without a scope and no grant without a
-   duration: `PlayScope` and `PlayDuration` have no default and no
-   `Exact` / `WhileActive`; statics hold `StaticPlay`, grants hold `PlayTerms` +
-   `until`.
-2. `StaticAbility::Flashback` / `Disturb` / `Foretell` remain in definitions;
-   `play_permission()` is the evaluator's only reader. Keyword statics feed
-   codes 4/9/10 and printed labels through `PlayKeyword`; engine-made grants
-   feed `CastPermissionData.{foretold, on_adventure, prepared}` through
-   `PlayKeyword`; "flashback" on a grant or non-keyword static (wire booleans,
-   code 5, "with granted flashback") reads `LeaveStack::Exile`, and every
-   flashback-shaped term is built by `PlayTerms::flashback`.
-3. A once-each-turn spent record and a pending cast survive another
-   permission's source leaving: a test with Muldrotha and Vizier of the
-   Menagerie (Vizier earlier), Muldrotha cast-from-graveyard used, Vizier dies,
-   offers no second creature from the graveyard that turn; and a payment that
-   sacrifices the route's own source (Omniscience sacrificed as an additional
-   cost of the spell it makes free) still resolves to the announced cost and
-   stack departure.
-4. One max-hand-size spelling: `Modification::MaxHandSize(Set | Adjust | Unlimited)`;
-   `mkm`, `fdn`, `war`, `tla`, `mh3`, `vow` cards migrated; the
-   `NO_MAXIMUM_HAND_SIZE` column unchanged.
-5. `play_route_code` matches the table in §2, with a catalog-wide test that every
-   registered permission maps to a code by that table.
-6. One offer per distinct cast: Omnipresence + Omniscience give prices `[1, 0]`
-   on Lightning Bolt (pinned, `fra.rs`); Vizier + Hakoda give one library offer
-   for a creature Ally on top; a flashback sorcery under Iroh gives one
-   graveyard offer at equal cost and two at unequal cost; Vizier + Cemetery
-   Illuminator keep both (codes 3 and 11). No collection-time dedupe exists.
+1. **Alternative cost is a cost fact** (review 3 finding 1). `PlayCost` has
+   `OwnManaCost` ("an alternative cost equal to its mana cost") and
+   `is_alternative()` (`!= Normal`). Recoup, Sphinx of Forgotten Lore,
+   Stingcaster Mage and Iroh's second static author
+   `PlayTerms::flashback(PlayCost::OwnManaCost)`. No legality read in
+   `play.rs` (cleave admission, ~464; alternative-cost availability, ~1357)
+   consults `leave_stack`; both ask `terms.cost.is_alternative()`. A directed
+   test shows a `Normal`-cost permission that exiles on departure still allows
+   the card's own alternatives, and the Iroh cleave refusal and target-6 offer
+   counts (Iroh + flashback sorcery: one offer at equal cost, two at unequal)
+   still hold. `OwnManaCost` is classified in `token_renames.rs` inside the
+   already-declared pilot break; no offer, label, route code or wire field moves.
+2. **One resolution per route per offer** (review 3 finding 2).
+   `permitted_priority_casts` resolves each admitted route's permission once
+   and passes `&PlayPermission` (or equivalent borrowed view) to `cast_choices`,
+   `permits_spell`, the `RouteCast` signature, `casting_mana_cost` and
+   `alternative_cost_available`; static entries hold `Arc<StaticPlay>` (or are
+   borrowed) so resolution never clones a `StaticPlay`; `play_routes` tests a
+   card's keyword scope through a scope-only accessor without building terms.
+   A `bench_states` board with Omniscience, Vizier, Muldrotha and a full
+   graveyard exists and its instruction count drops or holds versus `38e7f5b3a`'s
+   shape. Behavior unchanged: Pass 4's parity driver against `cae2b0cf2` stays
+   byte-identical and `bench_steps`/`bench_search` digests stay exact.
+3. **`RouteCast` says how to extend it**: a comment on the struct that any
+   non-mana `PlayCost` variant must enter the signature (review 3 note 1).
 
 ## Deferred findings
 
 - **`keyword: Option<PlayKeyword>` on `Effect::GrantPlay` (Option B)** — Drop
   for now: adds a field an author can contradict for one label. File a Task
   when a card asks "does this card have flashback" or jump-start lands.
+- **Codes and labels classify shapes twice** (`PlayPermission::code`,
+  `action.rs:155-205`) — Drop: both outputs frozen and total; share an enum
+  when a third reader appears (review 3 note 2).
+- **Longer authoring for plain cases** (Hakoda 6→9 lines, Iroh 1→26) — Drop:
+  no constructor helpers until HOB 4 / FIN 6 show which shapes repeat
+  (review 3 note 4).
+- **Stale `CastPermissions` names** (`spent_types` records every limited route;
+  `grants` serialized as `exile_grants`) — Fix in Pass 5 only if the files are
+  already open for target 1; otherwise Drop (review 3 note 3).
 ## Docs written
 
 - `docs/engine.md` (`### Play permissions` under `## Cards as programs`)
@@ -589,3 +599,20 @@ The Pass 3 verifier covers the measured engine and Python code with 2,724
 Rust and 307 Python tests. The Pass 4 verifier selected no local checks
 in 0.20 s for the scratch-only diff. Driver formatting and diff whitespace
 checks passed.
+
+### Pass 5 — Alternative cost as a cost, one resolution per offer
+
+Concept review 3 (`583b391dd`) found the concepts aligned and all six prior
+targets met; it left two in-scope fixes, taken headless as its recommended
+answers (1a, 2a; questions.md). Deliver review targets 1–3 above in one pass:
+`PlayCost::OwnManaCost` + `is_alternative()` on four cards and two `play.rs`
+reads; resolve each route once with `Arc<StaticPlay>` and a scope-only
+accessor; add the permission-heavy `bench_states` board; then rerun the Pass 4
+parity driver (`mtg-726-parity/README.md`, candidate = Pass 5 head vs
+`cae2b0cf2`) and `bench_steps`/`bench_search` digests. Teaches whether the
++0.54% / +2.15% instruction cost is the repeated resolution.
+
+Pass 4 evidence calls, settled by review 3: the original-base label criterion
+is met in substance (the `SelectCard` labels come from `cae2b0cf2`); local
+wall-clock at host load 115–182 is not evidence; CI's Engine Budget run decides
+(instructions +3.00% vs the budget reference, inside the 10% gate).
