@@ -1,37 +1,39 @@
-at: 7c030ddb90116403ad6a1b68fe6f61477f2e6989
+at: 5150ba01cb61aac5b54b88e9b3d83d4f1714e8ca
 first:
   - path: experiments/reports/eval_throughput.md
-    why: Matched CUDA throughput, outcomes and profiling evidence
+    why: Matched CUDA throughput, Commands and winners
   - path: docs/evaluation.md
-    why: Arena profiles, timing and evidence
-  - path: scratch/plan.md
-    why: Frozen workloads, CUDA setup and retained evidence
+    why: Layout choices for evaluation, Academy and collection
   - path: docs/training.md
-    why: Collection scopes and recorded execution settings
+    why: Collection settings and recorded execution
   - path: manabot/policy/inference.py
-    why: Frozen projection, execution layouts and masked host forwards
+    why: Layout resolution, host projection and masked forwards
   - path: manabot/backends/inference.py
-    why: Bind the checkpoint to its device and layout
+    why: Bind device, precision and projection to each checkpoint
   - path: manabot/eval/agents.py
-    why: Resident inputs and shared checkpoint sampler
+    why: Resident policy keys and per-seat sampling
+  - path: manabot/eval/vector.py
+    why: Group evaluation and search by resident policy
   - path: manabot/sim/policy_provider.py
-    why: Academy search and interactive play
+    why: Academy checkpoint play and search
   - path: manabot/backends/torch/collection.py
     why: Live weights and grouped sampling
   - path: manabot/backends/mlx/collection.py
     why: Lazy execution and grouped readback
   - path: manabot/training/state/run_record.py
-    why: Effective collection profile in each attempt
+    why: Resolved collection layout in each attempt
   - path: experiments/eval_throughput.py
-    why: Matched arena trials and separate diagnostics
+    why: Timed evaluation trials and separate diagnostics
+  - path: experiments/search_sweep.py
+    why: Benchmark defaults, projection ablations and matched rollouts
   - path: experiments/eval_precision_profile.py
     why: Replay captured batches and individual decisions
-  - path: experiments/search_sweep.py
-    why: Capped champion comparisons through the shared evaluator
   - path: tests/eval/test_vector_eval.py
-    why: Replay, search parity and forward accounting
+    why: Replay, independent search parity and forward accounting
   - path: tests/academy/test_search_baseline.py
-    why: Cached catalog and identical checkpoint outputs
+    why: Checkpoint parity with a resident catalog
   - path: tests/training/test_collection.py
-    why: Collection after live weights change
+    why: Sampling after live weights change
+  - path: scratch/plan.md
+    why: Frozen workload and verification receipts
 hide: []
