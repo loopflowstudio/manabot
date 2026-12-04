@@ -35,6 +35,10 @@ Env dispatch, observations and Command/offer actors read that chooser directly;
 never remap it again. Player control grants in-game inspection through native
 `shares_information`, never private sideboard access or outside-game selection.
 
+Use distinguishable objects in fixtures that need a live object choice.
+The engine folds interchangeable objects into one offer, which automatic
+decision skipping can take before the fixture observes it.
+
 A `ForPlayer` instruction changes who performs its effects. The resolving
 spell or ability keeps its controller across that scope and any choice in
 it. Discard replacements use that controller to determine who caused the
@@ -132,7 +136,9 @@ the card's object id.
   `action_overflow=first-legal` may truncate policy input. The TLA pilot
   uses it with 64 policy slots and aggregate replay-linked diagnostics.
   Native legality and Academy retain all choices,
-  and an omitted overflow policy means error.
+  and an omitted overflow policy means error. Native priority orders every
+  spell cast before pass, so a sampled pass guarantees its retained action
+  prefix still contains every cast offer.
 - Model and name rules state and observation fields directly after the
   Comprehensive Rules, not derived consequence flags; new state reaches policy
   input, LLM text and learning tokens together. To extend an enum that crosses

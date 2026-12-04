@@ -190,6 +190,48 @@ fn necrodominance_pays_any_amount_of_life_to_draw_that_many() {
     assert!(s.game().is_game_over(), "paying all 20 life loses");
 }
 
+#[test]
+fn necrodominance_projects_paid_life_during_draw_replacement() {
+    use managym::{
+        agent::{
+            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
+            record_vocabulary::missing_program_tokens,
+        },
+        cards::tokens::{name_value, TokenKind},
+        state::{ability::Effect, card::ReplacementEffect},
+    };
+
+    let mut s = necrodominance_setup(&["Eruth, Tormented Prophet"]);
+    let eruth = s.force_permanent_on_battlefield(0, "Eruth, Tormented Prophet");
+    let object = s.game().permanent_object(eruth).unwrap();
+    let [ReplacementEffect::DrawInstead { effects, .. }] = s.game_mut().state[object]
+        .replacement_effects
+        .as_mut_slice()
+    else {
+        panic!("Eruth has one draw replacement");
+    };
+    // Suspend inside the replacement without relying on draw replacement ordering.
+    *effects = vec![Effect::Scry { count: 1 }];
+    to_life_payment(&mut s);
+    let assert_admitted = |s: &Scenario, name| {
+        let observation = Observation::new(s.game(), []);
+        InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+        let key = (TokenKind::Variant as u16, name_value(name));
+        let frame = observation
+            .continuation
+            .iter()
+            .find(|frame| frame.effect_execution.contains(&key))
+            .unwrap_or_else(|| panic!("missing {name}"));
+        assert!(missing_program_tokens(&frame.effect_execution).is_empty());
+    };
+    assert_admitted(&s, "EntryChoiceKind::LifeToPay");
+    pay_life(&mut s, 1);
+    assert_eq!(s.life(0), 19);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
+    assert_eq!(s.action_space().actions.len(), 2);
+    assert_admitted(&s, "EntryChoice::Number");
+}
+
 /// Choose "Pay `amount` life" from the offered amounts, descending into the
 /// group of at most 64 that holds it when the amounts are grouped.
 fn pay_life(s: &mut Scenario, amount: u32) {

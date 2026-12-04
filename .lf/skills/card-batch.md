@@ -8,13 +8,17 @@ Aim for faithful cards and a clear, simple, elegant, performant engine. Plan a
 unification slice whenever the cohort extends a split vocabulary or edits a
 cramped owner.
 
-1. Read the cohort, its interaction examples and the set ledger. Check each
-   card against the native rules types (`managym/state/`) and catalog
-   (`managym/cards/`), not the ledger's tags. Sort the batch into cards that
-   compose from today's types, cards waiting on a small shared primitive, and
-   cards waiting on an authority another Task owns. Mark the last group
-   pending in the ledger with the missing authority; write no one-off
-   shortcuts for them.
+1. Read the cohort and its interaction examples. For work on a target list, run
+   the [coverage report](../../managym/cards/tests/cards/README.md#coverage)
+   with `--missing`, as in this Hobbit example.
+   `uv run python scripts/cards/coverage.py report --set hob --missing`.
+   The report prints the full card judgment. Use its Oracle ID when editing
+   or removing the row in `.lf/wave/coverage/review.jsonl`. Review identities
+   with blank cohorts before assigning them to a batch. Check each card against
+   the native rules types (`managym/state/`) and catalog (`managym/cards/`).
+   Group cards that compose from today's types, cards that need a small shared primitive, and
+   cards that need an authority another Task owns. Record the missing authority
+   and owning Task in the plan, and add any new rules judgment to the review row.
 2. For each new or reshaped shared mechanism, name the Comprehensive Rule,
    its single engine owner, and its wire and observation shapes. Compose selectors, conditions,
    triggers, effects and replacements independently. Reshape an existing type

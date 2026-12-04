@@ -1,343 +1,299 @@
-# MTG-725: Raise `tla-v3` schedule and screen/champion update horizons
+# MTG-736: Register EntryChoice::Number and enforce exhaustive runtime program vocabulary checks
 
 ## User-visible outcome
 
-Standing `tla-v3` self-play runs (`w384l8`, `epochs=1`, `minibatch_rows=256`,
-`lr_max=1e-4`, ~40–45 Adam steps/update) use horizons sized for 1-epoch packed
-updates:
+v11 catalog policies prepare and train on games containing `By Invitation Only`,
+`Necrodominance`, and every other runtime-projected suspension without failing
+with `ValueError: policy received a program token outside the vocabulary`.
+Adding a new variant to any runtime-serialized enum or a new field to any
+runtime-serialized struct fails `cargo test` at compile time until it is
+explicitly registered or handled in the exhaustive witness suite, preventing
+silent drift between `managym` rules types and `managym.runtime_tokens()`.
 
-- `manabot.recipes.tla_trophy.settings()` uses
-  `IterationSchedule(steps=4000, reference_steps=REFERENCE_UPDATES)` (up from
-  `steps=2000`), keeping LR at `1e-4` through `u800` (`tau=0.01023`) instead of
-  decaying below `1e-4` after `u460`, and reaching the same terminal rate
-  (`lr=1.99e-5`, `tau=0.00631`) at `u4000` (~160–180k Adam steps) instead of
-  `u2000` (~90k Adam steps).
-- `MEDIUM` runs 800 updates (`checkpoint_every=100`, `44 h`, `$6.00`, `8`
-  attempts per seed) so a 2-seed screen gets ~32–36k Adam steps and fits
-  cleanly on 2-slot Colab L4 (~26 h, ~$3.50/seed) and 4–6-slot RunPod L40S
-  (~16–23 h, ~$4.20–$4.50/seed).
-- `LARGE` runs 4,000 updates (`checkpoint_every=200`, `140 h`, `$18.00`, `16`
-  attempts) for full champion training.
-- Trials built from `experiments/tla_trial_template.py` against frozen `tla-v2`
-  (or `tla-v1`) cohorts continue to schedule and score both equal-time and
-  equal-updates comparisons without breaking archived pins or crashing in
-  `endpoint_results`.
-- Docs and `.lf/skills/experiment-design.md` document the raised horizons and
-  note that short screens can alternatively warm-Adam fork from a mature
-  champion's `out/policies/NNNNNNNN-learner.safetensors` milestone.
+**Done when:**
+- A suspended `By Invitation Only` resolution after choosing a number (and
+  `Necrodominance` at its life-payment choice and when suspended on a post-choice
+  draw replacement) passes debug `Observation::new(&game, [])`,
+  `InputRows::read(...)`, `missing_program_tokens(&frame.effect_execution) == ∅`,
+  and Python v11 policy preparation without error.
+- `managym.runtime_tokens()` includes `(3, "EntryChoice::Number", 0x08c00736)`,
+  `(1, "/EntryChoice::Number", 0x6317e6a4)`, `(6, "cycling", 0x7e695746)`, and every
+  resolving `CostComponent` variant and field emitted by `Decision::Payment`.
+- Every audited runtime-serialized engine-crate enum and struct is registered
+  from one witness per variant (pattern => value) in
+  `managym/src/agent/record_vocabulary.rs`: the macro expands to an exhaustive
+  match with no wildcard arms, and `register_runtime_tokens` serializes the
+  witness values instead of reading typed name lists. Struct witnesses are
+  complete literals with no `..Default::default()`. A new variant or field
+  fails to compile until its witness exists, and no further string is needed.
+  (Revised by concept review 1, choice 1a.)
+- Debug Rust suites (`record_vocabulary`, `effect_execution`, `vow`, `mh3`,
+  `observability`), `scripts/public_api.py check`, and Python tests
+  (`tests/model/test_effect_vocabulary.py`, `tests/model/test_admission.py`,
+  `tests/model/test_pinned_pilot.py`) all pass after an atomic extension rebuild.
 
-**Done when** `uv run etude check experiments/tla_trial_template.py` prints two
-`u800` / `44 h` / `$6.00` runs, `tla_trophy.settings(Config())` resolves
-`IterationSchedule(steps=4000, reference_steps=10_000)`, offline Etude
-scheduling, endpoint readout and report page builds pass for both `MEDIUM`
-(`u800`) and `LARGE` (`u4000`) against frozen `tla-v2`/`tla-v1` cohorts and
-synthetic full-grid cohorts, frozen `tla_frontier` tests stay on their recorded
-`u400`/`50` schedule, and `public_api.py check` plus workflow/doc checks pass.
+## Demo & acceptance check
 
-## Demo and acceptance check
+1. Debug Rust exhaustive vocabulary & card observation regressions:
+   ```sh
+   CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 -p managym-engine -E 'test(record_vocabulary) | test(effect_execution)'
+   CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 -p managym-cards --test vow --test m --test observability -E 'test(by_invitation_only) | test(necrodominance) | test(every_effect_variant_reaches_the_learning_tokens)'
+   ```
+   Expected: all tests pass in debug with `TokenWriter::into_rules_tokens` debug
+   assertions active; `by_invitation_only` verifies `EntryChoice::Number` tokens
+   appear in `frame.effect_execution` and `missing_program_tokens` is empty.
 
-Demo command:
-
-```sh
-uv run etude check experiments/tla_trial_template.py
-```
-
-Expected output:
-
-```text
-experiments/tla_trial_template.py: ok, as a first launch sees it (no stored runs)
-training  2 runs, up to 88 machine-hours, $12.00
-  tla_trial_template/epochs-2@40901  max_hours 44  max_usd 6.00
-  tla_trial_template/epochs-2@40902  max_hours 44  max_usd 6.00
-next: etude launch experiments/tla_trial_template.py --quote
-```
-
-Headless acceptance check covering the recipe, cohorts, cross-horizon
-evaluation/endpoints/reports, frozen experiments, docs, workflows, and
-patch-clean API:
-
-```sh
-uv run --extra dev --extra artifacts --extra evaluation python -m pytest \
-  tests/training/test_tla_trophy_recipe.py \
-  tests/training/test_tla_trophy_cohort.py \
-  tests/eval/test_tla_control.py \
-  tests/eval/test_tla_endpoints.py \
-  tests/eval/test_tla_report.py \
-  tests/eval/test_tla_trophy_deals.py \
-  tests/eval/test_experiment_files.py \
-  tests/infra/test_context_docs.py -q
-uv run python scripts/public_api.py check
-uv run python scripts/check_loopflow_workflows.py
-```
+2. Native extension rebuild + Python v11 policy admission & live preparation:
+   ```sh
+   (cd managym && uv run --project .. --extra play maturin build --profile dev -i ../.venv/bin/python -m Cargo.toml -o target/wheels)
+   # atomically install matching _managym.cpython-313-darwin.so into managym/
+   uv run --no-sync python scripts/public_api.py check
+   uv run --no-sync python -m pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q
+   ```
+   Expected: `public_api.py check` passes; `test_effect_vocabulary.py` admits
+   `(1, 0x6317e6a4)` and `(3, 0x08c00736)` AND prepares a live suspended
+   `By Invitation Only` observation through v11 `ActorCritic`; `test_pinned_pilot.py`
+   reproduces the recorded pilot unchanged.
 
 ## Source of truth
 
-- Schedule and standing `tla-v3` hyperparameters: `manabot/recipes/tla_trophy.py`
-  (`RECIPE_VERSION = "tla-v3"`, `settings()`).
-- Standing launch presets and frozen control cohorts:
-  `manabot/recipes/tla_trophy_cohort.py` (`SMALL`, `MEDIUM`, `LARGE`,
-  `COHORTS`).
-- Cross-horizon checkpoint pairing and endpoint readout:
-  `manabot/eval/tla_control.py` (`time_comparisons`, `comparison_jobs`,
-  `endpoint_results`).
+- `managym/src/agent/record_vocabulary.rs`:
+  - `register_runtime_tokens` registers runtime-only symbols into `VOCABULARY.runtime`,
+    exposed to Python as `managym.runtime_tokens()`.
+  - `PROGRAM_VOCABULARY` is the union of `catalog_tokens(default_content_pack())`
+    and `VOCABULARY.runtime`.
+  - `missing_program_tokens` checks any token stream against `PROGRAM_VOCABULARY`
+    (ignoring numeric `Integer`/`Boolean` literals).
+- `managym/src/agent/effect_execution.rs`:
+  - `EXECUTION_TEXT` is the single list of text field/value labels written by
+    `Projection`; `register_runtime_tokens` imports it directly.
+- `managym/src/cards/tokens.rs`:
+  - `TokenWriter::into_rules_tokens` enforces `missing_program_tokens(&self.tokens).is_empty()`
+    via `debug_assert!` on the default content pack.
 
-## De-risked findings and design decisions
+## Audit findings (all runtime `rules_tokens` / `TokenWriter` call sites)
 
-### 1. Frozen controls end at `u400` / `u2000` while standing presets run to `u800` / `u4000`
+Every production runtime token emitter in `managym/src/` was audited (excluding
+`scene/`, which uses `rules_tokens_unchecked` with its own vocabulary):
 
-Verified by reading `manabot/eval/tla_control.py` and probing `time_comparisons`
-against `tla-v1` and `tla-v2`:
+1. **`managym/src/agent/effect_execution.rs`** (`Projection`, `characteristic_values`,
+   `copiable_values`):
+   - **Missing (MTG-736 production crash):** `EntryChoice::Number(u32)`
+     (`managym/state/src/permanent.rs:264`), serialized at lines 771, 1174, 1875.
+     `record_vocabulary.rs:358-361` omitted `"Number"`, causing missing keys
+     `(1, 0x6317e6a4)` (`Structure("/EntryChoice::Number")`) and
+     `(3, 0x08c00736)` (`Variant("EntryChoice::Number")`).
+   - **Missing (new audit finding):** `"cycling"` written at line 832
+     (`FrameCompletion::Activated { cycling: true, .. }`) is absent from
+     `EXECUTION_TEXT` (lines 130–344). Any cycling activation that suspends
+     during payment panics on `debug_assert!(EXECUTION_TEXT.contains(&name))` in
+     debug and fails v11 admission in release.
+   - **Missing (new audit finding):** `Decision::Payment(progress)` (line 2123)
+     serializes `progress.owed: Vec<CostComponent>`, populated by
+     `CostComponent::resolving(cost)` (`managym/src/flow/payment.rs:291-363`).
+     `record_vocabulary.rs:317-328` omits seven resolving variants produced by
+     `CostComponent::resolving`:
+     - `CostComponent::Forage { exiled }` (also missing `Field("exiled")`)
+     - `CostComponent::ExileFromGraveyard { predicate, remaining }`
+     - `CostComponent::Reveal(Box<CardPredicate>)`
+     - `CostComponent::Tap(TapCost, Toward)`
+     - `CostComponent::TapPower { power, toward, selected }` (`power` and `toward`
+       are in `catalog_tokens()` via `PaymentCost::TapPower`; `selected` is
+       skipped when empty)
+     - `CostComponent::AddCounters(CounterKind, u16)`
+     - `CostComponent::Source(How)`
+     The remaining six `CostComponent` variants (`ExileFromHand`, `TapPays`,
+     `RemoveSourceCounters`, `Loyalty`, `ExileGrantor`, `TapGrantor`) are
+     announced-only (`PendingChoice::Pay`, where `project_pending_payment` does
+     not serialize `payment.owed`; `TapPays`/`ExileGrantor`/`TapGrantor` also
+     hold raw `ObjectId`s).
+   - **Verified clean:** `EffectFrame.selected_from` is `Option<Arc<ZoneSelection>>`
+     (not `SelectionDomain`, which is never serialized); `CastChoices` always
+     clears `route: None` before serializing; `EventBinding::Moved` and
+     `EventBinding::Exploit` are projected structurally without serializing
+     their enum variants; `EventBinding::Countered` and `EventBinding::ExileLinked`
+     clear their `ObjectId` fields to `None` before serializing; `GameEvent` in
+     `FrameCompletion::Event` is restricted to the 4 operation completion events
+     (`Scried`, `Proliferated`, `Surveilled`, `LibrarySearched`).
+2. **`managym/src/agent/continuation.rs`** (lines 296, 725):
+   - Serializes `&[Effect]` (exhaustively guarded by `observability.rs`) and
+     `&CardPredicate` (for `DelayedTriggerEvent::TappedForMana`).
+3. **`managym/src/agent/observation.rs`** (lines 760, 800, 823, 1670, 3042):
+   - Serializes `ObjectSelector::NextSpellYouCast`, `StateBasedAction`, 9
+     `Modification` variants in `ContinuousEffectData::of_modification`,
+     `Mana::of_class(class, amounts)` (`Mana`, `ManaClass`, `ManaExpiry`,
+     `ManaRestriction`, `SpendPredicate`, `SpendEffect`), and `PaymentCost` in
+     `ward_program`. All currently in `catalog_tokens()` ∪ `runtime_tokens()`;
+     exhaustive witnesses will lock them down.
+4. **`managym/src/agent/observation_encoder.rs`** (lines 1297, 1312):
+   - Serializes `PlayGrantTerms` (including `PlayGrantExtension` in
+     `managym/src/agent/play_grant.rs`) and `(bool, CardType)`. `CardType::Kindred`
+     is already registered via `SourceQuality::ALL` (`record_vocabulary.rs:170-174`).
 
-- **Equal active time (`time_comparisons`) already works across horizons.**
-  Probed at speeds `0.95×`, `1.0×`, `1.5×`, `2.0×`:
-  - `MEDIUM` (`u100..u800`) vs `tla-v2` (`u50..u400`, `control_end = 31,872 s`):
-    stops once past `control_end`, pairing `u400` at `1.0×`, `u600` at `1.5×`,
-    and `u800` at `2.0×` against `V2_MEDIUM@u400`.
-  - `LARGE` (`u200..u4000`) vs `LARGE_40902` (`u100..u2000`, `206,866 s`):
-    pairs `u2000` at `1.0×`, `u3000` at `1.5×`, and `u3800` at `2.0×` against
-    `LARGE_40902@u2000`.
-- **Equal updates (`comparison_jobs` and `endpoint_results`) would break without
-  an explicit overlap target.** Currently `tla_control.py` hardcodes
-  `by_update[preset.updates] = endpoints` (L390) and
-  `updates = (preset.updates,) * len(controls)` followed by
-  `control.player(update)` (L595–597). Against frozen `tla-v1`/`tla-v2`
-  controls, `control.player(800)` and `control.player(4000)` raise `ValueError`.
-- **Chosen mechanism (`equal_update_target`):** Add a pure helper in
-  `manabot/eval/tla_control.py`:
-  ```python
-  def equal_update_target(preset: Preset, control: ControlRun) -> int | None:
-      return max(
-          (
-              pin.updates
-              for pin in control.checkpoints
-              if 0 < pin.updates <= preset.updates
-              and pin.updates % preset.checkpoint_every == 0
-          ),
-          default=None,
-      )
-  ```
-  - For frozen `tla-v1`/`tla-v2`, `equal_update_target` resolves to `u400`
-    (`MEDIUM`) and `u2000` (`LARGE`). For a future `tla-v3` cohort covering the
-    full grid, it resolves to `preset.updates` (`u800` / `u4000`).
-  - `comparison_jobs` schedules 160 deals (`full_deals`) for the last save at
-    `target` against `control.player(target)`, and 32 deals (`base_deals`) at
-    other shared updates divisible by `stride = 2 * preset.checkpoint_every`.
-  - `endpoint_results(..., family="equal-updates")` resolves each
-    `(seed, control)` row against `last_save_at(candidate.saved, target)` and
-    `control.player(target)` (returning `missing="no-final-update"` when `target`
-    is absent or the candidate has not reached `target` yet).
-  - Heuristic endpoint top-up (`deals 33–160`) and anchors (`deals 161–192`)
-    continue to use `candidate.final` (the last save at `preset.updates`:
-    `u800` / `u4000`).
-  - *Passed over (marked for review):* omitting equal-updates endpoints when a
-    frozen cohort ends before `preset.updates`. That would leave every `tla-v3`
-    trial against `tla-v2` without a 160-deal equal-update endpoint readout and
-    break the `tla_trial_template` endpoint contract.
+### Compatibility & risk checks (verified)
 
-### 2. `MEDIUM` budget and attempt caps (choice made for review)
+- **`token_renames.rs`:** None of the added tokens (`EntryChoice::Number`,
+  `"cycling"`, the 7 `CostComponent` variants, `Field("exiled")`) appear as
+  retired entries in `managym/src/cards/token_renames.rs`.
+- **Stored checkpoints & `test_pinned_pilot.py`:** Fresh models append
+  `runtime_tokens()` rows after `catalog_tokens()`; stored checkpoints bind by
+  saved `(kind, value)` key. Purely additive entries preserve all existing token
+  hashes and checkpoint bindings. Existing entries (including historical
+  `EventBinding::SacrificedBy` and older `EXECUTION_TEXT` strings) stay intact.
+- **Public API:** No published Python or Rust signature changes; `ManaSpent`
+  (`effect_execution.rs`) and `PlayGrantExtension` (`play_grant.rs`) become
+  `pub(crate)` (internal only).
+- **Engine Budget:** `register_runtime_tokens` executes once inside
+  `LazyLock<Vocabulary>`. Hot-path stepping, search, and digests are untouched.
 
-- **Chosen:** `MEDIUM = Preset("medium", 800, 100, (40901, 40902), 44, Decimal("6.00"), 8)`
-  (exact 2× scaling of `(400, 50, 22, $3.00, 4)`).
-  - Verified against `experiments/reports/gpu_packing_bench.md` and
-    `experiments/ledger.tsv`: 800 updates of `tla-v3` take ~25.9 h / ~$3.50 on
-    2-slot Colab L4 (`116.7 s/upd`), ~16.2 h / ~$4.48 on 4-slot RunPod L40S
-    (`72.8 s/upd`), and ~23.0 h / ~$4.18 on 6-slot RunPod L40S (`103.3 s/upd`).
-  - Verified evaluation fan-out against `tla-v1` (probed directly): 13 eval
-    jobs (`$12.35`) at `1.0×` speed (total `$24.35` with 2 seeds, still under
-    the `$25` unapproved experiment cap) and 16 eval jobs (`$14.30`) at `1.5×`
-    speed (`$26.30` total).
-  - `LARGE = Preset("large", 4000, 200, (40902,), 140, Decimal("18.00"), 16)`
-    per the task brief (14 eval jobs / `$11.70` at `1.0×` speed vs `tla-v2`,
-    `$29.70` total with training).
-- *Passed over (marked for review):* `40 h / $5.50 / 6 attempts` (~1.8× scaling
-  matching `LARGE`'s 1.75×–1.80× ratio). It leaves tighter margin on slower
-  RunPod L40S hosts and fewer preemption retries on Colab L4, while saving only
-  `$1.00` in declared cap.
+## Design choices (for review)
 
-### 3. Frozen `experiments/tla_frontier.py` imported `MEDIUM` from `tla_trophy_cohort.py`
-
-- `experiments/tla_frontier.py` (L102–139) imported `MEDIUM as MEDIUM_PRESET`
-  for the frozen MTG-609 `mtg-609-scene-v11-medium` and
-  `mtg-609-scene-v11-medium-rerun` declarations, asserted at `updates=400`,
-  `checkpoint_every=50` by `tests/eval/test_experiment_files.py` (L752–890).
-- **Fix:** Pin `MEDIUM_PRESET = Preset("medium", 400, 50, (40901, 40902), 22, Decimal("3.00"), 4)`
-  directly in `experiments/tla_frontier.py` so frozen MTG-609 declarations do
-  not drift when standing `tla-v3` presets move.
-
-### 4. `test_tla_trophy_cohort.py` pin-grid invariant
-
-- `assert_cohort_pins` (L41–47) previously required every frozen cohort's
-  `control.checkpoints` to equal `range(preset.checkpoint_every, preset.updates + 1, preset.checkpoint_every)`.
-- **Fix:** Keep all archived `tla-v1` and `tla-v2` control pins byte-for-byte
-  unchanged; assert each control has a regular chronological grid whose overlap
-  with the standing preset is non-empty (`equal_update_target(preset, control) is not None`),
-  plus explicit assertions preserving the frozen `tla-v1`/`tla-v2` pin grids
-  (`50..400` medium, `100..2000` large).
-
-### 5. Scorer identity and public API contract
-
-- `tests/eval/test_tla_trophy_deals.py::test_evaluation_environment_hashes_playing_code`
-  confirms `manabot/recipes/tla_trophy_cohort.py` and `manabot/eval/tla_control.py`
-  are outside `trophy_environment`, so scorer digests do not move.
-- None of the modified modules are in `PUBLIC_MODULES` (`scripts/public_api.py`).
-  `uv run python scripts/public_api.py check` already passes and will be
-  re-verified after changes.
-
-### 6. Concept review (c80605995): what a longer screen is judged on
-
-Measured by the review with the plan's `u100..u800` grid against the real
-`tla-v2` pins (`control_end` 31,286–32,458 s):
-
-| s/update | host | equal-time endpoint |
-| --- | --- | --- |
-| 116.7 | 2-slot Colab L4 | candidate `u300` vs control `u400` |
-| 72.8 | 4-slot RunPod L40S | candidate `u400` vs control `u350` |
-| 103.3 | 6-slot RunPod L40S | candidate `u300` vs control `u400` |
-
-So against `tla-v2` a `MEDIUM` screen's readings use: equal time `u300`–`u400`
-(the promotion objective, 160 deals), equal updates `u400` (160), heuristic
-top-up `u800` (160), anchor `u800` (32). Only the heuristic and the anchor see
-updates 400–800 until a `tla-v3` control cohort exists (deferred, below).
-
-Decisions taken from the review (headless; recommended directions):
-
-- **Endpoint released once the comparison ends (review finding 1, question 2a; marked for review).**
-  One rule: a comparison ends where the shorter side ends and is read as soon as
-  the candidate is past it. In `time_comparisons` (`tla_control.py` L132) mark
-  the endpoint when `ended or passed_control_end` (a saved checkpoint lies past
-  the control end and is no nearer than the one before it — the existing break);
-  in `seed_endpoint` (L509–510) return the marked endpoint pair whenever one
-  exists, else `"no-comparable-time"` if the line ended, else
-  `"training-in-progress"`. Heuristic top-up and anchors keep run end
-  (`candidate.final`). Archived trials are unaffected (their candidates ended at
-  or before the control end). *Passed over:* keep waiting for run end and
-  document the ~13 h delay; the trial-freeze rule makes this harder to change
-  after the first `tla-v3` screen launches.
-- **Schedule horizon follows `LARGE` (review finding 4).**
-  `IterationSchedule(steps=LARGE.updates, reference_steps=REFERENCE_UPDATES)`;
-  `tla_trophy.py` already imports from `tla_trophy_cohort.py`. The recipe test
-  still asserts the resolved value `4000`. *Passed over:* two literals tied by a test.
-- **One save lookup (review finding 5).** `CandidateCheckpoints.final` (L230) is
-  built with the new `last_save_at` helper.
-- **`no-final-update` keeps its literal** with a docstring defining it as "has
-  not reached the comparison's last update" (review finding 2).
-- **Keep `RECIPE_VERSION = "tla-v3"` (review question 1a; marked for review).**
-  No `tla-v3` control, cohort or full-run guard reading exists yet; the only
-  receipts with the name are per-update timings in `gpu_packing_bench`. The
-  ledger row gets a dated amendment (2026-12-04) recording the 2,000→4,000-step
-  schedule. *Passed over:* bump to `tla-v4`. This becomes hard to undo once
-  `tla-v3` control pins exist.
-- `Cohort.controls` matching on `preset.name` (now `medium` = 800/100 candidate
-  vs 400/50 controls) is harmless because pins own each control's horizon. No change.
+- **Registration is derived from witnesses (concept review Q1 → 1a, taken
+  headless, for ship-review).** A ~15-line `macro_rules!` takes
+  `Pattern => value` pairs per type, expands to an exhaustive no-wildcard match
+  plus a `Vec` of values, and asserts each value matches its own pattern.
+  `register_runtime_tokens` writes each witness through a name-reporting path
+  of the token writer (the four name sites, e.g. `TokenWriter::variant` at
+  `managym/src/cards/tokens.rs:428`) used once inside the `LazyLock`; the hot
+  push path is untouched. Variants never written at runtime say so in their
+  arm (`ExileFromHand => never written`). A short explicit list remains for
+  names with no live type (`EventBinding::SacrificedBy`, older
+  `EXECUTION_TEXT` strings, single-variant supplements like
+  `LoyaltyCost::MinusX`, `DayNight::Day`). `Effect` keeps its hand list (its
+  witnesses live in the cards crate). Passed over: 1b (typed lists + macro
+  test witnesses; correct but two things to keep in step) and schemars
+  derivation (no rules type derives `JsonSchema`; would duplicate the writer's
+  serializer conventions). Fallback if the reporting writer is not clean
+  without touching the hot path: 1b.
+- **Runtime vocabulary grows by incidental names inside witnesses** (a
+  predicate field, a subtype). Python skips keys the catalog already has; fresh
+  models gain a few rows; stored checkpoints and the pinned pilot bind as
+  before because every existing key survives.
+- **Clear object ids at the `Decision::Payment` write (concept review Q2 →
+  2a).** `CostComponent::TapPower.selected` and `RemoveCounters.choosing_from`
+  serialize raw `ObjectId` slots inside `progress.owed`
+  (`effect_execution.rs:2122`). Project them as joins
+  (`out.object_ids(...)`, as the announced path does at line 1609) or clear
+  them before writing, as `EventBinding::Countered`/`ExileLinked` already are.
+  `choosing_from` is set mid-payment (`flow/payment.rs:914`), so this is
+  reachable, not only hypothetical. Witnesses then carry no id fields.
+- **Unknown tokens stay fatal (Q3 → 3a).** The guard is the fix.
+- **Register all 7 resolving `CostComponent` variants + `Field("exiled")`**
+  (review agrees under either design).
+- **`ManaSpent` and `PlayGrantExtension` become `pub(crate)`** (review agrees;
+  needed for complete struct-literal witnesses).
 
 ## Affected surfaces and consumers
 
-- `manabot/recipes/tla_trophy.py` — `IterationSchedule(steps=LARGE.updates, reference_steps=REFERENCE_UPDATES)`; `Config` defaults automatically follow `MEDIUM` (`updates=800`, `checkpoint_every=100`). `RECIPE_VERSION` stays `"tla-v3"`.
-- `manabot/recipes/tla_trophy_cohort.py` — `MEDIUM` and `LARGE` presets updated; `SMALL` and all frozen `ControlRun` / `ControlCheckpoint` / `Cohort` pins stay intact.
-- `manabot/eval/tla_control.py` — `equal_update_target` and `last_save_at` helpers so `comparison_jobs` and `endpoint_results` handle controls ending at `u400`/`u2000` alongside `u800`/`u4000` candidates; equal-time endpoint released once the candidate is past the control end.
-- `experiments/tla_frontier.py` — locally pin `MEDIUM_PRESET` to the historical `400/50` preset.
-- `experiments/tla_trial_template.py` — no code change needed; inherits `MEDIUM` and `tla_trophy.settings()` directly.
-- `manabot/recipes/tla_trophy.md`, `docs/experiments.md`, `.lf/skills/experiment-design.md` — document the raised `tla-v3` horizons (`MEDIUM=800`, `LARGE=4000`, `IterationSchedule(steps=4000)`), cross-horizon equal-updates endpoint behavior, updated eval job/USD figures, and warm-Adam forking from `out/policies/NNNNNNNN-learner.safetensors` (`docs/training.md#reuse-a-published-policy`).
-- Tests: `tests/training/test_tla_trophy_recipe.py`, `tests/training/test_tla_trophy_cohort.py`, `tests/eval/tla_trial_fixture.py`, `tests/eval/test_tla_control.py`, `tests/eval/test_tla_endpoints.py`, `tests/eval/test_tla_report.py`.
+- `managym/cards/tests/cards/README.md`: updated `Effect vocabulary checks`
+  contributor guide for witness-derived runtime vocabulary registration,
+  `EXECUTION_TEXT` labels, and the engine/cards/Python verification commands.
+- `managym/src/agent/record_vocabulary.rs`: `register_runtime_tokens` additions
+  and compiler-enforced exhaustive witness tests.
+- `managym/src/agent/effect_execution.rs`: add `"cycling"` to `EXECUTION_TEXT`,
+  make `ManaSpent` `pub(crate)`, add regression test covering `cycling: true`
+  in `FrameCompletion::Activated`.
+- `managym/src/agent/play_grant.rs`: make `PlayGrantExtension` and its fields
+  `pub(crate)`.
+- `managym/cards/tests/cards/vow.rs`: debug observation + `InputRows::read` +
+  `missing_program_tokens` regression for `By Invitation Only` at both
+  `ChooseEntryValue` and the suspended post-`ChooseValue` sacrifice decision.
+- `managym/cards/tests/cards/mh3.rs`: debug observation + `InputRows::read` +
+  `missing_program_tokens` regression for `Necrodominance` at `ChooseEntryValue`
+  and during a post-choice draw replacement that suspends on a scry choice.
+  The fixture substitutes scry for Eruth’s replacement instructions. The draw
+  path applies the first eligible replacement directly.
+- `tests/model/test_effect_vocabulary.py`: incident-key regression for
+  `(1, 0x6317e6a4)` and `(3, 0x08c00736)` plus live end-to-end v11 policy
+  preparation on a suspended `By Invitation Only` game.
+- Downstream consumers (unchanged code, verified compatible):
+  - `manabot/policy/catalog.py` (reads `managym.runtime_tokens()`)
+  - `manabot/scene/input.py` (also unions `managym.runtime_tokens()`)
+  - `tests/model/test_pinned_pilot.py` and `tests/model/test_admission.py`.
 
 ## Absent and error states
 
-- `tla_trophy.training_job` continues to raise `ValueError` when
-  `(config.updates, config.checkpoint_every)` disagrees with the preset (now
-  `medium requires updates=800, checkpoint_every=100`,
-  `large requires updates=4000, checkpoint_every=200`).
-- `endpoint_results(..., family="equal-updates")` returns `missing="no-final-update"`
-  when a candidate has not saved a checkpoint at `equal_update_target(preset, control)`
-  (or if a synthetic control has no update on the preset grid), instead of
-  raising `ValueError` in `ControlRun.player(...)`.
-- `SMALL` continues to raise `ValueError("... small has no controls ...")` in
-  `Cohort.controls`, `control_evaluations`, and `control_report`.
+- Debug Rust build with an unregistered runtime token: `TokenWriter::into_rules_tokens`
+  panics naming the exact missing `(kind, 0x...)` keys.
+- Debug Rust build with an unregistered `Projection` label: `Projection::field_name`
+  panics naming the unregistered field string.
+- Rust `cargo test` after adding a variant or field to a covered runtime type:
+  fails to compile at the exhaustive `match` or struct literal in
+  `record_vocabulary.rs`.
+- Python policy admission with a missing token: raises `ValueError` with
+  `policy received a program token outside the vocabulary; missing keys: ...`.
 
-## Exclusions and what goes
+## Operational boundary
 
-- **Exclusions:** No `RECIPE_VERSION` bump (still `"tla-v3"`), no new control
-  cohort pins (the `tla-v3` cohort is deferred) (frozen `tla-v1` and `tla-v2` remain immutable), no GPU training
-  runs, no changes to `SMALL`, `TEACHER`, `DampedPolicyLearning` defaults, or
-  any published library module.
-- **What goes:** The hardcoded assumption in `manabot/eval/tla_control.py` and
-  `tests/training/test_tla_trophy_cohort.py` that every frozen cohort's control
-  grid equals the current standing preset's `updates`/`checkpoint_every`, and
-  `experiments/tla_frontier.py`'s live import of mutable `MEDIUM`.
+- Zero runtime latency or memory regression on `bench_search` / `bench_steps`
+  (adding ~17 entries to the one-time `LazyLock<Vocabulary>`).
+- Local Rust checks run with `CARGO_BUILD_JOBS=2` and `--test-threads 2`.
+- No full-size self-play or training runs on the development laptop; v11 policy
+  preparation is verified with small test fixtures in `tests/model/`.
 
-## Written docs
+## Exclusions
 
-Drafted ahead of implementation (verify numbers and behavior match when Pass 1 lands):
+- Removing historical/unused tokens from `register_runtime_tokens` or
+  `EXECUTION_TEXT` (would require `token_renames.rs` entries and checkpoint
+  retirement review).
+- Changing `Scene` vocabulary admission (`managym/src/scene/` uses
+  `rules_tokens_unchecked` intentionally).
+- Refactoring `CostComponent` to split announced vs. resolving components or
+  changing any serialized wire format.
 
-- `docs/experiments.md`
-- `manabot/recipes/tla_trophy.md`
-- `.lf/skills/experiment-design.md`
+## What goes
 
-## Completed passes
-
-1. `27ad0c76f` sets the standing recipe, pins the MTG-609 declaration, and verifies cross-horizon Etude scheduling and endpoint readout.
-2. `1b212d17c` drafts the docs and ledger amendment. `27ad0c76f` aligns them with the endpoint tests and completes local acceptance.
-
-## Verification
-
-- `uv run --no-sync etude check experiments/tla_trial_template.py` declared seeds
-  40901 and 40902 at 44 hours and USD 6.00 each. The recipe test confirms `u800`
-  and a 4,000-step schedule with the 10,000-step reference.
-- The eight acceptance test files passed 136 tests in 26.05 seconds, including
-  offline endpoint scoring and page builds for both horizons against both frozen
-  cohorts and a synthetic full-grid cohort. The MTG-609 declarations retain
-  their `u400` / 50 grid. A 116.7 s/update live-line fixture reads its `u300`
-  equal-time endpoint once the `u400` save arrives.
-- `uv run --no-sync python scripts/verify_plan.py run --base 502f355956d9b97a68e5445134c111b99ed55928`
-  passed 297 checks in 90.177 seconds, including a dev extension rebuild. The
-  receipt at `.cache/verify-plan.json` covers the implementation and docs before
-  their commit.
-- The public API snapshot, Loopflow workflow checks, Ruff lint and format, and
-  `git diff --check` passed.
-- The publication check after syncing main at `39e657c92` passed all 136
-  acceptance tests, the public API snapshot and the Loopflow workflow check.
-  Main's workflow update resolved the `pr-publish` graph compilation error
-  recorded in the earlier QA report.
-
-The equal-update family schedules only the latest save at each control's target,
-matching the historical last-save rule. The equal-time endpoint can occur past
-`u400` or `u2000` if the candidate saves more updates in the same active time.
+- The typed per-type string lists in `register_runtime_tokens` for every type
+  with a witness, and the non-exhaustive
+  `runtime_only_programs_have_catalog_tokens` value list it is checked by.
+  Only the no-live-type name list stays.
 
 ## Review targets
 
-Concept review `564b349e1` re-ran the acceptance check and found all six
-targets met as built: schedule `steps=LARGE.updates` (4000) with frozen
-`tla_frontier` at `400/50`; running candidates release the equal-time endpoint
-past the control end; equal updates resolve `u400`/`u2000`/full grid;
-`last_save_at` shared; docs table and ledger amendment present; acceptance
-passes. No `Fix here` findings. Remaining work is `ship-review`.
+The next concept review passes when:
 
-## Open choices for `ship-review`
-
-1. **Keep `tla-v3` for the 4,000-step schedule** (taken; alternative bump to
-   `tla-v4` before MTG-662 pins controls). New fact from review finding 2:
-   MTG-655 (active) trained a 2,000-update w384l8 champion titled `tla-v3` on
-   its own explicit `IterationSchedule(steps=2000)` and a TLA+FDN deck mix; it
-   never calls the standing `settings()`. Its report should name its schedule.
-2. **Early equal-time release** (taken; alternative wait for run end, ~13 h later on L4).
-3. **Steer MTG-662 to also pin the `tla-v3` `MEDIUM` cohort** (recommended)
-   rather than filing a separate cohort Task. Outward action on another Task;
-   left for a person.
+1. Adding a variant to `EntryChoice` (or any witnessed type) fails to compile
+   at its witness macro, and adding the witness arm alone makes
+   `runtime_tokens()` include the new variant's names — no string list edit.
+2. A witness value that does not match its own pattern fails a test.
+3. `register_runtime_tokens` contains hand-typed names only for entries with
+   no live type; `rg '"Number"' managym/src/agent/record_vocabulary.rs`
+   finds no typed `EntryChoice` list.
+4. A suspended payment whose `owed` holds `TapPower { selected: [..] }` or
+   `RemoveCounters { choosing_from: Some(..) }` writes no raw slot number and
+   no unregistered `selected`/`choosing_from` field (debug
+   `into_rules_tokens` passes; ids appear as joins or not at all).
+5. The By Invitation Only and Necrodominance debug observation regressions
+   and the Python live v11 preparation regression pass; every pre-existing
+   `runtime_tokens()` key is still present (compare against `main`'s list).
 
 ## Deferred findings
 
-- **File Task → steer MTG-662: `tla-v3` control cohort at `MEDIUM` (review
-  finding 1).** Train the standing recipe at `MEDIUM` on seeds 40901/40902
-  (~USD 7 on 2-slot L4, USD 12 cap), score it against `tla-v2` through the trial
-  path this Task repairs, transcribe its pins as comparison `tla-v3`. Until it
-  lands every `tla-v3` screen's promotion objective reads `u300`–`u400`. Needs
-  rented GPU runs this Task excludes.
-- **Drop: `tla-v3` name already on MTG-655's 2,000-step run (finding 2).**
-  Folded into open choice 1.
-- **Drop: MTG-643, MTG-532, MTG-538 titled for a 400-update screen (finding 3).**
-  Retitle when picked up; MTG-538's noise-floor question belongs at 800.
-- **Drop: a control with no pin on the candidate grid reads `no-final-update`
-  (finding 4).** Only synthetic cohorts; slower-than-~375 s/update candidates
-  wait for run end. Measured 73–117 s/update.
-- **Drop: candidates faster than ~1.5× the controls push declared eval past
-  USD 25** (USD 26.30 at 1.5×). Measured `tla-v3` speeds are 0.68×–1.1× of
-  `tla-v2`, so the common case stays ≤ USD 24.35.
+- **Marker trait tying `Projection::field` call sites to witnessed types**
+  (review note). Drop: which types are covered stays an audit backed by the
+  debug check in `into_rules_tokens` plus card tests; not worth its weight here.
+- **Release runs count unknown tokens against an unknown row instead of
+  stopping** (review Q3). Drop: kept fatal (3a).
+
+## Passes
+
+Pass 1 is committed in `3c3af5ad483b63af2778939beac3cf450e32c052` with witness-derived registration, viewer-safe payment references and the debug card regressions.
+
+Pass 1 started at `e646510a05f3cf1aea3f56026e2298a1a40453c7`. Directed nextest passed 35 checks in 15.77 seconds of test time and 456.78 seconds including the unoptimized debug build. The comparison against the previous runtime registrations passed and its temporary typed inventory was removed. Formatting and the diff check passed. The Python-feature binding check passed in 57.27 seconds. The diff verifier stopped at preflight because this checkout lacks Maturin and pytest. Its broad card selection is deferred to CI.
+
+Pass 2 is committed in `c540360ab0`. The live By Invitation Only sacrifice
+decision emits both incident keys in native continuation rows and prepares them
+with a v11 catalog policy. Necrodominance's life payment and suspended draw
+replacement are covered by the Pass 1 Rust regression.
+
+Pass 2 started at `326819feea33e6e79466b04034c07c255b1410bb`. The locked Python
+sync supplied Maturin and pytest. The first dev build took 9m 32s and installed
+the CPython 3.13 extension atomically. Identical sacrifice candidates folded to
+a forced choice in the first fixture. With three distinct creatures, the
+pass-scoped verifier passed all 16 effect-vocabulary tests in 7.45s and wrote
+its receipt in 22.831s, including the cached rebuild. The public API check
+passed in 5.691s. Admission, pinned pilot replay and two directed record
+coverage tests passed all 8 checks in 151.03s. The 5 agent guide checks passed
+in 0.71s. Ruff and the diff check passed. The branch-wide verifier preview
+resolved successfully. Its broader card selection and the full record coverage
+sweep are deferred to CI.

@@ -222,7 +222,7 @@ example, `["tla"]` includes the 61 TLE Source Material cards, `["fdn"]`
 includes the 10 Foundations Special Guests (SPG), and `["stx"]` includes
 supported Mystical Archive cards. Use `fdn` for the 286-card Foundations Play
 Booster pool. Standalone `spg` has no booster index. See the
-[bonus sheet pairings](../scripts/cards/refresh_printings.py).
+[bonus sheet pairings](../scripts/cards/limited_sheets.py).
 
 Sets with unpopulated Scryfall booster flags, including `fra`, `sos`, `hob`,
 `msh`, and `tmt`, have no booster index. Use `Limited(cards)` with a verified
