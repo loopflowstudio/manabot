@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-hob-batch-1-target-clauses.json`.
+  traces must match the per-case `trace_sha256` in `evidence-fra-special-guests-hob-batch-1.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,9 +19,9 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The active `hob-batch-1-target-clauses` receipts bind the first Hobbit
-batch and the catalog using zone-set targeting and shared `Whose`
-restrictions. The `target-clauses-composed-values` receipts and earlier
+The active `fra-special-guests-hob-batch-1` receipts bind the first Hobbit batch
+and the eight additional FRA Special Guests in one catalog. The
+`hob-batch-1-target-clauses`, `target-clauses-composed-values` and earlier
 Scene, VOW and state-trigger receipts retain their original evidence.
 Match-state hash version 41 covers day or night and the completed turn's
 active seat, casts and player histories, including +1/+1 counters put on

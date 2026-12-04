@@ -297,6 +297,14 @@ impl CardPredicate {
         }
     }
 
+    /// "colorless": no color at all (CR 105.2c).
+    pub fn colorless() -> Self {
+        Self::excluding(Self {
+            colors_any: Color::COLORS.to_vec(),
+            ..Self::default()
+        })
+    }
+
     pub fn noncreature() -> Self {
         Self::excluding(Self::creature())
     }
