@@ -1,29 +1,47 @@
-at: 2100c2e99aa121b1d37656a9798b96d6939c7d4e
+at: bcce0e30f5c685051b9e48989ad61b780a67dabb
 first:
-  - path: docs/experiments.md
-    why: Screen budgets and endpoints against shorter controls
-  - path: manabot/recipes/tla_trophy.md
-    why: Schedule amendment and its training evidence
-  - path: .lf/skills/experiment-design.md
-    why: Raised horizons and warm-Adam fork guidance
-  - path: manabot/recipes/tla_trophy_cohort.py
-    why: Preset checkpoint grids and frozen control pins
-  - path: manabot/recipes/tla_trophy.py
-    why: Learning schedule follows the champion horizon
-  - path: experiments/tla_frontier.py
-    why: Archived MTG-609 launch settings pinned locally
-  - path: manabot/eval/tla_control.py
-    why: Checkpoint pairing, endpoint selection and deal readout
-  - path: tests/training/test_tla_trophy_recipe.py
-    why: Resolved 4,000-step schedule and preset caps
-  - path: tests/training/test_tla_trophy_cohort.py
-    why: Preserved frozen pins and overlap invariants
-  - path: tests/eval/test_tla_control.py
-    why: Cross-horizon evaluation scheduling and caps
-  - path: tests/eval/test_tla_endpoints.py
-    why: Off-stride endpoints, duplicate saves and early release
-  - path: tests/eval/test_tla_report.py
-    why: Charts for candidates that outpace their controls
+  - path: managym/state/src/ability.rs
+    why: New rules types for amass, draws, delayed X
+  - path: managym/state/src/card.rs
+    why: ExileIfWouldDie reflexive follow-up
+  - path: managym/state/src/predicate.rs
+    why: CardPredicate::equipped
+  - path: managym/state/src/effect.rs
+    why: WhileSourceOnBattlefield duration, damage prevention by source
+  - path: managym/src/flow/proposed_event.rs
+    why: Draw events, Amass and Draw bindings, reflexive slot
+  - path: managym/src/flow/resolution.rs
+    why: Amass in place, Attach, triggered division
+  - path: managym/src/flow/zones.rs
+    why: Draw pipeline replaces Game::draw
+  - path: managym/src/flow/triggers.rs
+    why: LeavesGraveyard, delayed X, division parent
+  - path: managym/src/flow/decision.rs
+  - path: managym/src/flow/layers.rs
+    why: Equipped in-layer view
+  - path: managym/src/cards/token_renames.rs
+    why: Retired AttachSourceTo and graveyard trigger names
+  - path: managym/src/agent/record_vocabulary.rs
+    why: Draw and Amass binding tokens join the vocabulary
+  - path: managym/src/agent/effect_execution.rs
+  - path: managym/cards/src/hob.rs
+    why: The 41 cards, recruit and shared helpers
+  - path: managym/cards/src/tokens.rs
+    why: Army, Axe, Bird Soldier, Dwarf, Dragon, Boulder
+  - path: managym/cards/tests/cards/hob.rs
+    why: Directed tests per mechanism and card
+  - path: managym/cards/tests/cards/observability.rs
+  - path: managym/examples/bench_states/hob.rs
+    why: Six HOB 2 stress shapes for card-perf
+  - path: managym/examples/bench_states.rs
 hide:
-  - path: .lf/scratch/qa.html
-    why: Generated compiled QA review page
+  - path: managym/academy/fixtures/
+    why: Regenerated offer digests after definition ids shift
+  - path: conformance/authored-match-w17-v2/
+    why: Re-recorded authority receipt, same 174 Commands
+  - path: conformance/authored-match-parity-w17-v2/
+    why: Re-recorded parity receipt
+  - path: conformance/semantic-kernel-w17-v6/
+    why: Re-recorded trace hashes for the new catalog
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Scryfall Oracle rows; conformance test checks them

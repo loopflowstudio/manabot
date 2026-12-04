@@ -95,3 +95,11 @@ and library placement. The VOW receipts carry forward. The HOB 2 plan
 refreshes combined-catalog evidence in Slice 6.
 
 Tarmogoyf landed on main in `4433cd324`. MTG-706 covers the 41 HOB cards.
+
+## MTG-706 slice 6 (reversible)
+
+- Receipt suffix `hob-2-scoped-results` names the active combined catalog.
+  The earlier suffixes kept growing (`fra-special-guests-hob-batch-1-vow-commons`).
+- The local venv got the locked `dev` extra through
+  `uv sync --extra dev --inexact --no-install-workspace`, so the editable
+  engine and its installed release extension stayed in place.

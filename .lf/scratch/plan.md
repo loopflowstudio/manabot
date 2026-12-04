@@ -388,29 +388,54 @@ helpers in `hob.rs`: `recruit`, `enters_or_attacks`, `exile_if_it_dies`,
 22 ok, `observability` 101 ok. Deferred to CI: extension rebuild,
 `test_pinned_pilot.py`, full suites, `verify_plan.py`.
 
-### Slice 6 — Stress states, fixtures, ledger, and card-batch handoff checks
+### Slice 6 — done in `d95755c45` + `e50839b79` + `bcce0e30f` (stress states, Scryfall rows, Academy fixtures, receipts, handoff checks)
 
-- **Scope:**
-  1. Add the 6 stress recipes from `## Stress shapes` to `managym/examples/bench_states/hob.rs`.
-  2. Append Scryfall entries for all 41 HOB cards (and any missing token printings) to `managym/tests/fixtures/scryfall_cards.json`, and update `.lf/wave/coverage/research/standard-2026-11/sets/hob.jsonl` statuses.
-  3. Refresh Academy fixtures (`uv run python scripts/refresh_academy_fixtures.py`) and conformance receipts if catalog digests shift.
-  4. Run catalog & observability guards:
-     - `uv run --no-project python scripts/card_tests.py`
-     - `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test observability -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)')`
-     - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test fin --test vow --test catalog)`
-     - `(cd managym && cargo test --example bench_states)` (or matching stress-state smoke filter).
-  5. Run all **[card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks)** and record results + tested commit in `.lf/scratch/plan.md`:
-     - `(cd managym && cargo test --test conformance_tests)`
-     - `(cd managym && cargo test -p managym-cards --test catalog scryfall::)`
-     - `(cd managym && cargo test -p managym-engine --lib state_edit)`
-     - Rebuild and atomically install the native extension (`managym/AGENTS.md#rust-commands-and-bindings`), then from repo root:
-       - `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
-       - `uv run --extra dev pytest tests/model/test_input_scales.py -q`
-       - `uv run --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_checkpoint_binding.py tests/model/test_record_coverage.py -q`
-- **Obsolete symbols deleted:** None.
+The six `## Stress shapes` are `bench_states` recipes in
+`managym/examples/bench_states/hob.rs`, built from catalog cards that reach
+each decision: Prosperity (X = N) for the Bard + Eruth draw chain, Rage into
+the Valley over N Armies with distinct counter counts, Lantern of the Lost for
+the mass graveyard exile, Day of Judgment beside Head of the Hunt, and N
+distinct vanilla creatures for Gandalf and the kicked Eagles (whose
+checkpoint is the next upkeep's delayed trigger under Bard: 2N Birds).
+`hob_stress_shapes_reach_their_choices_at_every_size` covers 4/8/16.
+Finding: reaching the draw chain hit two Slice 1/2 misses that no card
+test projected, the `draw` execution field and the `EventBinding::{Draw,
+Amass}` / `owed` / `start` tokens outside the policy vocabulary (debug
+panic in any observation of a pending draw replacement). Both are now
+registered, and `runtime_only_programs_have_catalog_tokens` witnesses
+the bindings. Debug-profile bench totals at N = 4/8/16 (all layers):
+amass-army-choice 16/58/319 ms, gandalf-spark-division 41/214/617 ms,
+eagles-kicked-bounce 27/68/139 ms; the others stay flat under 33 ms. Growth is
+in the rollout `search` layer (more offers × larger boards). The rules steps
+stay under 4 ms. This is for `card-perf` to judge in release.
+The 41 cards are appended to `scryfall_cards.json` from Scryfall's
+collection endpoint by id. The 14 inset-spell names of HOB 1 need no rows.
+Receipts are re-recorded under the suffix `hob-2-scoped-results`.
 
 ---
 
 ## Handoff check log
 
-_To be populated by `card-implement` on Slice 6 completion with commit SHA and pass/fail status for each check._
+Tested commit `bcce0e30f` (native sources unchanged since `d95755c45`, from
+which the release extension was built and installed). All checks pass:
+
+| Check | Result | Time |
+|---|---|---|
+| `cargo test --test conformance_tests` | 3 ok | 37 s with build |
+| `cargo test -p managym-cards --test catalog scryfall::` | 11 ok | 38 s with build |
+| `cargo test -p managym-engine --lib state_edit` | 23 ok | <1 s |
+| `cargo test -p managym-cards --test hob --test fin --test vow --test catalog --test observability` | 89 / 20 / 314 / 22 / 101 ok | 9 s |
+| `cargo nextest … --test semantic_conformance_tests` (new receipts) | 20 ok | 5 s |
+| `cargo test --example bench_states --features benchmark` | 7 ok | 2 s |
+| `cargo test -p managym-engine --lib record_vocabulary` | 4 ok | <1 s |
+| `scripts/card_tests.py` | ok | 17 s |
+| release extension rebuild + atomic install | ok | 124 s |
+| `scripts/refresh_academy_fixtures.py` | 5 openings refreshed | 12 s |
+| `generate_authored_match_receipt --check`, `authored_match_parity write` | ok | 10 s |
+| `pytest tests/semantic/test_text_observation.py -k "label or every_observed_field"` | 14 ok | 2 s |
+| `pytest tests/model/test_input_scales.py test_effect_vocabulary.py test_admission.py test_checkpoint_binding.py test_record_coverage.py test_pinned_pilot.py` | 78 ok | 35 s |
+| `pytest tests/semantic/test_current_content.py` | 19 ok | <1 s |
+
+Deferred to CI: Engine Budget (release `bench_search`/`bench_steps`; draws
+go through the batch path since Slice 1), the full Rust and Python suites,
+`scripts/verify_plan.py`.
