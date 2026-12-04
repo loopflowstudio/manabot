@@ -626,7 +626,7 @@ pub struct ContinuousEffectData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
     /// The `EffectDuration` variant (`EndOfTurn`, `Indefinite`,
-    /// `WhileYouControlSource`, `UntilYourNextTurn`).
+    /// `WhileYouControlSource`, `UntilYourNextTurn`, ...).
     pub duration: String,
     /// Definition of the spell or ability's source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -693,7 +693,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 49] = [
+pub const MODIFICATION_NAMES: [&str; 50] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -743,6 +743,7 @@ pub const MODIFICATION_NAMES: [&str; 49] = [
     "MultiplyTokens",
     "MaxHandSize",
     "DamageCantBePrevented",
+    "PreventDamageDealtBy",
 ];
 
 impl ContinuousEffectData {
@@ -912,6 +913,7 @@ impl ContinuousEffectData {
                 "MaxHandSize"
             }
             Modification::DamageCantBePrevented => "DamageCantBePrevented",
+            Modification::PreventDamageDealtBy => "PreventDamageDealtBy",
         };
         debug_assert!(
             MODIFICATION_NAMES.contains(&name),

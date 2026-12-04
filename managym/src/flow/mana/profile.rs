@@ -160,7 +160,10 @@ impl BoardArithmeticProfile {
                 self.writes_non_pt |= keywords.has(Keyword::Haste);
             }
             LifeTotalCantChange => self.life_replacements = true,
-            DamageCantBePrevented | ProtectionFromEverything | PreventCombatDamage => {
+            DamageCantBePrevented
+            | ProtectionFromEverything
+            | PreventCombatDamage
+            | PreventDamageDealtBy => {
                 self.damage_replacements = true;
             }
             ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,

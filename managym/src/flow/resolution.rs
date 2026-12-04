@@ -45,7 +45,7 @@ use crate::{
         },
         mana::{Color, ManaCost},
         payment::{How, Toward},
-        permanent::{CounterKind, Counters, Permanent},
+        permanent::{CounterKind, Counters},
         predicate::{CardPredicate, SourceRelation},
         stack_object::{
             ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
@@ -1705,6 +1705,7 @@ impl Game {
                 })
             }
             PlayerSelector::EnchantedPlayer => self.frame_enchanted_player(frame?),
+            PlayerSelector::SourceOwner => self.object_owner(frame?.source()?),
             PlayerSelector::TargetOwner => {
                 frame?.primary_target().and_then(|target| match target {
                     Target::Permanent(id) => self.with_permanent_or_lki(
@@ -1728,6 +1729,14 @@ impl Game {
             }
         };
         Some([player, None].into_iter().flatten())
+    }
+
+    /// The owner of `object` as it is or last existed (CR 108.3).
+    fn object_owner(&self, object: ObjectId) -> Option<PlayerId> {
+        self.state
+            .live(object)
+            .map(|object| self.state[object].owner)
+            .or_else(|| self.object_lki(object).map(|lki| lki.owner))
     }
 
     /// A spell or permanent's controller, using last known information after it leaves.
@@ -1819,6 +1828,7 @@ impl Game {
                 };
                 Some(source)
             }
+            EffectDuration::WhileSourceOnBattlefield => frame.source_ref(),
             _ => None,
         };
         self.record_continuous(
@@ -2094,13 +2104,7 @@ impl Game {
                     && library_end.is_none()
                     && *what == ObjectSelector::ExactSource
                 {
-                    let owner = source.and_then(|object| {
-                        self.state
-                            .live(object)
-                            .map(|object| self.state[object].owner)
-                            .or_else(|| self.object_lki(object).map(|lki| lki.owner))
-                    });
-                    if let Some(owner) = owner {
+                    if let Some(owner) = source.and_then(|object| self.object_owner(object)) {
                         self.shuffle_library(owner);
                     }
                 }
@@ -3378,35 +3382,17 @@ impl Game {
                 None
             }
             Effect::DrawCards { who, count } => {
-                // Drawing from an empty library sets `drew_when_empty`; the player
-                // loses via state-based actions (CR 704.5c), same as the draw step.
+                // Each card is its own draw (CR 121.2), in player order;
+                // drawing from an empty library sets `drew_when_empty`, and
+                // the player loses via state-based actions (CR 704.5c).
                 let count = self.effect_value(count, frame).max(0) as usize;
+                let owed = self
+                    .selected_players(who, frame)
+                    .flat_map(|player| std::iter::repeat_n(player, count))
+                    .collect();
                 frame.cards_drawn = 0;
-                let mut players = self.selected_players(who, frame);
-                while let Some(player) = players.next() {
-                    let before = self.state.turn.history[player.0].cards_drawn;
-                    let replaced = self.draw(player, count, false);
-                    frame.cards_drawn +=
-                        (self.state.turn.history[player.0].cards_drawn - before) as i32;
-                    let Some((replacement, owed)) = replaced else {
-                        continue;
-                    };
-                    // CR 121.2, 614.6: the replacement's instructions run
-                    // in the draw's place, then this player's remaining
-                    // draws, then each later player's, then this frame's
-                    // next instruction.
-                    let draws = |player: PlayerId, count: usize| {
-                        EffectFrame::new(player, vec![Effect::draw_cards((count as i32).into())])
-                    };
-                    for later in players.rev() {
-                        frame.enter_child(draws(later, count));
-                    }
-                    if owed > 0 {
-                        frame.enter_child(draws(player, owed));
-                    }
-                    frame.enter_child(replacement);
-                    break;
-                }
+                let start = self.cards_drawn_by_seat();
+                frame.batch = Some(self.draw_batch(frame, owed, start, false));
                 None
             }
             Effect::CreateEmblem { key } => {
@@ -3446,7 +3432,84 @@ impl Game {
                 ));
                 None
             }
-            Effect::AttachSourceTo { what } => {
+            Effect::Amass {
+                subtype,
+                token,
+                count,
+            } => {
+                let Some(army) = frame.chosen.take() else {
+                    // N is fixed as the instruction begins (CR 608.2h); the
+                    // choice and any Army creation resume with it.
+                    let locked = Effect::Amass {
+                        subtype: subtype.clone(),
+                        token: token.clone(),
+                        count: EffectValue::Fixed(self.effect_value(count, frame).max(0)),
+                    };
+                    frame.amassed = None;
+                    if self.controls_army(frame) {
+                        return Some(Decision::ChooseObject {
+                            player: frame.controller,
+                            predicate: CardPredicate::army_creature(),
+                            excluded: Vec::new(),
+                            optional: false,
+                            effect: Box::new(locked),
+                        });
+                    }
+                    // CR 701.47a: without an Army, create one first, then
+                    // choose among the Armies that exist.
+                    frame.queue.push_front(locked);
+                    frame.batch = Some(self.event_batch(
+                        EventBinding::Amass,
+                        [ProposedEvent::CreateTokens {
+                            definition: Box::new(TokenSource::Registered {
+                                key: token.clone(),
+                                base_pt: None,
+                            }),
+                            controller: frame.controller,
+                            count: 1,
+                            entry: ZoneEntry::default(),
+                        }],
+                    ));
+                    return None;
+                };
+                frame.amassed = Some(army);
+                // CR 701.47a: the counters, then the subtype.
+                if self
+                    .state
+                    .permanent_of(army)
+                    .is_some_and(|id| !self.characteristics(id).has_subtype(subtype))
+                {
+                    frame.queue.push_front(Effect::ApplyContinuous {
+                        affected: ObjectSelector::Amassed,
+                        modification: Modification::AddSubtypes(vec![subtype.clone()]),
+                        duration: EffectDuration::Indefinite,
+                    });
+                }
+                let amount = self.effect_value(count, frame);
+                if amount > 0 {
+                    frame.batch = Some(self.event_batch(
+                        EventBinding::None,
+                        [ProposedEvent::CounterChange {
+                            provenance: crate::flow::proposed_event::CounterProvenance::new(
+                                crate::flow::proposed_event::EventCause::Effect,
+                            ),
+                            target: army,
+                            kind: CounterKind::PlusOnePlusOne,
+                            delta: amount,
+                            by: Some(frame.controller),
+                        }],
+                    ));
+                }
+                None
+            }
+            Effect::Attach { attachment, what } => {
+                if !attachment.is_this() {
+                    let host = *self.selected_permanents(what, frame).first()?;
+                    for attachment in self.selected_permanents(attachment, frame) {
+                        self.attach_permanent_to(attachment, host);
+                    }
+                    return None;
+                }
                 // Enchant player (CR 303.4, 702.5d): the chosen target is a player.
                 if let (ObjectSelector::Target(_), Some(Target::Player(player))) =
                     (what, self.present_primary_target(frame))
@@ -3463,8 +3526,8 @@ impl Game {
                         *attach_to = self
                             .permanent_object(permanent_id)
                             .map(AttachmentTarget::Permanent);
-                    } else {
-                        self.attach_source_to(frame, permanent_id);
+                    } else if let Some(source) = self.source_permanent_id(frame) {
+                        self.attach_permanent_to(source, permanent_id);
                     }
                 }
                 None
@@ -3687,8 +3750,10 @@ impl Game {
                 frequency,
                 expiry,
                 remember,
+                x,
                 effects,
             } => {
+                let x = x.as_ref().map_or(0, |x| self.effect_value(x, frame));
                 let remembered = remember
                     .as_ref()
                     .map_or_else(Vec::new, |what| self.capture_bindings(what, frame));
@@ -3743,6 +3808,7 @@ impl Game {
                         effects: program.clone(),
                         frequency: *frequency,
                         expiry: *expiry,
+                        x,
                     });
                 }
                 None
@@ -4031,6 +4097,7 @@ impl Game {
                         }]),
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
+                        x: 0,
                     });
                 }
                 let binding = if bent {
@@ -4341,6 +4408,11 @@ impl Game {
                 .linked_ability_source(frame)
                 .map_or_else(Vec::new, |source| self.state.exiled_with(source).collect()),
             ObjectSelector::Attached => permanent(self.frame_attached(frame)),
+            ObjectSelector::Amassed => frame
+                .amassed
+                .filter(|object| self.lookup_current_permanent(*object).is_ok())
+                .into_iter()
+                .collect(),
             ObjectSelector::CreatedThisWay => frame
                 .created
                 .iter()
@@ -4622,19 +4694,21 @@ impl Game {
             .and_then(|source| self.lookup_current_permanent(source).ok())
     }
 
-    /// Attach the source Equipment to a battlefield creature (CR 701.3). It
-    /// does nothing once the Equipment has left the battlefield.
-    pub(crate) fn attach_source_to(&mut self, frame: &EffectFrame, permanent_id: PermanentId) {
-        let Some(object) = self.permanent_object(permanent_id) else {
-            return;
-        };
-        if self
-            .source_permanent_id(frame)
-            .is_some_and(|source| self.protected_from_permanent(permanent_id, source))
-        {
+    /// Attach the battlefield permanent `attachment` to the permanent `host`
+    /// (CR 701.3a). Nothing happens once either has left the battlefield, for
+    /// an object attaching to itself, or when the host has protection from
+    /// the attachment (CR 702.16c).
+    pub(crate) fn attach_permanent_to(&mut self, attachment: PermanentId, host: PermanentId) {
+        if attachment == host || self.state.permanents[attachment].is_none() {
             return;
         }
-        self.attach_source(frame, AttachmentTarget::Permanent(object));
+        let Some(object) = self.permanent_object(host) else {
+            return;
+        };
+        if self.protected_from_permanent(host, attachment) {
+            return;
+        }
+        self.attach(attachment, AttachmentTarget::Permanent(object));
     }
 
     /// Attach the resolving Aura to `player` if it can enchant them.
@@ -4650,22 +4724,17 @@ impl Game {
             .enchant()
             .is_some_and(|enchant| self.can_enchant_player(player, enchant, controller));
         if legal {
-            self.attach_source(frame, AttachmentTarget::of_player(player));
+            self.attach(aura, AttachmentTarget::of_player(player));
         }
     }
 
-    fn attach_source(&mut self, frame: &EffectFrame, attachment: AttachmentTarget) {
+    fn attach(&mut self, attachment: PermanentId, host: AttachmentTarget) {
         let timestamp = self.state.id_gen_mut().next_id();
-        if let Some(source) = self.source_permanent_mut(frame) {
-            source.attached_to = Some(attachment);
+        if let Some(permanent) = self.state.permanents[attachment].as_mut() {
+            permanent.attached_to = Some(host);
             // CR 613.7e: an attachment receives a new timestamp.
-            source.timestamp = timestamp;
+            permanent.timestamp = timestamp;
         }
-    }
-
-    fn source_permanent_mut(&mut self, frame: &EffectFrame) -> Option<&mut Permanent> {
-        let permanent_id = self.source_permanent_id(frame)?;
-        self.state.permanents[permanent_id].as_mut()
     }
 
     fn resolve_copy_exceptions(

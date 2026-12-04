@@ -303,9 +303,9 @@ fn bramble_armor() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             types: CardTypes::new([CardType::Artifact]),
             subtypes: vec!["Equipment".into()],
-            abilities: vec![Ability::enters(vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-            }])],
+            abilities: vec![Ability::enters(vec![Effect::attach(
+                ObjectSelector::Target(TargetSpec::creature_you_control()),
+            )])],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{4}"))],
             statics: vec![StaticAbility::continuous(
                 StaticScope::Attached,
