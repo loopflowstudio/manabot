@@ -2504,3 +2504,491 @@ fn burn_burn_tree_and_fern_burns_breaks_then_adds_red_twice() {
         "sacrificed after IV"
     );
 }
+
+/// The creatures player 1 may declare as blockers of `attacker`, walking
+/// each blocker's decision and declining it.
+fn blockers_of(
+    s: &mut crate::support::game::Scenario,
+    attacker: managym::state::game_object::PermanentId,
+) -> Vec<managym::state::game_object::PermanentId> {
+    use managym::agent::action::Action;
+    pass_until(s, ActionSpaceKind::DeclareBlocker);
+    let mut blockers = Vec::new();
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        let actions = &s.action_space().actions;
+        blockers.extend(actions.iter().filter_map(|action| match action {
+            Action::DeclareBlocker {
+                blocker,
+                attacker: Some(blocked),
+                ..
+            } if *blocked == attacker => Some(*blocker),
+            _ => None,
+        }));
+        s.decline_block();
+    }
+    blockers
+}
+
+/// Orcrist pumps and grants trample; when the equipped creature deals combat
+/// damage to a player its controller chooses a creature type and makes a
+/// Treasure per creature of that type, each drawing through Fateful
+/// Discovery and growing Ravenhill Flock.
+#[test]
+fn orcrist_makes_a_treasure_per_creature_of_the_chosen_type() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{counters_of, hand},
+        play::{attack_with, choose_entry_value, resolve_top, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&[
+        "Orcrist, Goblin-cleaver",
+        "Gray Ogre",
+        "Bear Cub",
+        "Fateful Discovery",
+        "Ravenhill Flock",
+    ]);
+    let orcrist = s.force_permanent_on_battlefield(0, "Orcrist, Goblin-cleaver");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.force_permanent_on_battlefield(0, "Fateful Discovery");
+    let flock = s.force_permanent_on_battlefield(0, "Ravenhill Flock");
+    activate(&mut s, orcrist, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let view = s.game().characteristics(ogre);
+    assert_eq!(view.pt(), (4, 4));
+    assert!(view.keywords.has(Keyword::Trample));
+
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_until(
+        |s| !s.game().state.stack_objects.is_empty(),
+        "Orcrist's combat damage trigger".into(),
+    );
+    assert_eq!(s.life(1), 16);
+    let cards = hand(&s, 0).len();
+    resolve_top(&mut s);
+    let mut bears = s.clone();
+    choose_entry_value(&mut s, "Ogre");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+    assert_eq!(hand(&s, 0).len(), cards + 2);
+    assert_eq!(counters_of(&s, flock, CounterKind::PlusOnePlusOne), 2);
+
+    choose_entry_value(&mut bears, "Bear");
+    settle(&mut bears);
+    assert_eq!(
+        bears
+            .battlefield_permanents_named(0, "Treasure Token")
+            .len(),
+        1
+    );
+}
+
+/// Troll Negotiations' counters land before the fight, so a 2/2 becomes a
+/// 4/4 that kills a 3/3 and survives; Quarrel's bite deals damage one way.
+#[test]
+fn troll_negotiations_fights_with_its_counters_and_quarrel_bites_one_way() {
+    use crate::support::play::{cast, spend_colorless};
+
+    let mut s = five_color_setup(&["Troll Negotiations", "Quarrel", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let mut bite = s.clone();
+
+    cast(&mut s, "Troll Negotiations");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    let ogre_now = s.game().state.permanents[ogre].as_ref().expect("survives");
+    assert_eq!(ogre_now.counter_count(CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(ogre_now.damage, 3);
+
+    let theirs = bite.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ours = bite.force_permanent_on_battlefield(0, "Hill Giant");
+    cast(&mut bite, "Quarrel");
+    assert!(!targets(&bite).contains(&Target::Permanent(giant)));
+    assert!(bite.choose_target(Target::Permanent(ours)));
+    assert!(!targets(&bite).contains(&Target::Permanent(ogre)));
+    assert!(bite.choose_target(Target::Permanent(theirs)));
+    spend_colorless(&mut bite);
+    settle(&mut bite);
+    assert!(bite.game().state.permanents[theirs].is_none());
+    assert_eq!(
+        bite.game().state.permanents[ours].as_ref().unwrap().damage,
+        0
+    );
+}
+
+/// Little Bear untaps another creature you control and grows it only if it
+/// is a Bear.
+#[test]
+fn little_bear_untaps_another_creature_and_grows_only_a_bear() {
+    use crate::support::{
+        inspect::{counters_of, now, permanent_of, tapped},
+        play::enter_until_target,
+    };
+
+    let mut s = five_color_setup(&["Little Bear", "Ordinary Bear", "Gray Ogre"]);
+    let bear = s.force_permanent_on_battlefield(0, "Ordinary Bear");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for id in [bear, ogre] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    let little = enter_until_target(&mut s, "Little Bear");
+    let little = permanent_of(&s, now(&s, little)).unwrap();
+    let mut offered = targets(&s);
+    offered.sort_by_key(|target| format!("{target:?}"));
+    let mut expected = vec![Target::Permanent(bear), Target::Permanent(ogre)];
+    expected.sort_by_key(|target| format!("{target:?}"));
+    assert_eq!(offered, expected, "another creature you control");
+    assert!(!offered.contains(&Target::Permanent(little)));
+    let mut ogre_fork = s.clone();
+
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    assert!(!tapped(&s, bear));
+    assert_eq!(counters_of(&s, bear, CounterKind::PlusOnePlusOne), 1);
+
+    assert!(ogre_fork.choose_target(Target::Permanent(ogre)));
+    settle(&mut ogre_fork);
+    assert!(!tapped(&ogre_fork, ogre));
+    assert_eq!(
+        counters_of(&ogre_fork, ogre, CounterKind::PlusOnePlusOne),
+        0
+    );
+}
+
+/// Old Fat Spider draws when an opponent's spell targets it, not when its
+/// controller's does, and creatures with power 2 or less can't block it;
+/// Duskwatch Hunter can't be blocked by tokens and its entry counter grows
+/// any creature.
+#[test]
+fn old_fat_spider_and_duskwatch_hunter_evade_and_spider_draws_when_targeted() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{counters_of, hand},
+        play::{attack_with, enter_until_target},
+    };
+
+    let mut s = five_color_setup(&[
+        "Old Fat Spider",
+        "Duskwatch Hunter",
+        "Smaug's Fury",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let spider = s.force_permanent_on_battlefield(0, "Old Fat Spider");
+    let theirs = s.force_permanent_on_battlefield(1, "Old Fat Spider");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let cat = s
+        .game_mut()
+        .create_token("token.cat_1_1_w", PlayerId(1))
+        .unwrap();
+
+    let (ours_before, theirs_before) = (hand(&s, 0).len(), hand(&s, 1).len());
+    cast_choosing(
+        &mut s,
+        "Smaug's Fury",
+        None,
+        Some(Target::Permanent(spider)),
+    );
+    settle(&mut s);
+    cast_choosing(
+        &mut s,
+        "Smaug's Fury",
+        None,
+        Some(Target::Permanent(theirs)),
+    );
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), ours_before, "own spell");
+    assert_eq!(hand(&s, 1).len(), theirs_before + 1, "opponent's spell");
+
+    let hunter = enter_until_target(&mut s, "Duskwatch Hunter");
+    assert!(targets(&s).contains(&Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(spider)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, spider, CounterKind::PlusOnePlusOne), 1);
+    let hunter =
+        crate::support::inspect::permanent_of(&s, crate::support::inspect::now(&s, hunter))
+            .unwrap();
+
+    for (attacker, blocks, cant) in [(spider, giant, ogre), (hunter, ogre, cat)] {
+        let mut combat = s.clone();
+        clear_summoning_sickness(&mut combat, attacker);
+        combat.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut combat, attacker);
+        let blockers = blockers_of(&mut combat, attacker);
+        assert!(blockers.contains(&blocks));
+        assert!(!blockers.contains(&cant));
+    }
+}
+
+/// Gigantic Big Bear can't be countered: Confusticate and Bebother's
+/// counter mode targets it, its controller declines to pay, and it still
+/// resolves.
+#[test]
+fn gigantic_big_bear_resolves_through_an_unpaid_counter() {
+    use crate::support::{
+        inspect::{stack_spell_card, zone_of},
+        play::{cast, choose, spend_colorless},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Gigantic Big Bear", "Confusticate and Bebother"]);
+    cast(&mut s, "Gigantic Big Bear");
+    spend_colorless(&mut s);
+    let bear = stack_spell_card(&s, "Gigantic Big Bear");
+    cast_choosing(
+        &mut s,
+        "Confusticate and Bebother",
+        Some(0),
+        Some(Target::StackSpell(bear)),
+    );
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bear), Some(ZoneType::Battlefield));
+    let view = s
+        .game()
+        .characteristics(permanent_named(&s, "Gigantic Big Bear"));
+    assert!(view.keywords.has(Keyword::Hexproof) && view.keywords.has(Keyword::Haste));
+}
+
+/// Warg Tactics destroys only a flier, or grows your creature and gives it
+/// trample and hexproof until end of turn.
+#[test]
+fn warg_tactics_destroys_a_flier_or_shields_your_creature() {
+    use crate::support::play::{cast, choose_mode};
+
+    let mut s = five_color_setup(&["Warg Tactics", "Ravenhill Flock", "Gray Ogre"]);
+    let flock = s.force_permanent_on_battlefield(1, "Ravenhill Flock");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ours = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mut destroy = s.clone();
+    cast(&mut destroy, "Warg Tactics");
+    choose_mode(&mut destroy, 0);
+    assert_eq!(targets(&destroy), [Target::Permanent(flock)]);
+
+    cast_choosing(
+        &mut s,
+        "Warg Tactics",
+        Some(1),
+        Some(Target::Permanent(ours)),
+    );
+    settle(&mut s);
+    let view = s.game().characteristics(ours);
+    assert_eq!(view.pt(), (3, 3));
+    assert!(view.keywords.has(Keyword::Trample) && view.keywords.has(Keyword::Hexproof));
+    s.advance_to_active_step(1, StepKind::Main);
+    let view = s.game().characteristics(ours);
+    assert_eq!(view.pt(), (3, 3));
+    assert!(!view.keywords.has(Keyword::Hexproof));
+}
+
+/// Bejeweled Warg's combat damage grows a Wolf you control or makes a
+/// Treasure; Attercop's landfall pumps it; Nori gives an attacking creature
+/// first strike.
+#[test]
+fn green_combat_triggers_grow_wolves_pump_attercop_and_nori_grants_first_strike() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_from_library},
+        inspect::counters_of,
+        play::{attack_with, attack_with_group, choose_mode},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Bejeweled Warg",
+        "Duskwatch Hunter",
+        "Attercop",
+        "Nori, Teller of Tales",
+        "Gray Ogre",
+    ]);
+    let warg = s.force_permanent_on_battlefield(0, "Bejeweled Warg");
+    let hunter = s.force_permanent_on_battlefield(0, "Duskwatch Hunter");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let attercop = s.force_permanent_on_battlefield(0, "Attercop");
+    let nori = s.force_permanent_on_battlefield(0, "Nori, Teller of Tales");
+    for id in [warg, ogre, nori] {
+        clear_summoning_sickness(&mut s, id);
+    }
+
+    move_from_library(&mut s, 0, "Forest", ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(attercop).pt(), (3, 2));
+
+    let mut nori_fork = s.clone();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, warg);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.life(1), 17);
+    let mut treasure = s.clone();
+    choose_mode(&mut s, 0);
+    let mut wolves = targets(&s);
+    wolves.sort_by_key(|target| format!("{target:?}"));
+    let mut expected = vec![Target::Permanent(warg), Target::Permanent(hunter)];
+    expected.sort_by_key(|target| format!("{target:?}"));
+    assert_eq!(wolves, expected);
+    assert!(s.choose_target(Target::Permanent(hunter)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, hunter, CounterKind::PlusOnePlusOne), 1);
+    choose_mode(&mut treasure, 1);
+    settle(&mut treasure);
+    assert_eq!(
+        treasure
+            .battlefield_permanents_named(0, "Treasure Token")
+            .len(),
+        1
+    );
+
+    nori_fork.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut nori_fork, &[nori, ogre]);
+    pass_until(&mut nori_fork, ActionSpaceKind::ChooseTarget);
+    let offered = targets(&nori_fork);
+    assert!(offered.contains(&Target::Permanent(ogre)));
+    assert!(!offered.contains(&Target::Permanent(warg)), "not attacking");
+    assert!(nori_fork.choose_target(Target::Permanent(ogre)));
+    settle(&mut nori_fork);
+    assert!(nori_fork
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::FirstStrike));
+}
+
+/// Cantankerous Keepers costs {1} less per Elf you control and returns every
+/// Elf card it mills; Guardian of the Halls grows by three counters.
+#[test]
+fn cantankerous_keepers_costs_less_per_elf_and_keeps_every_milled_elf() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{counters_of, hand, top_spell, zone_of},
+        play::cast,
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Cantankerous Keepers",
+        "Guardian of the Halls",
+        "Llanowar Elves",
+        "Gray Ogre",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let guardian = s.force_permanent_on_battlefield(0, "Guardian of the Halls");
+    let milled = pin_top(
+        &mut s,
+        &[
+            "Llanowar Elves",
+            "Island",
+            "Guardian of the Halls",
+            "Gray Ogre",
+        ],
+    );
+    cast(&mut s, "Cantankerous Keepers");
+    assert_eq!(top_spell(&s).spent.total(), 4);
+    settle(&mut s);
+    let in_hand = hand(&s, 0);
+    assert_eq!(in_hand.len(), 2);
+    let zones: Vec<_> = milled.iter().map(|card| zone_of(&s, *card)).collect();
+    assert_eq!(
+        zones,
+        [
+            Some(ZoneType::Hand),
+            Some(ZoneType::Graveyard),
+            Some(ZoneType::Hand),
+            Some(ZoneType::Graveyard)
+        ]
+    );
+
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    activate(&mut s, guardian, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, guardian, CounterKind::PlusOnePlusOne), 3);
+    assert_eq!(s.game().characteristics(guardian).pt(), (5, 5));
+}
+
+/// Giant's Boulder scries 2 on entry and sacrifices to destroy a permanent;
+/// Thrór's Map finds a basic land for your hand and loots; Well-Worn
+/// Spatula gains 2 life and equips for +1/+1.
+#[test]
+fn hob_artifacts_scry_destroy_fetch_loot_and_equip() {
+    use crate::support::{
+        game::move_card,
+        inspect::{hand, library_card, offered_cards},
+        play::{select_card, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Giant's Boulder",
+        "Thrór's Map",
+        "Well-Worn Spatula",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+
+    let boulder = library_card(&s, 0, "Giant's Boulder");
+    move_card(&mut s, boulder, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Scry);
+    settle(&mut s);
+    let boulder = permanent_named(&s, "Giant's Boulder");
+    activate(&mut s, boulder, 1);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[theirs].is_none());
+    assert!(s.game().state.permanents[boulder].is_none(), "sacrificed");
+
+    let before = hand(&s, 0).len();
+    let map = library_card(&s, 0, "Thrór's Map");
+    move_card(&mut s, map, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert!(offered
+        .iter()
+        .all(|card| ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+            .contains(&s.game().state[*card].name.as_str())));
+    let forest = *offered
+        .iter()
+        .find(|card| s.game().state[**card].name == "Forest")
+        .unwrap();
+    select_card(&mut s, forest);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, forest),
+        Some(ZoneType::Hand)
+    );
+    let map = permanent_named(&s, "Thrór's Map");
+    activate(&mut s, map, 0);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+
+    let life = s.life(0);
+    enter_and_settle(&mut s, "Well-Worn Spatula");
+    assert_eq!(s.life(0), life + 2);
+    let spatula = permanent_named(&s, "Well-Worn Spatula");
+    activate(&mut s, spatula, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+}
