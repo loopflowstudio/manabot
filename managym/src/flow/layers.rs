@@ -1573,6 +1573,7 @@ pub(super) fn evaluate_board<T>(
                     record.modification,
                     Modification::BecomeCreature
                         | Modification::SetBasePt { .. }
+                        | Modification::ModifyPt { .. }
                         | Modification::AddKeywords(_)
                 );
                 let operation = if record.modification == Modification::HasAbilitiesOfSource {

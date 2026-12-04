@@ -2938,6 +2938,16 @@ mod cache_tests {
         let view = game.characteristics(land);
         assert!(view.is_creature() && view.keywords.has(Keyword::Haste));
         assert_eq!(view.pt(), (1, 1));
+
+        game.apply_continuous(
+            None,
+            opponent,
+            [game.affected_permanent(land).unwrap()],
+            Modification::pump(2, 1),
+            EffectDuration::EndOfTurn,
+        );
+        assert_cast_reuses_board(&mut game);
+        assert_eq!(game.characteristics(land).pt(), (3, 2));
     }
 
     #[test]
@@ -3082,9 +3092,16 @@ mod cache_tests {
                 Some(condition),
                 vec![Modification::pump(1, 1)],
             ));
-            assert_eq!(fork.characteristics(ogre).pt(), (3, 3));
+            fork.apply_continuous(
+                None,
+                player,
+                [fork.affected_permanent(ogre).unwrap()],
+                Modification::pump(2, 0),
+                EffectDuration::EndOfTurn,
+            );
+            assert_eq!(fork.characteristics(ogre).pt(), (5, 3));
             announce_from_hand(&mut fork);
-            assert_eq!(fork.characteristics(ogre).pt(), (2, 2));
+            assert_eq!(fork.characteristics(ogre).pt(), (4, 2));
         }
 
         // Count graveyard creatures excluding those whose power is at the
