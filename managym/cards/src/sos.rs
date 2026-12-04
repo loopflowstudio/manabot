@@ -720,21 +720,17 @@ fn vastlands_scavenger() -> CardDefinition {
                         target: None,
                         player: None,
                     },
-                    Effect::SelectCards {
-                        may: false,
-                        distinct_names: false,
-                        random: false,
-                        from: ObjectSelector::CardsThisWay,
-                        predicate: CardPredicate::creature(),
-                        max_mana_value: None,
-                        min: 0,
-                        max: 1.into(),
-                        effects: vec![Effect::put_onto_battlefield(
+                    Effect::select_cards(
+                        ObjectSelector::CardsThisWay,
+                        CardPredicate::creature(),
+                        0,
+                        1.into(),
+                        vec![Effect::put_onto_battlefield(
                             ObjectSelector::Selected,
                             false,
                         )],
-                        if_declined: vec![],
-                    },
+                        vec![],
+                    ),
                 ],
                 ..Default::default()
             })
@@ -1190,21 +1186,17 @@ fn joined_researchers() -> CardDefinition {
 
 fn harmonized_trio() -> CardDefinition {
     let text = "{T}, Tap two untapped creatures you control: This creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)";
-    let put_on_top = Effect::SelectCards {
-        may: false,
-        distinct_names: false,
-        random: false,
-        from: ObjectSelector::Zone(ZoneType::Hand),
-        predicate: CardPredicate::default(),
-        max_mana_value: None,
-        min: 1,
-        max: EffectValue::Fixed(1),
-        effects: vec![Effect::put_in_library(
+    let put_on_top = Effect::select_cards(
+        ObjectSelector::Zone(ZoneType::Hand),
+        CardPredicate::default(),
+        1,
+        EffectValue::Fixed(1),
+        vec![Effect::put_in_library(
             ObjectSelector::Selected,
             LibraryEnd::Top,
         )],
-        if_declined: vec![],
-    };
+        vec![],
+    );
     let spell = PrintedCharacteristics {
         name: "Brainstorm".into(),
         mana_cost: Some(ManaCost::parse("{U}")),

@@ -1210,16 +1210,12 @@ fn avatar_destiny() -> CardDefinition {
                         player: None,
                     },
                     Effect::move_to(ObjectSelector::This, ZoneType::Hand),
-                    Effect::SelectCards {
-                        may: false,
-                        distinct_names: false,
-                        random: false,
-                        from: ObjectSelector::CardsThisWay,
-                        predicate: CardPredicate::creature(),
-                        max_mana_value: None,
-                        min: 0,
-                        max: EffectValue::Fixed(1),
-                        effects: vec![Effect::Move {
+                    Effect::select_cards(
+                        ObjectSelector::CardsThisWay,
+                        CardPredicate::creature(),
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![Effect::Move {
                             unrevealed: false,
                             face_down: false,
                             library_end: None,
@@ -1234,8 +1230,8 @@ fn avatar_destiny() -> CardDefinition {
                             linked: None,
                             attach_to: None,
                         }],
-                        if_declined: vec![],
-                    },
+                        vec![],
+                    ),
                 ],
             }],
             spell_effects: vec![Effect::enchant(TargetSpec::CreatureYouControl)],
@@ -2178,21 +2174,10 @@ fn canyon_crawler() -> CardDefinition {
                 },
                 effects: vec![Effect::create_tokens("token.food", 1)],
             }],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                zone: ActivationZone::Hand,
-                costs: vec![PaymentCost::source(How::Discarded)],
-                cycling: true,
-                mana_cost: ManaCost::parse("{2}"),
-                effects: vec![Effect::search_library(
-                    CardPredicate {
-                        subtype: Some("Swamp".into()),
-                        ..Default::default()
-                    },
-                    EffectValue::Fixed(1),
-                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Swamp"),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4469,21 +4454,10 @@ fn giant_koi() -> CardDefinition {
             power: Some(5),
             toughness: Some(7),
             activated_abilities: vec![
-                ActivatedAbilityDefinition {
-                    zone: ActivationZone::Hand,
-                    costs: vec![PaymentCost::source(How::Discarded)],
-                    cycling: true,
-                    mana_cost: ManaCost::parse("{2}"),
-                    effects: vec![Effect::search_library(
-                        CardPredicate {
-                            subtype: Some("Island".into()),
-                            ..Default::default()
-                        },
-                        EffectValue::Fixed(1),
-                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                    )],
-                    ..Default::default()
-                },
+                ActivatedAbilityDefinition::typecycling(
+                    ManaCost::parse("{2}"),
+                    CardPredicate::subtype("Island"),
+                ),
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{3}"),
                     waterbend: true,
@@ -5892,20 +5866,16 @@ fn kyoshi_battle_fan() -> CardDefinition {
                 },
                 effects: vec![
                     Effect::create_tokens("token.ally", 1),
-                    Effect::SelectCards {
-                        may: false,
-                        distinct_names: false,
-                        random: false,
-                        from: ObjectSelector::CreatedThisWay,
-                        predicate: CardPredicate::creature(),
-                        max_mana_value: None,
-                        min: 1,
-                        max: EffectValue::Fixed(1),
-                        effects: vec![Effect::AttachSourceTo {
+                    Effect::select_cards(
+                        ObjectSelector::CreatedThisWay,
+                        CardPredicate::creature(),
+                        1,
+                        EffectValue::Fixed(1),
+                        vec![Effect::AttachSourceTo {
                             what: ObjectSelector::Selected,
                         }],
-                        if_declined: vec![],
-                    },
+                        vec![],
+                    ),
                 ],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
@@ -6638,21 +6608,10 @@ fn mongoose_lizard() -> CardDefinition {
                     ObjectSelector::Target(TargetSpec::AnyTarget),
                 )],
             }],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                zone: ActivationZone::Hand,
-                costs: vec![PaymentCost::source(How::Discarded)],
-                cycling: true,
-                mana_cost: ManaCost::parse("{2}"),
-                effects: vec![Effect::search_library(
-                    CardPredicate {
-                        subtype: Some("Mountain".into()),
-                        ..Default::default()
-                    },
-                    EffectValue::Fixed(1),
-                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Mountain"),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -6982,25 +6941,21 @@ fn ostrich_horse() -> CardDefinition {
                         target: None,
                         player: None,
                     },
-                    Effect::SelectCards {
-                        may: false,
-                        distinct_names: false,
-                        random: false,
-                        from: ObjectSelector::CardsThisWay,
-                        max_mana_value: None,
-                        min: 0,
-                        max: EffectValue::Fixed(1),
-                        effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                        predicate: CardPredicate {
+                    Effect::select_cards(
+                        ObjectSelector::CardsThisWay,
+                        CardPredicate {
                             card_type: Some(CardType::Land),
                             ..Default::default()
                         },
-                        if_declined: vec![Effect::put_counters(
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                        vec![Effect::put_counters(
                             ObjectSelector::This,
                             CounterKind::PlusOnePlusOne,
                             1,
                         )],
-                    },
+                    ),
                 ],
             }],
             text_box: text_box.into(),
@@ -7464,21 +7419,10 @@ fn rabaroo_troop() -> CardDefinition {
                     Effect::gain_life(1),
                 ],
             }],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                zone: ActivationZone::Hand,
-                costs: vec![PaymentCost::source(How::Discarded)],
-                cycling: true,
-                mana_cost: ManaCost::parse("{2}"),
-                effects: vec![Effect::search_library(
-                    CardPredicate {
-                        subtype: Some("Plains".into()),
-                        ..Default::default()
-                    },
-                    EffectValue::Fixed(1),
-                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Plains"),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7998,21 +7942,10 @@ fn saber_tooth_moose_lion() -> CardDefinition {
             power: Some(7),
             toughness: Some(7),
             keywords: Keywords::of(&[Keyword::Reach]),
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                zone: ActivationZone::Hand,
-                costs: vec![PaymentCost::source(How::Discarded)],
-                cycling: true,
-                mana_cost: ManaCost::parse("{2}"),
-                effects: vec![Effect::search_library(
-                    CardPredicate {
-                        subtype: Some("Forest".into()),
-                        ..Default::default()
-                    },
-                    EffectValue::Fixed(1),
-                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Forest"),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8663,21 +8596,17 @@ fn sparring_dummy() -> CardDefinition {
                         target: None,
                         player: None,
                     },
-                    Effect::SelectCards {
-                        may: false,
-                        distinct_names: false,
-                        random: false,
-                        from: ObjectSelector::CardsThisWay,
-                        predicate: CardPredicate {
+                    Effect::select_cards(
+                        ObjectSelector::CardsThisWay,
+                        CardPredicate {
                             card_type: Some(CardType::Land),
                             ..Default::default()
                         },
-                        max_mana_value: None,
-                        min: 0,
-                        max: EffectValue::Fixed(1),
-                        effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                        if_declined: vec![],
-                    },
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                        vec![],
+                    ),
                     Effect::If {
                         condition: Condition::CardsThisWayMatch(CardPredicate::subtype("Lesson")),
                         then: vec![Effect::gain_life(2)],
@@ -10459,16 +10388,12 @@ fn unlucky_cabbage_merchant() -> CardDefinition {
                         }),
                     },
                     effects: vec![Effect::choose_one(vec![
-                        vec![Effect::SelectCards {
-                            may: false,
-                            distinct_names: false,
-                            random: false,
-                            from: ObjectSelector::Zone(ZoneType::Library),
-                            predicate: CardPredicate::basic_land(),
-                            max_mana_value: None,
-                            min: 0,
-                            max: EffectValue::Fixed(1),
-                            effects: vec![
+                        vec![Effect::select_cards(
+                            ObjectSelector::Zone(ZoneType::Library),
+                            CardPredicate::basic_land(),
+                            0,
+                            EffectValue::Fixed(1),
+                            vec![
                                 Effect::put_onto_battlefield(ObjectSelector::Selected, true),
                                 Effect::put_in_library(
                                     ObjectSelector::This,
@@ -10476,14 +10401,14 @@ fn unlucky_cabbage_merchant() -> CardDefinition {
                                 ),
                                 Effect::ShuffleLibrary,
                             ],
-                            if_declined: vec![
+                            vec![
                                 Effect::put_in_library(
                                     ObjectSelector::This,
                                     managym_state::ability::LibraryEnd::Bottom,
                                 ),
                                 Effect::ShuffleLibrary,
                             ],
-                        }],
+                        )],
                         vec![],
                     ])],
                 },

@@ -1,7 +1,7 @@
 //! Beorn's real combat trigger composes with Kellan's independently resolved upgrades.
 use crate::support::{
     game::five_color_setup,
-    inspect::permanent_named,
+    inspect::{offered_targets, permanent_named},
     play::{activate, enter_and_settle, pass_until, settle},
 };
 use managym::state::card::SpellProfile;
@@ -2039,20 +2039,13 @@ fn cast_choosing(
 ) {
     use crate::support::play::{cast, choose_mode, spend_colorless};
     cast(s, name);
-    for _ in 0..4 {
-        match s.action_space().kind {
-            ActionSpaceKind::Modal if mode.is_some() => choose_mode(s, mode.unwrap()),
-            ActionSpaceKind::ChooseTarget if target.is_some() => {
-                assert!(s.choose_target(target.unwrap()), "{target:?} is offered")
-            }
-            _ => break,
-        }
+    if let Some(mode) = mode {
+        choose_mode(s, mode);
+    }
+    if let Some(target) = target {
+        assert!(s.choose_target(target), "{target:?} is offered");
     }
     spend_colorless(s);
-}
-
-fn targets(s: &crate::support::game::Scenario) -> Vec<Target> {
-    crate::support::inspect::offered_targets(s)
 }
 
 /// Stone by Sunlight's first mode reaches only power 4 or greater; its
@@ -2077,7 +2070,7 @@ fn stone_by_sunlight_shields_a_creature_that_thorins_last_stand_can_then_target(
     let mut destroy = s.clone();
     cast(&mut destroy, "Stone by Sunlight");
     choose_mode(&mut destroy, 0);
-    assert_eq!(targets(&destroy), [Target::Permanent(wurm)]);
+    assert_eq!(offered_targets(&destroy), [Target::Permanent(wurm)]);
 
     // With no artifact or enchantment to target, the second mode is not
     // offered (CR 601.2c).
@@ -2306,13 +2299,13 @@ fn elven_raft_steerer_landfall_taps_theirs_or_untaps_yours() {
     pass_until(&mut s, ActionSpaceKind::Modal);
     let mut untap = s.clone();
     choose_mode(&mut s, 0);
-    assert_eq!(targets(&s), [Target::Permanent(theirs)]);
+    assert_eq!(offered_targets(&s), [Target::Permanent(theirs)]);
     assert!(s.choose_target(Target::Permanent(theirs)));
     settle(&mut s);
     assert!(tapped(&s, theirs));
 
     choose_mode(&mut untap, 1);
-    assert!(!targets(&untap).contains(&Target::Permanent(theirs)));
+    assert!(!offered_targets(&untap).contains(&Target::Permanent(theirs)));
     assert!(untap.choose_target(Target::Permanent(ours)));
     settle(&mut untap);
     assert!(!tapped(&untap, ours));
@@ -2416,7 +2409,7 @@ fn black_hob_cards_sacrifice_shrink_discard_and_drain() {
         Some(Target::Permanent(sentries)),
     );
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert_eq!(targets(&s), [Target::Permanent(ogre)]);
+    assert_eq!(offered_targets(&s), [Target::Permanent(ogre)]);
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
@@ -2465,7 +2458,7 @@ fn burn_burn_tree_and_fern_burns_breaks_then_adds_red_twice() {
     let saga = put_onto_battlefield(&mut s, 0, "Burn, Burn, Tree and Fern");
     s.game_mut().scenario_refresh_priority().unwrap();
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert_eq!(targets(&s), [Target::Permanent(wurm)]);
+    assert_eq!(offered_targets(&s), [Target::Permanent(wurm)]);
     assert!(s.choose_target(Target::Permanent(wurm)));
     settle(&mut s);
     assert!(
@@ -2476,7 +2469,7 @@ fn burn_burn_tree_and_fern_burns_breaks_then_adds_red_twice() {
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert_eq!(targets(&s), [Target::Permanent(ring)]);
+    assert_eq!(offered_targets(&s), [Target::Permanent(ring)]);
     assert!(s.choose_target(Target::Permanent(ring)));
     settle(&mut s);
     assert!(s.game().state.permanents[ring].is_none());
@@ -2613,9 +2606,9 @@ fn troll_negotiations_fights_with_its_counters_and_quarrel_bites_one_way() {
     let theirs = bite.force_permanent_on_battlefield(1, "Gray Ogre");
     let ours = bite.force_permanent_on_battlefield(0, "Hill Giant");
     cast(&mut bite, "Quarrel");
-    assert!(!targets(&bite).contains(&Target::Permanent(giant)));
+    assert!(!offered_targets(&bite).contains(&Target::Permanent(giant)));
     assert!(bite.choose_target(Target::Permanent(ours)));
-    assert!(!targets(&bite).contains(&Target::Permanent(ogre)));
+    assert!(!offered_targets(&bite).contains(&Target::Permanent(ogre)));
     assert!(bite.choose_target(Target::Permanent(theirs)));
     spend_colorless(&mut bite);
     settle(&mut bite);
@@ -2644,7 +2637,7 @@ fn little_bear_untaps_another_creature_and_grows_only_a_bear() {
     }
     let little = enter_until_target(&mut s, "Little Bear");
     let little = permanent_of(&s, now(&s, little)).unwrap();
-    let mut offered = targets(&s);
+    let mut offered = offered_targets(&s);
     offered.sort_by_key(|target| format!("{target:?}"));
     let mut expected = vec![Target::Permanent(bear), Target::Permanent(ogre)];
     expected.sort_by_key(|target| format!("{target:?}"));
@@ -2713,7 +2706,7 @@ fn old_fat_spider_and_duskwatch_hunter_evade_and_spider_draws_when_targeted() {
     assert_eq!(hand(&s, 1).len(), theirs_before + 1, "opponent's spell");
 
     let hunter = enter_until_target(&mut s, "Duskwatch Hunter");
-    assert!(targets(&s).contains(&Target::Permanent(giant)));
+    assert!(offered_targets(&s).contains(&Target::Permanent(giant)));
     assert!(s.choose_target(Target::Permanent(spider)));
     settle(&mut s);
     assert_eq!(counters_of(&s, spider, CounterKind::PlusOnePlusOne), 1);
@@ -2776,7 +2769,7 @@ fn warg_tactics_destroys_a_flier_or_shields_your_creature() {
     let mut destroy = s.clone();
     cast(&mut destroy, "Warg Tactics");
     choose_mode(&mut destroy, 0);
-    assert_eq!(targets(&destroy), [Target::Permanent(flock)]);
+    assert_eq!(offered_targets(&destroy), [Target::Permanent(flock)]);
 
     cast_choosing(
         &mut s,
@@ -2834,7 +2827,7 @@ fn green_combat_triggers_grow_wolves_pump_attercop_and_nori_grants_first_strike(
     assert_eq!(s.life(1), 17);
     let mut treasure = s.clone();
     choose_mode(&mut s, 0);
-    let mut wolves = targets(&s);
+    let mut wolves = offered_targets(&s);
     wolves.sort_by_key(|target| format!("{target:?}"));
     let mut expected = vec![Target::Permanent(warg), Target::Permanent(hunter)];
     expected.sort_by_key(|target| format!("{target:?}"));
@@ -2854,7 +2847,7 @@ fn green_combat_triggers_grow_wolves_pump_attercop_and_nori_grants_first_strike(
     nori_fork.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut nori_fork, &[nori, ogre]);
     pass_until(&mut nori_fork, ActionSpaceKind::ChooseTarget);
-    let offered = targets(&nori_fork);
+    let offered = offered_targets(&nori_fork);
     assert!(offered.contains(&Target::Permanent(ogre)));
     assert!(!offered.contains(&Target::Permanent(warg)), "not attacking");
     assert!(nori_fork.choose_target(Target::Permanent(ogre)));

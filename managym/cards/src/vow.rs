@@ -824,22 +824,18 @@ fn into_the_night() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::SetDayNight(DayNight::Night),
-                Effect::SelectCards {
-                    distinct_names: false,
-                    random: false,
-                    may: false,
-                    from: ObjectSelector::Zone(ZoneType::Hand),
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
-                    effects: vec![
+                Effect::select_cards(
+                    ObjectSelector::Zone(ZoneType::Hand),
+                    CardPredicate::default(),
+                    0,
+                    EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
+                    vec![
                         Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard),
                         Effect::draw_cards(ObjectSelector::Moved.count()),
                         Effect::draw_cards(1.into()),
                     ],
-                    if_declined: vec![Effect::draw_cards(1.into())],
-                },
+                    vec![Effect::draw_cards(1.into())],
+                ),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -855,16 +851,12 @@ fn into_the_night() -> CardDefinition {
 fn howlpack_piper() -> CardDefinition {
     let piper = "This spell can't be countered.\n{1}{G}, {T}: You may put a creature card from your hand onto the battlefield. If it's a Wolf or Werewolf, untap this creature. Activate only as a sorcery.";
     let howler = "Whenever this creature enters or transforms into Wildsong Howler, look at the top six cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.";
-    let put_wolf = Effect::SelectCards {
-        distinct_names: false,
-        random: false,
-        may: false,
-        from: ObjectSelector::Zone(ZoneType::Hand),
-        predicate: CardPredicate::creature(),
-        max_mana_value: None,
-        min: 0,
-        max: EffectValue::Fixed(1),
-        effects: vec![
+    let put_wolf = Effect::select_cards(
+        ObjectSelector::Zone(ZoneType::Hand),
+        CardPredicate::creature(),
+        0,
+        EffectValue::Fixed(1),
+        vec![
             Effect::move_to(ObjectSelector::Selected, ZoneType::Battlefield),
             Effect::If {
                 condition: Condition::compare(
@@ -880,8 +872,8 @@ fn howlpack_piper() -> CardDefinition {
                 otherwise: vec![],
             },
         ],
-        if_declined: vec![],
-    };
+        vec![],
+    );
     werewolf(
         "vow.howlpack_piper",
         "c7ceaf83-09c0-4492-a75d-4c47bd421858",
@@ -1904,18 +1896,14 @@ fn mindleech_ghoul() -> CardDefinition {
         &[],
         vec![Ability::when_exploits(vec![Effect::ForPlayer {
             player: PlayerSelector::EachOpponent,
-            effects: vec![Effect::SelectCards {
-                may: false,
-                distinct_names: false,
-                random: false,
-                from: ObjectSelector::Zone(ZoneType::Hand),
-                predicate: CardPredicate::default(),
-                max_mana_value: None,
-                min: 1,
-                max: EffectValue::Fixed(1),
-                effects: vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Exile)],
-                if_declined: vec![],
-            }],
+            effects: vec![Effect::select_cards(
+                ObjectSelector::Zone(ZoneType::Hand),
+                CardPredicate::default(),
+                1,
+                EffectValue::Fixed(1),
+                vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Exile)],
+                vec![],
+            )],
         }])],
         format!("{EXPLOIT}\nWhen this creature exploits a creature, each opponent exiles a card from their hand."),
     )
@@ -2777,16 +2765,12 @@ fn runo_stromkirk() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                     intervening_if: None,
-                    effects: vec![Effect::SelectCards {
-                        distinct_names: false,
-                        random: false,
-                        may: false,
-                        from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1))),
-                        predicate: CardPredicate::default(),
-                        max_mana_value: None,
-                        min: 0,
-                        max: EffectValue::Fixed(1),
-                        effects: vec![
+                    effects: vec![Effect::select_cards(
+                        ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1))),
+                        CardPredicate::default(),
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![
                             Effect::Reveal {
                                 what: ObjectSelector::Selected,
                             },
@@ -2799,8 +2783,8 @@ fn runo_stromkirk() -> CardDefinition {
                                 otherwise: Vec::new(),
                             },
                         ],
-                        if_declined: Vec::new(),
-                    }],
+                        Vec::new(),
+                    )],
                 },
             ],
             text_box: text_box.into(),
@@ -4732,21 +4716,17 @@ fn aim_for_the_head() -> CardDefinition {
                     // The opponent chooses the cards they exile.
                     vec![Effect::ForPlayer {
                         player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
-                        effects: vec![Effect::SelectCards {
-                            may: false,
-                            distinct_names: false,
-                            random: false,
-                            from: ObjectSelector::Zone(ZoneType::Hand),
-                            predicate: CardPredicate::default(),
-                            max_mana_value: None,
-                            min: 2,
-                            max: EffectValue::Fixed(2),
-                            effects: vec![Effect::move_to(
+                        effects: vec![Effect::select_cards(
+                            ObjectSelector::Zone(ZoneType::Hand),
+                            CardPredicate::default(),
+                            2,
+                            EffectValue::Fixed(2),
+                            vec![Effect::move_to(
                                 ObjectSelector::Selected,
                                 ZoneType::Exile,
                             )],
-                            if_declined: Vec::new(),
-                        }],
+                            Vec::new(),
+                        )],
                     }],
                 ],
                 ..Default::default()
@@ -4773,21 +4753,17 @@ fn archghoul_of_thraben() -> CardDefinition {
                 intervening_if: None,
                 // Looking is private; only a Zombie card put into the hand is
                 // revealed. A card left on top may still go to the graveyard.
-                effects: vec![Effect::SelectCards {
-                    may: false,
-                    distinct_names: false,
-                    random: false,
-                    from: top(),
-                    predicate: zombie(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: EffectValue::Fixed(1),
-                    effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                    if_declined: vec![Effect::Modal(Modes {
+                effects: vec![Effect::select_cards(
+                    top(),
+                    zombie(),
+                    0,
+                    EffectValue::Fixed(1),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![Effect::Modal(Modes {
                         modes: vec![vec![Effect::move_to(top(), ZoneType::Graveyard)], Vec::new()],
                         ..Default::default()
                     })],
-                }],
+                )],
             }],
             ..creature(
                 "Archghoul of Thraben",
@@ -5934,18 +5910,14 @@ fn soulcipher_board() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}{U}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::SelectCards {
-                    may: false,
-                    distinct_names: false,
-                    random: false,
-                    from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2))),
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                    min: 1,
-                    max: EffectValue::Fixed(1),
-                    effects: vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard)],
-                    if_declined: vec![],
-                }],
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2))),
+                    CardPredicate::default(),
+                    1,
+                    EffectValue::Fixed(1),
+                    vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard)],
+                    vec![],
+                )],
                 ..Default::default()
             }],
             abilities: vec![Ability::Triggered {
@@ -7135,23 +7107,19 @@ fn exile_from_a_graveyard(except: Option<Except>, then: Vec<Effect>) -> Effect {
         LinkedExile::WithSource,
     )];
     effects.extend(then);
-    Effect::SelectCards {
-        from: ObjectSelector::ZoneMatching {
+    Effect::select_cards(
+        ObjectSelector::ZoneMatching {
             except,
             zone: ZoneType::Graveyard,
             owner: Actor::AnyPlayer,
             predicate: CardPredicate::default(),
         },
-        predicate: CardPredicate::default(),
-        max_mana_value: None,
-        min: 1,
-        max: 1.into(),
-        may: false,
-        distinct_names: false,
-        random: false,
+        CardPredicate::default(),
+        1,
+        1.into(),
         effects,
-        if_declined: Vec::new(),
-    }
+        Vec::new(),
+    )
 }
 
 /// "Whenever this creature enters or attacks, [effects]."
@@ -7386,18 +7354,14 @@ fn jacob_hauken_inspector() -> CardDefinition {
     let insight = "At the beginning of your upkeep, exile the top card of your library face down. You may look at that card for as long as it remains exiled.\nOnce during each of your turns, you may play a land or cast a spell from among the cards exiled with this permanent without paying its mana cost.";
     let mut activation = vec![
         Effect::draw_cards(1.into()),
-        Effect::SelectCards {
-            from: ObjectSelector::Zone(ZoneType::Hand),
-            predicate: CardPredicate::default(),
-            max_mana_value: None,
-            min: 1,
-            max: 1.into(),
-            may: false,
-            distinct_names: false,
-            random: false,
-            effects: exile_face_down_to_look_at(ObjectSelector::Selected),
-            if_declined: Vec::new(),
-        },
+        Effect::select_cards(
+            ObjectSelector::Zone(ZoneType::Hand),
+            CardPredicate::default(),
+            1,
+            1.into(),
+            exile_face_down_to_look_at(ObjectSelector::Selected),
+            Vec::new(),
+        ),
     ];
     activation.push(Effect::OptionalPayment {
         cost: PaymentCost::Mana(ManaCost::parse("{4}{U}{U}")),
@@ -7612,21 +7576,17 @@ fn cultivator_colossus() -> CardDefinition {
     let lands = ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land)).count();
     // "Repeat this process" reads whether this pass put a land: the
     // selection's movement becomes the loop's.
-    let put_land = Effect::SelectCards {
-        distinct_names: false,
-        random: false,
-        may: false,
-        from: ObjectSelector::Zone(ZoneType::Hand),
-        predicate: CardPredicate::card_type(CardType::Land),
-        max_mana_value: None,
-        min: 0,
-        max: EffectValue::Fixed(1),
-        effects: vec![
+    let put_land = Effect::select_cards(
+        ObjectSelector::Zone(ZoneType::Hand),
+        CardPredicate::card_type(CardType::Land),
+        0,
+        EffectValue::Fixed(1),
+        vec![
             Effect::put_onto_battlefield(ObjectSelector::Selected, true),
             Effect::if_you_do(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
         ],
-        if_declined: Vec::new(),
-    };
+        Vec::new(),
+    );
     single_faced(
         "vow.cultivator_colossus",
         "62dffe04-c431-440d-a8da-33c74b4bb683",
@@ -8123,24 +8083,20 @@ fn creepy_puppeteer() -> CardDefinition {
                     nth: None,
                 },
                 intervening_if: None,
-                effects: vec![Effect::SelectCards {
-                    from: ObjectSelector::Remembered,
-                    predicate: CardPredicate::creature(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: 1.into(),
-                    may: false,
-                    distinct_names: false,
-                    random: false,
-                    effects: vec![Effect::until_end_of_turn(
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::Remembered,
+                    CardPredicate::creature(),
+                    0,
+                    1.into(),
+                    vec![Effect::until_end_of_turn(
                         ObjectSelector::Selected,
                         Modification::SetBasePt {
                             power: Some(4.into()),
                             toughness: Some(3.into()),
                         },
                     )],
-                    if_declined: vec![],
-                }],
+                    vec![],
+                )],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -8462,16 +8418,12 @@ fn sorin_the_mirthless() -> CardDefinition {
     let text_box = "+1: Look at the top card of your library. You may reveal that card and put it into your hand. If you do, you lose life equal to its mana value.\n−2: Create a 2/3 black Vampire creature token with flying and lifelink.\n−7: Sorin deals 13 damage to any target. You gain 13 life.";
     let loyalty = ActivatedAbilityDefinition::loyalty;
     // Looking is private; only a card Sorin's controller takes is revealed.
-    let look = Effect::SelectCards {
-        distinct_names: false,
-        random: false,
-        may: false,
-        from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1))),
-        predicate: CardPredicate::default(),
-        max_mana_value: None,
-        min: 0,
-        max: EffectValue::Fixed(1),
-        effects: vec![
+    let look = Effect::select_cards(
+        ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1))),
+        CardPredicate::default(),
+        0,
+        EffectValue::Fixed(1),
+        vec![
             Effect::Reveal {
                 what: ObjectSelector::Selected,
             },
@@ -8481,8 +8433,8 @@ fn sorin_the_mirthless() -> CardDefinition {
                 amount: ObjectSelector::Moved.property(ObjectProperty::ManaValue, Aggregate::Sum),
             },
         ],
-        if_declined: Vec::new(),
-    };
+        Vec::new(),
+    );
     single_faced(
         "vow.sorin_the_mirthless",
         "112394a6-7819-43b4-adad-f6900aff2936",

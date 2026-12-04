@@ -121,21 +121,17 @@ fn lobotomy() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::Reveal { what: hand.clone() },
-                Effect::SelectCards {
-                    from: hand,
-                    predicate: CardPredicate {
+                Effect::select_cards(
+                    hand,
+                    CardPredicate {
                         any_of: vec![CardPredicate::nonland(), CardPredicate::nonbasic()],
                         ..Default::default()
                     },
-                    max_mana_value: None,
-                    min: 1,
-                    max: EffectValue::Fixed(1),
-                    distinct_names: false,
-                    random: false,
-                    may: false,
-                    effects: vec![search.clone()],
-                    if_declined: vec![search],
-                },
+                    1,
+                    EffectValue::Fixed(1),
+                    vec![search.clone()],
+                    vec![search],
+                ),
             ],
             text_box: text_box.into(),
             ..Default::default()

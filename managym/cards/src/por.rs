@@ -67,21 +67,17 @@ fn cruel_tutor() -> CardDefinition {
             spell_effects: vec![
                 // "then shuffle and put that card on top": the shuffle precedes
                 // the placement, so the found card ends on top.
-                Effect::SelectCards {
-                    may: false,
-                    distinct_names: false,
-                    random: false,
-                    from: ObjectSelector::Zone(ZoneType::Library),
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: EffectValue::Fixed(1),
-                    effects: vec![
+                Effect::select_cards(
+                    ObjectSelector::Zone(ZoneType::Library),
+                    CardPredicate::default(),
+                    0,
+                    EffectValue::Fixed(1),
+                    vec![
                         Effect::ShuffleLibrary,
                         Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top),
                     ],
-                    if_declined: vec![Effect::ShuffleLibrary],
-                },
+                    vec![Effect::ShuffleLibrary],
+                ),
                 Effect::LoseLife {
                     player: PlayerSelector::You,
                     amount: EffectValue::Fixed(2),

@@ -4259,6 +4259,30 @@ impl Effect {
         }
     }
 
+    /// Choose a subset, then run its selected or empty branch with the rest
+    /// of the pool bound to `Unselected`.
+    pub fn select_cards(
+        from: ObjectSelector,
+        predicate: CardPredicate,
+        min: usize,
+        max: EffectValue,
+        effects: Vec<Effect>,
+        if_declined: Vec<Effect>,
+    ) -> Self {
+        Self::SelectCards {
+            from,
+            predicate,
+            min,
+            max,
+            effects,
+            if_declined,
+            may: false,
+            distinct_names: false,
+            random: false,
+            max_mana_value: None,
+        }
+    }
+
     /// Search a library subset, run its selected branch, then shuffle even
     /// on failure to find. The runtime announces completion after that scope.
     pub fn search_library(
@@ -4304,18 +4328,14 @@ impl Effect {
         mut effects: Vec<Effect>,
     ) -> Self {
         effects.push(Effect::ShuffleLibrary);
-        Effect::SelectCards {
-            may: false,
-            distinct_names: false,
-            random: false,
-            from: ObjectSelector::Zone(ZoneType::Library),
+        Effect::select_cards(
+            ObjectSelector::Zone(ZoneType::Library),
             predicate,
-            max_mana_value: None,
             min,
             max,
             effects,
-            if_declined: vec![Effect::ShuffleLibrary],
-        }
+            vec![Effect::ShuffleLibrary],
+        )
     }
 
     /// Select private hand cards as one subset, then discard them together.
@@ -4323,18 +4343,14 @@ impl Effect {
     pub fn may_discard(up_to: usize, then: Vec<Effect>) -> Self {
         let mut effects = vec![Self::move_to(ObjectSelector::Selected, ZoneType::Graveyard)];
         effects.push(Self::if_you_do(then));
-        Effect::SelectCards {
-            may: false,
-            distinct_names: false,
-            random: false,
-            from: ObjectSelector::Zone(ZoneType::Hand),
-            predicate: CardPredicate::default(),
-            max_mana_value: None,
-            min: 0,
-            max: EffectValue::Fixed(up_to as i32),
+        Effect::select_cards(
+            ObjectSelector::Zone(ZoneType::Hand),
+            CardPredicate::default(),
+            0,
+            EffectValue::Fixed(up_to as i32),
             effects,
-            if_declined: Vec::new(),
-        }
+            Vec::new(),
+        )
     }
 
     /// "Discard a card at random" (CR 701.9a): the engine draws the card
@@ -4368,18 +4384,14 @@ impl Effect {
         rest: LibraryEnd,
     ) -> Self {
         let rest = Self::put_in_library(ObjectSelector::Unselected, rest);
-        Effect::SelectCards {
-            may: false,
-            distinct_names: false,
-            random: false,
-            from: ObjectSelector::LibraryTop(Box::new(look.into())),
+        Effect::select_cards(
+            ObjectSelector::LibraryTop(Box::new(look.into())),
             predicate,
-            max_mana_value: None,
             min,
-            max: EffectValue::Fixed(max as i32),
-            effects: vec![take, rest.clone()],
-            if_declined: vec![rest],
-        }
+            EffectValue::Fixed(max as i32),
+            vec![take, rest.clone()],
+            vec![rest],
+        )
     }
 
     /// "Discard up to N cards, then draw for each card discarded this way."
@@ -4497,18 +4509,14 @@ impl Effect {
     /// known, and "the other" is whichever of them is still in the library.
     pub fn one_tapped_other_to_hand() -> Vec<Effect> {
         vec![
-            Effect::SelectCards {
-                may: false,
-                distinct_names: false,
-                random: false,
-                from: ObjectSelector::Selected,
-                predicate: CardPredicate::default(),
-                max_mana_value: None,
-                min: 1,
-                max: EffectValue::Fixed(1),
-                effects: vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
-                if_declined: vec![],
-            },
+            Effect::select_cards(
+                ObjectSelector::Selected,
+                CardPredicate::default(),
+                1,
+                EffectValue::Fixed(1),
+                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                vec![],
+            ),
             Effect::return_to_hand(ObjectSelector::Selected),
         ]
     }

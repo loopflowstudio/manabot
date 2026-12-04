@@ -255,18 +255,14 @@ fn harbinger_of_the_tides() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
                     requirement: managym_state::ability::TargetRequirement::one(target.clone()),
-                    effects: vec![Effect::SelectCards {
-                        may: false,
-                        distinct_names: false,
-                        random: false,
-                        from: ObjectSelector::Target(target),
-                        predicate: CardPredicate::default(),
-                        max_mana_value: None,
-                        min: 0,
-                        max: EffectValue::Fixed(1),
-                        effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                        if_declined: vec![],
-                    }],
+                    effects: vec![Effect::select_cards(
+                        ObjectSelector::Target(target),
+                        CardPredicate::default(),
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                        vec![],
+                    )],
                 }],
             }],
             ..Default::default()

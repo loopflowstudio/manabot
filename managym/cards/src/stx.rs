@@ -308,24 +308,20 @@ fn campus_guide() -> CardDefinition {
                 // "then shuffle and put that card on top": the shuffle
                 // precedes the placement, so the revealed card ends on top.
                 effects: vec![Effect::choose_one(vec![
-                    vec![Effect::SelectCards {
-                        may: false,
-                        distinct_names: false,
-                        random: false,
-                        from: ObjectSelector::Zone(ZoneType::Library),
-                        predicate: CardPredicate::basic_land(),
-                        max_mana_value: None,
-                        min: 0,
-                        max: EffectValue::Fixed(1),
-                        effects: vec![
+                    vec![Effect::select_cards(
+                        ObjectSelector::Zone(ZoneType::Library),
+                        CardPredicate::basic_land(),
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![
                             Effect::Reveal {
                                 what: ObjectSelector::Selected,
                             },
                             Effect::ShuffleLibrary,
                             Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top),
                         ],
-                        if_declined: vec![Effect::ShuffleLibrary],
-                    }],
+                        vec![Effect::ShuffleLibrary],
+                    )],
                     vec![],
                 ])],
             }],
@@ -365,23 +361,19 @@ fn deadly_brew() -> CardDefinition {
             spell_effects: vec![Effect::each_player_sacrifices(
                 CardPredicate::creature_or_planeswalker(),
                 1,
-                vec![Effect::if_you_do(vec![Effect::SelectCards {
-                    may: false,
-                    distinct_names: false,
-                    random: false,
-                    from: ObjectSelector::ZoneMatching {
+                vec![Effect::if_you_do(vec![Effect::select_cards(
+                    ObjectSelector::ZoneMatching {
                         zone: ZoneType::Graveyard,
                         owner: managym_state::ability::Actor::You,
                         predicate: CardPredicate::permanent(),
                         except: Some(managym_state::ability::Except::Moved),
                     },
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: 1.into(),
-                    effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                    if_declined: vec![],
-                }])],
+                    CardPredicate::default(),
+                    0,
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![],
+                )])],
             )],
             text_box: text_box.into(),
             ..Default::default()

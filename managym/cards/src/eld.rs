@@ -129,16 +129,12 @@ fn fabled_passage() -> CardDefinition {
                     PaymentCost::source(How::Tapped),
                     PaymentCost::source(How::Sacrificed),
                 ],
-                effects: vec![Effect::SelectCards {
-                    may: false,
-                    distinct_names: false,
-                    random: false,
-                    from: ObjectSelector::Zone(ZoneType::Library),
-                    predicate: CardPredicate::basic_land(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: EffectValue::Fixed(1),
-                    effects: vec![
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::Zone(ZoneType::Library),
+                    CardPredicate::basic_land(),
+                    0,
+                    EffectValue::Fixed(1),
+                    vec![
                         Effect::put_onto_battlefield(ObjectSelector::Selected, true),
                         Effect::ShuffleLibrary,
                         Effect::If {
@@ -155,8 +151,8 @@ fn fabled_passage() -> CardDefinition {
                             otherwise: vec![],
                         },
                     ],
-                    if_declined: vec![Effect::ShuffleLibrary],
-                }],
+                    vec![Effect::ShuffleLibrary],
+                )],
                 ..Default::default()
             }],
             text_box: text_box.into(),

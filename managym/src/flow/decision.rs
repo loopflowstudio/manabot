@@ -4361,14 +4361,7 @@ impl Game {
 
     /// The top `count` objects of `player`'s library, including transient visitors.
     pub(crate) fn library_top_objects(&self, player: PlayerId, count: usize) -> Vec<ObjectId> {
-        self.state
-            .zones
-            .zone_objects(ZoneType::Library, player)
-            .iter()
-            .rev()
-            .take(count)
-            .copied()
-            .collect()
+        self.library_from_top(player).take(count).collect()
     }
 
     /// The top card of `player`'s library.
@@ -4554,31 +4547,28 @@ impl Game {
         end: LibraryEnd,
     ) {
         match (end, &mut *objects) {
-            (LibraryEnd::Top, _) => self.put_on_top_of_library(player, objects),
-            (LibraryEnd::Bottom, _) => {
-                for object in objects.iter_mut() {
-                    *object = self.put_on_bottom_of_library(*object);
-                }
-                self.remember_library_objects(player, objects);
-            }
-            (LibraryEnd::BottomRandom, []) => {}
-            // The top card's move to the bottom is public, so every fact
-            // keeps its place relative to the others.
+            (LibraryEnd::Top, _) => return self.put_on_top_of_library(player, objects),
+            (LibraryEnd::BottomRandom, []) => return,
             (LibraryEnd::BottomRandom, [object])
                 if self.state.zones.top(ZoneType::Library, player) == Some(*object) =>
             {
-                self.place_entrant_on_bottom(*object);
+                // Everyone can track a single top card moving to the bottom.
+                let bottom = self.state.zones.size(ZoneType::Library, player) - 1;
+                self.state.known_library_mut(player).move_top_to(bottom);
+                *object = self.place_in_library(player, *object, 0);
+                self.assert_library_knowledge();
+                return;
             }
-            (LibraryEnd::BottomRandom, [object]) => {
-                *object = self.put_on_bottom_of_library(*object);
-            }
-            (LibraryEnd::BottomRandom, _) => {
-                objects.shuffle(self.state.rng_mut());
-                for object in objects.iter_mut() {
-                    *object = self.put_on_bottom_of_library(*object);
-                }
-                self.forget_library_order(player);
-            }
+            (LibraryEnd::BottomRandom, _) => objects.shuffle(self.state.rng_mut()),
+            (LibraryEnd::Bottom, _) => {}
+        }
+        for object in objects.iter_mut() {
+            *object = self.put_on_bottom_of_library(*object);
+        }
+        if end == LibraryEnd::Bottom {
+            self.remember_library_objects(player, objects);
+        } else if objects.len() > 1 {
+            self.forget_library_order(player);
         }
     }
 
@@ -4832,29 +4822,18 @@ impl Game {
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> (Option<ObjectId>, Vec<ObjectId>) {
-        let mut passed: Vec<ObjectId> = self.library_from_top(player).collect();
-        let hit = passed
-            .iter()
-            .position(|object| self.object_matches_predicate(*object, predicate, asker));
-        let revealed = hit.map_or(passed.len(), |index| index + 1);
-        passed.truncate(revealed);
-        self.reveal_cards(&passed);
-        self.reveal_library_objects(player, &passed);
-        self.remember_library_objects(player, &passed);
-        let found = hit.and_then(|_| passed.pop());
-        (found, passed)
-    }
-
-    /// Put the top card of its owner's library on the bottom ("on the bottom
-    /// of its owner's library"), as a card that has just entered on top. Its
-    /// position is public, so this is no private permutation: facts about the
-    /// cards above it keep their places from the top.
-    pub(crate) fn place_entrant_on_bottom(&mut self, object: ObjectId) {
-        let owner = self.state[object].owner;
-        let bottom = self.state.zones.size(ZoneType::Library, owner) - 1;
-        self.state.known_library_mut(owner).move_top_to(bottom);
-        self.place_in_library(owner, object, 0);
-        self.assert_library_knowledge();
+        let mut revealed = Vec::new();
+        let found = self
+            .library_from_top(player)
+            .inspect(|&object| revealed.push(object))
+            .find(|&object| self.object_matches_predicate(object, predicate, asker));
+        self.reveal_cards(&revealed);
+        self.reveal_library_objects(player, &revealed);
+        self.remember_library_objects(player, &revealed);
+        if found.is_some() {
+            revealed.pop();
+        }
+        (found, revealed)
     }
 
     /// Arbitrary reorders invalidate positional facts at the mutation boundary.

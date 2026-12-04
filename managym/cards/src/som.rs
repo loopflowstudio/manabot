@@ -151,24 +151,20 @@ fn painful_quandary() -> CardDefinition {
                 // That player chooses: discard a card, or lose 5 life.
                 effects: vec![Effect::ForPlayer {
                     player: PlayerSelector::TriggeringPlayer,
-                    effects: vec![Effect::SelectCards {
-                        may: false,
-                        distinct_names: false,
-                        random: false,
-                        from: ObjectSelector::Zone(ZoneType::Hand),
-                        predicate: CardPredicate::default(),
-                        max_mana_value: None,
-                        min: 0,
-                        max: EffectValue::Fixed(1),
-                        effects: vec![Effect::move_to(
+                    effects: vec![Effect::select_cards(
+                        ObjectSelector::Zone(ZoneType::Hand),
+                        CardPredicate::default(),
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![Effect::move_to(
                             ObjectSelector::Selected,
                             ZoneType::Graveyard,
                         )],
-                        if_declined: vec![Effect::LoseLife {
+                        vec![Effect::LoseLife {
                             player: PlayerSelector::You,
                             amount: EffectValue::Fixed(5),
                         }],
-                    }],
+                    )],
                 }],
             }],
             text_box: text_box.into(),

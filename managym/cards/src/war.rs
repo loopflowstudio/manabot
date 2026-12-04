@@ -136,20 +136,16 @@ fn finale_of_revelation() -> CardDefinition {
                     then: vec![
                         Effect::ShuffleGraveyardIntoLibrary,
                         Effect::draw_cards(EffectValue::X),
-                        Effect::SelectCards {
-                            may: false,
-                            distinct_names: false,
-                            random: false,
-                            from: ObjectSelector::each(Scope::Battlefield, land),
-                            predicate: CardPredicate::default(),
-                            max_mana_value: None,
-                            min: 0,
-                            max: 5.into(),
-                            effects: vec![Effect::Untap {
+                        Effect::select_cards(
+                            ObjectSelector::each(Scope::Battlefield, land),
+                            CardPredicate::default(),
+                            0,
+                            5.into(),
+                            vec![Effect::Untap {
                                 what: ObjectSelector::Selected,
                             }],
-                            if_declined: vec![],
-                        },
+                            vec![],
+                        ),
                         Effect::indefinitely(ObjectSelector::You, Modification::NoMaximumHandSize),
                     ],
                     otherwise: vec![Effect::draw_cards(EffectValue::X)],

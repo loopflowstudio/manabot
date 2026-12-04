@@ -8,9 +8,9 @@ use managym_state::{
         TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationZone, BlockRestriction, CardDefinition, CardType,
-        CardTypes, EntryChoiceKind, InsetSpell, Keyword, Keywords, PrintedCharacteristics,
-        StaticAbility, StaticContinuous, StaticScope, TargetCostReduction,
+        ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes,
+        EntryChoiceKind, InsetSpell, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
+        StaticContinuous, StaticScope, TargetCostReduction,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -564,18 +564,14 @@ fn mill_then_recover(count: i32, predicate: CardPredicate, min: usize, max: i32)
             target: None,
             player: None,
         },
-        Effect::SelectCards {
-            may: false,
-            distinct_names: false,
-            random: false,
-            from: ObjectSelector::CardsThisWay,
-            max_mana_value: None,
-            min,
-            max: EffectValue::Fixed(max),
+        Effect::select_cards(
+            ObjectSelector::CardsThisWay,
             predicate,
-            effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-            if_declined: vec![],
-        },
+            min,
+            EffectValue::Fixed(max),
+            vec![Effect::return_to_hand(ObjectSelector::Selected)],
+            vec![],
+        ),
     ]
 }
 
@@ -888,41 +884,28 @@ fn gandalf_goblins_bane() -> CardDefinition {
     }
 }
 
-/// "Search your hand and/or library for a Dragon card ... If you search your
-/// library this way, shuffle" (CR 701.23). Searching the library offers its
-/// Dragons first; declining them still lets the player take one from hand,
-/// a zone they already see, so this one decision covers every line of the
-/// merged search. The hand-only mode leaves the library unsearched and
-/// unshuffled.
-fn search_hand_for(predicate: CardPredicate, effects: Vec<Effect>) -> Effect {
-    Effect::SelectCards {
-        may: false,
-        distinct_names: false,
-        random: false,
-        from: ObjectSelector::Zone(ZoneType::Hand),
-        predicate,
-        max_mana_value: None,
-        min: 0,
-        max: EffectValue::Fixed(1),
-        effects,
-        if_declined: Vec::new(),
-    }
-}
-
 fn last_light_of_durins_day() -> CardDefinition {
     let text_box = "Whenever a Mountain you control enters, put a quest counter on this enchantment. If it has six or more quest counters on it, sacrifice it. If you do, search your hand and/or library for a Dragon card and put it onto the battlefield. If you search your library this way, shuffle.\nMountaincycling {2} ({2}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)";
     let dragon = CardPredicate::subtype("Dragon");
-    let onto_battlefield = || {
-        vec![Effect::put_onto_battlefield(
-            ObjectSelector::Selected,
-            false,
-        )]
-    };
-    let from_hand = || search_hand_for(dragon.clone(), onto_battlefield());
-    let mut from_library = Effect::search_library(dragon.clone(), 1.into(), onto_battlefield());
-    if let Effect::SelectCards { if_declined, .. } = &mut from_library {
-        if_declined.insert(0, from_hand());
-    }
+    let take = Effect::put_onto_battlefield(ObjectSelector::Selected, false);
+    let from_hand = Effect::select_cards(
+        ObjectSelector::Zone(ZoneType::Hand),
+        dragon.clone(),
+        0,
+        1.into(),
+        vec![take.clone()],
+        vec![],
+    );
+    // The player already sees their hand. A library search can fall back
+    // to the hand before shuffling, while a hand-only search skips the shuffle.
+    let from_library = Effect::select_cards(
+        ObjectSelector::Zone(ZoneType::Library),
+        dragon,
+        0,
+        1.into(),
+        vec![take, Effect::ShuffleLibrary],
+        vec![from_hand.clone(), Effect::ShuffleLibrary],
+    );
     CardDefinition {
         key: "hob.last_light_of_durins_day",
         scryfall_id: "df29484b-de4b-4bab-995a-7605745780d9",
@@ -949,25 +932,17 @@ fn last_light_of_durins_day() -> CardDefinition {
                             Effect::sacrifice_this(),
                             Effect::if_you_do(vec![Effect::choose_one(vec![
                                 vec![from_library],
-                                vec![from_hand()],
+                                vec![from_hand],
                             ])]),
                         ],
                         otherwise: vec![],
                     },
                 ],
             }],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                zone: ActivationZone::Hand,
-                costs: vec![PaymentCost::source(How::Discarded)],
-                cycling: true,
-                mana_cost: ManaCost::parse("{2}"),
-                effects: vec![Effect::search_library(
-                    CardPredicate::subtype("Mountain"),
-                    1.into(),
-                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Mountain"),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1030,21 +1005,17 @@ fn through_the_forest_gate() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             text_box: text_box.into(),
             spell_effects: vec![
-                Effect::SelectCards {
-                    may: false,
-                    distinct_names: false,
-                    random: false,
-                    from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(20))),
-                    predicate: CardPredicate::card_type(CardType::Land),
-                    max_mana_value: None,
-                    min: 0,
-                    max: EffectValue::Fixed(20),
-                    effects: vec![
+                Effect::select_cards(
+                    ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(20))),
+                    CardPredicate::card_type(CardType::Land),
+                    0,
+                    EffectValue::Fixed(20),
+                    vec![
                         Effect::put_onto_battlefield(ObjectSelector::Selected, true),
                         Effect::ShuffleLibrary,
                     ],
-                    if_declined: vec![Effect::ShuffleLibrary],
-                },
+                    vec![Effect::ShuffleLibrary],
+                ),
                 Effect::gain_life(8),
             ],
             ..Default::default()
@@ -1082,18 +1053,10 @@ fn boughside_wanderers() -> CardDefinition {
             text_box: text_box.into(),
             abilities: vec![
                 Ability::enters(vec![look_at_four_for(CardPredicate::permanent())]),
-                Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::you_control(CardPredicate::card_type(
-                            CardType::Land,
-                        )),
-                    },
-                    intervening_if: None,
-                    effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::This,
-                        Modification::pump(2, 2),
-                    )],
-                },
+                landfall(vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::pump(2, 2),
+                )]),
             ],
             ..Default::default()
         },
@@ -1226,24 +1189,20 @@ fn old_thrush() -> CardDefinition {
                 Effect::gain_life(2),
                 // Not searching leaves the library unshuffled.
                 Effect::choose_one(vec![
-                    vec![Effect::SelectCards {
-                        may: false,
-                        distinct_names: false,
-                        random: false,
-                        from: ObjectSelector::Zone(ZoneType::Library),
-                        predicate: CardPredicate::basic_land(),
-                        max_mana_value: None,
-                        min: 0,
-                        max: EffectValue::Fixed(1),
-                        effects: vec![
+                    vec![Effect::select_cards(
+                        ObjectSelector::Zone(ZoneType::Library),
+                        CardPredicate::basic_land(),
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![
                             Effect::Reveal {
                                 what: ObjectSelector::Selected,
                             },
                             Effect::ShuffleLibrary,
                             Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top),
                         ],
-                        if_declined: vec![Effect::ShuffleLibrary],
-                    }],
+                        vec![Effect::ShuffleLibrary],
+                    )],
                     vec![],
                 ]),
             ])],
@@ -1288,18 +1247,14 @@ fn troop_of_ponies() -> CardDefinition {
 fn roads_go_ever_ever_on() -> CardDefinition {
     let text_box = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Search your library for up to two basic Plains cards, exile them, then shuffle. You gain 2 life.\nII, III — Put a card exiled with this Saga into its owner's hand.\nIV — Whenever you attack this turn, target creature you control gets +1/+1 until end of turn for each Plains you control.";
     let return_one = || {
-        vec![Effect::SelectCards {
-            may: false,
-            distinct_names: false,
-            random: false,
-            from: ObjectSelector::ExiledWithSource,
-            predicate: CardPredicate::default(),
-            max_mana_value: None,
-            min: 1,
-            max: EffectValue::Fixed(1),
-            effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-            if_declined: vec![],
-        }]
+        vec![Effect::select_cards(
+            ObjectSelector::ExiledWithSource,
+            CardPredicate::default(),
+            1,
+            EffectValue::Fixed(1),
+            vec![Effect::return_to_hand(ObjectSelector::Selected)],
+            vec![],
+        )]
     };
     let plains = || ObjectSelector::each_you_control(CardPredicate::subtype("Plains")).count();
     let creature_you_control = ObjectSelector::Target(TargetSpec::CreatureYouControl);
@@ -1376,16 +1331,12 @@ fn elven_passage() -> CardDefinition {
                 // "That land" is the search's move, read in the selection's
                 // scope; the shuffle moves nothing. Beholding with no land
                 // found would untap nothing, so it is not offered.
-                effects: vec![Effect::SelectCards {
-                    may: false,
-                    distinct_names: false,
-                    random: false,
-                    from: ObjectSelector::Zone(ZoneType::Library),
-                    predicate: CardPredicate::basic_land(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: EffectValue::Fixed(1),
-                    effects: vec![
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::Zone(ZoneType::Library),
+                    CardPredicate::basic_land(),
+                    0,
+                    EffectValue::Fixed(1),
+                    vec![
                         Effect::put_onto_battlefield(ObjectSelector::Selected, true),
                         Effect::ShuffleLibrary,
                         Effect::OptionalPayment {
@@ -1394,8 +1345,8 @@ fn elven_passage() -> CardDefinition {
                             if_declined: vec![],
                         },
                     ],
-                    if_declined: vec![Effect::ShuffleLibrary],
-                }],
+                    vec![Effect::ShuffleLibrary],
+                )],
                 ..Default::default()
             }],
             ..Default::default()
@@ -1426,18 +1377,10 @@ fn hobbit_hole() -> CardDefinition {
                     )],
                     ..Default::default()
                 },
-                ActivatedAbilityDefinition {
-                    zone: ActivationZone::Hand,
-                    costs: vec![PaymentCost::source(How::Discarded)],
-                    cycling: true,
-                    mana_cost: ManaCost::parse("{4}"),
-                    effects: vec![Effect::search_library(
-                        CardPredicate::subtype("Halfling"),
-                        EffectValue::Fixed(1),
-                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                    )],
-                    ..Default::default()
-                },
+                ActivatedAbilityDefinition::typecycling(
+                    ManaCost::parse("{4}"),
+                    CardPredicate::subtype("Halfling"),
+                ),
             ],
             ..Default::default()
         },

@@ -374,7 +374,7 @@ pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
     .then_some(spent)
 }
 
-impl VisibleObjects<'_> {
+impl<'a> VisibleObjects<'a> {
     pub(crate) fn reference(&self, object: ObjectId) -> VisibleReference {
         let (game, viewer) = (self.game, self.viewer);
         if game.state.live(object).is_none() {
@@ -440,6 +440,45 @@ impl VisibleObjects<'_> {
             .map(|object| self.reference(object))
             .unwrap_or_default()
     }
+
+    pub(crate) fn target(&self, target: Target) -> VisibleTarget<'a> {
+        let game = self.game;
+        let stack = if matches!(target, Target::StackSpell(_) | Target::StackAbility(_)) {
+            game.stack_index_of(target)
+                .map(|index| &game.state.stack_objects[index])
+        } else {
+            None
+        };
+        let reference = match target {
+            Target::Player(player) => VisibleReference::player(player.0),
+            // A departed permanent keeps its public definition (CR 603.10a).
+            Target::Permanent(id) => match game.permanent_object(id) {
+                Some(object) => self.reference(object),
+                None => VisibleReference::definition(
+                    game.departed_permanent_lki(id)
+                        .map(|lki| lki.definition_id.0),
+                ),
+            },
+            Target::StackSpell(_) | Target::StackAbility(_) => match stack {
+                Some(entry) => VisibleReference {
+                    object: Some(entry.id().0 as i32),
+                    definition: entry.source_definition_id().catalog_id().map(|id| id.0),
+                    player: None,
+                },
+                // A departed spell keeps its public definition (CR 608.2h).
+                None => VisibleReference::definition(match target {
+                    Target::StackSpell(object) => game
+                        .state
+                        .spell_lki
+                        .get(&object)
+                        .map(|spell| spell.definition_id.0),
+                    _ => None,
+                }),
+            },
+            Target::GraveyardCard(object) => self.reference(object),
+        };
+        VisibleTarget { reference, stack }
+    }
 }
 
 impl Game {
@@ -503,41 +542,7 @@ impl Game {
     }
 
     pub(crate) fn visible_target(&self, target: Target, viewer: PlayerId) -> VisibleTarget<'_> {
-        let stack = if matches!(target, Target::StackSpell(_) | Target::StackAbility(_)) {
-            self.stack_index_of(target)
-                .map(|index| &self.state.stack_objects[index])
-        } else {
-            None
-        };
-        let reference = match target {
-            Target::Player(player) => VisibleReference::player(player.0),
-            // A departed permanent keeps its public definition (CR 603.10a).
-            Target::Permanent(id) => match self.permanent_object(id) {
-                Some(object) => self.visible_reference(object, viewer),
-                None => VisibleReference::definition(
-                    self.departed_permanent_lki(id)
-                        .map(|lki| lki.definition_id.0),
-                ),
-            },
-            Target::StackSpell(_) | Target::StackAbility(_) => match stack {
-                Some(entry) => VisibleReference {
-                    object: Some(entry.id().0 as i32),
-                    definition: entry.source_definition_id().catalog_id().map(|id| id.0),
-                    player: None,
-                },
-                // A departed spell keeps its public definition (CR 608.2h).
-                None => VisibleReference::definition(match target {
-                    Target::StackSpell(object) => self
-                        .state
-                        .spell_lki
-                        .get(&object)
-                        .map(|spell| spell.definition_id.0),
-                    _ => None,
-                }),
-            },
-            Target::GraveyardCard(object) => self.visible_reference(object, viewer),
-        };
-        VisibleTarget { reference, stack }
+        self.visible_objects(viewer).target(target)
     }
 
     fn clause_targets(
