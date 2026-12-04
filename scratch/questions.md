@@ -195,3 +195,8 @@ Used `d33f5d548`, the merge base with `origin/main` after the Scene sync,
 as the reference for the branch regression check. Used the default curated
 workloads for both revisions. The two example drivers and their curated
 inputs have identical source at both commits.
+
+For Dollhouse attribution, I used the existing 4/8/16 boards and the first
+cold read at each `constructs` checkpoint for LLVM execution counts.
+The read is shorter than the CPU sampler's 1 ms interval. Scoping counters
+to that read excludes setup without enlarging the board or looping the workload.

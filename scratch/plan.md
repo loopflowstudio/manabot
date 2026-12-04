@@ -215,3 +215,84 @@ and simulation counts also matched, with zero cap hits.
 read at the `constructs` checkpoint of `dollhouse-constructs`. Both curated
 benchmarks stayed below the 2% threshold. Pre-existing global costs belong
 in separate `engine-performance` Tasks.
+
+### Engine measurement
+
+Repeated the default uninstrumented release workloads on the same M4 Max
+at base `d33f5d548` and candidate `6c29609bd` to capture process wall time.
+Base and candidate agreed on every behavior field, including the three full
+search score digests. Host load varied between runs.
+
+| Workload | Base wall | Candidate wall | Base retired instructions | Candidate retired instructions | Instruction change |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps` | 3.43 s | 7.78 s | 36,278,395,822 | 36,766,095,648 | +1.34% |
+| `bench_search` | 61.07 s | 85.06 s | 642,865,118,542 | 653,462,541,513 | +1.65% |
+
+#### Dollhouse cold characteristics profile
+
+Apple Instruments Time Profiler sampled one ordinary release `bench_states
+dollhouse-constructs --sizes 4,8,16 --layers characteristics` invocation.
+Of 41 captured call stacks, 12 included `state_digest`
+and none landed in `benchmark_layers::characteristics`. The unprofiled
+`constructs` medians were 6.1, 13.7 and 18.3 µs. State hashing and fixture
+construction are outside the cold read and belong to separate
+`engine-performance` work if pursued.
+
+To isolate that read, a temporary release build reset LLVM coverage counters
+after the fork and cache invalidation and wrote them immediately after the
+first `characteristics` operation at `constructs`. A separate release build
+bracketed P/T value resolution in `Eval::push_target_instructions` and the
+two `Eval::next_effects` calls with `proc_pid_rusage`. The instruction
+estimates below are three-sample medians after subtracting one back-to-back
+counter-read cost per bracket (about 6,000 instructions). Whole-read costs
+come from the earlier card-perf run. Both diagnostics reproduced all nine
+stock work rows and the characteristics digest
+`26e2b9db42764302d1298f078c7eba4737c0e6f0cd59b870589228b2e09149c2`.
+
+| Work per cold read | 4 Constructs | 8 Constructs | 16 Constructs |
+|---|---:|---:|---:|
+| Whole read, retired instructions | 47,498 | 121,352 | 376,459 |
+| P/T amount resolution, estimated instructions | 19,216 | 69,288 | 257,555 |
+| Amount scans / permanent predicate checks | 8 / 40 | 16 / 144 | 32 / 544 |
+| Dependency selection, estimated instructions | 4,390 | 14,276 | 50,403 |
+| Pair checks / semantic dependency comparisons | 32 / 0 | 128 / 0 | 512 / 0 |
+
+#### Performance slice 1 — Share the Construct count within a P/T batch
+
+Each Construct independently counts the same controller's Constructs for
+power and again for toughness. With N copies, the scan tests N Constructs
+and Dollhouse itself 2N times. Resolving those amounts accounts for about
+68% of the size-16 read. Compute the source-independent
+`BattlefieldMatching` subtype count once per matching controller and
+predicate while generating instructions against the same immutable board.
+Reuse the existing layer matcher and discard the answer before any effect
+applies. Source-relative predicates, prospective entries and the independent
+debug recomputation keep their full evaluation. This deletes repeated board
+walks without adding state to a game or fork.
+
+At sizes 4/8/16, expect 5/9/17 predicate checks for this
+amount and lower whole-read instructions. Run the existing Dollhouse card
+test in debug and check exact P/T with Constructs on opposite sides and
+after a Construct leaves. The cold-read digest folds view counts, so it
+cannot by itself check P/T.
+
+#### Performance slice 2 — Skip disjoint dependency pairs on the Dollhouse board
+
+Remeasure after slice 1. Each of the haste and P/T layers tested N² pairs
+before selecting all effects in timestamp order. Selection consumed about
+13% of the size-16 read. If that cost persists, use the existing conservative
+field summaries to test the union of pending reads against the union of
+writes once. Disjoint masks and no static grant prove the batch independent.
+Use the existing pairwise path on overlap, keep unbound ability-existence
+reads, and keep the complete debug dependency oracle. This deletes the
+quadratic plausibility checks on these two batches.
+
+Repeat the scoped execution profile and verify both disjoint
+batches select the same instructions in the same order with zero release
+pair checks. Run affected debug layer and cache-oracle tests. For both slices,
+preserve the 18-row `dollhouse-constructs --sizes 4,8,16 --layers
+actions,step,characteristics` digest
+`774880d9f6c9df240bae3f7071c43240cfc718871103e0a22f0b3352a8252c38`,
+all legal offers, native skipping, observation capacities, the curated step
+digest and all three search score hashes. Keep a slice only if the focused cold-read
+instruction count falls and the default release workloads pass comparison.
