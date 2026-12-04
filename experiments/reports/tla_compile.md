@@ -8,9 +8,11 @@ The primary reading is one seed's active seconds per update. Report paired diffe
 
 ## Same-row v3 parity protocol
 
-`tla_compile/v3-parity@40901` uses one fresh standing v3 update on a dedicated L4. The eager run retains collection calls 0, 31 and 127, the first learner minibatch with its sampled actions and frozen targets, and the initial raw policy. It samples game journals at 2%. The comparison uses live-token packing and BF16 on both sides. Each comparison shares the same Prepared inputs, starting weights, legal support and targets. Eager runs twice to establish the maximum absolute difference allowed for each measured output on those rows. The candidate compiles only the tensor body with Inductor and `dynamic=True`. A candidate exceeds the gate if any difference in legal logits, critic output, selected-action log ratios, loss or unclipped gradients exceeds the corresponding eager-repeat difference. Each learner trial also completes the production clipped Adam step. A completed game sample must replay to its recorded terminal state and winner. The run has a one-hour job limit, a USD 1.50 job cap and the existing cumulative experiment ceiling.
+The parity job uses one fresh standing v3 update on a dedicated L4. The eager run retains collection calls 0, 31 and 127, the first learner minibatch with its sampled actions and frozen targets, and the initial raw policy. It samples game journals at 2%. The comparison uses live-token packing and BF16 on both sides. Each comparison shares the same Prepared inputs, starting weights, legal support and targets. Eager runs twice to establish the maximum absolute difference allowed for each measured output on those rows. The candidate compiles only the tensor body with Inductor and `dynamic=True`. A candidate exceeds the gate if any difference in legal logits, critic output, selected-action log ratios, loss or unclipped gradients exceeds the corresponding eager-repeat difference. Each learner trial also completes the production clipped Adam step. A completed game sample must replay to its recorded terminal state and winner. The run has a one-hour job limit, a USD 1.50 job cap and the existing cumulative experiment ceiling.
 
 The retained `out/capture/` folder holds native observation bytes, learner targets, capture settings, sample indices and initial checkpoint. `out/parity.json` reports measured differences and replay results. The CPU smoke substitutes an eager candidate and uses the exact-quota smoke workload to exercise capture and comparison.
+
+On December 4, `tla_compile/v3-parity@40901` at `d7c3f18978979` captured all four inputs and recorded 57 optimizer steps with zero skipped or rejected. The comparison passed a Python device string to the BF16 scope, which requires a Torch device. It stopped before either numerical arm ran. Etude confirmed the rental was deleted and reported approximately USD 0.04. `tla_compile/v3-parity-rerun@40901` at `4cd8e2b30fd3` corrects the device argument and repeats the same protocol on its own L4.
 
 ## Replay of the timed v3 games
 
@@ -63,6 +65,26 @@ For v3, Inductor saved 19.73 and 21.65 seconds per later update on seed 40901, a
 
 The three complete v2 pairs changed later update time by +79.88, +3.51 and −4.58 seconds with Inductor. The 554.86-second update in the first compiled 40901 cell spent 521.42 seconds in native stepping. Every compiled cell hit a Dynamo recompile limit for at least one function. The v3 recompile messages ended within the first two updates. The v2 logs show recompiles beyond u2 in every cell, so its u3–8 timings include compilation. There was no cumulative crossover in any complete pair through u8.
 
-The serialized workload settings matched within each size. All completed cells recorded zero skipped and rejected steps. In each complete eager repeat pair, 781 of 805 saved tensor digests differed and Adam step counts varied. The compiled runs also diverged, so independent self-play training cannot establish same-input parity. The job retained sampled games and settings, and generated no evaluation timing or strength results. Same-row logits, values, gradients, replay checks, packed headroom and equal-update and equal-wall-time strength remain open. Use eager as the default. The v3 later-update gain warrants same-row parity work. The v2 result supplies no steady speedup claim.
+The serialized workload settings matched within each size. All completed cells recorded zero skipped and rejected steps. In each complete eager repeat pair, 781 of 805 saved tensor digests differed and Adam step counts varied. The compiled runs also diverged, so independent self-play training cannot establish same-input parity. The job retained sampled games and settings. The v2 result supplies no steady speedup claim.
+
+## Same-row v3 result
+
+Inductor exceeded the predeclared eager-repeat tolerance on the dedicated L4. The two eager trials agreed exactly on every measured output. All three arms preserved legal support, produced finite outputs and gradients, and completed the clipped Adam step. The capture's full eager update recorded 57 optimizer steps with zero skipped or rejected.
+
+| Maximum absolute difference | Input rows | Eager repeat | Inductor vs. eager |
+|---|---:|---:|---:|
+| Collection call 0 legal logits | 256 | 0 | 0 |
+| Collection call 31 legal logits | 256 | 0 | 7.63e-5 |
+| Collection call 127 legal logits | 228 | 0 | 9.16e-5 |
+| Collection critic outputs across the three calls | 740 | 0 | 3.91e-3 |
+| Learner legal logits | 256 | 0 | 7.63e-5 |
+| Learner critic outputs | 256 | 0 | 3.91e-3 |
+| Learner selected-action log ratios | 256 | 0 | 4.58e-5 |
+| Learner unclipped gradient elements | 256 | 0 | 2.07e-3 |
+| Learner minibatch loss | 256 | 0 | 2.95e-5 |
+
+All four completed capture journals replayed through 1,242 actions to the recorded terminal states and winners. The candidate recompiled for different packed shapes and again when gradients were enabled. Keep eager as the CUDA default. The observed fixed-row differences and the trajectory divergence in the timing repeats make a paired-seed strength screen a prerequisite to reconsidering promotion. Packed headroom remains unmeasured.
+
+`tla_compile/v3-parity-rerun@40901` ran on RunPod L4 `mtg689-l4-b18aeb67576f` with Torch 2.15.0+cu132 and NVIDIA driver 595.112.07. The complete host, data and comparison receipts are under `r2://manabot/jobs/tla_compile/v3-parity-rerun@40901/out/`. `parity.json` has SHA-256 `db34665575d517521a1bc3d192d5fa864325bc43bce6e5b600a7ba87b4f0e2fa`. Etude confirmed deletion and reported approximately USD 0.08 for the rerun. The scoped verifier passed 225 tests with one skip in 85.987 seconds.
 
 See the [comparison plan](../../scratch/plan.md) and the [historical timing receipts](tla_aligned_bf16.md).

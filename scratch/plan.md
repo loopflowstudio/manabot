@@ -1,6 +1,6 @@
 # CUDA self-play forward compilation
 
-**Decision after solo timing.** Use eager as the CUDA default. The matched L4 comparison found a v3 later-update gain with a cold-start cost that persisted through update 8. Advance the v3 candidate to same-row parity. The v2 comparison encountered late recompiles and an eager native collection stall, leaving one pair incomplete and no steady speedup claim.
+**Decision after same-row parity.** Use eager as the CUDA default. Inductor sped up later v3 updates on the L4, with no cumulative crossover through update 8. It exceeded the eager-repeat tolerance on fixed v3 inputs. The v2 comparison encountered late recompiles and an eager native collection stall, leaving one pair incomplete and no steady speedup claim.
 
 ## What the eight-update runs measured
 
@@ -39,14 +39,15 @@ The first launch used the workload at `7b115505fe9ac5df36d0b4a000f2e2976557e2d2`
 * For packing, log update wall timestamps. Take fully overlapping post-warmup update intervals and state exactly which ordinals were used. Compare each packed seed to its solo run on those ordinals, and report games and decisions per common wall hour alongside each seed's latency. Require at least three complete overlapping updates per seed. Record compile-worker and training-process RSS, available host RAM, cgroup peak/current versus limit, CUDA allocated and reserved peaks and device free memory including during startup. Standing two-slot limits are 24 GiB RSS and 11 GiB reserved VRAM per process. Stop at capacity failure or memory pressure.
 * Keep original per-update rows, settings, raw/EMA and Adam tensor-content digests (when EMA exists), counts, saved state, and sampled game seeds/actions/endings per run. A byte-identical repeat is the deterministic control. For CUDA compare eager repeats on identical saved Prepared rows and parameters first. Require identical masks, finite legal logits/values/gradients, zero rejected or skipped steps, and no change in replay validity. Predeclare the tolerance on matched logits, values, gradients and selected log-ratios as the maximum same-input eager-repeat difference per metric. Publish absolute differences even on failure. Differences outside that envelope or diverging games require a separate paired-seed learning screen at matched updates and wall time, with held-out paired deals, early and sharp-policy checkpoints and the standing combat guards, before any default decision. Eight updates cannot establish strength.
 
-### Completed timing passes
+### Completed passes
 
 - `897930347` corrected staging after the canceled `tla_compile/solo@0` run delivered one v3 eager cell. The staged CPU smoke and scoped verifier passed (228 tests, 54.737 seconds). [First attempt and driver](../experiments/reports/tla_compile.md#first-cuda-attempt).
 - `867650843` is the frozen source for `tla_compile/solo-timing@0`. Fifteen cells delivered all eight updates, including all four v3 pairs. Inductor saved 9.25–21.65 active seconds per v3 update over u3–8, with no cumulative crossover through u8. Recompiles persisted beyond u2 for v2, and its last eager cell stalled after u6. [Same-host results](../experiments/reports/tla_compile.md#same-host-rerun).
+- `4cd8e2b30` is the frozen source for `tla_compile/v3-parity-rerun@40901`. Eager repeated exactly, and Inductor differed on fixed v3 rows, including a 0.00391 maximum critic delta and 0.00207 maximum unclipped gradient delta. All four capture games and all 28 completed timing journals replayed. [Same-row results](../experiments/reports/tla_compile.md#same-row-v3-result).
 
-### Next measurement
+### Review
 
-For v3, capture fixed Prepared rows and one fixed set of parameters for collection inference and the learner forward/backward. Repeat eager first to set the metric envelopes, then run the same rows and weights with Inductor. Check masks, finite legal logits, values, gradients and selected log-ratios. Compare recorded actions and terminal outcomes through ordinary replay verification. Run packed headroom after this evidence, subject to the remaining rental ceiling. Keep the v2 native stall receipt with the partial control while investigating its game outside the timed comparison. Neither size has equal-update or equal-wall-time paired playing-strength evidence.
+Advance the negative parity result to review. The fixed-row differences and the diverging repeat trajectories activate the standing requirement for a paired-seed learning screen before reconsidering promotion. Neither size has equal-update or equal-wall-time paired strength evidence. Keep packed headroom and integration pending that decision. Retain the v2 native stall with its partial control.
 
 ## Conditional integration and focused checks
 
