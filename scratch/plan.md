@@ -463,35 +463,32 @@ reconstructing it is unnecessary if the shipping path clears the unchanged
   Stop rule: if CUDA parity fails again on the corrected fixture, stop and
   block for a person rather than run another probe.
 
-### Pass 2i: cohort-bound readiness, full CUDA observation, measured pace, freeze
+### Pass 2i
 
-Delivers: a startup barrier that only the four writers of one frozen cohort
-satisfy, a fixture that records both steps before asserting, one CUDA probe
-giving post-Adam parity and overlap-only pace, a priced u300 freeze (launched,
-or recorded unaffordable), and a reproducible CPU scoring command. Teaches:
-whether the per-printing path clears CUDA BF16 parity through Adam, what it
-costs per encoder, and whether u300 fits USD 20.
+- `9a01641f0`, `c8e1da94f`: isolated startup cohorts, recorded both Adam steps, measured matched layout cost and four-writer pace, pinned CPU scoring, and launched the fresh u300 cohort.
 
-1. Key the readiness directory by the declared cohort prefix
-   (`scene-w160l8-pace` / fresh endpoint prefix) plus commit; extend the
-   rendezvous test (`test_scene_self_play.py:565`) with pace and endpoint at
-   one revision in one retained worker directory — the endpoint writer must
-   keep waiting. Keep the scorer's writer, commit, allocation and clock checks.
-2. In the parity fixture, record step-1 and post-Adam deltas (order invariance,
-   same-order differentiable reference, legal log-probs, critic, same-program
-   injection) and assert all limits after both steps, still at 0.002.
-3. Pace = update intervals after warm-up intersected with the all-four-training
-   window (last start → first finish); report qualifying rows, update counts and
-   seconds per arm; empty sample = unpriced. Measure grouped vs per-printing
-   execution on the same recorded inputs, device, weights and occupancy per
-   encoder for the layout cost.
-4. Add `MANABOT_EVAL_DEVICE=cpu` to the report's scoring command and check the
-   returned backend/device and float32 precision from the existing JSON receipts.
-5. Run one encoder-pace probe (cap ≈USD 2). If parity passes, price u300 from
-   the slower arm with startup allowance and the launcher quote; under USD 20,
-   freeze fresh endpoint names and launch on the shared template with the
-   equal-update primary declared; otherwise record unaffordable. If parity
-   fails, record the trace and block.
+Probe `c8a567c61719` cleared both encoders' CUDA BF16 gates through Adam
+(peak critic delta `4.77e-7`), finished four updates per writer and
+deleted its rental at 17:38:52 UTC (Etude estimate USD 0.39). Overlap-only
+pace was 62.15 s/update for GRU and 82.81 for Transformer. The slower
+arm projects 6.90 hours, leaving about six minutes in the seven-hour
+window. Etude quoted USD 19.50 on one shared `rp-pro6000-s8`, within the
+USD 20 comparison cap. The USD 24 study cap includes USD 2.19 committed
+before this comparison. Equal-update strength remains primary. See
+`experiments/reports/tla_scene_scale.md` for the observations and guards.
+
+Submission `3d82fb618dae` admitted all four attempts on
+`rp-pro6000-s8-5c12f36fe9e7` at 17:43:43 UTC. The attempts were in setup
+at verification. The endpoint guard and score readings and the wide
+comparison remain pending.
+
+Started at `7ac3c69c443439e98b8902d17cee15d9b029be14`. The pass verifier
+rebuilt the dev extension and passed in 218.798 s with 249 passed and
+10 CUDA skips. After pricing, the same base-scoped verifier passed in
+76.956 s with 254 passed and 10 CUDA skips. The public API snapshot
+matched. The checkpoint, printing, stacking and package-boundary gates
+passed 56 tests with one skip in 14.87 s. Both CPU smokes completed
+four Command-replayed legs against `screen-ep2@40901` in Torch CPU float32.
 
 ### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless the bar switches)
 

@@ -1,27 +1,23 @@
-at: 261359d36dac6fcc6f23f453d4b4de4cfaf0d2bd
+at: c8e1da94f5add50c09f2caf68e7b6a4d65ea92ac
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: u300 status, CUDA probe results and rental settlement
+    why: CUDA results, shared pace and u300 price
   - path: scratch/plan.md
-    why: Fixture counterexamples and remaining CUDA pace measurement
+    why: Verification receipts and remaining strength comparisons
   - path: experiments/tla_scene_scale.py
-    why: Four-writer pace probe and existing scoring grid
-  - path: experiments/replay_scene_scale_failures.py
-    why: Frozen decision frames and catalog-specific state digests
+    why: Cohort readiness, shared intervals and primary scoring
   - path: manabot/scene/input.py
     why: Independent layouts for each printing's programs
   - path: manabot/backends/torch/scene_policy.py
-    why: Shared differentiable printing path and fixed-weight cache
-  - path: manabot/eval/tla_control.py
-    why: Training configuration and replay-complete endpoint reads
+    why: Differentiable printing forward and collection cache
   - path: tests/training/test_scene_self_play.py
-    why: Controlled cache, ordering and gradient comparisons
-  - path: tests/model/test_scene_programs.py
-    why: Printing-cache reuse and gradient refresh after weight changes
+    why: Parity through Adam and matched layout timings
   - path: tests/eval/test_tla_scene_scale.py
-    why: Cohort isolation, launcher outage and wide release fixtures
+    why: Replay delivery, execution receipts and encoder selection
+  - path: experiments/replay_scene_scale_failures.py
+    why: Frozen prefixes for the repaired Scene reads
   - path: managym/src/scene/tests.rs
-    why: Flashback offer, stack exit and private payment checks
+    why: Flashback offers, stack exit and exile payments
 hide:
   - path: scratch/concept-review.page.html
-    why: Compiled copy of the concept review source
+    why: Compiled copy of the earlier concept review

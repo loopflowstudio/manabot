@@ -3,9 +3,11 @@
 **Current u300 status, 2026-12-04.** The corrected four-writer Blackwell
 probe passed CUDA BF16 parity through Adam. Packed GRU averaged 62.15 s
 per update and Transformer averaged 82.81 s while all four writers trained.
-The slower pace projects 6.90 hours for u300. The study has zero u300
-policies and zero scored endpoint deals.
-See [the four-writer results](#four-writer-pace-probe).
+The slower pace projects 6.90 hours for u300. Etude admitted the four
+fresh runs on one shared Blackwell at a USD 19.50 quote. The study has
+zero u300 policies and zero scored endpoint deals.
+See [the four-writer results](#four-writer-pace-probe) and
+[the endpoint launch](#fresh-u300-window).
 
 ## Frozen u400 prediction
 
@@ -1044,6 +1046,11 @@ Before admission both local CPU smokes saved and reopened u1 policies at the
 probe revision. The archived `screen-ep2@40901` matchup delivered four valid
 Command-replayed legs for each encoder in Torch CPU float32.
 
+| CPU smoke | Raw u1 SHA-256 |
+| --- | --- |
+| Packed GRU | `d670267d7112ff0c75385d7fbece96c9461a8cbcd32d5f85d18e873e9bbbe21d` |
+| Transformer | `5b44743d38da58f2aea1d8aed9741a8563d5e41f2b445827c5773a4236f459c7` |
+
 The last u0 save and first u4 update bound the shared training window from
 17:31:22.764 to 17:35:46.078 UTC. These are all the complete post-warm-up
 intervals inside that window. A row is a learner transition.
@@ -1095,6 +1102,17 @@ Etude quoted USD 19.50 at USD 2.69/hour including startup for the four fresh
 jobs on one shared `rp-pro6000-s8` allocation. The eight-slot template makes
 the other slots available to the research wave. The u300 held-out comparison
 uses all four seed pairings at equal updates.
+
+Submission `3d82fb618dae` admitted the four runs at 17:43:43 UTC on
+`rp-pro6000-s8-5c12f36fe9e7` from revision `c8e1da94f5ad`. All four
+attempts were in setup at the admission check.
+
+| Run in `tla_scene_scale` | Etude attempt |
+| --- | --- |
+| `scene-w160l8-printings-u300-gru@40901` | `251f2aa324c5` |
+| `scene-w160l8-printings-u300-gru@40902` | `d9922cca71c8` |
+| `scene-w160l8-printings-u300-transformer@40901` | `3f2667dcf0aa` |
+| `scene-w160l8-printings-u300-transformer@40902` | `fb50ddd0884a` |
 
 ### Wide critic diagnostic
 
@@ -1164,6 +1182,7 @@ Command replay over all four crossed deck/seat legs per deal:
 Use the same Etude source for training records, launcher placement and
 replay deliveries. The shared launcher database requires Etude SDK 0.5.3.
 Use it for these commands while training keeps the frozen dependency lock.
+The final check requires a Torch CPU float32 receipt for each reported rate.
 
 ```sh
 doppler run -p manabot -c prd -- env MANABOT_EVAL_DEVICE=cpu \

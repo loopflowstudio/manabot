@@ -289,3 +289,7 @@ original trace and retain both seed labels.
   It warms both layouts, alternates their order, and synchronizes the GPU at
   each boundary. One writer runs both tests while the other three retain their
   slots and wait. The timing covers the printing forward on prepared layouts.
+- Set the endpoint window to seven hours from the slower 82.811 s/update
+  mean. The 6.90-hour projection leaves roughly six minutes for setup and
+  variation. Shared occupancy can change pace. The quoted USD 19.50
+  window fits the USD 20 comparison cap on the wave's eight-slot template.
