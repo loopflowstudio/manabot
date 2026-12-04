@@ -42,26 +42,21 @@ def test_scene_execution_chunk_batches_projections_and_heads() -> None:
     policy = ScenePolicy(64, 4, depth=2)
     enable_messages(policy)
 
-    eager = policy.prepare_admitted(rows)
     with patch.object(
         scene_input, "read_numeric", wraps=scene_input.read_numeric
     ) as read:
-        candidate = scene_input.prepare_rows(
-            rows,
-            policy.vocabulary,
-            encoder=policy.config.encoder,
-            prepare_cards=True,
-            chunk_numeric=True,
-        )
+        prepared = policy.prepare_admitted(rows)
     assert read.call_count == sum(
-        bool(len(values)) for values in eager.graph.node_values
+        bool(len(values)) for values in prepared.graph.node_values
     )
-    actual = array_fields(candidate, np.ndarray)
-    expected = array_fields(eager, np.ndarray)
+    scalar = policy.prepare_many(rows.scenes)
+    scalar_graph = policy.pack_inputs(scalar)
+    actual = array_fields((prepared.graph, prepared.programs), np.ndarray)
+    expected = array_fields((scalar_graph, scalar[0].programs), torch.Tensor)
     assert actual.keys() == expected.keys()
     for name, reference in expected.items():
-        np.testing.assert_array_equal(actual[name], reference, err_msg=name)
-    assert candidate.graph.node_lengths == eager.graph.node_lengths
+        np.testing.assert_array_equal(actual[name], reference.numpy(), err_msg=name)
+    assert prepared.graph.node_lengths == scalar_graph.node_lengths
 
     def score(rows: SceneRows) -> tuple[torch.Tensor, torch.Tensor]:
         prepared = policy.prepare_admitted(rows)
@@ -76,7 +71,7 @@ def test_scene_execution_chunk_batches_projections_and_heads() -> None:
     modules = (*policy.columns, policy.score, policy.value_node, policy.value)
     hooks = [module.register_forward_hook(count) for module in modules]
     try:
-        batch = policy.forward_distribution(on_device(candidate, "cpu"))
+        batch = policy.forward_distribution(on_device(prepared, "cpu"))
     finally:
         for hook in hooks:
             hook.remove()
@@ -85,8 +80,6 @@ def test_scene_execution_chunk_batches_projections_and_heads() -> None:
     single = [score(rows.select(slice(i, i + 1))) for i in range(len(rows))]
     separate = tuple(torch.cat(parts) for parts in zip(*single, strict=True))
     torch.testing.assert_close(batch, separate, atol=2e-6, rtol=1e-5)
-    eager_scores = policy.forward_distribution(on_device(eager, "cpu"))
-    torch.testing.assert_close(batch, eager_scores, atol=1e-6, rtol=0)
 
     def gradients(
         scores: tuple[torch.Tensor, ...],
@@ -97,13 +90,6 @@ def test_scene_execution_chunk_batches_projections_and_heads() -> None:
 
     torch.testing.assert_close(
         gradients(batch), gradients(separate), atol=2e-6, rtol=1e-5
-    )
-    # Gradients above free their own graphs. Run both matched forwards anew.
-    torch.testing.assert_close(
-        gradients(policy.forward_distribution(on_device(candidate, "cpu"))),
-        gradients(eager_scores),
-        atol=1e-6,
-        rtol=0,
     )
 
 

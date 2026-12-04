@@ -21,7 +21,7 @@ from etude.train.read import read_all
 import pytest
 
 from experiments import tla_scene_throughput as study, tla_scene_timing as timing
-from experiments.tla_frontier import LARGE, SMALL, corpus
+from experiments.tla_frontier import corpus
 from manabot.eval.tla_control import read_endpoint_deals
 from manabot.eval.tla_trophy_deals import held_out_deal, held_out_pairing
 from manabot.infra.identity import canonical_sha256
@@ -111,57 +111,6 @@ def test_timing_uses_collected_rows_and_only_top_level_active_time() -> None:
     assert summary["optimizer_steps"] == 2
 
 
-def test_preparation_timing_pairs_all_workloads_and_keeps_their_receipts_separate() -> (
-    None
-):
-    [request] = read_training_jobs(
-        Path(study.__file__), ("--stage", "timing-preparation")
-    )
-    assert request.job.name == "timing-preparation"
-    assert request.job.seeds != (timing.SEED,)
-    config = timing.TimingConfig(compare_preparation=True)
-    arms = list(timing.timing_arms(config))
-    forward, reverse = arms[:12], arms[12:]
-    assert forward == [replace(arm, block=1) for arm in reversed(reverse)]
-    assert len({arm.workload for arm in forward}) == 6
-    readings = []
-    for arm in arms:
-        ms = 1 if arm.size == SMALL else 3
-        if arm.implementation == "chunk-numeric":
-            ms *= 2 if arm.block == 1 else 4
-        readings.append(
-            (
-                arm,
-                [
-                    {
-                        "rows": 1000,
-                        "time/collection": ms,
-                        "time/learning": 0,
-                        "learner_forwards": 1,
-                        "optimizer_exposures": 1,
-                        "numerical/optimizer_steps": 1,
-                    },
-                ]
-                * 2,
-            )
-        )
-    summaries = timing.summarize_workloads(readings)
-    assert len(summaries) == 6
-    for summary in summaries:
-        assert summary["chunk_numeric_over_eager_by_block"] == {1: 2, 2: 4}
-        assert summary["minibatch_rows"] == (
-            None if summary["execution_rows"] == 16 else 256
-        )
-    medium = next(
-        s for s in summaries if s["size"] == LARGE and s["execution_rows"] == 16
-    )
-    assert medium["implementations"]["scene-eager"]["active_ms_per_row"] == 3
-    small = next(
-        s for s in summaries if s["size"] == SMALL and s["execution_rows"] == 16
-    )
-    assert small["implementations"]["scene-eager"]["active_ms_per_row"] == 1
-
-
 def test_compile_timing_pairs_all_workloads_and_measures_break_even() -> None:
     [request] = read_training_jobs(Path(study.__file__), ("--stage", "timing-compile"))
     assert request.job.name == "timing-compile"
@@ -170,7 +119,6 @@ def test_compile_timing_pairs_all_workloads_and_measures_break_even() -> None:
     forward, reverse = arms[:12], arms[12:]
     assert forward == [replace(arm, block=1) for arm in reversed(reverse)]
     assert len({arm.workload for arm in forward}) == 6
-    assert all(timing.reading(config, arm).chunk_numeric for arm in arms)
     readings = []
     for arm in arms:
         compiled = arm.implementation == "compiled"
@@ -219,7 +167,7 @@ def test_compile_timing_records_cuda_hardware(
     assert receipt["mode"] == "cuda"
     assert receipt["hardware"] == {"gpu_name": gpu_name, "gpu_uuid": "test-device"}
     with pytest.raises(ValueError, match="needs an NVIDIA L4"):
-        timing.train_timing(timing.TimingConfig(compare_preparation=True))
+        timing.train_timing(timing.TimingConfig())
 
 
 @pytest.mark.experiment_data(POOLS)

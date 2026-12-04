@@ -419,7 +419,7 @@ def prepare_nodes[A](
     ranges: ProgramRanges,
     array: Callable[[np.ndarray], A],
     *,
-    defer_numeric: bool = False,
+    node_features: Callable[[np.ndarray, tuple[ColumnReading, ...]], A],
 ) -> SceneNodes[A]:
     def indices(values: list[int] | np.ndarray) -> A:
         return array(np.array(values, dtype=np.int64))
@@ -466,11 +466,9 @@ def prepare_nodes[A](
             raw = batch.values[value_starts + np.arange(len(readings))].astype(
                 np.float32
             )
-            features = raw if defer_numeric else read_numeric(raw, readings)
         else:
-            width = len(readings) if defer_numeric else sum(map(input_width, readings))
-            features = np.empty((0, width), dtype=np.float32)
-        values.append(array(features))
+            raw = np.empty((0, len(readings)), dtype=np.float32)
+        values.append(node_features(raw, readings))
     player_kind, viewer_column = vocabulary.viewer_column
     viewer_player = next(
         row
@@ -595,6 +593,9 @@ def prepare[A](
         array,
         encoder=encoder,
         prepare_cards=prepare_cards,
+        node_features=lambda values, readings: array(
+            read_node_values(values, readings)
+        ),
     )
     return [SceneInput(**vars(node), programs=table) for node in nodes]
 
@@ -606,14 +607,22 @@ def bind_rows[A](
     *,
     encoder: Encoder,
     prepare_cards: bool,
-    defer_numeric: bool = False,
+    node_features: Callable[[np.ndarray, tuple[ColumnReading, ...]], A],
 ) -> tuple[tuple[SceneNodes[A], ...], ProgramTable[A]]:
     ranges = ProgramRanges(encoder, vocabulary)
     nodes = tuple(
-        prepare_nodes(scene, vocabulary, ranges, array, defer_numeric=defer_numeric)
+        prepare_nodes(scene, vocabulary, ranges, array, node_features=node_features)
         for scene in scenes
     )
     return nodes, ranges.table(array, prepare_cards=prepare_cards)
+
+
+def read_node_values(
+    values: np.ndarray, readings: tuple[ColumnReading, ...]
+) -> np.ndarray:
+    if len(values):
+        return read_numeric(values, readings)
+    return np.empty((0, sum(map(input_width, readings))), dtype=np.float32)
 
 
 def prepare_rows(
@@ -622,7 +631,6 @@ def prepare_rows(
     *,
     encoder: Encoder,
     prepare_cards: bool,
-    chunk_numeric: bool = False,
 ) -> PreparedScene[np.ndarray]:
     rows.check_action_support()
     counts = rows.action_counts
@@ -632,7 +640,7 @@ def prepare_rows(
         np.asarray,
         encoder=encoder,
         prepare_cards=prepare_cards,
-        defer_numeric=chunk_numeric,
+        node_features=lambda values, _readings: values,
     )
     legal = np.arange(rows.action_capacity) < counts[:, None]
     offer_slots = np.fromiter(
@@ -645,20 +653,17 @@ def prepare_rows(
         count=int(counts.sum()),
     )
     graph = pack_nodes(nodes, np.concatenate, np.asarray)
-    if chunk_numeric:
-        # pack_nodes preserves selection order for both values and their joins.
-        # Do the readings once per live kind across the entire execution chunk.
-        graph = replace(
-            graph,
-            node_values=tuple(
-                read_numeric(values, readings)
-                if len(values)
-                else np.empty((0, sum(map(input_width, readings))), dtype=np.float32)
-                for values, readings in zip(
-                    graph.node_values, vocabulary.columns.values(), strict=True
-                )
-            ),
-        )
+    # Packing preserves selection order for both the stored values and their
+    # joins. Apply the readings once per live kind across the execution chunk.
+    graph = replace(
+        graph,
+        node_values=tuple(
+            read_node_values(values, readings)
+            for values, readings in zip(
+                graph.node_values, vocabulary.columns.values(), strict=True
+            )
+        ),
+    )
     return PreparedScene(
         len(rows),
         legal,

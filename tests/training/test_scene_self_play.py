@@ -29,7 +29,6 @@ from manabot.policy.checkpoint import read_metadata, read_safetensors
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.scene import rows as scene_rows
 from manabot.scene.config import SceneConfig
-from manabot.scene.input import prepare_rows
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
@@ -90,10 +89,11 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         assert (saved.path / "learner.safetensors").is_file()
 
 
+@pytest.mark.parametrize("size", tla_frontier.SIZES)
 @pytest.mark.parametrize(
     ("device", "precision", "atol"),
     [
-        ("cpu", "float32", 2e-6),
+        ("cpu", "float32", 1e-6),
         pytest.param(
             "cuda",
             "bf16",
@@ -105,7 +105,11 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
     ],
 )
 def test_train_mode_collection_and_learner_agree_before_and_after_update(
-    device: str, precision: Precision, atol: float, monkeypatch: pytest.MonkeyPatch
+    size: tla_frontier.SizeLabel,
+    device: str,
+    precision: Precision,
+    atol: float,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     if device == "cpu":
         monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
@@ -119,7 +123,12 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
     rows = SceneRows((scry, opening, scry, opening) * 4, 64)
     with TorchBackend().runtime.scoped(1, precision, device):
         torch.manual_seed(609)
-        model = ScenePolicy(64, 4, depth=2)
+        network = tla_frontier.model(size)
+        model = ScenePolicy(
+            network.hidden_dim,
+            network.num_attention_heads,
+            depth=network.attention_layers,
+        )
         learner = Learner(
             model, device, minibatch_rows=16, execution_rows=16, precision=precision
         )
@@ -128,11 +137,6 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
         original = model.words.weight.detach().clone()
         for step in range(2):
             with (
-                patch.object(
-                    scene_policy,
-                    "prepare_rows",
-                    partial(prepare_rows, chunk_numeric=True),
-                ),
                 session.scope(model) as collection,
                 patch.object(
                     model, "encode_printings", wraps=model.encode_printings
@@ -149,38 +153,9 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                 assert missing
                 assert set(warm_definitions).isdisjoint(missing)
             admitted = on_device(model.prepare_admitted(rows), device)
-            candidate = on_device(
-                prepare_rows(
-                    rows,
-                    model.vocabulary,
-                    encoder=model.config.encoder,
-                    prepare_cards=True,
-                    chunk_numeric=True,
-                ),
-                device,
-            )
             with learner.forward_precision():
                 logits, values = model.forward_distribution(admitted)
-                candidate_logits, candidate_values = model.forward_distribution(
-                    candidate
-                )
-            reference_logs = policy_logs(
-                logits.detach().float(), admitted.legal, check_numerics=True
-            )
-            logs = policy_logs(
-                candidate_logits.float(), candidate.legal, check_numerics=True
-            )
-            parity_atol = 1e-6 if device == "cpu" else atol
-            torch.testing.assert_close(
-                logs[candidate.legal],
-                reference_logs[admitted.legal],
-                atol=parity_atol,
-                rtol=0,
-            )
-            torch.testing.assert_close(
-                candidate_values, values, atol=parity_atol, rtol=0
-            )
-            values = candidate_values
+            logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
             values = values.float()
             sampled_logs = torch.from_numpy(sampled.log_probabilities)[
                 admitted.legal.cpu()
@@ -299,14 +274,7 @@ def test_compiled_scene_block_matches_train_mode_and_checkpoints(
         for step in range(2):
             eager.load_state_dict(compiled.state_dict(), strict=True)
             expected_logs, expected_values = scores(eager)
-            with (
-                patch.object(scene_policy.SceneBlock, "update_nodes", record_call),
-                patch.object(
-                    scene_policy,
-                    "prepare_rows",
-                    partial(prepare_rows, chunk_numeric=True),
-                ),
-            ):
+            with patch.object(scene_policy.SceneBlock, "update_nodes", record_call):
                 if step == 0:
                     restored, _ = backend.load_policy(original_path)
                     assert isinstance(restored, ScenePolicy)
@@ -382,9 +350,6 @@ def test_compiled_scene_block_matches_train_mode_and_checkpoints(
 def test_scene_trains_on_complete_tla_games(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(
-        scene_policy, "prepare_rows", partial(prepare_rows, chunk_numeric=True)
-    )
     settings = tla_frontier.settings(
         tla_frontier.FrontierConfig(
             size=tla_frontier.SMALL, device="cpu", streams=2, workers=2, updates=1

@@ -53,3 +53,11 @@ the existing packed GRU in both trial arms.
 Pass 7c in `scratch/plan.md` compares explicit log-count bias and direct
 packing of the same FlashAttention coordinates. Both candidates failed
 their policy parity gates. Pass 8 uses the measured L4 preparation results.
+
+## MTG-697 preparation promotion
+
+Use chunk-wide readings for every packed Scene execution chunk. At w160l8
+with 64 rows, both preparation phases improved and the two active-time
+blocks disagreed. Keep that active-time result inconclusive and use one
+preparer for all workloads. The combined preparation timers do not isolate
+native packing cost, so defer a Rust packing trial.

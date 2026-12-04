@@ -7,7 +7,6 @@ from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from decimal import Decimal
-from functools import partial
 from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
 import json
@@ -42,7 +41,6 @@ if TYPE_CHECKING:
     from manabot.training.learning import Precision
 
 SEED = 60901
-PREPARATION_SEED = 60905
 COMPILE_SEED = 60906
 HISTORICAL_REVISION = "0ebc997d0337deb899cc7c9e54d5fecdc918f955"
 HISTORICAL_FILES = {
@@ -60,13 +58,12 @@ COMPILE_CHECK = (
 FORWARD_PHASE = "Learning/Minibatches/Forward and loss"
 
 type Scorer = Literal["scene", "scene-pre-r14", "v11"]
-type Implementation = Literal["eager", "chunk-numeric", "compiled"]
+type Implementation = Literal["eager", "compiled"]
 type Workload = tuple[frontier.SizeLabel, int, int | None]
 
 
 class TimingConfig(BaseModel):
     device: Literal["cpu", "cuda"] = "cuda"
-    compare_preparation: bool = False
     compare_compile: bool = False
 
 
@@ -93,7 +90,7 @@ MATCHED: tuple[Scorer, ...] = ("scene-pre-r14", "scene", "v11")
 
 
 def timing_arms(config: TimingConfig) -> Iterator[Arm]:
-    if config.compare_preparation or config.compare_compile:
+    if config.compare_compile:
         cpu = config.device == "cpu"
         workloads: list[Workload] = (
             [(frontier.SMALL, 16, None)]
@@ -104,8 +101,7 @@ def timing_arms(config: TimingConfig) -> Iterator[Arm]:
                 for rows in (16, 64, 128)
             ]
         )
-        candidate = "compiled" if config.compare_compile else "chunk-numeric"
-        eager_first: tuple[Implementation, ...] = ("eager", candidate)
+        eager_first: tuple[Implementation, ...] = ("eager", "compiled")
         arms = [
             Arm(
                 "scene",
@@ -140,7 +136,6 @@ class Reading(BenchmarkConfig):
     use_historical: bool = False
     trace_out: Path | None = None
     implementation: Implementation = "eager"
-    chunk_numeric: bool = False
 
 
 def reading(config: TimingConfig, arm: Arm, history: Path | None = None) -> Reading:
@@ -171,7 +166,6 @@ def reading(config: TimingConfig, arm: Arm, history: Path | None = None) -> Read
         historical=history if arm.scorer != "v11" else None,
         use_historical=arm.scorer == "scene-pre-r14",
         implementation=arm.implementation,
-        chunk_numeric=config.compare_compile or arm.implementation == "chunk-numeric",
     )
 
 
@@ -453,7 +447,6 @@ def compilation_metrics() -> dict[str, float]:
 
 
 def run_reading(config: Reading) -> None:
-    from manabot.backends.torch import scene_policy
     from manabot.training.loops import self_play as execution
 
     original_step = execution.step
@@ -495,14 +488,6 @@ def run_reading(config: Reading) -> None:
         if config.use_historical:
             assert config.historical is not None
             stack.enter_context(use_historical_scorer(config.historical))
-        if config.chunk_numeric:
-            stack.enter_context(
-                patch.object(
-                    scene_policy,
-                    "prepare_rows",
-                    partial(scene_policy.prepare_rows, chunk_numeric=True),
-                )
-            )
         if compiled:
             cache = Path(
                 stack.enter_context(TemporaryDirectory(prefix="scene-compile-"))
@@ -572,7 +557,6 @@ class WorkloadSummary(TypedDict):
     execution_rows: int
     minibatch_rows: int | None
     implementations: dict[str, TimingSummary]
-    chunk_numeric_over_eager_by_block: dict[int, float]
     compiled_over_eager_by_block: dict[int, float]
     compile_break_even_updates_by_block: dict[int, float | None]
 
@@ -598,7 +582,6 @@ def summarize_workloads(
     summaries: list[WorkloadSummary] = []
     for workload, arms in by_workload.items():
         size, execution_rows, minibatch_rows = workload
-        prep_ratios: dict[int, float] = {}
         compile_ratios: dict[int, float] = {}
         break_even: dict[int, float | None] = {}
         for block, implementations in blocks.get(workload, {}).items():
@@ -606,10 +589,6 @@ def summarize_workloads(
             if eager is None:
                 continue
             eager_rate = timing_summary(eager[1:])["active_ms_per_row"]
-            if (prep := implementations.get("chunk-numeric")) is not None:
-                prep_ratios[block] = (
-                    timing_summary(prep[1:])["active_ms_per_row"] / eager_rate
-                )
             if (compiled := implementations.get("compiled")) is not None:
                 warm = compiled[1:]
                 compile_ratios[block] = (
@@ -638,7 +617,6 @@ def summarize_workloads(
                     f"{scorer}-{implementation}": timing_summary(rows)
                     for (scorer, implementation), rows in arms.items()
                 },
-                "chunk_numeric_over_eager_by_block": prep_ratios,
                 "compiled_over_eager_by_block": compile_ratios,
                 "compile_break_even_updates_by_block": break_even,
             }
@@ -649,7 +627,7 @@ def summarize_workloads(
 def train_timing(config: TimingConfig) -> None:
     import torch
 
-    matched_timing = not (config.compare_preparation or config.compare_compile)
+    matched_timing = not config.compare_compile
     hardware = probe_hardware()
     mode = "smoke"
     if config.device == "cuda":
@@ -717,21 +695,6 @@ def train_timing(config: TimingConfig) -> None:
             out.write_text(json.dumps(receipt, indent=2) + "\n")
         if config.compare_compile:
             diagnostics = ()
-        elif config.compare_preparation:
-            diagnostics = (
-                (
-                    Arm(
-                        "scene",
-                        2,
-                        64,
-                        frontier.LARGE,
-                        256,
-                        implementation="chunk-numeric",
-                    ),
-                )
-                if config.device == "cuda"
-                else ()
-            )
         else:
             updates = 2 if config.device == "cuda" else 1
             diagnostics = (Arm("scene", updates, 16), Arm("v11", updates, 16))
@@ -743,16 +706,12 @@ def train_timing(config: TimingConfig) -> None:
 
 
 def timing_job(
-    revision: str, *, compare_preparation: bool = False, compare_compile: bool = False
+    revision: str, *, compare_compile: bool = False
 ) -> TrainingJob[TimingConfig]:
-    config = TimingConfig(
-        compare_preparation=compare_preparation, compare_compile=compare_compile
-    )
+    config = TimingConfig(compare_compile=compare_compile)
     name, seed = "timing", SEED
     if compare_compile:
         name, seed = "timing-compile", COMPILE_SEED
-    elif compare_preparation:
-        name, seed = "timing-preparation", PREPARATION_SEED
     return TrainingJob(
         name=name,
         train=train,

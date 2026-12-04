@@ -432,11 +432,17 @@ manifest. The GPU UUID was `d20638f0-59a6-b84b-d14c-0b5e6e56ee04`.
 | `profiles/scene/sdpa_receipt.json` | `eab9089c1d5808a76f788df24c3a2ac48d6c571454da2b94820e6c4cc20ac8f5` |
 | `profiles/scene/learner.json.gz` | `88b8b1edbdbf5388da58df7e6173ed57e20c3005866500ee9601915edf9e7a9d` |
 
-```sh
-uv run etude check experiments/tla_scene_throughput.py --stage timing-preparation
-ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py \
-  --config '{"device":"cpu","compare_preparation":true}'
-```
+Chunk-wide numeric readings now serve collection, learning and checkpoint
+evaluation. The w160l8 64-row workload uses the same path because collection
+preparation and learner preparation and transfer both improved. Its
+end-to-end active-time effect remains uncertain.
+
+Defer a Rust packing trial. After adoption, the two measured preparation
+phases total about 8–25% of active time across the grid. Those phases also
+include vocabulary and program binding, numeric readings, and learner transfer.
+A packing-specific profile would need to show how much of that time a native
+path could save. The original paired job and per-row control live at the
+recorded source revision `7b3d7c03928f`.
 
 ### Scene block compilation
 
