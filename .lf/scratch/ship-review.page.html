@@ -1,173 +1,205 @@
-<h1>MTG-725 ship review: Raise <code>tla-v3</code> schedule and screen/champion update horizons</h1>
+<h1>MTG-597 ship review: Repeatable per-set card coverage and release audit</h1>
 
-<p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page was compiled and the branch is advancing to delivery as built. No promised behavior is missing or broken. Questions 1–3 below remain yours to confirm or reverse before launching the first <code>tla-v3</code> screen or starting <code>MTG-662</code>.</p>
+<p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the post-hoc record and the branch is advancing to delivery as built. Every promised behavior in the plan holds and QA's three rough edges were already fixed in <code>8a1d0d409</code>. Three follow-up Tasks were filed in the <code>coverage</code> Wave (<code>MTG-727</code>, <code>MTG-728</code>, <code>MTG-729</code>) for the untracked gaps surfaced by the audit. Questions 1–3 below remain yours to confirm or reverse.</p>
 
 <h2>1. What was built</h2>
 
-<p>Standing <code>tla-v3</code> self-play runs (<code>w384l8</code>, 1 epoch, 256-row packed minibatches, ~40–45 Adam steps per update) now use horizons sized for 1-epoch packed updates instead of the older 2-epoch / unpacked counts:</p>
+<p>One repeatable CLI, <code>scripts/cards/coverage.py</code> (<code>report</code> and <code>refresh</code>), replaces the old single-set scanner (<code>managym/cards/tests/cards/coverage.py</code>) and freezes the November 2026 set ledgers. Card authors and the coverage operator now work from three committed records under <code>.lf/wave/coverage/</code>—<code>targets.tsv</code>, <code>targets/&lt;list&gt;.tsv</code>, and <code>review.jsonl</code>—joined directly against the live <code>managym</code> catalog, card test files, and optional Scryfall bulk data:</p>
 
 <ul>
-  <li><strong>Schedule (4,000 updates):</strong> <code>manabot.recipes.tla_trophy.settings()</code> now binds its <code>IterationSchedule</code> to <code>LARGE.updates</code> (<code>steps=4000, reference_steps=10_000</code>). Learning rate stays at <code>1e-4</code> through the entire 800-update screen (<code>tau=0.01023</code>) instead of decaying after <code>u460</code>, and reaches the same terminal rate (<code>lr=1.99e-5</code>, <code>tau=0.00631</code>) at <code>u4000</code> (~160–180k Adam steps) instead of <code>u2000</code> (~90k Adam steps).</li>
-  <li><strong>Presets:</strong> <code>MEDIUM</code> runs <code>800</code> updates (<code>checkpoint_every=100</code>, <code>44 h</code>, <code>$6.00</code>, <code>8</code> attempts per seed, ~32–36k Adam steps), fitting 2-slot Colab L4 (~26 h, ~$3.50/seed) and 4–6-slot RunPod L40S (~16–23 h, ~$4.20–$4.50/seed). <code>LARGE</code> runs <code>4,000</code> updates (<code>checkpoint_every=200</code>, <code>140 h</code>, <code>$18.00</code>, <code>16</code> attempts) for champion runs.</li>
-  <li><strong>Cross-horizon trials against frozen controls:</strong> Trials copied from <code>experiments/tla_trial_template.py</code> continue to run and score against frozen <code>tla-v2</code> / <code>tla-v1</code> cohorts without modifying archived pins or failing in <code>endpoint_results</code>:
-    <ul>
-      <li><em>Equal active time</em> (the promotion objective, matching candidate checkpoints to the nearest control checkpoint by active training seconds) releases its 160-deal endpoint as soon as a save passes the controls' mean end time (8.85 h for <code>tla-v2</code> <code>MEDIUM</code>) and can no longer get closer—roughly 13 hours before an L4 screen finishes.</li>
-      <li><em>Equal updates</em> scores 160 deals at the highest update shared by the candidate's checkpoint grid and the control's pins (<code>u400</code> for <code>MEDIUM</code>, <code>u2000</code> for <code>LARGE</code> against <code>tla-v2</code>; <code>u800</code> / <code>u4000</code> once a full-grid cohort exists).</li>
-      <li><em>Heuristic top-up</em> (160 deals) and <em>anchors</em> (32 deals) continue to score the candidate's final save (<code>u800</code> / <code>u4000</code>).</li>
-    </ul>
-  </li>
-  <li><strong>Frozen experiments and docs:</strong> <code>experiments/tla_frontier.py</code> now pins its historical 400/50 <code>MEDIUM_PRESET</code> locally so MTG-609 declarations do not drift. <code>docs/experiments.md</code>, <code>manabot/recipes/tla_trophy.md</code>, and <code>.lf/skills/experiment-design.md</code> document the new horizons, cross-horizon endpoint table, dated ledger amendment, and warm-Adam forking from mature champion <code>out/policies/NNNNNNNN-learner.safetensors</code> milestones.</li>
+  <li><strong>Separate Standard and Limited views per set:</strong> Each set report splits <strong>Standard</strong> from <strong>Limited (main)</strong>, <strong>Limited (Special Guests)</strong> (<code>fdn-spg</code>, <code>fra-spg</code>, <code>dft-spg</code>, <code>tdm-spg</code>, <code>eoe-spg</code>, <code>ecl-spg</code>, <code>sos-spg</code>), and <strong>Limited (bonus sheet)</strong> (<code>fin-fca</code>, <code>tla-tle</code>, <code>eoe-eos</code>, <code>spm-mar</code>, <code>msh-mar</code>, <code>sos-soa</code>, <code>tmt-pza</code>, <code>trk-sds</code>). Each row derives <code>Admitted</code>, <code>Indexed</code>, <code>Verified</code> (admitted, tested in its definition set's test file, and free of open defects), and <code>Missing</code> directly from the engine and tests—nobody maintains build or test flags by hand.</li>
+  <li><strong>Offline card-authoring workflow:</strong> <code>.lf/skills/card-batch.md</code> and <code>.lf/skills/card-implement.md</code> now read unbuilt cards and their planning judgment from <code>coverage.py report --set &lt;list&gt; --missing</code> with no Scryfall download. When a card PR lands with tests, the author removes its Oracle-ID row from <code>review.jsonl</code> (or leaves only <code>oracle_id</code> and <code>defects</code> while a bug Task stays open).</li>
+  <li><strong>Card-level Standard gap check and delivery ownership:</strong> Passing <code>--bulk</code> adds printing dates (<code>New</code> / <code>Reprinted</code>), flags any Standard-legal card first printed on or after the earliest Standard target that sits in no Standard list (<code>standard_outside_targets</code>), attributes every identity to its first owner in <code>VOW → Standard + Limited → Cubes → Paper Arena</code> order, and prints Arena buckets by release.</li>
+  <li><strong>Repeatable release and cube upkeep:</strong> Adding a new set means appending one row to <code>targets.tsv</code> (plus its sheets in <code>scripts/cards/limited_sheets.py</code> if any) and running <code>coverage.py refresh --bulk ...</code>; cube exports update with repeatable <code>--cube &lt;list&gt;=&lt;path&gt;</code>.</li>
+  <li><strong>No engine performance impact:</strong> No Rust engine or card source under <code>managym/</code> changed (only <code>managym/cards/tests/cards/README.md</code> and deleting the unused Python script <code>managym/cards/tests/cards/coverage.py</code>), so there is zero hot-path or allocation impact on <code>Engine Budget</code>. CI checks on PR #753 are running and handled by delivery.</li>
 </ul>
 
-<p><strong>How to try it:</strong> <code>uv run etude check experiments/tla_trial_template.py</code></p>
+<p><strong>How to try it:</strong> <code>uv run python scripts/cards/coverage.py report --bulk .cache/scryfall/default-cards.jsonl.gz --set fdn --set fra --set fin --set hob --set vow</code></p>
 
-<pre>experiments/tla_trial_template.py: ok, as a first launch sees it (no stored runs)
-training  2 runs, up to 88 machine-hours, $12.00
-  tla_trial_template/epochs-2@40901  max_hours 44  max_usd 6.00
-  tla_trial_template/epochs-2@40902  max_hours 44  max_usd 6.00
-next: etude launch experiments/tla_trial_template.py --quote</pre>
+<p>Real output on the 2026-12-04 Scryfall snapshot (3.32 s wall time, 120 MiB peak RSS; offline <code>--set hob --missing</code> needs no bulk download):</p>
 
-<p><strong>What QA exercised and observed</strong> (see <code>.lf/scratch/qa.html</code>):</p>
+<pre>## vow — Innistrad: Crimson Vow
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Paper | vow | 267 | 253 | 14 | 267 | 267 | 259 | 0 |
+| Limited (main) | vow-boosters | 267 | 253 | 14 | 267 | 267 | 259 | 0 |
+
+## fdn — Foundations
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | fdn | 512 | 139 | 373 | 512 | 512 | 484 | 0 |
+| Limited (main) | fdn-boosters | 271 | 135 | 136 | 271 | 271 | 258 | 0 |
+| Limited (Special Guests) | fdn-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |
+
+## fra — Reality Fracture
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | fra | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
+| Limited (main) | fra | 280 (booster_flags_unpopulated) | — | — | 280 | — | 274 | 0 |
+| Limited (Special Guests) | fra-spg | 10 | 0 | 10 | 10 | 0 | 10 | 0 |
+
+## hob — The Hobbit
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | hob | 188 | 185 | 3 | 67 | 67 | 66 | 121 |
+| Limited (main) | hob | 188 (booster_flags_unpopulated) | — | — | 67 | — | 66 | 121 |
+
+## fin — Final Fantasy
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | fin | 305 | 300 | 5 | 8 | 8 | 5 | 297 |
+| Limited (main) | fin-boosters | 294 | 289 | 5 | 8 | 8 | 5 | 286 |
+| Limited (bonus sheet) | fin-fca | 64 | 0 | 64 | 7 | 7 | 6 | 57 |</pre>
+
+<p>Offline author query (<code>uv run python scripts/cards/coverage.py report --set hob --missing</code>):</p>
+
+<pre>## Missing: hob
+
+| Card | Owner | Cohort | Tier | Dependencies | Obligation | Uncertainty | Defects | Oracle ID |
+|---|---|---|---|---|---|---|---|---|
+| Along the Crooked Way | hob | scoped-results | — | event-history | Entry returns a creature to hand; each creature-card departure from controller graveyard amasses; paid activation grants menace to Goblins/Orcs. | — | — | f4437cb3-85f7-49b5-bb41-6a948549d987 |
+| An Unexpected Party // At the Door | hob | faces-permissions | composition | selection-visibility, layers-attachments, adventure | An Unexpected Party chooses a creature type on entry and grants +2/+2 to matches; At the Door announces X and creates X red Dwarves before Adventure exile. Keep the entry type choice on the enchantment and make the Adventure yield exactly X Dwarves. | — | — | 38503d34-f4f9-4eeb-9b1e-4fec1df921b3 |</pre>
+
+<p><strong>Full-run summary and QA checks</strong> (see <code>.lf/scratch/qa.html</code>):</p>
 <ul>
-  <li>Template check, a <code>PRESET = LARGE</code> copy (<code>1 run, up to 140 machine-hours, $18.00</code>), and wrong-horizon refusal (<code>ValueError: large requires updates=4000, checkpoint_every=200</code>) all behaved as documented.</li>
-  <li>A real local smoke run trained 2 checkpoints, ran heuristic evaluation (32 matches), and built the report page; logged metrics confirmed <code>learning_rate 0.0001</code> and <code>logit_z_loss_coefficient 0.0001</code>, and equal-update seatings targeted the shared <code>u400</code> checkpoint.</li>
-  <li>Resolved schedule values from <code>tla_trophy.settings(Config())</code>:</li>
+  <li>Full bulk run: 1,722 admitted Oracle identities on <code>main</code>, 15,765 paper Arena identities (10,672 net Stage 3 additions), zero <code>standard_outside_targets</code> lines, zero <code>admitted_review</code> lines, and 119 actionable problem lines (85 <code>admitted_untested</code>, 32 <code>missing_booster_index</code>, 2 <code>missing_set_index</code>). FDN's <code>ori.demonic_pact</code> and <code>dgm.mazes_end</code> report admitted and verified; FRA SPG reports 10/10 verified (0 indexed); FIN FCA reports 64 identities; <code>fin-boosters</code> and <code>tdm-boosters</code> each add 1 Stage 1 identity (Vivi Ornitier and Cori-Steel Cutter).</li>
+  <li>Refreshing all 42 membership files into a scratch root reproduced every committed <code>targets/*.tsv</code> byte for byte (3.07 s, 59 MiB) and left <code>targets.tsv</code> unchanged. <code>refresh_printings.py</code> produced byte-identical <code>reprints.tsv</code> and <code>boosters.tsv</code>.</li>
+  <li>QA fixed three CLI rough edges in <code>8a1d0d409</code>: malformed <code>review.jsonl</code> lines now report file and line number, <code>--set</code> accepts any case, and piping output to <code>head</code> exits quietly without a traceback.</li>
 </ul>
-
-<pre>DampedPolicyLearning steps=4000 reference_steps=10000
-u1    lr 1.00e-4  tau 0.1000
-u460  lr 1.00e-4  tau 0.01208
-u800  lr 1.00e-4  tau 0.01023
-u2000 lr 4.27e-5  tau 0.00777
-u4000 lr 1.99e-5  tau 0.00631
-u4400 lr 1.99e-5  tau 0.00631   (holds past the horizon)</pre>
-
-<p><strong>Not reached in QA (outside this change):</strong> <code>etude launch ... --quote</code> failed immediately against local <code>~/.etude/launcher.sqlite</code> because the locked <code>etude-sdk</code> is <code>0.5.1</code> and the local DB requires <code>&gt;= 0.5.3</code> (recorded in <code>.lf/qa/experiments.md</code>). Live <code>u800</code>/<code>u4000</code> GPU runs are excluded from this Task and covered by offline fixtures until <code>MTG-662</code> runs.</p>
 
 <h2>2. How it works</h2>
 
-<p>Presets define their scheduled checkpoint grid once via <code>Preset.checkpoint_updates</code>, and the recipe binds its learning schedule to <code>LARGE.updates</code> so there is one source of truth for the champion horizon:</p>
+<p><strong>One sheet inventory feeds both the audit and the engine's booster refresher.</strong> <code>LimitedSheet</code> declares every Special Guests and bonus-sheet pairing once—matched by set code, release date, or pinned fixture—with <code>indexed_in_boosters</code> preserving <code>boosters.tsv</code> until the follow-up indexing Task (<code>MTG-729</code>) lands:</p>
 
-<lf-diff path="manabot/recipes/tla_trophy_cohort.py" lines="31-44">
-  <lf-note line="35">Shared grid helper used by both equal-update target resolution and cohort pin tests.</lf-note>
-  <lf-note line="41">Exact 2× scaling of the old 400-update MEDIUM caps (22 h / $3.00 / 4 attempts).</lf-note>
+<lf-diff path="scripts/cards/limited_sheets.py" lines="17-80">
+  <lf-note line="22">Transitional flag: keeps refresh_printings.py output byte-identical while letting coverage.py audit every Standard-era Special Guests and bonus sheet and flag missing_booster_index gaps.</lf-note>
+  <lf-note line="68">FRA Special Guests (cn 159–168) is selected by released_at="2026-10-02"; FIN FCA (line 69) is a whole-set sheet.</lf-note>
 </lf-diff>
 
-<lf-diff path="manabot/recipes/tla_trophy.py" lines="100-114">
-  <lf-note line="105">Ties the learning rate and tau curve to LARGE.updates (4000) instead of a second literal.</lf-note>
+<p><code>scripts/cards/refresh_printings.py</code> drops its inline <code>bonus_sheet_hosts()</code> table and consumes <code>limited_sheets.SHEETS</code> directly:</p>
+
+<lf-diff path="scripts/cards/refresh_printings.py" lines="24-71">
+  <lf-note line="34">Only indexed_in_boosters=True sheets enter boosters.tsv today, so Limited.of_boosters pools do not change in this PR.</lf-note>
 </lf-diff>
 
-<p>Frozen MTG-609 declarations in <code>experiments/tla_frontier.py</code> previously imported the mutable standing <code>MEDIUM</code> preset; they now pin their historical 400/50 preset locally:</p>
+<p><strong>Derived targets and single-writer membership.</strong> People maintain only the 19 work-order rows in <code>.lf/wave/coverage/targets.tsv</code>. <code>read_targets</code> automatically inserts each flagged host's <code>&lt;set&gt;-boosters</code> list followed by its <code>SHEETS</code> entries in both offline and bulk modes; <code>refresh</code> is the sole writer of <code>targets/*.tsv</code>:</p>
 
-<lf-diff path="experiments/tla_frontier.py" lines="130-140"></lf-diff>
-
-<p>Meanwhile, new trials copied from <code>experiments/tla_trial_template.py</code> need no code edits—they inherit <code>MEDIUM</code> and <code>tla_trophy.settings()</code> directly:</p>
-
-<lf-file path="experiments/tla_trial_template.py" lines="24-65"></lf-file>
-
-<p>In <code>manabot/eval/tla_control.py</code>, three targeted changes make longer candidates work cleanly against shorter frozen controls:</p>
-
-<ol>
-  <li><strong>Early equal-time endpoint release:</strong> once a candidate checkpoint passes <code>control_end</code> and is no closer than the previous eligible save, no later checkpoint can beat it, so <code>time_comparisons</code> sets <code>ended = True</code> and marks the endpoint immediately while training continues.</li>
-</ol>
-
-<lf-diff path="manabot/eval/tla_control.py" lines="116-144">
-  <lf-note line="123">Settles the equal-time endpoint as soon as the candidate moves past the controls' mean final active time.</lf-note>
+<lf-diff path="scripts/cards/coverage_records.py" lines="91-123">
+  <lf-note line="96">Offline reports discover which hosts have populated booster flags from the committed *-boosters.tsv files; refresh passes inventory.booster from Scryfall.</lf-note>
 </lf-diff>
 
-<ol start="2">
-  <li><strong>Shared-grid equal-update target:</strong> <code>equal_update_target(preset, control)</code> finds the highest control pin on <code>preset.checkpoint_updates</code> (<code>u400</code> for <code>MEDIUM</code> and <code>u2000</code> for <code>LARGE</code> against <code>tla-v2</code>; <code>u800</code> / <code>u4000</code> once a full-grid cohort exists). <code>comparison_jobs</code> schedules 160 deals for the last save at <code>target</code> while keeping heuristic top-ups and anchors on <code>last_saves_at(preset.updates)</code>.</li>
-</ol>
+<p><strong>Per-set reporting, card-level Standard gap check, and derived verification.</strong> <code>first_owners</code> attributes every identity to its earliest target (tested directly against the frozen December cube metrics), <code>standard_target_problems</code> catches any post-cutoff Standard-legal card absent from all Standard lists, and <code>print_set_coverage</code> renders Standard, Limited main (or <code>booster_flags_unpopulated</code>), Special Guests, and bonus sheets through one row builder:</p>
 
-<lf-diff path="manabot/eval/tla_control.py" lines="158-165"></lf-diff>
-<lf-diff path="manabot/eval/tla_control.py" lines="358-420">
-  <lf-note line="369">Heuristic top-up and anchor deals still target the candidate's final preset update (u800 / u4000).</lf-note>
-  <lf-note line="406">Equal-update 160-deal endpoints target each control's last shared update on the preset grid.</lf-note>
+<lf-diff path="scripts/cards/coverage.py" lines="30-39"></lf-diff>
+
+<lf-diff path="scripts/cards/coverage.py" lines="200-230">
+  <lf-note line="217">Replaces a hand-maintained adjacent-product table: catches unlisted companion products and brand-new releases missing from targets.tsv alike.</lf-note>
 </lf-diff>
 
-<ol start="3">
-  <li><strong>Per-control endpoint resolution:</strong> <code>seed_endpoint</code> and <code>endpoint_results</code> resolve each <code>(seed, control)</code> row against its own target update or marked equal-time pair, returning <code>"no-final-update"</code> when a candidate has not yet saved at <code>target</code> instead of raising <code>ValueError</code> inside <code>ControlRun.player(...)</code>.</li>
-</ol>
+<lf-diff path="scripts/cards/coverage.py" lines="257-339">
+  <lf-note line="299">If a bulk snapshot is older than committed membership, counts stay exact and New/Reprinted print "dates unavailable".</lf-note>
+  <lf-note line="323">Unflagged hosts (fra, hob, msh, sos, tmt, trk) still emit a Limited (main) stand-in row labeled booster_flags_unpopulated alongside their Special Guests and bonus sheets.</lf-note>
+</lf-diff>
 
-<lf-diff path="manabot/eval/tla_control.py" lines="519-543"></lf-diff>
-<lf-diff path="manabot/eval/tla_control.py" lines="600-632"></lf-diff>
+<p><strong>Derived test witness and defect problems.</strong> <code>card_problems</code> scans <code>managym/cards/tests/cards/*.rs</code> with comment-aware Rust string tokenization (<code>rust_strings</code>), flags admitted cards with leftover planning rows in <code>review.jsonl</code>, and classifies linked <code>defects</code> as <code>open_defect</code> or <code>stale_defect</code> when <code>--tasks-json</code> is supplied:</p>
+
+<lf-diff path="scripts/cards/coverage.py" lines="341-394">
+  <lf-note line="358">Tested requires a string literal in &lt;definition_set&gt;.rs; mentions in other set files appear only as "(also named in ...)" hints and never count as verified.</lf-note>
+  <lf-note line="368">Only planning rows carrying "cohort" trigger admitted_review; defect-only rows ({"oracle_id", "defects"}) stay valid on admitted cards.</lf-note>
+</lf-diff>
+
+<p><strong>Card authoring skills switch to the audit.</strong> Both <code>card-batch.md</code> and <code>card-implement.md</code> now query <code>report --missing</code> and retire obligations by Oracle ID in <code>review.jsonl</code>:</p>
+
+<lf-diff path=".lf/skills/card-implement.md" lines="7-49"></lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
 
-<ul>
-  <li><strong><code>Preset</code></strong> (<code>manabot/recipes/tla_trophy_cohort.py</code>): frozen dataclass <code>(name, updates, checkpoint_every, seeds, max_hours, max_usd, max_attempts)</code> with new property <code>checkpoint_updates -&gt; range</code> (<code>range(checkpoint_every, updates + 1, checkpoint_every)</code>). Standing instances: <code>SMALL</code> (10/10), <code>MEDIUM</code> (800/100, 44 h / $6.00 / 8 attempts), <code>LARGE</code> (4000/200, 140 h / $18.00 / 16 attempts).</li>
-  <li><strong><code>tla_trophy.settings(config)</code></strong> (<code>manabot/recipes/tla_trophy.py</code>): keeps <code>RECIPE_VERSION = "tla-v3"</code> and returns <code>DampedPolicyLearning(..., iteration_schedule=IterationSchedule(steps=LARGE.updates, reference_steps=REFERENCE_UPDATES))</code>.</li>
-  <li><strong><code>equal_update_target(preset: Preset, control: ControlRun) -&gt; int | None</code></strong> (<code>manabot/eval/tla_control.py</code>): pure lookup returning the highest control pin update contained in <code>preset.checkpoint_updates</code>, or <code>None</code> if disjoint.</li>
-  <li><strong><code>CandidateCheckpoints</code></strong> (<code>manabot/eval/tla_control.py</code>): stores <code>saved: etude.jobs.Checkpoints</code> directly instead of a tuple plus cached <code>final</code> field; both final-update and equal-update lookups query <code>saved.at("updates", update).last</code>.</li>
-  <li><strong><code>EndpointMissing</code></strong> (<code>manabot/eval/tla_control.py</code>): keeps the literal <code>"no-final-update"</code>, documented as "has not reached the comparison's last update" (<code>target</code> for <code>equal-updates</code>).</li>
-  <li><strong>Published library surface &amp; scorer identity:</strong> unchanged. None of the modified modules are in <code>PUBLIC_MODULES</code> (<code>public_api.py check</code> passes, patch-clean <code>main</code>), and <code>trophy_environment</code> digests do not move because <code>tla_trophy_cohort.py</code> and <code>tla_control.py</code> sit outside playing code.</li>
-</ul>
+<p><strong>Versioned records under <code>.lf/wave/coverage/</code></strong> (validated offline in CI via <code>tests/infra/test_card_coverage_audit.py</code>):</p>
+
+<table>
+<thead><tr><th>File</th><th>Writer</th><th>Schema &amp; invariants</th></tr></thead>
+<tbody>
+<tr><td><code>targets.tsv</code></td><td>People only</td><td>TSV columns <code>list</code>, <code>kind</code> (<code>off-standard</code> | <code>standard</code> | <code>cube</code> | <code>arena</code>), <code>label</code> in delivery order (19 rows: <code>vow</code>, 14 Standard sets, 3 cubes, <code>arena</code>). Derived <code>&lt;set&gt;-boosters</code> and <code>SHEETS</code> targets are never written here.</td></tr>
+<tr><td><code>targets/&lt;list&gt;.tsv</code></td><td><code>coverage.py refresh</code></td><td>TSV columns <code>oracle_id</code> (UUID), <code>copies</code> (positive int), <code>name</code>, sorted by <code>(name.casefold(), oracle_id)</code>. 42 committed files (VOW, 14 Standard sets, 9 flagged main-booster lists, 15 SPG/bonus sheets, 3 cubes). None for <code>arena</code>. Orphan or missing files fail validation.</td></tr>
+<tr><td><code>review.jsonl</code></td><td>Card authors</td><td>One JSON object per line sorted by <code>oracle_id</code> UUID (3,000 rows today). Allowed keys: <code>oracle_id</code>, <code>cohort</code>, <code>tier</code>, <code>dependencies</code> (primary family first), <code>obligation</code>, <code>uncertainty</code>, <code>defects</code> (<code>MTG-&lt;n&gt;</code> list). Must carry either <code>cohort</code> (unbuilt planning row) or strictly <code>{"oracle_id", "defects"}</code> (admitted card with open bug).</td></tr>
+</tbody>
+</table>
+
+<p><strong>Python modules and CLI surface</strong> (standard library only, Python 3.12-compatible):</p>
+
+<table>
+<thead><tr><th>Module / Entry point</th><th>Key types and functions</th></tr></thead>
+<tbody>
+<tr><td><code>scripts/cards/limited_sheets.py</code></td><td><code>LimitedSheet(host, code, label, indexed_in_boosters=False, released_at="", fixture="")</code> with <code>.slug</code>, <code>.kind</code>, <code>.printing_ids()</code>, <code>.contains(printing)</code>; tuple <code>SHEETS</code>; <code>main_booster(printing)</code>; <code>printings(path)</code>.</td></tr>
+<tr><td><code>scripts/cards/coverage_records.py</code></td><td><code>Target(slug, kind, label, host="")</code>; <code>Records(targets, members, review)</code>; <code>ReleaseInventory.load(bulk, as_of, printing_ids, *, sheets=())</code>; <code>read_targets</code>, <code>read_members</code>, <code>read_review</code>, <code>read_records</code>, <code>refresh(directory, inventory, cubes)</code>.</td></tr>
+<tr><td><code>scripts/cards/coverage.py</code></td><td><code>first_owners(ordered_lists, admitted)</code>; <code>Catalog.load(snapshot, codes)</code>; <code>rust_strings(source)</code>; <code>report(...)</code>.<br>CLI: <code>report [--bulk PATH] [--as-of YYYY-MM-DD] [--catalog-json PATH] [--tasks-json PATH] [--set CODE ...] [--missing | --members]</code> and <code>refresh --bulk PATH [--as-of YYYY-MM-DD] [--cube LIST=PATH ...]</code>.</td></tr>
+</tbody>
+</table>
 
 <h2>4. Trade-offs and invariants going forward</h2>
 
-<h3>Settled defaults</h3>
 <ul>
-  <li><strong><code>MEDIUM</code> caps at exact 2× (<code>44 h / $6.00 / 8 attempts</code>)</strong> rather than <code>40 h / $5.50 / 6</code> (~1.8×). Keeps preemption headroom on Colab L4 and slower RunPod L40S hosts for $1.00 extra declared cap per seed; reversible later.</li>
-  <li><strong>Equal-updates endpoint uses highest shared grid update</strong> (<code>u400</code> / <code>u2000</code> against frozen <code>tla-v2</code>/<code>tla-v1</code>) rather than marking equal-updates missing when controls end early. Preserves 160-deal head-to-head readouts for every <code>tla-v3</code> trial until a <code>tla-v3</code> cohort exists; reversible.</li>
-  <li><strong>Declared screen cost at control speed is $24.35</strong> (2 seeds × $6.00 training + 13 eval jobs = $12.35), just under the $25 unapproved experiment cap. A candidate 1.5× faster than controls declares 16 eval jobs ($14.30; $26.30 total), though measured <code>tla-v3</code> speeds are 0.68×–1.1× of <code>tla-v2</code>.</li>
-  <li><strong>Short late-stage screens via warm-Adam fork:</strong> documented in <code>docs/experiments.md</code>, <code>manabot/recipes/tla_trophy.md</code>, and <code>.lf/skills/experiment-design.md</code>. Both arms fork from the same <code>out/policies/NNNNNNNN-learner.safetensors</code> milestone; the fork clock restarts at zero, so hold parent rates with <code>base.learning.rates(fork_update + 1)</code> when testing late-stage behavior.</li>
-</ul>
-
-<h3>Choices taken headless (confirm before launching)</h3>
-<ul>
-  <li><strong>Keep <code>RECIPE_VERSION = "tla-v3"</code> with a dated 2026-12-04 ledger amendment</strong> instead of bumping to <code>tla-v4</code> (Question 1). Hard to undo once <code>MTG-662</code> pins <code>tla-v3</code> controls. Note that active Task <code>MTG-655</code> already titled a 2,000-step TLA+FDN champion <code>tla-v3</code>, though it uses an explicit <code>IterationSchedule(steps=2000)</code> and never imports <code>tla_trophy.settings()</code>.</li>
-  <li><strong>Release equal-time endpoints once the candidate passes <code>control_end</code></strong> (~13 h earlier on L4) instead of waiting for run end (Question 2). Changes a documented rule for future trials (archived trials are unaffected); harder to change under the trial-freeze rule once the first <code>tla-v3</code> screen launches.</li>
-</ul>
-
-<h3>Invariants going forward</h3>
-<ul>
-  <li><strong>800 updates trained, 400 judged head-to-head until <code>MTG-662</code> lands:</strong> against <code>tla-v2</code> (<code>control_end</code> ~8.85 h, <code>u400</code>), a <code>MEDIUM</code> screen's equal-time endpoint sits at <code>u300</code> (2-slot L4 at 116.7 s/upd, or 6-slot L40S at 103.3 s/upd) or <code>u400</code> (4-slot L40S at 72.8 s/upd), and equal updates at <code>u400</code>. Updates 400–800 are only evaluated by the heuristic and anchor until a <code>tla-v3</code> control cohort is pinned.</li>
-  <li><strong>Frozen cohorts stay immutable:</strong> archived <code>tla-v1</code> and <code>tla-v2</code> <code>ControlRun</code> pins never change; a new <code>tla-v3</code> cohort is added as a separate comparison version.</li>
-  <li><strong>Frozen experiments own literal presets:</strong> historical experiment files must not import mutable standing presets from <code>tla_trophy_cohort.py</code>.</li>
-  <li><strong>Security surface:</strong> no auth, credentials, telemetry, untrusted input, or deployment code changed; <code>lf security-review</code> is not needed.</li>
+  <li><strong>Standard-set judgment moved into <code>review.jsonl</code>; November ledgers frozen (no <code>reconcile</code> verb).</strong> Widened the migration from ~875 rows (VOW + cubes) to 3,000 rows and updated <code>card-batch.md</code> and <code>card-implement.md</code>. <em>Passed over:</em> keeping November set ledgers live for Standard and adding a <code>reconcile</code> verb—rejected because it leaves two mutable records for the stage actively being worked. (Open in Question 1.)</li>
+  <li><strong>Committed lists are authoritative in both modes; <code>targets.tsv</code> omits sheets.</strong> <code>report --bulk</code> never overrides committed membership—only <code>refresh</code> changes <code>targets/*.tsv</code>, so every membership change arrives as a reviewable diff. <em>Passed over:</em> bulk overrides or 34 hand-maintained rows in <code>targets.tsv</code>.</li>
+  <li><strong>Banned booster cards count as Stage 1 set work.</strong> Committing <code>&lt;set&gt;-boosters.tsv</code> for the nine flagged sets puts banned-in-Standard Limited cards—currently Vivi Ornitier (<code>fin-boosters</code>) and Cori-Steel Cutter (<code>tdm-boosters</code>)—under their set's Stage 1 ownership and offline <code>--missing</code> view, while keeping Standard lists legal-today. <em>Passed over:</em> bulk-only Limited rows or deferring banned booster cards to Gaelaria/Arena. (Open in Question 2.)</li>
+  <li><strong>Card-level <code>standard_outside_targets</code> replaced an adjacent-product table.</strong> Checks every Standard-legal card first printed on or after the earliest Standard target's release rather than maintaining a manual <code>ADJACENT</code> product list.</li>
+  <li><strong>One defect home (<code>review.jsonl</code>) and non-target authored sets kept.</strong> Defects live solely in <code>review.jsonl</code> (not <code>#[ignore = "MTG-n"]</code>). <code>report --set lea</code> still reports <code>Admitted</code> and <code>Tested</code> for authored sets outside <code>targets.tsv</code> after deleting the old scanner.</li>
+  <li><strong><code>boosters.tsv</code>, <code>reprints.tsv</code>, and frozen research untouched.</strong> <code>research/standard-2026-11/sets/*.jsonl</code> and <code>research/coverage-2026-12/</code> remain byte-identical to <code>main</code>, and <code>refresh_printings.py</code> preserves current <code>Limited.of_boosters</code> pools until <code>MTG-729</code> lands.</li>
+  <li><strong>Invariants to keep:</strong>
+    <ul>
+      <li><strong>Six unflagged hosts (<code>fra</code>, <code>hob</code>, <code>msh</code>, <code>sos</code>, <code>tmt</code>, <code>trk</code>):</strong> Scryfall has no booster flags for releases since March 2026, so their <code>Limited (main)</code> row stands in with the Standard list and prints <code>booster_flags_unpopulated</code>. Today their paper set equals their Standard list; if one receives a Standard ban before flags populate, decide whether to pin its boosters by fixture like <code>tla-tle</code>.</li>
+      <li><strong>Pre-land sync check:</strong> Any card PR merged to <code>main</code> while this PR is open may leave planning rows in <code>review.jsonl</code>; rerun <code>coverage.py report</code> after the last sync and delete any <code>admitted_review</code> rows it flags (zero today after <code>686c36260</code> removed seven VOW/Syncopate rows).</li>
+      <li><strong>Test-witness definition:</strong> "Tested" checks string literals (comments stripped) in <code>managym/cards/tests/cards/&lt;definition_set&gt;.rs</code>. Filler props count as tested; mentions in other set files are printed as hints only.</li>
+      <li><strong>Offline CI boundary:</strong> <code>tests/infra/test_card_coverage_audit.py</code> runs under <code>python_unit</code> via <code>.github/ci/select-tests.sh</code> with no network and no Rust build.</li>
+      <li><strong>Security:</strong> Reads public Scryfall bulk data, local repository files, and optional local Task JSON; no credentials, auth, or outbound uploads. No <code>lf security-review</code> required.</li>
+    </ul>
+  </li>
 </ul>
 
 <h2>5. Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Fold the tla-v3 MEDIUM control cohort into MTG-662" recommendation="File Task">
-  <p>Until a 2-seed <code>tla-v3</code> <code>MEDIUM</code> control cohort (<code>u100..u800</code>) is pinned, head-to-head promotion readouts against <code>tla-v2</code> stop at <code>u300</code>–<code>u400</code>. Existing unstarted Task <strong>MTG-662</strong> (<em>"Measure the promoted tla-v3 recipe against the frozen tla-v2 controls"</em>, under <code>MTG-636</code>) already owns this exact two-seed run and already scopes adding its pins under a fresh comparison version—it just still references the old 400-update <code>MEDIUM</code> preset and <code>u351–400</code> saturation.</p>
-  <p><strong>Headless disposition:</strong> no duplicate Task filed (would split ownership of the same ~$7 two-seed run). Once this PR merges and you confirm Question 1, steer <code>MTG-662</code>:</p>
-  <pre>lf steer MTG-662 'Run at the raised MEDIUM preset (800 updates, checkpoint_every=100, 4,000-step schedule) from the merged MTG-725 revision. Measure u751-800 combat saturation, transcribe the two runs as comparison tla-v3 in tla_trophy_cohort.py, fill the pending tla-v3 guard readings, and point tla_trial_template.COMPARISON at tla-v3.'</pre>
+<lf-component name="decision" id="f1" title="1. 85 admitted_untested cards (59 tested only in another set's file, 26 untested)" recommendation="File Task">
+  <p><strong>Filed headless as <code>MTG-727</code></strong> in the <code>coverage</code> Wave (<em>File admitted card tests in their definition sets and test untested cards</em>). 59 admitted cards have their only test mention in another set's file across ~42 set files (for example Chandra, Torch of Defiance in <code>fra.rs</code>, Jazal Goldmane and Prayer of Binding in <code>fdn.rs</code>, Kaito, Cunning Infiltrator in <code>fra.rs</code>), and 26 have no test mention anywhere (for example Large Bear in <code>hob.rs</code>, four FRA cards, seven VOW cards). Moving and adding Rust tests across 42 set files is a separate test-cleanup outcome outside this audit tooling PR.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. MTG-655's 2,000-step TLA+FDN champion also uses the tla-v3 label" recommendation="Drop">
-  <p>Folded into Question 1. <code>MTG-655</code> does not call <code>tla_trophy.settings()</code> and trains on a TLA+FDN deck mix with its own explicit <code>IterationSchedule(steps=2000)</code>, so nothing breaks; its report should name its 2,000-step schedule explicitly rather than relying on the version label.</p>
+<lf-component name="decision" id="f2" title="2. 32 missing_booster_index lines, 2 missing_set_index lines, and unindexed sheets" recommendation="File Task">
+  <p><strong>Filed headless as <code>MTG-729</code></strong> in the <code>coverage</code> Wave (<em>Index Special Guests, bonus sheets, and missing reprints in boosters.tsv and reprints.tsv</em>). Covers all 10 <code>fra-spg</code> cards plus admitted cards on <code>msh-mar</code> (6), <code>sos-soa</code> (7), <code>spm-mar</code> (5), <code>tmt-pza</code> (1), and <code>trk-sds</code> (3), six unindexed Standard-era sheets in <code>limited_sheets.py</code>, and two missing reprints (<code>msh — one.blazing_crescendo</code>, <code>sos — rav.last_gasp</code>). Enabling them changes <code>Limited.of_boosters</code> and <code>Constructed.of_sets</code> engine pools and needs a rule for sheets whose host lacks Scryfall booster flags; once enabled, remove the transitional <code>indexed_in_boosters</code> field.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Unstarted Tasks MTG-643, MTG-532 and MTG-538 still say 400-update screen" recommendation="Drop">
-  <p>Cosmetic drift in unstarted Tasks. Retitle when picked up; <code>MTG-538</code>'s noise-floor question should be evaluated at the new 800-update <code>MEDIUM</code> horizon.</p>
+<lf-component name="decision" id="f3" title="3. 562 unbuilt identities lack review.jsonl rows (294 TRK + 268 across 12 Limited sheets)" recommendation="File Task">
+  <p><strong>Filed headless as <code>MTG-728</code></strong> in the <code>coverage</code> Wave (<em>Populate review.jsonl cohorts and obligations for TRK and unreviewed Limited sheets</em>). The November 2026 ledgers predated TRK and covered Standard main sets only (VOW is now 267/267 admitted, so its earlier 35 unreviewed identities are gone). 294 unbuilt TRK identities and 268 identities across 12 Special Guests / bonus sheets (coordinate <code>fin-fca</code>'s 40 with <code>MTG-713</code>) currently show blank cohorts in <code>report --missing</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Synthetic off-grid controls and ultra-slow (&gt;375 s/update) candidates" recommendation="Drop">
-  <p><code>equal_update_target</code> returns <code>None</code> (reported as <code>no-final-update</code>) only for a synthetic control with no pin on the candidate grid; every real cohort divides the standing grids. A candidate slower than ~375 s/update has no comparable checkpoint before <code>control_end</code> and waits for run end to report <code>no-comparable-time</code>; measured paces are 73–117 s/update.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Local etude launch --quote blocked by locked etude-sdk 0.5.1 vs launcher.sqlite &gt;= 0.5.3" recommendation="Drop">
-  <p>Outside this PR's scope (observed during QA and recorded in <code>.lf/qa/experiments.md</code>). Also cosmetic: <code>etude check</code> prints each validation error twice. Drop from MTG-725, or file an infra Task to bump locked <code>etude-sdk</code> to <code>&gt;= 0.5.3</code> if you want quoting working locally before the next launch.</p>
-  <button data-lf='{"kind":"task.create","title":"Upgrade locked etude-sdk to >= 0.5.3 so local etude launch --quote reads launcher.sqlite"}'>File infra Task for etude-sdk bump</button>
+<lf-component name="decision" id="f4" title="4. Minor rough edges and low-value polish items" recommendation="Drop">
+  <p><strong>Dropped:</strong> (a) QA noted <code>open_defect</code> / <code>stale_defect</code> lines name the card without its definition key (cosmetic; unbuilt cards have no key); (b) a trailing blank line in <code>review.jsonl</code> fails with a located error (strict and clear); (c) <code>scripts/check_tle_coverage.py --bonus-sheet</code> stays until <code>test_tle_allocation.py</code> retires; (d) <code>off-standard</code> labels its stage <code>"VOW"</code> (revisit if a second off-Standard set is added); (e) <code>copies</code> is preserved in TSVs without being printed; (f) Arena buckets prints ~200 rows in full runs (revisit in Stage 3); (g) <code>refresh</code> deletes an obsolete <code>-boosters.tsv</code> if flags ever depopulate, and rotation emptying a Standard list raises "No released members" as a prompt to drop the rotated row from <code>targets.tsv</code>.</p>
 </lf-component>
 
 <h2>6. Questions</h2>
 
-<div data-choice="q1" data-label="1. Recipe version for the 4,000-step schedule">
-  <p><strong>1. Keep <code>tla-v3</code> for the 4,000-step schedule?</strong> Still yours to confirm before <code>MTG-662</code> pins controls (hard to undo afterwards). As built, <code>RECIPE_VERSION</code> stays <code>"tla-v3"</code> with a dated 2026-12-04 ledger amendment, because no <code>tla-v3</code> cohort or guard reading exists yet and <code>MTG-655</code>'s 2,000-step run never imported <code>tla_trophy.settings()</code>.</p>
-  <button data-value="a">a. Keep tla-v3 with the dated ledger amendment (recommended, as built)</button>
-  <button data-value="b">b. Bump to tla-v4 before MTG-662 pins controls</button>
+<div data-choice="q1" data-label="1. Review record scope">
+  <p>1. Standard-set judgment (~3,000 rows) moved into <code>.lf/wave/coverage/review.jsonl</code>, freezing the November set ledgers and updating <code>card-batch.md</code> / <code>card-implement.md</code>. Keep that single live record?</p>
+  <button data-value="1a">1a. Keep Standard judgment in review.jsonl with November ledgers frozen (as built)</button>
+  <button data-value="1b">1b. Restrict review.jsonl to VOW and cubes and keep Standard sets on the November ledgers</button>
 </div>
 
-<div data-choice="q2" data-label="2. Equal-time endpoint release timing">
-  <p><strong>2. Release the equal-time endpoint once the candidate passes <code>control_end</code>?</strong> As built, <code>time_comparisons</code> marks the endpoint as soon as a save past <code>control_end</code> can no longer get closer (~13 h earlier on a 2-slot L4 screen). Archived trials are unaffected; hard to change after the first <code>tla-v3</code> screen launches.</p>
-  <button data-value="a">a. Keep early release once past control_end (recommended, as built)</button>
-  <button data-value="b">b. Go back to waiting for run end</button>
+<div data-choice="q2" data-label="2. Banned booster cards in Stage 1">
+  <p>2. Committed <code>&lt;set&gt;-boosters.tsv</code> lists make Standard-banned booster cards (Vivi Ornitier in <code>fin-boosters</code>, Cori-Steel Cutter in <code>tdm-boosters</code>) Stage 1 work for their set rather than Stage 2 (<code>gaelaria</code>). Keep that ownership?</p>
+  <button data-value="2a">2a. Yes, a set closes for Limited as well as Standard (as built)</button>
+  <button data-value="2b">2b. No, defer banned booster cards to Stage 2/3 ownership</button>
 </div>
 
-<div data-choice="q3" data-label="3. Owner for pinning the tla-v3 MEDIUM control cohort">
-  <p><strong>3. Who pins the <code>tla-v3</code> <code>MEDIUM</code> control cohort (Finding 1)?</strong> Steering existing <code>MTG-662</code> reuses the same ~$7 two-seed run already queued under <code>MTG-636</code>; filing a separate Task would duplicate it or require coordinating two owners.</p>
-  <button data-value="a">a. Steer MTG-662 to run at u800 and pin the tla-v3 cohort (recommended)</button>
-  <button data-value="b">b. File a separate cohort-pinning Task</button>
+<div data-choice="q3" data-label="3. Filed Tasks and CLI name">
+  <p>3. Confirm the three follow-up Tasks filed in <code>coverage</code> (<code>MTG-727</code> misfiled/untested tests, <code>MTG-728</code> TRK + sheet review rows, <code>MTG-729</code> booster/reprint indexing) and the CLI path <code>scripts/cards/coverage.py report|refresh</code>?</p>
+  <button data-value="3a">3a. Keep all three Tasks and the CLI path/verbs as built</button>
+  <button data-value="3b">3b. Adjust Tasks or rename CLI (specify in Question 4)</button>
+</div>
+
+<div data-question="q4" data-label="4. Notes or corrections">
+  <p>4. Anything to adjust before or after delivery?</p>
+  <textarea></textarea>
 </div>
