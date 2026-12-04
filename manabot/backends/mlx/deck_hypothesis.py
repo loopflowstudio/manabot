@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import replace
 from hashlib import sha256
 import math
 from pathlib import Path
@@ -34,6 +33,7 @@ from manabot.belief.deck_hypothesis import (
     FORMAT,
     KEYED_TENSORS,
     OpponentDeckHypothesizerMetadata,
+    bind_hypothesis_catalog,
     hypothesis_catalog,
     parse_deck_hypothesizer_metadata,
     rebind_keyed_array,
@@ -41,9 +41,8 @@ from manabot.belief.deck_hypothesis import (
 )
 from manabot.infra.files import atomic_output
 from manabot.model.writer_catalog import writer_catalog
-from manabot.policy.binding import rebind_program_tokens
 from manabot.policy.catalog import CatalogTables
-from manabot.policy.checkpoint import decode_safetensors, encode_safetensors
+from manabot.policy.checkpoint import encode_safetensors, read_safetensors
 from manabot.policy.prepare import catalog_programs
 
 _SEQUENCES = r"(^|\.)(sem_to_in|sem_to_out|sem_freq_head|board_mlp)"
@@ -804,49 +803,11 @@ def load_deck_hypothesizer(
     device: str = "mps",
     catalog: CatalogTables | None = None,
 ) -> OpponentDeckHypothesizer:
-    raw = path.read_bytes()
-    loaded_arrays, header = decode_safetensors(raw)
+    loaded_arrays, header = read_safetensors(path)
     metadata = parse_deck_hypothesizer_metadata(header)
-    base_catalog = hypothesis_catalog() if catalog is None else catalog
-    joins = token_joins(base_catalog)
-    token_param = "card_encoder.token_embedding.weight"
-
-    bound_catalog = base_catalog
-    if all(k in loaded_arrays for k in ("tokens", "lengths", *joins)):
-        old = {k: loaded_arrays.pop(k) for k in ("tokens", "lengths", *joins)}
-        buffers = {**base_catalog.buffers, **joins}
-        definitions = metadata.definition_keys
-        now = writer_catalog()["definition_keys"]
-        if len(definitions) != len(old["tokens"]):
-            raise ValueError("writer catalog does not identify each stored program")
-        current_rows = {key: i for i, key in enumerate(now)}
-
-        def reference(value: int) -> int:
-            if value >= len(definitions) or definitions[value] not in current_rows:
-                raise ValueError(
-                    f"missing referenced definition for writer row {value}"
-                )
-            return current_rows[definitions[value]]
-
-        programs = [
-            (i, current_rows[key])
-            for i, key in enumerate(definitions)
-            if key in current_rows
-        ]
-        weights, _ = rebind_program_tokens(
-            loaded_arrays[token_param],
-            old,
-            buffers,
-            base_catalog.embedding_rows,
-            programs,
-            reference,
-        )
-        loaded_arrays[token_param] = weights
-        bound_catalog = replace(
-            base_catalog,
-            buffers={key: buffers[key] for key in base_catalog.buffers},
-            embedding_rows=len(weights),
-        )
+    bound_catalog = bind_hypothesis_catalog(
+        loaded_arrays, metadata.definition_keys, catalog or hypothesis_catalog()
+    )
 
     with mx.stream(arrays.mlx_device(device)):
         model = OpponentDeckHypothesizer(
