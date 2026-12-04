@@ -340,6 +340,26 @@ Both revisions finished 512 games in 117,146 steps with digest `1437601815942931
 
 **Route to `optimize`.** The curated search comparison crossed the 2% instruction threshold by 0.20 percentage points in one paired run. Scope `engine-measure` to confirming that `bench_search` delta and checking for branch-specific cost at Syncopate’s X announcement and Arm the Cathars’ target search. The previously attributed shared X-payment enumeration and playout board rebuilds belong in engine-performance Tasks.
 
+### Engine measurement after the catalog sync
+
+**No new optimization slice.** The +2.20% search instruction increase reversed on the repeat. The two VOW decision profiles traced their growth to the existing X-payment enumeration and playout board rebuilds.
+
+The M4 Max repeat compared merge base `9b7f9d32d` with `782374941`, whose engine and drivers are identical to `09b27cfbd`. Both arms used the locked, uninstrumented CI release build with Rust 1.98.1. Wall times below cover the full processes. Peak RSS stayed below 35 MiB on the repeat.
+
+| Workload | Earlier base / head wall (s) | Repeat base / head wall (s) | Repeat base instructions | Repeat head instructions | Change |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps` | 40.34 / 12.96 | 5.28 / 4.47 | 36,916,703,822 | 36,917,071,384 | +0.001% |
+| `bench_search` | 399.14 / 221.65 | 105.58 / 54.38 | 656,412,481,659 | 652,683,837,988 | −0.57% |
+
+The repeat reproduced the step digest `14376018159429316568` over 117,146 steps and 512 games. All 120 search decisions matched the earlier runs on action counts, with identical per-seed simulation totals, budget and full score digests, and zero cap hits. Search recorded 1.27M / 2.63M involuntary context switches on the earlier base / head pair and 32,207 / 7,470 on the repeat. The wall times support no speed claim. Five-second CPU samples during seed 1 placed `evaluate_board` first by leaf count on both revisions (192 of 3,393 base samples and 187 of 3,422 head samples), followed by `priority_action_space` (130 and 172).
+
+The five stock boards at sizes 4, 8 and 16 reproduced all 375 work and output rows and digest `f3b4008e0436f30fc9db48a96d084be6471b3ecfcbf48f59e58eb916e6eb8026`. For CPU Profiler, a temporary driver marked the existing four-world search call at the two named checkpoints. Its nine Syncopate and twelve Cathars search rows matched separate stock runs, including each board’s combined digest over scores and payment witnesses. The percentages below are inclusive, cycle-weighted shares inside the marked call.
+
+| Decision | Sampled work | Engine-performance follow-up |
+|---|---|---|
+| Syncopate, announce X | Of 1,371 samples, 49% of cycles passed through `legal_x_values` and 46% through `payment_sources`. Resolution payment accounted for 2%. Payment calls per simulation rose from 19.4 to 146.4 across sizes 4–16. | The shared cast path rechecks the affordable range after one X is chosen. Preserve every legal X and the first payment witness in any investigation of that scan. |
+| Arm the Cathars, first target | The 37-sample profile placed 79% of cycles in random playouts and 43% in `layer_board`. Stock counts give the more precise scaling measure. At 4, 8 and 16 targets, 16, 32 and 64 simulations rebuilt 162, 316 and 631 boards. | Larger boards cost more per rebuild, and four simulations run for every legal target. Keep shared playout and layer evaluation with engine-performance and preserve every target clause. |
+
 ## Cross-card interactions & synergies
 
 Record and verify these multi-card interactions in `managym/cards/tests/cards/vow.rs` (in addition to each card's directed tests):
