@@ -8,12 +8,12 @@
    - Existing GRU Scene checkpoints (`encoder="gru"`, including MTG-698 `card_frames=False/True` checkpoints) reopen and produce bit-identical scores; pre-modernization `encoder="transformer"` checkpoints are refused cleanly as `UnsupportedPolicy`.
    - Collection-vs-learner parity passes before and after fused Adam for both `encoder in ("gru", "transformer")` × `card_frames in (False, True)` on CPU float32 (`atol=2e-6`) and CUDA BF16 (`atol=2e-3`), with zero nonfinite gradients or rejected steps.
 2. **Controlled 2×2 training on one shared Blackwell (`rp-pro6000-s8`, USD 20 cap):**
-   - All 8 runs — `{gru, transformer} × {card_frames=False, card_frames=True} × 2 seeds` — complete on the shared `rp-pro6000-s8` template under USD 20 total paid spend, with verified training health guards (`rejected_steps == 0`, `nonfinite_count == 0`, `behavior_log_ratio_selected_abs_max < 0.2`, `unreadable` rate `< 0.01`) and confirmed rental cleanup.
+   - All 8 runs — `{gru, transformer} × {card_frames=False, card_frames=True} × 2 seeds` — complete on the shared `rp-pro6000-s8` template under USD 20 total paid spend, with verified training health guards (`rejected_steps == 0`, `nonfinite_count == 0`, `behavior_log_ratio_selected_abs_max < 0.2`, `unreadable` rate `< 0.01`). The USD 20 limit covers the paid smoke too. Cleanup means this study's slots are released and the launcher's settled spend is recorded; the shared machine's deletion is checked only once its last tenant (possibly another Task) leaves.
 3. **Replay-verified TLA + FDN zero-shot scoring (local CPU / `mini-r2`, USD 0):**
    - All 4 arms (both seeds) are scored with zero failed Command replays across 64 deck-disjoint held-out TLA deals (`u200` early + endpoint equal-update & equal-time, H2H and vs `native-v4`, plus own `u50` sanity) and 64 held-out FDN zero-shot deals (`experiments/data/mtg540/pools-v1/corpus.json`).
 4. **Report, ledger, and architecture recommendation:**
    - `experiments/reports/tla_scene_encoder_2x2.md` commits its pre-scoring hypothesis before any scored run and records full throughput (`s/upd`, `ms/row`, phase medians), 95% whole-deal bootstrap CIs, per-seed and pooled tables, and a clear architecture recommendation for `SceneConfig.encoder` and `SceneConfig.card_frames`.
-   - `experiments/ledger.tsv` records the resulting verdicts for the modernized program Transformer and `card_frames` interaction at scale. Any clear, guard-clean win updates the Scene default in the same PR; otherwise defaults stay unchanged and the verdict is recorded.
+   - `experiments/ledger.tsv` records the resulting verdicts for the modernized program Transformer and `card_frames` interaction at scale. The default follows the promotion rule frozen in the pre-scoring report (see *Default decision rule*); a win under that rule updates both `SceneConfig` and direct `ScenePolicy()` defaults in the same PR, otherwise the GRU/frames-off incumbent stays and the verdict is recorded.
 
 ## Acceptance check
 
@@ -94,7 +94,8 @@ class JaggedPrograms[A](NamedTuple):
 
 ### 3. Config validation & checkpoint contract (`manabot/scene/config.py`, `manabot/scene/checkpoint.py`)
 
-- `SceneConfig.__post_init__`: when `self.encoder == "transformer"`, require `(self.width // self.heads) % 2 == 0` (even head width for RoPE). Training jobs additionally call `validate_training_model` to enforce `head_width % 8 == 0` for CUDA BF16 FlashAttention.
+- `SceneConfig.__post_init__`: drop the `width % 4` rule (it existed only for the hardcoded four program heads). Require `width % heads == 0`, and when `encoder == "transformer"` an even head width for RoPE (width 30 / 5 heads is valid on CPU). CUDA BF16 training additionally needs `head_width % 8 == 0`; `validate_training_model` takes the v11 `ModelConfig`, so derive both configs from the same validated dimensions rather than checking one.
+- **Order matters for legacy receipts:** `read_scene_checkpoint` must recognize a pre-modernization transformer receipt (no `program_encoder`) and raise `UnsupportedPolicy` with its writer revision *before* constructing `SceneConfig`; otherwise an old legal width-12/4-head transformer (head width 3) fails as `ValueError` instead.
 - `scene_architecture(model)`:
   - When `model.encoder != "transformer"`: unchanged dict (guarantees zero breakage for existing MTG-698 / MTG-609 GRU checkpoints).
   - When `model.encoder == "transformer"`: adds `"program_encoder": "rope_qk_norm"`.
@@ -106,12 +107,13 @@ class JaggedPrograms[A](NamedTuple):
 
 - **Architecture size:** `w160l8` (`width=160, heads=5 (5×32), depth=8`, matching `tla-v2` and `ScenePolicy`'s default width/depth) — exercises non-4 aligned heads (`5×32`, impossible at `w64l2` where `heads=4`) and tests `encoder × card_frames` at real scale. *(Passed over: `w64l2`, which does not exercise non-4 heads and plateaued at ~17% vs `native-v4` in MTG-698.)*
 - **Training population:** `tla_trophy.playable("train")` (7,859 closed-decklist `pools-v2` train pools, matching standing `tla-v3`, staged via `corpus_input()`), strictly disjoint from `pools-v2` `"held_out"`. *(Passed over: 134-deck `frontier.corpus()`, which risks deck memorization at `w160l8`.)*
+- **One resolved setting.** Derive all 8 jobs (and the smoke) from one resolved training setting plus `encoder`, `card_frames` and seed; before queueing, assert the 8 resolved configs differ only there (corpus, precision, action capacity, optimizer, raw checkpoint grid, batch closure, learning settings). Pin the schedule explicitly: `origin/main` (4c92fda1b4) binds `tla_trophy.settings` to `LARGE.updates` = 4,000, this checkout to 2,000; this study keeps `IterationSchedule(steps=2000, reference_steps=10_000)` through any sync and records the resolved horizon beside each checkpoint grid. Scene stays eager in every arm (main's new Inductor default is on `ActorCritic` only).
 - **Learning & rollout settings (identical across all 4 arms):**
   - `DampedPolicyLearning` with `tla-v3` proven stabilizers: `logit_z_loss=1e-4`, `tau_scale=0.1`, `advantage_quantile=0.75`, `min_advantage=0.01`, `epochs=1`, `IterationSchedule(steps=2000, reference_steps=10_000)`, `ema=0.999`.
   - Precision: `bf16` on CUDA (`float32` on CPU smoke), fused Adam.
   - Rollout & chunking: `streams=32`, `transitions=64`, `batch_closure="complete-games"`, `collection_rows=32`, `learner_rows=64`, `minibatch_rows=64`, `workers=2`, `threads=1` (`OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1` — matches `rp-pro6000-s8`'s 16 vCPUs / 8 slots with zero CPU oversubscription), `unreadable_threshold=0.01`, `combat_probe_every=0`.
   - Target: `updates=400`, `checkpoint_every=50`, `checkpoint_weights="raw"`, seeds `(73701, 73702)`.
-  - **Smoke-gated budget guard:** Pass 2 runs a 10-update Blackwell smoke (`tf-frames-smoke` + `gru-frames-smoke`, or `tf-frames-smoke` + parity pytest) measuring actual `s/upd`, VRAM, and RSS. If projected 8-run total spend on `rp-pro6000-s8` ($2.69/hr all-in) at `u400` exceeds `$15` (leaving `$5` margin under the `$20` cap), widen `minibatch_rows=128, learner_rows=128` or tighten `streams=16` / `updates=300` (keeping `u200` + endpoint) *before* committing the frozen pre-scoring report and launching the 8-run 2×2.
+  - **Smoke-gated budget guard:** the USD 20 limit (`etude limit set tla_scene_encoder_2x2 --max-usd 20`) is set *before* the paid smoke, so the smoke spends from it. At $2.69/h, $15 buys ≈5.58 whole-machine hours ≈ 50.2 s/update for 400 updates on one fully packed machine before overhead; the gpu_packing_bench recipe measured 22.9 s/upd solo but 62.4 s/upd at 8 slots on Blackwell. A lightly occupied smoke therefore cannot certify the packed bill: measure *both* encoder families, record occupancy, RSS, VRAM and billed placement, and project with the packed rate (or a stated contention allowance) plus setup/smoke/partial-packing overhead. If over budget, shorten all arms to the same endpoint (e.g. `updates=300`, keeping `u200`) before touching `minibatch_rows`/`learner_rows`; record the choice in the pre-scoring report. Final ledger uses the launcher's settled spend.
 
 ### 4 arms × 2 seeds = 8 runs on `rp-pro6000-s8`
 
@@ -127,14 +129,16 @@ class JaggedPrograms[A](NamedTuple):
 
 ### Scoring matrix (local CPU / `mini-r2`, USD 0, float32, Command replay-verified)
 
-- **TLA held-out panel:** 64 deck-disjoint `pools-v2` held-out deals (`tla_scene_object_stats.PANEL`, verified against `corpus_input().sha256`; 4 crossed legs/deal = 256 games/seed, 512 pooled).
+- **TLA held-out panel:** 64 deck-disjoint `pools-v2` held-out deals (`tla_scene_object_stats.PANEL`, verified against `corpus_input().sha256`; the existing `held_out_panel()` certifies disjointness against `frontier.corpus()`, the wrong population here — the new experiment passes the resolved `tla_trophy.playable("train")` identities to the disjointness check and keeps the native held-out indices. Review checked pinned bytes: 7,859 distinct train identities, all 128 panel seats playable, zero overlap; 4 crossed legs/deal = 256 games/seed, 512 pooled).
   - **Early (`u200`):** 4 arms vs `native-v4` + 4 primary 2×2 H2H edges (`tf-base vs gru-base`, `tf-frames vs gru-frames`, `gru-frames vs gru-base`, `tf-frames vs tf-base`).
   - **Endpoint — equal-update:** 4 arms vs `native-v4` + all 6 pairwise H2H matchups among the 4 arms + each arm endpoint vs own `u50` (first 16 deals).
-  - **Endpoint — equal-time:** 4 primary 2×2 H2H edges + diagonal `tf-frames vs gru-base`, pairing checkpoints via `checkpoint_at_time(checkpoints, min(t_a, t_b))` (reusing equal-update matches when both select endpoint; reporting remaining seconds and co-tenancy).
+  - **Endpoint — equal-time (primary):** per seed, one common active-time budget `T_seed = min` of the four arms' endpoint `training_seconds`; each arm contributes one checkpoint `checkpoint_at_time(checkpoints, T_seed)` to every comparison in the panel (update, seconds and unused budget recorded per arm). Score the 3 challengers H2H vs the incumbent `gru-base` plus the remaining 2×2 edges and diagonal. *(Replaces the per-pair `min(t_a, t_b)`, which could give one arm different checkpoints within one table.)*
 - **FDN zero-shot panel:** 64 deals from the first 128 playable held-out pools in `experiments/data/mtg540/pools-v1/corpus.json` (`FDN_CORPUS_SHA256 = e82e522f...`), 4 crossed legs/deal = 256 games/seed, 512 pooled.
-  - **Endpoint:** 4 arms vs `native-v4` + 4 primary 2×2 H2H edges + diagonal `tf-frames vs gru-base`.
+  - **Endpoint:** 4 arms vs `native-v4` + 4 primary 2×2 H2H edges + diagonal `tf-frames vs gru-base`, with its own input and environment identity (existing FDN filtered-pool pairing).
+  - **Vocabulary coverage, counted two ways:** `scene/input.py` builds a whole-world vocabulary and `scene/checkpoint.py` zero-fills only keys absent from the writer, so a word unseen in training *games* can still have a (barely trained) embedding. Report (a) words absent from TLA training decks (review: 257 of 262 FDN main-deck names in the first 128 held-out pools are absent from TLA training mains) and (b) keys rebound to zero at scoring. MTG-698's nine rebound keys do not carry over.
   - *(Note: `experiments/data/mtg409/pools-v2/corpus.json` and `experiments/data/mtg540/pools-v1/corpus.json` are absent in this fresh worktree and verified in `experiments/data.manifest.json`; fetch locally with `manabot.data` before local eval.)*
-- **Statistics:** 95% CIs via 2,000 whole-deal bootstrap resamples (`seed=73792001`, shared deal indices across seeds), draws = 0.5, invalid/replay-failed games counted separately.
+- **Statistics:** 95% CIs via 2,000 whole-deal bootstrap resamples (`seed=73792001`, shared deal indices across seeds and cells), draws = 0.5. Average the 4 legs per deal, then paired seeds; show per-seed contrasts; the pooled interval is conditional on the two trained seeds. Missing legs, invalid games and failed replays are counted with identities and withhold the affected primary verdict until the panel is complete (a replay checks recorded commands, not panel admission or seed generalization). Own-`u50` (16 deals) is preliminary.
+- **Interaction:** at the common `native-v4` opponent and equal update, per deal `(tf frames−base) − (gru frames−base)` in score points, bootstrapped as above.
 - **Training health report (`report()`):** Uses `PERF` + `ML` (putting stability counters, losses, gradient norm, relative parameter change, and behavior log-ratio in the overview) followed by a compact Scene module-norm group (`gru`, `transformer`, `program_norm`, `blocks`, `words`, `score`, `value`) after the core panels so readers can trace any instability to program encoder vs board trunk.
 
 ### Pre-scoring hypothesis (committed before scoring in `experiments/reports/tla_scene_encoder_2x2.md`)
@@ -142,7 +146,10 @@ class JaggedPrograms[A](NamedTuple):
 - **Question:** At `w160l8` on Blackwell BF16, how do the modernized program Transformer (`attend_jagged`, `qk_rms_norm`, aligned `5×32` heads, RoPE, final `LayerNorm`) and `card_frames` affect playing strength on held-out TLA (`u200` and endpoint, equal-update and equal-time), zero-shot FDN transfer, and training throughput?
 - **Expectations:** (1) Modernized Transformer matches or approaches GRU throughput (~1.0–1.2× `s/upd` and `ms/row`), removing the stock padded Transformer's ~1.3–1.5× penalty; (2) Modernized Transformer outperforms GRU on held-out TLA and zero-shot FDN via bidirectional RoPE attention over card ASTs; (3) `card_frames=True` accelerates early TLA learning (`u200`), with possible interaction with encoder capacity by endpoint.
 - **Strongest confounds:** Two training seeds per arm (±3–5 pp seed variance); shared 8-slot co-tenancy can vary `training_seconds` if sibling runs finish earlier (mitigated by reporting equal-update, equal-time with unused seconds, and warm per-row phase medians); FDN binds a few unseen normalized word keys to zero embeddings identically across arms.
-- **Cost cap:** USD 20 paid total.
+- **Package, not RoPE:** one GRU (154,560 params at width 160) vs two attention blocks + final LayerNorm (~413,440 by review's count) changes capacity, receptive field, init, positions and normalization together. Report measured counts; attribute any effect to the package. Neither RoPE's isolated effect nor a speedup over the old padded Transformer is estimable from these arms.
+- **Numeric predictions and refutations** are written with the hypothesis before scoring (e.g. predicted TLA equal-time H2H vs `gru-base` and what result refutes it).
+- **Default decision rule (frozen before scoring — choice taken for review):** incumbent `gru-base`. Primary basis: endpoint TLA H2H at the common per-seed active-time budget. A challenger is promoted only if it beats the incumbent in both seeds, its paired whole-deal lower bound is above 50% after accounting for the 3 challengers (Bonferroni, 98.33% intervals), training and replay guards are clean, and its FDN endpoint score vs `native-v4` is no more than 3 pp below the incumbent's. Several winners → the highest pooled primary score; tie (overlapping intervals between winners) → the cheaper per-row arm. Neutral → keep incumbent. Early `u200`, equal-update and own-`u50` are supporting evidence only. *(Alternative passed over: deciding from "any clear, guard-clean win" after scores are visible — two readers could choose different defaults from the same data. The 3 pp FDN tolerance is this run's choice; ship-review should confirm it.)*
+- **Cost cap:** USD 20 paid total, including the paid smoke.
 
 ## Affected surfaces and consumers
 
@@ -190,30 +197,38 @@ class JaggedPrograms[A](NamedTuple):
 - Old MTG-671 scratch plan content replaced by this MTG-737 plan.
 - **Must survive:** all existing GRU checkpoints and tests (`card_frames=False/True`), `SceneInference` printing cache contract, `experiments/tla_scene_object_stats.py` and its tests, `experiments/scene_mode_binding.py`, and all public API snapshots (`scripts/public_api.py check`).
 
+## Review targets (concept review of 55e308f96d)
+
+The next review passes when:
+
+1. A pre-modernization transformer checkpoint with an odd head width (e.g. width 12, 4 heads) is refused as `UnsupportedPolicy` naming its writer revision, not `ValueError`; a width-30 / 5-head transformer constructs on CPU; `width % 4` is gone.
+2. A GRU checkpoint saved by the *pre-change writer* for each frame layout scores identically (bit-for-bit on CPU) to its writer on identical rows — not only a new-writer round trip.
+3. CPU collection-vs-learner parity (before/after fused Adam, `2e-6`) passes for all four `{gru, transformer} × {frames off, on}` cases through real printed-card and runtime programs, collection cache, learner and checkpoint reopen.
+4. Program tests show: scalar-vs-batch objective and stack-vs-expanded equivalence for the transformer (logits, value, encoder gradients); context crossing into a target span; isolation between adjacent programs; short-program sum and subspan→full-program mapping preserved; RoPE order sensitivity.
+5. The CUDA gate covers 5×32 heads with mixed long-program lengths and proves FlashAttention ran forward and backward (forced backend or kernel trace), with nonzero finite encoder gradients.
+6. `experiments/tla_scene_encoder_2x2.py` derives all 9 jobs from one resolved setting with the pinned 2,000/10,000 schedule; a test asserts they differ only in encoder, frames and seed; disjointness is certified against the trophy train population.
+7. The pre-scoring report contains the frozen decision rule, numeric predictions and packed-rate cost projection, and is committed before any scored match.
+
+## Deferred findings
+
+- **Per-array `from_numpy` on collection cache misses** (`scene_policy.py:335–349`): the learner's grouped-copy count doesn't describe collection traffic. Drop unless the smoke shows collection-side H2D cost matters; then File Task.
+- **Pairwise equal-time duels** (`min(t_a, t_b)`): Drop; the common per-seed budget replaces them. Re-add only as separately labelled duels if wanted.
+
 ## Passes
 
-### Pass 1: Modernized program Transformer, jagged input, checkpoint contract, and local verification
-- *Goal (de-risks core mechanism first):* Implement `JaggedPrograms`, `attend_packed`, `apply_rope`, `ProgramBlock`, `program_norm`, `SceneConfig` validation, and `scene_architecture` versioning; delete `ProgramBucket`, sinusoidal PE, and `nn.TransformerEncoderLayer`.
-- *Tests & checks:*
-  - Update `tests/model/test_scene_programs.py`: verify `table.jagged`, single-program vs multi-program jagged parity, RoPE position sensitivity (swapping token order changes pooled span output even for identical token multisets), `qk_rms_norm` + `program_norm` active gradients, and `SceneInference` cache refresh.
-  - Update `tests/model/test_scene_checkpoint.py`: parametrize over `encoder in ("gru", "transformer")` × `card_frames`, verify legacy GRU checkpoint compatibility and `UnsupportedPolicy` on legacy transformer architecture receipt.
-  - Update `tests/training/test_scene_self_play.py`: parametrize `test_train_mode_collection_and_learner_agree_before_and_after_update` over `encoder in ("gru", "transformer")` × `card_frames in (False, True)` (CPU float32 `atol=2e-6`, CUDA BF16 `atol=2e-3`).
-  - Run `uv run python scripts/public_api.py check`, `experiments/scene_mode_binding.py --arm baseline --seed 609 --fixture`, and measure local CPU `w160l8` 1-deal eval timing to confirm eval wall time on `mini-r2`.
-- *What it proves:* Architecture, RoPE, jagged SDPA, gradient flow, checkpoint compatibility, and CPU float32 parity all work cleanly before spending any GPU dollars.
+### Pass 1: Modernized program Transformer, jagged input, checkpoint contract, local verification
+- Implement `JaggedPrograms` (one flat long-program gather with per-program offsets and positions; GRU keeps its step-major schedule over the same interned programs; `lengths` host-only via the `arrays.py:100–115` convention so transfers skip it), shared `attend_packed` for program and board blocks (only board keys carry multiplicity, only program tokens rotate), `apply_rope`, `ProgramBlock`, `program_norm`, config validation and receipt ordering (targets 1–2). Delete `ProgramBucket`, sinusoidal PE and `nn.TransformerEncoderLayer`.
+- Tests for targets 1–4, extending `tests/training/test_scene_self_play.py:119–179` (currently a four-head GRU), `tests/model/test_scene_programs.py:220–275`, `tests/model/test_scene_multiplicity.py:97–190` and `tests/model/test_scene_checkpoint.py` (old-writer GRU fixtures). Keep deterministic forwards, separate committed/offered incoming degrees, and zero-initialized message outputs learning on step one.
+- Checks: `uv run python scripts/public_api.py check`, `experiments/scene_mode_binding.py --arm baseline --seed 609 --fixture`, local CPU `w160l8` 1-deal eval timing.
+- Teaches: whether the package works and fits before any GPU spend.
 
-### Pass 2: Experiment declaration, pre-scoring report, and Blackwell CUDA BF16 parity + throughput smoke
-- *Goal (de-risks GPU parity, FlashAttention dispatch, and $20 budget):* Write `experiments/tla_scene_encoder_2x2.py`, offline schedule/config unit tests (`tests/eval/test_tla_scene_encoder_2x2.py`), and the pre-scoring opening of `experiments/reports/tla_scene_encoder_2x2.md`.
-- Run `uv run etude check experiments/tla_scene_encoder_2x2.py` and local CPU smoke (`etude train` 1 update + 1-deal replay).
-- Commit and run a 10-update CUDA BF16 smoke on Blackwell whose setup runs `tests/training/test_scene_self_play.py -k 'train_mode_collection_and_learner_agree and cuda'` (all 4 encoder × card_frames cases) and logs `s/upd`, `ms/row`, VRAM, and RSS for `tf-frames` and `gru-frames` at `w160l8`.
-- Verify 1-deal Command replay of the CUDA smoke checkpoints; confirm projected 8-run cost fits safely under USD 20 (adjust `updates`/`minibatch_rows`/`streams` if projected > $15 and commit the final frozen pre-scoring hypothesis before Pass 3).
+### Pass 2: Experiment declaration, frozen pre-scoring report, Blackwell CUDA gate + packed-cost smoke
+- Write `experiments/tla_scene_encoder_2x2.py` (target 6) and `tests/eval/test_tla_scene_encoder_2x2.py`; `etude check`, local CPU 1-update smoke, 1-deal replay.
+- Set the USD 20 limit, then run the paid smoke for both encoder families with the target-5 gate in setup; record occupancy, RSS, VRAM, placement, `s/upd`, `ms/row`; project the 8-run bill at the packed rate; shorten all arms equally if needed.
+- Commit the pre-scoring report (target 7) before Pass 3.
 
 ### Pass 3: Controlled 2×2 training on shared `rp-pro6000-s8`
-- Set `etude limit set tla_scene_encoder_2x2 --max-usd 20` and queue all 8 runs (`{gru, transformer} × {False, True} × {73701, 73702}`) onto `rp-pro6000-s8`.
-- Monitor via `etude status` / `etude wait` until all 8 runs finish and rentals are confirmed deleted.
-- Extract active `training_seconds`, warm phase medians (`ms/row`, `s/upd`), peak VRAM/RSS, unreadable counts, numerical guards, and checkpoint SHA-256 pins (`u50`, `u200`, equal-time, endpoint).
+- Queue the 8 runs; `etude wait`; verify this study's slots released and settled spend; extract `training_seconds`, warm phase medians, peak VRAM/RSS, unreadable counts, guards, decisions and optimizer exposures per update, checkpoint SHA-256 pins (`u50`, `u200`, per-seed common budget, endpoint).
 
-### Pass 4: Local CPU / `mini-r2` TLA + FDN scoring, report, ledger, and default decision
-- Fetch `experiments/data/mtg409/pools-v2/corpus.json` and `experiments/data/mtg540/pools-v1/corpus.json` via `manabot.data` if absent locally.
-- Run Etude evaluation on local CPU / `mini-r2` (USD 0, float32, Command replay-verified) for TLA (`u200`, equal-update endpoint, equal-time endpoint, own `u50`) and FDN zero-shot (64 deals).
-- Compute per-seed and pooled scores with 95% whole-deal bootstrap CIs (`2,000` resamples, seed `73792001`), verify zero failed replays, and complete `experiments/reports/tla_scene_encoder_2x2.md` with throughput, strength, and clear architecture recommendations.
-- Update `experiments/ledger.tsv` and, if evidence supports promoting `encoder` or `card_frames` as Scene's default, apply the default change and re-run targeted tests.
+### Pass 4: Local CPU / `mini-r2` scoring, report, ledger, default decision
+- Fetch pools corpora via `manabot.data` if absent; score TLA (`u200`, equal-update, common-budget equal-time, own `u50`) and FDN; bootstrap, interaction, two-way vocabulary coverage; apply the frozen rule; update `experiments/ledger.tsv`. If promoted, change `SceneConfig` and `ScenePolicy()` defaults together and pin historical frontier jobs and smoke configs to their original encoder/frames.
