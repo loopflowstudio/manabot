@@ -24,6 +24,7 @@ import numpy as np
 
 from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.policy.prepare import reference_distribution
+from manabot.policy.spans import ObservationSelection
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates.backend import (
@@ -271,9 +272,10 @@ def update_damped_iteration(
             action_types,
             batch.segment_ends(),
         )
-        diagnostics["cast_timing"] = cast_timing_diagnostics(
-            batch, advantage_rows, actor_rows, action_types
-        )
+        if isinstance(batch.observation_selection, ObservationSelection):
+            diagnostics["cast_timing"] = cast_timing_diagnostics(
+                batch.observation_selection, advantage_rows, actor_rows, action_types
+            )
         diagnostics["value_scale"] = value_scale(
             batch.values,
             expected_rows,

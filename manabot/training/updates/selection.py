@@ -10,7 +10,7 @@ lambda-target minus collection prediction, not independent ground-truth error.
 """
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -21,12 +21,10 @@ from manabot.policy.cast_timing import (
     sampled_pass_timing,
 )
 from manabot.policy.returns import magnitude_quantile, quantile, terminal_distances
+from manabot.policy.spans import ObservationSelection
 from manabot.training.rollout.adaptive import AdaptiveDiagnostics
 from manabot.training.updates.backend import Array, Device, UpdateBackend
 from manabot.training.updates.health import NumericalHealth
-
-if TYPE_CHECKING:
-    from manabot.training.rollout.collection import RolloutBatch
 
 _QUARTILES = (0.0, 0.25, 0.5, 0.75, 1.0)
 
@@ -199,13 +197,13 @@ class CastTimingDiagnostics(TypedDict):
 
 
 def cast_timing_diagnostics(
-    batch: "RolloutBatch",
+    observations: ObservationSelection,
     advantages: np.ndarray,
     selected: np.ndarray,
     action_types: np.ndarray,
 ) -> dict[CastTimingBucket, CastTimingDiagnostics]:
     """Summarize raw signed policy credit and actor retention for sampled passes."""
-    buckets = sampled_pass_timing(batch.observation_selection, action_types)
+    buckets = sampled_pass_timing(observations, action_types)
     result: dict[CastTimingBucket, CastTimingDiagnostics] = {}
     for bucket in CAST_TIMING_BUCKETS:
         mask = buckets == bucket

@@ -379,7 +379,7 @@ of active wall time. [TLA trophies report](../experiments/reports/tla_trophies.m
 
 ## Cast-timing telemetry
 
-Every damped-policy update slices sampled priority passes
+Every v11 damped-policy update slices sampled priority passes
 (`PRIORITY_PASS_PRIORITY`) on rows where at least one spell cast
 (`PRIORITY_CAST_SPELL`) was also legal, and logs per-bucket diagnostics under
 `cast_timing/<bucket>/*`. Read them directly from Etude update rows:
