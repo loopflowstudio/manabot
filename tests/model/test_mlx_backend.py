@@ -454,6 +454,7 @@ def test_a_refused_converted_checkpoint_names_the_original_revision(
         pytest.param(
             {
                 "attention_on": False,
+                "attention_qk_norm": False,
                 "stream_norm": False,
                 "attention_layers": 1,
                 "value_aggregation": "historical_mean",
