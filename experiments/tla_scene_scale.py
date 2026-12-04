@@ -372,7 +372,6 @@ def run_placement(arm: EncoderRun) -> tuple[Status, RunWriter] | EqualTime:
         or status.machine is None
         or status.hardware is None
         or status.attempt is None
-        or writer.pod is None
         or writer.attempt is None
         or writer.commit is None
     ):
@@ -407,11 +406,10 @@ def equal_time(runs: Sequence[EncoderRun]) -> EqualTime:
         a, left = first
         b, right = second
         revisions.update((left.commit, right.commit))
-        if (
-            a.machine != b.machine
-            or left.pod != right.pod
-            or left.attempt == right.attempt
-        ):
+        # Launcher attempts identify the actual allocation. The worker may omit
+        # its provider pod ID, but two recorded pod IDs must agree.
+        pods = {pod for pod in (left.pod, right.pod) if pod is not None}
+        if a.machine != b.machine or left.attempt == right.attempt or len(pods) > 1:
             findings.append(
                 EqualTime("ineligible", (f"seed {seed}: writers did not share one L4",))
             )

@@ -27,6 +27,7 @@ def test_encoder_grid_scores_complete_deals(
 ) -> None:
     directory = tmp_path / "track"
     monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("RUNPOD_POD_ID", raising=False)
     assert study.PRIMARY_DEALS == range(64)
     monkeypatch.setattr(study, "PRIMARY_DEALS", range(3))
     monkeypatch.setattr(study, "PROGRESS_DEALS", range(2))
@@ -47,7 +48,6 @@ def test_encoder_grid_scores_complete_deals(
         )
         for seed in job.seeds:
             name = f"{job.name}@{seed}"
-            monkeypatch.setenv("RUNPOD_POD_ID", f"fixture-pod-{seed}")
             monkeypatch.setenv("ETUDE_ATTEMPT", name)
             monkeypatch.setenv("ETUDE_COMMIT", "1" * 40)
             with recording(
@@ -119,6 +119,7 @@ def test_encoder_grid_scores_complete_deals(
     for run in state.runs:
         assert run.stored is not None
         (writer,) = run.stored.writers
+        assert writer.pod is None
         stored = run.stored.model_copy(
             update={"writers": (writer.model_copy(update={"started_ms": 1}),)}
         )

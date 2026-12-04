@@ -730,7 +730,9 @@ the wide-run selection with its reasons. `training_diagnostics` joins to
 the scored Scene checkpoints by line. `equal_time` distinguishes pending
 evidence from a known ineligible comparison. `encoder_for_wide_run` also
 reports terminal training failures and guard failures. Each equal-time seed pair needs
-two started writers on the same RunPod L4 with two occupied slots. The
+two started writers on distinct launcher attempts assigned to the same
+RunPod L4 with two occupied slots. Worker records may omit the provider
+pod ID. The launcher identifies the allocation for each attempt. The
 overlap starts at the later writer start and ends at the earlier u300 save.
 The reader checks u0 against the later writer as soon as both are recorded.
 Each eligible checkpoint must follow a u0 save within that overlap. The
