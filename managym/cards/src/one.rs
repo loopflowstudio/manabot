@@ -1,8 +1,9 @@
 //! Phyrexia: All Will Be One.
+use managym_state::permission::PlayDuration;
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost, PlayWindow,
-        TargetSpec, TriggerCondition,
+        Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost, TargetSpec,
+        TriggerCondition,
     },
     card::{
         CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
@@ -71,7 +72,7 @@ fn offer_immortality() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 Modification::AddKeywords(Keywords::of(&[
                     Keyword::Deathtouch,
                     Keyword::Indestructible,
@@ -86,12 +87,12 @@ fn offer_immortality() -> CardDefinition {
 
 fn blazing_crescendo() -> CardDefinition {
     let mut effects = vec![Effect::until_end_of_turn(
-        ObjectSelector::Target(TargetSpec::Creature),
+        ObjectSelector::Target(TargetSpec::creature()),
         Modification::pump(3, 1),
     )];
     effects.extend(Effect::exile_top_to_play(
         1,
-        PlayWindow::ThroughYourNextTurn,
+        PlayDuration::ThroughYourNextTurn,
     ));
     let text_box = "Target creature gets +3/+1 until end of turn.\nExile the top card of your library. Until the end of your next turn, you may play that card.";
     CardDefinition {

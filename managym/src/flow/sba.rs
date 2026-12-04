@@ -458,11 +458,7 @@ impl Game {
         controller: PlayerId,
     ) -> bool {
         !self.player_has(player, &Modification::ProtectionFromEverything)
-            && match enchant {
-                TargetSpec::Player => true,
-                TargetSpec::Opponent => player != controller,
-                _ => false,
-            }
+            && enchant.matches_player(controller, player)
     }
 
     /// Whether something that is an Aura now (its layered `view`) is

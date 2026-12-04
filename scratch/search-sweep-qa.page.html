@@ -1,0 +1,44 @@
+<h1>MTG-677 QA: batched neural search, as a person uses it</h1>
+
+<p>Everything below used the real surfaces: the <code>experiments.search_sweep demo</code> CLI, <code>./scripts/play</code> with the hosted default policy (Manabot · TLA Trophies u1000, loaded as MLX float32), headless Chromium against that table, and Academy's own <code>search_decision</code> entry point for the deadline rule. Host load was about 60 throughout.</p>
+
+<h2>What works now</h2>
+<ul>
+  <li><b>Play against Quick (16×12):</b> a full game to a result. 43 bot decisions: the 11 that searched took at most 0.29 s (median 0.20 s). The 0.01 prior floor settled the other 32 with zero rollouts.</li>
+  <li><b>Watch with Thorough (128×12):</b> 11 searched decisions, median 0.61 s, max 0.78 s. Earlier records on this machine show the old engine taking 1.07 s for a 16×4 search.</li>
+  <li><b>Replay → Search detail:</b> Raw policy, Search value and Updated policy per offer, with <b>Not searched</b> on pruned offers. The record names the belief, the seed, the receipt and the evaluator (<code>mlx/0.32.4:mlx:float32</code>).</li>
+  <li><b>Deadline rule</b> (Academy's <code>search_decision</code>, real TLA position): 512×20 with a 0.5 s ceiling returned the finished 16-world probe. A 1 ms ceiling failed with “Search reached its time limit. Retry the pending decision explicitly.” The live game's <code>state_digest</code> was unchanged both times.</li>
+  <li><b>Demo CLI:</b> printed both stages in about 2 s with 760 MB peak RSS. Floors of 0.5 and 1.0 skip search and play the top offer. 2000 worlds is refused (≤1024). On CPU, the receipts for <code>--threads 1</code> and <code>--threads 8</code> are byte-identical. On MLX they vary run to run, as the plan documents.</li>
+  <li><code>e2e/search.spec.ts</code> (retry, reload and saved evidence): 5/5 passed against a fresh static build.</li>
+</ul>
+
+<h2>Scenario 1: first visit, Play against the policy with Search</h2>
+<p>On a fresh context I opened <code>/</code>, chose Registered policy, chose <b>Quick</b> and pressed Deal &amp; Play. <b>Before the fix</b>, a red banner read “Search requires open decklists.” and no game started. For the held-out pool, setup defaults to <i>Closed</i> decklists, the server refuses Search there (<code>managym/academy/trace.py:101</code>), and the control still offered the presets. The UI comments claimed the opposite (“policy-backed search … works on closed lists”). This predates the branch, but it broke the first click on the presets this branch ships.</p>
+<p><b>After:</b> under Closed, the presets are disabled with the reason shown. Choosing Closed also clears any chosen search, the same way it already clears the built-in Search opponent.</p>
+<img src="qa-shots/quick-closed.png" alt="Search presets disabled under closed decklists" width="900">
+<lf-diff path="academy/ui/src/lib/components/PlayerPicker.svelte"></lf-diff>
+<lf-diff path="academy/ui/src/lib/game.svelte.ts"></lf-diff>
+<p>With Open chosen and Quick selected, the game played to the end:</p>
+<img src="qa-shots/quick-play-1.png" alt="Play against Manabot with search 16x12" width="900">
+
+<h2>Scenario 2: replay the finished game's search evidence</h2>
+<img src="qa-shots/replay-pruned.png" alt="Search detail with Not searched" width="900">
+<p>When the prior floor left only one offer, the summary read “Search 0 worlds × depth 12 · 0 rollouts · 0.00 s”, which looks like a broken search. It now reads “Search skipped · one offer cleared the prior floor · 0.00 s”. The table still marks every offer <b>Not searched</b>.</p>
+<lf-diff path="academy/ui/src/lib/board/replay.ts"></lf-diff>
+
+<h2>Scenario 3: Watch with Thorough</h2>
+<img src="qa-shots/watch-end.png" alt="Watch with search 128x12" width="900">
+
+<h2>Couldn't reach</h2>
+<ul>
+  <li><b>Replay of search evidence recorded before this change:</b> both older search games on this machine ended in <code>server_restart</code>. Academy exposes bot evidence only for completed search games. A missing <code>searched_actions</code> reads as “not pruned” by construction (<code>searched_actions?.includes(i) === false</code>).</li>
+  <li><b>The deadline in the browser:</b> the UI fixes the ceiling at 30 s, and both presets finish in under 1 s. The rule was checked through <code>search_decision</code> and the e2e fixture instead.</li>
+  <li><b>Paired strength and CUDA throughput:</b> still waiting on MTG-681, as the plan says.</li>
+</ul>
+
+<h2>Still wrong or rough, worst first</h2>
+<ol>
+  <li>A probe that stands after a deadline reports its own elapsed time (0.17 s), while the person waited the whole ceiling (0.55 s). Watch's “0.17 s of 30 s” understates the wait.</li>
+  <li>The setup page shows “Checking setup compatibility…” in red while a check is pending, so it reads as an error. This predates the branch.</li>
+  <li><code>search_sweep demo --checkpoint</code> with a missing file prints a raw <code>FileNotFoundError</code> traceback. It is an experiment CLI, so I left it.</li>
+</ol>

@@ -451,6 +451,8 @@ impl<'a> ReferenceCensus<'a> {
             player_controls: _,
             active_player: _,
             turn_number: _,
+            turns_completed: _,
+            phase_segments_completed: _,
             lands_played: _,
             casts,
             history: _,
@@ -471,6 +473,7 @@ impl<'a> ReferenceCensus<'a> {
             step_initialized: _,
             turn_based_actions_complete: _,
             cleanup_priority: _,
+            active_drew_this_step: _,
         } = turn;
 
         // Last turn's rules read counts only, so its casts don't pin objects.
@@ -547,23 +550,12 @@ impl<'a> ReferenceCensus<'a> {
                 origin: _,
                 object,
                 player: _,
-                play_lands: _,
-                cost: _,
-                this_turn: _,
-                through_next_turn: _,
+                until: _,
+                terms: _,
                 source,
-                own_turn_only: _,
-                waterbend: _,
-                flash: _,
-                spending: _,
-                spells: _,
-                after_turn: _,
-                foretold: _,
-                on_adventure: _,
-                follows_source_controller: _,
-                flashback: _,
-                prepared: _,
-                condition: _,
+                granted_turn: _,
+                fixed_cost: _,
+                keyword: _,
             } = grant;
             self.mark_object(*object);
             self.mark_opt_object(*source);
@@ -574,33 +566,17 @@ impl<'a> ReferenceCensus<'a> {
     }
 
     fn walk_play_route(&mut self, route: PlayRoute) {
-        match route {
-            PlayRoute::Hand
-            | PlayRoute::FreeFromHand
-            | PlayRoute::LibraryTop
-            | PlayRoute::PrintedFlashback
-            | PlayRoute::GrantedFlashback
-            | PlayRoute::Grant(_)
-            | PlayRoute::ExileCounter(_)
-            | PlayRoute::PrintedGraveyard
-            | PlayRoute::Disturb => {}
-            PlayRoute::GraveyardType {
-                source,
-                permanent_id: _,
-                kind: _,
-            } => self.mark_object(source),
-            PlayRoute::LibraryTopOnce(source) | PlayRoute::ExiledWithSource(source) => {
-                self.mark_object(source)
-            }
+        if let PlayRoute::Static { source, .. } = route {
+            self.mark_object(source);
         }
     }
 
     fn walk_cast_choices(&mut self, cast: &CastChoices) {
         let CastChoices {
-            exile_instead_of_graveyard: _,
+            leave_stack: _,
             profile: _,
             route,
-            flashback: _,
+            limited_route: _,
             from_prepared: _,
             flash_surcharge: _,
             kicked: _,
@@ -663,9 +639,8 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_spell_on_stack(&mut self, spell: &SpellOnStack) {
         let SpellOnStack {
-            exile_instead_of_graveyard: _,
+            leave_stack: _,
             cast_from: _,
-            flashback: _,
             from_prepared: _,
             profile: _,
             id: _,
@@ -713,6 +688,7 @@ impl<'a> ReferenceCensus<'a> {
             ability_index: _,
             targets,
             target_req_indices: _,
+            target_divisions: _,
             context,
             player: _,
             kicked: _,
@@ -780,6 +756,7 @@ impl<'a> ReferenceCensus<'a> {
             source_identity,
             targets,
             target_req_indices: _,
+            target_divisions: _,
             requirement_index: _,
             source_lki,
             ability_index: _,
@@ -823,6 +800,7 @@ impl<'a> ReferenceCensus<'a> {
             effects: _,
             frequency: _,
             expiry: _,
+            x: _,
         } = delayed;
         for binding in remembered {
             self.walk_object_binding(binding);
@@ -957,7 +935,8 @@ impl<'a> ReferenceCensus<'a> {
                 for_mana: _,
             }
             | GameEvent::PermanentUntapped { permanent }
-            | GameEvent::CountersPut { permanent, .. } => self.mark_permanent(*permanent),
+            | GameEvent::CountersPut { permanent, .. }
+            | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::PermanentTargeted {
                 permanent,
                 by,
@@ -1115,6 +1094,11 @@ impl<'a> ReferenceCensus<'a> {
             } => match parent.as_ref() {
                 DivisionParent::Spell(targeting) => self.walk_spell_targeting(targeting),
                 DivisionParent::Activation(targeting) => self.walk_activated_targeting(targeting),
+                DivisionParent::Trigger { chosen, .. } => {
+                    for &target in chosen {
+                        self.mark_target(target);
+                    }
+                }
             },
         }
     }
@@ -1228,6 +1212,7 @@ impl<'a> ReferenceCensus<'a> {
             entry,
             spends,
             counters_on_decline,
+            exiles_countered: _,
         } = progress;
         self.mark_opt_object(*entry);
         for component in owed {
@@ -1268,6 +1253,7 @@ impl<'a> ReferenceCensus<'a> {
             accepting: _,
             life_lost: _,
             cards_drawn: _,
+            draw_applied,
             this_way,
             damaged,
             selected,
@@ -1279,6 +1265,7 @@ impl<'a> ReferenceCensus<'a> {
             selected_library_top: _,
             chosen,
             created,
+            amassed,
             targets,
             active_requirement: _,
             context,
@@ -1294,6 +1281,9 @@ impl<'a> ReferenceCensus<'a> {
 
         if let Some(batch) = batch {
             self.walk_event_batch(batch);
+        }
+        for ReplacementId { source, .. } in draw_applied.iter().flat_map(|applied| applied.iter()) {
+            self.mark_object(*source);
         }
         if let Some(TargetIteration {
             remaining,
@@ -1330,13 +1320,14 @@ impl<'a> ReferenceCensus<'a> {
         for &object in moved {
             self.mark_object(object);
         }
-        for &object in moved_from {
-            self.mark_object(object);
+        for departure in moved_from.iter() {
+            self.mark_object(departure.object);
         }
         self.mark_opt_object(*chosen);
         for &object in created {
             self.mark_object(object);
         }
+        self.mark_opt_object(*amassed);
         for ResolutionTarget {
             target,
             requirement: _,
@@ -1408,8 +1399,12 @@ impl<'a> ReferenceCensus<'a> {
                 event,
                 sacrifice,
                 applied,
+                instead,
                 ..
             } = pending;
+            if let Some(instead) = instead {
+                self.walk_effect_frame(instead);
+            }
             match event {
                 ProposedEvent::Damage {
                     source,
@@ -1443,6 +1438,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(*object_id);
                     self.walk_zone_entry(entry);
                 }
+                ProposedEvent::Draw { .. } => {}
             }
             if let Some((object, _)) = sacrifice {
                 self.mark_object(*object);
@@ -1462,10 +1458,11 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::Damage { .. }
             | EventBinding::Deaths
             | EventBinding::Combat
-            | EventBinding::PlaceInLibrary { .. }
             | EventBinding::Shuffle { .. }
             | EventBinding::Bending { .. }
-            | EventBinding::Created { .. } => {}
+            | EventBinding::Created { .. }
+            | EventBinding::Amass
+            | EventBinding::Draw { .. } => {}
             EventBinding::Countered { by } => self.mark_opt_object(*by),
             EventBinding::Exploit { exploiter } => self.mark_object(*exploiter),
             EventBinding::Moved {
@@ -1483,7 +1480,8 @@ impl<'a> ReferenceCensus<'a> {
                 actor: _,
                 grantee: _,
                 source,
-                grant: _,
+                until: _,
+                terms: _,
             } => self.mark_opt_object(*source),
         }
     }
@@ -1722,7 +1720,6 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 from: _,
                 pool,
-                inspected: _,
                 may: _,
                 distinct_names: _,
                 candidates,
@@ -1781,21 +1778,6 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(object);
                 }
             }
-            Decision::LookAndSelect {
-                random_order: _,
-                reveal: _,
-                to_battlefield: _,
-                player: _,
-                looked,
-                predicate: _,
-                selected: _,
-                min_select: _,
-                max_select: _,
-            } => {
-                for &object in looked {
-                    self.mark_object(object);
-                }
-            }
             Decision::OrderLibrary {
                 player: _,
                 object_ids,
@@ -1836,7 +1818,7 @@ impl<'a> ReferenceCensus<'a> {
                         budget: _,
                         remaining: _,
                         free: _,
-                        exile_instead_of_graveyard: _,
+                        leave_stack: _,
                         if_none_cast: _,
                         leftover,
                     },
@@ -1870,7 +1852,8 @@ impl<'a> ReferenceCensus<'a> {
                 zone: _,
                 predicate: _,
                 up_to: _,
-                grant: _,
+                until: _,
+                terms: _,
                 grantee: _,
                 source,
             } => self.mark_opt_object(*source),
@@ -2698,7 +2681,6 @@ impl Game {
             | Decision::Scry { .. }
             | Decision::ManifestDread { .. }
             | Decision::Surveil { .. }
-            | Decision::LookAndSelect { .. }
             | Decision::OrderLibrary { .. }
             | Decision::OrderSpellCopies { .. }
             | Decision::PartitionPiles { .. }

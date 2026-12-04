@@ -712,6 +712,17 @@ impl PyVectorEnv {
         self.inner.current_agent_indices()
     }
 
+    fn winner_indices(&self) -> Vec<i64> {
+        self.inner.winner_indices()
+    }
+
+    /// Own-turn, phase-segment and game-turn counters in requested slot order.
+    fn _acting_player_clocks(&self, slots: Vec<usize>) -> PyResult<Vec<[i64; 3]>> {
+        self.inner
+            .acting_player_clocks(&slots)
+            .map_err(map_agent_err)
+    }
+
     fn set_uniform_roster(&mut self, roster: Vec<PyPlayerConfig>) -> PyResult<()> {
         self.inner
             .set_uniform_roster(roster.into_iter().map(PlayerConfig::from).collect())

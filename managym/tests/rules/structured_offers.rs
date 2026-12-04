@@ -11,16 +11,21 @@ use managym::{
         },
         observation::Observation,
     },
+    experience::StackRenderId,
     flow::turn::StepKind,
     state::{
         game_object::{ObjectId, PlayerId, Target},
+        player::ManaPayment,
         stack_object::StackObject,
         target::Target as ActionTarget,
     },
     Game,
 };
 
-use crate::support::game::*;
+use crate::support::{
+    game::*,
+    play::{activate, cast},
+};
 
 fn bolt_priority_scenario() -> Scenario {
     let mut scenario = Scenario::new(
@@ -144,6 +149,125 @@ fn assert_equivalent_surface(structured: &Game, legacy: &Game) {
     assert_eq!(
         Observation::new(structured, &[]).to_json(),
         Observation::new(legacy, &[]).to_json()
+    );
+}
+
+fn assert_compound_cast(root: &Game, spell: &str, expected: &[(&str, Target)]) {
+    let offers = root.compound_offers().unwrap();
+    let offer = offers
+        .projection()
+        .offers
+        .iter()
+        .find(|offer| offer.verb == DecisionVerb::Cast && offer.label == format!("Cast {spell}"))
+        .expect("compound cast offer");
+    let (role, candidates) = select_step(offer);
+    assert_eq!(candidates.len(), expected.len());
+    for (candidate, &(label, target)) in candidates.iter().zip(expected) {
+        assert_eq!(candidate.label, label);
+        if let Some(stacked) = root
+            .state
+            .stack_objects
+            .iter()
+            .find(|item| item.as_target() == target)
+        {
+            assert_eq!(
+                candidate.value,
+                CandidateValue::Subject {
+                    subject: SubjectRef::Stack {
+                        id: StackRenderId(stacked.id().0.into())
+                    }
+                }
+            );
+        }
+        let submission = DecisionSubmission {
+            offer_id: offer.id,
+            answers: vec![ChoiceAnswer::Candidates {
+                role,
+                candidates: vec![candidate.id],
+            }],
+        };
+        let commands = root.compound_commands(&offers, &submission).unwrap();
+        let [cast, choose] = commands.as_slice() else {
+            panic!("expected cast and target Commands");
+        };
+        let mut replay = root.clone();
+        replay.execute_semantic_command(cast).unwrap();
+        assert_eq!(
+            replay.action_space().unwrap().kind,
+            ActionSpaceKind::ChooseTarget
+        );
+        replay.execute_semantic_command(choose).unwrap();
+        let Some(StackObject::Spell(stacked)) = replay.state.stack_objects.last() else {
+            panic!("expected the cast spell on the stack");
+        };
+        assert_eq!(replay.state[stacked.object].name, spell);
+        assert_ne!(stacked.spent.total(), 0);
+        assert_eq!(stacked.targets, [target]);
+    }
+}
+
+#[test]
+fn compound_cast_binds_creature_you_control() {
+    let mut s = five_color_setup(&["Snakeskin Veil", "Gray Ogre", "Hill Giant"]);
+    let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.force_card_in_hand(0, "Snakeskin Veil");
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    assert_compound_cast(
+        s.game(),
+        "Snakeskin Veil",
+        &[("Gray Ogre", Target::Permanent(own))],
+    );
+}
+
+#[test]
+fn compound_cast_binds_stack_spells_and_abilities() {
+    let mut s = five_color_setup(&[
+        "Counterspell",
+        "Bolt Bend",
+        "Lightning Bolt",
+        "Ballista Watcher",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ballista = s.force_permanent_on_battlefield(0, "Ballista Watcher");
+    clear_summoning_sickness(&mut s, ballista);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let bolt = s.game().state.stack_objects.last().unwrap().as_target();
+    activate(&mut s, ballista, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let ability = s.game().state.stack_objects.last().unwrap().as_target();
+    assert!(matches!(ability, Target::StackAbility(_)));
+    s.force_card_in_hand(0, "Counterspell");
+    s.force_card_in_hand(0, "Bolt Bend");
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    assert_compound_cast(s.game(), "Counterspell", &[("Lightning Bolt", bolt)]);
+    assert_compound_cast(
+        s.game(),
+        "Bolt Bend",
+        &[
+            ("Ability of Ballista Watcher", ability),
+            ("Lightning Bolt", bolt),
+        ],
+    );
+}
+
+#[test]
+fn compound_cast_binds_cards_in_your_graveyard() {
+    let mut s = five_color_setup(&["Zombify", "Gray Ogre", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let own = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 1, "Hill Giant");
+    s.force_card_in_hand(0, "Zombify");
+    s.set_player_mana_pool(0, "3B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    assert_compound_cast(
+        s.game(),
+        "Zombify",
+        &[("Gray Ogre", Target::GraveyardCard(own))],
     );
 }
 

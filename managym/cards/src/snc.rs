@@ -105,12 +105,12 @@ fn involuntary_employment() -> CardDefinition {
             spell_effects: vec![
                 Effect::GainControl {
                     player: PlayerSelector::You,
-                    what: ObjectSelector::Target(TargetSpec::Creature),
+                    what: ObjectSelector::Target(TargetSpec::creature()),
                     duration: EffectDuration::EndOfTurn,
                 },
-                Effect::untap(ObjectSelector::Target(TargetSpec::Creature)),
+                Effect::untap(ObjectSelector::Target(TargetSpec::creature())),
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
                 ),
                 Effect::create_tokens("token.treasure", 1),
@@ -174,7 +174,7 @@ fn witness_protection() -> CardDefinition {
                     },
                 ],
             )],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -191,14 +191,14 @@ fn fake_your_own_death() -> CardDefinition {
             name: "Fake Your Own Death".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(2, 0),
                 ),
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::GrantTriggered(Box::new(Ability::Triggered {
                         condition: TriggerCondition::Dies {
                             subject: TriggerSubject::This,

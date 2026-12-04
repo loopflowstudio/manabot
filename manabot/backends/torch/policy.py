@@ -14,8 +14,8 @@ over the batch's valid objects packed into one sequence; either setting
 composes with the other and neither changes the model.
 """
 
-from collections.abc import Callable, Mapping
-from contextlib import AbstractContextManager, nullcontext
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from functools import partial
 from types import TracebackType
@@ -26,6 +26,7 @@ import torch
 import torch.nn as nn
 
 from manabot.backends.torch.arrays import device_of, on_device, to_numpy, transfer
+from manabot.backends.torch.compile import compilation_allowed, run_compiled_forward
 from manabot.backends.torch.continuation import ContinuationEncoder
 from manabot.backends.torch.decision_memory import DecisionMemory
 from manabot.backends.torch.facts import FactEncoder, RecordVocabulary
@@ -121,6 +122,18 @@ def sample_rows(
 def _catalog_order(lengths: np.ndarray) -> np.ndarray:
     """Keep Torch's packed-GRU tie order, sorting only admitted host lengths."""
     return torch.from_numpy(lengths).sort(descending=True).indices.numpy()
+
+
+@contextmanager
+def evaluation_mode(model: nn.Module) -> Iterator[None]:
+    """Restore each submodule's original mode after an inference call."""
+    modes = [(module, module.training) for module in model.modules()]
+    model.eval()
+    try:
+        yield
+    finally:
+        for module, training in modes:
+            module.training = training
 
 
 class ActorCritic(nn.Module):
@@ -436,6 +449,9 @@ class ActorCritic(nn.Module):
         self._spec_cache: tuple[object, admission.Spec] | None = None
         self._program_cache: torch.Tensor | None = None
         self._cache_versions: tuple[tuple[int, int], ...] = ()
+        # Enabled by CUDA training (`Learner`); compiled handles live outside
+        # `__dict__` so `state_dict()`, `deepcopy`, and checkpoints stay eager-clean.
+        self._compile_forward = False
 
     def admit_belief(self, belief_schema: "BeliefEncodingSchema") -> None:
         """Admit a host belief vocabulary against this policy's input embeddings."""
@@ -602,13 +618,8 @@ class ActorCritic(nn.Module):
     def _evaluate_outputs(
         self, batch: Prepared[np.ndarray]
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        modes = [(module, module.training) for module in self.modules()]
-        self.eval()
-        try:
+        with evaluation_mode(self):
             return self(on_device(batch, device_of(self)))
-        finally:
-            for module, training in modes:
-                module.training = training
 
     @torch.no_grad()
     def evaluate(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
@@ -753,7 +764,21 @@ class ActorCritic(nn.Module):
         critic and shared encoder directly without passing through its mean.
         A distributional head alone does not select a categorical loss.
         """
-        return self._forward_distribution_body(obs, self._prepared_programs(obs))
+        programs = self._prepared_programs(obs)
+        if (
+            self._compile_forward
+            and not self.debug
+            and obs.legal.device.type == "cuda"
+            and compilation_allowed()
+        ):
+            return run_compiled_forward(
+                self,
+                type(self)._forward_distribution_body,
+                obs,
+                programs,
+                grad_enabled=torch.is_grad_enabled(),
+            )
+        return self._forward_distribution_body(obs, programs)
 
     def _forward_distribution_body(
         self,

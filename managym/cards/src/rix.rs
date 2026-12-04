@@ -49,7 +49,7 @@ fn fanatical_firebrand() -> CardDefinition {
                 ],
                 effects: vec![Effect::deal_damage(
                     1,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
                 ..Default::default()
             }],
@@ -80,9 +80,7 @@ fn thrashing_brontodon() -> CardDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::destroy(ObjectSelector::Target(
-                    TargetSpec::Permanent {
-                        predicate: artifact_or_enchantment,
-                    },
+                    TargetSpec::permanent(artifact_or_enchantment),
                 ))],
                 ..Default::default()
             }],
@@ -225,7 +223,7 @@ fn moment_of_craving() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(-2, -2),
                 ),
                 Effect::gain_life(2),
@@ -248,7 +246,7 @@ fn moment_of_triumph() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(2, 2),
                 ),
                 Effect::gain_life(2),

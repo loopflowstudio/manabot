@@ -588,6 +588,17 @@ fn heuristic_typed_profiles_preserve_kicker_and_lesson_damage() {
     );
 }
 
+#[test]
+fn heuristic_counter_tax_reads_the_announced_x() {
+    let tax = |name: &str, x: i32| profile(definition(name), 0).unwrap().spell.counter_tax(x);
+    assert_eq!(tax("Counterspell", 3), None);
+    assert_eq!(tax("It'll Quench Ya!", 0), Some(2));
+    // Syncopate counters "unless its controller pays {X}": a tax of X, and
+    // with X = 0 a tax every controller pays.
+    assert_eq!(tax("Syncopate", 0), Some(0));
+    assert_eq!(tax("Syncopate", 4), Some(4));
+}
+
 fn priority_offers(obs: &mut Observation, spells: &[i32]) {
     obs.action_space.actions = std::iter::once(offer(Action::PriorityPassPriority, &[], None))
         .chain(

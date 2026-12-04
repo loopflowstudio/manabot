@@ -358,6 +358,12 @@ impl Projection<'_> {
                     frame.source(),
                 )
             }
+            ProposedEvent::Draw { player, draw_step } => (
+                EventWord::Draw,
+                program(draw_step)?,
+                Some(self.target(Target::Player(*player))),
+                frame.source(),
+            ),
             ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {
                 return Err(SceneReadError::projection("unnormalized replacement event"));
             }
@@ -493,6 +499,11 @@ impl Projection<'_> {
                 (EntryChoiceKind::Number { min, .. }, Some(NameOption::Name(row))) => {
                     number(i32::from(min) + row as i32)
                 }
+                (EntryChoiceKind::LifeToPay, Some(NameOption::Name(row))) => number(row as i32),
+                (EntryChoiceKind::LifeToPay, Some(NameOption::Group(group))) => literal(
+                    Some(TextTerm::Group.word()),
+                    [number(group.start as i32), number((group.end - 1) as i32)].concat(),
+                ),
                 _ => return Err(unsupported(action)),
             };
             Ok((operand, None))

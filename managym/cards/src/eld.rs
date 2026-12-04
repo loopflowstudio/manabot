@@ -77,9 +77,9 @@ fn embercleave() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::AttachSourceTo {
-                    what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
-                }],
+                effects: vec![Effect::attach(ObjectSelector::Target(
+                    TargetSpec::creature_you_control(),
+                ))],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))],
             text_box: text_box.into(),
@@ -100,13 +100,11 @@ fn epic_downfall() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::exile(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        card_type: Some(CardType::Creature),
-                        min_mana_value: Some(3),
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    card_type: Some(CardType::Creature),
+                    min_mana_value: Some(3),
+                    ..Default::default()
+                }),
             ))],
             text_box: text_box.into(),
             ..Default::default()
@@ -129,15 +127,12 @@ fn fabled_passage() -> CardDefinition {
                     PaymentCost::source(How::Tapped),
                     PaymentCost::source(How::Sacrificed),
                 ],
-                effects: vec![Effect::SelectCards {
-                    may: false,
-                    distinct_names: false,
-                    from: ObjectSelector::Zone(ZoneType::Library),
-                    predicate: CardPredicate::basic_land(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: EffectValue::Fixed(1),
-                    effects: vec![
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::Zone(ZoneType::Library),
+                    CardPredicate::basic_land(),
+                    0,
+                    EffectValue::Fixed(1),
+                    vec![
                         Effect::put_onto_battlefield(ObjectSelector::Selected, true),
                         Effect::ShuffleLibrary,
                         Effect::If {
@@ -154,8 +149,8 @@ fn fabled_passage() -> CardDefinition {
                             otherwise: vec![],
                         },
                     ],
-                    if_declined: vec![Effect::ShuffleLibrary],
-                }],
+                    vec![Effect::ShuffleLibrary],
+                )],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -327,7 +322,7 @@ fn bake_into_a_pie() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::destroy(ObjectSelector::Target(TargetSpec::Creature)),
+                Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
                 Effect::create_tokens("token.food", 1),
             ],
             text_box: text_box.into(),
@@ -369,12 +364,10 @@ fn syr_alin_the_lions_claw() -> CardDefinition {
 fn scorching_dragonfire() -> CardDefinition {
     let text_box = "Scorching Dragonfire deals 3 damage to target creature or planeswalker. If that creature or planeswalker would die this turn, exile it instead.";
     let target = || {
-        ObjectSelector::Target(TargetSpec::Permanent {
-            predicate: CardPredicate {
-                card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                ..Default::default()
-            },
-        })
+        ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+            card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+            ..Default::default()
+        }))
     };
     CardDefinition {
         key: "eld.scorching_dragonfire",
@@ -459,9 +452,7 @@ fn charming_prince() -> CardDefinition {
                         vec![Effect::Scry { count: 2 }],
                         vec![Effect::gain_life(3)],
                         vec![Effect::another_target(
-                            TargetSpec::PermanentYouOwn {
-                                predicate: CardPredicate::creature(),
-                            },
+                            TargetSpec::permanent_you_own(CardPredicate::creature()),
                             |spec| {
                                 vec![
                                     Effect::exile(ObjectSelector::Target(spec)),
@@ -495,10 +486,10 @@ fn run_away_together() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
             targeting: vec![
-                TargetRequirement::one(TargetSpec::Creature),
+                TargetRequirement::one(TargetSpec::creature()),
                 TargetRequirement {
                     relation: Some(TargetRelation::DifferentControllerFrom(0)),
-                    ..TargetRequirement::one(TargetSpec::Creature)
+                    ..TargetRequirement::one(TargetSpec::creature())
                 },
             ],
             spell_effects: vec![Effect::Simultaneously {
@@ -573,7 +564,7 @@ fn giant_killer() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{1}{W}"),
-                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
+                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::creature()))],
                 ..Default::default()
             }],
             inset: Some(InsetSpell::Adventure(
@@ -583,12 +574,10 @@ fn giant_killer() -> CardDefinition {
                     types: CardTypes::new([CardType::Instant]),
                     subtypes: vec!["Adventure".into()],
                     spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                min_power: Some(4),
-                                ..CardPredicate::creature()
-                            },
-                        },
+                        TargetSpec::permanent(CardPredicate {
+                            min_power: Some(4),
+                            ..CardPredicate::creature()
+                        }),
                     ))],
                     text_box: adventure_text.into(),
                     ..Default::default()

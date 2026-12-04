@@ -40,11 +40,10 @@ from experiments.eval_throughput import (
 )
 from manabot.backends.torch import policy as torch_policy
 from manabot.backends.torch.arrays import on_device
+from manabot.backends.torch.placement import load_torch_policy, torch_forward_context
 from manabot.backends.torch.policy import ActorCritic, AttentionReadout
 from manabot.eval.agent_loader import (
     device_available,
-    load_torch_policy,
-    torch_forward_context,
 )
 from manabot.eval.agents import policy_cache, prepare_batch
 from manabot.eval.vector import play_pairings
