@@ -1,32 +1,14 @@
 # MTG-683 open questions and assumptions
 
-- **No new `effect_execution` token for `FrameCompletion::Ability` (reversible, made for review).**
-  Taken: match `FrameCompletion::Priority | FrameCompletion::Ability(_) => {}` in
-  `managym/src/agent/effect_execution.rs` (and `_ => {}` in
-  `managym/src/scene/execution.rs`). Raw `PublicId` must not enter learning tokens,
-  and the resolving ability is already visible in `Observation.stack_objects`,
-  `Observation.continuation`, and `Scene`.
-  Alternative passed over: emit `("return", "finish ability")` into `effect_execution`,
-  adding a new hashed string to `record_vocabulary.rs` and `token_renames.rs`.
+All three concept-review questions were answered headless with the review's recommendation; each is reversible and marked for `ship-review` in the plan.
 
-- **Keep `MATCH_STATE_HASH_VERSION = 41` (reversible, made for review).**
-  Taken: delete the optional `resolving_state_trigger` field (`skip_serializing_if = "Option::is_none"`)
-  and add `FrameCompletion::Ability(PublicId)` without bumping `MATCH_STATE_HASH_VERSION`
-  (matching PR #724's addition of `resolving_state_trigger` at version 41). States outside
-  suspended ability resolution keep identical exact replay digests; states suspended during
-  ability resolution change specifically because `stack_objects` retains the resolving ability
-  and `suspended_decision.frame.completion` is `Ability(id)`.
-  Alternative passed over: bump `MATCH_STATE_HASH_VERSION` to `42` and re-record every
-  semantic conformance receipt, authored-match receipt, and Academy opening fixture.
+- **Q1 → 1a: emit `"finish ability"` plus a `Target::StackAbility` reference from `effect_execution` and Scene.**
+  Adds one hashed name (`effect_execution.rs`, `cards/token_renames.rs`). Passed over: no token (1b), where the frame doesn't say which stack row is resolving. If Pass 1 shows the pinned v11 pilot moves, bring the diff to a person (1c) instead of re-recording.
 
-- **Keep `ActivatedAbilityOnStack::effects` as `Vec<Effect>` initially (reversible, measured in Pass 1).**
-  Taken: borrow `&StackObject` directly in `resolve_top_of_stack` (eliminating `SpellOnStack::clone()`,
-  `TriggeredAbilityOnStack::clone()`, and `Box<TriggeredAbilityOnStack>` for state triggers)
-  and clone only `effects` (+ non-empty `paid`) for activated abilities.
-  Alternative held in reserve: wrap `ActivatedAbilityOnStack::effects` in `Arc<[Effect]>`
-  only if Pass 1 paired release measurements (`bench_steps`, `bench_search`, `bench_footprint`)
-  show activated-ability cloning or suspended-ability `GameState::clone()` regressing costs.
+- **Q2 → 2a: keep `MATCH_STATE_HASH_VERSION = 41` and reword its comment.**
+  The encoding is byte-identical for every state that never held `resolving_state_trigger`. Passed over: bumping to 42 and re-recording every receipt and fixture.
 
-- **Engine Budget baseline and pinned v11 pilot updates (pending Pass 1 measurement).**
-  Any moved Engine Budget digest, timing change, or pinned-pilot decision discovered in
-  Pass 1 will be brought back with paired same-host measurements for a decision at `ship-review`.
+- **Q3 → 3a: clone the resolving ability first, then measure.**
+  Add an abilities-only borrow only if the paired measurement is outside the 10% budget. Removing the spell clone is separate `engine-performance` work. Passed over: borrowing for all three variants.
+
+- **Engine Budget baseline / pinned v11 pilot (pending Pass 1).** If any digest, timing or pilot decision moves, bring it to `ship-review` with paired same-host evidence.
