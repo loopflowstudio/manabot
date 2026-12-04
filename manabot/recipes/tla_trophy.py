@@ -87,10 +87,9 @@ def teacher_input(*, name: str = "teacher") -> Input:
 def settings(config: Config, *, scene: SceneConfig | None = None) -> SelfPlay:
     pools = playable("train")
     local = config.device == "cpu"
-    model = (
-        ModelConfig()
-        if scene is not None
-        else validate_training_model(
+    model = None
+    if scene is None:
+        model = validate_training_model(
             ModelConfig(
                 world=managym.WORLD_SETUP,
                 hidden_dim=384,
@@ -103,7 +102,6 @@ def settings(config: Config, *, scene: SceneConfig | None = None) -> SelfPlay:
                 attention_qk_norm=True,
             )
         )
-    )
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         iteration_schedule=IterationSchedule(
@@ -116,8 +114,10 @@ def settings(config: Config, *, scene: SceneConfig | None = None) -> SelfPlay:
         epochs=1,
         logit_z_loss=1e-4,
     )
+    architecture = scene or model
+    assert architecture is not None
     precision = recommended_training_precision(
-        config.device, scene or model, backend=config.backend
+        config.device, architecture, backend=config.backend
     )
     return SelfPlay(
         deck_source=UniformDecks(

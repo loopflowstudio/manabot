@@ -440,11 +440,19 @@ impl Projection<'_> {
         definition: CardDefId,
         profile: SpellProfile,
         effects: &[Effect],
+        flashback: bool,
         exile_instead_of_graveyard: bool,
     ) -> Result<usize, SceneReadError> {
         let node = self.node(NodeData::Object(data), Some(definition), program(&effects)?);
         if let Some(word) = inset_word(profile) {
             self.nodes[node].programs.push(vec![word]);
+        }
+        if flashback {
+            // Flashback applies to every stack exit. Graveyard redirection
+            // below applies only to a move that would put it in a graveyard.
+            self.nodes[node]
+                .programs
+                .push(vec![TextTerm::Flashback.word()]);
         }
         if exile_instead_of_graveyard {
             self.nodes[node]
@@ -680,6 +688,7 @@ impl Projection<'_> {
                     card.definition_id,
                     s.profile,
                     &card.spell_effects_for_modes(&s.chosen_modes),
+                    s.flashback,
                     s.exile_instead_of_graveyard,
                 )?
             }

@@ -25,7 +25,7 @@ from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
-from manabot.infra.config import RewardConfig
+from manabot.infra.config import ModelConfig, RewardConfig
 from manabot.infra.profiler import Profiler
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.recipes.tla_trophy_pools import corpus_path
@@ -61,7 +61,7 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
 ) -> None:
     base = gray_ogre_self_play(horizon=4)
     assert base.checkpoint_learner is True
-    values = base.model_dump(exclude={"checkpoint_learner"}) | {
+    values = base.model_dump(exclude={"checkpoint_learner", "model"}) | {
         "scene": SceneConfig(16, 2, depth=1),
         "learning": DampedPolicyLearning(gradient="damped_policy", ema=0.999),
         "transitions": 4,
@@ -379,9 +379,21 @@ def test_tla_scene_scale_cpu_smoke(
     monkeypatch.setenv("ETUDE_RUN", f"{job.name}@40901")
     monkeypatch.setenv("ETUDE_JOB_NAME", job.name)
     monkeypatch.setenv("ETUDE_SEED", "40901")
-    tla_scene_scale.train(smoke)
-    policy = tmp_path / "out" / "policies" / "00000001-raw.safetensors"
-    loaded, _ = TorchBackend().load_policy(policy)
+
+    def reject_v11_model(*args: object, **kwargs: object) -> None:
+        raise AssertionError("Scene constructed a v11 ModelConfig")
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(ModelConfig, "__init__", reject_v11_model)
+        tla_scene_scale.train(smoke)
+        original = tla_scene_scale.settings(smoke)
+        policy = tmp_path / "out" / "policies" / "00000001-raw.safetensors"
+        loaded, _ = TorchBackend().load_policy(policy)
+        (record,) = (tmp_path / "out").glob("runs/**/_training/config.json")
+        recorded = json.loads(record.read_bytes())["settings"]
+        reconstructed = SelfPlay.model_validate(
+            {**recorded, "deck_source": original.deck_source}
+        )
     assert isinstance(loaded, ScenePolicy)
     assert loaded.config == job.config.scene
     assert (
@@ -389,15 +401,9 @@ def test_tla_scene_scale_cpu_smoke(
         == loaded.config.width * loaded.config.heads
     )
     assert loaded.parameter_count == sum(p.numel() for p in loaded.parameters())
-    (record,) = (tmp_path / "out").glob("runs/**/_training/config.json")
-    recorded = json.loads(record.read_bytes())["settings"]
     assert recorded["scene"] == smoke.model_dump(mode="json")["scene"]
     assert "model" not in recorded
-    original = tla_scene_scale.settings(smoke)
-    reconstructed = SelfPlay.model_validate(
-        {**recorded, "deck_source": original.deck_source}
-    )
-    assert reconstructed == original and reconstructed.model.world is None
+    assert reconstructed == original and reconstructed.model is None
     with pytest.raises(ValueError, match="complete world policy vocabulary"):
         SelfPlay.model_validate(
             {**recorded, "deck_source": original.deck_source, "scene": None}
@@ -418,15 +424,22 @@ def test_scene_trains_on_complete_tla_games(
 ) -> None:
     settings = tla_frontier.settings(
         tla_frontier.FrontierConfig(
-            size=tla_frontier.SMALL, device="cpu", streams=2, workers=2, updates=1
+            size=tla_frontier.SMALL,
+            device="cpu",
+            streams=2,
+            workers=2,
+            updates=1,
+            policy_input="scene",
         )
     )
+    scene = settings.scene
+    assert scene is not None and settings.model is None
     with TorchBackend().runtime.scoped(1, settings.precision, "cpu"):
         torch.manual_seed(40902)
         agent = ScenePolicy(
-            settings.model.hidden_dim,
-            settings.model.num_attention_heads,
-            depth=settings.model.attention_layers,
+            scene.width,
+            scene.heads,
+            depth=scene.depth,
         )
         learner = Learner(agent, "cpu", minibatch_rows=32, execution_rows=16)
         numerics = CollectionSession(device="cpu", seed=50902)

@@ -28,6 +28,7 @@ use crate::{
         },
         opening::{OpeningChoice, Stage as OpeningStage},
         payment::{AnnouncedSpell, CostComponent, Operation, Payment, PaymentProgress, TapPayment},
+        play::CastAuthority,
         retarget::Retargeted,
         trigger::{PendingTrigger, TriggerPlacement},
     },
@@ -172,6 +173,7 @@ impl<'game> Projection<'game> {
             definition,
             cast.profile,
             &face.spell_effects_for_modes(chosen),
+            cast.flashback,
             cast.exile_instead_of_graveyard,
         )?;
         self.ask_on(node);
@@ -2059,7 +2061,46 @@ impl<'game> Projection<'game> {
                         route,
                         player,
                     } => {
-                        let grant = match game.resolved_play_route(a) {
+                        let resolved = game.resolved_play_route(a);
+                        if let Some(cast) = resolved
+                            .and_then(|route| {
+                                game.cast_choices(
+                                    *player,
+                                    *object,
+                                    *profile,
+                                    CastAuthority::Priority(route),
+                                )
+                            })
+                            .filter(|cast| cast.flashback)
+                        {
+                            let cost = game
+                                .casting_mana_cost(*object, cast)
+                                .ok_or_else(|| unsupported(a))?;
+                            let (mut text, focus) = view.play_offer(
+                                *object,
+                                *profile,
+                                Some(TextTerm::CastSpell.word()),
+                                None,
+                            )?;
+                            let mut price = pips(&cost)?;
+                            // The printed route may require an additional cost
+                            // even when its mana price matches a granted route.
+                            match cast.route {
+                                Some(PlayRoute::PrintedFlashback) => {
+                                    price.push(TextTerm::PrintedFlashback.word());
+                                }
+                                Some(PlayRoute::GrantedFlashback) => {
+                                    price.push(TextTerm::GrantedFlashback.word());
+                                }
+                                _ => {}
+                            }
+                            append_term(
+                                &mut text,
+                                literal(Some(TextTerm::Flashback.word()), price),
+                            );
+                            return Ok((text, focus));
+                        }
+                        let grant = match resolved {
                             Some(PlayRoute::Grant(key))
                                 if game.state.zones.zone_of(*object) == Some(ZoneType::Exile) =>
                             {

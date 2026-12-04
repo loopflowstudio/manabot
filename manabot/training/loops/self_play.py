@@ -192,8 +192,11 @@ class SelfPlay(BaseModel):
     match: MatchConfig | None = None
     deck_source: UniformDecks | None = None
     observation: ObservationConfig = ObservationConfig()
-    model: ModelConfig = ModelConfig()
     scene: SceneConfig | None = None
+    model: ModelConfig | None = Field(
+        default_factory=lambda data: ModelConfig() if data["scene"] is None else None,
+        exclude_if=lambda value: value is None,
+    )
     learning: Learning | DampedPolicyLearning
     behavior: Behavior = "current-self"
     streams: int = Field(default=4, ge=2)
@@ -239,15 +242,20 @@ class SelfPlay(BaseModel):
 
     @model_validator(mode="after")
     def valid_settings(self) -> "SelfPlay":
+        model = self.model
+        if (model is None) == (self.scene is None):
+            raise ValueError("self-play requires exactly one policy architecture")
         if isinstance(self.learning, Learning) and self.learning.horizon is None:
             raise ValueError("PPO self-play requires a learning horizon")
         if (self.match is None) == (self.deck_source is None):
             raise ValueError("self-play needs exactly one match or deck source")
-        if self.model.value_kind == "categorical_wdl" and not isinstance(
-            self.learning, DampedPolicyLearning
+        if (
+            model is not None
+            and model.value_kind == "categorical_wdl"
+            and not isinstance(self.learning, DampedPolicyLearning)
         ):
             raise ValueError("categorical outcome training requires damped_policy")
-        if self.model.belief_count_buckets:
+        if model is not None and model.belief_count_buckets:
             raise ValueError("self-play does not produce belief inputs")
         if self.precision == "tf32" and self.device != "cuda":
             raise ValueError("precision tf32 requires CUDA")
@@ -264,7 +272,11 @@ class SelfPlay(BaseModel):
                 raise ValueError("games_per_stream requires complete games")
             if self.snapshot is not None:
                 raise ValueError("snapshot collection requires complete games")
-            if self.model.recent_events and self.learning_seats == "both":
+            if (
+                model is not None
+                and model.recent_events
+                and self.learning_seats == "both"
+            ):
                 raise ValueError(
                     "recent_events with both learning seats requires complete games "
                     "(exact quota cut reads carry no event history)"
@@ -279,7 +291,7 @@ class SelfPlay(BaseModel):
             if self.behavior != "current-self":
                 raise ValueError("elemental-uniform requires current-self")
             elemental_roster(Match(root_match(self)))
-            if self.model.world != "elemental-world-v2":
+            if model is None or model.world != "elemental-world-v2":
                 raise ValueError(
                     "elemental-uniform requires complete Elemental policy input"
                 )
@@ -295,12 +307,14 @@ class SelfPlay(BaseModel):
                     "a deck source requires current-self and no curriculum"
                 )
             self.deck_source.check()
-            if self.scene is None and self.model.world != managym.WORLD_SETUP:
+            if model is not None and model.world != managym.WORLD_SETUP:
                 raise ValueError(
                     "a deck source requires the complete world policy vocabulary"
                 )
-        if self.model.recent_events and (
-            self.model.world is None or not 1 <= self.observation.max_events <= 32
+        if (
+            model is not None
+            and model.recent_events
+            and (model.world is None or not 1 <= self.observation.max_events <= 32)
         ):
             raise ValueError("recent events require a world and 1..32 event rows")
         memory = (
@@ -309,7 +323,7 @@ class SelfPlay(BaseModel):
             self.observation.max_decision_references,
             self.observation.max_decision_members,
         )
-        if self.model.decision_memory != "none" and not all(memory):
+        if model is not None and model.decision_memory != "none" and not all(memory):
             raise ValueError("decision memory requires all four decision capacities")
         if memory[0] and None in (
             self.collection_rows,
@@ -358,24 +372,30 @@ class SelfPlay(BaseModel):
                 raise ValueError(
                     f"{name} co-training requires run_settings.record_games > 0"
                 )
-        if self.hand_belief is not None:
-            self.hand_belief.encoder_config(self.model)
         if self.scene is not None:
             if self.checkpoint_learner:
                 raise ValueError(
                     "checkpoint_learner=True requires a learner milestone fork reader. "
                     "Scene has no fork reader. Set checkpoint_learner=False for Scene."
                 )
-            if self.model.recent_events or self.model.decision_memory != "none":
-                raise ValueError("Scene training requires history to be disabled")
             if self.pretrained is not None or self.teacher is not None:
                 raise ValueError("Scene training requires fresh weights")
             if self.deck_belief is not None or self.hand_belief is not None:
                 raise ValueError("Scene training has no belief co-training")
-        self.observation = self.observation.model_copy(
-            update={"policy_history_version": 1 if self.model.recent_events else 0}
-        )
+            SceneSpace.from_config(self.observation)
+        else:
+            assert model is not None
+            if self.hand_belief is not None:
+                self.hand_belief.encoder_config(model)
+            self.observation = self.observation.model_copy(
+                update={"policy_history_version": int(model.recent_events)}
+            )
         return self
+
+    @property
+    def v11_model(self) -> ModelConfig:
+        assert self.model is not None
+        return self.model
 
 
 def root_match(settings: SelfPlay) -> MatchConfig:
@@ -440,7 +460,7 @@ def self_play_collector(
             )
         if (
             settings.snapshot.signal == "wdl_entropy"
-            and settings.model.value_kind != "categorical_wdl"
+            and (settings.scene or settings.v11_model).value_kind != "categorical_wdl"
         ):
             raise ValueError(
                 "wdl_entropy requires a categorical_wdl critic or a custom scorer"
@@ -599,7 +619,7 @@ def teacher_policy(
     if (
         kickstart is not None
         and kickstart.value_weight > 0
-        and settings.model.value_kind == "categorical_wdl"
+        and settings.v11_model.value_kind == "categorical_wdl"
         and teacher.config.value_kind != "categorical_wdl"
     ):
         raise ValueError(
@@ -671,7 +691,7 @@ def create(
         backend.seed(seed)
         agent = backend.runtime.create_policy(
             space,
-            settings.model,
+            settings.v11_model,
             pretrained=published,
             precision=settings.precision,
             bucketed_shapes=settings.bucketed_shapes,
@@ -969,7 +989,10 @@ def step(
                     targets=targets,
                     **({"teacher": teacher} if teacher is not None else {}),
                 )
-                if settings.model.decision_memory != "none":
+                if (
+                    settings.model is not None
+                    and settings.model.decision_memory != "none"
+                ):
                     metrics["decision_memory"] = learner.agent.memory_gates()
                 backend.runtime.synchronize(device)
                 if plan is not None:
@@ -1220,7 +1243,7 @@ def resume_training(
     model = (
         asdict(settings.scene)
         if settings.scene is not None
-        else settings.model.checkpoint_payload()
+        else settings.v11_model.checkpoint_payload()
     )
     learning = settings.learning.model_dump(mode="json")
     agent = learner.agent
@@ -1232,7 +1255,9 @@ def resume_training(
         if settings.scene is None:
             if "model" not in admitted:
                 raise ValueError("saved v11 training attempt has no model")
-            resume_model(ModelConfig.from_checkpoint(admitted["model"]), settings.model)
+            resume_model(
+                ModelConfig.from_checkpoint(admitted["model"]), settings.v11_model
+            )
         resume_observation(
             ObservationConfig.from_checkpoint(admitted["observation"]),
             settings.observation,
@@ -1266,7 +1291,9 @@ def resume_training(
             )
         if counts.model is not None:
             if settings.scene is None:
-                resume_model(ModelConfig.from_checkpoint(counts.model), settings.model)
+                resume_model(
+                    ModelConfig.from_checkpoint(counts.model), settings.v11_model
+                )
             elif "width" in counts.model:
                 if counts.model != model:
                     raise ValueError("saved Scene architecture differs from this run")
@@ -1324,7 +1351,7 @@ def hand_trainer(
     return backend.hand_prediction_fit.create_hand_prediction_trainer(
         settings.hand_belief,
         learner.agent.observation_space,
-        settings.model,
+        settings.v11_model,
         seed=seed,
         device=settings.device,
     )

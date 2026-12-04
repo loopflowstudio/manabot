@@ -655,6 +655,69 @@ retained play. Both used their sole attempts, and Etude confirmed their
 shared L4 rental ended. The four-run u300 grid is unavailable under the
 current launches, and the condition for the scaling comparison is unmet.
 
+### Frozen trial closed on 2026-12-04 UTC
+
+All four runs on `06dc2acf6d65` used their sole attempts and stopped when
+the second unreadable game in a 100-game window exceeded the 1% allowance.
+The four Etude ledgers passed SHA-256 verification. CPU replay reproduced
+each retained failure at its original native decision. Across the ledgers,
+21 failures were flashback routes that Scene could not read, and five were
+Force of Negation payments whose exile-from-hand term failed word admission.
+
+| Seed | Encoder | Last update | Flashback | Exile payment | First-64 action drops | Ledger SHA-256 prefix |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| 40901 | Packed GRU | 48 | 9 | 2 | 4,417 | `dcf096d3b95c6069` |
+| 40901 | Transformer | 49 | 6 | 1 | 12 | `89e9bf65fbc63364` |
+| 40902 | Packed GRU | 11 | 2 | 1 | 598 | `acfba75262ba1873` |
+| 40902 | Transformer | 19 | 4 | 1 | 250,337 | `7777e2e97b9fb93c` |
+
+The frozen comparison produced 0 of 4 u300 policies and 0 of 1,024
+planned encoder endpoint games. It establishes that this revision could
+not sustain the TLA workload at the 1% allowance. Encoder strength and
+scaling remain unmeasured. The launcher marked both rentals deleted.
+The seed 40902 window ended at 09:08 UTC with about USD 0.28 in launcher
+spend, and 40901 at 09:17 with about USD 0.41. The experiment ledger showed
+about USD 1.31 committed of USD 13.00, including the bench.
+
+### Fresh encoder comparison amendment, 2026-12-04 UTC
+
+Start both encoders from fresh weights on one corrected revision, with
+seeds 40901 and 40902 and a u300 endpoint. The repair adds the selected
+flashback price to the offer, records the exile consequence on the
+announced and stacked spell, and admits the exile-from-hand payment word.
+
+```sh
+doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
+  python -m experiments.replay_scene_scale_failures /tmp/scene-scale-ledgers --source r2://manabot/jobs
+```
+
+The rebuilt extension read all 26 prefixes with byte-identical native frames
+and the same next-state digest across 132 native action branches and 90
+Command branches (`b60121ffc85909ea5516b7395b582c798757d5afd95924fe83439a57254a61bd`).
+On these inputs, both w160l8 encoders matched train-mode collection to the
+learner before and after one fused Adam step in Torch float32 on CPU. The
+largest legal log-probability difference was `2.38e-7`. Critic differences
+peaked at `4.77e-7` for GRU and `9.54e-7` for Transformer. Reloaded
+checkpoints reproduced logits and values exactly.
+
+Both trophy recipes completed a fresh CPU update without nonfinite values
+or rejected steps. Etude reopened each raw checkpoint and delivered four
+valid Command-replayed legs against the pinned `screen-ep2@40901` control,
+with zero mismatches, then rendered the smoke report.
+
+| Encoder | Collection s | Learning s | Max selected behavior log-ratio | Raw u1 SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| Packed GRU | 5.15 | 1.19 | `1.19e-7` | `8a190fb79e8ef0253174926f2718f9c276a590f2cd11eebab501034f89c62a5e` |
+| Transformer | 6.78 | 2.26 | `5.96e-8` | `18db7805d6f8a6fb9dff87d9357dce2038a76c23337ffa920481d15c17b7ef6d` |
+
+Run the CUDA BF16 parity gate on the fresh pair's L4 placement.
+For each seed, verify colocated writers started before either u0 for
+equal-time admission. Keep the 1% unreadable allowance and the equal-time
+switch bar of at least 55% with a 95% whole-deal lower bound above 50%.
+Use the same 64 held-out deals, archived controls and USD 12 fresh-pair
+allocation within the USD 24 study ceiling. The new freeze will bind
+the corrected commit and the new Etude run IDs.
+
 ### Wide critic diagnostic
 
 With a fixed forward mode at w384l4, both printings paths use the same
@@ -678,8 +741,8 @@ Command replay over all four crossed deck/seat legs per deal:
 
 - **Primary endpoints (64 deals, `held_out_deal(0..63)`):**
   - `w160l8-transformer` vs `w160l8-gru` across all four seed pairings (1,024
-    crossed games) at `u300`. The startup evidence above rules out the pooled
-    equal-time series.
+    crossed games) at `u300`. Equal-time scoring for the fresh pair requires
+    verified shared writer starts as described above.
   - Each trained arm vs `native-v4` (fresh Torch `float32` games; archived
     heuristic curves stay out of primary tables).
   - `w160l8` arms vs archived `v11 w160l8` (`screen-ep1@4090{1,2}` and

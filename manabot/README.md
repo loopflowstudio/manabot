@@ -1359,6 +1359,9 @@ from manabot.scene.config import SceneConfig
 scene = SceneConfig(width=64, heads=4, depth=2, encoder="gru")
 ```
 
+Pass the configuration as `SelfPlay.scene` with history-free observation
+settings. Scene supplies the architecture for the training attempt.
+
 Scalar and vector evaluation can seat both families in one game. Automatic
 paired evaluation selects a common Torch device for each deal with a Scene
 seat, and batch results record the device each deal used. Scene training starts
