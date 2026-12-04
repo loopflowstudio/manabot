@@ -76,7 +76,9 @@ class DecisionMemory(nn.Module):
         board_width = self.memory_type.shape[-1]
         # Empty histories bypass recurrence/attention and produce exactly zero,
         # including the type embedding, in both encoders.
-        if not rows.schedule.sizes and (rows.fold is None or not rows.fold.node_count):
+        if rows.schedule.gather.numel() == 0 and (
+            rows.fold is None or not rows.fold.node_count
+        ):
             return self.memory_type.new_zeros((batch, self.summaries, board_width))
         details = self.detail_map(
             torch.cat(
@@ -133,42 +135,7 @@ class DecisionMemory(nn.Module):
             )
         )
         if self.gru is not None:
-            if rows.fold is not None:
-                # A predecessor is evaluated once per execution chunk. Shared
-                # descendants contribute gradients to that same state; no state
-                # survives the forward/backward or a parameter update.
-                states = self.gru.weight_ih_l0.new_zeros((rows.fold.node_count + 1, 64))
-                if rows.fold.root_states is not None:
-                    assert rows.fold.root_nodes is not None
-                    states = states.index_copy(
-                        0, rows.fold.root_nodes, rows.fold.root_states.to(states.dtype)
-                    )
-                for level in rows.fold.levels:
-                    output, hidden = packed_gru(
-                        self.gru,
-                        records[level.records],
-                        level.schedule.sizes,
-                        states[level.parents],
-                    )
-                    states = (
-                        states.index_copy(0, level.record_nodes, output)
-                        if level.record_nodes is not None
-                        else states.index_copy(
-                            0, level.nodes, hidden[level.schedule.restore]
-                        )
-                    )
-                if rows.fold.retain is not None:
-                    rows.fold.retain(states, references)
-                summaries = self._summaries(states[rows.fold.tails])
-                return summaries * (rows.fold.tails != 0)[:, None, None]
-            _, hidden = packed_gru(
-                self.gru,
-                records[rows.schedule.gather],
-                rows.schedule.sizes,
-            )
-            summaries = self._summaries(hidden[rows.schedule.restore])
-            result = summaries.new_zeros((batch, self.summaries, board_width))
-            return result.index_copy(0, rows.nonempty_batches, summaries)
+            return self._encode_gru(records, references, rows, batch, board_width)
         assert self.transformer is not None and self.queries is not None
         lengths = rows.lengths.to(records.dtype)
         recency = (lengths[rows.record_batches] - 1 - rows.record_slots)[:, None] / 128
@@ -202,3 +169,51 @@ class DecisionMemory(nn.Module):
         )
         nonempty = present.any(1).to(summaries.dtype)
         return self.join_norm(summaries) * nonempty[:, None, None]
+
+    @torch.compiler.disable
+    def _encode_gru(
+        self,
+        records: torch.Tensor,
+        references: torch.Tensor,
+        rows: MemoryRows[torch.Tensor],
+        batch: int,
+        board_width: int,
+    ) -> torch.Tensor:
+        """Run packed GRU folds outside Dynamo so variable schedules do not recompile."""
+        assert self.gru is not None
+        if rows.fold is not None:
+            # A predecessor is evaluated once per execution chunk. Shared
+            # descendants contribute gradients to that same state; no state
+            # survives the forward/backward or a parameter update.
+            states = self.gru.weight_ih_l0.new_zeros((rows.fold.node_count + 1, 64))
+            if rows.fold.root_states is not None:
+                assert rows.fold.root_nodes is not None
+                states = states.index_copy(
+                    0, rows.fold.root_nodes, rows.fold.root_states.to(states.dtype)
+                )
+            for level in rows.fold.levels:
+                output, hidden = packed_gru(
+                    self.gru,
+                    records[level.records],
+                    level.schedule.sizes,
+                    states[level.parents],
+                )
+                states = (
+                    states.index_copy(0, level.record_nodes, output)
+                    if level.record_nodes is not None
+                    else states.index_copy(
+                        0, level.nodes, hidden[level.schedule.restore]
+                    )
+                )
+            if rows.fold.retain is not None:
+                rows.fold.retain(states, references)
+            summaries = self._summaries(states[rows.fold.tails])
+            return summaries * (rows.fold.tails != 0)[:, None, None]
+        _, hidden = packed_gru(
+            self.gru,
+            records[rows.schedule.gather],
+            rows.schedule.sizes,
+        )
+        summaries = self._summaries(hidden[rows.schedule.restore])
+        result = summaries.new_zeros((batch, self.summaries, board_width))
+        return result.index_copy(0, rows.nonempty_batches, summaries)

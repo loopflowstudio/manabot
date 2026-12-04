@@ -162,6 +162,16 @@ class TargetPracticeVector:
             for key in ("terminated", "truncated", "rewards"):
                 self.buffers[key][row] = 0
 
+    def _acting_player_clocks(self, slots: list[int]) -> list[list[int]]:
+        readings = []
+        for slot in slots:
+            env = self.envs[slot]
+            clocks = None if env is None else env._engine._acting_player_clocks()
+            if clocks is None:
+                raise ValueError(f"no target decision in slot {slot}")
+            readings.append(clocks)
+        return readings
+
     def current_agent_indices(self) -> list[int]:
         return [
             int(env.last_raw_obs.agent.player_index) if env is not None else -1
