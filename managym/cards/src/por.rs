@@ -1,6 +1,6 @@
 //! Portal.
 use managym_state::{
-    ability::{Effect, EffectValue, LibraryEnd, ObjectSelector, PlayerSelector},
+    ability::{Ability, Effect, EffectValue, LibraryEnd, ObjectSelector, PlayerSelector},
     card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
     mana::ManaCost,
     predicate::CardPredicate,
@@ -8,7 +8,7 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![cruel_tutor(), raging_goblin(), wind_drake()]
+    vec![cruel_tutor(), raging_goblin(), wind_drake(), wood_elves()]
 }
 
 fn raging_goblin() -> CardDefinition {
@@ -67,25 +67,50 @@ fn cruel_tutor() -> CardDefinition {
             spell_effects: vec![
                 // "then shuffle and put that card on top": the shuffle precedes
                 // the placement, so the found card ends on top.
-                Effect::SelectCards {
-                    may: false,
-                    distinct_names: false,
-                    from: ObjectSelector::Zone(ZoneType::Library),
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: EffectValue::Fixed(1),
-                    effects: vec![
+                Effect::select_cards(
+                    ObjectSelector::Zone(ZoneType::Library),
+                    CardPredicate::default(),
+                    0,
+                    EffectValue::Fixed(1),
+                    vec![
                         Effect::ShuffleLibrary,
                         Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top),
                     ],
-                    if_declined: vec![Effect::ShuffleLibrary],
-                },
+                    vec![Effect::ShuffleLibrary],
+                ),
                 Effect::LoseLife {
                     player: PlayerSelector::You,
                     amount: EffectValue::Fixed(2),
                 },
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn wood_elves() -> CardDefinition {
+    let text_box = "When this creature enters, search your library for a Forest card, put that card onto the battlefield, then shuffle.";
+    CardDefinition {
+        key: "por.wood_elves",
+        scryfall_id: "b7f1fb90-5c85-46a5-802d-248cc0250921",
+        printed: PrintedCharacteristics {
+            name: "Wood Elves".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Scout".into()],
+            power: Some(1),
+            toughness: Some(1),
+            // Any Forest card, basic or not.
+            abilities: vec![Ability::enters(vec![Effect::search_library(
+                CardPredicate::subtype("Forest"),
+                EffectValue::Fixed(1),
+                vec![Effect::put_onto_battlefield(
+                    ObjectSelector::Selected,
+                    false,
+                )],
+            )])],
             text_box: text_box.into(),
             ..Default::default()
         },

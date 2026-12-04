@@ -94,6 +94,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     // the binding no longer counts the cards still to discard.
     (Variant, "EventBinding::Discard", None),
     (Structure, "/EventBinding::Discard", None),
+    // "Discard a card at random" is a random `SelectCards` from the hand.
+    (Variant, "Effect::DiscardAtRandom", None),
     // Counter removal costs use the existing RemoveCounters token.
     (Variant, "CostComponent::Remove", None),
     (Structure, "/CostComponent::Remove", None),

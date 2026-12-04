@@ -7,7 +7,10 @@
 use crate::state::card::SpellProfile;
 #[cfg(test)]
 use crate::state::player::ManaFloats;
-use std::{collections::VecDeque, sync::Arc};
+use std::{
+    collections::VecDeque,
+    sync::{Arc, OnceLock},
+};
 
 use rand::seq::SliceRandom;
 
@@ -15,7 +18,10 @@ use crate::cards::names::NameOption;
 use crate::state::binding::{ObjectBinding, ZoneSelection};
 
 use crate::{
-    agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
+    agent::{
+        action::{Action, ActionSpace, ActionSpaceKind, AgentError},
+        effect_execution::EncodedCharacteristics,
+    },
     flow::{
         event::GameEvent,
         game::{CastChoices, Game},
@@ -193,6 +199,34 @@ pub struct ResolutionTarget {
     pub division: i32,
 }
 
+/// Exact battlefield appearance retained by a Move. Frames and their forks
+/// share the batch until another instruction replaces it.
+#[derive(Debug, serde::Serialize)]
+#[serde(transparent)]
+pub(crate) struct RetainedDeparture {
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub object: ObjectId,
+    #[serde(skip)]
+    pub characteristics: OnceLock<Box<EncodedCharacteristics>>,
+}
+
+impl RetainedDeparture {
+    pub fn new(object: ObjectId) -> Self {
+        Self {
+            object,
+            characteristics: Default::default(),
+        }
+    }
+}
+
+impl PartialEq for RetainedDeparture {
+    fn eq(&self, other: &Self) -> bool {
+        self.object == other.object
+    }
+}
+
+impl Eq for RetainedDeparture {}
+
 /// Everything a resolving spell/ability needs while its effects execute,
 /// including what's left to do if it suspends for a decision.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -281,11 +315,8 @@ pub struct EffectFrame {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub moved: Vec<ObjectId>,
     /// One pre-move battlefield appearance per committed departure, including melds.
-    #[serde(
-        skip_serializing_if = "Vec::is_empty",
-        serialize_with = "crate::state::game_object::exact"
-    )]
-    pub moved_from: Vec<ObjectId>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) moved_from: Arc<[RetainedDeparture]>,
     /// Whether `Effect::Reveal` revealed the `selected` objects; a later
     /// placement of one on top of its library keeps it public ("reveal it,
     /// then shuffle and put that card on top"). Inline as a flag: the frame
@@ -416,7 +447,7 @@ impl EffectFrame {
             selected_library_top: false,
             selected_from: None,
             moved: Vec::new(),
-            moved_from: Vec::new(),
+            moved_from: Arc::default(),
             chosen: None,
             created: Vec::new(),
             targets: Vec::new(),
@@ -1306,6 +1337,16 @@ impl Decision {
     }
 }
 
+/// Where "the rest on the bottom of your library" goes: in a random order or
+/// in the order its owner chooses.
+fn bottom_end(random_order: bool) -> LibraryEnd {
+    if random_order {
+        LibraryEnd::BottomRandom
+    } else {
+        LibraryEnd::Bottom
+    }
+}
+
 /// Front-face resolution casts use the published card-selection action.
 fn resolution_cast_action(player: PlayerId, object: ObjectId, cast: CastChoices) -> Action {
     if cast.profile.is_front() {
@@ -1995,7 +2036,7 @@ impl Game {
                 | EventBinding::Destroyed
         ) {
             frame.moved.clear();
-            frame.moved_from.clear();
+            let mut departures = Vec::new();
             for (pending, result) in batch.events.iter().zip(results) {
                 if !result.committed
                     || (batch.binding == EventBinding::OwnSacrifices
@@ -2012,9 +2053,10 @@ impl Game {
                     ..
                 } = pending.event
                 {
-                    frame.moved_from.push(object_id);
+                    departures.push(RetainedDeparture::new(object_id));
                 }
             }
+            frame.moved_from = departures.into();
         }
         match batch.binding {
             EventBinding::None
@@ -3681,8 +3723,7 @@ impl Game {
                     self.library_order_decision(
                         player,
                         std::mem::take(looked),
-                        LibraryEnd::Bottom,
-                        *random_order,
+                        bottom_end(*random_order),
                     )
                 } else {
                     Some(suspended.decision)
@@ -3712,7 +3753,7 @@ impl Game {
                 }
                 let rest = std::mem::take(looked);
                 let decision =
-                    self.library_order_decision(*player, rest, LibraryEnd::Bottom, *random_order);
+                    self.library_order_decision(*player, rest, bottom_end(*random_order));
                 self.continue_resolution(suspended.frame, decision);
                 Ok(())
             }
@@ -3743,7 +3784,7 @@ impl Game {
                 if *next == object_ids.len() {
                     // The order is chosen one card at a time. Only the whole
                     // placement can expose a new top or retire an appearance.
-                    self.place_library_order(*player, object_ids, *end, false);
+                    self.place_library_order(*player, object_ids, *end);
                     self.run_frame(suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -4320,14 +4361,7 @@ impl Game {
 
     /// The top `count` objects of `player`'s library, including transient visitors.
     pub(crate) fn library_top_objects(&self, player: PlayerId, count: usize) -> Vec<ObjectId> {
-        self.state
-            .zones
-            .zone_objects(ZoneType::Library, player)
-            .iter()
-            .rev()
-            .take(count)
-            .copied()
-            .collect()
+        self.library_from_top(player).take(count).collect()
     }
 
     /// The top card of `player`'s library.
@@ -4482,16 +4516,15 @@ impl Game {
             .collect()
     }
 
-    /// Random placement and owner-chosen placement share the same library
-    /// move. A singleton is forced and needs no pending choice.
+    /// The owner chooses the order of two or more cards put at one end of
+    /// their library; a random order and a single card need no choice.
     fn library_order_decision(
         &mut self,
         player: PlayerId,
         mut objects: Vec<ObjectId>,
         end: LibraryEnd,
-        random_order: bool,
     ) -> Option<Decision> {
-        if !random_order && objects.len() > 1 {
+        if end != LibraryEnd::BottomRandom && objects.len() > 1 {
             return Some(Decision::OrderLibrary {
                 player,
                 object_ids: objects,
@@ -4499,33 +4532,60 @@ impl Game {
                 end,
             });
         }
-        self.place_library_order(player, &mut objects, end, random_order);
+        self.place_library_order(player, &mut objects, end);
         None
     }
 
-    fn place_library_order(
+    /// Put cards already in `player`'s library at `end`, first to draw
+    /// first, replacing each id with the card's new appearance. An owner
+    /// who chose the order remembers it; a random order (CR 401.4) is
+    /// known to nobody, but a single card's place is fixed.
+    pub(crate) fn place_library_order(
         &mut self,
         player: PlayerId,
         objects: &mut [ObjectId],
         end: LibraryEnd,
-        random_order: bool,
     ) {
-        if random_order {
-            objects.shuffle(self.state.rng_mut());
-        }
-        match end {
-            LibraryEnd::Bottom => {
-                for object in objects.iter_mut() {
-                    *object = self.put_on_bottom_of_library(*object);
-                }
+        match (end, &mut *objects) {
+            (LibraryEnd::Top, _) => return self.put_on_top_of_library(player, objects),
+            (LibraryEnd::BottomRandom, []) => return,
+            (LibraryEnd::BottomRandom, [object])
+                if self.state.zones.top(ZoneType::Library, player) == Some(*object) =>
+            {
+                // Everyone can track a single top card moving to the bottom.
+                let bottom = self.state.zones.size(ZoneType::Library, player) - 1;
+                self.state.known_library_mut(player).move_top_to(bottom);
+                *object = self.place_in_library(player, *object, 0);
+                self.assert_library_knowledge();
+                return;
             }
-            LibraryEnd::Top => self.put_on_top_of_library(player, objects),
+            (LibraryEnd::BottomRandom, _) => objects.shuffle(self.state.rng_mut()),
+            (LibraryEnd::Bottom, _) => {}
         }
-        if random_order {
-            self.forget_library_order(player);
-        } else if end == LibraryEnd::Bottom {
+        for object in objects.iter_mut() {
+            *object = self.put_on_bottom_of_library(*object);
+        }
+        if end == LibraryEnd::Bottom {
             self.remember_library_objects(player, objects);
+        } else if objects.len() > 1 {
+            self.forget_library_order(player);
         }
+    }
+
+    /// Group cards by the owner whose library they go to, in first-seen order.
+    pub(crate) fn by_library_owner(
+        &self,
+        objects: impl IntoIterator<Item = ObjectId>,
+    ) -> Vec<(PlayerId, Vec<ObjectId>)> {
+        let mut groups: Vec<(PlayerId, Vec<ObjectId>)> = Vec::new();
+        for object in objects {
+            let owner = self.state[object].owner;
+            match groups.iter_mut().find(|(seat, _)| *seat == owner) {
+                Some((_, mine)) => mine.push(object),
+                None => groups.push((owner, vec![object])),
+            }
+        }
+        groups
     }
 
     fn finish_card_selection(&mut self, suspended: SuspendedResolution) {
@@ -4674,8 +4734,6 @@ impl Game {
         self.assert_library_knowledge();
     }
 
-    /// Put each of `cards` still in exile on the bottom of its owner's
-    /// library, in a random order (cascade, CR 702.85a).
     /// Close a resolution cast window: with nothing cast, its "if you don't"
     /// instructions run next in `frame`; offered exiled cards not cast go
     /// where the window says.
@@ -4693,18 +4751,23 @@ impl Game {
                     }
                 }
             }
-            Leftover::Bottom(objects) => self.put_exiled_on_bottom_in_random_order(objects),
-        }
-    }
-
-    pub(crate) fn put_exiled_on_bottom_in_random_order(&mut self, mut objects: Vec<ObjectId>) {
-        objects.retain(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile));
-        objects.shuffle(self.state.rng_mut());
-        for object in objects {
-            // The top insertion is temporary, so expose only the final order.
-            let object =
-                self.move_object_with_entry(object, ZoneType::Library, ZoneEntry::default());
-            self.put_on_bottom_of_library(object);
+            // Cascade (CR 702.85a): the exiled cards not cast go to the
+            // bottom of their owner's library in a random order.
+            Leftover::Bottom(objects) => {
+                let mut arrived = Vec::with_capacity(objects.len());
+                for object in objects {
+                    if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
+                        arrived.push(self.move_object_with_entry(
+                            object,
+                            ZoneType::Library,
+                            ZoneEntry::default(),
+                        ));
+                    }
+                }
+                for (owner, mut mine) in self.by_library_owner(arrived) {
+                    self.place_library_order(owner, &mut mine, LibraryEnd::BottomRandom);
+                }
+            }
         }
     }
 
@@ -4719,7 +4782,7 @@ impl Game {
     pub(crate) fn reorder_in_library(&mut self, object: ObjectId, end: LibraryEnd) -> ObjectId {
         let owner = self.state[object].owner;
         let index = match end {
-            LibraryEnd::Bottom => 0,
+            LibraryEnd::Bottom | LibraryEnd::BottomRandom => 0,
             LibraryEnd::Top => usize::MAX,
         };
         self.reposition_library_object(owner, object, index)
@@ -4749,92 +4812,28 @@ impl Game {
     }
 
     /// Reveal cards from the top of `player`'s library until one matches
-    /// `predicate`; it moves to `to` (hand immediately, or battlefield as a
-    /// returned entry proposal) and the cards revealed before it go to the
-    /// bottom in a random order. The cards never leave the library while
-    /// revealed, so the match leaves a public position and a single passed
-    /// card keeps every fact below it and is publicly known on the bottom.
+    /// `predicate` (CR 701.20a), returning the match and the cards revealed
+    /// before it, from the top. The cards stay in the library while
+    /// revealed, so both seats learn them and their positions; the caller's
+    /// instructions move them.
     pub(crate) fn reveal_until(
         &mut self,
         player: PlayerId,
         predicate: &CardPredicate,
-        to: ZoneType,
         asker: Asker<'_>,
-    ) -> Option<crate::flow::proposed_event::ProposedEvent> {
-        let from_top: Vec<ObjectId> = self.library_from_top(player).collect();
-        let hit = from_top
-            .iter()
-            .position(|object| self.object_matches_predicate(*object, predicate, asker));
-        let passed_count = hit.unwrap_or(from_top.len());
-        self.remember_decklist(
-            player,
-            &from_top[..passed_count + usize::from(hit.is_some())],
-        );
-        let passed = from_top[..passed_count].to_vec();
-        for object in &passed {
-            self.emit(GameEvent::CardRevealed {
-                owner: player,
-                definition: self.state[*object].definition_id,
-            });
+    ) -> (Option<ObjectId>, Vec<ObjectId>) {
+        let mut revealed = Vec::new();
+        let found = self
+            .library_from_top(player)
+            .inspect(|&object| revealed.push(object))
+            .find(|&object| self.object_matches_predicate(object, predicate, asker));
+        self.reveal_cards(&revealed);
+        self.reveal_library_objects(player, &revealed);
+        self.remember_library_objects(player, &revealed);
+        if found.is_some() {
+            revealed.pop();
         }
-        let mut battlefield_move = None;
-        if let Some(index) = hit {
-            let found = from_top[index];
-            let entry = ZoneEntry {
-                inspected_library_departure: true,
-                ..ZoneEntry::default()
-            };
-            match to {
-                ZoneType::Battlefield => {
-                    self.emit(GameEvent::CardRevealed {
-                        owner: player,
-                        definition: self.state[found].definition_id,
-                    });
-                    battlefield_move = Some(self.zone_move_proposal(
-                        found,
-                        ZoneType::Battlefield,
-                        ZoneEntry {
-                            controller: Some(player),
-                            ..entry
-                        },
-                    ));
-                }
-                ZoneType::Hand => self.reveal_object_to_hand(found, player, entry),
-                other => unreachable!("RevealUntil expects Hand or Battlefield, got {other:?}"),
-            }
-        }
-        match passed.as_slice() {
-            [] => {}
-            [top] => {
-                let definition = self.state[*top].definition_id;
-                let knowledge = self.state.known_library_mut(player);
-                for view in [&mut knowledge.public, &mut knowledge.own] {
-                    view.insert(0, definition);
-                    LibraryKnowledge::bound(view);
-                }
-                self.place_entrant_on_bottom(*top);
-            }
-            _ => {
-                let mut rest = passed;
-                rest.shuffle(self.state.rng_mut());
-                for object in rest {
-                    self.reposition_library_object(player, object, 0);
-                }
-            }
-        }
-        battlefield_move
-    }
-
-    /// Put the top card of its owner's library on the bottom ("on the bottom
-    /// of its owner's library"), as a card that has just entered on top. Its
-    /// position is public, so this is no private permutation: facts about the
-    /// cards above it keep their places from the top.
-    pub(crate) fn place_entrant_on_bottom(&mut self, object: ObjectId) {
-        let owner = self.state[object].owner;
-        let bottom = self.state.zones.size(ZoneType::Library, owner) - 1;
-        self.state.known_library_mut(owner).move_top_to(bottom);
-        self.place_in_library(owner, object, 0);
-        self.assert_library_knowledge();
+        (found, revealed)
     }
 
     /// Arbitrary reorders invalidate positional facts at the mutation boundary.

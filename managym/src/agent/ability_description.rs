@@ -9,10 +9,10 @@ use crate::state::{
         Ability, Actor, Aggregate, ArithmeticOp, AttackSize, CastFrom, CastManaValue, CastWindow,
         CompareOp, Condition, CopyTargets, DamageKind, DamageRecipientFilter, DayNight,
         DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, EntryCounters, Except,
-        HistoryTurn, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
-        SpellTargetQuantifier, TargetRequirement, TargetSpec, TriggerCondition, TriggerRule,
-        TriggerSubject, TurnCount, TurnStep, Whose,
+        HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, LinkedGrant,
+        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope,
+        SpellTargetFilter, SpellTargetQuantifier, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerRule, TriggerSubject, TurnCount, TurnStep, Whose,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -2338,7 +2338,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             _ => format!("{} sacrifices {} they control", player_description(who), selector_description(triggering, what)),
         },
         Move { what, to, tapped, transformed, attacking, under, with_counter, add_type, linked, library_end, unrevealed, face_down: _, attach_to } => {
-            if let Some(end) = library_end { format!("Put {} on the {} of its owner's library", selector_description(triggering, what), format!("{end:?}").to_lowercase()) }
+            if let Some(end) = library_end { format!("Put {} {} of its owner's library", selector_description(triggering, what), match end { LibraryEnd::Top => "on the top", LibraryEnd::Bottom => "on the bottom", LibraryEnd::BottomRandom => "in a random order on the bottom" }) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
             else {
                 let mut text = move_description(triggering, what, *to, *tapped, *transformed, *attacking, under.as_ref(), with_counter.as_ref(), *linked);
@@ -2384,6 +2384,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         MillCards { count, target: None, .. } => format!("Mill {} cards", value_description(triggering, count)),
         MillCards { count, target: Some(target), .. } => format!("{} mills {} cards", target_description(target), value_description(triggering, count)),
         MillUntil { player, predicate } => format!("{} reveals cards from the top of their library until they reveal {}, then puts those cards into their graveyard", player_description(player), predicate_description(predicate, "card")),
+        SelectCards { from: ObjectSelector::Zone(ZoneType::Hand), predicate, max, random: true, effects, .. } if effects == &[Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard)] && *predicate == CardPredicate::default() => format!("Discard {} at random", match max { EffectValue::Fixed(1) => "a card".to_string(), max => format!("{} cards", value_description(triggering, max)) }),
+        SelectCards { from, predicate, max, random: true, effects, if_declined, .. } => format!("Choose {} {} at random from {}: {}. If none: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined)),
         SelectCards { from, predicate, max_mana_value, min, max, distinct_names, effects, if_declined, .. } => {
             let mv = max_mana_value.as_ref().map(|v| format!(" with mana value {} or less", value_description(triggering, v))).unwrap_or_default();
             let names = if *distinct_names { " with different names" } else { "" };
@@ -2420,7 +2422,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ChooseValue { kind, effects } => format!("Choose a {kind:?}. {}", effects_description_in(triggering, effects)),
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
         EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
-        DiscardAtRandom => "Discard a card at random".into(),
         DiscardHand { who } => format!("Discard the entire hand of {}", player_description(who)),
         Discard { what: ObjectSelector::You, count: 1 } => "Discard a card".into(),
         Discard { what, count } => format!("{} discards {count} card{}", selector_subject(triggering, what), if *count == 1 { "" } else { "s" }),
@@ -2584,13 +2585,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         RestoreController(_) => return None,
         ShuffleGraveyardIntoLibrary => "Shuffle your graveyard into your library".to_string(),
         Reveal { what } => format!("Reveal {}", selector_description(triggering, what)),
-        RevealUntil { predicate, to } => format!(
-            "Reveal cards from the top of your library until you reveal a {} card. Put that card {} and the rest on the bottom of your library in a random order",
+        RevealUntil { predicate, effects } => format!(
+            "Reveal cards from the top of your library until you reveal a {} card: {}",
             predicate_description(predicate, "card"),
-            match to {
-                ZoneType::Battlefield => "onto the battlefield",
-                _ => "into your hand",
-            }
+            effects_description_in(triggering, effects)
         ),
         RevealHandDiscardChosen { target, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", target_description(target), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
         OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", target_description(target)),

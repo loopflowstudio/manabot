@@ -50,7 +50,7 @@ impl From<StateLibraryEnd> for LibraryEnd {
     fn from(end: StateLibraryEnd) -> Self {
         match end {
             StateLibraryEnd::Top => Self::Top,
-            StateLibraryEnd::Bottom => Self::Bottom,
+            StateLibraryEnd::Bottom | StateLibraryEnd::BottomRandom => Self::Bottom,
         }
     }
 }

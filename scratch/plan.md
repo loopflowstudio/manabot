@@ -156,3 +156,162 @@ rg -n "\t(rejected|deferred)\t" experiments/ledger.tsv | head -n 15
 - Post-pass-4 note E (Drop): "set ledger" in card skills and "experiment ledger" do not collide.
 - Concept-review note 5 (Drop): `managym/academy/AGENTS.md` pointer and one test file holding both guide budgets and ledger schema are fine at this size.
 - Codex started inside `managym/cards/` exceeds its 32 KB combined cap (Drop: not the served use; revisit only if such sessions become common — open question 4).
+
+## MTG-703 card performance · 2026-12-04
+
+**Route to `optimize`.** Doubling the number of lands chosen from 8 to 16 multiplied retired instructions by 2.41 for Through the Forest Gate and 3.47 for Settle the Wreckage. Limit `engine-measure` to the sequence of `land-1` through `land-N` on those two boards, including the final pick that puts the lands onto the battlefield. The individual exile and land-entry steps grew approximately linearly. The aggregate result includes the cost of presenting each successive legal choice. Whether any of that cost is avoidable remains open. Shared costs confirmed on pre-existing workloads belong to `engine-performance`.
+
+### Curated benchmarks
+
+Apple M4 Max, 128 GiB, rustc 1.98.1. Base `9b7f9d32d` is the merge base with `origin/main`. Candidate engine `1f2ffdee7`. Both used the workspace default members and identical benchmark sources, built with `cargo build --locked --release --manifest-path managym/Cargo.toml --example bench_steps --example bench_search`. Each executable ran once under `/usr/bin/time -l` on the same host.
+
+| Benchmark | Base retired instructions | Candidate retired instructions | Change | Matching behavior digest |
+|---|---:|---:|---:|---|
+| `bench_steps`, 512 games | 36,919,219,807 | 36,493,289,257 | −1.15% | `14376018159429316568` over 117,146 decisions, zero capped games |
+| `bench_search`, 40 decisions per seed | 655,990,918,882 | 650,524,111,730 | −0.83% | Seeds 1, 2, 3 respectively: `10922039126271956452`, `8584956419611041454`, `2451713630975542384` |
+
+Search also matched all three full BLAKE3 score digests, every action count, 8,640 / 7,360 / 6,784 simulations and zero cap hits. The one-game and one-search-decision probes peaked below 34 MiB RSS. Both full benchmarks peaked below 35 MiB. The constructed run peaked at 41 MiB; the local runs were budgeted below 1 GiB.
+
+### New-card boards
+
+Each cell gives retired instructions in thousands, rounded to the nearest thousand. A local measurement build read macOS `proc_pid_rusage` (`ri_instructions`) immediately around each measured operation. Step cells are the median of the harness's three samples. Land totals sum those medians over every pick. The pile row sums the fork-and-determinize batches for all five splits of the same four cards, including both empty-pile cases.
+
+| Board and measured operation | Size 4 | Size 8 | Size 16 | Card boundary |
+|---|---:|---:|---:|---:|
+| Forest Gate, all land picks plus entry, two landfall observers | 2,322 | 5,505 | 13,287 | 17,572 at 20 |
+| Last Light, open library search with N distinct Dragons | 476 | 482 | 492 | Six hand Dragons offered after declining the library |
+| Getaway Barrel, reveal, random creature and random bottom | 189 | 207 | — | 229 at 13 |
+| Part in Friendship, reveal to depth N and random bottom in a 50-card library | 246 | 271 | 315 | 478 at 50 |
+| Riddles in the Dark, N opponent worlds per split | 2,632 | 5,215 | 10,404 | Four cards, five splits |
+| Settle the Wreckage, exile N attacking creatures including tokens | 483 | 768 | 1,342 | |
+| Settle the Wreckage, all N basic-land picks plus tapped entry, two landfall observers | 1,916 | 6,046 | 20,996 | |
+| Orcrist, choose Advisor and create N Treasures beside Fateful Discovery and Ravenhill Flock | 245 | 406 | 749 | |
+
+The committed harness reproduces the land-selection growth with allocation calls. Sum `allocations` over the `land-*` rows. Forest Gate used 1,414 / 3,179 / 7,192 calls and Settle used 1,102 / 2,471 / 5,686 at 4 / 8 / 16. The final land pick examined 10 / 18 / 34 trigger sources on each board.
+
+```sh
+cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- \
+  forest-gate last-light getaway-barrel part-in-friendship riddles-piles settle-wreckage orcrist-treasures \
+  --layers step:resolve,step:choice --allocations
+```
+
+The default-size step digest was `1e7555ef41165e625e7a3297be6f9c034db259415dd716bb98e5c6a1653e2fec`. Running Forest Gate alone at 20 gave `d0ef00fbc4c89ed3b243227d53288ba3252686ac62038fcb9b7933c1e139708f`. Friendship alone at 50 gave `864e7727b4c242178ea6b3233fa1562f13eec19564c98c3821ae356d67fccdba`. The instruction and allocation runs agreed on all three digests. All seven recipes also completed every default layer, including vector stepping and search, with digest `d44727a3f3b68ba6ff5771e69c3a7e58bb300ef1307165cf66fd6111963f7036`.
+
+## MTG-703 engine profile · 2026-12-04
+
+Two bounded improvements are worth testing. Forest Gate repeatedly rebuilds one viewer’s library visibility within an observation. Settle repeatedly encodes the same departed creatures across successive observations. At 16 lands the final pick, including all land entries and landfall observers, accounted for 1.03M of Forest Gate’s 13.29M instructions and 1.00M of Settle’s 21.00M.
+
+### Release comparison
+
+The engine and both curated examples are identical to the versions measured above at `1f2ffdee7`. The wall and user CPU times come from the same `/usr/bin/time -l` runs against branch base `9b7f9d32d`.
+
+| Uninstrumented release | Base wall | Candidate wall | Base user CPU | Candidate user CPU | Retired instructions, candidate vs. base |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps` | 5.80 s | 9.78 s | 2.67 s | 2.60 s | −1.15% |
+| `bench_search` | 63.53 s | 91.33 s | 42.82 s | 42.23 s | −0.83% |
+
+Contention limits the wall-time comparison. All behavior digests match, including the three full search score digests. The comparison supports a finding about instructions on this Mac. CI measures wall time against its own reference on one runner.
+
+### Land-pick attribution
+
+At `0fc333af0`, each board ran once under macOS `sample` at 1 ms with the harness’s ordinary three samples, sizes 4, 8 and 16, and layer `step:choice`. Of stacks rooted at the measured `bench_states::run → Env::step`, 3/3 on Forest Gate reached `project_decision → Projection::object_ids → visible_reference → VisibleObjects::library`. On Settle, 5/6 reached `project_frame → Projection::lki`. The other sample was in observation construction. Setup, fork and digest stacks were excluded. These small counts locate the paths. Scoped counters below establish how often they execute.
+
+A temporary release build counted calls only inside each measured operation and read `proc_pid_rusage().ri_instructions` around the sampled regions. Rows below sum the median of three runs of each land pick, including the final pick. The region readings include probe overhead and nested reads. The preceding card-performance table supplies the comparable whole-step totals.
+
+| Work over the complete sequence | 4 lands | 8 lands | 16 lands |
+|---|---:|---:|---:|
+| Forest Gate, calls to `VisibleObjects::library` | 80 | 198 | 482 |
+| Forest Gate, instructions inside those calls | 1.83M | 4.60M | 11.57M |
+| Settle, encodings of `"last known characteristics"` | 12 | 56 | 240 |
+| Settle, instructions inside those encodings | 0.63M | 2.94M | 12.60M |
+
+Forest Gate’s inspected pool stays at twenty. Its projection alone requests twenty library references after each nonfinal pick. The existing Genesis Wave control also rebuilt visible lists 37 times on its first size-16 pick. Settle pays for exactly N × (N − 1) characteristic encodings. The Fumigate/Panda control recorded zero such encodings on its size-16 resolution and next choice. The two HOB boards reproduced the original allocation counts at every size. Timing, allocation and scoped-counter runs produced the same digest for this command.
+
+```sh
+cargo run --locked --release --features benchmark --example bench_states \
+  --manifest-path managym/Cargo.toml -- forest-gate settle-wreckage --layers step:choice
+# 630a79cb5ecb761515890cf47c10894f97bf85e58b1ba385e8a9da26be77f462
+```
+
+### Forest Gate measurements
+
+Pass base `115679bde`, same M4 Max and release configuration as the profile. Each row sums all land picks through simultaneous entry. Instructions are the sum of per-pick medians from three samples. Allocation calls were counted separately.
+
+| Lands | Instructions before | Instructions after | Allocation calls before | Allocation calls after |
+|---:|---:|---:|---:|---:|
+| 4 | 2,319,515 | 1,134,064 | 1,414 | 977 |
+| 8 | 5,505,386 | 2,477,603 | 3,179 | 2,060 |
+| 16 | 13,298,317 | 5,456,736 | 7,192 | 4,373 |
+| 20 | 17,577,876 | 7,045,078 | 9,450 | 5,593 |
+
+A temporary probe counted one visible-list build for the single referenced owner in each of 276 inspected-pool projections. Across the four sizes, both seats’ serialized continuation frames (including ordered reference slots and tokens) and complete action-space traces matched byte for byte at all 52 checkpoints. Canonical observation JSON including history also matched at every pick. Genesis Wave’s size-16 choice fell from 594,295 to 309,787 instructions with the same state/action digest.
+
+The Forest Gate + Settle choice digest, the 20-land boundary digest and both seven-board digests (steps and all layers) matched the recorded profile. The uninstrumented curated runs took 2.85 s for steps and 42.90 s for search, with matching behavior digests, decision counts and zero caps. Against the recorded pre-slice engine, steps retired 36,496,210,275 instructions (+0.008%) and search retired 651,135,808,772 (+0.094%). The measured improvement is in the selection workload.
+
+The pass verifier (`uv run --no-sync python scripts/verify_plan.py run --base 115679bde`) passed in 284.476 s with 2,619 Rust and 285 Python tests. These included Forest Gate, Riddles, Genesis Wave and the layer invalidation check. Four additional inspection, determinization and payment tests passed in 48.10 s including compilation. All five debug `bench_states` self-tests passed in 42.23 s including compilation. CI retains the full integration and Engine Budget gates.
+
+### Slice 7 — Built in `c701a341e`. One visible library per owner and viewer projection reduced Forest Gate’s 16-pick sequence from 13.30M to 5.46M retired instructions.
+
+### Slice 8 — Built in `89f6e2f09`. Settle’s 16 departed attackers each encode their characteristic tuple once while the search stays open.
+
+Pass base `9af5b1210`, M4 Max. A release probe counted retired instructions from a fork taken before resolution, through exile, accepting the search, every land pick and simultaneous tapped entry with both landfall observers. The land-pick columns start immediately after accepting the search. Each cell is one uninterrupted sequence. The 4-land row ran first in each process and includes first-use setup.
+
+| Lands | All picks before | All picks after | Cold fork through entry before | Cold fork through entry after |
+|---:|---:|---:|---:|---:|
+| 4 | 2,365,197 | 1,592,984 | 5,114,691 | 4,269,172 |
+| 8 | 5,982,051 | 3,487,412 | 7,542,639 | 4,708,400 |
+| 16 | 20,665,807 | 9,965,347 | 23,346,337 | 11,966,003 |
+
+A separate release probe logged one characteristic encoding per exact departure, 16 total, including the first projection. The earlier profile counted 240 over the 16 land picks alone. The frame owns the encoded tuple until its departures are replaced or released. A fork checks the current last-known record before reusing it. Each projection still writes its own viewer references, turn-dependent facts, copy information and text.
+
+Across sizes 4, 8 and 16, both seats’ continuation frames and canonical observations plus the legal actions matched the base byte for byte at all 40 checkpoints in debug and release. These included each pick, the completed resolution, a mid-search snapshot restore, determinization and early decline. The directed fork test also compares fresh and cached projections after changing counters on a departed token with a copy exception.
+
+The Settle choice digest was `3ec1c60c4343e5d4dbb26b6182e50c167b867f6f785bda1dd3da47082e70ad0c`. The Forest Gate + Settle choice digest and both seven-board digests (resolution/choice and all layers) matched the recorded profile. Settle’s 4/8/16 land picks used 1,094 / 2,409 / 5,372 allocation calls in the checkpoint harness.
+
+The pass verifier against `9af5b1210` passed in 230.186 s with 2,620 Rust tests and 285 Python tests, including the Settle card and observation contracts. Seven directed last-known information, layer and payment tests passed in 46.62 s including compilation. All five debug `bench_states` self-tests passed in 41.51 s including compilation.
+
+The uninstrumented release examples replayed 117,146 decisions across 512 games and 40 search replies for each of three seeds. Action counts, simulation counts, all behavior and full search score digests, and zero cap hits matched the pass base. The measured instruction savings are specific to the Settle workload. CI retains the same-runner wall-time Engine Budget and full integration suites.
+
+| Curated release | Base instructions | Candidate instructions | Change | Base wall | Candidate wall |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps` | 36,487,982,109 | 36,496,893,482 | +0.024% | 2.92 s | 3.24 s |
+| `bench_search` | 651,042,922,909 | 650,869,074,079 | -0.027% | 42.38 s | 58.25 s |
+
+## MTG-703 engine performance review
+
+**Advance.** Both changes met the targets from `115679bde`. At 16 lands, Forest Gate retired 59% fewer instructions across all picks and entry. Settle retired 52% fewer across its picks and 49% fewer from a cold fork before exile through tapped entry. Forest Gate built one visible library per referenced owner per projection. Settle encoded each of 16 departed creatures once, including the first projection. Holding the choices and observations fixed, neither repeated computation remains a target on these boards.
+
+### Branch base and final engine
+
+One sequential pair per benchmark on the M4 Max with rustc 1.98.1, using `cargo build --locked --release` and the default features. Base `9b7f9d32d` and candidate `6c80e014c` have identical curated examples, matchup sources and lockfile. The candidate engine tree matches `89f6e2f09`.
+
+| Benchmark | Base retired instructions | Candidate retired instructions | Change | Wall seconds, base → candidate | User CPU seconds, base → candidate |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps` | 36,921,238,708 | 36,509,641,052 | -1.11% | 3.72 → 4.17 | 2.79 → 2.80 |
+| `bench_search` | 655,952,325,128 | 650,794,315,245 | -0.79% | 43.45 → 41.75 | 41.91 → 40.18 |
+
+The 512 games matched the base step digest `14376018159429316568` and all 117,146 decisions. Each of the three 40-decision searches matched its full BLAKE3 score digest, action counts and simulation count (8,640 / 7,360 / 6,784). Both builds had zero cap hits. Both curated workloads retired fewer instructions than the branch base. The wall times varied on this shared host. CI retains its same-runner wall-time gate and full integration suites.
+
+### Remaining growth
+
+Doubling accepted lands from 8 to 16 still cost 2.20× the instructions for Forest Gate's picks and 2.86× for Settle's picks (2.54× from Settle's cold fork through entry). The chooser's successive observations on Forest Gate contained 44 → 152 legal actions in total. Settle's successive continuation frames contained 4,998 → 18,958 execution tokens in total. Each new choice still presents the relevant alternatives and the facts for every retained departure. These counts explain why a linear total across all picks would be an inappropriate acceptance test.
+
+A fresh 1 ms CPU sample on the default 4/8/16 choice boards captured two measured `Env::step` stacks for Forest Gate and eight for Settle. One Forest Gate stack reached field-name hashing during reference projection, the other reached trigger collection on entry. Two Settle stacks reached field-name hashing from `Projection::lki`, and one reached variant hashing while serializing an event. These small samples locate work without estimating its share. Shared field-name hashing already runs through `Projection::field_tokens` and `TokenWriter` at the branch base. Record it for **engine-performance** in `managym/src/agent/effect_execution.rs` and `managym/src/cards/tokens.rs`. The profile identified no further card-specific duplication.
+
+The review reproduced the combined choice digest `630a79cb5ecb761515890cf47c10894f97bf85e58b1ba385e8a9da26be77f462`. The seven-board resolution and choice digest also matched the original run. The fresh-versus-cached fork test and all five debug benchmark self-tests passed again. The preceding passes compared both seats' frames, observations and legal actions at 52 Forest Gate and 40 Settle checkpoints, including restore, determinization and decline on Settle. The seven-board step and all-layer digests stayed fixed through both changes.
+
+## Compress handoff
+
+Verified code commit `bde1396a65e83b12dbfd9c329dcce900099f361c`. Ordinary selections share one constructor, and HOB, TLA and FRA share the typecycling activation. Last Light declares both search branches directly. Continuations resolve object, target and payment references through the same viewer. Reveal-until copies only the revealed prefix. Moving a single exposed top card to the bottom returns its renewed appearance and preserves its known position.
+
+| Check | Result |
+| --- | --- |
+| Card and engine Cargo checks | Both passed |
+| Card conformance | 3 passed |
+| Scryfall catalog and set tables | 11 passed |
+| Native state edits | 23 passed |
+| Other directed Rust checks | 81 passed, including all 56 HOB tests, Wood Elves, Settle, Tarmogoyf, typecycling, random-bottom placement and forked projections |
+| Semantic text labels and observed fields | 14 passed |
+| Model input scales | 14 passed |
+
+The five required handoff checks used the verified tree. Both Python checks used its atomically installed CPython 3.13 dev extension. The complete card-definition JSON and catalog token data matched the installed pre-pass extension byte for byte by SHA-256 (`81203770a226e35cdb3e8cc300dfacfa14e99237102f4d3a319c69ef3429b3b1` and `f362639b17e8a3d56e31105a6faac17cf6b51ae61450883e377fa833f3ad8555`). The performance measurements above apply to the earlier measured revisions.

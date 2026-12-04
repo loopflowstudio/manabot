@@ -1,56 +1,43 @@
-at: ee8ce0214a2a18142f646cb44836c899de22d83d
+at: bde1396a65e83b12dbfd9c329dcce900099f361c
 first:
-  - path: AGENTS.md
-    why: Shrunk root guide with subsystem routing table
-  - path: managym/AGENTS.md
-    why: Relocated engine rules and native rebuild procedure
-  - path: managym/cards/AGENTS.md
-    why: Relocated card definition, token and fixture rules
-  - path: manabot/AGENTS.md
-    why: Relocated policy, backend and checkpoint contracts
-  - path: manabot/training/AGENTS.md
-    why: Relocated saved-config, decision-memory and training records
-  - path: manabot/eval/AGENTS.md
-    why: Relocated Etude evaluation worker and report rules
-  - path: academy/AGENTS.md
-    why: Relocated Academy decision-surface and UI test rules
-  - path: experiments/AGENTS.md
-    why: Relocated experiment discipline and ledger workflow rules
-  - path: README.md
-    why: Rewritten root overview for researchers building on managym
-  - path: experiments/ledger.tsv
-    why: Compact 83-lever experiment ledger replacing README index
-  - path: docs/experiments.md
-    why: Two experiment goals, ledger schema and verdict rules
-  - path: experiments/README.md
-    why: Points authors to ledger and deletes old index tables
-  - path: manabot/RESEARCH.md
-    why: Refreshed TLA/FDN research agenda citing ledger IDs
-  - path: .lf/skills/reflect.md
-    why: Routes future rules to the deepest guide within budget
-  - path: .lf/skills/experiment-design.md
-    why: Consult ledger before proposing a new comparison
-  - path: .lf/skills/experiment-report.md
-    why: Update ledger rows and integrate verified wins
-  - path: .lf/skills/experiment-review.md
-    why: Review reports against the ledger and two goals
-  - path: docs/development.md
-    why: Guide limits, direct rebuild links and focused checks
-  - path: .github/ci/select-tests.sh
-    why: Route guide, ledger and research edits to python_unit
-  - path: scripts/verify_plan.py
-    why: Run context-doc checks without rebuilding the Rust extension
-  - path: scripts/release/prepare.py
-    why: Exclude AGENTS.md and CLAUDE.md from staged release archives
-  - path: tests/infra/test_context_docs.py
-    why: Enforces guide budgets, symlinks, routing, anchors and ledger
+  - path: scratch/plan.md
+    why: Card scope, performance measurements and handoff checks
+  - path: managym/state/src/ability.rs
+    why: Selection branches, reveal-until and library placement rules
+  - path: managym/state/src/card.rs
+    why: Shared typecycling cost and search
+  - path: managym/cards/src/hob.rs
+    why: Last Light, Barrel and Forest Gate compose selections
+  - path: managym/cards/src/xln.rs
+    why: Settle counts exiled attackers for the land search
+  - path: managym/cards/src/por.rs
+    why: Wood Elves searches for any Forest
+  - path: managym/src/flow/resolution.rs
+    why: Selection eligibility, random draws and scoped effects
+  - path: managym/src/flow/decision.rs
+    why: Ordered placement, reveal boundaries and retained departures
+  - path: managym/src/flow/proposed_event.rs
+    why: Commits simultaneous arrivals before randomizing library order
+  - path: managym/src/flow/selection_sampling.rs
+    why: Hidden-zone visibility belongs to one viewer and position
+  - path: managym/src/agent/continuation.rs
+    why: Resolves object and target references for that viewer
+  - path: managym/src/agent/effect_execution.rs
+    why: Encodes viewer references and reuses departed characteristics
+  - path: managym/src/cards/token_renames.rs
+    why: Retires the previous random-discard token
+  - path: managym/cards/tests/cards/hob.rs
+    why: Card interactions and branches through real player choices
+  - path: managym/src/flow/resolution_tests.rs
+    why: Random-bottom order, visibility and renewed appearances
+  - path: managym/src/known_decklist/tests.rs
+    why: Checks both seats across choices and forks
+  - path: managym/examples/bench_states/hob.rs
+    why: Seven playable boards and their measurement checkpoints
+  - path: .lf/wave/coverage/research/standard-2026-11/sets/hob.jsonl
+    why: Maps implemented cards to evidence
 hide:
-  - path: academy/CLAUDE.md
-    why: One-line symlink to AGENTS.md, enforced by test_context_docs.py
-  - path: experiments/CLAUDE.md
-  - path: manabot/CLAUDE.md
-  - path: manabot/eval/CLAUDE.md
-  - path: manabot/training/CLAUDE.md
-  - path: managym/CLAUDE.md
-  - path: managym/academy/CLAUDE.md
-  - path: managym/cards/CLAUDE.md
+  - path: managym/academy/fixtures/
+    why: Regenerated opening fixtures replayed by the refresh script
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Scryfall rows validated against registered definitions

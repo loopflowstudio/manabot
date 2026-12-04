@@ -5141,6 +5141,8 @@ fn curse_marred_demon_tutors_then_discards_identically_in_forks() {
         fork.state.deterministic_hash()
     );
     settle(&mut s);
+    // The random card is discarded (CR 701.9a), not merely moved.
+    assert_eq!(s.game().state.turn.history[0].cards_discarded, 1);
     assert_eq!(hand(&s, 0).len(), 1);
     assert_eq!(
         [known, tutor]

@@ -1087,6 +1087,7 @@ fn completed_private_capture(player: PlayerId) -> Game {
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -1234,6 +1235,7 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -1346,6 +1348,7 @@ fn hidden_selection_from_remembered_keeps_decision_and_child_aliases() {
         trigger.effects = crate::flow::trigger::DelayedEffects::new(vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::Remembered,
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -2650,6 +2653,7 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
             vec![Effect::SelectCards {
                 may: false,
                 distinct_names: false,
+                random: false,
                 from: ObjectSelector::TargetPlayersZone {
                     spec: Box::new(TargetSpec::opponent()),
                     zone: ZoneType::Library,
@@ -3295,6 +3299,7 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
             Effect::SelectCards {
                 may: false,
                 distinct_names: false,
+                random: false,
                 from: ObjectSelector::Moved,
                 predicate: CardPredicate::creature(),
                 max_mana_value: None,
@@ -3330,6 +3335,7 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
         let select = |min, max, effects| Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             max_mana_value: None,
             from: ObjectSelector::CardsThisWay,
             predicate: CardPredicate::default(),
@@ -4124,6 +4130,7 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
             Effect::SelectCards {
                 may: false,
                 distinct_names: false,
+                random: false,
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 predicate: CardPredicate::default(),
                 max_mana_value: None,
@@ -4481,6 +4488,7 @@ fn hidden_selection_public_entry_is_pinned_through_both_samplers() {
             vec![Effect::SelectCards {
                 may: false,
                 distinct_names: false,
+                random: false,
                 from: ObjectSelector::Zone(zone),
                 predicate: CardPredicate::creature(),
                 max_mana_value: None,
@@ -6016,6 +6024,7 @@ fn snapshot_constrained_determinize_retry_preserves_live_capture() {
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate {
@@ -6226,6 +6235,7 @@ fn hidden_selection_manifest_fill_leaves_the_committed_library_cards() {
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate {
@@ -6325,6 +6335,7 @@ fn sole_forest_manifest_selecting(card_type: CardType, library: &[&str], picked:
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate {
@@ -6609,6 +6620,7 @@ fn constrained_foretold_deals_match_labeled_library_frequencies() {
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate::default(),
@@ -8429,4 +8441,74 @@ fn namesake_predicate_keeps_departed_source_while_library_choice_is_pending() {
     checked_command(&mut game, action);
     let moved = game.state.now(object);
     assert_eq!(game.state.zones.zone_of(moved), Some(ZoneType::Hand));
+}
+
+#[test]
+fn random_bottom_of_one_revealed_top_returns_its_new_appearance() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    let top = game.reveal_library_top(owner).unwrap();
+    game.state
+        .library_top_exposure_mut(owner)
+        .revealed
+        .insert(top);
+    let mut placed = [top];
+    let definition = game.state[top].definition_id;
+    game.place_library_order(owner, &mut placed, LibraryEnd::BottomRandom);
+    let library = game.state.zones.zone_objects(ZoneType::Library, owner);
+    assert_ne!(placed[0], top);
+    assert_eq!(placed[0], library[0]);
+    assert_eq!(
+        game.state.players[owner.0]
+            .known_library
+            .public
+            .get(&(library.len() - 1)),
+        Some(&definition)
+    );
+}
+
+#[test]
+fn random_bottom_arrivals_take_the_bottom_in_one_hidden_order() {
+    let player = PlayerId(1);
+    let (mut root, _, _) = fixture(player);
+    let hand = root
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, player)
+        .to_vec();
+    assert!(hand.len() > 1);
+    let cards: std::collections::BTreeSet<_> = hand
+        .iter()
+        .map(|object| root.state.card_id(*object).unwrap())
+        .collect();
+    stack(
+        &mut root,
+        Entry::Triggered,
+        player,
+        vec![Effect::put_in_library(
+            ObjectSelector::Zone(ZoneType::Hand),
+            LibraryEnd::BottomRandom,
+        )],
+        Vec::new(),
+        Vec::new(),
+    );
+    let mut fork = root.clone();
+    for game in [&mut root, &mut fork] {
+        game.resolve_top_of_stack();
+    }
+    let library = root.state.zones.zone_objects(ZoneType::Library, player);
+    assert_eq!(
+        library,
+        fork.state.zones.zone_objects(ZoneType::Library, player)
+    );
+    let bottom: std::collections::BTreeSet<_> = library
+        .iter()
+        .take(hand.len())
+        .map(|object| root.state.card_id(*object).unwrap())
+        .collect();
+    assert_eq!(bottom, cards, "the arrivals take the bottom together");
+    assert!(
+        root.state.players[player.0].known_library.is_empty(),
+        "nobody learns a random order"
+    );
 }

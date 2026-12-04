@@ -24,18 +24,15 @@ fn bribery() -> CardDefinition {
             name: "Bribery".into(),
             mana_cost: Some(ManaCost::parse("{3}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::SelectCards {
-                may: false,
-                distinct_names: false,
-                from: ObjectSelector::TargetPlayersZone {
+            spell_effects: vec![Effect::select_cards(
+                ObjectSelector::TargetPlayersZone {
                     spec: Box::new(TargetSpec::opponent()),
                     zone: ZoneType::Library,
                 },
-                predicate: CardPredicate::creature(),
-                max_mana_value: None,
-                min: 0,
-                max: EffectValue::Fixed(1),
-                effects: vec![
+                CardPredicate::creature(),
+                0,
+                EffectValue::Fixed(1),
+                vec![
                     Effect::Move {
                         unrevealed: false,
                         face_down: false,
@@ -53,8 +50,8 @@ fn bribery() -> CardDefinition {
                     },
                     they_shuffle(),
                 ],
-                if_declined: vec![they_shuffle()],
-            }],
+                vec![they_shuffle()],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

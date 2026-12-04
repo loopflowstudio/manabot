@@ -21,3 +21,9 @@
 
 Main retains the shared scratch paths for MTG-671. The MTG-685 plan and tour
 are archived in `.lf/scratch/mtg-685-review` alongside its earlier reviews.
+
+## MTG-703 sync
+
+The Academy fixtures use main's recorded commands, which match the Hobbit
+branch's commands. The combined catalog gets new conformance receipts under
+`hob-batch-1-target-clauses`. The main-side receipts remain as frozen evidence.
