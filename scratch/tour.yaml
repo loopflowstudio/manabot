@@ -1,45 +1,47 @@
-at: 66ea3d07bb31560f8460681fc32b5ae480e2e31e
+at: 2a0f2634b941d0c227f0b1d518556f85b509b8c3
 first:
   - path: scratch/plan.md
-    why: Cohort, rules decisions, performance measurements and verification
+    why: Card cohort, rules decisions, measurements and verification
+  - path: managym/README.md
+    why: How private library selections and ordering work
   - path: managym/cards/src/vow.rs
-    why: Boarded Window, Screaming Swarm and Survey exercise shared rules
-  - path: managym/state/src/ability.rs
-    why: Damage counts, library placement and counter costs
-  - path: managym/state/src/card.rs
-    why: Defender scope for creatures attacking a player
-  - path: managym/src/flow/resolution.rs
-    why: Owner's library choices and Syncopate's announced X
-  - path: managym/src/flow/zones.rs
-    why: Draw order and depth for single and melded arrivals
-  - path: managym/src/flow/decision.rs
-    why: Chosen orders, random bottoms and declined counter payments
-  - path: managym/src/flow/statics.rs
-    why: Individual attachment and defender scope checks
-  - path: managym/src/flow/layers.rs
-    why: Battlefield order and shared attacker modifier ranges
+    why: Survey, Window and Swarm use the shared rules
   - path: managym/cards/shared/src/lib.rs
-    why: One slow-land definition for MID and VOW
-  - path: managym/cards/tests/cards/vow.rs
-    why: Card choices, outcomes and interactions
-  - path: tests/env/test_observation_batch_archive.py
-    why: Historical turn rows restore with zero combat damage
-  - path: managym/examples/bench_states/vow.rs
-    why: Five playable stress boards with witnessed decision counts
+    why: The slow lands share one definition
+  - path: managym/state/src/ability.rs
+    why: Library instructions, counter costs and damage counts
+  - path: managym/src/flow/decision.rs
+    why: Selection domains, owner choices and random bottom order
+  - path: managym/src/flow/resolution.rs
+    why: Captures selection predicates and resolves Syncopate’s announced X
+  - path: managym/src/flow/selection_sampling.rs
+    why: Rebuilds eligible picks after a hidden deal
+  - path: managym/src/flow/zones.rs
+    why: Preserves arrival order at the chosen depth
+  - path: managym/src/flow/layers.rs
+    why: Boarded Window applies only to matching attackers
   - path: managym/src/scene/choices.rs
-    why: Thirst for Discovery's land payment and decline in Scene
-  - path: conformance/authored_match_receipt.py
-    why: VOW commons authored match joins the conformance corpus
+    why: Shows inspected cards and resolving payment options
+  - path: managym/src/agent/heuristic/knowledge.rs
+    why: Reads library picks and printed counter costs
+  - path: managym/cards/tests/cards/vow.rs
+    why: Exercises the cards and their interactions
+  - path: managym/src/flow/resolution_tests.rs
+    why: Checks private picks, resampled prefixes and placement knowledge
+  - path: tests/env/test_observation_batch_archive.py
+    why: Restores prior layouts with zero combat damage
+  - path: managym/examples/bench_states/vow.rs
+    why: Reproduces the five measured card positions
 hide:
   - path: conformance/authored-match-w17-v2/
-    why: Generated VOW authored-match recording
+    why: Generated authored match recording
   - path: conformance/authored-match-parity-w17-v2/
-    why: Generated live/headless/replay parity receipt
+    why: Generated live, headless and replay comparisons
   - path: managym/academy/fixtures/
-    why: Regenerated replay digests and catalog IDs
+    why: Regenerated opening digests and catalog IDs
   - path: managym/tests/fixtures/scryfall_cards.json
     why: Scryfall reference rows for the added cards
   - path: tests/public_api.json
-    why: Snapshot of the additive turn-history field
+    why: Generated snapshot of the turn-history field
   - path: managym/Cargo.lock
-    why: Generated dependencies for the shared slow-land constructor
+    why: Generated shared card crate dependencies

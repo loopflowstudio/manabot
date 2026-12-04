@@ -450,6 +450,21 @@ Concept review at 84575fac0 (`scratch/concept-review.html`) confirmed all three 
 - 03c6b6a95 (Slice 7 concept-review fixes a33fe9e26 plus two test-compile fixes): `cargo test -p managym-engine --lib` selected the three directed resolution tests (LibraryTop prefix re-read, mana-value bound below zero, hidden-library inspections); they passed after an 11 min 26 s build under load ~150. `uv run --no-sync python scripts/verify_plan.py run --base bfb5ebfb4` passed in 505 s and wrote `.cache/verify-plan.json`: 3 conformance, 296 rules, 2,231 card, 58 engine and 40 vector tests, then 285 Python tests on the rebuilt dev extension. On that extension, Scene library search, card selection and the pinned pilot passed 11 tests with no drift. `scripts/public_api.py check` matched. No LibraryTop digest receipt failed, so none was regenerated.
 - b4c52bc78: `verify_plan.py run --base 9d40c7ce3` ran every check green in 19 min 33 s: 3 conformance, 295 rules, 2,183 card, 58 engine and 40 vector tests, then the rebuilt dev extension passed 286 Python tests (including Scene library search). The receipt was not written because `scratch/plan.md` was edited during the run ("Verification inputs changed"); the change was scratch-only. Rerun it for a receipt if delivery requires one.
 
+### Final compress at `2a0f2634b`
+
+`cargo check -p managym-cards` passed. One `CARGO_BUILD_JOBS=2` nextest
+build passed all 60 selected tests. The filter included the complete
+`conformance_tests` binary, `scryfall::` catalog checks and `state_edit`
+engine checks. Directed cases covered whole-library and prefix resampling,
+a negative mana-value limit, known and random bottom placements, cascade,
+Scattered Thoughts, Cartographer’s Survey, Squad Rallier, Accumulate Wisdom,
+and Syncopate’s rules and heuristic tax.
+
+The atomically installed CPython 3.13 dev build passed 36 Python tests in
+34.24 seconds. These covered the text-observation label and field checks,
+all input scales, all Scene library-search tests, and exact regeneration of
+the checked 174-command authored match, including its two private library picks.
+
 ## Sync with the VOW cleave and Cemetery batch
 
 The combined catalog keeps both VOW batches and their directed tests.
