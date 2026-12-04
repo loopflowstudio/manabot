@@ -300,38 +300,40 @@ matching the historical last-save rule. The equal-time endpoint can occur past
 
 ## Review targets
 
-The next concept review passes when:
+Concept review `564b349e1` re-ran the acceptance check and found all six
+targets met as built: schedule `steps=LARGE.updates` (4000) with frozen
+`tla_frontier` at `400/50`; running candidates release the equal-time endpoint
+past the control end; equal updates resolve `u400`/`u2000`/full grid;
+`last_save_at` shared; docs table and ledger amendment present; acceptance
+passes. No `Fix here` findings. Remaining work is `ship-review`.
 
-1. `tla_trophy.settings(Config()).iteration_schedule` resolves
-   `steps=4000, reference_steps=10_000`, written as `LARGE.updates`; `MEDIUM`
-   is `800/100/44 h/$6.00/8`, `LARGE` `4000/200/140 h/$18.00/16`; frozen
-   `tla_frontier` tests still assert `400/50`.
-2. A not-ended `MEDIUM` candidate with saves through `u400` at 116.7 s/update
-   against `tla-v2` marks `u300` as its equal-time endpoint, schedules its
-   endpoint deals, and `endpoint_results` returns a reading (not
-   `training-in-progress`); a candidate that has not passed the control end
-   still returns `training-in-progress`; existing archived-trial endpoint tests
-   are unchanged.
-3. `comparison_jobs` and `endpoint_results(family="equal-updates")` resolve
-   `u400` (`MEDIUM` vs `tla-v2`/`tla-v1`) and `u2000` (`LARGE`) without
-   `ValueError`, and `preset.updates` for a synthetic full-grid cohort.
-4. `CandidateCheckpoints.final` and equal-updates lookup share `last_save_at`.
-5. `docs/experiments.md` shows which candidate checkpoint each of the four
-   readings uses against `tla-v2`, states the endpoint-release rule, and no
-   line still assumes candidate and control share a horizon; the ledger row
-   carries the dated schedule amendment.
-6. The acceptance check passes.
+## Open choices for `ship-review`
+
+1. **Keep `tla-v3` for the 4,000-step schedule** (taken; alternative bump to
+   `tla-v4` before MTG-662 pins controls). New fact from review finding 2:
+   MTG-655 (active) trained a 2,000-update w384l8 champion titled `tla-v3` on
+   its own explicit `IterationSchedule(steps=2000)` and a TLA+FDN deck mix; it
+   never calls the standing `settings()`. Its report should name its schedule.
+2. **Early equal-time release** (taken; alternative wait for run end, ~13 h later on L4).
+3. **Steer MTG-662 to also pin the `tla-v3` `MEDIUM` cohort** (recommended)
+   rather than filing a separate cohort Task. Outward action on another Task;
+   left for a person.
 
 ## Deferred findings
 
-- **File Task: `tla-v3` control cohort at `MEDIUM` (review finding 3).** Train
-  the standing recipe unchanged at `MEDIUM` on seeds 40901/40902 (~USD 7 on
-  2-slot L4, USD 12 cap), score it against `tla-v2` through the trial path this
-  Task repairs, and transcribe its pins as comparison `tla-v3`. It is the
-  ledger's pending direct `tla-v3` vs `tla-v2` reading and fills the pending
-  guard readings; afterwards the template's `COMPARISON` becomes `tla-v3` and
-  every reading of an 800-update screen sees 800 updates. Needs rented GPU runs
-  this Task excludes.
+- **File Task → steer MTG-662: `tla-v3` control cohort at `MEDIUM` (review
+  finding 1).** Train the standing recipe at `MEDIUM` on seeds 40901/40902
+  (~USD 7 on 2-slot L4, USD 12 cap), score it against `tla-v2` through the trial
+  path this Task repairs, transcribe its pins as comparison `tla-v3`. Until it
+  lands every `tla-v3` screen's promotion objective reads `u300`–`u400`. Needs
+  rented GPU runs this Task excludes.
+- **Drop: `tla-v3` name already on MTG-655's 2,000-step run (finding 2).**
+  Folded into open choice 1.
+- **Drop: MTG-643, MTG-532, MTG-538 titled for a 400-update screen (finding 3).**
+  Retitle when picked up; MTG-538's noise-floor question belongs at 800.
+- **Drop: a control with no pin on the candidate grid reads `no-final-update`
+  (finding 4).** Only synthetic cohorts; slower-than-~375 s/update candidates
+  wait for run end. Measured 73–117 s/update.
 - **Drop: candidates faster than ~1.5× the controls push declared eval past
-  USD 25** (plan's USD 26.30 at 1.5×). Measured `tla-v3` speeds are
-  0.68×–1.1× of `tla-v2`, so the common case stays ≤ USD 24.35.
+  USD 25** (USD 26.30 at 1.5×). Measured `tla-v3` speeds are 0.68×–1.1× of
+  `tla-v2`, so the common case stays ≤ USD 24.35.

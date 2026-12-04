@@ -7,10 +7,14 @@
   Alternative: mark equal-updates missing when the control ends early.
 - **Keep `tla-v3` for the 4,000-step schedule (hard to undo once `tla-v3`
   control pins exist).** Taken: keep the version, dated ledger amendment.
-  Alternative: bump to `tla-v4`. For `ship-review`.
+  Alternative: bump to `tla-v4`. For `ship-review`. Note: MTG-655's 2,000-step
+  TLA+FDN champion is also titled `tla-v3` but never used the standing `settings()`.
 - **Equal-time endpoint release (changes a documented rule for future trials).**
   Taken: read once the candidate is past the control end. Alternative: wait for
   run end (~13 h later on L4). For `ship-review`.
+
+- **`tla-v3` cohort owner (outward).** Recommended: steer MTG-662 to also pin
+  the `tla-v3` `MEDIUM` cohort. Alternative: a separate Task. For `ship-review`.
 
 # MTG-671 open questions
 
