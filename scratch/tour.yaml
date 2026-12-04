@@ -1,4 +1,4 @@
-at: 60f281a117c80021f2c6d66d6aac509ab565583a
+at: c7219e07bd9e0c7dd4209775ce51985014147eb4
 first:
   - path: docs/engine.md
     why: Author shared restrictions and cross-zone alternatives
@@ -15,7 +15,7 @@ first:
   - path: managym/cards/src/fdn.rs
     why: Fiendish Panda and Alesha apply source-power bounds
   - path: managym/src/agent/ability_description.rs
-    why: Turn clause branches into player-facing descriptions
+    why: Describe clause branches and bound reanimation in one sentence
   - path: managym/src/agent/heuristic/impact.rs
     why: Score targets from their visible characteristics
   - path: managym/src/agent/heuristic/knowledge.rs
@@ -23,7 +23,7 @@ first:
   - path: managym/src/cards/token_renames.rs
     why: Retired target tokens from earlier checkpoints
   - path: managym/src/flow/target_authority_tests.rs
-    why: Offer order, overlapping branches, ownership and resolution rechecks
+    why: Offer order, ownership, and live, departed and pending power
   - path: managym/src/flow/resolution_tests.rs
     why: Spells and abilities interleave newest first
   - path: managym/cards/tests/cards/observability.rs
@@ -33,9 +33,9 @@ first:
   - path: conformance/README.md
     why: Current corpus and authored replay receipts
 hide:
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-target-clauses.json
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-target-clauses-composed-values.json
     why: Generated receipt for the same Command tape
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-target-clauses.json
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-target-clauses-composed-values.json
     why: Generated checkpoints and source fingerprints
   - path: managym/academy/fixtures/
     why: Regenerated digests for the same offers and Commands

@@ -189,8 +189,8 @@ Each domain is walked at most once across `any_of` branches, so there are no dup
 
 - **Pass 5: one spelling of "whose".** Retire `TriggerSubject::Matching.controlled_by` and `Scope::{YouControl, OpponentsControl}` onto the clause-level `controlled_by` / `owned_by` form `TargetSpec` uses (~235 uses). Keep the relations a predicate cannot name (`Scope::TargetPlayerControls`, `ChosenPlayerControls`, `DamagedBySourceInCombat`). Descriptions and learning tokens follow from the same fields; classify retired trigger/scope tokens in `token_renames.rs`.
 - **Pass 6: Academy one-step cast gate.** Restate the gate at `managym/src/agent/decision_surface.rs` (~1415, today the old variant list as shape probes) as "a single target among players and permanents" via `is_battlefield_only()` / `accepts_players()`. This widens one-step binding (for example "target creature you control"); refresh Academy fixtures with `scripts/refresh_academy_fixtures.py` and prove it in Play (cast a widened spell from the board, check the offer binds in one step).
-- **Pass 7: one evaluation of source power in target bounds.** Bare `SourcePower` and `Scaled { SourcePower }` in a `TargetRequirement` bound read source power one way (printed power for a pending spell, battlefield power, else LKI). MTG-622 (PR #715, open on 2026-12-03, composes `EffectValue`) touches the same value: sync with it if it lands first, otherwise leave it a single owner to rebase onto. Same pass: the three power-capped cards (Fiendish Panda, Alesha, Sandbender Scavengers) now describe the cap as "Choose 1–1 target … with mana value at most this permanent's power for this clause: Put target … onto the battlefield" where base read "Put target creature card in your graveyard with mana value at most this creature's power onto the battlefield" (QA, 2026-12-03). Restore the single-sentence wording.
-- **Pinned pilot:** passes 5–7 fold their token changes into this Task's one declared pilot break; re-record `game.json` once after pass 7 rather than declaring a second break.
+- **Pass 7 done in `74ba76bee` and `c7219e07b`:** synced MTG-622's shared source-power read for bare and arithmetic bounds, then restored one-sentence instructions on Fiendish Panda, Alesha and Sandbender Scavengers. The four focused tests passed in 37.79s with the build. `verify_plan.py run --base 74ba76bee` passed in 110.864s across conformance, rules, vector and Python checks.
+- **Pinned pilot:** fold the remaining vocabulary changes into this Task's existing declared break. Re-record `game.json` once after passes 5 and 6.
 
 ## Review targets
 
@@ -227,8 +227,7 @@ one position, including a creature that matches two branches.
 Main at `8e31d35e7` already expresses source power as the source object's
 `Power` property. The sync keeps that expression and binds pending printed
 power in its evaluator, including when the read sits inside arithmetic.
-Pass 7 still needs the single-sentence description for the three reanimation
-clauses. The pinned pilot passed with its existing recording.
+The pinned pilot passed with its existing recording.
 
 The five Academy fixtures replayed main's Command tapes with the same labels.
 The combined catalog's `target-clauses-composed-values` receipts record 14

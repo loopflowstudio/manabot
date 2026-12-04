@@ -38,3 +38,9 @@ queries apply the same kind rules to the candidate's observed or live data.
 Casting and retargeting can borrow the board while scanning candidates. Callers
 that need a list across a choice collect the legal offers. The directed
 order test uses overlapping branches across every supported domain.
+
+## 6. Pass order after the composed-values sync
+
+Finish pass 7 first because the sync already integrated its evaluator. Run
+passes 5 and 6 on that base and refresh the pinned pilot once, after the
+vocabulary changes.
