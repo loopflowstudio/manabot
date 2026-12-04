@@ -1507,6 +1507,34 @@ The trial passed 96 directed debug tests (2m 22s build, 2.348s tests) and worksp
 
 **Disposition.** Reverted in `f99b9fc18`. Sharing a departure helped the long sacrifice chain, but both curated workloads retired more instructions in both run orders. This comparison does not locate the additional curated work. The retained engine tree matches `d777da870`. Its measured last stock doubling was 2.68× this pass (2.69× in pass 20). No further implementation slice is profiled. The pass verifier against `d777da870` selected no checks for the three remaining scratch files (0.13s). Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
 
+#### Performance review after Slice 30 — decision pass 21
+
+**Keep the revert.** Pass 20 priced copying departure records in isolation. Slice 30 tested the whole decision. Sharing records saved 4.43% of instructions with 32 ready Clones and two Swamps, cost 0.70% with a Mountain, and increased instructions in both curated drivers in both run orders. It preserved all 31 work rows and 19 checkpoint records. Review HEAD `469802ecd` and pass start `d777da870` share engine tree `abe18c90b`.
+
+I rebuilt the retained engine and trial `f0fa50a61` at the same archive path on the M4 Max with rustc 1.98.1, the same lockfile, decks and workspace-default release features. Counts cover entire uninstrumented processes.
+
+| Driver | Retained → trial, billion instructions | Retained → trial, wall seconds | Behavior shared by both builds |
+|---|---:|---:|---|
+| `bench_steps` | 35.905 → 36.004 (+0.275%) | 6.10 → 3.70 | 512 games, 116,980 steps, digest `14244426205035033196`, zero caps |
+| `bench_search` | 672.646 → 673.734 (+0.162%) | 71.98 → 40.65 | All 120 ordered action counts and three full score digests matched, 22,720 simulations, zero caps |
+
+Separate running-main-thread CPU profiles reproduced those outputs. The layer board evaluator appeared in 279/1,673 retained and 290/1,655 trial search samples. Neither driver sampled `CoupledSearch::visit` on either build. The profiles cannot assign the small curated increase to a particular function. General layer evaluation and game-history copying remain `engine-performance` follow-ups. The last comparison with synced main on identical playouts is still pass 16.
+
+**The cold Wolfrider decision remains superlinear.** The retained engine reproduced the 15 stock work rows (digest `43c5610d…52f623`) and nine observation, continuation and capture records (SHA-256 `ba687ce4…e0bdb`). Larger stock sizes through 63 give the Wolfrider controller priority. Each row below offered two actions and requested one plan. Instructions are the median of 41 fresh forks around native action enumeration, after clearing the payment cache. Bytes come from a separate `bench_states --allocations` run.
+
+| Ready Clones, two Swamps | Instructions | Allocated bytes | Board rebuilds |
+|---:|---:|---:|---:|
+| 16 | 2,962,946 | 1,413,316 | 17 |
+| 32 | 7,935,404 | 3,822,468 | 33 |
+| 40 | 11,629,511 | 5,401,044 | 41 |
+| 48 | 15,120,054 | 7,188,284 | 49 |
+| 56 | 19,567,380 | 9,246,916 | 57 |
+| 63 | 23,643,600 | 11,241,491 | 64 |
+
+Going from 32 to 63 Clones cost 2.98× the instructions and 2.94× the allocated bytes. Size 64 gave the opponent only pass and requested zero plans. At 63, a separate CPU profile reproduced witness `1148290579084592695`. Of 72 samples in the coupled search, 22 included payment model construction and 15 included `ManaProducer::begin`. The earlier output-cache, failure-key and departure-record trials already priced work in these paths. This review passed 51 directed engine debug tests and 13 VOW debug tests, including the sacrificed Clone’s exile receipt and copy-choice restore at night. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
+**Blocked on cold priority scaling.** The last two implementation passes tested different copies, raised curated instruction counts, and restored the same engine. The larger boards confirm the unresolved cost. No distinct, profile-backed implementation is ready for another sync loop. Reconsider this decision when a payment-search change can address the repeated work along the canonical witness in `managym/src/flow/mana/coupled.rs`. The reproducer is `managym/examples/bench_states.rs` with `wolfrider-shortfall --sizes 16,32,48,63 --layers actions --allocations`.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
