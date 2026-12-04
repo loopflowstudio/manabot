@@ -1,178 +1,250 @@
-<h1>MTG-671 concept review: the payment check after pass 3</h1>
+<h1>MTG-725 concept review: what a longer screen is judged on</h1>
 
-<p><strong>Area taken.</strong> The payment feasibility check behind every cast offer, as the branch leaves
-it against its base: the graveyard slice of <code>StateReads</code>, the static classifier in
-<code>BoardArithmeticProfile</code>, the class-per-branch <code>CoupledSearch</code>, and the catalog guard
-that keeps the first two honest. The use is self-play, QA sweeps and Academy games over the whole card pool,
-where each priority decision asks which spells in hand can be paid for. All three passes are built, so this
-reviews the code.</p>
+<p><strong>Area taken.</strong> A standing TLA trial from the front door to its verdict: the recipe and its
+learning schedule (<code>tla_trophy.settings</code>), the budget tier (<code>Preset</code>), the comparison
+(<code>Cohort</code> and its frozen <code>ControlRun</code> pins) and the four readouts in
+<code>tla_control.py</code>. The use is one person copying <code>experiments/tla_trial_template.py</code>,
+launching a two-seed <code>MEDIUM</code> screen on a two-slot Colab L4 or a packed RunPod L40S, and reading
+whether the change joins the next recipe; a <code>LARGE</code> champion run now and then. Nothing is built
+yet, so this reviews the plan at <code>HEAD</code>. The plan has no <code>## Review targets</code>.</p>
 
-<p><strong>Verdict.</strong> The four review targets hold. The concepts a player knows and the concepts in
-the code line up, with one deliberate exception that waits for a person (payment order, question 1). Nothing
-is left for this Task to change. Two small asymmetries around granted statics are recorded as notes; both
-err toward extra work and cannot change which spells are offered.</p>
-
-<h2>Review targets</h2>
-
-<table>
-<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
-<tbody>
-<tr><td>1. The guard checks the profile's answer</td><td>yes</td>
-<td>The guard calls <code>BoardArithmeticProfile::for_static</code> and uses <code>profile.reads</code>. A
-static the classifier dismisses returns <code>None</code> and is skipped. A retained static that mentions
-Graveyard or Exile and has <code>!reads.graveyard.any</code> fails the test. The mana-ability half is
-untouched.</td></tr>
-<tr><td>2. <code>static_reads</code> has no guard-only arms</td><td>yes</td>
-<td>The arms for <code>CantBeBlockedIf</code>, <code>FlashIf</code>, <code>Prohibit</code>,
-<code>Restriction</code>, <code>CombatRule</code>, <code>CostsLess</code> and <code>SpellsCostLess</code> are
-deleted (28 lines). Every arm left belongs to a kind the classifier retains.</td></tr>
-<tr><td>3. Granted statics ask the same question as printed ones</td><td>yes, for reads</td>
-<td><code>Modification::GrantStatic(a)</code> merges <code>payment_reads(a)</code>. The pure Delve test adds
-a graveyard-counting <code>FlashIf</code> to Ovika printed and then granted, checks it reaches the
-characteristics, and asserts <code>coupled.searches == 0</code> both times. Writes are still conservative
-(note 1).</td></tr>
-<tr><td>4. Targeted tests and the guard pass; both replays match</td><td>yes</td>
-<td>Reran the guard and the pure Delve regression on <code>HEAD</code>: both pass. The seed replays were not
-rerun here; the plan records seed 5048 decision 184 at 8.6 ms and seed 5063 decision 250 at 5.4 ms with
-matching offer-and-choice fingerprints after pass 3.</td></tr>
-</tbody>
-</table>
-
-<h2>What pass 3 changed</h2>
-
-<p>The classifier now says "settled before payment" as <code>None</code> instead of an empty profile.</p>
-
-<lf-diff path="managym/src/flow/mana/profile.rs"></lf-diff>
-
-<p>The <code>Option</code> is needed, and the sketch on the last page was wrong to compare against a default
-profile. Theorix Metamage's static writes only power and a non-haste keyword, so every flag in its profile is
-false. If the walker missed its graveyard read, the profile would equal the default and the guard would skip
-the one case it exists to catch. <code>None</code> separates "dismissed by the exhaustive match" from
-"retained, with nothing found".</p>
-
-<lf-diff path="managym/src/flow/layers.rs"></lf-diff>
+<p><strong>Verdict.</strong> The numbers in the plan are right and the cross-horizon helper is the small
+honest fix for the crash. The gap is one level up: the horizon doubles, and the comparison the screen is
+judged on does not move. Against <code>tla-v2</code> the promotion objective reads candidate
+<code>u300</code> of 800, and the code holds that reading back until <code>u800</code> finishes. Two fixes
+belong in this Task (findings 1 and 2), one follow-up makes the longer horizon judgeable (finding 3), and
+one choice needs a person (question 1).</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What the player (or rules) knows</th><th>Code concept</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>Exiling a card to delve changes the graveyard and exile</td>
-<td><code>StateReads.graveyard</code>, <code>Revisions.graveyard_and_exile</code></td><td>yes</td><td></td></tr>
-<tr><td>This static has nothing to do with paying costs</td>
-<td><code>for_static</code> returns <code>None</code></td><td>yes</td>
-<td>One exhaustive match; <code>add_static</code>, the two tap shortcuts, the granted-static walk and the
-guard all ask it.</td></tr>
-<tr><td>A static that cannot affect payment cannot matter by reading the graveyard either</td>
-<td><code>for_static</code> takes reads only for retained kinds; <code>static_reads</code> has arms only for
-those kinds</td><td>yes</td>
-<td>Was the mismatch last time. Closed.</td></tr>
-<tr><td>A granted static is the same rule as a printed one</td>
-<td>Reads: <code>payment_reads</code>. Writes: <code>GrantStatic(_) =&gt; writes_non_pt</code> for any
-granted static</td><td>mostly</td>
-<td>Note 1. The granted static is also classified directly once it is in the characteristics.</td></tr>
-<tr><td>Two Forests are the same Forest</td>
-<td><code>CoupledSourceClasses</code> over <code>sources_equivalent</code> and
-<code>interchangeable_permanents</code></td><td>yes</td><td>Unchanged since the last review.</td></tr>
-<tr><td>Two graveyard cards nobody inspects are the same card</td>
-<td><code>GraveyardCardKey</code> projected onto <code>GraveyardReads</code></td><td>yes</td><td>Unchanged.</td></tr>
-<tr><td>Every delve card is still offered to the player</td>
-<td><code>delve_payment_objects</code> returns every member of a payable class</td><td>yes</td><td></td></tr>
-<tr><td>Mana abilities are activated before costs are paid (CR 601.2g, then 601.2h)</td>
-<td>One interleaved payment decision</td><td>no</td>
-<td>Deliberate for this Task; question 1.</td></tr>
+<tr><td>The standing recipe, by version</td>
+<td><code>tla_trophy.settings()</code>, <code>RECIPE_VERSION</code>, the ledger row</td>
+<td>no</td>
+<td>After this change <code>tla-v3</code> names two learning schedules (2,000 and 4,000 steps). The docs
+say a settings change is a promotion that bumps the version. Question 1.</td></tr>
+<tr><td>The learning schedule: one curve the champion run walks end to end, and a screen walks the start of</td>
+<td><code>IterationSchedule(steps=…)</code> in the recipe; <code>LARGE.updates</code> in the cohort module</td>
+<td>no</td>
+<td>One fact, two literals. They were both 2,000 and the plan moves both to 4,000 by hand. Finding 4.</td></tr>
+<tr><td>A budget tier: how long to train, how often to save, what it may cost</td>
+<td><code>Preset</code></td>
+<td>yes</td>
+<td>—</td></tr>
+<tr><td>The controls I am compared with, and how far they trained</td>
+<td><code>Cohort.medium</code> / <code>.large</code>, selected by <code>preset.name</code>; each
+<code>ControlRun</code> carries its own pins</td>
+<td>yes, with the plan</td>
+<td>Today the code and the pin test assume the control's grid is the standing preset's grid. The plan
+makes the pins the only record of how far a control trained. That is the right owner.</td></tr>
+<tr><td>A frozen experiment keeps the numbers it ran with</td>
+<td><code>experiments/tla_frontier.py</code> imports the live <code>MEDIUM</code></td>
+<td>yes, with the plan</td>
+<td>The plan pins the 400/50 preset in the frozen file.</td></tr>
+<tr><td>Progress curves: heuristic, equal updates, equal time, anchors</td>
+<td>The four tournament families in <code>comparison_jobs</code></td>
+<td>yes</td>
+<td>—</td></tr>
+<tr><td><strong>The endpoint: the reading the verdict rests on</strong></td>
+<td><code>TimeComparison.endpoint</code>, <code>CandidateCheckpoints.final</code>,
+<code>endpoint_results</code></td>
+<td><strong>no</strong></td>
+<td>One name for two ideas once horizons differ: "where my run ends" (heuristic top-up, anchors) and
+"where the comparison ends" (equal time, equal updates). The second is settled a third of the way through
+the run but is released only when the run ends. Finding 1.</td></tr>
+<tr><td>The screen horizon is what the screen is judged at</td>
+<td><code>MEDIUM.updates = 800</code>; <code>tla-v2</code> controls end at <code>u400</code>, 8.7–9.0 h</td>
+<td><strong>no</strong></td>
+<td>No head-to-head reading sees past <code>u400</code>. Findings 2 and 3.</td></tr>
+<tr><td>A guard read "over the final 50 updates"</td>
+<td>Ceilings from the controls' <code>u351–400</code></td>
+<td>yes</td>
+<td>Note only: the candidate window becomes <code>u751–800</code> against a ceiling measured at
+<code>u351–400</code>. Still a ceiling; say so in the docs pass.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest remaining mismatch: one walker, two questions</h2>
+<h2>The biggest mismatch: the run doubles, the judged checkpoint stays put</h2>
 
-<p><code>ReadSet</code> answers two questions with one walk. For a layer plan it answers "which state
-changes make this node stale". For the profile it answers "which state can a payment step change that a
-payment rule reads". They agree almost everywhere, which is why the plan put the graveyard slice in
-<code>StateReads</code>. They part at grants: a node that grants an ability does not go stale when the
-granted ability's inputs change, but the branch's two grant arms put those inputs in the node's read set,
-and the static arm now calls the payment classifier from inside the layer walk.</p>
+<p>I ran <code>time_comparisons</code> with the plan's 800-update grid against the real <code>tla-v2</code>
+pins at the three measured speeds the plan cites:</p>
 
-<lf-file path="managym/src/flow/layers.rs" lines="987-1006"></lf-file>
+<pre>control end s [31285.755203575056, 32458.340014754976]
+s/update  (candidate update, control pins, endpoint)
+116.7     (100,(150,150)) (200,(300,300)) (300,(400,400), endpoint)   two-slot Colab L4
+ 72.8     (100,(100,100)) (200,(200,200)) (300,(300,300)) (400,(350,350), endpoint)   four-slot L40S
+103.3     (100,(150,150)) (200,(250,250)) (300,(400,400), endpoint)   six-slot L40S</pre>
+
+<p>So for a <code>MEDIUM</code> screen against <code>tla-v2</code>:</p>
+
+<table>
+<thead><tr><th>Reading</th><th>Candidate checkpoint it uses</th><th>Deals</th></tr></thead>
+<tbody>
+<tr><td>Equal time (the promotion objective)</td><td><code>u300</code> on L4, <code>u400</code> on four-slot L40S</td><td>160</td></tr>
+<tr><td>Equal updates endpoint (plan)</td><td><code>u400</code></td><td>160</td></tr>
+<tr><td>Heuristic top-up</td><td><code>u800</code></td><td>160</td></tr>
+<tr><td>Anchor (<code>w160l8</code> <code>u2000</code>)</td><td><code>u800</code></td><td>32</td></tr>
+</tbody>
+</table>
+
+<p>The promotion rule in <code>docs/experiments.md</code> ("pooled equal-time interval excludes 50% in its
+favour") is decided at <code>u300</code>, about hour 9.7 of a 26-hour L4 run. Updates 400–800 reach only the
+heuristic and one 32-deal anchor. The task raised the horizon so a one-epoch screen gets enough Adam steps
+to show its result; against the retained controls the verdict cannot see those steps. That is not a reason
+to keep 400: the controls that would make 800 judgeable are themselves 800-update runs of this recipe.</p>
+
+<p>And the reading that is available early is withheld:</p>
+
+<lf-file path="manabot/eval/tla_control.py" lines="113-141"></lf-file>
+<lf-file path="manabot/eval/tla_control.py" lines="501-514"></lf-file>
+
+<p>When both sides ran the same horizon, "the run ended" and "the comparison ended" were the same moment,
+so gating on <code>ended</code> cost nothing. With the plan's presets the loop's <code>break</code> fires at
+the <code>u400</code> save (hour 13 on L4): no later checkpoint can be nearer the control end. The 128 extra
+endpoint deals and the <code>endpoint_results</code> row then wait 13 more hours for
+<code>line.ended</code>, and a run that dies at <code>u700</code> with attempts left reports
+<code>training-in-progress</code> for a comparison that finished at <code>u400</code>.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Built</strong></p>
-<pre>// layers.rs, shared by layer plans and the profile
-fn modification(&amp;mut self, m) {
-    GrantActivated(a) =&gt; merge(mana_ability_reads(a))
-    GrantStatic(a)    =&gt; merge(BoardArithmeticProfile
-                               ::payment_reads(a))
-}
-
-// profile.rs
-GrantActivated(_) | GrantStatic(_) =&gt; writes_non_pt = true
-fn payment_reads(a) -&gt; StateReads   // one caller</pre>
-<p>A granting node refreshes on every graveyard or exile move when the granted rule reads those zones.</p>
+<p><strong>Plan as written.</strong> Two rules for "endpoint".</p>
+<ul>
+<li>Equal time: nearest the overlap end, but only once the run has ended.</li>
+<li>Equal updates: <code>equal_update_target(preset, control)</code>, as soon as the candidate saves it.</li>
+<li>Docs describe both as the endpoint of an 800-update screen.</li>
+</ul>
+<pre>if ended and comparisons:
+    overlap = min(timed[-1]…, control_end)
+…
+if not candidate.line.ended:
+    return "training-in-progress"</pre>
 </slot>
 <slot name="after">
-<p><strong>Possible</strong> (proposed, not asked)</p>
-<pre>// layers.rs
-fn modification(&amp;mut self, m) {
-    ...                       // no grant arms
-}
-
-// profile.rs: the payment question stays here
-GrantActivated(a) =&gt; { writes_non_pt = true;
-                       reads.merge(mana_ability_reads(a)) }
-GrantStatic(a)    =&gt; { writes_non_pt = true;
-                       self.add_static(a) }
-// payment_reads deleted</pre>
-<p>Same payment answer. Layer nodes keep only their own dependencies.</p>
+<p><strong>Proposed.</strong> One rule: a comparison ends where the shorter side ends, and is read as soon
+as the candidate is past it.</p>
+<ul>
+<li>Equal time: settled when the run ended <em>or</em> a saved checkpoint lies beyond the control end and
+is no nearer than the one before it (the existing <code>break</code>).</li>
+<li>Equal updates: the plan's helper, unchanged.</li>
+<li>Run end stays the rule for the heuristic top-up and anchors, which are about the candidate alone.</li>
+</ul>
+<pre># proposed, not existing code
+settled = ended or passed_control_end
+if settled and comparisons:
+    overlap = min(timed[-1]…, control_end)
+…
+for pair in candidate.timed:
+    if pair.endpoint:
+        return pair
+return ("no-comparable-time" if candidate.line.ended
+        else "training-in-progress")</pre>
 </slot>
 </lf-component>
 
-<lf-component name="decision" id="f1" title="1. Leave the grant arms in the shared walker" recommendation="Drop">
-<p><strong>Not this work.</strong> The cost of the built shape is an occasional extra node refresh, on
-boards where something grants a graveyard-reading mana ability or static. It cannot change a payment answer
-or an offer. The move is about a dozen lines and removes <code>payment_reads</code>, but it reorders how a
-static's reads are assembled in the file both seeds were verified against, for no behaviour anyone would
-notice.</p>
-<p><strong>Passed over:</strong> doing the move now. Take it if a later change needs the layer read set to
-mean only staleness, for instance when someone profiles layer refreshes and finds grant nodes in the
-list.</p>
+<p><strong>Tested on the normal path.</strong> L4 screen: <code>u300</code> is marked at the
+<code>u400</code> save and never changes, because the pins are frozen and later checkpoints are further
+away. <strong>On a likely failure.</strong> A preempted run that resumes: the marked checkpoint is the same
+before and after, so no deal is replayed. <strong>What must survive.</strong> A candidate that ends before
+the control end (a full-grid cohort, or a faster control) still needs <code>ended</code>, since its own
+last save is the overlap; the <code>or</code> keeps that. <strong>Counterexample kept.</strong> A candidate
+whose first checkpoint past the control end is the nearest one is appended and marked only at the next
+save; that is correct, the mark waits one checkpoint.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Release the equal-time endpoint when the candidate passes the control end" recommendation="Fix here">
+<p>This work. The plan makes "candidate outlasts control" the normal case for every trial against
+<code>tla-v1</code> and <code>tla-v2</code>, and <code>tla_control.py</code> is already being edited for the
+equal-updates half of the same idea. Two small edits (<code>time_comparisons</code> line 132,
+<code>seed_endpoint</code> line 510) and one test at the plan's grid: a not-ended candidate with saves
+through <code>u400</code> at 116.7 s/update marks <code>u300</code>. It adds no type and no parameter.</p>
+<p>Passed over: leaving the gate and documenting the wait. That keeps a 13-hour delay on the reading the
+screen exists for, and the trial-freeze rule ("fix <code>tla_control.py</code> before a trial runs") makes
+this harder to change after the first <code>tla-v3</code> screen launches.</p>
 </lf-component>
 
-<h2>Notes (no fix asked)</h2>
-<ul>
-<li><strong>1. A granted dismissed static still marks the board as writing non-P/T.</strong>
-<code>add_static_modification</code> sets <code>writes_non_pt</code> for every <code>GrantStatic</code>,
-whatever is granted. That makes lands sensitive in a coupled search, where equivalent sources already share a
-branch, and it does not make a board coupled: the granted-Flash test stays on the pure solver. Conservative
-and cheap.</li>
-<li><strong>2. "Settled before payment" is a claim per variant, checked by a reviewer.</strong> The guard
-cannot catch a dismissed kind that does affect payment. The two I would look at first if a card ever made
-them conditional on a graveyard are <code>TriggersAdditionalTime</code> (it can multiply a triggered mana
-ability) and <code>SpendAnyManaToCast</code>. No catalog card does that today. Speculative.</li>
-<li><strong>3. Theorix alone still runs a small coupled search</strong> of generic + 1 states. This is the
-choice taken with nobody present (one read set). Revisit only if CI's Engine Budget
-<code>bench_steps</code> moves.</li>
-<li><strong>4. Carried from the last review, unchanged:</strong> <code>GraveyardReads::changed</code> fills
-only <code>any</code>; <code>GraveyardCardKey</code> maps field bits by hand;
-<code>with_card_power_reads</code> scans graveyards and exiles per state only when a reader inspects
-power.</li>
-<li><strong>5. Other engines.</strong> No rules mechanism changed. Delve, improvise and waterbend resolve as
-on the base and the recorded offers match, so there is nothing to compare against Phase, Forge or
-XMage.</li>
-</ul>
+<lf-component name="decision" id="f2" title="2. Say in the docs which checkpoint each reading uses" recommendation="Fix here">
+<p>This work, inside pass 2. The plan documents "cross-horizon equal-updates semantics" but not the
+consequence a person needs: against <code>tla-v2</code>, the objective reads about <code>u300</code>–<code>u400</code>
+and only the heuristic and anchor read <code>u800</code>. Put the four-row table above into
+<code>docs/experiments.md</code> beside the family list, and reword the lines that still assume equal
+horizons: "The last save at the preset's final update plays 160 deals", "<code>u100..u400</code> for
+<code>MEDIUM</code>", "To follow a <code>MEDIUM</code> screen through <code>u2000</code> … retraining the
+first 400 updates", and the guard's "final 50 updates" against <code>u351–400</code> ceilings.</p>
+<p>Also rename or reword <code>missing="no-final-update"</code> where it now means "has not reached the
+control's last update". A candidate at <code>u300</code> of 800 is not missing its final update. Keeping
+the literal and defining it in the docstring is enough; a second literal is not needed.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Pin a tla-v3 comparison at the new horizon" recommendation="File Task">
+<p>A separate outcome, because it needs rented GPU runs this Task excludes. Train the standing recipe
+unchanged at <code>MEDIUM</code> on <code>40901</code> and <code>40902</code> (about USD 7 of training on a
+two-slot L4, USD 12 cap), score it against <code>tla-v2</code> with the trial path this Task repairs, and
+transcribe its pins as comparison <code>tla-v3</code> with the control-pin command. That run is the
+"pending direct <code>tla-v3</code> vs <code>tla-v2</code>" reading the ledger already owes, and it fills
+the pending <code>tla-v3</code> guard readings. After it, the template's <code>COMPARISON</code> becomes
+<code>tla-v3</code> and every reading of an 800-update screen sees 800 updates.</p>
+<p>This is also why the cross-horizon helper stays as small as the plan has it: its real use is this one
+bridging run and old trials, not a standing mode.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Give the schedule horizon one owner" recommendation="Fix here">
+<p>This work; it makes the change smaller. <code>Preset</code>'s docstring already says a preset is "a
+trial budget and checkpoint grid over the shared learning schedule", and the docs say the smaller presets
+"follow the exact rate trajectory of <code>LARGE</code>". The recipe states that with a second literal:</p>
+<lf-file path="manabot/recipes/tla_trophy.py" lines="102-107"></lf-file>
+<lf-file path="manabot/recipes/tla_trophy_cohort.py" lines="35-37"></lf-file>
+<p>Proposed: <code>IterationSchedule(steps=LARGE.updates, reference_steps=REFERENCE_UPDATES)</code>. The
+recipe module already imports from the cohort module. The recipe test keeps asserting the resolved value
+is 4,000, so a later change to <code>LARGE</code> still has to be deliberate.</p>
+<p>Passed over: two literals with a test tying them. Same guarantee, one more thing to read.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. One helper for 'last save at update N'" recommendation="Fix here">
+<p>This work, a few lines. The plan adds <code>last_save_at(saved, target)</code> beside the existing
+inline search that fills <code>CandidateCheckpoints.final</code> (line 230). Build <code>final</code> with
+the new helper so the roster has one way to find a save.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. The cohort is keyed by tier name, not by horizon" recommendation="Drop">
+<p>Note only. <code>Cohort.controls</code> matches on <code>preset.name</code>, so "medium" now selects
+controls trained at 400/50 for a preset that runs 800/100. With the pins owning each control's horizon
+this is harmless, and tournament tags (<code>{version}-{preset}-{name}-…</code>) stay distinct per
+experiment. No change.</p>
+</lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Payment order under CR 601.2g and 601.2h">
-<p>1. Still open, answered 1a by default with nobody present. The engine offers one interleaved payment
-decision and withholds a delve exile until a graveyard-reading mana ability has been tapped. Following the
-rules' order would remove delve-against-mana coupling, and with it most of what this Task had to bound. It
-would change the payment action space, replay digests and Academy's payment panel, and cannot be undone
-cheaply once recordings depend on it.</p>
-<button data-value="a">1a. Leave as is; file nothing</button>
-<button data-value="b">1b. File a Task to study it</button>
+<div data-choice="q1" data-label="1. Recipe version for the new schedule">
+<p><strong>1. Does the 4,000-step schedule stay <code>tla-v3</code>?</strong> The plan keeps the version;
+<code>docs/experiments.md</code> says a promotion PR "updates the settings and <code>RECIPE_VERSION</code>".
+The two schedules differ from the first update (the damping rate follows schedule progress), so a
+<code>tla-v3</code> run before this change and one after are different recipes. I recommend
+<strong>a</strong>: no <code>tla-v3</code> control, cohort or full-run guard reading exists yet, the only
+receipts carrying the name are per-update timings in <code>gpu_packing_bench</code>, and the ledger row can
+carry a dated amendment. This cannot be undone cleanly once finding 3 pins <code>tla-v3</code> controls.</p>
+<button data-value="a">a. Keep tla-v3; record a dated amendment in the ledger row (recommended)</button>
+<button data-value="b">b. Bump to tla-v4 with its own ledger row</button>
 </div>
 
-<div data-question="q2" data-label="2. Anything this review read wrongly">
-<textarea></textarea>
+<div data-choice="q2" data-label="2. Equal-time endpoint release">
+<p><strong>2. Finding 1 changes when endpoint deals are scheduled for future trials.</strong> It revisits
+the documented rule "when a candidate seed ends, its eligible checkpoint nearest the overlap time also
+plays". Archived trials are unaffected: their candidates ended at or before the control end.</p>
+<button data-value="a">a. Release once past the control end (recommended)</button>
+<button data-value="b">b. Keep waiting for the run to end</button>
 </div>
+
+<h2>Notes</h2>
+<ul>
+<li>Speculative, no fix: a candidate faster than about 1.5× the controls schedules three more equal-time
+jobs and the declared total passes USD 25 (the plan's USD 26.30). Measured <code>tla-v3</code> speeds are
+0.68×–1.1× of the <code>tla-v2</code> controls, so the common case stays at or under USD 24.35.</li>
+<li>The warm-Adam fork paragraph points at a real capability (<code>SelfPlay.pretrained</code> with a
+learner milestone). A fork starts its update count at zero, so it restarts the schedule at its
+un-annealed start. One sentence in the doc should say that; no code.</li>
+<li><code>MEDIUM</code> caps at exactly 2× and the frozen <code>tla_frontier</code> pin are fine as
+planned.</li>
+</ul>
