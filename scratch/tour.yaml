@@ -1,0 +1,8 @@
+at: 8b57f7bb91c68f0e0f29d19ee41a05f455dc1f39
+first:
+  - path: experiments/reports/tla_scene_throughput.md
+    why: Prediction, timing protocol, training arms, and scoring rules
+  - path: experiments/tla_scene_throughput.py
+    why: Frozen training jobs, checkpoint pairings, and replay-checked evaluation
+  - path: tests/eval/test_tla_scene_throughput.py
+    why: Verify deck disjointness, time admission, and Etude seatings

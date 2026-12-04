@@ -159,9 +159,12 @@ No authentication, credentials, outbound telemetry, untrusted user input, or dep
 
 ## Passes
 
-### Pass 1: Freeze evaluation + same-host L4 re-time and CUDA profile *(next pass)*
+### Pass 1a: Freeze evaluation — `8b57f7bb9` declares the 64 deck-disjoint deals, raw milestone jobs, equal-time admission, and Torch CPU scoring. The local smoke reopened raw u1 and replayed all four legs of one deal.
 
-- **Builds:** `experiments/tla_scene_throughput.py` with (a) the frozen deal list, corpus digest, roster, `corpus_input()` staging, CPU-float32 pinned eval, seed-specific seatings, dense raw-milestone export and predeclared equal-time admission (review targets 1–4), plus an offline test of deck disjointness and pairing admission; (b) the L4 timing harness: post-R14 Scene, pre-R14 Scene (old scorer) and v11 serially on one L4, alternating order, 10 unprofiled updates each at 16 streams, then a separate CUDA `torch.profiler` trace and `sdpa_receipt.json`, then probes at 64–256 rows and a 5-update `w160l8` spot check (target 5). Commit the report's opening paragraph (question, method, confound, cost cap) before scoring.
+### Pass 1b: Same-host L4 re-time and CUDA profile *(next pass)*
+
+- **Builds:** Wire the timing job into `experiments/tla_scene_throughput.py`, reusing update measurement in `scripts/bench_training_update.py`. Run post-R14 Scene, pre-R14 Scene (old scorer), and v11 serially on one L4, alternating order, with 10 unprofiled updates each at 16 streams. Use a separate CUDA `torch.profiler` trace and `sdpa_receipt.json` for attribution. Probe 64–256 rows and run a 5-update `w160l8` spot check (target 5). The report's opening prediction was committed at `3ae33f372` before scoring.
+- Use each update's `rows` diagnostic, the size of the collected learning batch. The `retained` diagnostic counts actor rows after advantage filtering. Active update seconds come from the two top-level collection and learning timers.
 - **Teaches:** the real same-host per-row ratio, the split between host prep / H2D / `packed_gru` / indexing backward / attention / launch overhead, and whether head width 24 hits flash. Re-ranks Pass 2: the Rust preparer is built only if host prep is a measured bottleneck.
 - **Cost:** `≤ USD 1.50`.
 

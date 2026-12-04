@@ -26,3 +26,10 @@ Headless run took the review's recommended answers (reversible until scoring): (
 ## Sync onto main
 
 Kept the MTG-697 plan, review, and probe notes. The earlier MTG-609 scratch notes remain in the predecessor task's Git history.
+
+## Pass 1a verification
+
+- Started from `d3115ac63`. Shipped the strength declaration and CPU scorer as one reviewable pass. The next pass owns the same-host harness and CUDA evidence.
+- `verify_plan.py run --base d3115ac63aa462086f9be9be5511ed55d00eeeba` passed 221 focused checks in 11.393 seconds. Ruff, the public API check, and `etude check` also passed. Directed Scene checkpoint, train-mode parity, self-play, and package-boundary checks passed 58 tests in 16.26 seconds. CUDA parity was skipped on the Mac.
+- Local Etude smoke with two streams completed one Scene update and published raw u1 (`0704416370a57361ee08607187a9087e0c97bb8ecdcc0d65ba3db1c7dcf202f3`). The experiment worker reopened it on Torch CPU and verified four of four Command replays for held-out deal 0 against `native-v4`. This was a wiring check outside the strength panels.
+- The checkout's Etude 0.5.1 can check and train locally. The launcher database requires 0.5.3 or later. `uv run --no-sync --with 'etude-sdk[s3,eval]==0.5.3' etude` read the L4 on-demand listing without changing the project lock. The read-only quote against `r2://manabot/jobs` hung and was stopped after about two minutes. L4 placement is unverified. Spend was USD 0.
