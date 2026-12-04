@@ -50,11 +50,12 @@ from manabot.eval.vector import play_pairings
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
-from manabot.policy.admission import binding
+from manabot.policy.admission import Spec, binding
 from manabot.policy.batching import concatenate
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import Readings
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.rows import SceneRows
 from manabot.sim.registration import EvalPrecision
 
 ARENA = "eval-precision-profile"
@@ -137,11 +138,12 @@ def capture(
 
         def record(
             batch: HostBatch,
-            selection: ObservationSelection,
+            selection: ObservationSelection | SceneRows,
             policy: ResidentPolicy,
             logits: np.ndarray,
         ) -> None:
             nonlocal count
+            assert isinstance(selection, ObservationSelection)
             singles = (
                 (batch,)
                 if batch.batch == 1
@@ -151,7 +153,8 @@ def capture(
                 )
             )
             if count == 0:
-                spec = policy.inputs.spec
+                spec = policy.inputs.input
+                assert isinstance(spec, Spec)
                 pickle.dump(
                     (
                         ref.artifact.sha256,

@@ -304,6 +304,27 @@ def test_apple_mlx_selection_does_not_import_torch(
     assert select_device() == "mlx"
 
 
+@pytest.mark.parametrize("mps", [True, False])
+def test_scene_selects_a_common_torch_device(
+    monkeypatch: pytest.MonkeyPatch, mps: bool
+) -> None:
+    monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
+    monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
+    available = {"cpu": True, "mps": mps, "mlx": True, "cuda": False}
+    monkeypatch.setattr(inference, "device_available", available.__getitem__)
+    monkeypatch.setattr(inference, "mlx_available", lambda: True)
+    assert select_device() == "mlx"
+    assert select_device(etude_device="metal") == "mlx"
+    assert select_device(scene=True) == ("mps" if mps else "cpu")
+    assert select_device(scene=True, etude_device="metal") == ("mps" if mps else "cpu")
+    assert select_device("cpu", scene=True) == "cpu"
+    with pytest.raises(ValueError, match="Scene.*MLX"):
+        select_device("mlx", scene=True)
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mlx")
+    with pytest.raises(ValueError, match="Scene.*MLX"):
+        select_device(scene=True)
+
+
 def test_missing_mlx_extra_falls_back_to_mps(monkeypatch: pytest.MonkeyPatch) -> None:
     def missing_extra(name: str) -> None:
         assert name == "mlx"

@@ -62,9 +62,11 @@ def select_device(
     *,
     etude_device: str | None = None,
     preferred: tuple[EvalTarget, ...] = EVAL_DEVICES,
+    scene: bool = False,
 ) -> EvalTarget:
     """Use the requested device, the environment override, or the first available."""
     source = "--device" if device is not None else "MANABOT_EVAL_DEVICE"
+    eligible = tuple(target for target in preferred if target != "mlx" or not scene)
     requested = device
     if requested is None and etude_device is None:
         requested = os.environ.get("MANABOT_EVAL_DEVICE")
@@ -72,10 +74,14 @@ def select_device(
         source = "ETUDE_EVAL_DEVICE"
         requested = etude_device or os.environ.get(source)
         if not requested:
-            return next(target for target in preferred if device_available(target))
+            return next(target for target in eligible if device_available(target))
         if requested == "metal":
-            metal_fallback = "mps" if "mps" in preferred else "cpu"
-            requested = "mlx" if mlx_available() else metal_fallback
+            if "mlx" in eligible and mlx_available():
+                requested = "mlx"
+            elif "mps" in eligible and (not scene or device_available("mps")):
+                requested = "mps"
+            else:
+                requested = "cpu"
         elif requested not in ("cuda", "cpu"):
             raise ValueError(
                 f"unknown {source} {requested!r}; expected one of: metal, cuda, cpu"
@@ -84,6 +90,8 @@ def select_device(
         accepted = ", ".join(EVAL_DEVICES)
         raise ValueError(f"unknown {source} {requested!r}; expected one of: {accepted}")
     target = cast(EvalTarget, requested)
+    if scene and target == "mlx":
+        raise ValueError("Scene checkpoints require Torch and cannot use MLX")
     if not device_available(target):
         extra = (
             " (requires Apple Silicon and uv sync --extra mlx)"

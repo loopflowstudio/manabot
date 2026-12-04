@@ -9,6 +9,7 @@ from etude.errors import RetryRequested
 import numpy as np
 
 from manabot.eval.agents import ForwardError, ResidentPolicy, checked_logits
+from manabot.policy.game_input import require_search_space
 from manabot.sim.search.local_update import local_world_count
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
 import managym
@@ -78,7 +79,7 @@ def search_actions(
     """Evaluate each ply once for the group and apply each seat's own update."""
     first = requests[0]
     policy = first.policy
-    space = policy.inputs.space
+    space = require_search_space(policy.inputs.space)
     deadline = max(request.deadline for request in requests)
 
     def evaluate(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:

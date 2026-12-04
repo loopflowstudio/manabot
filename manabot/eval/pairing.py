@@ -23,9 +23,9 @@ from manabot.eval.agents import (
     CheckpointReader,
     PolicyCache,
     Sampler,
+    policies_for_match,
     read_checkpoint_inputs,
     registration,
-    resident_policies,
     scalar_players,
 )
 from manabot.eval.benchmark import evaluation_tables
@@ -222,7 +222,7 @@ def play_pairing(
     An invalid leg with evidence keeps its null score.
     """
     if policies is None:
-        policies = resident_policies()
+        policies = policies_for_match(match)
     admitted = admit_pairing(match, spec, read=policies.read)
     players = dict(
         zip(

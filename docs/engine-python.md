@@ -56,6 +56,18 @@ passes that opportunity to the next seat. A snapshot taken between bottom
 selections restores the chooser, the remaining offers and each viewer’s
 knowledge of the cards already placed.
 
+The experimental Scene input shows how many mulligans each player has
+declared and whether they have kept. The bottom-card prompt gives
+the number of placements still due. Each bottom or pregame entry offer points
+to its card in the chooser's hand. A remembered library card has a rank
+counted from the top. The chooser retains that private order into turn one.
+Scene can stack interchangeable cards that have no individual binding. Each
+stack carries a count. The remaining disclosed cards form one pool per owner,
+with one entry per printing across the hidden zones. Known hand and library
+cards are accounted for once, including during live inspection. In a closed
+game, the viewer sees their own pool and any facts learned about the opponent
+during play.
+
 Both players’ observations expose public player counters through
 `player.counters`, keyed by kind (for example, `"poison"`). Ten poison
 counters cause a loss at the next state-based check unless the player is

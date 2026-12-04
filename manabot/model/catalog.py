@@ -23,6 +23,7 @@ from typing import Any, Literal
 from manabot.infra.config import ModelConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.protocol import CheckpointReader
+from manabot.scene.checkpoint import read_scene_checkpoint
 import managym
 
 CheckpointSource = Literal["path", "runs", "tournament"]
@@ -57,6 +58,7 @@ class CheckpointSummary:
     transitions: int | None = None
     supports_search: bool = False
     policy_input_version: int | None = None
+    policy_input: str | None = None
     search_reason: str | None = None
     model_config: ModelConfig | None = None
 
@@ -123,10 +125,15 @@ def _inspect_cached(
     config = checkpoint["hypers"]
     step = checkpoint.get("global_step")
     search_reason = checkpoint_search_incompatibility(checkpoint)
+    family = checkpoint.get("policy_input")
     model_config = None
+    scene = None
     incompatibility = None
     try:
-        model_config = backend.read_policy(path).model
+        if family is None:
+            model_config = backend.read_policy(path).model
+        else:
+            scene = read_scene_checkpoint(Path(path), checkpoint)
     except (
         ValueError,
         TypeError,
@@ -150,8 +157,12 @@ def _inspect_cached(
         label=_default_label(Path(path)),
         source="path",
         producer=_producer(checkpoint),
-        model=_model_shape(config.get("agent_hypers")),
-        parameters=(checkpoint.get("architecture") or {})
+        model=f"Scene, width {scene.model.width}, {scene.model.depth} attention layers"
+        if scene is not None
+        else _model_shape(config.get("agent_hypers")),
+        parameters=sum(p.size for p in scene.parameters.values())
+        if scene is not None
+        else (checkpoint.get("architecture") or {})
         .get("parameters", {})
         .get("total", checkpoint.get("parameter_count", 0)),
         step=step if isinstance(step, int) and step > 0 else None,
@@ -164,6 +175,7 @@ def _inspect_cached(
         policy_input_version=config.get("observation_hypers", {}).get(
             "policy_input_version", 1
         ),
+        policy_input=family,
         supports_search=search_reason is None,
         search_reason=search_reason,
     )
@@ -171,6 +183,8 @@ def _inspect_cached(
 
 def checkpoint_search_incompatibility(checkpoint: Mapping[str, object]) -> str | None:
     """Explain baseline search admission from the same declared capabilities."""
+    if checkpoint.get("policy_input") == "scene":
+        return "Search does not support Scene checkpoints."
     hypers = checkpoint.get("hypers")
     agent = hypers.get("agent_hypers") if isinstance(hypers, Mapping) else None
     if not isinstance(agent, Mapping):

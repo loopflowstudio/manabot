@@ -5,7 +5,7 @@ Scopes retain the established inference preparation and forward modes.
 """
 
 from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from dataclasses import dataclass
 from typing import cast
 
@@ -36,10 +36,12 @@ from manabot.backends.torch.rl import (
     require,
 )
 from manabot.backends.torch.rollout import check_packed, packing_mask
+from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.spans import ObservationSelection, PolicyObservation
+from manabot.scene.rows import SceneRows
 from manabot.training.learning import Precision
 from manabot.training.rollout.numerics import (
     SampledRows,
@@ -76,18 +78,21 @@ class CollectionSession:
         self.rng.set_state(state)
 
     @contextmanager
-    def scope(self, agent: BackendPolicy) -> Iterator["CollectionScope"]:
-        inference = PolicyInference(cast(ActorCritic, agent))
-        if inference.device.type != self.device.type or (
-            self.device.index is not None
-            and inference.device.index != self.device.index
+    def scope(self, agent: BackendPolicy | ScenePolicy) -> Iterator["CollectionScope"]:
+        policy = agent if isinstance(agent, ScenePolicy) else cast(ActorCritic, agent)
+        device = device_of(policy)
+        if device.type != self.device.type or (
+            self.device.index is not None and device.index != self.device.index
         ):
             raise ValueError("collector and inference policy devices differ")
         with ExitStack() as stack:
-            # Keep the cached catalog in the same precision as collection forwards.
-            with forward_precision(self.precision, self.device):
-                stack.enter_context(inference)
-            yield CollectionScope(self, inference)
+            if isinstance(policy, ScenePolicy):
+                inference = stack.enter_context(closing(policy.scene_inference()))
+            else:
+                # Cache the catalog in the same precision as collection forwards.
+                with forward_precision(self.precision, self.device):
+                    inference = stack.enter_context(PolicyInference(policy))
+            yield CollectionScope(self, policy, inference)
 
 
 @dataclass(frozen=True)
@@ -102,17 +107,36 @@ class ForwardRows:
 @dataclass
 class CollectionScope:
     session: CollectionSession
-    inference: PolicyInference
+    agent: ActorCritic | ScenePolicy
+    inference: PolicyInference | SceneInference
 
     def opponent_actions(
         self,
-        observation: ObservationSelection,
+        observation: ObservationSelection | SceneRows,
         *,
         execution_rows: int | None = None,
     ) -> np.ndarray:
         return self.sample(
             observation, Profiler(), execution_rows=execution_rows
         ).actions
+
+    def _prepare(
+        self, observation: ObservationSelection | SceneRows, *, diagnosing: bool = False
+    ) -> Prepared[torch.Tensor]:
+        if isinstance(self.agent, ScenePolicy):
+            if not isinstance(observation, SceneRows):
+                raise TypeError("ScenePolicy requires native Scene rows")
+            return on_device(
+                self.agent.prepare(observation, inference=True), self.session.device
+            )
+        if not isinstance(observation, ObservationSelection):
+            raise TypeError("v11 policy requires a native ObservationSelection")
+        assert isinstance(self.inference, PolicyInference)
+        if diagnosing:
+            # A rejected forward may have cached invalid GRU states.
+            self.inference.memory.clear()
+            return prepare_inference(self.inference, observation, collection_memory())
+        return self.inference.prepare(observation)
 
     @staticmethod
     def _policy_logs(
@@ -132,17 +156,17 @@ class CollectionScope:
     def _predictions(
         self, obs: Prepared[torch.Tensor], profiler: Profiler
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
-        agent = self.inference.agent
         logits, value = policy.forward_inference(
-            agent,
+            self.inference.forward_distribution
+            if isinstance(self.inference, SceneInference)
+            else self.agent.forward_distribution,
             obs,
             self.session.precision,
             self.session.device,
             profiler,
-            distribution=True,
         )
         logits, value = logits.float(), value.float()
-        if agent.config.value_kind == "categorical_wdl":
+        if self.agent.config.value_kind == "categorical_wdl":
             outcomes = outcome_probabilities(value)
             return logits, expected_outcome(outcomes), outcomes
         return logits, value, None
@@ -150,14 +174,14 @@ class CollectionScope:
     @torch.no_grad()
     def sample(
         self,
-        observation: ObservationSelection,
+        observation: ObservationSelection | SceneRows,
         profiler: Profiler,
         *,
         execution_rows: int | None = None,
     ) -> SampledRows:
         parts: list[ForwardRows] = []
         for obs in prepared_chunks(
-            observation, execution_rows, self.inference.prepare, profiler
+            observation, execution_rows, self._prepare, profiler
         ):
             with profiler.track("Policy inference and action selection"):
                 parts.append(self._forward_rows(obs, profiler))
@@ -180,7 +204,7 @@ class CollectionScope:
 
     def _sample_rows(
         self,
-        observation: ObservationSelection,
+        observation: ObservationSelection | SceneRows,
         parts: list[ForwardRows],
         profiler: Profiler,
     ) -> SampledRows:
@@ -215,9 +239,7 @@ class CollectionScope:
                 if len(parts) == 1
                 else observation.select(slice(start, stop))
             )
-            # The rejected forward can have retained invalid GRU states.
-            self.inference.memory.clear()
-            obs = prepare_inference(self.inference, rows, collection_memory())
+            obs = self._prepare(rows, diagnosing=True)
             logits, value, _ = self._predictions(obs, profiler)
             self._policy_logs(logits, obs, check_numerics=True)
             require(

@@ -13,6 +13,7 @@ import hashlib
 from importlib.metadata import version
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import random
@@ -50,6 +51,7 @@ from managym.policy import (
 from managym.search import policy_probabilities
 
 if TYPE_CHECKING:
+    from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
     from manabot.env.env import Env
     from manabot.model.catalog import CheckpointSummary
 
@@ -78,6 +80,8 @@ def runner_identity(
 
 
 def checkpoint_runner(summary: CheckpointSummary) -> str:
+    if summary.policy_input == "scene":
+        return runner_identity("cpu", "float32")
     device = baseline_device()
     if summary.model_config is None:
         return runner_identity(device)
@@ -172,9 +176,10 @@ class BaselineFactory:
         summary = self._inspect()
         if summary is None:
             return
-        ObservationConfig.from_checkpoint(
-            {"policy_input_version": summary.policy_input_version}
-        )
+        if summary.policy_input is None:
+            ObservationConfig.from_checkpoint(
+                {"policy_input_version": summary.policy_input_version}
+            )
         if summary.incompatibility:
             raise ValueError(
                 f"{summary.label} cannot play here: {summary.incompatibility}"
@@ -205,8 +210,16 @@ class BaselineFactory:
             )
 
     def load(self, *, seat: int, seed: int) -> PolicySession:
-        if self.spec.artifact is None:
+        summary = self._inspect()
+        if summary is None:
             return AnchorSession(str(self.spec.config["kind"]))
+        if summary.policy_input == "scene":
+            from manabot.backends.torch.checkpoint import TorchBackend
+            from manabot.backends.torch.scene_policy import ScenePolicy
+
+            agent, _ = TorchBackend.load_policy(summary.path)
+            assert isinstance(agent, ScenePolicy)
+            return SceneSession(self.spec, agent, seed=seed)
         return BaselineSession(self.spec, seed=seed)
 
 
@@ -234,6 +247,55 @@ class AnchorSession:
 
     def close(self) -> None:
         pass
+
+
+def choose_checkpoint(
+    spec: PolicySpec,
+    rng: random.Random,
+    view: PolicyView,
+    probabilities: tuple[float, ...],
+    value: ValueEstimate,
+) -> PolicyDecision:
+    action = (
+        max(range(len(view.choices)), key=probabilities.__getitem__)
+        if spec.config.get("deterministic", False)
+        else rng.choices(range(len(view.choices)), weights=probabilities, k=1)[0]
+    )
+    return PolicyDecision(view.choices[action], view.binding, probabilities, value)
+
+
+class SceneSession:
+    """Read a live, viewer-safe Scene from Academy's current decision."""
+
+    _uses_scene = True
+
+    def __init__(self, spec: PolicySpec, agent: ScenePolicy, *, seed: int) -> None:
+        self.spec = spec
+        self.space = agent.observation_space
+        self._scope: SceneInference | None = agent.scene_inference()
+        self._rng = random.Random(seed)
+
+    def observe(self, view: PolicyView) -> None:
+        pass
+
+    def choose(self, view: PolicyView) -> PolicyDecision:
+        if self._scope is None or view._scene is None:
+            raise ValueError("Scene policy requires a live decision.")
+        count = len(view.choices)
+        logits, values = self._scope.evaluate_rows(
+            self.space.live_rows(view._scene, count)
+        )
+        probabilities = tuple(logits.softmax(-1)[0, :count].tolist())
+        value = float(values.item())
+        if not math.isfinite(value):
+            raise ValueError("Policy returned a nonfinite value estimate.")
+        estimate = ValueEstimate(min(1.0, max(-1.0, value)), view.seat)
+        return choose_checkpoint(self.spec, self._rng, view, probabilities, estimate)
+
+    def close(self) -> None:
+        if self._scope is not None:
+            self._scope.close()
+            self._scope = None
 
 
 class BaselineSession:
@@ -275,19 +337,8 @@ class BaselineSession:
         (prior,) = policy_probabilities(logits, [len(view.choices)])
         probabilities = tuple(float(p) for p in prior)
         semantic = self.evaluator.policy.value_semantic or "undeclared critic units"
-        action = (
-            max(range(len(view.choices)), key=probabilities.__getitem__)
-            if self.spec.config.get("deterministic", False)
-            else self._rng.choices(
-                range(len(view.choices)), weights=probabilities, k=1
-            )[0]
-        )
-        return PolicyDecision(
-            view.choices[action],
-            view.binding,
-            probabilities,
-            ValueEstimate(float(values[0]), view.seat, semantic),
-        )
+        value = ValueEstimate(float(values[0]), view.seat, semantic)
+        return choose_checkpoint(self.spec, self._rng, view, probabilities, value)
 
     def observation_layout(self) -> managym.ObservationLayout:
         if self.evaluator is None:
@@ -505,7 +556,9 @@ class HostedPolicy:
 
     def load(self, *, seat: int, seed: int) -> PolicySession:
         local = self._resolve_local()
-        return BaselineSession(PolicySpec("manabot", str(local)), seed=seed)
+        return BaselineFactory(PolicySpec("manabot", str(local))).load(
+            seat=seat, seed=seed
+        )
 
 
 class BaselineProvider:

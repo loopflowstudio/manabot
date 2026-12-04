@@ -17,3 +17,5 @@ For the MTG-677 sync, I kept the benchmark's serialized shape switches and resol
 I used Etude's job relay on the existing L4 after its mapped SSH port refused connections. The staged archive binds the synced evaluator and the pinned incumbent by commit, and both timed profiles use the synced checkout.
 
 I chose `padded` and `device_default` for the two layouts previously named for callers. New receipts use the layout names. The parser accepts the original labels so the frozen benchmark commands still run.
+
+I kept Scene checkpoints on the parent’s Torch inference path while syncing. Mixed evaluation batches v11 and Scene decisions by policy. Torch collection shares the profiled model dispatch for both families.

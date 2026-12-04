@@ -12903,6 +12903,18 @@
     "toughness": "1",
     "type_line": "Creature — Bear Wizard"
   },
+  "Sublime Epiphany": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{U}{U}",
+    "name": "Sublime Epiphany",
+    "oracle_text": "Choose one or more —\n• Counter target spell.\n• Counter target activated or triggered ability.\n• Return target nonland permanent to its owner's hand.\n• Create a token that's a copy of target creature you control.\n• Target player draws a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
   "Suki, Courageous Rescuer": {
     "colors": [
       "W"

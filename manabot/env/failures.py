@@ -14,8 +14,10 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+import numpy as np
 from pydantic import BaseModel
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.log import getLogger
 from manabot.infra.run_settings import RunSettings
 import managym
@@ -251,6 +253,30 @@ class ScalarCapture(_TrainingCapture, recording.ScalarCapture):
 
 class RecordedVectorEnv(_TrainingCapture, recording.RecordedVectorEnv):
     """Engine recording with run scope and policy accounting."""
+
+    def set_step_outcomes(
+        self, buffers: dict[str, np.ndarray], settings: DecisionSettings
+    ) -> None:
+        """Register vector outcomes without a fused policy encoder."""
+        self.native._set_step_outcomes(buffers)
+        self._register_outcomes(buffers, settings.action_overflow, settings.max_actions)
+
+    @contextmanager
+    def guard_decision_rows(
+        self, slots: np.ndarray, mask: list[bool]
+    ) -> Iterator[None]:
+        """Keep the published decision frames if a read yields a native failure."""
+
+        def evidence() -> recording.GameRecord:
+            frames = self.native.semantic_decision_frames_json(mask)
+            games = [
+                self.game_inputs(int(slot)).model_copy(update={"frame": frames[slot]})
+                for slot in slots
+            ]
+            return self._evidence_for(games, "step")
+
+        with self._guard(evidence):
+            yield
 
 
 class CapturedSearch(_TrainingCapture, recording.CapturedSearch):

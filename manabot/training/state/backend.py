@@ -15,10 +15,13 @@ import numpy as np
 
 from manabot.env.observation import ObservationSpace
 from manabot.policy.protocol import Backend, BackendName, BackendPolicy, PolicyLoader
+from manabot.scene.config import SceneConfig
+from manabot.scene.rows import SceneSpace
 from manabot.training.updates.backend import Learner, LearnerFile, Policy, UpdateBackend
 
 if TYPE_CHECKING:
     from manabot.infra.config import ModelConfig
+    from manabot.policy.checkpoint import PolicyCheckpoint
     from manabot.training.learning import Precision
     from manabot.training.rollout.collection import Collector, RolloutBatch
     from manabot.training.rollout.numerics import CollectionSession
@@ -106,6 +109,13 @@ class SelfPlayLearner(Learner, Protocol):
     def agent(self) -> SelfPlayPolicy: ...
 
 
+@runtime_checkable
+class ScenePolicyFactory(Protocol):
+    def create_scene_policy(
+        self, space: SceneSpace, config: SceneConfig
+    ) -> SelfPlayPolicy: ...
+
+
 class ExecutionScope(Protocol):
     def scoped(
         self, threads: int, precision: Precision, device: str
@@ -178,15 +188,15 @@ class SelfPlayBackend(UpdateBackend, Protocol):
     def seed(self, seed: int, *, deterministic: bool | None = None) -> None: ...
     def load_policy(
         self,
-        path: str | Path,
+        path: str | Path | PolicyCheckpoint,
         *,
         bucketed_shapes: bool = False,
         live_tokens: bool = False,
-    ) -> tuple[BackendPolicy, ObservationSpace]: ...
+    ) -> tuple[BackendPolicy, ObservationSpace | SceneSpace]: ...
     def save_policy(
         self,
         agent: BackendPolicy,
-        obs_space: ObservationSpace,
+        obs_space: ObservationSpace | SceneSpace,
         path: str | Path,
         *,
         player_configs: Sequence[PlayerConfig] | None,

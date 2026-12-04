@@ -1,18 +1,21 @@
-"""Resolve and emit paired deals over one worker's resident policy cache."""
+"""Resolve paired deals and play each wave on its selected policy devices."""
 
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass, replace
+from functools import cache
 from pathlib import Path
 import resource
 import sys
 from time import perf_counter
 
 from etude.eval.records import Match
-from etude.eval.result import Emit
+from etude.eval.result import Emit, Result
 from pydantic import BaseModel, JsonValue
 
-from manabot.eval.agents import PolicyCache, resident_policies
+from manabot.eval.agent_loader import EvalTarget, checkpoint_uses_scene, select_device
+from manabot.eval.agents import PolicyCache, match_uses_scene, resident_policies
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.vector import (
     REPLAY_WORKERS,
@@ -21,6 +24,7 @@ from manabot.eval.vector import (
     play_pairings,
 )
 from manabot.infra.profiler import ForwardMetrics
+from manabot.infra.provenance import process_fingerprints
 
 type MatchConfig = BaseModel | Mapping[str, JsonValue]
 type SpecFor[C: MatchConfig] = Callable[[Match[C]], PairingSpec]
@@ -69,6 +73,29 @@ class BatchReport:
     inference: tuple[InferenceTiming, ...] = ()
 
 
+def peak_rss_bytes() -> int:
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return int(rss * (1 if sys.platform == "darwin" else 1024))
+
+
+def combine_reports(reports: Sequence[BatchReport]) -> BatchReport:
+    """Combine sequential play stages without counting the process peak twice."""
+    return BatchReport(
+        matches=sum(report.matches for report in reports),
+        seconds=sum(report.seconds for report in reports),
+        play_seconds=sum(report.play_seconds for report in reports),
+        load_seconds=sum(report.load_seconds for report in reports),
+        forward_seconds=sum(report.forward_seconds for report in reports),
+        forward_rows=tuple(rows for report in reports for rows in report.forward_rows),
+        process_peak_rss_bytes=(
+            max(report.process_peak_rss_bytes for report in reports)
+            if reports
+            else peak_rss_bytes()
+        ),
+        inference=tuple(sample for report in reports for sample in report.inference),
+    )
+
+
 def play_batch[C: MatchConfig](
     batch: Sequence[tuple[Match[C], PairingSpec]],
     emit: Emit[C],
@@ -98,6 +125,7 @@ def play_resolved[C: MatchConfig](
     slots: int,
     replay_workers: int,
     output_dir: Path | None = None,
+    execution: Mapping[str, str | int] | None = None,
 ) -> BatchReport:
     """Play a resolved wave whose match keys have been checked."""
     started = perf_counter()
@@ -119,11 +147,12 @@ def play_resolved[C: MatchConfig](
         )
     ) as results:
         for match, result in results:
+            if execution is not None and isinstance(result, Result):
+                result = replace(result, execution={**result.execution, **execution})
             emit(match, result)
 
     seconds = perf_counter() - started
     load_seconds = policies.load_seconds - load_start
-    peak_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     inference = ()
     if policies.profiler is not None and policies.metrics is not None:
         inference = (
@@ -138,9 +167,7 @@ def play_resolved[C: MatchConfig](
         load_seconds=load_seconds,
         forward_seconds=timing.seconds,
         forward_rows=tuple(timing.rows),
-        process_peak_rss_bytes=int(
-            peak_rss * (1 if sys.platform == "darwin" else 1024)
-        ),
+        process_peak_rss_bytes=peak_rss_bytes(),
         inference=inference,
     )
 
@@ -154,12 +181,41 @@ def play_deals[C: MatchConfig](
     slots: int = VECTOR_SLOTS,
     replay_workers: int = REPLAY_WORKERS,
 ) -> BatchReport:
-    """Resolve each deal and run the wave using this worker's checkpoint cache."""
+    """Resolve each deal and group automatic play by the seats' shared device."""
     batch = resolve_pairings(matches, emit, spec_for)
-    return play_resolved(
-        batch,
-        emit,
-        policies=policies if policies is not None else resident_policies(),
-        slots=slots,
-        replay_workers=replay_workers,
-    )
+    if policies is not None:
+        return play_resolved(
+            batch, emit, policies=policies, slots=slots, replay_workers=replay_workers
+        )
+
+    uses_scene = cache(checkpoint_uses_scene)
+    target_for = cache(select_device)
+    groups: dict[EvalTarget, Batch[C]] = defaultdict(list)
+    for match, spec in batch:
+        try:
+            target = target_for(scene=match_uses_scene(match, uses_scene))
+        except Exception as error:
+            emit(match, error)
+        else:
+            groups[target].append((match, spec))
+
+    reports: list[BatchReport] = []
+    for target, group in groups.items():
+        execution = {
+            **process_fingerprints(),
+            "backend": "mlx" if target == "mlx" else "torch",
+            "device": "mps" if target == "mlx" else target,
+        }
+
+        reports.append(
+            play_resolved(
+                group,
+                emit,
+                policies=resident_policies(target),
+                slots=slots,
+                replay_workers=replay_workers,
+                execution=execution,
+            )
+        )
+    # Resolved matches that fail device selection still reached admission.
+    return replace(combine_reports(reports), matches=len(batch))

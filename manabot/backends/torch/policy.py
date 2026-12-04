@@ -57,8 +57,8 @@ from manabot.policy.prepare import (
     AttentionLayout,
     FactLayout,
     Layout,
-    Prepared,
     Tables,
+    V11Prepared as Prepared,
     prepare,
 )
 from manabot.policy.protocol import InferenceResult
@@ -1300,17 +1300,15 @@ class ObjectEncoder(ActorCritic):
 
 
 def forward_inference(
-    agent: ActorCritic,
+    forward: Callable[[Prepared[torch.Tensor]], tuple[torch.Tensor, torch.Tensor]],
     batch: Prepared[torch.Tensor],
     precision: EvalPrecision,
     device: torch.device,
     profiler: Profiler,
-    *,
-    distribution: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Run a frozen forward on device and leave readback to the caller."""
     with profiler.track("model"), forward_precision(precision, device):
-        return agent.forward_distribution(batch) if distribution else agent(batch)
+        return forward(batch)
 
 
 def collection_memory() -> CollectionMemory[torch.Tensor]:

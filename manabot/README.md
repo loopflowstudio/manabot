@@ -1058,7 +1058,7 @@ their gradients, including duplicate memberships. An unused continuation module
 keeps absent gradients so Adam does not update its momentum spuriously.
 
 The input version is explicit in saved observation and configuration
-identities. Main supports policy input v11 only; earlier v9/v10 checkpoints
+identities. The published library uses policy input v11. Earlier v9/v10 checkpoints
 run from `v0.2.7`. See
 [policy inputs](../docs/observation-and-model.md#policy-inputs) for the layout
 and the saved-checkpoint and world admission requirements. Text representation
@@ -1378,6 +1378,36 @@ needs its run folder: the save `out/state/current.json` names (weights, EMA,
 Adam and the cumulative counts) and the `game-attempts/` ledgers. Moving files changes source identity;
 it does not admit an old run under new source or alter its frozen world,
 protocol or cost limits.
+
+The private Torch Scene family in `manabot/scene/` reads viewer-safe decisions
+from `managym/src/scene/`
+([Experimental Scene graph](../docs/engine.md#experimental-scene-graph)). It
+encodes cards solely from their public printed programs (no learned card-ID
+embeddings or identity dropout) and shares action capacity, overflow and seat
+mana settings with v11. Recipes opt in through `SceneConfig`:
+
+```python
+from manabot.scene.config import SceneConfig
+
+scene = SceneConfig(width=64, heads=4, depth=2, encoder="gru")
+```
+
+Scalar and vector evaluation can seat both families in one game. Automatic
+paired evaluation selects a common Torch device for each deal with a Scene
+seat, and batch results record the device each deal used. Scene training starts
+with fresh weights and resumes from its rolling save. Scene
+checkpoints store `policy_input: "scene"`, their decision settings, their
+architecture receipt, and their writer's learned word keys and node-column
+layout (with the printed-content digest on training saves); collection and
+learner forwards reproduce the same legal log-probabilities and values at
+fixed weights and precision. Collection and learning pack each execution
+chunk for one set of node projections and policy and value readouts. Each
+game keeps its own attention sequence and legal action slots.
+All-Scene game receipts store the shared decision
+settings. Scene training records unreadable decisions in the
+[game failure ledger](../docs/training.md#game-failures). Loading a Scene
+checkpoint made with an earlier architecture or node layout reports its
+writing revision.
 
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).

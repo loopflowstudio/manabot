@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -24,6 +24,7 @@ from manabot.sim.registration import EvalPrecision
 
 if TYPE_CHECKING:
     from manabot.backends.torch.policy import ActorCritic
+    from manabot.backends.torch.scene_policy import ScenePolicy
 
 
 def device_available(device: Literal["cuda", "mps"]) -> bool:
@@ -69,14 +70,13 @@ def torch_forward_context(
         yield
 
 
-def load_torch_policy(
+def _load_placed_policy(
     path: Path | PolicyCheckpoint,
     precision: EvalPrecision,
     device: torch.device,
     *,
     profile: InferenceProfile = InferenceProfile.PADDED,
-) -> ActorCritic:
-    """Load the evaluation policy and cache its catalog at the declared precision."""
+) -> ActorCritic | ScenePolicy:
     from manabot.backends.torch.checkpoint import BACKEND
 
     validate_precision(precision, device)
@@ -89,10 +89,45 @@ def load_torch_policy(
         bucketed_shapes=profile.bucketed,
         live_tokens=profile.live_tokens,
     )
-    model.to(device).eval()
+    return model.to(device).eval()
+
+
+def load_torch_policy(
+    path: Path | PolicyCheckpoint,
+    precision: EvalPrecision,
+    device: torch.device,
+    *,
+    profile: InferenceProfile = InferenceProfile.PADDED,
+) -> ActorCritic:
+    """Load a v11 policy and cache its catalog at the declared precision."""
+    from manabot.backends.torch.policy import ActorCritic
+
+    model = _load_placed_policy(path, precision, device, profile=profile)
+    if not isinstance(model, ActorCritic):
+        raise ValueError("This forward requires a v11 checkpoint.")
     with torch_forward_context(precision, device):
         model.cache_programs()
     return model
+
+
+def load_scene_logits(
+    path: Path, precision: EvalPrecision, device_name: Literal["cpu", "cuda", "mps"]
+) -> Callable[[Prepared[np.ndarray]], np.ndarray]:
+    from manabot.backends.torch.arrays import on_device, to_numpy
+    from manabot.backends.torch.scene_policy import ScenePolicy
+
+    device = torch.device(device_name)
+    model = _load_placed_policy(path, precision, device)
+    if not isinstance(model, ScenePolicy):
+        raise ValueError("This forward requires a Scene checkpoint.")
+    inference = model.scene_inference()
+
+    def logits(batch: Prepared[np.ndarray]) -> np.ndarray:
+        with torch_forward_context(precision, device):
+            scores, _ = inference.forward_distribution(on_device(batch, device))
+        return np.where(batch.legal, to_numpy(scores), -np.inf)
+
+    return logits
 
 
 def load_forward(
@@ -130,12 +165,11 @@ def load_forward(
             if copied is not None:
                 copied.record()
             logits, critic = policy.forward_inference(
-                model,
+                model if values else model.forward_distribution,
                 device_batch,
                 precision,
                 device,
                 profiler,
-                distribution=not values,
             )
             if dispatched is not None:
                 dispatched.record()

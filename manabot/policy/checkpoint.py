@@ -22,7 +22,7 @@ framework.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 import json
 import logging
 from pathlib import Path
@@ -41,7 +41,7 @@ from manabot.model.architecture import (
 )
 from manabot.model.interface import model_interface, saved_readings, world_fields
 from manabot.model.world import checkpoint_source, validate_policy_input, written_at
-from manabot.policy.binding import BindingReport, bind_catalog, bind_records
+from manabot.policy.binding import BindingReport, RowBinding, bind_catalog, bind_records
 from manabot.policy.catalog import name_buffers
 from manabot.policy.prepare import Layout, Tables
 from manabot.policy.readings import Readings
@@ -74,6 +74,7 @@ _ATTENTION_LEAVES = {
 # Checkpoint fields carried, JSON-encoded, in the container metadata.
 _METADATA_KEYS = ("hypers", "world_binding", "architecture", "source")
 _OPTIONAL_METADATA_KEYS = (
+    "policy_input",
     "bc",
     "global_step",
     "writer_catalog",
@@ -265,6 +266,8 @@ class PolicyCheckpoint:
     # column of each buffer's saved prefix.
     readings: Readings
     report: BindingReport | None = None
+    # Admission records how to move other arrays stored in the same row order.
+    row_bindings: Mapping[str, RowBinding] = field(default_factory=dict)
 
     def receipt(self) -> ArchitectureReceipt:
         return architecture_receipt(
@@ -469,8 +472,7 @@ def save_policy_checkpoint(
 
 
 def write_container(path: Path, checkpoint: PolicyCheckpoint) -> None:
-    arrays = dict(checkpoint.parameters)
-    arrays.update({_BUFFER + k: v for k, v in checkpoint.buffers.items()})
+    arrays = {**checkpoint.parameters, **checkpoint_buffer_arrays(checkpoint.buffers)}
     metadata = dict(checkpoint.metadata)
     if checkpoint.report is not None:
         # read_container returns runtime-bound arrays. Serializing those arrays
@@ -482,6 +484,21 @@ def write_container(path: Path, checkpoint: PolicyCheckpoint) -> None:
         }
         metadata.update({key: json.dumps(value) for key, value in record.items()})
     write_safetensors(path, arrays, metadata)
+
+
+def checkpoint_buffer_arrays(
+    buffers: Mapping[str, np.ndarray],
+) -> dict[str, np.ndarray]:
+    return {_BUFFER + name: value for name, value in buffers.items()}
+
+
+def take_checkpoint_buffers(arrays: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """Remove the lookup buffers from a decoded container in place."""
+    return {
+        name.removeprefix(_BUFFER): arrays.pop(name)
+        for name in list(arrays)
+        if name.startswith(_BUFFER)
+    }
 
 
 def read_safetensor_metadata(path: Path) -> dict[str, str]:
@@ -553,17 +570,30 @@ def read_saved_container(path: str | Path) -> PolicyCheckpoint:
             f"{path} has no {', '.join(missing)} metadata, so it is not a policy "
             f"checkpoint container; {remedy}"
         )
+    buffers = take_checkpoint_buffers(arrays)
+    return policy_from_arrays(arrays, buffers, metadata)
+
+
+def policy_from_arrays(
+    parameters: ParameterArrays,
+    buffers: Mapping[str, np.ndarray],
+    metadata: Mapping[str, str],
+) -> PolicyCheckpoint:
+    """Recover the writer's model from the policy record and decoded tensors."""
     meta = {
         key: json.loads(value)
         for key, value in metadata.items()
         if key != "converted_from"
     }
+    if "policy_input" in meta:
+        raise UnsupportedPolicy(
+            f"this reader requires v11, got {meta['policy_input']!r}"
+        )
     hypers = meta["hypers"]
     space = ObservationSpace(
         ObservationConfig.from_checkpoint(hypers["observation_hypers"])
     )
     model = ModelConfig.from_checkpoint(hypers["agent_hypers"])
-    parameters = {k: v for k, v in arrays.items() if not k.startswith(_BUFFER)}
     for name, value in parameters.items():
         if value.dtype != np.float32:
             raise TypeError(f"parameter {name}: expected float32, got {value.dtype}")
@@ -571,9 +601,7 @@ def read_saved_container(path: str | Path) -> PolicyCheckpoint:
         model=model,
         space=space,
         parameters=parameters,
-        buffers={
-            k[len(_BUFFER) :]: v for k, v in arrays.items() if k.startswith(_BUFFER)
-        },
+        buffers=buffers,
         metadata=metadata,
         readings=saved_readings(meta, space),
     )

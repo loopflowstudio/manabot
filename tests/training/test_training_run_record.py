@@ -36,6 +36,7 @@ from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.infra.source import source_commit, source_dirty
 from manabot.policy.checkpoint import (
+    PolicyCheckpoint,
     read_safetensor_metadata,
     read_safetensors,
     write_safetensors,
@@ -324,9 +325,11 @@ def test_run_record_recovers_after_each_admission_write(
     }
 
 
-@pytest.mark.parametrize("move_save", [False, True])
+@pytest.mark.parametrize("surviving_milestone", [None, "raw", "learner"])
 def test_missing_pointer_refuses_restarting_trained_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, move_save: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    surviving_milestone: Literal["raw", "learner"] | None,
 ) -> None:
     settings = gray_ogre_self_play(horizon=2).model_copy(
         update={"batch_closure": "exact-quota", "transitions": 4}
@@ -354,17 +357,21 @@ def test_missing_pointer_refuses_restarting_trained_run(
     pointer = out / "state/current.json"
     pointer_bytes = pointer.read_bytes()
     pointer.unlink()
-    if move_save:
+    evidence = selected.path
+    if surviving_milestone is not None:
         selected.path.rename(tmp_path / selected.path.name)
+        sibling = "learner" if surviving_milestone == "raw" else "raw"
+        (out / policy_sources.policy_path(1, sibling)).unlink()
+        evidence = out / policy_sources.policy_path(1, surviving_milestone)
     with pytest.raises(ValueError, match="requires .*current.json") as error:
         train(resume=True, updates=2)
-    assert str(policy if move_save else selected.path) in str(error.value)
+    assert str(evidence) in str(error.value)
     assert attempt.read_bytes() == first
     assert not (attempt.parent / "1.json").exists()
     assert not policy.with_name("00000002-raw.safetensors").exists()
     assert not pointer.exists()
 
-    if move_save:
+    if surviving_milestone is not None:
         (tmp_path / selected.path.name).rename(selected.path)
     pointer.write_bytes(pointer_bytes)
     assert train(resume=True, updates=2).name == "00000002-raw.safetensors"
@@ -775,8 +782,11 @@ def test_retry_uses_the_first_committed_warm_start(
         *,
         seed: int,
         backend: SelfPlayBackend | None = None,
+        checkpoint: PolicyCheckpoint | None = None,
     ) -> tuple[SelfPlayLearner, BackendPolicy | None]:
-        learner, ema = create(settings, seed=seed, backend=backend)
+        learner, ema = create(
+            settings, seed=seed, backend=backend, checkpoint=checkpoint
+        )
         assert isinstance(learner.agent, ActorCritic)
         torch.testing.assert_close(
             learner.agent.state_dict(), published, rtol=0, atol=0
@@ -1090,15 +1100,15 @@ def test_run_record_retains_the_exact_raw_and_ema_inputs(
         backend: SelfPlayBackend,
         *,
         role: Literal["pretrained", "teacher"],
+        source: Path | PolicyCheckpoint,
     ) -> BackendPolicy:
         # Replace the caller's path after admission but before either load.
         new_file = staging / f"{role}-replacement"
         copyfile(replacement, new_file)
         new_file.replace(staging / ("start" if role == "pretrained" else "teacher"))
-        path = settings.pretrained if role == "pretrained" else settings.teacher
-        assert path is not None
-        loaded[role] = file_sha256(path)
-        return load_policy(settings, space, backend, role=role)
+        assert isinstance(source, Path)
+        loaded[role] = file_sha256(source)
+        return load_policy(settings, space, backend, role=role, source=source)
 
     monkeypatch.setenv("ETUDE_RUN", "consumer")
     with monkeypatch.context() as patch, track(clocks=CLOCKS, strict=True) as run:

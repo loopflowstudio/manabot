@@ -208,7 +208,9 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
     )
     teacher = teacher_policy(settings, space, backend)
     assert teacher.observation_space.config.max_facts == 512
-    published = load_published_policy(settings, space, backend, role="pretrained")
+    published = load_published_policy(
+        settings, space, backend, role="pretrained", source=path
+    )
     learner = backend.runtime.create_policy(space, MODEL, pretrained=published).to(
         "cpu"
     )
@@ -260,4 +262,6 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
             ValueError,
             match=rf"pretrained policy has another observation config \({field}\)$",
         ):
-            load_published_policy(settings, other, backend, role="pretrained")
+            load_published_policy(
+                settings, other, backend, role="pretrained", source=path
+            )
