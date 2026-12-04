@@ -563,6 +563,22 @@ The current Pass 2 spending cap, or an archive-compatible placement,
 must be settled before full training. Playing strength and encoder
 selection await held-out games.
 
+## Endpoint amendment, 2026-12-04
+
+The two-seed encoder comparison ends at **u300**. The original u400
+objective remains unmet. At the measured shared RunPod L4 pace, u400
+projects to USD 15.22 against the USD 12 allocation. Two paired u300
+windows project to USD 11.50, including startup. The 2,000-step learning
+schedule, 256 streams, 256 physical rows, raw saves every 50 updates and the
+64 primary deals stay fixed.
+
+Colab refused the paired allocation. On the selected RunPod L4 placement,
+equal time against the Colab v11 archives is void. The Scene equal-time
+endpoint requires verified two-process training windows for both seed pairs
+and four comparable saved active clocks within 15%. The u400 archives remain
+strength anchors on the primary deals. Pass 3 compares depth at 256 rows
+for both w160l4 and w160l8. w384l4 is excluded after its critic parity failure.
+
 ## Scoring & guards
 
 All primary evaluations run locally on Torch `float32` (USD 0.00) using
@@ -571,16 +587,14 @@ Command replay over all four crossed deck/seat legs per deal:
 
 - **Primary endpoints (64 deals, `held_out_deal(0..63)`):**
   - `w160l8-transformer` vs `w160l8-gru` across all four seed pairings (1,024
-    crossed games) at equal eligible active training time and at `u400`.
+    crossed games) at equal eligible active training time and at `u300`.
   - Each trained arm vs `native-v4` (fresh Torch `float32` games; archived
     heuristic curves stay out of primary tables).
   - `w160l8` arms vs archived `v11 w160l8` (`screen-ep1@4090{1,2}` and
-    `screen-ep2@4090{1,2}`) at `u400` and (when placement matches) equal active
-    time.
+    `screen-ep2@4090{1,2}`) at `u300`, and against the same runs’ `u400` strength anchors.
   - `w384l8` and the contrast arm vs `Scene w160l8`, archived `w384l8-qk`,
     `screen-ep2`, and `native-v4`.
-- **Progress milestones (32 deals, `held_out_deal(0..31)`):** `u100`, `u200`,
-  and `u300`.
+- **Progress milestones (32 deals, `held_out_deal(0..31)`):** `u100` and `u200`.
 - **Champion anchor (32 deals, `held_out_deal(160..191)`):** each endpoint vs
   archived `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
 - **Uncertainty & appendices:** Count a draw as `0.5`, average the four
