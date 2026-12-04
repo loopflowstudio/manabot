@@ -10,8 +10,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 ROOT_GUIDE = Path("AGENTS.md")
-ROOT_GUIDE_LIMIT = 18_000
-SCOPED_GUIDE_LIMIT = 23_000
+ROOT_GUIDE_LIMIT = 6_000
+SCOPED_GUIDE_LIMIT = 6_000
+SKILL_LIMIT = 5_000
+QA_GUIDE_LIMIT = 8_000
 
 
 def test_guides_are_routed_bounded_and_linked() -> None:
@@ -217,8 +219,12 @@ def test_skills_and_qa_links_and_scripts_resolve() -> None:
         return headings_cache[target]
 
     for directory in (".lf/skills", ".lf/qa"):
+        limit = SKILL_LIMIT if directory == ".lf/skills" else QA_GUIDE_LIMIT
         for path in sorted((ROOT / directory).glob("*.md")):
             rel = path.relative_to(ROOT)
+            size = path.stat().st_size
+            if size > limit:
+                violations.append(f"{rel}: {size:,} bytes exceeds limit {limit:,}")
             text = path.read_text()
             for match in link_re.finditer(text):
                 raw = match.group(1).strip()
