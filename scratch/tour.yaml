@@ -1,13 +1,15 @@
-at: 45e0373655e5987723ae3e3b03e40830f8499fd1
+at: f66384cb65335281422e757b01e15226eaaa6042
 first:
+  - path: experiments/reports/tla-scene-object-stats.md
+    why: FDN and TLA scores plus measured layout costs
   - path: docs/engine.md
     why: Card characteristics and disclosure at a decision
-  - path: experiments/reports/tla-scene-object-stats.md
-    why: TLA strength, training timing and FDN vocabulary coverage
   - path: managym/src/scene/nodes.rs
     why: Base columns, optional frames and evergreen keyword order
   - path: manabot/scene/checkpoint.py
     why: Exact column admission for both checkpoint layouts
+  - path: manabot/scene/input.py
+    why: Shared printing catalog and layout-specific column readings
   - path: managym/src/scene/objects.rs
     why: Live frames, remembered positions and sideboard inventory
   - path: managym/src/scene/mod.rs
@@ -27,7 +29,7 @@ first:
   - path: manabot/semantic/text_observation.py
     why: Printed costs and ambiguous zeros in decision text
   - path: experiments/tla_scene_object_stats.py
-    why: Frozen deals and the v1 writer graph guard
+    why: Frozen TLA deals and ordinary FDN serving
   - path: manabot/eval/vector.py
     why: Failed decisions and checkpoints across concurrent matches
   - path: tests/model/test_scene_board_facts.py
@@ -48,8 +50,10 @@ first:
     why: Disturb legality under Void Winnower
   - path: tests/eval/test_tla_scene_object_stats.py
     why: Report selection, checkpoint admission and deal isolation
+  - path: tests/model/test_scene_checkpoint.py
+    why: Shared host programs and checkpoint reopening
   - path: scratch/questions.md
-    why: Layout checks, frozen replay and FDN word coverage
+    why: FDN replay audit, output parity and verification limits
 hide:
   - path: scratch/concept-review.html
     why: Compiled from concept-review.page.html
