@@ -195,6 +195,8 @@ uv run python scripts/cards/coverage.py report \
   all admitted Oracle identities in Ownership. These fields show
   `requires --bulk` offline. New and Reprinted
   show `dates unavailable` when bulk data lacks the host or a member date.
+- Set and paper Arena membership exclude basic lands. Cube membership follows
+  the supplied export.
 - Every bulk report flags Standard-legal cards outside all Standard lists
   whose first paper printing was on or after the earliest Standard target's
   release. Each `standard_outside_targets` line groups cards by their first

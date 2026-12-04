@@ -149,3 +149,13 @@ fixtures' entries. The refreshed receipts use the suffix
 A selected authored set includes linked defects for its eligible definitions,
 including cards outside the visible membership lists. This follows the same
 selection rule as its untested-card and leftover-review problems.
+
+## MTG-597 draft publication
+
+- The installed `lf` lacks `lf pr publish` and its `lf publish` creates ready
+  PRs. Use `gh pr create --draft` after `lf sync`.
+- The final verifier passed 22 Rust catalog tests and 247 Python tests. The
+  December 4 snapshot reproduced all 42 lists and showed zero new Standard
+  identities outside the targets. Reconciliation found all 517 FDN ledger
+  identities admitted and all obligations retained for the 121 unbuilt HOB
+  entries. Each live set list omits the five basic lands in its ledger.
