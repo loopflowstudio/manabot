@@ -4221,6 +4221,33 @@ fn loot_counts_signed_distinct_powers_through_the_mana_planner() {
 }
 
 #[test]
+fn omnipresence_and_omniscience_share_one_free_cast_offer() {
+    use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
+    use managym::{agent::observation::Observation, state::game_object::PlayerId};
+
+    let mut s =
+        five_color_unfunded_setup(&["Omnipresence", "Omniscience", "Bear Cub", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Omnipresence");
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+
+    let cast_prices = |s: &mut Scenario| {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        Observation::for_player(s.game(), PlayerId(0))
+            .action_space
+            .actions
+            .into_iter()
+            .filter_map(|offer| offer.route_mana_value)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(cast_prices(&mut s), [1, 0]);
+
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    assert_eq!(cast_prices(&mut s), [1, 0]);
+}
+
+#[test]
 fn thalia_taxes_omnipresence_free_casts() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},

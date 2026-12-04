@@ -175,9 +175,9 @@ Card-level containers:
   (`Foretold | Adventure | Prepared`; replaces `GrantKind`).
 - **`PlayerPlayRules.play_permissions`** replaces the seven ad-hoc lists on
   `LayerBoard`. Each entry names its source object, the ability's slot on that
-  source, and the `StaticPlay`. Offer scanning emits one route per distinct
-  unlimited, unlinked permission (dedupe by `StaticPlay` equality), so two
-  Omnisciences/Viziers/Irohs/Tinybones give one offer.
+  source, and the `StaticPlay`. The emission rule needs review before
+  migration. [Combined unlimited permissions](#review-before-pass-1--preserve-combined-unlimited-permissions)
+  can share one offer even when their `StaticPlay` values differ.
 - **`PlayRoute`** has 4 variants:
   - `Hand`
   - `Grant(usize)`
@@ -250,12 +250,9 @@ permanents through `StaticAbility::ControllerHas`. Deleted:
 
 ### 4. Shared linked-exile card-type query (`managym/src/flow/statics.rs`, `predicate.rs`)
 
-- Add one query on `Game` (`linked_exiled_card_types(&self, linked: LinkedAbilitySource) -> CardTypes`
-  and `shared_card_types_with_exiled(&self, linked: LinkedAbilitySource, has_type: impl Fn(CardType) -> bool) -> usize`).
-- `EffectValue::SharedCardTypesWithExiledWithSource` (`resolution.rs:691`) calls
-  `shared_card_types_with_exiled(self.linked_to_printed(source), |t| spell.types.types.contains(&t)) as i32`.
-- `PredicateSource` / `SourceRelation::SharesCardTypeWithExiledWithSource`
-  (`predicate.rs:65`, `statics.rs:1635`) calls the same query (`> 0`).
+- Done in `8d193b85d`. The predicate and cost evaluator both read
+  `Game::linked_exiled_card_types`; they check for a matching type and count
+  distinct matching types, respectively.
 - Static `PlayPermission` evaluation passes `Asker::Linked(self.linked_to_printed(source))`
   (verified in `statics.rs:1584` to behave identically to `Asker::Source` when
   `!predicate.reads_source()` and to supply linked exile when needed, such as
@@ -447,8 +444,8 @@ The next concept review passes when, on the built code:
 
 ## Deferred findings
 
-None yet. Concept review 1 (2026-12-04) findings 1–5 are all scheduled in
-Pass 1/2; notes 6–8 are recorded under choices.
+Concept review 1 (2026-12-04) findings 1–5 are scheduled in Pass 1/2.
+The unlimited-route finding below needs review before Pass 1.
 
 ## Docs written
 
@@ -479,7 +476,32 @@ Pass 1/2; notes 6–8 are recorded under choices.
 
 ## Passes
 
-### Pass 1 — Terms, bindings and full card migration (risk-first; next)
+### Review before Pass 1 — Preserve combined unlimited permissions
+
+The preceding docs pass (`e264c2805`) described deduplication by `StaticPlay`
+equality. The engine currently combines the free-hand permissions by testing
+whether **any** source admits the spell, then emits one `FreeFromHand` route.
+With one creature, Omnipresence and Omniscience both admit Lightning Bolt,
+despite their different mana-value caps. Equality deduplication would emit two
+free casts alongside the paid cast. The FRA regression
+`omnipresence_and_omniscience_share_one_free_cast_offer` pins the ordered prices
+`[1, 0]`. Unlimited library-top permissions have the same union behavior. For
+example, Vizier of the Menagerie and Hakoda, Selfless Commander both admit a
+creature Ally, despite their different predicates.
+
+Review §2's route representation and emission rule before migrating statics.
+Evaluate eligibility per face using each permission's source, and preserve one
+offer when the legacy route unions the matching permissions. Exact grant keys,
+linked sources, and per-source limits remain distinct. Decide how to represent
+the combined unlimited route and retain its cast terms across payment.
+
+Verification from `37c0893d0`: the five directed FRA and VOW tests passed
+under the CI debug profile (76 s build, 0.061 s tests). The resolution
+binding test passed (39.14 s build, 0.039 s test). The diff verifier stopped
+at its prerequisite check because `.venv` lacks Maturin and pytest. The
+broader verifier and release checks are deferred.
+
+### Pass 1 — Terms, bindings and full card migration
 
 Add `managym/state/src/permission.rs` (`PlayTerms`, `StaticPlay`, `PlayScope`,
 `PlayDuration`, `PlayKeyword`, `PlayFace`, `PlayLimit`, `PlayCost`,
@@ -499,14 +521,12 @@ tests (`fdn vow tla fra hob dom m12 m13 akh dgm mid ody lci khm tsp fin sos`),
 `observability`, `definitions` in debug; `bench_steps` / `bench_search`
 digests exact on first run.
 
-### Pass 2 — Max hand size and shared linked-exile card-type query
+### Pass 2 — Max hand size
 
 `Modification::MaxHandSize(Set | Adjust | Unlimited)` per §3 with
 timestamp-sorted folding; migrate `mh3`, `vow`, `mkm`, `fdn`, `war`, `tla`;
 update `observation.rs`, `ability_description.rs`, `observability.rs`,
-`mh3.rs`/`fdn.rs` tests. Route both exiled-with-source card-type readers
-through §4's one query; verify `vow` Cemetery cycle tests and
-`resolution_tests`.
+`mh3.rs`/`fdn.rs` tests.
 
 ### Pass 3 — Token renames, Python extension, Academy fixtures, conformance and pinned pilot
 

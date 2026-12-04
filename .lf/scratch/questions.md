@@ -52,3 +52,10 @@ The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
 - `play_route_code` fallbacks for new shapes: graveyard static → 7, exile
   static → 12, rather than appending codes 13+ (observed column).
 - `MaxHandSize::Unlimited` absorbs both no-maximum variants.
+
+## MTG-726 linked-exile query
+
+- The shared query returns distinct `CardTypes` for the exact linked exile
+  appearances. The predicate tests for a match and the discount counts the
+  intersection. The linked-name predicate reads names through the same exile
+  iterator.
