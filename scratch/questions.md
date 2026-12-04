@@ -246,3 +246,13 @@ original trace and retain both seed labels.
 - The wide release includes the four 32-deal u2000 anchor comparisons in
   the required archive deliveries. The GRU fallback takes effect after
   delivery, when launcher evidence establishes equal-time ineligibility.
+
+## Realign after Review 6 (2026-12-04)
+
+- Assumed headless: repair warm-printing critic parity with a per-printing
+  differentiable reference, keeping packed execution only where it matches
+  (review Q1 recommendation).
+- Assumed headless: size the next window from the slower corrected arm's
+  measured four-writer pace inside the USD 20 encoder-comparison cap; record
+  the endpoint unaffordable if it doesn't fit (review Q2). Passed over: the
+  USD 12 staging quote.

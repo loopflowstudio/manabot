@@ -482,6 +482,71 @@ training run. Etude deleted the rental at 16:24:49 UTC for about USD 0.14
 estimated. No writer opened, no policy was saved and no strength scoring
 ran. Pass 3 and Done-when 2–5 remain open.
 
+### Review 6 (`scratch/concept-review.html` at `c26f47f61`, reviewing `24b4c1baf`)
+
+All five Pass 2g targets met (fresh addresses, outage readout, per-catalog
+digests, provisional vs wide readiness, launch under USD 12). The trial still
+produced zero policies: printing-cache hit patterns change the critic.
+Findings, both `Fix here`:
+
+1. **Printing reuse is visible to the critic.** `SceneInference.printings`
+   (`scene_policy.py:498–511`) encodes only cache misses together; warming one
+   of four cards changes GRU packing / Transformer buckets. Blackwell warm
+   errors 0.002515 (GRU after Adam), 0.002097 (Transformer before Adam), cold
+   ≤ 2.38e-7. The first differing CUDA stage is unknown: the test's stage
+   hooks start after both collection calls (`test_scene_self_play.py:160–189`).
+   A local MPS instrumented run gave a different picture (Transformer cold vs
+   grad-enabled learner 0.002485, warm = cold), so only the actual CUDA warm
+   pair can name the stage. Enlarging the tolerance or more FP32 is not a fix.
+2. **Size the next freeze from Scene's measured pace.** The 4.1 h window
+   (`tla_scene_scale.py:101`) allows ≤ 49.2 s/update; Scene's only measured
+   pace is 68.25 / 97.01 s on L4; the 36.6 s Blackwell number is v11. Fresh
+   job names again (the `scene-w160l8-u300-*` addresses own terminal
+   failures). Put current u300 status beside the frozen u400 prediction at
+   the top of the report, keeping the original prediction and dated
+   amendments.
+
+Separate outcomes unchanged (matched v11 arm, Scene combat probe, MTG-701
+before any wide Transformer).
+
+### Decisions taken headless 2026-12-04 (for review)
+
+- **Repair by a per-printing reference (review Q1 → recommended).** Encode
+  each printing independently through the shared differentiable encoder as
+  the reference; keep packed execution only where CUDA outputs, gradients and
+  measured throughput match it. Passed over: tolerance change, FP32 program
+  encoder (hides the source), permanent one-call-per-card (unpriced).
+- **Window from the slower corrected arm's measured four-writer pace, inside
+  the USD 20 encoder-comparison cap** (report §"Four-run placement
+  amendment"; review Q2). If that pace puts u300 above the remaining
+  comparison cap, record the endpoint unaffordable rather than shorten it.
+  Passed over: holding the USD 12 staging quote, which the window cannot fit.
+
+### Pass 2h: printing-invariant critic, priced re-freeze, launch
+
+Delivers: a Scene critic whose value does not depend on which printings the
+collector cached, proven on CUDA for both encoders, and a fresh u300 pair
+launched with a window sized from measured Scene pace. Teaches: the first
+divergent stage on CUDA, the cost of printing-stable batching, and (if the
+writers run) the encoder answer at w160l8 — Done-when 2 and 3.
+
+1. Instrument the CUDA warm fixture: capture per-definition, per-program
+   vectors at token encoding, span pooling, the program-to-printing sum
+   (`scene_policy.py:~352`), the assembled table and the critic, for cold,
+   partial-hit and full-hit collection and for the learner. Retain first
+   divergent stage, worst warm row, weight and prepared-input digests, and a
+   same-table injection control. One probe rental, cap ≈ USD 2.
+2. Add the per-printing reference and fix the shared printing path
+   (`ScenePolicy.encode_printings` / `SceneInference`) with the smallest
+   change that makes a printing's vector independent of its batch-mates;
+   collection caches stay scoped to fixed weights; learner recomputation stays
+   differentiable. Test cold/partial/full hits, both encoders, before and
+   after Adam, at 0.002, plus gradient agreement with the reference.
+3. Measure four-writer Scene pace on Blackwell for the slower arm in the same
+   probe; price u300; declare fresh job names; update report top (u300
+   status beside frozen u400 prediction); re-freeze and launch, or record
+   unaffordable.
+
 ### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless the bar switches)
 
 - Gate: the fresh u300 comparison on the corrected revision completes its guards
@@ -501,23 +566,21 @@ ran. Pass 3 and Done-when 2–5 remain open.
 
 The next concept review passes when:
 
-1. With the failed `04b6fe460` cohort and a fresh cohort both present in R2,
-   the readout takes failures, clocks, guards and players only from the fresh
-   cohort's four writers (fixture), and the default declaration yields four
-   addresses distinct from the failed ones.
-2. A fixture injecting the real launcher exception still renders the report
-   from stored records, stating placement and terminal cause unavailable;
-   with standings restored it reports them.
-3. The replay verifier passes on the current catalog with `b7601f713389…`,
-   fails on a wrong digest for that catalog, and keeps `b60121ffc859…` bound
-   to the original catalog.
-4. A fixture with eligible equal-time scores but an incomplete u300 grid
-   shows the provisional encoder and names the missing deliveries, and does
-   not release the wide run; a completed grid with ineligible timing keeps
-   the dated GRU fallback.
-5. The report has one current launch/placement rule, and the fresh u300 pair
-   is launched (or its refusal recorded) at the recorded revision within the
-   USD 12 cap, with guards readable.
+1. A committed CUDA trace names the first stage where warm and cold
+   collection differ for the frozen fixture (or shows none after the fix),
+   with weight/input digests and a same-table injection control.
+2. The parity fixture passes at 0.002 on CUDA BF16 for both encoders with
+   cold, partial and full printing-cache hits, before and after fused Adam,
+   and a per-printing reference agrees with the packed path on vectors and
+   gradients. No tolerance or precision change carries the pass.
+3. The report records the chosen batching's measured throughput cost for both
+   encoders against the previous packed pace.
+4. The next freeze uses fresh job names, a window computed from the slower
+   corrected Scene arm's measured four-writer pace, and a quote within the
+   USD 20 comparison cap; it is launched at the recorded revision, or the
+   report records it unaffordable.
+5. The report opens with current u300 status beside the frozen u400
+   prediction, with the original prediction and dated amendments preserved.
 
 ## Docs written
 
