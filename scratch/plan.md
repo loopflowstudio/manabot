@@ -346,7 +346,7 @@ Record and verify these multi-card interactions in `managym/cards/tests/cards/vo
 
 ## Review targets
 
-Concept-review fixes 1–3 (concept review at e07b11726, `scratch/concept-review.html`) are built and verified at 03c6b6a95; none remain.
+Concept review at 84575fac0 (`scratch/concept-review.html`) confirmed all three earlier targets met (one `SelectionDomain` on `Decision::SelectCards`, the prefix re-read test, one owner for the mana-value bound) and found nothing to change in this Task. No targets remain. Only scratch files changed since the 03c6b6a95 `verify_plan` receipt; `origin/main`'s 469207c16 (Delve payment fix) touches none of these APIs. Next: deliver per the ship-review direction (auto-merge).
 
 ## Deferred findings
 
