@@ -10,7 +10,8 @@ recovered summary. The code pass has no experiment launches.
 - The branch/filter probes and fixed timing KL callback landed in the branch at `7adde23ac`.
 - The balanced fork declaration and retained-row scaling landed in the branch at `e27782bf2` and `09ef8a01a`.
 - The retained advantage metric and CLI QA landed in the branch at `65bb842f5`, `8dd738dab` and `72034f24f`.
-- The 16,384-row filter replay and completed 120-root branch result are in [the probe notes](../../../scratch/credit-assignment-probe.md).
+- The 16,384-row replay and 120-root branch result are in the
+  [fork report](../../../experiments/reports/credit_assignment_forks.md#offline-probe-evidence).
 - The arm scales, parent filter scope and evaluation grid landed in the branch at `737df4de1`.
 
 The preceding draft head `ef3848ba9` passed 27 CI checks after a runner retry.
@@ -42,52 +43,19 @@ warm-Adam comparison requires a digest-pinned learner input.
 Proceed through Compress, QA, and review and publication. Scope the CI
 conclusion to the synced head ahead of landing.
 
-## Concept review at `c54b8ca6b` (`.lf/scratch/mtg-679/concept-review.page.html`)
+## Evidence pass
 
-Concepts line up: one clock table, one trace name, one cast-timing rule, one
-filter. Front-door findings:
-
-1. Declared `ADVANTAGE_SCALES` (Phase 0d, unrecorded) sit 7–13% under the
-   recorded 16,384-row replay (`d7c4fbbb…`), gap growing with lambda. The
-   2026-12-03 fork direction specifies the Phase 0d values, so this pass keeps
-   them and the report states both replays side by side. **For ship-review:**
-   swap to the recorded values (recommended by review), keep Phase 0d with its
-   output, or rerun larger. Freezes at first Wave 2 launch, not at merge.
-2. The report and code comment cite `scratch/credit-assignment-probe.md`,
-   which is cleared before landing. Fix here.
-3. Four arms say `round` for the own-turn clock (`fork-round-*`). The Task
-   named `fork-round-raw`/`fork-round-fixed`, so names stay. **For
-   ship-review:** rename to `fork-own-turn-{raw,000,010,050}` before any launch.
-4. #722 contains #708: land #722, a person closes #708.
-- `docs/training-loop.md` states `clock_readings` as `[T, E, 3]`; say the last
-  axis follows `ENGINE_CLOCKS` and may grow. Fix here.
-- Note C: `resume_learning` (`manabot/training/loops/self_play.py` ~717)
-  carries a `# compatibility: remove in 0.4.0` marker with nothing under it.
-  Drop it. Fix here.
-
-## Next pass: evidence into the report
-
-- Move the filter-replay table, paired-branch tables, their commands, digests
-  and the unrecovered 500-root note from `scratch/credit-assignment-probe.md`
-  into `experiments/reports/credit_assignment_forks.md`, with a declared-vs-
-  recorded scale table; delete the scratch file.
-- Make the comment above `ADVANTAGE_SCALES` (`experiments/credit_assignment_forks.py:68`)
-  say truthfully where the values come from and point at the report section.
-- Docs sentence on the `clock_readings` last axis; drop the stale marker.
-- Checks: `tests/eval/test_experiment_files.py` credit-fork cases,
-  `tests/infra/test_context_docs.py`, `scripts/public_api.py check`, plus a
-  grep that nothing tracked links into `scratch/credit-assignment-probe.md`.
-
-## Review targets
-
-- No tracked file links to `scratch/`; the fork report alone carries the probe
-  commands, digests and tables the design rests on.
-- The `ADVANTAGE_SCALES` comment names its source accurately and the report
-  shows declared and recorded scales side by side.
-- `docs/training-loop.md` says the `clock_readings` last axis follows
-  `ENGINE_CLOCKS`; `resume_learning` has no orphan compatibility marker.
-- Scales, arm names and #708 closure are listed as open person decisions for
-  ship-review.
+- `8a4068ce2` moved both completed probes into the fork report, documented
+  the Phase 0d provenance and recorded comparison, corrected the clock axis
+  contract, and removed the orphan resume marker.
+- The retained JSON hashes and all four report tables matched the source
+  summaries and declaration. No tracked links point to the removed notes.
+- The verifier from `b29a7d97f` passed 231 tests in 70.326 seconds including
+  the dev build. Two fork declaration tests and five context checks passed
+  in 1.23 seconds. The public API check passed in 1.16 seconds. Etude
+  accepted all nine arms offline in 0.98 seconds.
+- The [concept review](concept-review.page.html) recorded the trade-offs.
+  The three ship-review decisions remain in [questions.md](questions.md).
 
 ## Deferred findings
 

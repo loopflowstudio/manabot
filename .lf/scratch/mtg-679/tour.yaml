@@ -1,9 +1,7 @@
-at: 838d454c22d321aa88e071db10183c2c954dfb22
+at: 8a4068ce2e8a581c3c68342816886368c9234bca
 first:
   - path: experiments/reports/credit_assignment_forks.md
-    why: Fork comparison and checkpoint provenance
-  - path: scratch/credit-assignment-probe.md
-    why: Completed paired branch and filter replay measurements
+    why: Fork design, checkpoint provenance and offline probe results
   - path: docs/learning.md
     why: Clock semantics and offline probe commands
   - path: manabot/policy/credit_clock.py
