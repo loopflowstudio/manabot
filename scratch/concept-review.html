@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: the Limited player&#39;s game plan</title>
+<title>Concept review: the Limited player&#39;s game plan after five passes</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,193 +848,209 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: the Limited player's game plan</h1>
+<h1>Concept review: the Limited player's game plan after five passes</h1>
 
-<p><strong>Area taken.</strong> The native Limited heuristic as it would stand with the MTG-687 trial in it: the
-four development passes in ignored <code>.runs/mtg687/</code> (nothing but scratch notes is tracked), the
-forecast they share, and the screen that decides whether a candidate may open held-out play. It serves one
-use: one person deciding whether a v5 exists, on one laptop, with games that cost about 20&nbsp;ms each.
-The plan has no <code>## Review targets</code>, so there are none to check.</p>
+<p><strong>Area taken.</strong> The whole MTG-687 trial as it stands at pass 5: the forecast in ignored
+<code>.runs/mtg687/pass5/source/</code>, the verdict every decision now reads, and the instruments that
+decide whether a candidate may open held-out play. Nothing but scratch notes is tracked. It serves one
+use: one person deciding whether a v5 exists, on one laptop, where a 1,152-game screen takes about 20
+seconds. The plan has no <code>## Review targets</code>; the six findings of the last review stand in for
+them below.</p>
 
-<p><strong>Reading.</strong> The trial built the right shared fact (a two-swing forecast of both clocks)
-and then spent it as small additive bonuses behind narrow guards. The one consumer that uses the
-forecast as an ordered verdict — the attack declaration — is the only one that moved games. The
-noncombat consumers, which the Task names as the point, change about one decision in 500.</p>
+<p><strong>Reading.</strong> Pass 5 built what the last review asked for, and it lost: −0.95 points over
+2,304 games, interval −1.78 to −0.13. The verdict is the right shape for the attack declaration, where
+every alternative is projected by the same search. In first main it is wrong: a play the forecast cannot
+see is given the tier of doing nothing, and a tier outranks v4's whole score. The forecast's own reach
+into noncombat decisions is 27 of 7,999 first-main views. That is the result the last review named as its
+counterexample, and it should be reported as the finding. One control costing about a minute is still
+missing before the report is final.</p>
 
-<h2>What the receipts say about each mechanism</h2>
-
-<p>From <code>pass4/tla-matched.json</code> and the pass 4 report: every arm chose on the same 15,326 TLA
-views recorded from v4 (2,345 declarations, 4,376 first-main offers, 8,605 others).</p>
+<h2>The last review's findings, checked</h2>
 
 <table>
-<thead><tr><th>Mechanism</th><th>Built in</th><th>Decisions it changes vs v4 (TLA)</th><th>Development result</th></tr></thead>
+<thead><tr><th>Asked</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>Development role, counter hold, engine trade bias, protection reserve</td><td>passes 1–2</td><td>0 declarations, 13 of 4,376 first-main, 14 of 8,605 other</td><td>+0.78 pp screen, 0.00 confirmation</td></tr>
-<tr><td>Removal before or after combat</td><td>pass 3</td><td>2 more first-main</td><td>+0.52 pp, 0.00</td></tr>
-<tr><td>Bite Down / Rocky Rebuke preparation</td><td>pass 4</td><td>3 more first-main (2 on FDN)</td><td>one extra screen loss, tie on confirmation</td></tr>
-<tr><td>Declaration rerank through reply and next attack</td><td>pass 4</td><td>196 of 2,345 declarations</td><td>+2.60 pp screen, +1.04 confirmation</td></tr>
+<tr><td>1. One ordered verdict, five bonus shapes deleted</td><td>yes</td><td><code>Race::after(board, Change) -&gt; Verdict</code>; <code>development</code>, <code>can_allow</code>, <code>winning_threat</code>, <code>attack_line</code>, <code>declaration_rank</code> are gone. The games went the wrong way (below).</td></tr>
+<tr><td>2. Price the reply once with v4's block search</td><td>yes</td><td><code>Declaration</code> carries the two exchanges the mask loop already paid for; one more <code>best_blocks</code> runs only when the survivors' damage reaches lethal. TLA matched mean 7.17 → 2.11 µs.</td></tr>
+<tr><td>3. Drop the bite arm</td><td>overshot</td><td>The arm is gone, and so is v4's own <code>bite_gain</code> scoring (multi-source, already in <code>heuristic_v4/impact.rs</code>), replaced by a single-source <code>power_damage_removal</code> with no ablation flag. An incumbent behaviour changed outside every arm.</td></tr>
+<tr><td>4. Pooled paired interval over many more games</td><td>yes</td><td>96 deals × 3 seeds × 4 legs per set, one interval. It read the candidate clearly.</td></tr>
+<tr><td>5. Speed from matched-view selector time</td><td>yes, for development</td><td>+0.131 ms on a 5.41 ms TLA game. The games/s ratios beside it ran 0.34 to 20.96 across repetitions, which settles that they cannot carry a 95% bar on this host.</td></tr>
+<tr><td>6. Count changed decisions before playing games</td><td><strong>no</strong></td><td>The count ran first and passed at 82 / 7,999 (1.03%). Only 27 of the 82 respond to any forecast flag. The gate was passed by changes the forecast did not make.</td></tr>
 </tbody>
 </table>
 
-<p>The earlier bounded Python search, by the same report, changed 723 of 4,246 declarations and 1,249 of
-2,779 precombat decisions. The native trial reaches a quarter of that search's declaration changes and
-well under 1% of its precombat changes. That is the gap to explain before another pass is tuned.</p>
+<h2>Where the 82 first-main changes come from</h2>
+
+<p>From <code>pass5/tla-matched.json</code> and <code>fdn-matched.json</code>: first-main views still
+changed versus v4 with one consumer switched off.</p>
+
+<table>
+<thead><tr><th>Arm</th><th>TLA first main (of 4,376)</th><th>FDN first main (of 3,623)</th><th>Declarations TLA / FDN</th></tr></thead>
+<tbody>
+<tr><td>Full pass 5</td><td>50</td><td>32</td><td>99 / 86</td></tr>
+<tr><td>No development</td><td>40 (−10)</td><td>20 (−12)</td><td>99 / 86</td></tr>
+<tr><td>No removal timing</td><td>47 (−3)</td><td>32</td><td>99 / 86</td></tr>
+<tr><td>No protection</td><td>49 (−1)</td><td>32</td><td>99 / 86</td></tr>
+<tr><td>No counter</td><td>50</td><td>32</td><td>99 / 86</td></tr>
+<tr><td>No engines</td><td>50</td><td>31 (−1)</td><td>99 / 80</td></tr>
+<tr><td>No declaration</td><td>50</td><td>32</td><td>0 / 6</td></tr>
+</tbody>
+</table>
+
+<p>Fourteen TLA and thirteen FDN changes move with a flag. The other 36 and 19 survive every single
+ablation. They come either from edits no flag covers (the power-damage rewrite, the 10,000 score for an
+unblockable lethal, <code>impact &gt;= 100</code> promoted to <code>LethalNow</code>) or from pairs of
+consumers. The harness has no arm with every flag off, so it cannot say which, and it has never shown
+that the candidate with its mechanisms off chooses as v4 does.</p>
 
 <h2>Do the person's concepts and the code's concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a player knows</th><th>What the trial code has</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a player knows</th><th>What pass 5 has</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>Who wins the race and in how many turns</td><td><code>Clocks</code>, <code>Clocks::turns</code>, built once per view by <code>Race::new</code></td><td>yes</td><td>—</td></tr>
-<tr><td>The plan: am I racing, stabilizing, or protecting one threat</td><td>No value. Each consumer re-derives it from the two clocks with its own inequality</td><td><strong>no</strong></td><td>An idea the person holds that the code never names; three spellings of the same test (below)</td></tr>
-<tr><td>A line: do this now, attack, take the reply, attack again</td><td><code>declaration_rank</code> → <code>(i32, f32)</code>; <code>attack_line</code> → <code>f32</code> with three optional arguments; <code>development</code> → <code>f32</code> bonus; <code>can_allow</code> → <code>bool</code>; <code>winning_threat</code> → <code>Option</code></td><td><strong>no</strong></td><td>One idea under five shapes, each with its own constants and thresholds (0.45, 1.1, 0.76, 0.57, 0.28…)</td></tr>
-<tr><td>How a combat comes out</td><td>v4's <code>best_blocks</code> + <code>exchange</code> (multi-blocks, tricks, budget) and the trial's <code>pressure</code> + <code>defense</code> (greedy single blocks, menace pairs)</td><td><strong>no</strong></td><td>Two combat models. v4's attack search already prices the reply with the first; <code>declaration_rank</code> prices the same reply again with the second</td></tr>
-<tr><td>Removal that clears a blocker</td><td><code>combat_removal</code> and, separately, <code>combat_bite</code> + <code>bite_sources</code> + the <code>bite</code> arm</td><td><strong>no</strong></td><td>One idea split in two for two named cards; five decisions changed across both sets</td></tr>
-<tr><td>An engine that wins a long game</td><td><code>Engine</code> profile read from printed triggers, <code>EngineOutlook</code>, <code>trade_bias</code></td><td>yes</td><td>Reads the rules types directly, no card names. Inert in play: zero declaration or block changes</td></tr>
-<tr><td>An arm of the experiment (pass 2, pass 3, declaration only, bite only, combined)</td><td>Five booleans in a thread-local <code>Trial</code>, plus frozen source copies <code>heuristic_v4/</code> and <code>heuristic_pass1/</code></td><td>no, acceptably</td><td>Harness-only. Must not ship: a thread-local that changes selection is hidden state. A candidate ships with the flags deleted</td></tr>
-<tr><td>"Good enough to open held-out"</td><td>Point estimate ≥ +3 pp on each of two development splits, and games/s ≥ 95% of v4 by ratio of medians</td><td><strong>no</strong></td><td>Both halves measure noise at this size (below)</td></tr>
+<tr><td>Who wins the race and in how many turns</td><td><code>Clocks</code>, built once per view by <code>Race::new</code></td><td>yes</td><td>—</td></tr>
+<tr><td>The plan: racing, stabilizing, winning next attack</td><td><code>Tier</code>, carried in <code>Verdict</code></td><td>yes, named now</td><td>—</td></tr>
+<tr><td>"I have won" and "I am ahead" are different kinds of claim</td><td>Both are a <code>Tier</code>. <code>LethalNext</code> is a block search in <code>declaration_verdict</code> and a clock inequality (<code>ours &lt;= 5 &amp;&amp; ours &lt; theirs</code>) in <code>position</code></td><td><strong>no</strong></td><td>One name for a checked result and an estimate; both outrank the incumbent's score equally</td></tr>
+<tr><td>A line I can compare: this play, then the swings</td><td><code>Change::Add</code> (a creature with no statics, replacement or entry interaction), <code>Change::Remove</code> (one unambiguous kill), <code>Change::Declare</code></td><td><strong>no</strong></td><td>Every other play has <code>tier: None</code>, read as the tier of <code>Change::Nothing</code>. "The forecast says this changes nothing" and "the forecast cannot see this" share one value</td></tr>
+<tr><td>How good a play is on everything else I know</td><td><code>Verdict.material</code>: v4's impact score, consulted only inside a tier</td><td><strong>no</strong></td><td>A two-swing greedy forecast vetoes the score that knows card draw, entry triggers and sweepers</td></tr>
+<tr><td>How a combat comes out</td><td>v4's <code>best_blocks</code> + <code>exchange</code> for declarations; <code>pressure</code> + <code>defense</code> for main-phase positions</td><td>yes</td><td>Two models, each where no other exists. The duplicate reply is gone</td></tr>
+<tr><td>An engine that wins a long game</td><td><code>Engine</code>, <code>EngineOutlook</code>, <code>trade_bias</code>, <code>engine_value</code></td><td>yes</td><td>Reads rules types, no card names. Zero TLA changes; 6 FDN declarations and 2 other views</td></tr>
+<tr><td>An arm of the experiment</td><td><code>Trial</code> (six flags) and <code>Consumer</code> marks, both thread-local; arms exist for matched views only</td><td><strong>no</strong></td><td>The screen runs one arm. −0.95 points cannot be divided between the declaration rewrite and the noncombat consumers</td></tr>
+<tr><td>"The mechanism is right"</td><td>25 fixture reversals, all passing</td><td>no, acceptably</td><td>A fixture shows the mechanism fires on the board built for it. All 25 passed on a candidate that lost</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: the plan is not a value</h2>
+<h2>The biggest mismatch: a tier ranks plays the forecast never projected</h2>
 
-<p>The Task asks one question at every decision: how do we win, how do we lose, what buys the turns. The
-forecast answers it once per view. Then each consumer asks again in its own words:</p>
+<p>In the declaration loop every mask gets a <code>Declaration</code> from the same block search, so the
+tier orders like with like. That is where the verdict works, in pass 4 and here. In first main only some
+plays are projected:</p>
 
-<div class="lf-codeblock" data-path=".runs/mtg687/trial/managym/src/agent/heuristic/combat/race.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">.runs/mtg687/trial/managym/src/agent/heuristic/combat/race.rs:132-146</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>        let (ours_before, theirs_before) = self.before.turns(board);</td></tr>
-<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>        let (ours_after, theirs_after) = after.turns(board);</td></tr>
-<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>        let relief = (self.before.theirs.repeat - after.theirs.repeat).clamp(0, 4) as f32;</td></tr>
-<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>        let clean_kill = (after.theirs.clean_kills - self.before.theirs.clean_kills).max(0);</td></tr>
-<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>        let stabilization = if ours_before &gt;= 2 * BEYOND_HORIZON</td></tr>
-<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>            || ours_before &gt;= theirs_before</td></tr>
-<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>            || theirs_before &lt; 7</td></tr>
-<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>        {</td></tr>
-<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>            0.28 * relief</td></tr>
-<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>                + 1.15 * clean_kill as f32</td></tr>
-<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>                + 0.35 * (theirs_after - theirs_before).clamp(0, 4) as f32</td></tr>
-<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>        } else {</td></tr>
-<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>            0.0</td></tr>
-<tr class="lf-code-row" data-line="145"><td class="lf-ln lf-ln-single">145</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="146"><td class="lf-ln lf-ln-single">146</td><td>        stabilization + 0.3 * (ours_before - ours_after).clamp(0, 4) as f32</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path=".runs/mtg687/trial/managym/src/agent/heuristic/combat/race.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">.runs/mtg687/trial/managym/src/agent/heuristic/combat/race.rs:306-309</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="306"><td class="lf-ln lf-ln-single">306</td><td>        let (ours, theirs) = self.before.turns(board);</td></tr>
-<tr class="lf-code-row" data-line="307"><td class="lf-ln lf-ln-single">307</td><td>        if ours &gt;= theirs || ours &gt;= 2 * BEYOND_HORIZON {</td></tr>
-<tr class="lf-code-row" data-line="308"><td class="lf-ln lf-ln-single">308</td><td>            return None;</td></tr>
-<tr class="lf-code-row" data-line="309"><td class="lf-ln lf-ln-single">309</td><td>        }</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path=".runs/mtg687/trial/managym/src/agent/heuristic/combat/race.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">.runs/mtg687/trial/managym/src/agent/heuristic/combat/race.rs:412-415</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="412"><td class="lf-ln lf-ln-single">412</td><td>        let (ours, theirs) = self.before.turns(board);</td></tr>
-<tr class="lf-code-row" data-line="413"><td class="lf-ln lf-ln-single">413</td><td>        if ours &gt;= 2 * BEYOND_HORIZON || ours &gt;= theirs {</td></tr>
-<tr class="lf-code-row" data-line="414"><td class="lf-ln lf-ln-single">414</td><td>            return false;</td></tr>
-<tr class="lf-code-row" data-line="415"><td class="lf-ln lf-ln-single">415</td><td>        }</td></tr>
+<div class="lf-codeblock" data-path=".runs/mtg687/pass5/source/managym/src/agent/heuristic/priority.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">.runs/mtg687/pass5/source/managym/src/agent/heuristic/priority.rs:394-400</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="394"><td class="lf-ln lf-ln-single">394</td><td>        let body = development(p, board);</td></tr>
+<tr class="lf-code-row" data-line="395"><td class="lf-ln lf-ln-single">395</td><td>        if compare_development {</td></tr>
+<tr class="lf-code-row" data-line="396"><td class="lf-ln lf-ln-single">396</td><td>            tier = printed_creature(p).map(|creature| {</td></tr>
+<tr class="lf-code-row" data-line="397"><td class="lf-ln lf-ln-single">397</td><td>                Consumer::Development.mark();</td></tr>
+<tr class="lf-code-row" data-line="398"><td class="lf-ln lf-ln-single">398</td><td>                board.race().after(board, Change::Add(&amp;creature, true)).tier</td></tr>
+<tr class="lf-code-row" data-line="399"><td class="lf-ln lf-ln-single">399</td><td>            });</td></tr>
+<tr class="lf-code-row" data-line="400"><td class="lf-ln lf-ln-single">400</td><td>        }</td></tr>
 </tbody></table></div></div>
 
-<p>Development says "stabilize if we are not ahead, or their clock is under 7". Protection says "hold if
-we are ahead and inside the horizon". Countering says "allow if we are ahead". These are one judgement.
-Where they disagree by a half-turn, nobody chose that.</p>
+<p>and the rest inherit the position's own tier, then lose to any play that lifts it:</p>
 
-<p>The declaration rerank is the one place that returns an ordered verdict instead of a bonus:</p>
-
-<div class="lf-codeblock" data-path=".runs/mtg687/trial/managym/src/agent/heuristic/combat/race.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">.runs/mtg687/trial/managym/src/agent/heuristic/combat/race.rs:205-223</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>        let incoming = reply.first - reply.defender_lifelink;</td></tr>
-<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td>        if incoming &gt;= own_life {</td></tr>
-<tr class="lf-code-row" data-line="207"><td class="lf-ln lf-ln-single">207</td><td>            return (-1, attack.score(defense) - incoming as f32);</td></tr>
-<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td>        let enemy_life = enemy_life + reply.lifelink;</td></tr>
-<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td>        let next = pressure(</td></tr>
-<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td>            own,</td></tr>
-<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td>            enemy,</td></tr>
-<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>            false,</td></tr>
-<tr class="lf-code-row" data-line="214"><td class="lf-ln lf-ln-single">214</td><td>            true,</td></tr>
-<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td>            lost_attackers | reply.lost_blocks,</td></tr>
-<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td>            lost_blockers | reply.lost_attackers | reply.committed,</td></tr>
-<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>            Some(enemy_life),</td></tr>
-<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>        );</td></tr>
-<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td>        let next_damage = next.first - next.defender_lifelink;</td></tr>
-<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>        let value = super::super::value::life_loss;</td></tr>
-<tr class="lf-code-row" data-line="221"><td class="lf-ln lf-ln-single">221</td><td>        let score = attack.score(defense) - 0.75 * value(own_life, incoming)</td></tr>
-<tr class="lf-code-row" data-line="222"><td class="lf-ln lf-ln-single">222</td><td>            + 0.6 * value(enemy_life, next_damage);</td></tr>
-<tr class="lf-code-row" data-line="223"><td class="lf-ln lf-ln-single">223</td><td>        (i32::from(next_damage &gt;= enemy_life), score)</td></tr>
+<div class="lf-codeblock" data-path=".runs/mtg687/pass5/source/managym/src/agent/heuristic/priority.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">.runs/mtg687/pass5/source/managym/src/agent/heuristic/priority.rs:118-131</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="118"><td class="lf-ln lf-ln-single">118</td><td>        let mut tier = first.tier.unwrap_or(baseline);</td></tr>
+<tr class="lf-code-row" data-line="119"><td class="lf-ln lf-ln-single">119</td><td>        if first.impact &gt;= 100.0 {</td></tr>
+<tr class="lf-code-row" data-line="120"><td class="lf-ln lf-ln-single">120</td><td>            tier = Tier::LethalNow;</td></tr>
+<tr class="lf-code-row" data-line="121"><td class="lf-ln lf-ln-single">121</td><td>        } else if !keeps_protection {</td></tr>
+<tr class="lf-code-row" data-line="122"><td class="lf-ln lf-ln-single">122</td><td>            let (_, unprotected) = reserve.as_ref().unwrap();</td></tr>
+<tr class="lf-code-row" data-line="123"><td class="lf-ln lf-ln-single">123</td><td>            tier = tier.min(*unprotected);</td></tr>
+<tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>        let verdict = Verdict {</td></tr>
+<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>            tier,</td></tr>
+<tr class="lf-code-row" data-line="127"><td class="lf-ln lf-ln-single">127</td><td>            material: first.impact + followup,</td></tr>
+<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>        if verdict.better_than(best_rank) {</td></tr>
+<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>            best = Some(first.index);</td></tr>
+<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>            best_rank = verdict;</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path=".runs/mtg687/pass5/source/managym/src/agent/heuristic/combat/race.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">.runs/mtg687/pass5/source/managym/src/agent/heuristic/combat/race.rs:132-136</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>impl Verdict {</td></tr>
+<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>    pub(in crate::agent::heuristic) fn better_than(self, other: Self) -&gt; bool {</td></tr>
+<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>        self.tier &gt; other.tier || self.tier == other.tier &amp;&amp; self.material &gt; other.material</td></tr>
+<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>}</td></tr>
 </tbody></table></div></div>
 
-<p>Tier first (−1 we die to the reply, 0 neither, 1 lethal next attack, 2 lethal now), material second. A
-bonus of 0.3 per turn of clock cannot overturn v4's existing impact scores, which run to 100; a tier can.
-That is the simplest account of why 196 declarations moved and 13 first-main choices did. It is an
-account, not a proof: the ablations isolate the mechanisms, not the verdict shape.</p>
+<p>TLA deal 38 is this exactly. On turn 11 the hand held Earth Kingdom Soldier and Allies at Last. The
+Soldier is a body the forecast can add, so it earns a tier; Allies at Last is a sorcery, so it gets the
+baseline. The Soldier wins whatever v4's impact says, and keeps winning: the candidate postponed Allies at
+Last until turn 27, where casting it won on the spot and passing lost in the reply
+(<code>pass5/tla-deal-38-1-0.trace</code>). v4 won the mirrored leg.</p>
+
+<p>The estimate tiers come from a clock that stops at four swings and greedy single blocks:</p>
+
+<div class="lf-codeblock" data-path=".runs/mtg687/pass5/source/managym/src/agent/heuristic/combat/race.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">.runs/mtg687/pass5/source/managym/src/agent/heuristic/combat/race.rs:229-238</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="229"><td class="lf-ln lf-ln-single">229</td><td>        let tier = if ours &lt;= 5 &amp;&amp; ours &lt; theirs {</td></tr>
+<tr class="lf-code-row" data-line="230"><td class="lf-ln lf-ln-single">230</td><td>            Tier::LethalNext</td></tr>
+<tr class="lf-code-row" data-line="231"><td class="lf-ln lf-ln-single">231</td><td>        } else if ours &lt; theirs &amp;&amp; ours &lt; 2 * BEYOND_HORIZON {</td></tr>
+<tr class="lf-code-row" data-line="232"><td class="lf-ln lf-ln-single">232</td><td>            Tier::Ahead</td></tr>
+<tr class="lf-code-row" data-line="233"><td class="lf-ln lf-ln-single">233</td><td>        } else if theirs &lt; ours &amp;&amp; theirs &lt; 2 * BEYOND_HORIZON {</td></tr>
+<tr class="lf-code-row" data-line="234"><td class="lf-ln lf-ln-single">234</td><td>            Tier::Behind</td></tr>
+<tr class="lf-code-row" data-line="235"><td class="lf-ln lf-ln-single">235</td><td>        } else {</td></tr>
+<tr class="lf-code-row" data-line="236"><td class="lf-ln lf-ln-single">236</td><td>            Tier::Even</td></tr>
+<tr class="lf-code-row" data-line="237"><td class="lf-ln lf-ln-single">237</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="238"><td class="lf-ln lf-ln-single">238</td><td>        Verdict { tier, material }</td></tr>
+</tbody></table></div></div>
+
+<p>The last review recommended the tier form and named the wrong failure for it. It expected tiers too
+coarse to change anything. They changed little (27 views), and where they did they overruled a better
+score with a worse one.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Trial.</strong> Five entry points on <code>Race</code>, five return shapes, one per decision
-kind. Each adds a scaled number to v4's score or flips a boolean.</p>
-<pre>race.development(board, profile)        -> f32   // + to cast impact
-race.can_allow(board, spell)            -> bool  // skip the counter
-race.winning_threat(board)              -> Option&lt;&amp;PermanentData&gt;
-race.attack_line(board, before, after, later) -> f32
-race.declaration_rank(board, fights, defense) -> (i32, f32)
-race.trade_bias(board, attacking_own)   -> f32</pre>
+<p><strong>Pass 5.</strong> Six tiers. Any tier difference outranks v4's score. An unprojected play is
+scored as if the forecast had judged it neutral.</p>
+<pre>enum Tier { DeadToReply, Behind, Even, Ahead, LethalNext, LethalNow }
+
+let mut tier = first.tier.unwrap_or(baseline);
+…
+self.tier &gt; other.tier
+    || self.tier == other.tier &amp;&amp; self.material &gt; other.material</pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Proposed (not built).</strong> One change to the visible board, one verdict, compared the
-same way everywhere. v4's score breaks ties inside a tier.</p>
-<pre>/// What we would do before the forecast runs.
-enum Change&lt;'a&gt; {
-    Nothing,
-    Add(Body&lt;'a&gt;, Side),          // develop, or let their spell resolve
-    Remove(i32, When),            // removal now or in second main
-    Declare(&amp;'a [Fight&lt;'a&gt;]),     // this attack, as blocked
-}
+<p><strong>Proposed (not built).</strong> A tier is only a result the search checked: lethal through
+the blocks, or dead to the priced reply. Everything else is v4's score. <code>Behind</code>,
+<code>Even</code> and <code>Ahead</code> go away, and with them the development, counter and protection
+consumers that read them.</p>
+<pre>enum Outcome { DeadToReply, Open, LethalNext, LethalNow }
 
-/// Ordered: tier, then material.
-struct Verdict { tier: Tier, material: f32 }
-enum Tier { DeadToReply, Behind, Even, Ahead, LethalNext, LethalNow }
-
-impl Race&lt;'_&gt; {
-    fn after(&amp;self, board: &amp;Board, change: Change) -> Verdict;
-}</pre>
-<p>Development, the counter hold, the removal timing and the declaration each become
-"<code>after(X)</code> beats <code>after(Nothing)</code> by a tier". Protection is
-<code>after(Remove(threat))</code> dropping a tier. <code>development</code>, <code>can_allow</code>,
-<code>winning_threat</code>, <code>attack_line</code> and <code>declaration_rank</code> go away, with their
-constants.</p>
+// Declaration: every mask is projected, so Outcome orders them.
+// First main: Outcome applies to a play only when the same
+// search projected every competing play; otherwise v4 decides.</pre>
+<p>What survives is the declaration rerank and removal that clears the last blocker for lethal: the two
+places the trial showed a checked win. That is pass 4's declaration arm with pass 5's single reply.</p>
 
   </div>
 </div>
 
 
-<p><strong>Normal path.</strong> Wall holds their 3/3, Wind Drake wins overhead: <code>after(Add(their
-creature))</code> stays Ahead, so the counter is kept; give their creature flying and the tier drops, so
-it is spent. This is the pass 1 fixture, unchanged.</p>
-<p><strong>Likely failure.</strong> Tiers are coarse. Most main-phase views sit at Even with no lethal in
-two swings, so a tier-only rule would still change few noncombat decisions. That is the counterexample
-that matters, and the matched-view counter measures it directly before any games are played: if the
-tiered form does not change a few percent of first-main views, the forecast horizon (two swings,
-<code>BEYOND_HORIZON = 4</code>) is the limit, not the scoring, and the honest result is that a cheap
-native forecast cannot carry noncombat planning.</p>
-<p><strong>What must survive.</strong> Every pass 1–4 fixture reversal; viewer safety (the forecast reads
-only the observation); v4 kept as its own frozen identity (<code>HEURISTIC_VERSION</code> in
-<code>manabot/sim/heuristic.py</code> stays <code>native-v4</code> until a candidate ships).</p>
+<p><strong>Normal path.</strong> Three Hill Giants into two Typhoid Rats at six life: the full swing is
+<code>LethalNext</code> through the block search and outranks the hold. At seven it is <code>Open</code>
+and v4's score holds. Unchanged from the pass 4 fixture.</p>
+<p><strong>Likely failure.</strong> TLA deal 16: the fliers were sent and the reply was lethal through an
+animated Forest and a Water Tribe Captain line. <code>DeadToReply</code> is a check over visible
+creatures, not over activations, so the veto has holes. It still only ever removes a line v4 would have
+taken; it cannot postpone a winning spell.</p>
+<p><strong>What changes on purpose.</strong> The Task's requirement that noncombat decisions materially
+change is not met by this design and is not claimed. The receipts say a visible-board forecast reaches
+0.34% of first-main views; widening it to triggers and later spells is the bounded search again, which
+fails the speed bar by construction.</p>
+<p><strong>What must survive.</strong> v4 as its own identity (<code>HEURISTIC_VERSION</code> stays
+<code>native-v4</code>), viewer safety, the held-out pools unopened.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Make the forecast return one ordered verdict; delete the five bonus shapes</span>
+    <span class="lf-decision-title">1. Run pass 4&#39;s declaration-only arm on the 2,304-leg screen before the report is final</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>This work. It is the Task's own rule ("feed the same assessment into development, reserving,
-removal and counter targets, trading") applied on every surface it already touches. Passed over: tuning
-the existing weights again (four passes of that produced 13–18 first-main changes), and returning to the
-bounded Python search (fails the throughput bar by construction).</p>
+<p>The one positive reading in five passes is the declaration rerank: +2.60 points on 384 games (interval
++0.78 to +4.43), +1.04 on 192. Pass 5 rewrote that mechanism (99 TLA declarations changed, down from 196)
+and added the noncombat tiers in the same candidate, then scored −0.95. Nobody knows whether the rerank
+was worth about two points and pass 5 lost it, or was never there. The larger screen takes 20 seconds per
+set and the pass 4 build is restored in <code>.runs/mtg687/trial/</code>. This is the control that makes
+the null attributable. It reuses the development deals, which five passes have now scored, so a good
+reading opens nothing by itself.</p>
 </div>
-  <div data-choice="f1" data-label="1. Make the forecast return one ordered verdict; delete the five bonus shapes">
+  <div data-choice="f1" data-label="1. Run pass 4&#39;s declaration-only arm on the 2,304-leg screen before the report is final">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1044,21 +1060,17 @@ bounded Python search (fails the throughput bar by construction).</p>
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Price the reply once, with v4&#39;s block search</span>
+    <span class="lf-decision-title">2. Give the screen the arms the matched views already have, and an all-off arm</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>v4's <code>attacks()</code> already runs <code>best_blocks</code> on the opponent's reply against our
-untapped survivors (<code>combat.rs</code>, the <code>replies</code>/<code>guards</code> block). The trial
-keeps that and adds a second reply estimate from greedy single blocks in <code>declaration_rank</code>,
-for the normal plan and the two alternates. One idea, two answers, and the pass 4 selector cost
-(TLA mean 3.95 → 7.17 µs, p99 93 → 155 µs) is the price of the duplicate. The piece v4 lacked is small:
-carry dead and tapped creatures one more swing. Add the next attack to v4's existing reply, and let the
-full swing and the hold compete as two more masks in the loop that already enumerates masks.
-<code>pressure</code>/<code>defense</code> then serve only main-phase forecasts, where no declaration
-exists yet.</p>
+<p>Six flags exist and the screen plays one combination. Playing "no declaration" and "no development"
+on the same 2,304 legs divides the loss between the two halves of the candidate for about a minute each.
+An arm with every flag off must choose as v4 does on the matched views; today 55 first-main changes
+belong to no flag, so that equality would fail, and the failures are the unflagged edits. Passed over: a
+larger sample of the combined arm, which would narrow an interval that is already below zero.</p>
 </div>
-  <div data-choice="f2" data-label="2. Price the reply once, with v4&#39;s block search">
+  <div data-choice="f2" data-label="2. Give the screen the arms the matched views already have, and an all-off arm">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1068,17 +1080,17 @@ exists yet.</p>
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Drop the bite arm</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">3. Restore v4&#39;s power-damage scoring, or flag the rewrite</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><code>bite_sources</code>, <code>combat_bite</code> and the <code>bite</code> flag exist for Bite Down
-and Rocky Rebuke. They changed three TLA and two FDN decisions, lost one screen game in their own
-ablation, and are the arm with the worst FDN throughput reading. A damage spell whose amount is a
-creature's power is removal with a computed amount; if it returns, it returns as that inside
-<code>combat_removal</code>, not as a second path.</p>
+<p>Last review's finding 3 said to drop the trial's bite arm. The pass also removed
+<code>bite</code>, <code>bite_sources</code> and <code>bite_gain</code> from the incumbent's scoring and
+put a single-source projection in their place. That is a change to how v4 plays a spell it already
+understood, with no arm to measure it. If it stays it is a mechanism like the others and needs its own
+flag and count.</p>
 </div>
-  <div data-choice="f3" data-label="3. Drop the bite arm">
+  <div data-choice="f3" data-label="3. Restore v4&#39;s power-damage scoring, or flag the rewrite">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1088,22 +1100,15 @@ creature's power is removal with a computed amount; if it returns, it returns as
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Replace the development gate: pooled paired interval over many more games</span>
+    <span class="lf-decision-title">4. Count reach on the flag&#39;s own changes, not on everything that differs from v4</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>The gate is "point estimate ≥ +3 pp on the 384-game screen and again on the 192-game confirmation".
-The paired 95% half-widths in the pass 4 table are about 2 pp and 2.9 pp. A candidate that is truly +3
-clears each split about half the time and both about a quarter of the time; the gate rejects most
-candidates the final bar would accept. The screen deals have also now been scored in four passes and the
-confirmation deals in two, so neither is untouched.</p>
-<p>Games are cheap here (25–75 games/s in the pass 4 bench). <code>development_deals.py</code> makes 96
-deals per set with one seed each and 72 are used. Keep the paired four-leg deal as the unit, play several
-seeds per deal and all 96 deals, and gate on one pooled interval: open held-out when its lower bound is
-above zero and the point estimate is near the final bar. Held-out stays unopened exactly as now.
-Passed over: lowering the bar. The bar is right; the sample is too small to read it.</p>
+<p>The 1% gate exists to stop a screen that cannot matter. It read "changed versus v4" and passed at
+1.03%. Summed over single-flag ablations the figure is 0.34%, and the gate would have stopped the pass.
+State it as changes attributable to the consumers under test.</p>
 </div>
-  <div data-choice="f4" data-label="4. Replace the development gate: pooled paired interval over many more games">
+  <div data-choice="f4" data-label="4. Count reach on the flag&#39;s own changes, not on everything that differs from v4">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1113,19 +1118,18 @@ Passed over: lowering the bar. The bar is right; the sample is too small to read
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Gate speed on matched-view selector time, report games/s beside it</span>
+    <span class="lf-decision-title">5. Remove the estimate tiers and the consumers that read them</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>The throughput gate is a ratio of median games/s over five interleaved 64-game repetitions on a shared
-laptop. In pass 4 the per-repetition ratio ran from 137.7% to 282.3% on TLA and 81.4% to 119.1% on FDN,
-and v4's own games/s moved between 25.7 and 50.9 across adjacent arms. A 95% threshold cannot be read
-through that. The matched-view timing (same views, rotating order) is the stable number the harness
-already produces. State the bar in it: the added selector microseconds per decision, times decisions per
-game, against v4's seconds per game. Running a heavier benchmark to quiet the noise is not the answer on
-this host.</p>
+<p>The before-and-after above. It makes the candidate smaller: no <code>Change::Add</code> for
+development or countering, no <code>protection</code>, no <code>resolving_body</code> or
+<code>printed_creature</code>. It only applies if finding 1 shows a declaration gain worth carrying; if
+the control reads near zero there is no candidate and nothing to simplify. Passed over: keeping the tiers
+and projecting more kinds of play so that fewer are blind. Each new projection is another estimate with
+a veto, and deal 38 shows what one costs.</p>
 </div>
-  <div data-choice="f5" data-label="5. Gate speed on matched-view selector time, report games/s beside it">
+  <div data-choice="f5" data-label="5. Remove the estimate tiers and the consumers that read them">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1135,16 +1139,18 @@ this host.</p>
 
 <div class="lf-decision" data-decision-id="f6">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">6. Count changed decisions before playing games</span>
+    <span class="lf-decision-title">6. Report the noncombat result as a finding</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>The matched-view counter is the cheapest instrument in the trial and it was read last. It answers the
-Task's requirement that "some noncombat decisions must materially change" in seconds, with no outcome
-noise. Make it the first check of a pass: a mechanism that changes under about 1% of the views it applies
-to is not worth a 384-game screen, whatever its fixture shows.</p>
+<p>Five passes, two shapes (additive bonus, ordered tier), one forecast: reach of 13 to 27 first-main
+views in about 8,000, and no gain in games from any of it. The earlier Python search changed 1,249 of
+2,779 precombat decisions, so the decisions are there to change; a two-swing visible-board forecast does
+not find them at this cost. The Task asks for a report without a commit when the approach is exhausted.
+The regime belongs in that report: v4 at <code>88a57c219</code> as incumbent and opponent, train-split
+trophy deals, forecast limited to visible creatures and two swings, no trained opponent played.</p>
 </div>
-  <div data-choice="f6" data-label="6. Count changed decisions before playing games">
+  <div data-choice="f6" data-label="6. Report the noncombat result as a finding">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1154,46 +1160,45 @@ to is not worth a 384-game screen, whatever its fixture shows.</p>
 
 <h2>Notes (speculative or out of scope)</h2>
 <ul>
-<li><strong>Combat triggers and later spells are outside the forecast.</strong> TLA screen deal 7 lost to a
-full swing that tapped an animated Forest. A real limit, but widening the forecast is more machinery; the
-tier form at least makes "we are dead to the reply" a hard veto rather than a 0.75 weight.</li>
-<li><strong>Twenty of the 25 catalogued rules remain deferred</strong> (mulligans, scry, tapland sequencing,
-sweepers, library count). They are separate decisions with no forecast in common; none belongs in this
-candidate unless a matched-view count shows reach.</li>
-<li><strong>Shipping shape.</strong> When a candidate clears, the tracked diff is <code>combat/race.rs</code>,
-the edits to <code>combat.rs</code>, <code>priority.rs</code>, <code>impact.rs</code>,
-<code>knowledge.rs</code>, and directed tests; no <code>Trial</code>, no <code>heuristic_pass1/</code>.
-How v4 stays playable as an anchor beside v5 is a choice that cannot be undone once evaluations record
-the new version string, and belongs to a person.</li>
+<li><strong>A declaration-only v5 would still sit under the +3 bar</strong> if its true gain is near the
++2 it showed. Whether a smaller verified gain ships is a person's choice, as is the speed bar's unit.</li>
+<li><strong>Harness state.</strong> <code>Trial</code> and <code>Consumer::mark</code> are thread-locals
+that change or record selection. Fine in the ignored copy; neither ships.</li>
+<li><strong>Twenty of the 25 catalogued rules remain deferred.</strong> None shares the forecast, and the
+reach count gives no reason to add them to this candidate.</li>
+<li><strong>v4 beside v5</strong> stays open and cannot be undone once evaluations record a new version
+string. It is moot until a candidate clears development.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Next pass">
-<p>1. Four passes reached +2.08 / +1.04 pp against a +3 bar. What should the next pass be?</p>
-<button data-value="a">a. Tiered verdict (findings 1–2), counted on matched views first</button>
-<button data-value="b">b. Declaration rerank alone, re-screened at larger sample</button>
-<button data-value="c">c. Stop: retain v4 and report</button>
+<div data-choice="q1" data-label="1. What happens next">
+<p>1. Pass 5 lost and the plan schedules no further pass. What next?</p>
+<button data-value="a">a. Run the declaration-only and ablation arms on the large screen (findings 1–2), then report</button>
+<button data-value="b">b. Stop now: retain v4 and report the five passes as they stand</button>
+<button data-value="c">c. Build the checked-outcome candidate (finding 5) whatever the control reads</button>
 </div>
 
-<div data-choice="q2" data-label="2. Development gate">
-<p>2. Replace the two-split point-estimate gate with one pooled paired interval over more seeds?</p>
-<button data-value="a">a. Yes, pooled interval</button>
-<button data-value="b">b. Keep the current gate</button>
+<div data-choice="q2" data-label="2. Shipping bar for a declaration-only gain">
+<p>2. If the declaration rerank confirms at about +2 points with an interval above even, does it go on to held-out play?</p>
+<button data-value="a">a. No: +3 stands, report it as a measured smaller gain</button>
+<button data-value="b">b. Yes: open held-out for a combat-only v5 at the gain it shows</button>
 </div>
 
-<div data-choice="q3" data-label="3. Speed bar">
-<p>3. State the 95% speed bar in matched-view selector time instead of laptop games/s?</p>
+<div data-choice="q3" data-label="3. Noncombat planning">
+<p>3. The Task requires noncombat decisions to change. The native forecast does not deliver that. Which holds?</p>
+<button data-value="a">a. Report it as the finding; a combat-only candidate may still be judged alone</button>
+<button data-value="b">b. No v5 without noncombat change; close the Task on the report</button>
+<button data-value="c">c. File a separate outcome for a bounded native search with its own speed bar</button>
+</div>
+
+<div data-choice="q4" data-label="4. Speed bar">
+<p>4. State the final 95% speed bar in matched-view selector time instead of laptop games/s?</p>
 <button data-value="a">a. Yes</button>
-<button data-value="b">b. Keep games/s; measure it on a quiet rented host</button>
-</div>
-
-<div data-question="q4" data-label="4. v4 beside v5">
-<p>4. If a v5 ships, does <code>native-v4</code> stay selectable in the same build as a frozen anchor, or is it reproduced from its commit?</p>
-<textarea></textarea>
+<button data-value="b">b. Keep games/s, measured on a quiet rented host</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-687"},"directory":"/Users/jack/src/manabot.mtg-687-build-and-validate","base":"d33f5d548acc178f8b371eb142449e99a7069d27","head":"6fde3359f","path":"scratch/concept-review.html","build_id":"b221605ea65e57cd","protocol":{"revision":14,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-687"},"directory":"/Users/jack/src/manabot.mtg-687-build-and-validate","base":"8e31d35e76db53d6c31ff469b6ca804cb56f9a00","head":"dd8fc7379","path":"scratch/concept-review.html","build_id":"ed938fd5639359d9","protocol":{"revision":14,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
