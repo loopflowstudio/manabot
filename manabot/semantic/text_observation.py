@@ -654,7 +654,8 @@ class _Renderer:
             )
             if symbols == printed:
                 return ""
-        return f"; cost {symbols}"
+        # Without a matching definition, a zero-filled cost establishes no price.
+        return "" if symbols == "{0}" else f"; cost {symbols}"
 
     def taken_cost(self, definition: int | None) -> CastOption:
         """The words for a set `kicked` flag on a spell of `definition`.

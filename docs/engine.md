@@ -183,10 +183,11 @@ face cost with X. Earlier observations use the cost and X they recorded.
 
 In the text decision, the card, permanent or spell line gives its mana value.
 The bound definition gives the printed cost, including `no mana cost` or `{0}`
-where applicable. If the definition does not describe the occurrence's cost,
-the occurrence gives its own cost symbols. Drogskol Armaments shows mana value
-2 on the stack and no mana cost on its definition. Exude Toxin shows `{X}{B}{B}`
-on the stack because the bound definition is Scavenger Regent.
+where applicable. An occurrence with a nonzero cost gives its own symbols
+when its definition cannot supply them. A manifest and its face-up Clone copy
+show mana value 0 with no cost clause. Drogskol Armaments shows mana value 2 on
+the stack and no mana cost on its definition. Exude Toxin shows `{X}{B}{B}` on
+the stack because the bound definition is Scavenger Regent.
 
 ### Executing an action
 
