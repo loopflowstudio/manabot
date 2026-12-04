@@ -4,13 +4,15 @@
 
 - **Matched L4 throughput (met, `01c7b73f35`):** one L4, serial and alternating, warm median active ms per collected row at the 16-stream TLA recipe: pre-R14 Scene **4.431**, post-R14 eager Scene **3.202**, v11 **3.824** (**0.837×**; 0.809/0.860 by block order). Receipts in `experiments/reports/tla_scene_throughput.md`. This is the starting measurement for optimization.
 - **Playing-strength readout (met, sealed):** three admitted equal-time scores (55.5%, 52.0%, 51.6%), seed 60904 equal-update, all 19 `native-v4` points; seed 60903 lacks a u400 time partner and one equal-update leg (two causes recorded). Frozen; not rerun.
-- **Scene runtime optimization (reopened 2026-12-04, open):** make Scene training as fast as we can on one L4 at **w64l2 and w160l8**, across **16-row and 64/128-row execution chunks**, with numerical parity and checkpoint compatibility, measured as before-vs-after warm ms/row against current eager Scene on the same L4 host. Keep the equal-time report intact.
+- **Scene runtime optimization (reopened 2026-12-04, open):** speed up **w64l2 and w160l8** across **16-row and 64/128-row execution chunks**, with numerical parity and checkpoint compatibility. Compare warm ms/row against eager Scene on the same host. Preparation was measured on L4. Use RTX PRO 6000 Blackwell for subsequent passes, with L40S as fallback. Keep the equal-time report intact.
 
 ## Direction (2026-12-04, Jack Heart, Task steer)
 
 "Do not stop at matching v11 (0.84x) — push Scene training throughput on L4 as fast as we can make it (both w64l2 and w160l8, across 16-row and 64/128-row execution chunks) while keeping numerical parity and checkpoint compatibility." Named targets: host preparation in `manabot/scene/input.py`, `torch.compile` on Scene/SceneBlock/message passing, cuDNN GRU backward and `multiplicity_keys` SDPA head padding (16→24), other collection/learner hot spots. Budget: USD 2.36 of USD 18 spent.
 
 This reverses the headless realign `8b9e7e81f` that retired runtime work. The earlier "Drop" findings for the preparer, recurrence, compile and padding are back in scope.
+
+The December 4 placement steer moves Pass 7a and later GPU benches to RunPod `bench-rp-pro6000`, with `bench-rp-l40s` as fallback. The short compile probe can use one solo slot. Multi-hour training on either GPU requires 4–8 concurrent runs. Size the cap from the full Etude quote, including startup, within the USD 18 study limit.
 
 ## Headless choices (for `ship-review`)
 
@@ -22,7 +24,7 @@ This reverses the headless realign `8b9e7e81f` that retired runtime work. The ea
 
 ## Parity and timing acceptance
 
-- Compare fixed rows and weights against eager before and after fused Adam. Every legal log-probability and value must agree to 1e-6 in CPU float32 and 2e-3 in L4 BF16, with zero nonfinite steps. Check batch and individual gradients, multiplicity equivalence, and checkpoint reopening in both directions with identical parameter keys and architecture metadata.
+- Compare fixed rows and weights against eager before and after fused Adam. Every legal log-probability and value must agree to 1e-6 in CPU float32 and 2e-3 in CUDA BF16, with zero nonfinite steps. Check batch and individual gradients, multiplicity equivalence, and checkpoint reopening in both directions with identical parameter keys and architecture metadata.
 - The six workloads keep separate summaries by size, execution rows, logical minibatch and implementation. Keep each block ratio, actual rows, exposures, forward counts, Adam steps, peak allocation and GPU UUID. Keep compile startup separate from warm medians. Time collection preparation separately from the nested learner preparation and transfer phase, both per collected row. See `docs/experiment-metrics.md`.
 
 ## Passes
@@ -32,10 +34,10 @@ Done:
 - **2** `25f1c26f5` strength training (4 runs) and admission rows. **3** `e4dad1580` scoring from the sealed tournament. **4** `3233bb233`/`54e1b46fd` SDPA widths, complete-deal tables. **5** `8ea8f1844` binds scores and replays to the cited `TournamentRun`; tables reproduce byte for byte from R2.
 - **6a** `48b246d48` chunk-wide numeric projection, learner preparation timer, six-cell paired Etude job, CPU parity, smoke and frozen checkpoint round-trip.
 - **6b** `a53e03777` ran both L4 blocks with BF16 parity and confirmed rental deletion. Chunk-wide preparation won both orders in five cells. w160l8 with 64 rows was inconclusive. Its diagnostic used 20-wide learned heads and 24-wide flash SDPA. Two cuDNN recurrent backward calls used 3.045 ms of exclusive GPU time across 64 retained rows.
-- **7a setup** `a8b03c564` verified compiled Scene message passing and MLP on CPU at both widths. The complete-game smoke reopened its checkpoint and replayed both finished games. The six-cell Etude stage records compilation cost, graph counts, warm throughput and break-even.
+- **7a setup and L4 admission** `a8b03c564`/`4da590541` passed CPU parity at both widths and replayed both complete smoke games from the reopened checkpoint. L4 admission acquired no machine, spent USD 0.00 and produced no CUDA results. The scoped `verify_plan.py` receipt remains deferred to CI.
 
-Remaining (each one paired L4 timing block against eager):
-- **7a L4 measurement.** `timing-compile@60906` at `a8b03c564` awaits one dedicated L4 within USD 2.00. The shared scheduler was offline. An isolated launcher reached Colab, which refused both assignments with HTTP 503, including the retry with zero active sessions. RunPod, Vast, Lium and Lambda had no matching L4. Etude acquired no machine and committed USD 0.00. Rerun the unchanged stage from `experiments/tla_scene_throughput.py` when capacity returns to measure Inductor BF16 parity, both run orders in all six workloads, recompiles and break-even.
+Remaining (each candidate paired with eager on the same GPU):
+- **7a GPU measurement.** Quote and run `timing-compile@60906` from `experiments/tla_scene_throughput.py` on `bench-rp-pro6000`, using `bench-rp-l40s` if needed. Update the job cap in `experiments/tla_scene_timing.py` to cover the quoted window inside the study limit. Collect Inductor BF16 parity, both run orders in all six workloads, compile time, recompiles and break-even. Record receipts and rental deletion in `experiments/reports/tla_scene_throughput.md`.
 - **7b.** Trial 64-step chunked recurrence through the shared `packed_gru` keeping every step output (Scene pools spans, `scene_policy.py:298`), live-prefix hidden state and gradients across boundaries.
 - **7c.** Trial a fused or cheaper additive log-multiplicity bias at `scene_policy.py:68` against the flash path, checking fractional counts and expanded gradients. Keep eager where a candidate misses parity or warm throughput.
 - **8 — promote and report.** Turn winners on by default for their measured regimes, delete the replaced paths, report section with six-cell before/after tables, spend, and native packing trial only if preparation still dominates.
@@ -62,12 +64,12 @@ Identical native rows, features, slots, rejections and visibility; identical wei
 
 ## Budget
 
-Whole Task `≤ USD 18`; USD 2.36 spent (Etude estimate). Optimization rentals count compile startup against the launcher cap; each timing block under `--max-usd`.
+Whole Task `≤ USD 18`. Etude estimated USD 2.36 through strength training and USD 0.55 for the later preparation trial. Compile admission attempts committed USD 0.00. Count the startup allowance against the launcher cap and run each timing block under `--max-usd`.
 
 ## Done when
 
 1–5 (met): matched L4 timings with receipts; Scene ≤1.15× v11 (0.837×); BF16 parity; sealed strength scores with replays; public API, boundaries and spend.
-6. Before/after warm ms/row vs eager Scene on one L4 in all six cells (w64l2/w160l8 × 16 / 64 / 128 rows), alternating blocks, with each adopted candidate's parity and checkpoint round-trip passing.
+6. Before/after warm ms/row vs eager Scene on the same GPU in all six cells (w64l2/w160l8 × 16 / 64 / 128 rows), alternating blocks, with each adopted candidate's parity and checkpoint round-trip passing.
 7. Every adopted candidate is the default in its measured regime with the replaced path deleted; rejected candidates are reported with their numbers.
 8. Equal-time report unchanged except a dated optimization section; public API and package boundaries green.
 

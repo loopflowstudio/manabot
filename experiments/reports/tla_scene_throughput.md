@@ -465,7 +465,14 @@ requests for the frozen run returned HTTP 503, including the retry after
 the account's active assignments fell to zero. RunPod, Vast and Lium
 had no matching offers. Lambda did not list an L4. Etude acquired no machine
 and committed USD 0.00 across these attempts.
-L4 BF16 parity, warm rates, recompiles and break-even remain pending.
+
+December 4, 2026 placement update. Pass 7a and later throughput trials will
+use RunPod RTX PRO 6000 Blackwell (`bench-rp-pro6000`), with RunPod L40S
+(`bench-rp-l40s`) as fallback. The short compile probe uses a solo slot to
+run paired eager and candidate arms on the same GPU in both orders. CUDA
+BF16 parity, warm rates, recompiles and break-even remain pending for all
+six compile workloads. The job cap will cover the quoted run window and
+startup allowance within the USD 18 study cap.
 
 ```sh
 uv run etude check experiments/tla_scene_throughput.py --stage timing-compile
