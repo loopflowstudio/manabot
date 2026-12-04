@@ -319,6 +319,63 @@ and produced finite legal scores and critic values on a native decision.
 Etude confirmed rental deletion and recorded an estimated machine cost of
 **USD 0.27** at 06:21 UTC.
 
+### Stage B wide GRU row limits on 2026-12-04 UTC
+
+Launch `1e866becb9e4` placed both `w384l8` GRU jobs on
+`rp-l4-s2-b8dc52aa0391` at revision `5111efa74963`. Etude quoted USD 0.72
+for both slots on one L4 at USD 0.69/hour. Both jobs used seed 40901 and 256
+streams. They changed only the physical collection and learner row limits.
+
+Both CUDA BF16 fixtures dispatched flash SDPA and passed before and after
+fused Adam. At 64 rows, the maximum value error was `0.0019985` and the
+maximum legal log-probability error was `3.59e-5`. At 256 rows, the
+corresponding errors were `0.0011697` and `2.93e-5`. The fixture uses
+the same small batch for both jobs. The update metrics below measure the
+configured row limits on TLA.
+
+The first five updates of each job ran while the two shared the L4. The
+64-row job collected 272,900 rollout rows and took 270 optimizer steps.
+The 256-row job collected 265,891 rows and took 262 steps. Each finished
+1,285 games in those five updates.
+
+| Phase | 64 rows s/update | 256 rows s/update | 64 rows ms/row | 256 rows ms/row |
+| --- | ---: | ---: | ---: | ---: |
+| Active training | 113.73 | 75.22 | 2.084 | 1.414 |
+| Collection | 79.78 | 55.98 | 1.462 | 1.053 |
+| Observation preparation | 27.62 | 25.72 | 0.506 | 0.484 |
+| Policy inference and sampling | 43.57 | 20.37 | 0.798 | 0.383 |
+| Learning | 33.95 | 19.24 | 0.622 | 0.362 |
+| Forward and loss | 18.66 | 10.19 | 0.342 | 0.192 |
+
+The 256-row limit cut active time per rollout row by 32%, with the largest
+saving in collection inference and sampling. It used 4.27 GiB peak reserved
+VRAM across those updates, versus 2.07 GiB at 64 rows. Both processes were
+below 2.8 GiB sampled RSS.
+
+The 256-row job finished during update 6 of the 64-row job. Updates 7 and
+8 of the 64-row job ran solo. Across all eight updates, the 64-row job
+averaged 105.62 seconds per update and the 256-row job averaged 72.04.
+
+| Complete run | 64 rows | 256 rows |
+| --- | ---: | ---: |
+| Rollout rows | 406,434 | 405,224 |
+| Completed games | 2,067 | 2,058 |
+| Optimizer steps | 402 | 400 |
+| Rejected steps and nonfinite values | 0 | 0 |
+| Max selected-action absolute log-ratio | 0.002899 | 0.002876 |
+| Max all-action absolute log-ratio | 0.006443 | 0.003590 |
+| Largest per-update all-action p99 | 0.001991 | 0.002788 |
+| Largest per-update all-action mean | 0.000315 | 0.000226 |
+
+The raw update-8 checkpoint digests are
+`b89d015d00f81d5ed6f9d7cd85fc094a5c2d983956c7b66fe2519e7b86bc994f`
+(64 rows) and
+`8a46d60a9861a06c02dae3a4ec6deb00cdb329048ba5287af0bcbe88c589f2a0`
+(256 rows). Both verified against their Etude receipts, reopened on CPU,
+and produced finite legal scores and values on a native decision. Etude
+confirmed rental deletion and recorded an estimated machine cost of
+**USD 0.21** at 06:46 UTC.
+
 ## Scoring & guards
 
 All primary evaluations run locally on Torch `float32` (USD 0.00) using
