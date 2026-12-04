@@ -181,6 +181,13 @@ The spell's printed mana cost still describes the face being cast. Observation
 JSON records `effective_mana_value` on a stack entry when it differs from the
 face cost with X. Earlier observations use the cost and X they recorded.
 
+In the text decision, the card, permanent or spell line gives its mana value.
+The bound definition gives the printed cost, including `no mana cost` or `{0}`
+where applicable. If the definition does not describe the occurrence's cost,
+the occurrence gives its own cost symbols. Drogskol Armaments shows mana value
+2 on the stack and no mana cost on its definition. Exude Toxin shows `{X}{B}{B}`
+on the stack because the bound definition is Scavenger Regent.
+
 ### Executing an action
 
 Whatever chose the action, the engine checks it again before anything changes.

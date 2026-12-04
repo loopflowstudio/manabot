@@ -98,10 +98,17 @@ def test_disturb_mana_value_at_target_payment_and_stack() -> None:
 
     first = env.current_agent_index()
     assert first is not None
-    assert "cost {0}; mana value 2" in capture_text_decision(env).text
-    choose(env, "Pass priority")
-    assert env.current_agent_index() == 1 - first
-    assert "cost {0}; mana value 2" in capture_text_decision(env).text
+    for viewer in (first, 1 - first):
+        assert env.current_agent_index() == viewer
+        lines = capture_text_decision(env).text.splitlines()
+        [spell_line] = [
+            line for line in lines if line.startswith("S1 (Drogskol Armaments):")
+        ]
+        [definition] = [line for line in lines if " — Drogskol Armaments." in line]
+        assert "mana value 2" in spell_line and "; cost " not in spell_line
+        assert "no mana cost" in definition
+        if viewer == first:
+            choose(env, "Pass priority")
 
 
 def test_cascade_offers_both_faces_of_regent_and_declining(policy: ScenePolicy) -> None:

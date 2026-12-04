@@ -1029,12 +1029,13 @@ identities. The published library uses policy input v11. Earlier v9/v10 checkpoi
 run from `v0.2.7`. See
 [policy inputs](../docs/observation-and-model.md#policy-inputs) for the layout
 and the saved-checkpoint and world admission requirements. Text representation
-`manabot-text-10` renders each native payload once with exact public source and
-member labels and timestamp ranks. Its within-observation token reducer is not
-persistent game memory. Whole-game opponent records share exact historical
-reference and rules snapshots through a prompt-local alias table; every record,
-order, multiplicity and public context remains recoverable. Context fields print
-in full initially and thereafter when they change.
+`manabot-text-11` renders each native payload once with exact public source and
+member labels and timestamp ranks. Matching printed mana costs appear on the
+definition line, and each occurrence gives its mana value. Its token reducer
+uses only the current observation. Whole-game opponent records share exact
+historical reference and rules snapshots through a prompt-local alias table.
+Every record, order, multiplicity and public context remains recoverable.
+Context fields print in full initially and thereafter when they change.
 
 ## Policy action capacity
 

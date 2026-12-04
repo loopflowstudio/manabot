@@ -837,7 +837,8 @@ def test_pending_adventure_target_command_survives_cold_restore() -> None:
 
 
 def test_pending_exude_toxin_x_replays_payment_and_resolution_shuffle() -> None:
-    env = managym.Env(seed=42)
+    # Keep both priority stops, including a seat whose only action is to pass.
+    env = managym.Env(seed=42, skip_trivial=False)
     env.reset(
         managym.GameSetup(
             [
@@ -896,7 +897,6 @@ def test_pending_exude_toxin_x_replays_payment_and_resolution_shuffle() -> None:
     before = json.loads(env.search_witness_json())["rng_continuation"]
     space = ObservationSpace()
     for branch in (env, restored):
-        assert "cost {X}{B}{B}; mana value 3" in capture_text_decision(branch).text
         for viewer in (0, 1):
             obs = branch.observation_for_player(viewer)
             row = observation_arrays(space, obs)["stack"][0]
@@ -918,7 +918,26 @@ def test_pending_exude_toxin_x_replays_payment_and_resolution_shuffle() -> None:
             sum(p.tapped for p in branch.observation_for_player(0).agent_permanents)
             == 3
         )
-    replay_priority_until_stack_empty(env, restored)
+    first = env.current_agent_index()
+    assert first is not None
+    for viewer in (first, 1 - first):
+        for branch in (env, restored):
+            assert branch.current_agent_index() == viewer
+            lines = capture_text_decision(branch).text.splitlines()
+            [spell_line] = [
+                line for line in lines if line.startswith("S1 (Exude Toxin):")
+            ]
+            assert (
+                "X = 1;" in spell_line and "cost {X}{B}{B}; mana value 3" in spell_line
+            )
+        frame = decision_frame(env)
+        [passed] = [o for o in frame.offers if o["verb"] == "pass_priority"]
+        assert_replayed_command(
+            env,
+            restored,
+            Command(f"pass-{viewer}", frame.revision, passed["id"]).to_json(),
+        )
+    assert not env.observation_for_player(0).stack_objects
     assert json.loads(env.search_witness_json())["rng_continuation"] != before
     assert env.search_witness_json() == restored.search_witness_json()
     assert env.state_digest() == restored.state_digest()

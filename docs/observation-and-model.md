@@ -1378,7 +1378,7 @@ The LLM text observation lists every opponent record chronologically. Repeated
 historical references and rules descriptions appear once in alias tables; the
 aliases resolve snapshots at the choice, never today's objects. Paired life and
 hand values, and the two board rows, are ordered You/Opponent. Text representation
-`manabot-text-10` prints the first record's context in full, then only changed
+`manabot-text-11` prints the first record's context in full, then only changed
 turn, phase, step, life, hand, board and untapped-source values. Omitted context
 fields keep the previous record's value; `none` explicitly clears a reference
 group. Choices and responses apply only to their own record, including empty
