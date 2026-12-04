@@ -3,14 +3,14 @@ use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, DelayedEvent, DelayedExpiry,
-        DelayedFrequency, Effect, EffectValue, LibraryEnd, LinkedExile, ObjectProperty,
+        DelayedFrequency, Effect, EffectValue, LibraryEnd, LinkedExile, Modes, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope, TargetRequirement,
         TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, CardDefinition, CardType, CardTypes,
         InsetSpell, Keyword, Keywords, PrintedCharacteristics, StaticAbility, StaticContinuous,
-        StaticScope,
+        StaticScope, TargetCostReduction,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -50,6 +50,25 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         roads_go_ever_ever_on(),
         elven_passage(),
         hobbit_hole(),
+        dwarven_provisioner(),
+        eagle_of_the_great_shelf(),
+        stone_by_sunlight(),
+        thorins_last_stand(),
+        confusticate_and_bebother(),
+        elven_raft_steerer(),
+        elvenkings_harper(),
+        fateful_discovery(),
+        mirkwood_meditator(),
+        ravenhill_flock(),
+        uneasy_partings(),
+        bilbos_deadly_slice(),
+        crude_bent_blade(),
+        front_porch_sentries(),
+        reverent_howl(),
+        stony_voiced_goblins(),
+        burn_burn_tree_and_fern(),
+        dori_bearer_of_friends(),
+        smaugs_fury(),
     ]
 }
 
@@ -1406,4 +1425,537 @@ fn hobbit_hole() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+/// A vanilla-framed HOB creature: name, cost, types, P/T and its rules.
+fn hob_creature(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    subtypes: &[&str],
+    (power, toughness): (i32, i32),
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(cost)),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes.iter().map(|subtype| (*subtype).into()).collect(),
+            power: Some(power),
+            toughness: Some(toughness),
+            ..printed
+        },
+        ..Default::default()
+    }
+}
+
+/// A HOB instant whose text is its spell effects.
+fn hob_instant(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    text_box: &str,
+    spell_effects: Vec<Effect>,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(cost)),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects,
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn creatures_you_control() -> ObjectSelector {
+    ObjectSelector::each_you_control(CardPredicate::creature())
+}
+
+fn landfall(effects: Vec<Effect>) -> Ability {
+    Ability::when_enters(
+        TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+        effects,
+    )
+}
+
+fn dwarven_provisioner() -> CardDefinition {
+    hob_creature(
+        "hob.dwarven_provisioner",
+        "1f9a61a1-454e-4d5b-a6dd-1a79fe9dedf3",
+        "Dwarven Provisioner",
+        "{1}{W}",
+        &["Dwarf", "Citizen"],
+        (2, 2),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{W}"),
+                effects: vec![Effect::until_end_of_turn(
+                    creatures_you_control(),
+                    Modification::pump(1, 1),
+                )],
+                ..Default::default()
+            }],
+            text_box: "{3}{W}: Creatures you control get +1/+1 until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn eagle_of_the_great_shelf() -> CardDefinition {
+    let text_box = "Flying\nWhenever this creature attacks, it gets +1/+1 until end of turn for each other creature you control.";
+    let others = || ObjectSelector::each_other_you_control(CardPredicate::creature()).count();
+    hob_creature(
+        "hob.eagle_of_the_great_shelf",
+        "3feca644-5f65-4477-bbc8-d505cec6f3a5",
+        "Eagle of the Great Shelf",
+        "{4}{W}",
+        &["Bird", "Soldier"],
+        (2, 5),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::ModifyPt {
+                        power: others(),
+                        toughness: others(),
+                    },
+                )],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn stone_by_sunlight() -> CardDefinition {
+    let text_box = "Choose one —\n• Destroy target creature with power 4 or greater.\n• Until end of turn, target creature becomes an artifact in addition to its other types and gains indestructible. (Damage and effects that say \"destroy\" don't destroy it.)";
+    let creature = || ObjectSelector::Target(TargetSpec::Creature);
+    hob_instant(
+        "hob.stone_by_sunlight",
+        "c5752731-253c-4b41-bdd8-94c26d715206",
+        "Stone by Sunlight",
+        "{1}{W}",
+        text_box,
+        vec![Effect::choose_one(vec![
+            vec![Effect::destroy(ObjectSelector::Target(
+                TargetSpec::Permanent {
+                    predicate: CardPredicate {
+                        min_power: Some(4),
+                        ..CardPredicate::creature()
+                    },
+                },
+            ))],
+            vec![
+                Effect::until_end_of_turn(
+                    creature(),
+                    Modification::AddTypes(vec![CardType::Artifact]),
+                ),
+                Effect::until_end_of_turn(
+                    creature(),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                ),
+            ],
+        ])],
+    )
+}
+
+fn thorins_last_stand() -> CardDefinition {
+    let text_box = "Choose one —\n• Creatures you control get +2/+1 until end of turn.\n• Destroy target artifact or enchantment. You gain 2 life.";
+    hob_instant(
+        "hob.thorins_last_stand",
+        "127367b6-9cfe-4516-9bfd-5b951468a25c",
+        "Thorin's Last Stand",
+        "{2}{W}{W}",
+        text_box,
+        vec![Effect::choose_one(vec![
+            vec![Effect::until_end_of_turn(
+                creatures_you_control(),
+                Modification::pump(2, 1),
+            )],
+            vec![
+                Effect::destroy(ObjectSelector::Target(TargetSpec::Permanent {
+                    predicate: CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                        ..Default::default()
+                    },
+                })),
+                Effect::gain_life(2),
+            ],
+        ])],
+    )
+}
+
+fn confusticate_and_bebother() -> CardDefinition {
+    let text_box = "Choose one —\n• Counter target spell unless its controller pays {4}.\n• Draw two cards, then discard a card.";
+    hob_instant(
+        "hob.confusticate_and_bebother",
+        "9de48690-e5ae-495a-addf-305f1db7ec21",
+        "Confusticate and Bebother",
+        "{2}{U}",
+        text_box,
+        vec![Effect::choose_one(vec![
+            vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(TargetSpec::Spell),
+                effects: vec![Effect::CounterUnlessPays {
+                    cost: PaymentCost::Mana(ManaCost::parse("{4}")),
+                }],
+            }],
+            vec![Effect::draw_cards(2.into()), Effect::discard()],
+        ])],
+    )
+}
+
+fn elven_raft_steerer() -> CardDefinition {
+    let text_box = "Landfall — Whenever a land you control enters, choose one —\n• Tap target creature an opponent controls.\n• Untap target creature you control.";
+    hob_creature(
+        "hob.elven_raft_steerer",
+        "c141695c-c108-41d5-85cb-1f7485d9d533",
+        "Elven Raft-Steerer",
+        "{2}{U}",
+        &["Elf", "Pilot"],
+        (3, 2),
+        PrintedCharacteristics {
+            abilities: vec![landfall(vec![Effect::TriggerModes(Modes {
+                modes: vec![
+                    vec![Effect::tap(ObjectSelector::Target(
+                        TargetSpec::CreatureOpponentControls,
+                    ))],
+                    vec![Effect::untap(ObjectSelector::Target(
+                        TargetSpec::CreatureYouControl,
+                    ))],
+                ],
+                ..Default::default()
+            })])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn elvenkings_harper() -> CardDefinition {
+    hob_creature(
+        "hob.elvenkings_harper",
+        "9c50656d-c74a-4e90-9ef7-afa237682516",
+        "Elvenking's Harper",
+        "{1}{U}",
+        &["Elf", "Bard"],
+        (2, 2),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{U}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::Creature),
+                    Modification::CantBeBlocked,
+                )],
+                ..Default::default()
+            }],
+            text_box: "{4}{U}: Target creature can't be blocked this turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn fateful_discovery() -> CardDefinition {
+    CardDefinition {
+        key: "hob.fateful_discovery",
+        scryfall_id: "a1142fa1-b861-4876-aa48-402af35aaa63",
+        printed: PrintedCharacteristics {
+            name: "Fateful Discovery".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Artifact)),
+                vec![Effect::draw_cards(1.into())],
+            )],
+            text_box: "Whenever an artifact you control enters, draw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mirkwood_meditator() -> CardDefinition {
+    let text_box = "Landfall — Whenever a land you control enters, you may have this creature's base power and toughness become 4/2 until end of turn.";
+    hob_creature(
+        "hob.mirkwood_meditator",
+        "ad7ed4e6-3fe2-40f1-909b-a03b2a3c941a",
+        "Mirkwood Meditator",
+        "{2}{U}",
+        &["Elf", "Druid"],
+        (2, 4),
+        PrintedCharacteristics {
+            abilities: vec![landfall(vec![Effect::OptionalPayment {
+                cost: PaymentCost::Mana(ManaCost::default()),
+                if_paid: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::SetBasePt {
+                        power: Some(4.into()),
+                        toughness: Some(2.into()),
+                    },
+                )],
+                if_declined: vec![],
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn ravenhill_flock() -> CardDefinition {
+    hob_creature(
+        "hob.ravenhill_flock",
+        "acbb4d32-2771-469e-a6de-0df15155cc62",
+        "Ravenhill Flock",
+        "{3}{U}",
+        &["Bird"],
+        (1, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Draws {
+                    who: Actor::You,
+                    nth: None,
+                },
+                intervening_if: None,
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            }],
+            text_box: "Flying\nWhenever you draw a card, put a +1/+1 counter on this creature."
+                .into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn uneasy_partings() -> CardDefinition {
+    let text_box = "This spell costs {1} less to cast if it targets an attacking nontoken creature.\nTarget creature's owner puts it on their choice of the top or bottom of their library.";
+    let mut card = hob_instant(
+        "hob.uneasy_partings",
+        "e49866d4-966a-40f9-b08d-18e5af6d726b",
+        "Uneasy Partings",
+        "{3}{U}",
+        text_box,
+        vec![Effect::OwnerPutsIntoLibrary {
+            if_top: Vec::new(),
+            target: TargetSpec::Creature,
+            top: true,
+        }],
+    );
+    card.printed.targeting = vec![TargetRequirement::one(TargetSpec::Creature)];
+    card.printed.statics = vec![StaticAbility::CostsLessIfTargets(TargetCostReduction {
+        per_counter: None,
+        predicate: CardPredicate {
+            attacking: true,
+            card_type: Some(CardType::Creature),
+            ..CardPredicate::nontoken()
+        },
+        generic: 1,
+    })];
+    card
+}
+
+fn bilbos_deadly_slice() -> CardDefinition {
+    hob_instant(
+        "hob.bilbos_deadly_slice",
+        "17892c93-b9b2-4720-933b-998ed0200492",
+        "Bilbo's Deadly Slice",
+        "{1}{B}{B}",
+        "Destroy target creature.",
+        vec![Effect::destroy(ObjectSelector::Target(
+            TargetSpec::Creature,
+        ))],
+    )
+}
+
+fn crude_bent_blade() -> CardDefinition {
+    let text_box = "When this Equipment enters, target opponent sacrifices a creature of their choice.\nEquipped creature gets +2/+1.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)";
+    CardDefinition {
+        key: "hob.crude_bent_blade",
+        scryfall_id: "fa8fd3c4-bd00-485d-80b1-2b67f5786fce",
+        printed: PrintedCharacteristics {
+            name: "Crude Bent Blade".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            abilities: vec![Ability::enters(vec![Effect::ForPlayer {
+                player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
+                effects: vec![Effect::sacrifice(CardPredicate::creature())],
+            }])],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(2, 1)],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn front_porch_sentries() -> CardDefinition {
+    hob_creature(
+        "hob.front_porch_sentries",
+        "07bfc803-e11b-47ab-9f25-0ace7e174200",
+        "Front Porch Sentries",
+        "{1}{B}",
+        &["Goblin", "Soldier"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                    Modification::pump(-1, -1),
+                )],
+            }],
+            text_box: "When this creature dies, target creature an opponent controls gets -1/-1 until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn reverent_howl() -> CardDefinition {
+    let text_box = "Choose one —\n• Target player draws two cards and loses 2 life.\n• Target creature gets +2/+2 and gains lifelink until end of turn.";
+    let player = PlayerSelector::Target(Box::new(TargetSpec::Player));
+    hob_instant(
+        "hob.reverent_howl",
+        "16765eb2-d497-4cd6-b683-20eac2f10bbf",
+        "Reverent Howl",
+        "{2}{B}",
+        text_box,
+        vec![Effect::choose_one(vec![
+            vec![
+                Effect::DrawCards {
+                    who: player.clone(),
+                    count: 2.into(),
+                },
+                Effect::LoseLife {
+                    player,
+                    amount: 2.into(),
+                },
+            ],
+            Effect::pump_and_grant_until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::Creature),
+                2,
+                2,
+                Keyword::Lifelink,
+            ),
+        ])],
+    )
+}
+
+fn stony_voiced_goblins() -> CardDefinition {
+    hob_creature(
+        "hob.stony_voiced_goblins",
+        "6fcc3699-b475-4612-884d-81bd4f21e9c1",
+        "Stony-Voiced Goblins",
+        "{1}{B}",
+        &["Goblin", "Bard"],
+        (1, 1),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::ForPlayer {
+                player: PlayerSelector::EachOpponent,
+                effects: vec![Effect::discard()],
+            }])],
+            text_box: "When this creature enters, each opponent discards a card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn burn_burn_tree_and_fern() -> CardDefinition {
+    let text_box = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — This Saga deals 6 damage to target creature an opponent controls.\nII — Destroy target artifact an opponent controls.\nIII, IV — Add {R}.";
+    CardDefinition {
+        key: "hob.burn_burn_tree_and_fern",
+        scryfall_id: "fceb1a2d-121e-49ad-acf2-1bb5aebec116",
+        printed: PrintedCharacteristics {
+            name: "Burn, Burn, Tree and Fern".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![Effect::deal_damage(
+                        6,
+                        ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                    )],
+                ),
+                Ability::chapter(
+                    2,
+                    vec![Effect::destroy(ObjectSelector::Target(
+                        TargetSpec::PermanentOpponentControls {
+                            predicate: CardPredicate::card_type(CardType::Artifact),
+                        },
+                    ))],
+                ),
+                Ability::chapter(3, vec![Effect::add_mana(Mana::parse("R"))]),
+                Ability::chapter(4, vec![Effect::add_mana(Mana::parse("R"))]),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dori_bearer_of_friends() -> CardDefinition {
+    let text_box = "Trample\nWhen Dori enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")";
+    hob_creature(
+        "hob.dori_bearer_of_friends",
+        "d2f60ad0-c887-4585-85f8-afcf72fb80d0",
+        "Dori, Bearer of Friends",
+        "{2}{R}",
+        &["Dwarf", "Warrior"],
+        (3, 2),
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.treasure",
+                1,
+            )])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn smaugs_fury() -> CardDefinition {
+    let creature = || ObjectSelector::Target(TargetSpec::Creature);
+    hob_instant(
+        "hob.smaugs_fury",
+        "a16f203a-785e-4c78-9410-fb9f8a0ffa01",
+        "Smaug's Fury",
+        "{1}{R}",
+        "Target creature gets +3/+0 and gains reach and first strike until end of turn.",
+        vec![
+            Effect::until_end_of_turn(creature(), Modification::pump(3, 0)),
+            Effect::until_end_of_turn(
+                creature(),
+                Modification::AddKeywords(Keywords::of(&[Keyword::Reach, Keyword::FirstStrike])),
+            ),
+        ],
+    )
 }
