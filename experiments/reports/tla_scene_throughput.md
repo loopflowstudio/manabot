@@ -131,8 +131,6 @@ The Etude run retains `out/timing.json` (SHA-256
 `b1634484b034f5f1133bc1ac9a085a0511d7083188ec6aedece0a4edbcc30e64`)
 and all three `out/profiles/*/sdpa_receipt.json` and `learner.json.gz` pairs.
 All seven output digests matched the delivered `out.json` manifest.
-Equal-time playing strength and retained checkpoint parity across future
-optimizations remain unmeasured.
 
 ## Training
 
@@ -221,9 +219,7 @@ plays each deal once.
 ### Equal-time admission
 
 Three of four anchors have Scene partners. Seed 60903's Scene run reached
-93.5% of its v11 u400 budget at u500, below the 95% admission floor. Both
-equal-update comparisons have their u400 checkpoints. Playing-strength
-scores are pending.
+93.5% of its v11 u400 budget at u500, below the 95% admission floor.
 
 | Seed | v11 anchor | v11 raw checkpoint | Scene raw checkpoint | Last Scene clock | Admission |
 | --- | --- | --- | --- | ---: | --- |
@@ -231,6 +227,111 @@ scores are pending.
 | 60903 | u400 | u400 at 4,387.57 s, `1075de83d16c38a851947cef700c302fc311fbe0817f302c3347c7a6a094f12a` | Missing | 4,102.43 s | No Scene raw milestone in the 5% window |
 | 60904 | u200 | u200 at 2,486.64 s, `9b64522bbfabaf2e60acfdc478b06e21aa3029fc260e7711136056e6b900a890` | u235 at 2,444.76 s, `573c76d680eb22a763399f49d076f1c637487438180b07d15c86872fde1947d8` | 4,692.12 s | Admitted |
 | 60904 | u400 | u400 at 4,555.33 s, `2aa13d8208f6860d413afce0ffb8184aba1d6c89530aebf2cd31809bc072129a` | u480 at 4,541.93 s, `3bdaf55fe944cb5fdb495d8e08f9b89758cc927b8c6929b20f8464cd8e1e4690` | 4,692.12 s | Admitted |
+
+### Playing strength
+
+At the u200 time anchor, Scene scored 55.5% on seed 60903 and 52.0% on
+seed 60904. Scene scored 51.6% on seed 60904 at the u400 time anchor.
+The interval cleared 50% for seed 60903 at u200 and included 50% at the
+other two admitted anchors. At equal updates, Scene scored 49.2% on seed
+60904. Seed 60903's equal-update score is incomplete because one leg
+exceeded v11's observation capacity. Against `native-v4` at u400, both
+families scored between 15.6% and 16.4% across the two seeds.
+
+Each score counts a win as one point and a draw as half a point. The
+95% intervals use 2,000 bootstrap resamples of 64 whole four-leg deals
+with seed 6510. They describe variation across deals for each fixed seed
+pair. W/D/L counts wins, draws, and losses from the named policy's side.
+The Games column gives attempted, valid, and Command-replayed legs in the
+supplying deals. Cutoffs count games with dropped policy offers, with the
+number of dropped offers in parentheses. Unreadable counts Scene read
+failures in the supplying deals.
+
+#### Scene vs v11
+
+| Seed | Comparison | Scene | v11 | Scene score (95% interval) | W/D/L | Games | Cutoffs (offers) | Unreadable |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 60903 | Equal time | u250 | u200 | 55.5% (50.4%–60.2%) | 142/0/114 | 256/256/256 | 0 (0) | 0 |
+| 60903 | Equal time | Missing | u400 | — | — | 0/0/0 | — | — |
+| 60903 | Equal updates | u400 | u400 | Incomplete (63/64 deals) | 117/0/138 | 256/255/256 | 0 (0) | 0 |
+| 60904 | Equal time | u235 | u200 | 52.0% (46.5%–57.4%) | 133/0/123 | 256/256/256 | 0 (0) | 0 |
+| 60904 | Equal time | u480 | u400 | 51.6% (46.5%–56.2%) | 132/0/124 | 256/256/256 | 0 (0) | 0 |
+| 60904 | Equal updates | u400 | u400 | 49.2% (44.9%–53.1%) | 126/0/130 | 256/256/256 | 0 (0) | 0 |
+
+#### Progress against `native-v4`
+
+| Seed | Raw policy | Scene partner of | Score (95% interval) | W/D/L | Games | Cutoffs (offers) | Unreadable |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 60903 | scene u100 | — | 9.0% (5.5%–12.5%) | 23/0/233 | 256/256/256 | 0 (0) | 0 |
+| 60903 | scene u200 | — | 13.3% (9.4%–17.6%) | 34/0/222 | 256/256/256 | 0 (0) | 0 |
+| 60903 | scene u250 | v11 u200 | 14.8% (10.5%–19.5%) | 38/0/218 | 256/256/256 | 0 (0) | 0 |
+| 60903 | scene u300 | — | 14.5% (10.2%–18.8%) | 37/0/219 | 256/256/256 | 0 (0) | 0 |
+| 60903 | scene u400 | — | 16.0% (12.1%–20.3%) | 41/0/215 | 256/256/256 | 0 (0) | 0 |
+| 60903 | v11 u100 | — | 9.0% (5.9%–12.5%) | 23/0/233 | 256/256/256 | 0 (0) | 0 |
+| 60903 | v11 u200 | — | 14.1% (10.1%–18.4%) | 36/0/220 | 256/256/256 | 0 (0) | 0 |
+| 60903 | v11 u300 | — | 17.6% (13.7%–21.9%) | 45/0/211 | 256/256/256 | 0 (0) | 0 |
+| 60903 | v11 u400 | — | 16.4% (12.1%–21.1%) | 42/0/214 | 256/256/256 | 0 (0) | 0 |
+| 60904 | scene u100 | — | 5.5% (3.1%–8.2%) | 14/0/242 | 256/256/256 | 0 (0) | 0 |
+| 60904 | scene u200 | — | 11.7% (8.2%–15.2%) | 30/0/226 | 256/256/256 | 0 (0) | 0 |
+| 60904 | scene u235 | v11 u200 | 16.0% (12.1%–20.3%) | 41/0/215 | 256/256/256 | 0 (0) | 0 |
+| 60904 | scene u300 | — | 15.2% (10.9%–19.9%) | 39/0/217 | 256/256/256 | 0 (0) | 0 |
+| 60904 | scene u400 | — | 15.6% (11.3%–20.3%) | 40/0/216 | 256/256/256 | 0 (0) | 0 |
+| 60904 | scene u480 | v11 u400 | 16.8% (12.5%–21.5%) | 43/0/213 | 256/256/256 | 0 (0) | 0 |
+| 60904 | v11 u100 | — | 9.4% (5.9%–13.3%) | 24/0/232 | 256/256/256 | 0 (0) | 0 |
+| 60904 | v11 u200 | — | 14.1% (10.2%–17.6%) | 36/0/220 | 256/256/256 | 0 (0) | 0 |
+| 60904 | v11 u300 | — | 15.6% (11.3%–20.3%) | 40/0/216 | 256/256/256 | 0 (0) | 0 |
+| 60904 | v11 u400 | — | 15.6% (11.7%–19.5%) | 40/0/216 | 256/256/256 | 0 (0) | 0 |
+
+#### Scored checkpoints
+
+| Seed | Raw policy | Active seconds | Raw SHA-256 |
+| --- | --- | ---: | --- |
+| 60903 | scene u100 | 885.21 | `e1e8ab27831219437e4ac31f270ebf0cd73e8504338b68e1730066ad9f9f1fb2` |
+| 60903 | scene u200 | 1,776.39 | `123bac792bcfc522a9647b903b3e1d61cd9807a2240922f7d77726883ece990f` |
+| 60903 | scene u250 | 2,188.08 | `0800ea28fef53dcc6e1b6789f4ecd3b4df3a9977204ae0441eb187aaf81684bd` |
+| 60903 | scene u300 | 2,624.67 | `abeee12f6206d5b63b4bf1f36450230ec75f6e209ac432745de6eb08cfbddd8d` |
+| 60903 | scene u400 | 3,373.14 | `a4e1a55b351db4556837b273286b5b0d79a9bc39ffb1d0d5618cd19664c49e9b` |
+| 60903 | v11 u100 | 1,167.40 | `c1ec8190fb3967319168d32e41b7a171c5dc7fbeebe39e1df5477023913cd2a2` |
+| 60903 | v11 u200 | 2,201.68 | `46adc2707747692f573456c91f8887cc9ba18d06bb7316b6191790b4b2f74a8f` |
+| 60903 | v11 u300 | 3,246.87 | `666a73b3733ff29b76a4cfc7a80ac81e3e8ae2588297d03ea8c5d8655b25ab22` |
+| 60903 | v11 u400 | 4,387.57 | `1075de83d16c38a851947cef700c302fc311fbe0817f302c3347c7a6a094f12a` |
+| 60904 | scene u100 | 992.50 | `fd1211cc77efc45d17f9d3b8f631cd1807a9fc598265fd1dace07d16ffbec6da` |
+| 60904 | scene u200 | 2,024.45 | `9b0bf709dd4c1155bb017527922db1ebff82e65416c89a202115feb3ccb99099` |
+| 60904 | scene u235 | 2,444.76 | `573c76d680eb22a763399f49d076f1c637487438180b07d15c86872fde1947d8` |
+| 60904 | scene u300 | 3,074.22 | `7bbe13c01d7f917bd253ca9455def41968f53609ebc0a9cbcf1e7d7036b5f90c` |
+| 60904 | scene u400 | 3,921.24 | `a1f214790cdd86397488b1e1fd543f71c6d4c2410b8b919821d9f77f3eff7b03` |
+| 60904 | scene u480 | 4,541.93 | `3bdaf55fe944cb5fdb495d8e08f9b89758cc927b8c6929b20f8464cd8e1e4690` |
+| 60904 | v11 u100 | 1,335.08 | `c67a5c6031b8085d1c3b8d7510f3eb56c1a28197d43f4eafd29b69c4e6f28bcc` |
+| 60904 | v11 u200 | 2,486.64 | `9b64522bbfabaf2e60acfdc478b06e21aa3029fc260e7711136056e6b900a890` |
+| 60904 | v11 u300 | 3,487.57 | `8fad34043297566481b612934588d6e68ec1b2e1a736069edf34d69079c4ad67` |
+| 60904 | v11 u400 | 4,555.33 | `2aa13d8208f6860d413afce0ffb8184aba1d6c89530aebf2cd31809bc072129a` |
+
+#### Evaluation receipts
+
+On December 4 UTC, the local Apple M4 Max scored the four L4 runs on Torch
+2.15.0 CPU float32 with Etude SDK 0.5.3. The scorer, engine, and inputs were
+identical to `25f1c26f513f`. The scoring checkout `fa89a7ee3911` added only
+report and scratch notes relative to that revision. Each seated checkpoint
+matched its frozen digest and named `25f1c26f513f` as its writer.
+
+Etude sealed 1,536 standing deals and their replay evidence in
+`r2://manabot/jobs/tla_scene_throughput`, under run
+`tla-scene-throughput-agents-v1-72817fda9529`. The supplying deals contain
+6,144 attempted legs, 6,143 valid outcomes, and 6,144 successful Command
+replays, including the interrupted leg. Scoring used local compute.
+
+On December 4 UTC, leg 2 of seed 60903's equal-update deal 39 (deal seed
+40939) reached the 120-second gameplay limit in the main pass and in the
+isolated full-deal retry `tla-scene-throughput-recovery-01`. All four legs
+of both attempts replayed. A second retry,
+`tla-scene-throughput-recovery-02`, built the same engine source with
+release optimization and reached `ObservationCapacity` at
+`opponent_permanents 113 > 96`. The deal kept its original match key
+`5beec510ab648d427f3cb42c7a6ab082b0f6c772dea3e913d4803be1f6f660bd`,
+checkpoints, seeds, and time limit in both retries. The supplying attempt
+has 63 complete deals and three valid legs of deal 39. The equal-update
+row has no 64-deal score or interval. The arena retains both timeouts and
+the capacity error.
 
 ## Running
 
@@ -241,14 +342,17 @@ launching rentals, then render the report from Etude's job store:
 uv run etude check experiments/tla_scene_throughput.py
 uv run etude check experiments/tla_scene_throughput.py --stage timing
 uv run etude launch experiments/tla_scene_throughput.py --rent bench-rp-l4 --source r2://manabot/jobs --quote --stage timing --job timing
-uv run etude report experiments/tla_scene_throughput.py --source r2://manabot/jobs
+ETUDE_HOME="$(mktemp -d)" doppler run -p manabot -c prd -- \
+  uv run --no-sync --with 'etude-sdk[s3,eval]==0.5.3' etude report \
+  experiments/tla_scene_throughput.py --source r2://manabot/jobs/tla_scene_throughput
 ```
 
 `etude check` validates the training declarations and shows their cost ceilings.
 The focused `tests/eval/test_tla_scene_throughput.py` checks the staged corpus,
-deck disjointness, and the equal-time seating rule. Once runs and evaluations
-complete, `etude report` draws the scores and training metrics. The L4 timings,
-kernel/SDPA receipts, and launcher spend are recorded here alongside the results.
+deck disjointness, and the equal-time seating rule. `etude report` draws the
+training metrics and available game scores from the run store. Its equal-update
+chart for seed 60903 aggregates the 255 scored legs. The table above
+requires all 64 deals for a matchup score.
 
 For a local wiring check, run a fresh two-stream CPU update per timing arm
 and write the retained-minibatch traces.
