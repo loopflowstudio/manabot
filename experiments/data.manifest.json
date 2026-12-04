@@ -49110,6 +49110,10 @@
    "sha256": "c459cc8502a46b34ef0f3a08f777492407fb6314b5f032e4fcab545fdbbc00f7",
    "bytes": 101179
   },
+  "experiments/data/mtg696/epochs_lr_bracket.svg": {
+   "sha256": "2c230c10124c75709ae53164ee4d7a64fed62435352944b8d72811723cb77270",
+   "bytes": 15660
+  },
   "experiments/data/mtg696/evaluation-failures/fc2176918a9a01195f9a0f6dbe64bdea2d61096d401a0e6c2807528b82c1703e.json.gz": {
    "sha256": "fc2176918a9a01195f9a0f6dbe64bdea2d61096d401a0e6c2807528b82c1703e",
    "bytes": 29987
