@@ -1,7 +1,7 @@
 use super::card::{Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, PublicId};
-use super::mana::{Color, Mana, ManaCost};
+use super::mana::{Color, Mana, ManaCost, ManaSpending};
 use super::payment::{How, Toward};
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
@@ -545,6 +545,14 @@ pub enum TriggerCondition {
     PlaysExiledWithThis {
         who: Actor,
     },
+    /// "Whenever [who] play[s] a [predicate] land" (CR 305.1): the land play
+    /// special action, not a land put onto the battlefield by an effect. The
+    /// land is the triggering object as it entered; the player who played it
+    /// is "that player".
+    PlaysLand {
+        who: Actor,
+        predicate: CardPredicate,
+    },
     /// The inner condition, for an ability that functions only while its
     /// card is in its owner's graveyard (CR 113.6k): "you" is the owner, and
     /// the ability's source is that graveyard object.
@@ -668,6 +676,14 @@ pub enum Condition {
     SourceMatches(CardPredicate),
     /// The source's current attachment has these characteristics.
     AttachedMatches(CardPredicate),
+    /// "as long as an [attachment] is attached to a [host] you control"
+    /// (Bride's Gown): some permanent matching `attachment`, whoever
+    /// controls it, is attached to a permanent matching `host` that the
+    /// source's controller controls (CR 301.5, 303.4).
+    AttachedToYours {
+        attachment: CardPredicate,
+        host: CardPredicate,
+    },
     /// Triggering question: the permanent whose event fired the trigger has
     /// (or, once it has left, had) counters on it ("if it had counters on
     /// it").
@@ -936,6 +952,9 @@ impl Condition {
             Self::TargetDealtDamageThisTurn | Self::Moved | Self::TargetControlledByYou => {
                 Needs::FRAME
             }
+            Self::AttachedToYours { attachment, host } => {
+                Needs::predicate(attachment).union(Needs::predicate(host))
+            }
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
             | Self::CastThisTurn(predicate) => Needs::predicate(predicate),
             Self::YourTurn
@@ -965,6 +984,10 @@ pub enum Actor {
 }
 
 impl Actor {
+    pub fn any() -> Self {
+        Self::AnyPlayer
+    }
+
     pub fn is_any(&self) -> bool {
         *self == Self::AnyPlayer
     }
@@ -1010,6 +1033,8 @@ pub enum DamageRecipientFilter {
     This,
     Any,
     Permanent(Box<TriggerSubject>),
+    /// The player the source Aura enchants (CR 303.4, 702.5d).
+    EnchantedPlayer,
 }
 
 /// A step whose beginning triggers abilities (CR 503.1a, 504.2, 505.4,
@@ -1180,6 +1205,9 @@ pub enum PlayerSelector {
     /// "each of that player's opponents" (Standstill): the opponents of the
     /// trigger's player, whoever controls the effect.
     TriggeringPlayersOpponents,
+    /// The controller of the trigger's object ("that creature's
+    /// controller"), as it is or last existed; `Effect::ForPlayer` reads it.
+    TriggeringController,
     /// A chosen target player (boxed: a spec is far larger than the rest).
     Target(Box<TargetSpec>),
     /// The legal player target of a separately declared (zero-based) clause.
@@ -1212,6 +1240,7 @@ impl PlayerSelector {
             | Self::EachPlayer
             | Self::TriggeringPlayer
             | Self::TriggeringPlayersOpponents
+            | Self::TriggeringController
             | Self::TargetClause(_)
             | Self::TargetController
             | Self::TargetOwner
@@ -1456,6 +1485,7 @@ pub enum PlayerQuantity {
 /// as when the source has no attachment or the triggering event names no object.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ValueNeeds {
+    pub cast_spell: bool,
     pub source: bool,
     pub triggering: bool,
     pub affected: bool,
@@ -1464,6 +1494,7 @@ pub struct ValueNeeds {
 
 impl ValueNeeds {
     const NONE: Self = Self {
+        cast_spell: false,
         source: false,
         triggering: false,
         affected: false,
@@ -1471,6 +1502,10 @@ impl ValueNeeds {
     };
     pub const SOURCE: Self = Self {
         source: true,
+        ..Self::NONE
+    };
+    pub const CAST_SPELL: Self = Self {
+        cast_spell: true,
         ..Self::NONE
     };
     pub const TRIGGERING: Self = Self {
@@ -1489,6 +1524,7 @@ impl ValueNeeds {
 
     pub const fn union(self, other: Self) -> Self {
         Self {
+            cast_spell: self.cast_spell || other.cast_spell,
             source: self.source || other.source,
             triggering: self.triggering || other.triggering,
             affected: self.affected || other.affected,
@@ -1497,7 +1533,8 @@ impl ValueNeeds {
     }
 
     pub const fn fits(self, bindings: Self) -> bool {
-        (!self.source || bindings.source)
+        (!self.cast_spell || bindings.cast_spell)
+            && (!self.source || bindings.source)
             && (!self.triggering || bindings.triggering)
             && (!self.affected || bindings.affected)
             && (!self.frame || bindings.frame)
@@ -1540,6 +1577,11 @@ pub enum EffectValue {
     Fixed(i32),
     /// The resolving spell's announced X (CR 107.3).
     X,
+    /// The number selected by the enclosing choice.
+    ChosenNumber,
+    /// The number of card types the spell being cast shares with cards
+    /// exiled with the cost reduction's source (CR 607.2a, 205.2a).
+    SharedCardTypesWithExiledWithSource,
     /// Excess damage (CR 120.4a) the resolution's latest damage instruction
     /// dealt to its permanent; 0 outside a resolution.
     ExcessDamage,
@@ -2591,9 +2633,9 @@ pub enum Effect {
         own: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         starting_with_you: bool,
-        min: usize,
+        min: EffectValue,
         #[serde(skip_serializing_if = "Option::is_none")]
-        max: Option<usize>,
+        max: Option<EffectValue>,
         #[serde(skip_serializing_if = "Option::is_none")]
         max_total_power: Option<i32>,
         effects: Vec<Effect>,
@@ -2638,8 +2680,15 @@ pub enum Effect {
         definition: crate::card::CardDefId,
     },
     /// "Take an extra turn after this one" (CR 500.7): the resolving
-    /// player's, before any extra turn created earlier.
-    TakeExtraTurn,
+    /// player's, before any extra turn created earlier. `during` is what the
+    /// instruction arranges for that turn alone ("during that turn, damage
+    /// can't be prevented", "at the beginning of that turn's end step"): it
+    /// runs from this source as that turn begins, so its end-of-turn effects
+    /// and this-turn delayed triggers belong to that turn and no other.
+    TakeExtraTurn {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        during: Vec<Effect>,
+    },
     /// "End the turn" (CR 723.1): every object on the stack is exiled,
     /// waiting triggered abilities cease to exist, and the turn skips to its
     /// cleanup step, which proceeds as usual.
@@ -2676,8 +2725,9 @@ pub enum Effect {
     OpponentsCastOnlyFromHand,
     /// Grant the resolving player permission to cast — or with `play_lands`,
     /// play — each card `what` names for `until`. `flashback` exiles the
-    /// spell when it leaves the stack (CR 702.34); `face_down` and
-    /// `condition` match cards exiled face down (CR 406.3, Flameshape).
+    /// spell when it leaves the stack (CR 702.34); `spending` relaxes the
+    /// mana it takes (CR 609.4b); `condition` must hold for the player
+    /// to use it (Flameshape).
     GrantPlay {
         what: ObjectSelector,
         until: PlayWindow,
@@ -2685,8 +2735,21 @@ pub enum Effect {
         play_lands: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         flashback: bool,
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        face_down: bool,
+        /// How freely mana may be spent to cast it (CR 609.4b).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        spending: Option<ManaSpending>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+        /// "You may cast [predicate] spells from among them": only a spell
+        /// matching it may be cast this way (CR 601.3), read per face.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        spells: Option<CardPredicate>,
+    },
+    /// "You may look at that card for as long as it remains exiled": the
+    /// resolving player may look at each face-down exiled card `what` names
+    /// (CR 406.3), until it leaves exile, while `condition` holds for them.
+    MayLookAtWhileExiled {
+        what: ObjectSelector,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
@@ -2780,7 +2843,9 @@ pub enum Effect {
         otherwise: Vec<Effect>,
     },
     /// Perform `effects` once, then repeat while `condition` holds after
-    /// each pass. All passes share the resolution frame and its targets.
+    /// each pass. Each pass is a scope of the resolution sharing its
+    /// targets; its results, including what a selection in it moved, are
+    /// that pass's own.
     RepeatWhile {
         effects: Vec<Effect>,
         condition: Condition,
@@ -3038,12 +3103,17 @@ pub enum Effect {
         player: PlayerSelector,
         what: ObjectSelector,
     },
-    /// "Remove up to `up_to` counters from [from]." With `chosen` unset the
-    /// controller picks a present kind or stops; with it set, one counter of
-    /// that kind is removed and the choice repeats for `up_to - 1`.
+    /// "Remove [count] counters from [from]", or with `optional` "up to
+    /// [count]". `count` is read once as the instruction begins. With
+    /// `chosen` unset the controller picks a present kind, or stops when
+    /// `optional`; with it set, one counter of that kind is removed and the
+    /// choice repeats for the remaining `count - 1`. Removal ends early once
+    /// the permanent has no counters.
     RemoveCounters {
         from: ObjectSelector,
-        up_to: i32,
+        count: EffectValue,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
         chosen: Option<CounterKind>,
     },
     /// Run the inner effects once per chosen target, with that target as
@@ -3182,9 +3252,16 @@ pub enum TargetSpec {
     },
     /// "target creature or spell".
     CreatureOrSpell,
-    /// "target [predicate] spell" ("noncreature spell").
+    /// "target [predicate] spell" ("noncreature spell"), optionally one
+    /// `controller` controls ("spell you don't control") or one that "wasn't
+    /// cast from its owner's hand": a copy (CR 707.10) or a spell cast from
+    /// any other zone.
     SpellMatching {
         predicate: CardPredicate,
+        #[serde(default = "Actor::any", skip_serializing_if = "Actor::is_any")]
+        controller: Actor,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        not_cast_from_owners_hand: bool,
     },
     /// "target creature you control" — relative to the caster/controller.
     CreatureYouControl,
@@ -3393,6 +3470,15 @@ impl ObjectSelector {
 }
 
 impl TargetSpec {
+    /// "target [predicate] spell", whoever controls it and wherever it was cast from.
+    pub fn spell_matching(predicate: CardPredicate) -> Self {
+        Self::SpellMatching {
+            predicate,
+            controller: Actor::AnyPlayer,
+            not_cast_from_owners_hand: false,
+        }
+    }
+
     fn reads_source_power(&self) -> bool {
         matches!(self, Self::GraveyardCardYouOwnWithinSourcePower { .. })
     }
@@ -3556,6 +3642,10 @@ impl Effect {
                 true
             }
             Self::Repeat { count, .. } if count.reads(read) => true,
+            // "an X/X token, where X is the mana spent to cast that spell"
+            Self::CreateToken {
+                base_pt: Some(pt), ..
+            } if pt.0.reads(read) || pt.1.reads(read) => true,
             Self::SelectCards {
                 max,
                 max_mana_value,
@@ -3567,6 +3657,10 @@ impl Effect {
             | Self::Modal(Modes {
                 up_to: Some(limit), ..
             }) if limit.reads(read) => true,
+            Self::ForPlayer {
+                player: PlayerSelector::TriggeringController,
+                ..
+            } if read == ContextRead::TriggeringObject => true,
             _ => self.any_child_effect(|effect| effect.reads(read)),
         }
     }
@@ -3723,6 +3817,7 @@ impl Effect {
             | Effect::Discard { what: selector, .. }
             | Effect::Reveal { what: selector }
             | Effect::Remember { what: selector }
+            | Effect::MayLookAtWhileExiled { what: selector, .. }
             | Effect::RemoveCounters { from: selector, .. }
             | Effect::RemoveAllCounters { from: selector, .. } => f(selector),
             _ => None,
@@ -3922,6 +4017,7 @@ impl Effect {
             | Effect::OpponentsCastOnlyFromHand
             | Effect::GrantPlay { .. }
             | Effect::Remember { .. }
+            | Effect::MayLookAtWhileExiled { .. }
             | Effect::MayCast(_)
             | Effect::CumulativeUpkeep { .. }
             | Effect::WhenYouDo { .. }
@@ -3934,7 +4030,7 @@ impl Effect {
             | Effect::MeldExiled { .. }
             | Effect::TransformSource
             | Effect::SetDayNight(_)
-            | Effect::TakeExtraTurn
+            | Effect::TakeExtraTurn { .. }
             | Effect::WinGame
             | Effect::LoseGame
             | Effect::EndTheTurn
@@ -3990,6 +4086,31 @@ impl Effect {
         }
     }
 
+    /// "Remove [count] counters from [from]" (any kinds), or with
+    /// `optional` "remove up to [count]".
+    pub fn remove_counters(
+        from: ObjectSelector,
+        count: impl Into<EffectValue>,
+        optional: bool,
+    ) -> Self {
+        Effect::RemoveCounters {
+            from,
+            count: count.into(),
+            optional,
+            chosen: None,
+        }
+    }
+
+    /// "Remove a [kind] counter from [from]."
+    pub fn remove_counter(from: ObjectSelector, kind: CounterKind) -> Self {
+        Effect::RemoveCounters {
+            from,
+            count: EffectValue::Fixed(1),
+            optional: false,
+            chosen: Some(kind),
+        }
+    }
+
     /// "Double the number of each kind of counter on [on]."
     pub fn double_counters(on: ObjectSelector) -> Self {
         Effect::PutCountersFrom {
@@ -4011,9 +4132,10 @@ impl Effect {
     /// player sacrificed.
     pub fn each_player_sacrifices(
         predicate: CardPredicate,
-        count: usize,
+        count: impl Into<EffectValue>,
         then: Vec<Effect>,
     ) -> Self {
+        let count = count.into();
         let mut effects = vec![Effect::Sacrifice {
             who: PlayerSelector::EachPlayer,
             what: ObjectSelector::Selected,
@@ -4025,11 +4147,16 @@ impl Effect {
             from: ObjectSelector::each(Scope::Battlefield, predicate),
             own: true,
             starting_with_you: false,
-            min: count,
+            min: count.clone(),
             max: Some(count),
             max_total_power: None,
             effects,
         }
+    }
+
+    /// "Take an extra turn after this one."
+    pub fn take_extra_turn() -> Self {
+        Effect::TakeExtraTurn { during: Vec::new() }
     }
 
     /// "Sacrifice this."
@@ -4091,8 +4218,9 @@ impl Effect {
                 until,
                 play_lands: true,
                 flashback: false,
-                face_down: false,
+                spending: None,
                 condition: None,
+                spells: None,
             },
         ]
     }
@@ -4584,9 +4712,9 @@ impl EffectValue {
                 PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer => {
                     Needs::default()
                 }
-                PlayerSelector::TriggeringPlayer | PlayerSelector::TriggeringPlayersOpponents => {
-                    Needs::FRAME.union(Needs::TRIGGERING)
-                }
+                PlayerSelector::TriggeringPlayer
+                | PlayerSelector::TriggeringPlayersOpponents
+                | PlayerSelector::TriggeringController => Needs::FRAME.union(Needs::TRIGGERING),
                 PlayerSelector::Target(_)
                 | PlayerSelector::TargetClause(_)
                 | PlayerSelector::TargetController
@@ -4600,7 +4728,9 @@ impl EffectValue {
                 .union(Needs::TRIGGERING)
                 .union(Needs::predicate(predicate)),
             Self::TriggeringAmount => Needs::FRAME.union(Needs::TRIGGERING),
+            Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::X
+            | Self::ChosenNumber
             | Self::TargetShare
             | Self::TargetDivision
             | Self::ExcessDamage
@@ -4824,7 +4954,8 @@ impl TriggerCondition {
             | Self::SourceDealsCombatDamage
             | Self::DealsDamage { .. }
             | Self::IsDealtDamage { .. }
-            | Self::PlaysExiledWithThis { .. } => None,
+            | Self::PlaysExiledWithThis { .. }
+            | Self::PlaysLand { .. } => None,
         }
     }
 

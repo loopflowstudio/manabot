@@ -172,11 +172,7 @@ fn chosen_selector_is_released_after_stopping_counter_removal() {
                 managym::state::permanent::CounterKind::PlusOnePlusOne,
                 1,
             ),
-            Effect::RemoveCounters {
-                from: ObjectSelector::chosen(CardPredicate::creature()),
-                up_to: 1,
-                chosen: None,
-            },
+            Effect::remove_counters(ObjectSelector::chosen(CardPredicate::creature()), 1, true),
             Effect::tap(ObjectSelector::chosen(CardPredicate::creature())),
         ],
     );

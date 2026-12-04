@@ -31,11 +31,10 @@ fn dark_depths() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
-                effects: vec![Effect::RemoveCounters {
-                    from: ObjectSelector::This,
-                    up_to: 1,
-                    chosen: Some(CounterKind::Ice),
-                }],
+                effects: vec![Effect::remove_counter(
+                    ObjectSelector::This,
+                    CounterKind::Ice,
+                )],
                 ..Default::default()
             }],
             abilities: vec![Ability::Triggered {
@@ -64,12 +63,10 @@ fn flashfreeze() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                    predicate: CardPredicate {
-                        colors_any: vec![Color::Red, Color::Green],
-                        ..Default::default()
-                    },
-                }),
+                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate {
+                    colors_any: vec![Color::Red, Color::Green],
+                    ..Default::default()
+                })),
                 exile: false,
             }],
             text_box: "Counter target red or green spell.".into(),

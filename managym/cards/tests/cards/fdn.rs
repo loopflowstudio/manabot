@@ -3871,11 +3871,7 @@ fn a_finite_chain_over_counters_is_no_mandatory_loop() {
             1,
         )),
         vec![
-            Effect::RemoveCounters {
-                from: ObjectSelector::This,
-                up_to: 1,
-                chosen: Some(CounterKind::PlusOnePlusOne),
-            },
+            Effect::remove_counter(ObjectSelector::This, CounterKind::PlusOnePlusOne),
             Effect::gain_life(1),
         ],
     );
@@ -6713,9 +6709,9 @@ fn a_later_tinybones_plays_an_earlier_stash_beside_an_exact_grant() {
     let offered = routes(&mut s);
     assert_eq!(offered.len(), 2, "{offered:?}");
     assert!(matches!(offered[0], Some(PlayRoute::Grant(_))));
-    assert_eq!(
-        offered[1],
-        Some(PlayRoute::ExileCounter(CounterKind::Stash))
+    assert!(
+        matches!(offered[1], Some(PlayRoute::ExileCounter(terms)) if terms.counter == CounterKind::Stash),
+        "{offered:?}"
     );
     let exile_offers = s
         .action_space()

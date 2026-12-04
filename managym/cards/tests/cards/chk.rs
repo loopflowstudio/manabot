@@ -240,7 +240,11 @@ fn time_stop_exiles_the_stack_during_opposing_combat() {
         .turn
         .additional_combats
         .push(AdditionalCombat { attackers: None });
-    s.game_mut().state.turn.extra_turns.push(PlayerId(0));
+    s.game_mut()
+        .state
+        .turn
+        .extra_turns
+        .push(managym::flow::turn::ExtraTurn::plain(PlayerId(0)));
     s.set_player_mana_pool(0, "1R");
     s.set_player_mana_pool(1, "4UU");
     let bolt = cast(&mut s, "Lightning Bolt");

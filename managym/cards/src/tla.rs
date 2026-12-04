@@ -1531,7 +1531,7 @@ fn badgermole() -> CardDefinition {
             }],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::YouControl(CardPredicate {
-                    with_counter: true,
+                    with_counter: Some(CounterKind::PlusOnePlusOne),
                     card_type: Some(CardType::Creature),
                     ..Default::default()
                 }),
@@ -2617,7 +2617,7 @@ fn dai_li_agents() -> CardDefinition {
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     effects: vec![Effect::DrainLife {
                         amount: ObjectSelector::each_you_control(CardPredicate {
-                            with_counter: true,
+                            with_counter: Some(CounterKind::PlusOnePlusOne),
                             ..CardPredicate::creature()
                         })
                         .count(),
@@ -2783,7 +2783,7 @@ fn destined_confrontation() -> CardDefinition {
                 from: ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
                 own: true,
                 starting_with_you: false,
-                min: 0,
+                min: 0.into(),
                 max: None,
                 max_total_power: Some(4),
                 effects: vec![Effect::Sacrifice {
@@ -4710,10 +4710,13 @@ fn hakoda_selfless_commander() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             statics: vec![
                 StaticAbility::LookAtLibraryTop,
-                StaticAbility::CastFromLibraryTop(CardPredicate {
-                    subtype: Some("Ally".into()),
-                    ..Default::default()
-                }),
+                StaticAbility::CastFromLibraryTop {
+                    predicate: CardPredicate {
+                        subtype: Some("Ally".into()),
+                        ..Default::default()
+                    },
+                    once_each_turn: false,
+                },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
@@ -4855,11 +4858,11 @@ fn heartless_act() -> CardDefinition {
                 }],
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::Creature),
-                    effects: vec![Effect::RemoveCounters {
-                        from: ObjectSelector::Target(TargetSpec::Creature),
-                        up_to: 3,
-                        chosen: None,
-                    }],
+                    effects: vec![Effect::remove_counters(
+                        ObjectSelector::Target(TargetSpec::Creature),
+                        3,
+                        true,
+                    )],
                 }],
             ])],
             text_box: text_box.into(),
@@ -4983,7 +4986,7 @@ fn hog_monkey() -> CardDefinition {
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::PermanentYouControl {
                         predicate: CardPredicate {
-                            with_counter: true,
+                            with_counter: Some(CounterKind::PlusOnePlusOne),
                             card_type: Some(CardType::Creature),
                             ..Default::default()
                         },
@@ -9263,7 +9266,7 @@ fn the_legend_of_kuruk() -> CardDefinition {
                 },
                 waterbend: true,
                 mana_cost: ManaCost::parse("{20}"),
-                effects: vec![Effect::TakeExtraTurn],
+                effects: vec![Effect::take_extra_turn()],
                 ..Default::default()
             }],
             text_box: back_text.into(),
@@ -9426,8 +9429,8 @@ fn the_legend_of_yangchen() -> CardDefinition {
                         ),
                         own: false,
                         starting_with_you: true,
-                        min: 0,
-                        max: Some(1),
+                        min: 0.into(),
+                        max: Some(1.into()),
                         max_total_power: None,
                         effects: vec![Effect::exile(ObjectSelector::Selected)],
                     }],
