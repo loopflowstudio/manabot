@@ -237,3 +237,11 @@ Keep one price on each visible card permission. Select the first permitted
 spell in the engine's profile order and fall back to a permitted land with
 no mana cost. Chandra exiling Twinmaw Stormbrood exercises the case where
 only the Omen qualifies. Each legal cast still names its own profile.
+
+### CI repair
+
+The closed-deck privacy witness uses a three-card format with Lightning Bolt
+as a lethal threat. The focused reproduction of the Linux timeout on
+`235d7a072` spent its time enumerating coupled mana payments in native rollouts.
+The restricted format keeps the privacy comparison between distinct true decks
+and both belief samplers, and a below-draw score verifies a decisive rollout.
