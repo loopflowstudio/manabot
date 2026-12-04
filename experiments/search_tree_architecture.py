@@ -15,6 +15,8 @@ from itertools import islice, product
 import os
 from pathlib import Path
 import platform
+import shutil
+from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
@@ -284,6 +286,24 @@ def choose(
 
 
 def play(match: Match[ArchitectureDeal]) -> Result:
+    # The courier must not upload a growing replay during a timed decision.
+    with TemporaryDirectory(prefix="mirror-deal-") as directory:
+        work = Path(directory)
+        try:
+            return play_deal(match, work)
+        except BaseException:
+            if any(work.iterdir()):
+                failure = (
+                    Path(os.environ["ETUDE_OUTPUT_DIR"])
+                    / ARENA
+                    / match.key
+                    / uuid4().hex
+                )
+                shutil.copytree(work, failure)
+            raise
+
+
+def play_deal(match: Match[ArchitectureDeal], out: Path) -> Result:
     from manabot.backends.inference import load_evaluator, select_device
 
     deal = ArchitectureDeal.model_validate(match.config)
@@ -319,8 +339,6 @@ def play(match: Match[ArchitectureDeal]) -> Result:
         decision_memory_include_own=game.decision_memory_include_own,
     )
     pairing = held_out_pairing(deal, corpus_path(), corpus_input().sha256, arena=ARENA)
-    out = Path(os.environ["ETUDE_OUTPUT_DIR"]) / ARENA / match.key / uuid4().hex
-    out.mkdir(parents=True)
     decisions: list[Row] = []
     plays: list[Row] = []
     blobs: list[bytes] = []
