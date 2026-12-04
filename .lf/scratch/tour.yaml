@@ -1,7 +1,9 @@
-at: e94485b21380eeca516909983d6bb07c76974d94
+at: 0acbe30496beb2e0a1c2343952540d95168e8b58
 first:
   - path: docs/engine.md
     why: Authoring play permissions and hand-size modifiers
+  - path: .lf/scratch/plan.md
+    why: Seeded parity and the local engine budget findings
   - path: docs/observation-and-model.md
     why: Observed route codes and vocabulary compatibility
   - path: managym/state/src/permission.rs
@@ -36,6 +38,8 @@ first:
     why: Cleanup after earlier and later hand-size changes
   - path: tests/model/test_scene_linked_exile.py
     why: Scene projects linked-exile duration, costs and mana spending
+  - path: .lf/scratch/mtg-726-parity/README.md
+    why: Reproduce the paired game comparison
 hide:
   - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-play-permissions.json
     why: Generated authority for the existing Command tape
