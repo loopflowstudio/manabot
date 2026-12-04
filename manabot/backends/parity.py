@@ -557,14 +557,14 @@ def gradient_error(rows: list[dict[str, Any]]) -> tuple[float, int, float]:
     if not rows:
         return 0.0, -1, 0.0
     median = float(np.median([row["gradient_reference_norm"] for row in rows]))
-    worst, index = 0.0, -1
-    for row in rows:
+
+    def relative(row: dict[str, Any]) -> float:
         scale = max(row["gradient_reference_norm"], median)
         error = row["gradient_error_norm"]
-        relative = error / scale if scale else (0.0 if error == 0 else np.inf)
-        if relative > worst or index < 0:
-            worst, index = float(relative), int(row["index"])
-    return worst, index, median
+        return error / scale if scale else (0.0 if error == 0 else np.inf)
+
+    worst = max(rows, key=relative)
+    return float(relative(worst)), int(worst["index"]), median
 
 
 def _legal_difference(
@@ -807,11 +807,6 @@ def compare(
         report.forward_values = max(report.forward_values, value_difference)
         report.loss_relative = max(report.loss_relative, loss_relative)
         report.loss_arithmetic = max(report.loss_arithmetic, loss_arithmetic)
-        (
-            report.gradient_error,
-            report.gradient_error_index,
-            report.gradient_reference_median,
-        ) = gradient_error(report.minibatches)
         report.gradient_tensors = len(grads)
         report.gradient_both_zero = max(report.gradient_both_zero, agreement.both_zero)
         report.gradient_cosine = min(report.gradient_cosine, agreement.cosine)
@@ -846,6 +841,12 @@ def compare(
             f"min cosine {agreement.min_cosine:.6f} ({agreement.worst})",
             flush=True,
         )
+    # The median reference norm needs every minibatch, so this gate is scored last.
+    (
+        report.gradient_error,
+        report.gradient_error_index,
+        report.gradient_reference_median,
+    ) = gradient_error(report.minibatches)
     _collection(
         port,
         reference_learner.agent,
