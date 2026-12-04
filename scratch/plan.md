@@ -74,30 +74,14 @@ Adding fields later is harder than dropping them once parents are published.
 
 Pass 1 complete in `81ea38c8a`: both entry points retain saved readings and fact kinds with raw-policy output parity, warm Adam/EMA and update-zero retry. Public API check passed in 0.8s and scoped verification passed 233 tests in 70.6s (Torch and MLX). At current catalog size the semantic lookup arrays occupy 11,621,042 bytes, including 11,460,640 bytes for the card programs.
 
-### Pass 2 — catalog changes through the binder
-- Expose row maps from `manabot/policy/binding.py` for
-  `semantic_cards.token_embedding.weight` and `name_candidates.embedding.weight`.
-  `read_pretrained_learner` already admits the parent's `raw` through
-  `admit_checkpoint`. Apply that map to EMA and both moments, and replace the
-  recorded fork's live buffer comparison with that admission. Continue checking
-  recorded buffer digests against the writer's arrays and checking legacy
-  milestones and rolling saves against the live arrays.
-- Test a parent on a smaller/reordered world catalog (renamed and retired tokens
-  from `managym.catalog_token_renames()`, new cards). Retained rows keep moments,
-  new rows mean/zero, and raw equals the sibling policy. Exact-deck checkpoints
-  compare their non-schema binding fields exactly, including naming vocabulary,
-  and `world=None` has no catalog binding path for `card_definitions.weight`.
-  Preserve that policy restriction and test its application to learner forks.
-- Refusals: unexplained missing key, `belief_count_buckets > 0`,
-  `record_vocabulary="hashed"` catalog drift (as the loader), renamed/reordered
-  columns (`validate_saved_columns`), changed `ModelConfig`/`ObservationConfig`,
-  nonfinite or negative `exp_avg_sq`, older milestone with changed buffers.
+Pass 2 complete in `41013ec42`: the policy binder moves raw, EMA and Adam through the same catalog joins. A reconstructed earlier catalog with one fewer Crimson Vow card, reordered names, and renamed and retired tokens verified both training entry points and retry at update zero on Torch and MLX. Exact-deck bindings, older milestones and rolling saves retain their strict checks. Pass scope `905563719` verified 236 tests in 25.9s. Policy binding and rolling-save checks passed 13 tests in 7.3s, and the public API check passed in 0.9s.
 
 ### Pass 3 — docs and acceptance
 - Docs drafted in place in `docs/training.md` (`#reuse-a-published-policy` and
   `#recovery`): learner fork = parent's model + EMA + Adam; new columns are not
   read; catalog binds as for policies; rolling saves stay strict. Verify the
   implementation matches `docs/training.md` (including measured milestone size).
+  Make the exact-deck binding limit explicit beside the catalog-growth behavior.
 - Acceptance command below.
 
 ## Done when

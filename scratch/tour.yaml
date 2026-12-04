@@ -1,15 +1,17 @@
-at: 81ea38c8a4c8ceda15741af6c3eb5e802b198dab
+at: 41013ec423edf1527ff9c05f81226460be22e6b0
 first:
   - path: docs/training.md
-    why: Published fork and recovery behavior
-  - path: manabot/training/state/learner_checkpoint.py
-    why: Milestone format, parent admission and optimizer restoration
+    why: How to fork a warm learner
   - path: manabot/policy/checkpoint.py
-    why: Shared policy record and lookup buffer decoding
+    why: Checkpoint admission records the catalog row bindings
+  - path: manabot/policy/binding.py
+    why: Retained rows and initialization of newly admitted keys
+  - path: manabot/training/state/learner_checkpoint.py
+    why: Milestone validation and rebinding of EMA and Adam
   - path: manabot/training/loops/self_play.py
-    why: Fresh iteration, self-play and retry entry points
+    why: Starting and recovering a run from a milestone
   - path: manabot/backends/torch/runtime.py
     why: Learner construction at the parent's dimensions
   - path: tests/training/test_warm_fork.py
-    why: Output parity, optimizer state and retry coverage
+    why: Earlier input widths, catalog growth and retry coverage
 hide: []
