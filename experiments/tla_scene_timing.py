@@ -206,6 +206,7 @@ def trace_minibatch(
 ) -> tuple["torch.Tensor", "torch.Tensor"]:
     """Trace a warmed forward/backward without touching learner gradients or Adam."""
     import torch
+    from torch.nn import functional as F
     from torch.profiler import ProfilerActivity, profile, record_function
 
     from manabot.backends.torch.arrays import transfer
@@ -230,7 +231,22 @@ def trace_minibatch(
             torch.autograd.grad(loss, tuple(agent.parameters()), allow_unused=True)
         return legal.detach(), values.detach().float(), transferred, copies
 
-    score()
+    sdpa_widths: set[int] = set()
+    sdpa = F.scaled_dot_product_attention
+
+    def record_width(
+        query: torch.Tensor,
+        key: torch.Tensor,
+        value: torch.Tensor,
+        attn_mask: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        sdpa_widths.update(part.shape[-1] for part in (query, key, value))
+        return sdpa(query, key, value, attn_mask=attn_mask)
+
+    # Capture the actual padded inputs during warmup, outside the timed trace.
+    with patch.object(F, "scaled_dot_product_attention", record_width):
+        score()
+    (sdpa_head_dim,) = sdpa_widths
     activities = [ProfilerActivity.CPU]
     if device.type == "cuda":
         torch.cuda.synchronize(device)
@@ -253,7 +269,8 @@ def trace_minibatch(
         "weights_sha256": weights,
         "width": width,
         "heads": heads,
-        "head_dim": width // heads,
+        "learned_head_dim": width // heads,
+        "sdpa_head_dim": sdpa_head_dim,
         "observation_bytes": transferred,
         "observation_copies": copies,
         "attention_ops": {
