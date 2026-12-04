@@ -6,23 +6,25 @@ target at that decision. Selection and scoring use these detached targets
 before any optimizer step.
 """
 
+from __future__ import annotations
+
 from collections import defaultdict
 from dataclasses import dataclass
 
 import numpy as np
+import torch
+from torch import Tensor
 
+from manabot.backends.torch import arrays, rl
+from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.rollout import AdmittedRollout
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.policy.credit_clock import clock_counter
 from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.collection import RolloutBatch, TrajectorySpan
 from manabot.training.rollout.signals import BatchSignals
-from manabot.training.updates.backend import (
-    AdmittedRollout,
-    Array,
-    Learner,
-    Policy,
-    UpdateBackend,
-)
 from manabot.training.updates.bootstrap import bootstrap_predictions
 from manabot.training.updates.selection import SourceSelection, select_sources
 
@@ -33,12 +35,12 @@ class BatchTargets:
 
     batch: RolloutBatch
     learning: Learning | DampedPolicyLearning
-    advantages: Array
-    value_targets: Array
-    expected_targets: Array
-    residuals: Array
+    advantages: Tensor
+    value_targets: Tensor
+    expected_targets: Tensor
+    residuals: Tensor
     positive_weight: np.ndarray
-    selected: Array
+    selected: Tensor
     retained: np.ndarray
     source_selection: tuple[SourceSelection, ...]
     signals: BatchSignals
@@ -161,17 +163,16 @@ def batch_signals(
 
 
 def compute_batch_targets(
-    backend: UpdateBackend,
-    learner: Learner,
+    learner: Learner[ActorCritic | ScenePolicy],
     admitted: AdmittedRollout,
     learning: DampedPolicyLearning | Learning,
-    bootstrap_agent: Policy | None = None,
+    bootstrap_agent: ActorCritic | ScenePolicy | None = None,
     *,
     action_values: np.ndarray | None = None,
 ) -> BatchTargets:
     """Freeze actor/critic targets and scoring signals before learning on this rollout."""
-    rl, device = backend.rl, learner.device
-    to_device, to_host = backend.arrays.from_numpy, backend.arrays.to_numpy
+    device = learner.device
+    to_device, to_host = arrays.from_numpy, arrays.to_numpy
     batch = admitted.batch
     policy_counter = value_counter = selection_counter = None
     strata = None
@@ -204,15 +205,13 @@ def compute_batch_targets(
             selection_counter = counters[learning.selection_lambda_clock]
             selection_lambda = learning.selection_lambda
     cuts = batch.bootstrap_indexes()
-    with backend.learner.no_grad():
+    with torch.no_grad():
         rewards = to_device(batch.rewards, device)
         ends = to_device(batch.dones, device)
         values = to_device(batch.values, device)
         rl.require_finite("nonfinite_collection_values", values=values)
         rl.require_finite("nonfinite_rewards", rewards=rewards)
-        raw = bootstrap_predictions(
-            backend, learner, admitted, bootstrap_agent or learner.agent
-        )
+        raw = bootstrap_predictions(learner, admitted, bootstrap_agent or learner.agent)
         rl.require_finite("nonfinite_bootstrap", values=raw)
         categorical = (
             isinstance(learning, DampedPolicyLearning)
@@ -221,7 +220,7 @@ def compute_batch_targets(
         if raw.shape[-1] != (3 if categorical else 1):
             raise ValueError("bootstrap critic width differs from the learning rule")
 
-        def gae(lam: float, counter: np.ndarray | None) -> tuple[Array, Array]:
+        def gae(lam: float, counter: np.ndarray | None) -> tuple[Tensor, Tensor]:
             return rl.transition_gae(
                 rewards, values, ends, next_value, gamma, lam, cuts, counter
             )
@@ -293,7 +292,6 @@ def compute_batch_targets(
         if learning.root_actor_weight == 0 and batch.is_root_decision is not None:
             eligible = positive & ~batch.is_root_decision
         retained, sources = select_sources(
-            backend,
             device,
             advantages if selection_advantages is None else selection_advantages,
             eligible,

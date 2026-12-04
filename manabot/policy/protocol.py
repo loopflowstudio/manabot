@@ -15,7 +15,7 @@ import numpy as np
 
 from manabot.belief.encoding import BeliefRows
 from manabot.env.observation import ObservationSpace
-from manabot.policy.checkpoint import ParameterArrays, PolicyCheckpoint
+from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import Readings
 from manabot.policy.spans import PolicyObservation
@@ -153,34 +153,6 @@ class BackendPolicy(Protocol):
 
     def clear_cache(self) -> None:
         """Drop what `cache_programs` encoded; required before weights change."""
-        ...
-
-
-class BackendLearner(Protocol):
-    """One optimizer over a policy's parameters. Losses and norms are the
-    backend's arrays; `float()` reads them."""
-
-    def set_learning_rate(self, rate: float) -> None:
-        """The rate every following optimizer step uses."""
-        ...
-
-    def loss(self, objective: Callable[[], tuple[Any, ...]]) -> tuple[Any, ...]:
-        """Evaluate `objective`, a closure over the policy forward whose first
-        result is the loss; return its results. `step` and `gradients`
-        differentiate the loss most recently returned here."""
-        ...
-
-    def step(self, loss: Any, max_grad_norm: float) -> Any:
-        """One clipped optimizer step on `loss`: the pre-clip gradient norm."""
-        ...
-
-    def gradients(self, loss: Any) -> ParameterArrays:
-        """Unclipped gradients of `loss` in the backend's layout, without
-        stepping."""
-        ...
-
-    def parameters(self) -> ParameterArrays:
-        """A host copy of the parameters in the backend's layout."""
         ...
 
 

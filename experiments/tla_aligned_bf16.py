@@ -347,7 +347,7 @@ def settings(config: Config) -> "SelfPlay":
         resolved_precision = config.precision
     else:
         resolved_precision = recommended_training_precision(
-            config.device, resolved_model, backend="torch"
+            config.device, resolved_model
         )
     return base.model_copy(
         update={

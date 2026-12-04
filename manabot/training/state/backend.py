@@ -17,9 +17,11 @@ from manabot.env.observation import ObservationSpace
 from manabot.policy.protocol import Backend, BackendName, BackendPolicy, PolicyLoader
 from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
-from manabot.training.updates.backend import Learner, LearnerFile, Policy, UpdateBackend
 
 if TYPE_CHECKING:
+    from manabot.backends.torch.learner import Learner
+    from manabot.backends.torch.policy import ActorCritic
+    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.infra.config import ModelConfig
     from manabot.policy.checkpoint import PolicyCheckpoint
     from manabot.training.learning import Precision
@@ -98,22 +100,14 @@ class SelectionBackend(PolicyLoader, Protocol):
     def metadata(self, path: str) -> dict[str, Any]: ...
 
 
-class SelfPlayPolicy(BackendPolicy, Policy, Protocol):
-    def memory_gates(self) -> dict[str, float]:
-        """Effective decision-memory gates at an update boundary."""
-        ...
-
-
-class SelfPlayLearner(Learner, Protocol):
-    @property
-    def agent(self) -> SelfPlayPolicy: ...
+type SelfPlayLearner = Learner[ActorCritic | ScenePolicy]
 
 
 @runtime_checkable
 class ScenePolicyFactory(Protocol):
     def create_scene_policy(
         self, space: SceneSpace, config: SceneConfig
-    ) -> SelfPlayPolicy: ...
+    ) -> ScenePolicy: ...
 
 
 class ExecutionScope(Protocol):
@@ -144,12 +138,12 @@ class SelfPlayRuntime(ExecutionScope, Protocol):
         *,
         bucketed_shapes: bool = False,
         live_tokens: bool = False,
-        pretrained: BackendPolicy | None = None,
+        pretrained: ActorCritic | None = None,
         precision: Precision | None = None,
-    ) -> SelfPlayPolicy: ...
+    ) -> ActorCritic: ...
     def create_learner(
         self,
-        agent: BackendPolicy,
+        agent: ActorCritic | ScenePolicy,
         device: str,
         *,
         minibatch_rows: int,
@@ -157,10 +151,10 @@ class SelfPlayRuntime(ExecutionScope, Protocol):
         execution_rows: int | None,
         bootstrap_rows: int | None,
     ) -> SelfPlayLearner: ...
-    def prepare_teacher(self, agent: BackendPolicy, device: str) -> BackendPolicy: ...
+    def prepare_teacher(self, agent: ActorCritic, device: str) -> ActorCritic: ...
 
 
-class SelfPlayLearning(LearnerFile, Protocol):
+class SelfPlayLearning(Protocol):
     def update_ema(
         self, ema: BackendPolicy, agent: BackendPolicy, rate: float, /
     ) -> None: ...
@@ -172,7 +166,7 @@ class PolicyBuffers(Protocol):
     def policy_buffers(self, agent: BackendPolicy) -> dict[str, np.ndarray]: ...
 
 
-class SelfPlayBackend(UpdateBackend, Protocol):
+class SelfPlayBackend(Protocol):
     """Numerics for one fresh self-play iteration and its portable policies."""
 
     @property
@@ -193,7 +187,7 @@ class SelfPlayBackend(UpdateBackend, Protocol):
         *,
         bucketed_shapes: bool = False,
         live_tokens: bool = False,
-    ) -> tuple[BackendPolicy, ObservationSpace | SceneSpace]: ...
+    ) -> tuple[ActorCritic, ObservationSpace] | tuple[ScenePolicy, SceneSpace]: ...
     def save_policy(
         self,
         agent: BackendPolicy,
@@ -215,7 +209,7 @@ class Continuation(TrainingState, PolicyBuffers, Protocol):
         self, agent: BackendPolicy, arrays: Mapping[str, np.ndarray]
     ) -> None: ...
     def adam_state(self, learner: SelfPlayLearner, *, step: int) -> AdamState: ...
-    def load_adam(self, learner: SelfPlayLearner, adam: AdamState) -> int: ...
+    def load_adam(self, learner: SelfPlayLearner, adam: AdamState) -> None: ...
     def sampling_domain(self, device: str) -> str: ...
     def sampling_state(self, session: CollectionSession) -> dict[str, np.ndarray]: ...
     def validate_sampling(

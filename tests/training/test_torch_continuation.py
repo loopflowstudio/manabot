@@ -5,8 +5,6 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
 from unittest.mock import patch
 
 from etude.train.read import read
@@ -26,7 +24,6 @@ from manabot.training.state.backend import (
     SelfPlayLearner,
     require_continuation,
 )
-from manabot.training.state.continuation import capture_host
 from tests.fixtures.self_play import bounded_self_play, same_arrays
 from tests.fixtures.training_records import recording
 
@@ -211,6 +208,28 @@ def test_torch_cuda_sampling_on_cpu(tmp_path: Path, settings: loop.SelfPlay) -> 
     assert list(zip(points.x, points.y, strict=True)) == [(2, 1)]
     cpu, _ = read_safetensors(latest(root).path / "sampling.safetensors")
     assert cpu.keys() == {"rng.torch.cpu", "rng.collector"}
+
+
+def test_retired_mlx_sampling_domain_points_to_warm_start(
+    tmp_path: Path, settings: loop.SelfPlay, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backend = resolve("torch")
+    train(tmp_path, settings, backend, updates=1)
+    folder = latest(tmp_path).path
+    learner = folder / "learner.safetensors"
+    arrays, header = read_safetensors(learner)
+    write_safetensors(learner, arrays, header | {"sampling_domain": "mlx"})
+
+    def unexpected_create(*args: object, **kwargs: object) -> None:
+        pytest.fail("an MLX save must be refused before constructing a learner")
+
+    monkeypatch.setattr(loop, "create", unexpected_create)
+    with pytest.raises(
+        ValueError, match="MLX training was removed.*warm-started.*policy checkpoint"
+    ):
+        train(tmp_path, settings, backend, updates=2, resume=True)
+
+    assert latest(tmp_path).path == folder
 
 
 @pytest.fixture

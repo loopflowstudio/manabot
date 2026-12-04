@@ -159,14 +159,14 @@ def settings(config: Config) -> SelfPlay:
 
 
 def train_settings(settings: SelfPlay, config: Config) -> None:
-    from manabot.backends.torch.checkpoint import BACKEND
+    from manabot.backends.torch.runtime import admit_execution
 
-    BACKEND.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
+    admit_execution(settings.device, live_tokens=settings.live_tokens)
     with track(clocks=CLOCKS, config=config) as run:
         resolved = settings
         if resolved.learning.kickstart is not None and resolved.teacher is None:
             resolved = resolved.model_copy(update={"teacher": run.input("teacher")})
-        self_play(resolved, run, updates=config.updates, backend=BACKEND)
+        self_play(resolved, run, updates=config.updates)
 
 
 def train(config: Config) -> None:

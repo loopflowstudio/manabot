@@ -12,22 +12,19 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from copy import deepcopy
 import math
-from typing import TYPE_CHECKING, Any, Protocol, TypedDict
+from typing import TYPE_CHECKING, Protocol, TypedDict
 
 import numpy as np
 from numpy.typing import NDArray
+import torch
+from torch import Tensor
 
+from manabot.backends.torch import arrays, rl
 from manabot.infra.profiler import Profiler
 
 if TYPE_CHECKING:
+    from manabot.backends.torch.rollout import AdmittedRollout
     from manabot.training.rollout.actions import PackedActions
-    from manabot.training.updates.backend import (
-        AdmittedRollout,
-        Arrays,
-        Device,
-        UpdateBackend,
-    )
-    from manabot.training.updates.objective import Array
 
 HEALTH_INTERVAL = 25
 
@@ -302,8 +299,6 @@ class OptimizerHealth:
     measurements sample the first step of iteration 1 and every 25th
     iteration. Recording never changes the loss, the step or any RNG.
 
-    `backend` supplies the numerical refusal type. Its learner measures
-    gradients and parameter changes.
     With a profiler, `gradient_step` times backward and the optimizer step
     separately; each ends at a finite check that already waits for the device,
     so timing adds no synchronization.
@@ -314,11 +309,8 @@ class OptimizerHealth:
         health: NumericalHealth,
         iteration: int,
         profiler: Profiler | None = None,
-        *,
-        backend: "UpdateBackend",
     ) -> None:
         self.health = health
-        self._refusal: type[Exception] = backend.rl.NumericalError
         self.measure = iteration == 1 or iteration % HEALTH_INTERVAL == 0
         self.profiler = profiler or Profiler(enabled=False)
 
@@ -330,9 +322,9 @@ class OptimizerHealth:
         """Count a NumericalError as a rejected step and attach the record."""
         try:
             yield
-        except self._refusal as error:
+        except rl.NumericalError as error:
             self.health["rejected_steps"] += 1
-            error.health = deepcopy(self.health)  # type: ignore[attr-defined]
+            error.health = deepcopy(self.health)
             raise
 
     def sampling(self) -> bool:
@@ -347,19 +339,21 @@ class OptimizerHealth:
         self.health["optimizer_steps"] += 1
 
 
-class Require[A](Protocol):
-    def __call__(self, condition: A, invariant: str, **tensors: A) -> None: ...
+class Require(Protocol):
+    def __call__(
+        self, condition: Tensor, invariant: str, **tensors: Tensor
+    ) -> None: ...
 
 
 class CheckSet(Protocol):
-    def __call__(self, *, check: Require[Array]) -> None: ...
+    def __call__(self, *, check: Require) -> None: ...
 
 
-def chunk_health(arrays: Arrays, checks: Sequence[CheckSet]) -> Array:
+def chunk_health(checks: Sequence[CheckSet]) -> Tensor:
     """Keep one device flag per chunk until the optimizer reads it."""
-    flags: list[Array] = []
+    flags: list[Tensor] = []
 
-    def defer(condition: Array, invariant: str, **tensors: Array) -> None:
+    def defer(condition: Tensor, invariant: str, **tensors: Tensor) -> None:
         flags.append(condition.all())
 
     for run in checks:
@@ -367,7 +361,7 @@ def chunk_health(arrays: Arrays, checks: Sequence[CheckSet]) -> Array:
     return arrays.all_flags(flags)
 
 
-def check_finite_objective(loss: Array, *, check: Require[Array]) -> None:
+def check_finite_objective(loss: Tensor, *, check: Require) -> None:
     check(loss.abs() < float("inf"), "nonfinite_objective", loss=loss)
 
 
@@ -380,39 +374,38 @@ class MinibatchReadback:
     The evidence callable prepares its observation again only on failure.
     """
 
-    def __init__(self, backend: "UpdateBackend") -> None:
-        self.backend = backend
+    def __init__(self) -> None:
         self._chunks: list[
-            tuple[Array, Sequence[CheckSet], Callable[[], Mapping[str, Array]]]
+            tuple[Tensor, Sequence[CheckSet], Callable[[], Mapping[str, Tensor]]]
         ] = []
-        self._metrics: list[tuple[Array, str, float]] = []
-        self._behavior: list[tuple[Array, np.ndarray, np.ndarray]] = []
+        self._metrics: list[tuple[Tensor, str, float]] = []
+        self._behavior: list[tuple[Tensor, np.ndarray, np.ndarray]] = []
         self.totals: dict[str, float] = {}
 
     def add(
         self,
         checks: Sequence[CheckSet],
-        evidence: Callable[[], Mapping[str, Array]],
-        metrics: dict[str, Array],
+        evidence: Callable[[], Mapping[str, Tensor]],
+        metrics: dict[str, Tensor],
         *,
-        row_metrics: dict[str, Array],
+        row_metrics: dict[str, Tensor],
         row_weight: float,
     ) -> None:
-        flag = chunk_health(self.backend.arrays, checks)
+        flag = chunk_health(checks)
         self._chunks.append((flag, checks, evidence))
         for group, weight in ((metrics, 1.0), (row_metrics, row_weight)):
             for name, value in group.items():
-                self._metrics.append((self.backend.rl.constant(value), name, weight))
+                self._metrics.append((rl.constant(value), name, weight))
 
     def add_behavior(
-        self, logs: Array, behavior_logs: np.ndarray, actions: np.ndarray
+        self, logs: Tensor, behavior_logs: np.ndarray, actions: np.ndarray
     ) -> None:
         self._behavior.append((logs, behavior_logs, actions))
 
     def finish(self, *, health: NumericalHealth) -> None:
         scalars = [flag for flag, _, _ in self._chunks]
         scalars.extend(value for value, _, _ in self._metrics)
-        diagnostics = self.backend.arrays.read_diagnostics(
+        diagnostics = arrays.read_diagnostics(
             scalars + [logs for logs, _, _ in self._behavior]
         )
         if self._behavior:
@@ -425,10 +418,9 @@ class MinibatchReadback:
                 start = end
             health.update(behavior.summary())
         values = iter(diagnostics[: len(scalars)])
-        rl = self.backend.rl
         for _, checks, evidence in self._chunks:
             if not next(values):
-                with failure_tensors(evidence, rl.NumericalError):
+                with failure_tensors(evidence):
                     for run in checks:
                         run(check=rl.require)
                     raise RuntimeError("failed minibatch check passed on replay")
@@ -438,19 +430,17 @@ class MinibatchReadback:
 
 @contextmanager
 def failure_tensors(
-    tensors: Callable[[], Mapping[str, Any]],
-    refusal: type[Exception],
+    tensors: Callable[[], Mapping[str, Tensor]],
 ) -> Iterator[None]:
-    """Attach `tensors()` to a `refusal` (the backend's `rl.NumericalError`)
-    raised inside, then re-raise it.
+    """Attach `tensors()` to a numerical refusal raised inside, then re-raise it.
 
     The callable runs only on failure. Tensors from the failing check take
     precedence over minibatch context.
     """
     try:
         yield
-    except refusal as error:
-        evidence = error.tensors  # type: ignore[attr-defined]
+    except rl.NumericalError as error:
+        evidence = error.tensors
         if "minibatch_indexes" not in evidence:
             for name, tensor in tensors().items():
                 evidence.setdefault(name, tensor)
@@ -460,19 +450,19 @@ def failure_tensors(
 def minibatch_evidence(
     admitted: AdmittedRollout,
     rows_host: NDArray[np.int64],
-    device: Device,
+    device: torch.device,
     *,
-    logits: Array,
-    value_logits: Array,
-    valid: Array,
-    actions: Array,
-    behavior_logs: Array,
-    reference: Array,
-    advantages: Array,
-    value_targets: Array,
-    actor_selected: Array,
-    indexes: Array,
-) -> dict[str, Array]:
+    logits: Tensor,
+    value_logits: Tensor,
+    valid: Tensor,
+    actions: Tensor,
+    behavior_logs: Tensor,
+    reference: Tensor,
+    advantages: Tensor,
+    value_targets: Tensor,
+    actor_selected: Tensor,
+    indexes: Tensor,
+) -> dict[str, Tensor]:
     """Rebuild the failing chunk's prepared input for a bounded incident."""
     obs, _ = admitted.rows(rows_host, device)
     return {

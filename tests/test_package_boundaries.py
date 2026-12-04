@@ -387,13 +387,9 @@ def test_only_the_mlx_backend_imports_mlx() -> None:
     assert violations == []
 
 
-# The minimal tutorial loop directly uses Torch.
-_TORCH_LOOPS = frozenset({"manabot/training/loops/minimal.py"})
+_TRAINING = REPO_ROOT / "manabot/training"
 
-# Modules outside the torch backend that still import torch. Training,
-# evaluation, search and the model's components move behind a backend in later
-# changes; the list only shrinks, and a module that stops importing torch
-# leaves it.
+# Modules outside Torch training and inference that need Torch directly.
 _TORCH_NOT_YET_MOVED = frozenset(
     (
         "manabot/belief/population.py",
@@ -404,8 +400,6 @@ _TORCH_NOT_YET_MOVED = frozenset(
         "manabot/llm/transformers_runtime.py",
         "manabot/sim/qwen_provider.py",
         "manabot/reports/belief.py",
-        *_TORCH_LOOPS,
-        "manabot/training/mps.py",
     )
 )
 
@@ -415,7 +409,9 @@ def test_only_listed_modules_import_torch_outside_its_backend() -> None:
     importing = {
         str(path.relative_to(REPO_ROOT))
         for path, _, module in _manabot_imports()
-        if module.split(".")[0] == "torch" and torch_backend not in path.parents
+        if module.split(".")[0] == "torch"
+        and torch_backend not in path.parents
+        and _TRAINING not in path.parents
     }
     assert sorted(importing - _TORCH_NOT_YET_MOVED) == []
     assert sorted(_TORCH_NOT_YET_MOVED - importing) == []
@@ -435,6 +431,7 @@ _GENERIC_ALLOWED = (
     "manabot.infra.profiler",
     "manabot.policy.returns",
     "manabot.training.updates.objective",
+    "manabot.training.updates.decision_weights",
     "manabot.training.updates.health",
 )
 
@@ -452,7 +449,6 @@ def test_generic_learning_pieces_import_only_themselves() -> None:
     # Role-specific types appear only in annotations (under TYPE_CHECKING);
     # the runtime probe below holds both the learner and array transfer to that.
     assert violations == [
-        "manabot/backends/torch/learner.py: manabot.policy.checkpoint",
         "manabot/backends/torch/learner.py: manabot.training.learning",
         "manabot/backends/torch/arrays.py: manabot.policy.prepare",
     ]
@@ -497,29 +493,6 @@ def test_generic_learning_pieces_import_without_the_player() -> None:
         """
     )
     subprocess.run([sys.executable, "-c", probe], cwd=REPO_ROOT, check=True)
-
-
-# The updates are written once and take the backend module as an argument,
-# typed by the Protocols in `manabot.training.updates.backend`, so they import
-# neither a framework nor a backend, not even for annotations.
-_WRITTEN_ONCE = (
-    "manabot/training/updates/backend.py",
-    "manabot/training/updates/objective.py",
-    "manabot/training/updates/damped_policy.py",
-    "manabot/training/updates/ppo.py",
-)
-
-
-def test_updates_take_the_backend_as_an_argument() -> None:
-    violations = [
-        f"{relative}: {module}"
-        for relative in _WRITTEN_ONCE
-        for _, module in _imported_modules(
-            ast.parse((REPO_ROOT / relative).read_text(), relative)
-        )
-        if module.split(".")[0] in _FRAMEWORKS or module.startswith("manabot.backends")
-    ]
-    assert violations == []
 
 
 def test_backend_resolver_selects_configured_backends_and_names_missing_extras(
@@ -593,7 +566,11 @@ def _backend_violations(path: str, source: str) -> list[int]:
                     "manabot.backends."
                 ):
                     if (
-                        path not in _BACKEND_ROOTS | _TORCH_LOOPS
+                        path not in _BACKEND_ROOTS
+                        and not (
+                            module.startswith("manabot.backends.torch")
+                            and _TRAINING in (REPO_ROOT / path).parents
+                        )
                         and scope not in _BACKEND_ENTRYPOINTS.get(path, set())
                     ):
                         violations.append(line)
@@ -692,11 +669,7 @@ _ROLLOUT_IMPORTS = tuple(
     ".".join(path.relative_to(REPO_ROOT).with_suffix("").parts)
     for path in sorted((REPO_ROOT / "manabot/training/rollout").rglob("*.py"))
 )
-_UPDATE_IMPORTS = (
-    "manabot.sim.search.sampling",
-    "manabot.training.updates.ppo",
-    "manabot.training.updates.damped_policy",
-)
+_UPDATE_IMPORTS = ("manabot.sim.search.sampling",)
 
 _TORCH_FREE_IMPORTS = (
     *_ROLLOUT_IMPORTS,

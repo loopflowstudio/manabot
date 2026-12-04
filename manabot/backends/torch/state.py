@@ -79,13 +79,12 @@ def capture_adam(
     return adam
 
 
-def load_adam(learner: Learner, adam: AdamState) -> int:
+def load_adam(learner: Learner, adam: AdamState) -> None:
     """Replace live Adam history while preserving optimizer groups and rate."""
     parameters = {
         canonical_name(name): p for name, p in learner.agent.named_parameters()
     }
     restore_adam(learner.optimizer, parameters, adam)
-    return 0
 
 
 def restore_adam(

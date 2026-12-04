@@ -121,7 +121,7 @@ def check_policy(
     valid: Tensor,
     logs: Tensor,
     *,
-    check: Require[Tensor],
+    check: Require,
     log_partition: Tensor | None = None,
 ) -> None:
     check(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
@@ -167,7 +167,7 @@ def check_probabilities(
     valid: Tensor,
     *,
     positive: bool,
-    check: Require[Tensor] = require,
+    check: Require = require,
 ) -> None:
     if probabilities.shape != valid.shape or probabilities.ndim < 2:
         raise NumericalError(
@@ -192,9 +192,7 @@ def check_probabilities(
     )
 
 
-def check_logs(
-    logs: Tensor, valid: Tensor, *, check: Require[Tensor] = require
-) -> None:
+def check_logs(logs: Tensor, valid: Tensor, *, check: Require = require) -> None:
     if logs.shape != valid.shape:
         raise NumericalError("log_shape", {"logs": logs, "valid": valid})
     check(valid.any(-1), "empty_legal_support", logs=logs, valid=valid)

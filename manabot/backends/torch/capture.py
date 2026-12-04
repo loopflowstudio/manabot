@@ -32,7 +32,6 @@ from manabot.training.loops import self_play as execution
 from manabot.training.loops.self_play import SelfPlay
 from manabot.training.rollout.collection import Collector, RolloutBatch
 from manabot.training.updates.health import CheckSet, MinibatchReadback
-from manabot.training.updates.objective import Array
 
 
 @dataclass(frozen=True)
@@ -162,10 +161,10 @@ def capture(
     def add(
         self: MinibatchReadback,
         checks: Sequence[CheckSet],
-        evidence: Callable[[], Mapping[str, Array]],
-        metrics: dict[str, Array],
+        evidence: Callable[[], Mapping[str, torch.Tensor]],
+        metrics: dict[str, torch.Tensor],
         *,
-        row_metrics: dict[str, Array],
+        row_metrics: dict[str, torch.Tensor],
         row_weight: float,
     ) -> None:
         original_add(

@@ -46,7 +46,6 @@ from manabot.model.world import (
 )
 from manabot.policy.checkpoint import (
     NotAContainer,
-    ParameterArrays,
     PolicyCheckpoint,
     admit_checkpoint,
     canonical_name,
@@ -60,7 +59,6 @@ from manabot.policy.checkpoint import (
     write_safetensors,
 )
 from manabot.policy.prepare import Tables
-from manabot.policy.protocol import Precision
 from manabot.scene.checkpoint import (
     SceneCheckpoint,
     SceneVocabulary,
@@ -78,7 +76,7 @@ __all__ = [
 ]
 
 if TYPE_CHECKING:
-    from manabot.backends.torch.learner import Learner
+    pass
 
 
 def load_etude_checkpoint(record_path: Path) -> tuple[ActorCritic, ObservationSpace]:
@@ -505,39 +503,6 @@ class TorchBackend:
         torch.manual_seed(seed)
         if deterministic is not None:
             torch.backends.cudnn.deterministic = deterministic
-
-    def load(
-        self,
-        checkpoint: PolicyCheckpoint,
-        *,
-        device: str | None = None,
-        precision: Precision | None = None,
-        bucketed_shapes: bool = False,
-        minibatch_rows: int = 1,
-        execution_rows: int | None = None,
-        bootstrap_rows: int | None = None,
-    ) -> tuple[ActorCritic, "Learner"]:
-        device = "cpu" if device is None else device
-        self.runtime.require_device(torch.device(device).type)
-        if precision is None:
-            precision = "float32"
-        agent = assemble(checkpoint, bucketed_shapes=bucketed_shapes)
-        return agent, self.learner.Learner(
-            agent,
-            device,
-            precision="bf16" if precision == "bfloat16" else precision,
-            minibatch_rows=minibatch_rows,
-            execution_rows=execution_rows,
-            bootstrap_rows=bootstrap_rows,
-        )
-
-    def parameter_layout(self, canonical: ParameterArrays) -> dict[str, np.ndarray]:
-        """Torch tensors have the canonical shapes under torch's own names."""
-        return {
-            torch_name(name): np.asarray(value) for name, value in canonical.items()
-        }
-
-    gradient_layout = parameter_layout
 
 
 BACKEND = TorchBackend()

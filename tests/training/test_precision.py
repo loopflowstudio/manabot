@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 import torch
 
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch import learner as torch_learner
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
@@ -136,7 +135,6 @@ def test_bf16_wraps_exactly_the_policy_forwards_and_keeps_float32_outputs(
     batch = collect(collector, agent, 1)
     learner = Learner(agent, device, minibatch_rows=2, precision="bf16")
     result = update_damped_iteration(
-        torch_backend,
         learner,
         batch,
         DampedPolicyLearning(

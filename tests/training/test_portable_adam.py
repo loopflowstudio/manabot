@@ -2,24 +2,21 @@
 
 from copy import deepcopy
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import BACKEND
+from manabot.backends.torch.checkpoint import BACKEND, assemble
+from manabot.backends.torch.learner import Learner
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.state.optimizer import AdamState, admit_adam
 from manabot.training.updates.damped_policy import update_damped_iteration
 from tests.fixtures.self_play import legacy_capture, same_arrays
 
-if TYPE_CHECKING:
-    from manabot.backends.torch.learner import Learner
 
-
-def dense_step(learner: "Learner") -> None:
+def dense_step(learner: Learner) -> None:
     """Give every parameter the same gradient, including unused ones."""
     for parameter in learner.agent.parameters():
         parameter.grad = torch.full_like(parameter, -0.125)
@@ -30,9 +27,11 @@ def test_restore_preserves_next_update() -> None:
     backend = BACKEND
     with backend.runtime.scoped(1, "float32", "cpu"):
         weights, batch = legacy_capture(seed=7, num_envs=2, decisions=6)
-        raw, original = backend.load(weights, minibatch_rows=batch.actions.size)
+        original = Learner(assemble(weights), "cpu", minibatch_rows=batch.actions.size)
+        raw = original.agent
         ema = deepcopy(raw)
-        restored, resumed = backend.load(weights, minibatch_rows=batch.actions.size)
+        resumed = Learner(assemble(weights), "cpu", minibatch_rows=batch.actions.size)
+        restored = resumed.agent
         restored_ema = deepcopy(restored)
         state = backend.state
         empty = state.adam_state(original, step=0)
@@ -40,7 +39,7 @@ def test_restore_preserves_next_update() -> None:
         assert state.adam_state(resumed, step=0).param_steps == {}
         learning = DampedPolicyLearning(gradient="damped_policy", min_advantage=0)
         for iteration in (1, 2):
-            row = update_damped_iteration(backend, original, batch, learning, iteration)
+            row = update_damped_iteration(original, batch, learning, iteration)
             assert row["numerical"]["optimizer_steps"] == 1
             backend.learner.update_ema(ema, raw, 0.75)
         step = 2
@@ -56,7 +55,7 @@ def test_restore_preserves_next_update() -> None:
         assert {0, 1, 2} <= set(saved.param_steps.values())
         state.load_policy_arrays(restored, state.policy_arrays(raw))
         state.load_policy_arrays(restored_ema, state.policy_arrays(ema))
-        assert state.load_adam(resumed, saved) == 0
+        state.load_adam(resumed, saved)
         same_arrays(state.policy_arrays(raw), state.policy_arrays(restored))
         same_arrays(state.policy_arrays(ema), state.policy_arrays(restored_ema))
         same_arrays(state.policy_buffers(raw), state.policy_buffers(restored))

@@ -14,8 +14,8 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends import resolve
 import manabot.backends.torch as backend
+from manabot.backends.torch.checkpoint import assemble, policy_arrays
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
@@ -132,7 +132,7 @@ def torch_targets(
     learner: Learner, batch: RolloutBatch, learning: Learning | DampedPolicyLearning
 ) -> BatchTargets:
     return compute_batch_targets(
-        backend, learner, AdmittedRollout(learner.agent, batch), learning
+        learner, AdmittedRollout(learner.agent, batch), learning
     )
 
 
@@ -335,7 +335,7 @@ def test_packed_cut_updates_use_the_frozen_view_of_each_seat(
             changed.advantages[changed_rows], targets.advantages[changed_rows]
         )
 
-    result = update_damped_iteration(backend, learner, batch, learning, 1)
+    result = update_damped_iteration(learner, batch, learning, 1)
     assert result["optimizer_exposures"] == 3
     assert result["bootstrapped_tail_fraction"] == 1
     assert {g["terminal_distance"] for g in result["selection_groups"]} == {"censored"}
@@ -353,7 +353,6 @@ def test_mixed_ppo_discounts_each_cut_and_censors_only_its_own_span() -> None:
         trajectories=(TrajectorySpan(0, 2, 0, 0), TrajectorySpan(2, 3, 1)),
     )
     diagnostics = update_iteration(
-        backend,
         Learner(agent, "cpu", minibatch_rows=3),
         batch,
         Learning(gamma=0.5, epochs=1, minibatches=1, retained_fraction=1),
@@ -384,7 +383,6 @@ def test_packed_terminal_spans_need_no_bootstrap_input(
     admitted = AdmittedRollout(agent, batch)
     assert admitted.next_observation(torch.device("cpu")) is None
     targets = compute_batch_targets(
-        backend,
         Learner(agent, "cpu", minibatch_rows=3),
         admitted,
         DampedPolicyLearning(gradient="damped_policy", value_lambda=1),
@@ -728,7 +726,6 @@ def test_sibling_roots_use_empirical_returns_and_leave_descendants_unchanged(
     )
     action_values = np.arange(len(batch.action_data.slots), dtype=np.float32)
     targets = compute_batch_targets(
-        backend,
         learner,
         AdmittedRollout(agent, batch),
         learning,
@@ -780,9 +777,7 @@ def test_sibling_roots_use_empirical_returns_and_leave_descendants_unchanged(
     assert decoupled.selected[roots, 0].tolist() == [True, False, True]
     # Supplying frozen targets must not run the bootstrap or either estimator again.
     with patch.object(backend.rl, "transition_gae", side_effect=AssertionError):
-        result = update_damped_iteration(
-            backend, learner, batch, learning, 1, targets=targets
-        )
+        result = update_damped_iteration(learner, batch, learning, 1, targets=targets)
     assert result["optimizer_exposures"] > 0 and batch.target_residuals is None
 
 
@@ -821,7 +816,6 @@ def test_grouped_ppo_discounts_root_viewer_cuts_and_validates_identity() -> None
     )
     with patch.object(backend.rl, "transition_gae", side_effect=AssertionError):
         update_iteration(
-            backend,
             learner,
             batch,
             learning,
@@ -846,7 +840,6 @@ def test_wdl_group_at_a_cut_averages_frozen_root_viewer_distributions() -> None:
     signed = root_distributions[:, 2] - root_distributions[:, 0]
     learning = DampedPolicyLearning(gradient="damped_policy", value_lambda=0)
     targets = compute_batch_targets(
-        backend,
         Learner(agent, "cpu", minibatch_rows=4),
         AdmittedRollout(agent, batch),
         learning,
@@ -893,7 +886,7 @@ def test_mixed_sources_filter_eligible_rows_independently(
     expected = [10, 8, 4, 2] if kind == "top_count" else [2, 3, 4, 8, 9, 10]
     assert targets.retained.tolist() == expected
     result = update_iteration(
-        backend, learner, batch, learning, 0, np.random.default_rng(4), targets=targets
+        learner, batch, learning, 0, np.random.default_rng(4), targets=targets
     )
     for source, threshold in (("fresh", 3), ("snapshot", 30)):
         n = len(expected) // 2
@@ -952,7 +945,6 @@ def test_weighted_steps_match_hand_weighted_actor_and_critic(rule: str) -> None:
     else:
         rate, tau = learning.rates(1)
         policy_loss = damped_policy_loss(
-            backend.rl,
             logits,
             actions,
             advantages,
@@ -982,10 +974,10 @@ def test_weighted_steps_match_hand_weighted_actor_and_critic(rule: str) -> None:
         )
         if isinstance(learning, Learning):
             result = update_iteration(
-                backend, learner, batch, learning, 0, np.random.default_rng(7)
+                learner, batch, learning, 0, np.random.default_rng(7)
             )
         else:
-            result = update_damped_iteration(backend, learner, batch, learning, 1)
+            result = update_damped_iteration(learner, batch, learning, 1)
         for actual, expected_param in zip(
             learner.agent.parameters(), reference.agent.parameters(), strict=True
         ):
@@ -1034,7 +1026,6 @@ def test_damped_minibatches_preserve_source_and_root_weights() -> None:
             reference_distribution(rows.observation, learning.reference)
         )
         actor_loss = damped_policy_loss(
-            backend.rl,
             logits,
             torch.tensor(batch.actions[ids, 0]),
             targets.advantages[ids, 0],
@@ -1061,25 +1052,19 @@ def test_damped_minibatches_preserve_source_and_root_weights() -> None:
         )
         reference.step(expected, learning.max_grad_norm)
 
-    runtime = resolve("torch")
     checkpoint = scalar_checkpoint(agent)
-    learner = runtime.learner.Learner(
-        runtime.load(checkpoint)[0], "cpu", minibatch_rows=2
-    )
-    result = update_damped_iteration(runtime, learner, batch, learning, 1)
+    learner = Learner(assemble(checkpoint), "cpu", minibatch_rows=2)
+    result = update_damped_iteration(learner, batch, learning, 1)
     assert result["numerical"]["optimizer_steps"] == 2
     assert result["loss"] == pytest.approx(expected.item(), abs=1e-6)
     assert result["collection_kl"] == pytest.approx(collection_kl, abs=1e-6)
     assert result["reference_kl"] == pytest.approx(reference_kl, abs=1e-6)
-    expected_params = reference.parameters()
-    for name, actual in learner.parameters().items():
+    expected_params = policy_arrays(reference.agent)
+    for name, actual in policy_arrays(learner.agent).items():
         np.testing.assert_allclose(actual, expected_params[name], atol=1e-6, rtol=0)
 
-    uniform = runtime.learner.Learner(
-        runtime.load(checkpoint)[0], "cpu", minibatch_rows=2
-    )
+    uniform = Learner(assemble(checkpoint), "cpu", minibatch_rows=2)
     control = update_damped_iteration(
-        runtime,
         uniform,
         replace(batch, sample_weight=None),
         learning.model_copy(update={"root_actor_weight": 1}),
@@ -1111,10 +1096,10 @@ def test_zero_weight_discovery_preserves_live_adam_and_ema(rule: str) -> None:
     batch, _ = three_choices(agent, terminal=True)
     # Only the root contributes to the critic. Its actor weight is zero.
     weighted = replace(batch, sample_weight=np.array([[1], [0], [0]], np.float32))
-    before = learner.parameters()
+    before = {key: value.copy() for key, value in policy_arrays(learner.agent).items()}
     result = learn(settings, learner, ema, Counts(), weighted, np.random.default_rng(0))
     assert result["actor_exposures"] == 0 and result["critic_exposures"] == 1
-    after = learner.parameters()
+    after = {key: value.copy() for key, value in policy_arrays(learner.agent).items()}
     assert any(
         not np.array_equal(after[k], before[k]) for k in after if k.startswith("value_")
     )
@@ -1148,7 +1133,7 @@ def test_zero_weight_discovery_preserves_live_adam_and_ema(rule: str) -> None:
     torch.testing.assert_close(
         learner.optimizer.state_dict(), adam_before, rtol=0, atol=0
     )
-    for key, value in learner.parameters().items():
+    for key, value in policy_arrays(learner.agent).items():
         np.testing.assert_array_equal(value, after[key])
     torch.testing.assert_close(ema.state_dict(), ema_before, rtol=0, atol=0)
 
@@ -1270,7 +1255,7 @@ def test_cold_bank_matches_hot_draws_scores_evictions_and_group_draining() -> No
                     if generation == 1:
                         assert not np.any(batch.sample_weight)
                         metrics = update_damped_iteration(
-                            backend, learner, batch, learning, 1, targets=targets
+                            learner, batch, learning, 1, targets=targets
                         )
                         assert metrics["optimizer_exposures"] == 0
                         # Every pre-step capture maps to its actual packed chooser row.
@@ -1471,7 +1456,7 @@ def test_numerical_error_and_unavailable_signal_leave_bank_unchanged() -> None:
             batch = collect(collector, agent, 1, snapshot_plan=plan)
             assert plan.receipt is not None and len(plan.receipt.captures) == 2
             batch.rewards[0, 0] = float("nan")
-            update_damped_iteration(backend, learner, batch, learning, 1)
+            update_damped_iteration(learner, batch, learning, 1)
         assert len(owned) == 2
         assert [h for call in released.call_args_list for h in call.args[0]] == owned
         assert bank.state().model_dump_json() == before

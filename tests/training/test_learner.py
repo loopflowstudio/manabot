@@ -8,7 +8,12 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import BACKEND, load_checkpoint, save_checkpoint
+from manabot.backends.torch.checkpoint import (
+    BACKEND,
+    assemble,
+    load_checkpoint,
+    save_checkpoint,
+)
 from manabot.backends.torch.learner import Learner, validate_precision
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.state import adam_state, load_adam
@@ -49,74 +54,47 @@ def test_checkpoint_admission_restores_training_mode(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("device", "backend", "model", "expected"),
+    ("device", "model", "expected"),
     [
         # CUDA torch requires attention_on, hidden_dim >= 160, and 8-aligned heads.
         (
             "cuda",
-            "torch",
             ModelConfig(hidden_dim=160, num_attention_heads=5),
             "bf16",
         ),
         (
             "cuda",
-            "torch",
             ModelConfig(hidden_dim=192, num_attention_heads=8),
             "bf16",
         ),
         (
             "cuda",
-            "torch",
             ModelConfig(hidden_dim=256, num_attention_heads=8),
             "bf16",
         ),
         (
             "cuda",
-            "torch",
             ModelConfig(hidden_dim=160, num_attention_heads=8),
             "float32",
         ),
         (
             "cuda",
-            "torch",
             ModelConfig(hidden_dim=128, num_attention_heads=4),
             "float32",
         ),
         (
             "cuda",
-            "torch",
             ModelConfig(hidden_dim=160, num_attention_heads=5, attention_on=False),
             "float32",
         ),
         # Torch MPS and CPU stay float32.
         (
             "mps",
-            "torch",
             ModelConfig(hidden_dim=256, num_attention_heads=8),
             "float32",
         ),
         (
             "cpu",
-            "torch",
-            ModelConfig(hidden_dim=256, num_attention_heads=8),
-            "float32",
-        ),
-        # MLX MPS uses hidden_dim >= 160 regardless of head alignment; CPU stays float32.
-        (
-            "mps",
-            "mlx",
-            ModelConfig(hidden_dim=160, num_attention_heads=8),
-            "bf16",
-        ),
-        (
-            "mps",
-            "mlx",
-            ModelConfig(hidden_dim=128, num_attention_heads=4),
-            "float32",
-        ),
-        (
-            "cpu",
-            "mlx",
             ModelConfig(hidden_dim=256, num_attention_heads=8),
             "float32",
         ),
@@ -124,22 +102,12 @@ def test_checkpoint_admission_restores_training_mode(tmp_path: Path) -> None:
 )
 def test_recommended_training_precision(
     device: Literal["cpu", "mps", "cuda"],
-    backend: Literal["torch", "mlx"],
     model: ModelConfig,
     expected: str,
 ) -> None:
-    assert recommended_training_precision(device, model, backend=backend) == expected
-    if backend == "torch" and device == "cuda":
+    assert recommended_training_precision(device, model) == expected
+    if device == "cuda":
         assert cuda_bf16_model_supported(model) == (expected == "bf16")
-
-
-def test_recommended_training_precision_rejects_mlx_cuda() -> None:
-    with pytest.raises(ValueError, match="MLX training does not support CUDA"):
-        recommended_training_precision(
-            "cuda",
-            ModelConfig(hidden_dim=160, num_attention_heads=5),
-            backend="mlx",
-        )
 
 
 def test_validate_precision_checks_cuda_bf16_support(
@@ -274,7 +242,6 @@ def test_nonfinite_advantage_keeps_the_failed_rows_and_legal_support() -> None:
         backend.rl.NumericalError, match="nonfinite_advantages"
     ) as caught:
         damped_policy_loss(
-            backend.rl,
             array(np.zeros_like(behavior)),
             array(np.array([0, 1])),
             array(advantages),
@@ -306,7 +273,6 @@ def test_actor_filtered_penalty_matches_its_reported_value(
     captured: tuple[PolicyCheckpoint, RolloutBatch],
 ) -> None:
     weights, batch = captured
-    backend = BACKEND
     # Fresh policy logits are near uniform. Increase their spread so the
     # comparison exercises a KL penalty above float32 cancellation noise.
     policy_readout = "policy_head.2.weight"
@@ -322,13 +288,14 @@ def test_actor_filtered_penalty_matches_its_reported_value(
         learning = LEARNING.model_copy(
             update={"filter_scope": "actor", term: coefficient}
         )
-        _, learner = backend.load(
-            weights,
+        learner = Learner(
+            assemble(weights),
+            "cpu",
             minibatch_rows=batch.actions.size,
             execution_rows=2,
             bootstrap_rows=1,
         )
-        results.append(update_damped_iteration(backend, learner, batch, learning, 1))
+        results.append(update_damped_iteration(learner, batch, learning, 1))
     control, regularized = results
     assert 0 < regularized["actor_exposures"] < regularized["critic_exposures"]
     assert regularized[term] == control[term] > 0

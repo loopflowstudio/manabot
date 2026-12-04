@@ -1,23 +1,20 @@
 """The torch learner: optimizer state, precision and the guarded update step.
 
 `Learner` bundles a trainable policy with its Adam optimizer, its
-forward precision and a profiler; the updates in `manabot.training.updates`
-step it through `Learner.loss` and `Learner.step`, the two calls every
-backend's learner has. `gradient_step` runs backward, global-norm clipping and the
+forward precision and a profiler. Updates compute a differentiable loss and
+pass it to `Learner.step`. `gradient_step` runs backward, global-norm clipping and the
 optimizer for any `nn.Module`, refusing to step on a loss or gradients it
 cannot trust (`NumericalError`, `manabot.backends.torch.rl`); an optional
 `StepRecorder` (the player's `OptimizerHealth` in
 `manabot.training.updates.health` is one) observes what it did. `update_ema`
 keeps the averaged model that evaluation and exports read. `forward_precision` and
-`apply_matmul_precision` apply a stage's declared numeric precision;
-`no_grad` wraps work whose outputs are constants (targets, diagnostics).
+`apply_matmul_precision` apply a stage's declared numeric precision.
 """
 
 from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager, nullcontext
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
-import numpy as np
 import torch
 from torch import Tensor, nn
 
@@ -32,7 +29,6 @@ from manabot.training.updates.health import (
 if TYPE_CHECKING:
     # Annotations only: the update step and EMA serve any model, so importing
     # them loads neither the player's network nor the training configuration.
-    from manabot.policy.checkpoint import ParameterArrays
     from manabot.training.learning import Precision
     from manabot.training.updates.health import StepRecorder, StepSample
 
@@ -210,11 +206,6 @@ def forward_precision(
     return torch.autocast(device.type, dtype=torch.bfloat16)
 
 
-def no_grad() -> AbstractContextManager[object]:
-    """Compute constants: nothing inside records a gradient graph."""
-    return torch.no_grad()
-
-
 # -- Learner -------------------------------------------------------------------
 
 
@@ -257,7 +248,7 @@ class Learner[M: nn.Module]:
         validate_precision(precision, self.device)
         # Checkpoint admission returns eval mode. Recurrent CUDA kernels need
         # a training-mode forward before backward, including on warm starts.
-        self.agent = agent.to(self.device).train()
+        self.agent: Final[M] = agent.to(self.device).train()
         # v11 policies opt into Inductor for CUDA training.
         if hasattr(self.agent, "_compile_forward"):
             self.agent._compile_forward = compile_forward and self.device.type == "cuda"
@@ -281,16 +272,6 @@ class Learner[M: nn.Module]:
     def set_learning_rate(self, rate: float) -> None:
         """The rate every following optimizer step uses."""
         set_learning_rate(self.optimizer, rate)
-
-    def loss(self, objective: Callable[[], tuple[Tensor, ...]]) -> tuple[Tensor, ...]:
-        """Run `objective`, whose first result is the loss `step` or
-        `gradients` then differentiates; the rest are returned with it.
-
-        An update writes its minibatch loss as this closure over the policy
-        forward, because a functional framework differentiates a function
-        rather than a value; torch runs it once and keeps the graph.
-        """
-        return objective()
 
     def step(
         self,
@@ -321,29 +302,6 @@ class Learner[M: nn.Module]:
         if first:
             self.optimizer.zero_grad(set_to_none=True)
         loss.backward()
-
-    def gradients(self, loss: Tensor) -> "ParameterArrays":
-        """Unclipped gradients of `loss` by parameter name, without stepping
-        (zero where none flowed)."""
-        self.optimizer.zero_grad(set_to_none=True)
-        loss.backward()
-        gradients = {
-            name: (
-                np.zeros(tuple(parameter.shape), np.float32)
-                if parameter.grad is None
-                else parameter.grad.cpu().numpy().copy()
-            )
-            for name, parameter in self.agent.named_parameters()
-        }
-        self.optimizer.zero_grad(set_to_none=True)
-        return gradients
-
-    def parameters(self) -> "ParameterArrays":
-        """A host copy of every parameter by name."""
-        return {
-            name: parameter.detach().cpu().numpy().copy()
-            for name, parameter in self.agent.named_parameters()
-        }
 
 
 def squared_sums(tensors: Iterable[Tensor]) -> Tensor:

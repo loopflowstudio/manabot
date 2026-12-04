@@ -27,11 +27,11 @@ def report() -> Report:
 
 
 def train(config: PolicyConfig) -> None:
-    from manabot.backends.torch.checkpoint import BACKEND
+    from manabot.backends.torch.runtime import admit_execution
 
     settings = gray_ogre_self_play(horizon=config.updates).model_copy(
         update={"device": config.device, "run_settings": config.run_settings}
     )
-    BACKEND.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
+    admit_execution(settings.device, live_tokens=settings.live_tokens)
     with track(clocks=CLOCKS, config=config) as run:
-        self_play(settings, run, updates=config.updates, backend=BACKEND)
+        self_play(settings, run, updates=config.updates)

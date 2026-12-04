@@ -15,7 +15,8 @@ from pydantic import ValidationError
 import pytest
 
 from manabot.backends.torch import policy as torch_policy, runtime as torch_runtime
-from manabot.backends.torch.checkpoint import BACKEND
+from manabot.backends.torch.checkpoint import BACKEND, assemble
+from manabot.backends.torch.learner import Learner
 from manabot.env.match import Match
 from manabot.env.observation import FACT_KINDS, ObservationSpace, encode_policy_batch
 from manabot.infra.identity import canonical_sha256, file_sha256
@@ -133,7 +134,8 @@ def test_zero_rate_update_fills_adam_without_moving_weights() -> None:
     backend = BACKEND
     with backend.runtime.scoped(1, "float32", "cpu"):
         weights, batch = legacy_capture(seed=7, num_envs=2, decisions=6)
-        agent, learner = backend.load(weights, minibatch_rows=batch.actions.size)
+        learner = Learner(assemble(weights), "cpu", minibatch_rows=batch.actions.size)
+        agent = learner.agent
         state = backend.state
         initial = {
             key: value.copy() for key, value in state.policy_arrays(agent).items()
@@ -142,7 +144,7 @@ def test_zero_rate_update_fills_adam_without_moving_weights() -> None:
             gradient="damped_policy", warmup_updates=1, min_advantage=0
         )
 
-        first = update_damped_iteration(backend, learner, batch, learning, 1)
+        first = update_damped_iteration(learner, batch, learning, 1)
         assert first["learning_rate"] == 0
         assert first["numerical"]["optimizer_steps"] == 1
         same_arrays(state.policy_arrays(agent), initial)
@@ -151,7 +153,7 @@ def test_zero_rate_update_fills_adam_without_moving_weights() -> None:
         assert any(np.any(moment) for moment in adam.exp_avg.values())
         assert any(np.any(moment) for moment in adam.exp_avg_sq.values())
 
-        second = update_damped_iteration(backend, learner, batch, learning, 2)
+        second = update_damped_iteration(learner, batch, learning, 2)
         assert second["learning_rate"] == learning.learning_rate_max
         assert second["numerical"]["optimizer_steps"] == 1
         assert any(

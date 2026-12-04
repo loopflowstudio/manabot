@@ -189,7 +189,6 @@ def test_damped_policy_loss_teacher_forward_kl_and_gradients() -> None:
     )
 
     loss = damped_policy_loss(
-        rl,
         *args,
         clip=0.2,
         collection_kl=0.0,
@@ -211,9 +210,8 @@ def test_damped_policy_loss_teacher_forward_kl_and_gradients() -> None:
     assert teacher_logits.grad is None
 
     # Zero teacher weight matches omitted teacher bit for bit.
-    base = damped_policy_loss(rl, *args, clip=0.2, collection_kl=0.1, tau=0.05)
+    base = damped_policy_loss(*args, clip=0.2, collection_kl=0.1, tau=0.05)
     zero = damped_policy_loss(
-        rl,
         *args,
         clip=0.2,
         collection_kl=0.1,
@@ -225,11 +223,10 @@ def test_damped_policy_loss_teacher_forward_kl_and_gradients() -> None:
 
     with pytest.raises(ValueError, match="requires teacher_logs"):
         damped_policy_loss(
-            rl, *args, clip=0.2, collection_kl=0.0, tau=0.0, teacher_policy_weight=0.1
+            *args, clip=0.2, collection_kl=0.0, tau=0.0, teacher_policy_weight=0.1
         )
     with pytest.raises(ValueError, match="invalid damping coefficients"):
         damped_policy_loss(
-            rl,
             *args,
             clip=0.2,
             collection_kl=0.0,
@@ -252,7 +249,6 @@ def test_minibatch_objective_value_distillation_scalar_and_categorical() -> None
     values = torch.tensor([[0.1]], requires_grad=True)
     teacher_val = torch.tensor([0.7], requires_grad=True)
     _, _, val_loss = minibatch_objective(
-        rl,
         logits,
         values,
         valid,
@@ -279,7 +275,6 @@ def test_minibatch_objective_value_distillation_scalar_and_categorical() -> None
     wdl_targets = torch.tensor([[0.2, 0.1, 0.7]])
     teacher_wdl = torch.tensor([[0.1, 0.2, 0.7]], requires_grad=True)
     _, _, cat_loss = minibatch_objective(
-        rl,
         logits.detach().requires_grad_(True),
         wdl_logits,
         valid,

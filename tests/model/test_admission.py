@@ -9,7 +9,6 @@ import numpy as np
 import pytest
 import torch
 
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
@@ -163,7 +162,6 @@ def test_learning_admits_each_trained_row_once(
         learner = Learner(agent, "cpu", minibatch_rows=2)
         if rule == "ppo":
             update_iteration(
-                torch_backend,
                 learner,
                 batch,
                 Learning(epochs=epochs, minibatches=2),
@@ -172,7 +170,6 @@ def test_learning_admits_each_trained_row_once(
             )
         else:
             update_damped_iteration(
-                torch_backend,
                 learner,
                 batch,
                 DampedPolicyLearning(gradient="damped_policy"),

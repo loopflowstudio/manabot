@@ -14,8 +14,11 @@ import numpy as np
 
 from manabot.model.world import checkpoint_source
 from manabot.policy.protocol import BackendPolicy
-from manabot.training.state.backend import NumericalIncident, TrainingState
-from manabot.training.updates.backend import Learner
+from manabot.training.state.backend import (
+    NumericalIncident,
+    SelfPlayLearner,
+    TrainingState,
+)
 
 if TYPE_CHECKING:
     from manabot.training.loops.self_play import Counts
@@ -29,7 +32,7 @@ MAX_ROWS = 16
 def save_incident(
     directory: Path,
     error: NumericalIncident,
-    learner: Learner,
+    learner: SelfPlayLearner,
     ema: BackendPolicy | None,
     counts: "Counts",
     collector: "Collector",

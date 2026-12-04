@@ -57,16 +57,11 @@ def settings(config: ElementalConfig) -> SelfPlay:
 
 
 def train(config: ElementalConfig) -> None:
-    from manabot.backends.torch.checkpoint import BACKEND
+    from manabot.backends.torch.runtime import admit_execution
 
     inputs = settings(config)
-    BACKEND.runtime.admit_execution(inputs.device, live_tokens=inputs.live_tokens)
+    admit_execution(inputs.device, live_tokens=inputs.live_tokens)
     with track(clocks=CLOCKS, config=config) as run:
         if config.validate_numerics:
             gate(run.out / "numerics")
-        self_play(
-            inputs,
-            run,
-            updates=config.updates,
-            backend=BACKEND,
-        )
+        self_play(inputs, run, updates=config.updates)

@@ -71,17 +71,12 @@ def report() -> Report:
 
 
 def train(config: BaselineConfig) -> None:
-    from manabot.backends.torch.checkpoint import BACKEND
+    from manabot.backends.torch.runtime import admit_execution
 
     inputs = settings(config)
-    BACKEND.runtime.admit_execution(inputs.device, live_tokens=inputs.live_tokens)
+    admit_execution(inputs.device, live_tokens=inputs.live_tokens)
     with track(clocks=CLOCKS, config=config) as run:
-        self_play(
-            inputs,
-            run,
-            updates=config.updates,
-            backend=BACKEND,
-        )
+        self_play(inputs, run, updates=config.updates)
 
 
 def evaluate(

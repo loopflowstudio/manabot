@@ -40,6 +40,10 @@ from pydantic import (
     model_validator,
 )
 
+from manabot.backends.torch import rl
+from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.rollout import AdmittedRollout
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.belief.deck_hypothesis import DeckBeliefTraining
 from manabot.belief.hand_prediction import HandBeliefTraining
 from manabot.env.failures import CaptureScope, capture_scope
@@ -106,11 +110,11 @@ from manabot.training.state.backend import (
 from manabot.training.state.continuation import (
     RestoredContinuation,
     admit_save_format,
+    continuation_inputs,
     export_continuation,
     restore_continuation,
     restore_host_rng,
     resume_observation,
-    saved_training_inputs,
 )
 from manabot.training.state.game_errors import (
     GameAttempt,
@@ -549,8 +553,8 @@ def clocks(counts: Counts) -> dict[str, float]:
 
 
 def behavior(
-    settings: SelfPlay, learner: SelfPlayLearner, ema: BackendPolicy | None
-) -> BackendPolicy:
+    settings: SelfPlay, learner: SelfPlayLearner, ema: ActorCritic | ScenePolicy | None
+) -> ActorCritic | ScenePolicy:
     """The EMA plays for ema-self; otherwise the raw learner plays."""
     if settings.behavior == "ema-self":
         assert ema is not None
@@ -565,7 +569,7 @@ def load_published_policy(
     *,
     role: Literal["pretrained", "teacher"],
     source: Path | PolicyCheckpoint,
-) -> BackendPolicy:
+) -> ActorCritic:
     """Load a checkpoint that can read the run's observations and decks."""
     with backend.runtime.preserve_rng(settings.device):
         policy, published_space = backend.load_policy(
@@ -573,7 +577,7 @@ def load_published_policy(
             bucketed_shapes=settings.bucketed_shapes,
             live_tokens=settings.live_tokens,
         )
-    if isinstance(published_space, SceneSpace):
+    if isinstance(policy, ScenePolicy):
         raise ValueError(f"{role} checkpoint uses Scene; this run requires v11")
     if mismatch := policy_input_mismatch(published_space, space):
         raise ValueError(f"{role} policy has another observation config ({mismatch})")
@@ -586,7 +590,7 @@ def load_published_policy(
 
 def teacher_policy(
     settings: SelfPlay, space: ObservationSpace, backend: SelfPlayBackend
-) -> BackendPolicy:
+) -> ActorCritic:
     """The frozen teacher can use its own architecture for distillation."""
     assert settings.teacher is not None
     teacher = load_published_policy(
@@ -648,7 +652,7 @@ def create(
     seed: int,
     backend: SelfPlayBackend | None = None,
     checkpoint: PolicyCheckpoint | None = None,
-) -> tuple[SelfPlayLearner, BackendPolicy | None]:
+) -> tuple[SelfPlayLearner, ActorCritic | ScenePolicy | None]:
     """Fresh weights from `seed` (or the pretrained policy), EMA a copy, fresh Adam."""
     backend = backend or default_backend()
     if settings.scene is not None:
@@ -770,7 +774,7 @@ def write_milestone(
     settings: SelfPlay,
     run: RunLocation,
     learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
+    ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
     backend: SelfPlayBackend,
     *,
@@ -827,7 +831,7 @@ def publish(
     settings: SelfPlay,
     run: TrainingRun,
     learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
+    ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
     *,
     setup: AdmittedSetup,
@@ -858,14 +862,14 @@ def publish(
 def learn(
     settings: SelfPlay,
     learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
+    ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
     batch: RolloutBatch,
     rng: np.random.Generator,
     *,
     backend: SelfPlayBackend | None = None,
     targets: BatchTargets | None = None,
-    teacher: BackendPolicy | None = None,
+    teacher: ActorCritic | None = None,
 ) -> UpdateDiagnostics:
     """Learn from one batch in place: the update its learning record selects, then EMA.
 
@@ -876,7 +880,6 @@ def learn(
     backend = backend or default_backend()
     if isinstance(settings.learning, DampedPolicyLearning):
         metrics = update_damped_iteration(
-            backend,
             learner,
             batch,
             settings.learning,
@@ -889,7 +892,6 @@ def learn(
     else:
         assert settings.learning.horizon is not None
         metrics = update_iteration(
-            backend,
             learner,
             batch,
             settings.learning,
@@ -908,7 +910,7 @@ def learn(
 def step(
     settings: SelfPlay,
     learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
+    ema: ActorCritic | ScenePolicy | None,
     collector: Collector,
     counts: Counts,
     rng: np.random.Generator,
@@ -916,7 +918,7 @@ def step(
     out: Path,
     backend: SelfPlayBackend | None = None,
     settings_digest: str | None = None,
-    teacher: BackendPolicy | None = None,
+    teacher: ActorCritic | None = None,
     deck_belief: Any | None = None,
     hand_belief: Any | None = None,
 ) -> dict[str, object]:
@@ -955,9 +957,8 @@ def step(
                 targets = None
                 if plan is not None:
                     targets = compute_batch_targets(
-                        backend,
                         learner,
-                        backend.rollout.AdmittedRollout(learner.agent, batch),
+                        AdmittedRollout(learner.agent, batch),
                         settings.learning,
                         policy,
                     )
@@ -974,13 +975,16 @@ def step(
                     targets=targets,
                     **({"teacher": teacher} if teacher is not None else {}),
                 )
-                if settings.model.decision_memory != "none":
+                if (
+                    isinstance(learner.agent, ActorCritic)
+                    and settings.model.decision_memory != "none"
+                ):
                     metrics["decision_memory"] = learner.agent.memory_gates()
                 backend.runtime.synchronize(device)
                 if plan is not None:
                     plan.bank.publish(prepared)
                     counts.snapshot_bank = plan.bank.state()
-    except backend.rl.NumericalError as error:
+    except rl.NumericalError as error:
         state = getattr(backend, "state", None)
         if not isinstance(state, Continuation):
             raise
@@ -1208,7 +1212,7 @@ def resume_training(
     run: TrainingRun,
     backend: SelfPlayBackend,
     learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
+    ema: ActorCritic | ScenePolicy | None,
     *,
     teacher_sha256: str | None = None,
     setup: AdmittedSetup | None = None,
@@ -1349,8 +1353,12 @@ def self_play(
     saved = read_state(run.out / "state")
     require_recovery(run.out, saved, admission, producing_run=run.address)
     saved_inputs = admission.inputs if admission is not None else None
-    if admission is None and saved is not None:
-        saved_inputs = saved_training_inputs(saved)
+    if saved is not None:
+        header = admit_save_format(saved)
+        if admission is None:
+            saved_inputs = continuation_inputs(
+                header, (saved.record.extra or {}).get("inputs_sha256")
+            )
     continuation = (
         declaration.continues if admission is None and declaration is not None else None
     )
@@ -1532,8 +1540,6 @@ def self_play(
                 if update == first_update and restored is not None:
                     if restored.sampling_reseeded:
                         row["run/sampling_reseeded"] = 1
-                    if restored.adam_steps_aligned:
-                        row["run/adam_steps_aligned"] = restored.adam_steps_aligned
                 if kind is not None:
                     row["run/kind"] = kind
                 if recipe is not None:
@@ -1561,7 +1567,7 @@ class FreshIteration:
     """Live policies and measurements at the first portable milestone."""
 
     raw: BackendPolicy
-    ema: BackendPolicy | None
+    ema: ActorCritic | ScenePolicy | None
     counts: Counts
     metrics: dict[str, object]
     checkpoint: Path

@@ -521,7 +521,6 @@ def evaluate_learner(
         logits, obs.legal, check_numerics=False
     )
     loss, _, _ = minibatch_objective(
-        rl,
         logits,
         values,
         obs.legal,
