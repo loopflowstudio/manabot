@@ -87,3 +87,7 @@ From the performance pass (2026-12-03):
 36. **Keep Command tracing opt-in per rollout.** The matched comparison records
     each vector step in slot order, including the historical `-1` for inactive
     slots. Timed runs use the same decision function with tracing disabled.
+
+37. **Recommend the measured full-support budget for offline GPU search.**
+    The L4 timings support a latency estimate for this preset. The paired
+    playing-strength estimates apply to the width-64 Quick-budget beta arms.

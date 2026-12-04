@@ -244,6 +244,18 @@ CUDA model events across the 256-row comparison account for 5.28–5.39 s
 per decision with compaction and 84.69–85.31 s with padding, by position median.
 MTG-693 covers shared inference in the paired arena.
 
+### High-budget GPU preset
+
+For offline search on an L4, use the measured full-support budget of
+`ceil(1000 / legal_offers)` worlds, depth 40, alpha 0.002, beta 0.02, and
+prior floor 0 with CUDA compaction. At this budget the width-64 checkpoint
+took 3.77–4.18 s and the bf16 champion took 6.99–8.48 s across the three
+position medians, about 3.0–3.3× and 5.5–6.7× the paper's 1.26 s,
+respectively. This preset has latency measurements. The paired strength
+results below apply to the width-64 checkpoint at 16 worlds and depth 12.
+Academy's Quick and Thorough budgets on the hosted checkpoint fit locally on
+the M4 Max. Serving the depth-40 preset would have a different latency target.
+
 Etude recorded about USD 0.05 for the champion's memory-limited attempt,
 USD 0.35 for the timed-out attempt, and USD 0.29 for the completed run.
 The `search_sweep` ledger showed about USD 0.91 committed under the USD 3
