@@ -82,3 +82,5 @@ fixtures' entries. The refreshed receipts use the suffix
 ## MTG-691 batch closure
 
 Keep the standing 64 transitions and synchronous starts in both arms. This measures switching the default as shipped. The 186-transition throughput trial answers a different exposure question. Use fresh paired controls because the frozen TLA cohorts have different training populations or settings. The report records the prediction, endpoint rules and placement.
+
+The G4 provider declined the four-arm placement. On the two-slot L4 target, the first open slot shares a machine with the champion. Select seed 40901 there first, then request seed 40902 together. Read actual occupancy from Etude before treating clocks as comparable.

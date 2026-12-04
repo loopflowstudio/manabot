@@ -22,3 +22,17 @@ A clean equal-time advantage on both seeds, with the pooled deal interval above 
 ## Placement
 
 Use `colab-g4-s8` if available, then `colab-l4-4x-s2` with at most two concurrent runs per L4. Open slots on an already-rented `rp-pro6000-s8` are also eligible. Match hardware and occupancy within seed pairs and record changes over their active windows. Set the aggregate Etude limit to $25. Select the training jobs by name for GPU launches, using `--hours` to fit a rental window within the per-seed cap, and use `--stage evaluate --pool mini-r2` for scoring. Finish the evaluations before publishing the report.
+
+## Run log
+
+- 2026-12-04 UTC — The shared Etude database requires launcher 0.5.3. Used that version for submission with the $25 experiment limit and training revision `089437cc159e003258597bbe0aafb55b57c08b4d`. [Locked launcher compatibility](loopflow://manabot/task/6122bc)
+- 2026-12-04 UTC — Colab refused the G4 allocation (HTTP 503). Etude confirmed no machine was acquired. Used the two-slot L4 queue with a 30-hour requested window and the original $6 cap per learner.
+
+Etude admitted these four run IDs at the revision above. At 19:02 UTC, two had reached setup and two were waiting for Colab capacity.
+
+| Etude run ID | Initial placement |
+| --- | --- |
+| `tla_batch_closure/exact-quota@40901` | L4 `colab-l4-4x-s2-04298059f100` |
+| `tla_batch_closure/complete-games@40902` | Same L4, after the second slot opened |
+| `tla_batch_closure/exact-quota@40902` | Queued |
+| `tla_batch_closure/complete-games@40901` | Queued |
