@@ -1,0 +1,15 @@
+at: 81ea38c8a4c8ceda15741af6c3eb5e802b198dab
+first:
+  - path: docs/training.md
+    why: Published fork and recovery behavior
+  - path: manabot/training/state/learner_checkpoint.py
+    why: Milestone format, parent admission and optimizer restoration
+  - path: manabot/policy/checkpoint.py
+    why: Shared policy record and lookup buffer decoding
+  - path: manabot/training/loops/self_play.py
+    why: Fresh iteration, self-play and retry entry points
+  - path: manabot/backends/torch/runtime.py
+    why: Learner construction at the parent's dimensions
+  - path: tests/training/test_warm_fork.py
+    why: Output parity, optimizer state and retry coverage
+hide: []
