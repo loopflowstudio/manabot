@@ -16,38 +16,28 @@ Never add "Co-Authored by:" tags in commits
 
 ## Naming
 
-- **Manabot** — the whole project and public brand at `manabot.gg`.
-  The repository is `loopflowstudio/manabot` (renamed at Jack Heart's request
-  on 2026-10-15).
-- **Academy** — the browser UI for inspecting bots and replays: the `managym.academy`
-  package, its Svelte frontend in `academy/ui`, and their service namespaces. It is distributed with managym and uses optional training bot capabilities. The project website uses Manabot.
-- **manabot** — the bot, and the Python training library/CLI. Indefinite
-  noun: you train *a* manabot.
-- **managym** — the rules environment the agent lives in.
-- **Etude** — the separate launching and experiment system. Its public client
-  is `loopflowstudio/etude`; the private research service is
-  `loopflowstudio/etude-studio` (repository split verified 2026-10-15).
-  The import name `etude` and the service integration variables
-  `ETUDE_URL` / `ETUDE_TOKEN_FILE` belong to that system, never to the app.
-  Always ASCII (never "Étude").
+- **Manabot** — the project and public brand. Repository
+  `loopflowstudio/manabot`; website `manabot.gg` (hosting project
+  `fantasia-website`, secrets in Doppler `manabot/prd`, DNS on Cloudflare,
+  registrar Namecheap). `etude.gg` redirects there, preserving paths and queries.
+- **manabot** — the bot, and the Python training and evaluation library/CLI.
+  You train *a* manabot.
+- **managym** — the rules engine the agent plays in.
+- **Academy** — the local browser UI for playing, watching and studying bots:
+  the `managym.academy` package and its Svelte frontend in `academy/ui`. It
+  ships with managym and has no hosted service. Its visual language is
+  "Sepia Etude".
+- **Etude** — the experiment launching and recording system: public client
+  `loopflowstudio/etude`, private service `loopflowstudio/etude-studio`. The
+  import name `etude` and `ETUDE_URL` / `ETUDE_TOKEN_FILE` belong to it, never
+  to the app. Always ASCII (never "Étude").
 
-Jack Heart selected Manabot and `manabot.gg` on 2026-10-14, replacing the
-provisional Fantasia project name.
-
-Boundary rule: browser UI is Academy; training and evaluation is manabot; the
-rules engine is managym; experiment launching and recording is Etude. So
-the play server, experience protocol, curated packs, and their env/error
-namespaces (`ACADEMY_PLAY_*`) take Academy names, while training
-infrastructure (wandb project, presets, ops jobs, `MANABOT_*` config vars)
-keeps manabot names. Frozen evidence — experiment IDs, contracts,
-receipts, wandb history — is never renamed, and neither are the compatibility
-surfaces that predate the Academy name: the `x-etude-*` wire headers,
-`etude.*` browser storage keys and schema identifiers. The hosted website is
-`fantasia-website` (`manabot.gg`), with deployment secrets in Doppler
-`manabot/prd` (Jack Heart, 2026-10-14); `etude.gg` and its legacy aliases
-redirect to `manabot.gg`, preserving paths and queries. Academy runs locally
-and has no hosted play service. Namecheap is the registrar and
-Cloudflare manages DNS. "Sepia Etude" remains the name of the visual language.
+Code takes the name of the part it belongs to: the play server, experience
+protocol, curated packs and `ACADEMY_PLAY_*` variables are Academy; the wandb
+project, presets, ops jobs and `MANABOT_*` variables are manabot. Never rename
+frozen evidence (experiment IDs, contracts, receipts, wandb history) or the
+older compatibility surfaces: `x-etude-*` wire headers, `etude.*` browser
+storage keys and schema identifiers.
 
 Name a thing for what it is where it is produced (`catalog_tokens`,
 `record_vocabulary` in `managym`; consumer-specific names in `manabot`), for
@@ -149,7 +139,7 @@ source-byte identities. Keep wheel exclusions narrow: `**/cards/**` and
 
 Every game runner, benchmark and Academy session uses native trivial-decision
 skipping (`skip_trivial`, on by default); a decision with one legal action is
-never shown to a person or sent to a model or policy (Jack Heart, 2026-10-28).
+never shown to a person or sent to a model or policy.
 Turning it off is for explicit debugging only. Outside tests, the only code
 that does is the constructed-position fixtures listed in
 `tests/env/test_skip_forced_decisions.py`; they play no game for a person,

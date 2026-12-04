@@ -111,8 +111,8 @@ the card's object id.
   resolution lookup authority.
 - Fact, relation and capacity overflow raise typed capacity errors. Only
   `action_overflow=first-legal` may truncate policy input. The TLA pilot
-  uses it with 64 policy slots and aggregate replay-linked diagnostics
-  (Jack Heart, 2026-11-04). Native legality and Academy retain all choices,
+  uses it with 64 policy slots and aggregate replay-linked diagnostics.
+  Native legality and Academy retain all choices,
   and an omitted overflow policy means error.
 - Model and name rules state and observation fields directly after the
   Comprehensive Rules, not derived consequence flags; new state reaches policy

@@ -98,8 +98,8 @@ issues. Preserve the original record and source bytes as evidence.
 Deck entry requires a registered `DefinitionKind::Card` with `fixture == false`.
 Restrict to a set with `world::set_cards` /
 `managym.set_cards`, never with per-pack membership lists. Tests never qualify
-or gate a card. Jack Heart clarified on 2026-11-03 that known rules bugs must
-not block previously playable cards from play; track those defects as bug
+or gate a card. Known rules bugs never
+block previously playable cards from play; track those defects as bug
 Tasks. Test a Comprehensive Rules example with the catalog cards it names.
 Define a missing card alongside the test. If it needs a whole new keyword
 mechanic, record that mechanic against the example in the ledger. A test about one card goes in
