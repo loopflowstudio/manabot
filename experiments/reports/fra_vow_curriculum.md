@@ -20,4 +20,5 @@
 
 ## Runs
 
-_Pending launch._
+- **2026-12-04 (`0ee614d7ffec`):** Initial launch of `fra-vow@40902` and `curriculum-s1-fdn@40902` on `rp-pro6000-s8-5c12f36fe9e7`. `curriculum-s1-fdn@40902` succeeded at `u100` (`~$0.38`, 2/4 attempts). `fra-vow@40902` failed at `u1` (`~$0.09`, 1/6 attempts) with missing v11 runtime program tokens `(1, 0x6317e6a4)` (`Structure("/EntryChoice::Number")`) and `(3, 0x08c00736)` (`Variant("EntryChoice::Number")`) from `By Invitation Only` / `ChooseValue` suspension; filed and ran [MTG-736](loopflow://manabot/task/MTG-736) (`code`, `auto: on`).
+- **2026-12-04 (synced `MTG-736` `d24af85f29`):** Synced `MTG-736`'s witness-derived runtime vocabulary fix onto this branch; resuming `fra-vow@40902` and queueing `curriculum-s2-vow@40902` on `rp-pro6000-s8` plus `mini-r2` evals for `curriculum-s1-fdn@40902`.
