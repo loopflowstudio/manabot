@@ -288,7 +288,6 @@ Concept review at 8ff4dd470 (`scratch/concept-review.html`): all four mechanisms
 - **F3 — Drop:** `Decision::OrderLibrary.end` can hold `FromTop`/`BottomRandom` but never does. Narrowing it would change a serialized snapshot spelling.
 - **F4 — Drop:** `PaymentProgress.exiles_countered` beside `counters_on_decline` keeps old suspended payments loading. Merge them only if another decline destination appears.
 - **F5 — Drop:** discover/cascade keep their own random-bottom helper, and the two per-owner grouping loops are near-duplicates. Fold them in with F1.
-- **CI check:** Slice 2 measured the `tla` card root at 422 s wall time locally (build included). CI's per-test 5-minute nextest limit is the check that matters; it was not rerun here.
 
 ## Handoff verification record
 
@@ -302,3 +301,4 @@ Concept review at 8ff4dd470 (`scratch/concept-review.html`): all four mechanisms
   - `scripts/refresh_academy_fixtures.py` — 5 fixtures refreshed, every offer label replayed (75 s; b66bbadf0).
   - pytest: text_observation label/every_observed_field 14 passed; test_input_scales 14 passed (41 s); effect_vocabulary + admission + record_coverage + pinned_pilot 42 passed (62 s); named_observation_layout + observation_batch_archive 33 passed; public_api contract + external consumer 18 passed. `scripts/public_api.py check` passes after recording the additive `PlayerTurnHistory.combat_damage_taken`.
 - 0ebc460c9, scoped from 37a647b63: `cargo check -p managym-cards` passed in 0.90 s. Both directed `boarded_window` tests passed in 75.56 s including build. The four debug `bench_states` self-tests and the `bench_layers` payment test passed in 75.21 s including build. Debug layer reads exercised the independent board and dependency assertions.
+- 7b931e2d5: `uv run --no-sync python scripts/verify_plan.py run --base 37a647b63` passed in 419.872 s. The CI-profile runs passed 3 conformance, 293 rules, 2,180 card (including the earlier TLA timeout check) and 40 vector tests. The rebuilt dev extension passed 218 Python tests in 21.37 s.
