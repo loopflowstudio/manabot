@@ -1370,7 +1370,10 @@ checkpoints store `policy_input: "scene"`, their decision settings, their
 architecture receipt, and their writer's learned word keys and node-column
 layout (with the printed-content digest on training saves); collection and
 learner forwards reproduce the same legal log-probabilities and values at
-fixed weights and precision. Collection and learning pack each execution
+fixed weights and precision. Each printing's programs have their own packed
+layout, so a collection cache hit leaves the other printing vectors unchanged.
+The learner recomputes those vectors from current weights with gradients.
+Collection and learning pack each execution
 chunk for one set of node projections and policy and value readouts. Each
 game keeps its own attention sequence and legal action slots.
 All-Scene game receipts store the shared decision

@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager, nullcontext
-from dataclasses import fields, is_dataclass
+from dataclasses import dataclass, fields, is_dataclass
 from functools import partial
 from hashlib import sha256
 import json
@@ -33,7 +33,7 @@ from manabot.recipes.builders import gray_ogre_self_play
 from manabot.recipes.tla_trophy_pools import corpus_path
 from manabot.scene import rows as scene_rows
 from manabot.scene.config import SceneConfig
-from manabot.scene.input import PreparedScene, prepare_card_batch
+from manabot.scene.input import PreparedScene, ProgramRanges
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
@@ -159,6 +159,7 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
             )
             with profile if profile is not None else nullcontext():
                 with (
+                    torch.inference_mode(),
                     session.scope(model) as collection,
                     scene_forward_trace(model) as cold_trace,
                 ):
@@ -248,6 +249,10 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                     full_trace,
                     learner_trace,
                 )
+            if (scene.width, scene.depth) == (160, 8):
+                assert isinstance(admitted, PreparedScene)
+                with learner.forward_precision():
+                    check_printing_gradients(model, admitted.programs.card_definitions)
             comparisons.append((step, results, reference))
             if step == 0:
                 actions = torch.from_numpy(sampled.actions).to(device)
@@ -268,17 +273,53 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                 )
 
 
+def check_printing_gradients(model: ScenePolicy, definitions: tuple[int, ...]) -> None:
+    def reference(definition: int) -> torch.Tensor:
+        ranges = ProgramRanges(model.config.encoder, model.vocabulary)
+        rows = [
+            ranges.reference(program)
+            for program in model.vocabulary.printed[definition]
+        ]
+        table = ranges.table(partial(torch.as_tensor, device=model.words.weight.device))
+        states = model.encode_program_tokens(table)
+        return model.pool_programs(table, states)[rows].sum(dim=0)
+
+    result = model.encode_printings(tuple(reversed(definitions))).flip(0)
+    expected = torch.stack([reference(definition) for definition in definitions])
+    torch.testing.assert_close(result, expected, atol=0, rtol=0)
+    encoder = model.gru if model.gru is not None else model.transformer
+    parameters = (
+        *model.words.parameters(),
+        *model.number.parameters(),
+        *encoder.parameters(),
+    )
+    weights = torch.linspace(-1, 1, result.numel(), device=result.device).reshape_as(
+        result
+    )
+    torch.testing.assert_close(
+        torch.autograd.grad(result, parameters, weights),
+        torch.autograd.grad(expected, parameters, weights),
+        atol=2e-6,
+        rtol=1e-4,
+    )
+
+
+@dataclass
+class SceneTrace:
+    stages: dict[str, torch.Tensor]
+    printings: dict[int, dict[str, torch.Tensor]]
+
+
 @contextmanager
 def scene_forward_trace(
     model: ScenePolicy, fixed_programs: torch.Tensor | None = None
-) -> Iterator[dict[str, torch.Tensor]]:
+) -> Iterator[SceneTrace]:
     """Capture the actual forward without copying tensors or dispatching kernels."""
-    outputs: dict[str, torch.Tensor] = {}
+    trace = SceneTrace({}, {})
+    outputs = trace.stages
 
     def keep(stage: str, output: torch.Tensor) -> None:
-        # Program tokens and pooling run first for runtime text and then printings.
-        name = f"printing {stage}" if stage in outputs else stage
-        outputs[name] = output.detach()
+        outputs[stage] = output.detach()
 
     def tap[**P](
         stage: str, operation: Callable[P, torch.Tensor]
@@ -304,15 +345,19 @@ def scene_forward_trace(
         (value_input,) = inputs
         keep("value_input", value_input)
 
-    def printings(definitions: tuple[int, ...], *args: Any) -> torch.Tensor:
-        result = encode_printings(definitions, *args)
-        outputs["printing definitions"] = torch.tensor(definitions)
-        keep("printing sum", result)
-        return result
+    def printing(definition: int) -> torch.Tensor:
+        nonlocal outputs
+        outputs = trace.printings.setdefault(definition, {})
+        try:
+            result = encode_printing(definition)
+            keep("printing sum", result)
+            return result
+        finally:
+            outputs = trace.stages
 
-    encode_printings = model.encode_printings
+    encode_printing = model._encode_printing
     with ExitStack() as hooks:
-        hooks.enter_context(patch.object(model, "encode_printings", printings))
+        hooks.enter_context(patch.object(model, "_encode_printing", printing))
         if fixed_programs is not None:
             hooks.enter_context(
                 patch.object(model, "encode_programs", return_value=fixed_programs)
@@ -345,7 +390,7 @@ def scene_forward_trace(
         )
         hooks.callback(model.value.register_forward_pre_hook(pooled).remove)
         hooks.callback(model.value.register_forward_hook(record("value")).remove)
-        yield outputs
+        yield trace
 
 
 def parity_digest(value: object) -> str:
@@ -384,37 +429,12 @@ def trace_deltas(
 
 def print_printing_trace(
     model: ScenePolicy,
-    cold: dict[str, torch.Tensor],
-    warmup: dict[str, torch.Tensor],
-    partial: dict[str, torch.Tensor],
-    full: dict[str, torch.Tensor],
-    learned: dict[str, torch.Tensor],
+    cold: SceneTrace,
+    warmup: SceneTrace,
+    partial: SceneTrace,
+    full: SceneTrace,
+    learned: SceneTrace,
 ) -> None:
-    def by_definition(
-        trace: dict[str, torch.Tensor],
-    ) -> dict[int, dict[str, torch.Tensor]]:
-        definitions = tuple(trace["printing definitions"].tolist())
-        printed = prepare_card_batch(
-            definitions, model.vocabulary, lambda array: array, model.config.encoder
-        )
-        table = printed.programs
-        result = {}
-        for row, definition in enumerate(definitions):
-            programs = printed.text[printed.card == row]
-            tokens = np.concatenate(
-                [
-                    table.pool_tokens[table.pool_offsets[i] : table.pool_offsets[i + 1]]
-                    for i in programs
-                ]
-            )
-            result[definition] = {
-                "tokens": trace["printing encode_program_tokens"][tokens],
-                "spans": trace["printing pool_programs"][programs],
-                "printing sum": trace["printing sum"][row],
-            }
-        return result
-
-    baseline = by_definition(cold)
     stages = (
         "encode_programs",
         "encode_nodes",
@@ -424,23 +444,31 @@ def print_printing_trace(
         "value",
     )
     comparisons = {}
+    warm = warmup.printings | partial.printings
+    assert cold.printings.keys() == warm.keys() == learned.printings.keys()
+    assert not full.printings
+    for definition, printing in warm.items():
+        for stage, expected in cold.printings[definition].items():
+            torch.testing.assert_close(printing[stage], expected, atol=0, rtol=0)
     for source, trace, printings in (
-        ("partial", partial, by_definition(warmup) | by_definition(partial)),
+        ("partial", partial, warm),
         ("full", full, {}),
-        ("learner", learned, by_definition(learned)),
+        ("learner", learned, learned.printings),
     ):
         comparisons[source] = {
             "printing_deltas": {
-                definition: trace_deltas(baseline[definition], printing)
+                definition: trace_deltas(cold.printings[definition], printing)
                 for definition, printing in printings.items()
             },
             "forward_deltas": trace_deltas(
-                {stage: cold[stage] for stage in stages},
-                {stage: trace[stage] for stage in stages},
+                {stage: cold.stages[stage] for stage in stages},
+                {stage: trace.stages[stage] for stage in stages},
             ),
-            "worst_row": int((cold["value"] - trace["value"]).abs().argmax()),
+            "worst_row": int(
+                (cold.stages["value"] - trace.stages["value"]).abs().argmax()
+            ),
         }
-    print("Scene printing trace " + json.dumps(comparisons))
+    print(f"Scene {model.config.encoder} printing trace " + json.dumps(comparisons))
 
 
 def print_scene_parity_trace(
@@ -448,8 +476,8 @@ def print_scene_parity_trace(
     learner: Learner,
     admitted: PreparedScene[torch.Tensor],
     step: int,
-    uncached: dict[str, torch.Tensor],
-    learned: dict[str, torch.Tensor],
+    uncached: SceneTrace,
+    learned: SceneTrace,
 ) -> None:
     def capture(
         grad: bool, programs: torch.Tensor | None = None
@@ -460,8 +488,9 @@ def print_scene_parity_trace(
             learner.forward_precision(),
         ):
             model.forward_distribution(admitted)
-        return trace
+        return trace.stages
 
+    uncached, learned = uncached.stages, learned.stages
     outcomes = {}
     for mode, grad, original in (("no_grad", False, uncached), ("grad", True, learned)):
         repeats = [capture(grad) for _ in range(2)]
@@ -498,8 +527,6 @@ def print_scene_parity_trace(
     )
     if differences["encode_program_tokens"] == 0:
         assert differences["pool_programs"] == 0
-    if differences["printing encode_program_tokens"] == 0:
-        assert differences["printing pool_programs"] == 0
 
 
 def test_tla_scene_scale_bench_declarations() -> None:
@@ -520,6 +547,19 @@ def test_tla_scene_scale_bench_declarations() -> None:
     assert {job.config.rows for job in arms if job.config.scene == wide} == {64, 256}
     score = tla_scene_scale.report().score
     assert score is not None and score.table == "plays"
+
+
+def test_tla_scene_scale_pace_uses_endpoint_recipe() -> None:
+    pace = tla_scene_scale.training_jobs(stage="encoder-pace")
+    endpoints = tla_scene_scale.training_jobs()
+    for probe, endpoint in zip(pace, endpoints, strict=True):
+        assert probe.name != endpoint.name
+        assert probe.seeds == endpoint.seeds == (40901, 40902)
+        assert probe.config == endpoint.config.model_copy(
+            update={"updates": 4, "checkpoint_every": 4}
+        )
+        assert probe.train == endpoint.train
+        assert probe.setup == endpoint.setup
 
 
 def test_scene_scale_rendezvous_waits_for_all_four_writers(

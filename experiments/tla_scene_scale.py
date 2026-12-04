@@ -101,6 +101,9 @@ ENCODERS = ("gru", "transformer")
 ENDPOINT = replace(
     MEDIUM, updates=300, max_hours=4.1, max_usd=Decimal("3"), max_attempts=1
 )
+ENCODER_PACE = replace(
+    ENDPOINT, updates=4, checkpoint_every=4, max_hours=0.40, max_usd=Decimal("0.45")
+)
 ENCODER_COHORT = frozenset(
     f"{encoder}@{seed}" for encoder, seed in product(ENCODERS, ENDPOINT.seeds)
 )
@@ -112,7 +115,12 @@ PROGRESS_DEALS = range(32)
 ANCHOR_DEALS = range(160, 192)
 BenchStage = Literal["bench-a", "bench-b", "bench-encoder-rows"]
 Stage = Literal[
-    "bench-a", "bench-b", "bench-encoder-rows", "encoder-parity", "encoders"
+    "bench-a",
+    "bench-b",
+    "bench-encoder-rows",
+    "encoder-parity",
+    "encoder-pace",
+    "encoders",
 ]
 BENCH_SCENES: dict[BenchStage, tuple[tuple[SceneConfig, int], ...]] = {
     "bench-a": tuple((SceneConfig(160, 5, 8, encoder), 64) for encoder in ENCODERS),
@@ -310,16 +318,18 @@ def training_jobs(
             encoder_probe_job(SceneConfig(160, 5, 8, encoder), revision)
             for encoder in ENCODERS
         ]
-    if stage != "encoders":
+    if stage not in ("encoder-pace", "encoders"):
         return [bench_job(scene, rows, revision) for scene, rows in BENCH_SCENES[stage]]
+    preset = ENCODER_PACE if stage == "encoder-pace" else ENDPOINT
+    prefix = "scene-w160l8-pace" if stage == "encoder-pace" else "scene-w160l8-u300"
     return [
         with_parity_gate(
             tla_trophy.training_job(
-                f"scene-w160l8-u300-{encoder}",
-                preset=ENDPOINT,
+                f"{prefix}-{encoder}",
+                preset=preset,
                 train=train_paired,
                 config=tla_trophy.preset_config(
-                    ENDPOINT, Config, scene=SceneConfig(160, 5, 8, encoder), rows=256
+                    preset, Config, scene=SceneConfig(160, 5, 8, encoder), rows=256
                 ),
                 smoke=tla_trophy.smoke_config(
                     Config, scene=SceneConfig(160, 5, 8, encoder)

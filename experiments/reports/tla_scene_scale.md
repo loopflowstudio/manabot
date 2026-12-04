@@ -1,5 +1,13 @@
 # Scaling Scene on TLA and comparing Transformer vs packed GRU program encoders
 
+**Current u300 status, 2026-12-04.** The four w160l8 runs stopped at the
+warm-printing CUDA BF16 gate. The study has zero u300 policies and zero
+scored deals. The next probe checks the independent printing layout on CUDA
+and measures four-writer pace for both encoders under a USD 1.80 cap. The
+u300 window is priced from the slower arm inside the USD 20 comparison cap.
+
+## Frozen u400 prediction
+
 Can scaling the private Torch Scene policy from `w64l2` to `w160l8` (`5×32`
 heads, depth 8) and `w384l8` (`6×64` heads, depth 8) produce verified
 playing-strength gains on held-out TLA trophy deals at declared cost, and at
@@ -943,6 +951,24 @@ Etude confirmed rental deletion at 16:24:49 UTC and reported about
 USD 0.14 in estimated spend. The four attempts produced zero policies and
 zero scored deals. Further training and wide-run selection await review of
 this parity failure.
+
+### Printing-independent CUDA gate
+
+Each printing now packs and pools its own programs. The collection scope
+keeps the resulting vectors at fixed weights. The learner shares the input
+layouts and recomputes every vector with gradients. The CUDA gate compares
+cold, partial and full printing-cache hits against the learner before and
+after fused Adam with the original 0.002 tolerance. It also checks the two
+encoders' printing vectors and gradients against individual forwards.
+
+The four-writer `encoder-pace` probe uses the 256-stream recipe for four
+updates per writer, with a USD 1.80 cap. Every worker passes the CUDA gate
+before entering the shared training window. The final three updates measure
+pace after first-update initialization and stay separate from the u300 grid.
+
+The Reality Fracture sync adds catalog `224bb26ef7cd`. The replay check
+matched the 26 frozen decision frames and all 132 native and 90 Command
+branches. The catalog's next-state digest is `25db46c5208663e03567b80dd3b04c958b853a94054a048ecaa99f101f31c649`.
 
 ### Wide critic diagnostic
 

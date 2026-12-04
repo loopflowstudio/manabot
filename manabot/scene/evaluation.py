@@ -51,5 +51,4 @@ class SceneSpec:
             rows,
             program_vocabulary(),
             encoder=self.model.encoder,
-            prepare_cards=False,
         )
