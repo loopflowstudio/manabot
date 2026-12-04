@@ -496,5 +496,6 @@ all 50 in the VOW booster index. The five Academy opening fixtures replayed
 their recorded Commands. The authored match kept its 174 decisions and winner,
 with agreement across live, headless and replay at all 175 checkpoints and
 1,050 viewer projection checks. The 14 seeded semantic cases retained their
-outcomes and command counts across 2,810 Commands. The 32 Academy and public
-API tests passed.
+outcomes and command counts across 2,810 Commands. The 230 focused Python
+tests covered Academy, the public API, text and policy observations, archive
+restore, Scene and the pinned pilot. The `bench_states` example compiled.
