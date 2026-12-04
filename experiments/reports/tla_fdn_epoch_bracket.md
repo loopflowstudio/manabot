@@ -28,7 +28,7 @@ At the baseline learning rate (`0.0001` cap, `0.5` decaying numerator), the scre
 - *Learned skill vs. deck strength and seat order:* held-out evaluation draws disjoint pools from the 873 playable held-out TLA pools and 1,655 playable held-out FDN pools with closed decklists. Each deal plays four crossed games (both decks × both seats), using the same 32 deals (128 games) per set at updates 100, 200, and 300, and 64 deals (256 games) per set at update 400.
 - *Rules changes and exposure:* all six arms use the same engine and training commit, v11 observation layout, seed `40902`, from-scratch initialization, and 50/50 per-seat group-balanced training roster (7,859 playable TLA training pools and 14,899 playable FDN training pools). Heuristic scores can be plotted by updates or `training_seconds`. Head-to-head matches pair each candidate against the control at the same update and at the nearest control checkpoint in active seconds within the standing 15% relative tolerance. Earlier checkpoints win ties and unmatched time points stay empty. Etude shares the match results when both comparisons select the same checkpoint pair.
 - *Policy-only compute vs. search:* all evaluations play raw policy checkpoints in `bf16` on owned `mini-r2` with zero search, against the `native-v4` heuristic and head-to-head against the control.
-- *Cost and training health beside strength:* alongside game scores, the screen records Adam steps per update (`numerical/optimizer_steps`), active seconds per update (`3,600 / updates_per_hour`), launcher-recorded USD spend, entropy, KL, critic explained variance (`value_scale/explained_variance`), clip fraction, rejected steps, and RMS log-partition of legal logits (`sqrt(logit_z_loss)`). Training is budgeted at USD 24.00 total across six USD 4.00 / 20-hour slots on one six-slot RunPod L40S, subject to the remaining weekly RunPod allowance.
+- *Cost and training health beside strength:* alongside game scores, the screen records Adam steps per update (`numerical/optimizer_steps`), active seconds per update (`3,600 / updates_per_hour`), launcher-recorded USD spend, entropy, KL, critic explained variance (`value_scale/explained_variance`), clip fraction, rejected steps, and RMS log-partition of legal logits (`sqrt(logit_z_loss)`). Etude enforces a USD 15 experiment ceiling and a USD 2.50 cap on each of six 13-hour slots on one RunPod L40S.
 
 ## Results
 
@@ -59,7 +59,7 @@ Before launching this screen:
 ## Caveats
 
 - **Single-seed design:** once run, all six arms share seed `40902`, so paired-deal intervals describe deal variance on that seed rather than cross-seed replication. Any candidate worth promoting would still need multi-seed confirmation.
-- **Runtime ceiling:** Hitting update 400 within 20 hours requires averaging at most 180 seconds per update, even before setup. The previous six-slot L40S benchmark measured 103.3 seconds per update for the one-epoch recipe. Four-epoch arms may time out before the endpoint. [GPU packing benchmark](gpu_packing_bench.md)
+- **Runtime ceiling:** Hitting update 400 within 13 hours requires averaging at most 117 seconds per update, even before setup. The previous six-slot L40S benchmark measured 103.3 seconds per update for the one-epoch recipe. Four-epoch arms may time out before the endpoint. [GPU packing benchmark](gpu_packing_bench.md)
 
 ## Appendix
 
@@ -98,3 +98,5 @@ Verified with `etude-sdk==0.5.3` against `mini-heart.local`:
 **2026-12-04 UTC — launch held before rental.** Etude validated all six arms at `5786ee7f229b5a410d45f5686722ca151ed76071` and listed no existing runs for `tla_fdn_epoch_bracket`. The mini-heart launcher database was compatible with SDK 0.5.3. MTG-696 omits the amount of the weekly RunPod cap, and the launcher's spending limits are per experiment. The remaining weekly allowance could not be verified. No rental started, no run IDs were assigned, and all checkpoint evaluations remain pending. Experiment spend was USD 0.
 
 **2026-12-04 UTC — evaluation scheduling verified offline.** Equal-update and matched-time evaluations now enter the schedule independently as their checkpoint pairs become available. Both comparisons reuse the same crossed-deal results when their checkpoints coincide.
+
+**2026-12-04 UTC — rental window shortened.** The six-slot target was registered and the USD 15 experiment ceiling set. Etude quoted the L40S at USD 1.09/hour and refused 14 hours under the per-arm caps. The next quote uses 13 hours with the same update target and comparisons.
