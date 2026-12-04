@@ -3191,7 +3191,6 @@ pub enum Effect {
     },
 }
 
-/// How long a player may play cards an effect exiled.
 /// The event a delayed triggered ability created by
 /// [`Effect::CreateDelayedTrigger`] waits for (CR 603.7).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
