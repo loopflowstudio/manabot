@@ -121,96 +121,50 @@ Expected result: all directed CR 608.2 / CR 603.8 / exact-restore tests pass in 
 
 ### Pass 1 — Core CR 608.2 residency and measurements
 
-Completed in `6f6049dbb6` with the clone implementation, one exact stack removal path, v11 and Scene links, and shared rebinding of remembered cards on the stack and in suspended callers.
+Done in `6f6049dbb6`: clone implementation, single `remove_stack_ability` exit, v11/Scene links, shared remembered-card rebinding. Paired release run on Apple M4 Max (`8936514ea` → `6f6049dbb6`): steps 48,976 → 48,682/s, total search 42.675 → 42.039 s, worst reply 1.082 → 1.305 s (+20.7%, over the 1.190 s limit), peak RSS < 40 MiB. The abilities-only borrow reproduced the same digests with a slower worst reply (1.265 → 1.458 s), so it was dropped; patch and samples in `.cache/mtg683/receipts/`. Candidate moved the step count (117,146 → 116,219), the step digest (`14376018159429316568` → `16058576415505462546`) and search digests for seeds 1–3 (`10922039126271956452` → `7386505912605581006`, `8584956419611041454` → `9026070873353183817`, `2451713630975542384` → `5688294875691223032`). `GameState` 3,536 → 3,528 bytes; exact clone traffic unchanged except +2 allocations / +1,416 bytes at Mazemind Tome's suspended scry.
 
-- The diff verifier against pass start `4234bc9e8` passed 2,697 Rust and 292 Python checks in 249.24 s after building the CPython 3.13 dev extension. All 151 directed engine tests passed in 2.91 s, and 19 directed card checks passed in 8.49 s. The pinned v11 pilot passed in 2.32 s and the public API check in 1.31 s.
-- The paired release run on Apple M4 Max compared `8936514ea` with `6f6049dbb6` in candidate/reference/reference/candidate order. Steps were 48,976 → 48,682/s and total search was 42.675 → 42.039 s. Worst reply rose from 1.082 to 1.305 s (+20.7%), above the 1.190 s limit. Peak RSS stayed below 40 MiB.
-- The abilities-only borrow reproduced the clone's step count and all four digests. In its paired run, total search was 43.162 → 43.596 s and worst reply was 1.265 → 1.458 s (+15.3%). The step comparison was affected by a 5.960 s clone sample with 2.950 s of user CPU time and 5,471 involuntary context switches, versus 2.421 s wall and 401 switches for the other clone sample. Keep the clone. The borrow patch and raw samples are in `.cache/mtg683/receipts/`.
-- The reference reproduced the committed Engine Budget digests. The candidate changed the step count (117,146 → 116,219), the step digest (`14376018159429316568` → `16058576415505462546`), and the search digests for seeds 1–3 (`10922039126271956452` → `7386505912605581006`, `8584956419611041454` → `9026070873353183817`, `2451713630975542384` → `5688294875691223032`). Bring the new workloads and worst-reply overage to ship review before adopting a baseline.
-- `GameState` shrank from 3,536 to 3,528 bytes. Exact clone traffic stayed at 27 allocations and 12,371 bytes for the midgame fixture, and 72 allocations and 51,392 bytes for the heavy fixture. At Mazemind Tome's scry choice, retaining the ability added 2 allocations and 1,416 bytes (27 → 29 allocations, 21,684 → 23,100 bytes).
-- The base reproduced all 14 frozen semantic traces. The candidate changed only the state hash at 64 suspended choice checkpoints across 11 traces. All commands, legal action and pending choice digests, event counts, and initial and final checkpoints matched. Pass 3 should reconcile the versioned conformance evidence. The per-case differences are in `.cache/mtg683/receipts/conformance-diff.json`.
+### Pass 2 — Directed rules, observability, exact-restore, CR 603.8 tests
 
-### Pass 2 — Directed rules, observability, exact-restore, and CR 603.8 tests
+Done in `02eb129d86`; 33 directed tests passed, verifier 2,640 Rust + 268 Python checks (`.cache/mtg683/receipts/verify-plan-pass-2.log`).
 
-Completed in `02eb129d86` with directed tests for stack exits, v11 and Scene links, exact restore, nested-cast rebinding and fizzle, and printed and granted state-trigger recurrence.
+### Pass 3 — Docs, evidence reconciliation, verification
 
-The directed debug selection passed all 33 tests in 0.836 s, or 176.37 s including compilation. The verifier against pass start `e3813b2af9` passed 2,640 Rust and 268 Python checks in 676.734 s including the dev extension build. The log is in `.cache/mtg683/receipts/verify-plan-pass-2.log`. The new tests check the v11 rows during resolution. The pinned pilot and paired semantic traces from Pass 1 cover the earlier boundary evidence. The wider reference-to-candidate v11 tensor comparison remains open.
+Done in `78005039b1`/`72792831a8`. Semantic receipt regenerated: exactly 64 v41 checkpoint hashes in 11 cases changed (all suspended ability choices); every command, action-space digest, event boundary and terminal checkpoint matched; consumer pins `conformance/semantic-kernel-w17-v6/evidence-ability-resolution.json`. Packed v11 comparison at 195 boundaries: all 130 equal-state controls matched; each of the 65 suspended choices gained exactly one resolving stack row named by the acting viewer's completion. Verifier at `b74a772dcd` passed 365 Rust + 231 Python checks; the two frozen Academy authority/parity checks failed (finding 1 below).
 
-### Pass 3 — Documentation verification, evidence reconciliation, and full verification
+**Open defect (reproduction).** Academy authority receipt at `8936514ea` reproduces 174 Commands; the candidate runs 175. At command 112 Dragonfly Swarm's ward counters Allies at Last while the ward trigger is now on the stack, so `flow/zones.rs:1279` keeps a `SpellLki.copiable` snapshot (whole `SpellOnStack`, including `spent`'s mana receipt). `flow/interchangeable.rs` counts the receipt's mana sources as referenced, so the South Pole Voyager payment (rev 138) gains a separate Forest tap offer and the Invasion Reinforcements cast (rev 146) gains an extra payment Command (147). Terminal digest `4bd1f083…3b70` → `d6096f41…f3`. Receipts under `.cache/mtg683/receipts/authored-*`.
 
-- Semantic receipt and docs committed in `78005039b1` from pass start
-  `b74a772dcd`. The staged recorder regenerated 14 cases,
-  2,810 commands and 15 Phase rows in 7.72 s. The archived reference
-  `8936514ea` matched the preceding receipt and the earlier candidate matched
-  the new one. The full trace diff changed exactly 64 v41 checkpoint hashes
-  in 11 cases: 37 LookAndSelect, 10 Modal, nine Scry, six Learn and two Discard.
-  Every command, action space and pending-choice digest, event boundary,
-  initial checkpoint and terminal checkpoint matched. The consumer pins
-  `conformance/semantic-kernel-w17-v6/evidence-ability-resolution.json`.
-- Compared default packed v11 offsets and bytes at 192 corpus boundaries and three
-  Mazemind Tome boundaries, from both seats. All 260 viewer observations
-  at the 130 equal-state controls matched across every table. At each of
-  the 65 suspended choices the stack gained exactly one resolving row (34
-  triggered, 31 activated) and the acting viewer's completion named that
-  row. Only `stack`, `relations` and viewer-visible `facts` changed. The other
-  viewer's facts changed in 28 of 65 cases. Per-checkpoint hashes, packed
-  table digests and the comparison are in `.cache/mtg683/receipts/`.
-- **Counterexample for realignment.** The Academy authority reference at
-  `8936514ea` reproduces the checked 174-command receipt byte for byte using
-  the current server. The candidate runs 175 commands. The first four hash
-  changes (after zero-based commands 52, 65, 70 and 89) converge after the
-  next choice. At command 112 Dragonfly Swarm's ward counters Allies at Last
-  and the state hash stops converging. `flow/zones.rs` saves a
-  `SpellLki.copiable` snapshot for a trigger on the stack whose context names
-  the departing spell. Ward now matches that condition during its own
-  resolution. `flow/interchangeable.rs` counts the mana-source references
-  in the retained snapshot's payment receipt. The later South Pole Voyager
-  payment at revision 138 gains a separate Forest tap offer. The Invasion
-  Reinforcements cast at revision 146 gains an explicit payment command at
-  revision 147. Removing that one command aligns every selected offer label
-  and actor. Seat 1 still wins. The terminal digest changes from
-  `4bd1f083b2b857b161a7763d0a8365c2a0e43be9f572044b0664945e82103b70`
-  to `d6096f41bb4c6585c88f230587077ef34aa7ad50b0073c3c38da2d9433bc87f3`.
-  Keep the frozen Academy receipts and realign spell capture before adopting
-  a successor. Exercise ward alongside a pending trigger that can still copy
-  the same departed spell. `flow/retarget.rs` already strips mana from
-  `spell.spent` when copying. `SpellLki` separately records the original
-  spell's total and colors. The paired authority receipts, viewer frames
-  and passing candidate-only replay proof are under
-  `.cache/mtg683/receipts/authored-*`.
-- Move the revised Engine Budget step and search digests and the 20.7%
-  worst-reply increase to ship review. The 1.305 s candidate exceeds the
-  1.190 s ceiling measured against the 1.082 s reference. The borrow produced
-  the same digests and a slower worst reply. The pinned v11 pilot passed.
-- The verifier against `b74a772dcd` passed 365 Rust checks, including all 20
-  semantic-kernel checks, and 231 Python checks in 81.375 s including the
-  dev extension build. Formatting, the Python binding check and the public
-  API check passed. The directed Python run passed 15 tests, including the
-  pinned v11 pilot, stack targets and entry and retarget replay. The two
-  frozen Academy authority and parity checks failed in that 29.81 s run.
-  The bounded fuzz job and broader suites remain with CI.
+### Pass 4 — Retained spell copy holds only what a copy needs; re-judge Engine Budget (next)
+
+1. At the `SpellLki.copiable` capture in `flow/zones.rs:1279`, store `spell.spent.without_mana()` (CR 707.10: a copy needs copiable values, not the lands that paid). `retarget.rs:423` keeps its own strip for a spell still on the stack. No new condition; no resolving-ability exception. *(Concept review 2 Q1 → 1a, recommended, taken headless; for `ship-review`. Passed over: 1b capture only when a waiting trigger can copy the spell — adds an effect scan, worth it only if the extra last-known facts in v11 matter; 1c re-record Academy receipts with the extra Command.)*
+2. Directed test: ward counters a spell while a second trigger that can copy that spell waits beneath it. The copy is still made, and later payment offers group equal untapped lands as the base does.
+3. Replay the two frozen Academy authority and parity checks. Expect 174 Commands and terminal digest `4bd1f083…3b70` restored; state hashes between the counter and the empty-stack release may still differ — if a frozen receipt pins such a point, record it as an explained difference for `ship-review` rather than re-recording.
+4. Rerun the paired release `bench_steps`/`bench_search` once (same order and host as Pass 1). If step/search digests return to baseline, judge worst reply against the 10% budget directly. If they still move, name which behavior moves the games (candidates: the resolving ability as a legal target for a spell cast during it; the CR 714.4 Saga check seeing a resolving chapter ability) before proposing a baseline. *(Concept review 2 Q2 → 2a, recommended, taken headless.)*
+5. Rerun the semantic receipt comparison only if item 1 changes it; otherwise reuse Pass 3's.
+
+Teaches: whether the Academy and Engine Budget drift were entirely the retained mana receipt.
 
 ## Review targets
 
-For the next `concept-review` (after Pass 1–2 code exists):
-- A resolving ability's root frame names its stack row: `effect_execution` emits `return: "finish ability"` plus a `Target::StackAbility` reference, and Scene's completion match has the same arm; a test with a CR 608.2g spell above the resolving ability shows the reference picks the lower row.
-- Every ability exit except `EndTheTurn`'s `exile_stack` (final step, CR 603.4 false "if", CR 608.2b fizzle, CR 701.6b counter) goes through `remove_stack_ability`; `counter_ability` has no index-and-remove of its own; no top-of-stack fast path.
-- `resolve_top_of_stack` clones the resolving ability as it clones a spell; the spell path is unchanged; any borrow exists only if a recorded paired measurement of the clone version exceeded the 10% budget.
-- `FrameCompletion::Priority`'s doc comment describes a root frame with no stack object; `MATCH_STATE_HASH_VERSION`'s comment states why removing an always-absent field keeps 41.
-- `GameState::resolving_state_trigger` is gone, and the CR 603.8 tests (printed and Olivia-granted) pass through suspended resolution and exact restore.
-- A test shows a spell cast during an ability's resolution can target that ability, and its target is gone after the ability finishes.
+For the next `concept-review` (after Pass 4):
+- `SpellLki.copiable` holds a spell with no mana in `spent`; a test with ward countering a spell above a waiting copy trigger shows the copy is still made and later Forest tap offers are grouped as on the base.
+- The two frozen Academy authority/parity checks pass unchanged (174 Commands, base terminal digest), or every remaining difference is a recorded, explained intermediate state hash.
+- One fresh paired `bench_steps`/`bench_search` run after the fix is recorded: either digests match `managym/perf/baseline.json` and worst reply is judged against the 10% budget, or each moved game is attributed to a named rules behavior.
+- Prior six targets (finish-ability token, single exit verb, clone, comments, `resolving_state_trigger` gone, nested-cast targeting) stay met — concept review 2 confirmed all six at `72792831a8`.
 
 ## Shared mechanisms
 
-**Stack residency during resolution (CR 608.2m/n).** A spell or ability stays in `GameState::stack_objects` until its final step; the root frame's completion (`Spell { object }` / `Ability(id)`) removes exactly that object. Spells already did this; PR #724's `resolving_state_trigger` was the workaround for abilities not doing it, and this Task deletes it. MTG-625 (triggered-ability provenance) loses a second `TriggeredAbilityOnStack` copy to keep in step. Prior art, from the review's memory and not re-read: Forge's `MagicStack.resolveStack` peeks the top and removes it in `finishResolving`; XMage's `SpellStack.resolve` peeks and `StackAbility.resolve` removes itself after resolving. Phase not checked. Directed scenario: Pass 2 items 1–2.
+**Stack residency during resolution (CR 608.2m/n).** A spell or ability stays in `GameState::stack_objects` until its final step; the root frame's completion (`Spell { object }` / `Ability(id)`) removes exactly that object. Spells already did this; PR #724's `resolving_state_trigger` was the workaround for abilities not doing it, and this Task deletes it. MTG-625 (triggered-ability provenance) loses a second `TriggeredAbilityOnStack` copy to keep in step. Prior art read from source in concept review 2: Forge `MagicStack.resolveStack` peeks the top and removes it in `finishResolving`; XMage `SpellStack.resolve` peeks and `StackAbility.resolve` removes itself after resolving and on fizzle — both match this branch. Phase (`crates/engine/src/game/stack.rs`) pops into `resolving_stack_entry` with a family of side fields (`resolving_stack_object`, `resolving_trigger_firing`, …) cleared in `finish_resolving_stack_entry` — the shape `resolving_state_trigger` began, and a reason to prefer this one. Directed scenario: Pass 2 items 1–2.
 
-## Review notes (concept review 1, plan only)
+## Review notes (concept review 2, built code at `72792831a8`)
 
-- Verdict: direction right and shrinks the engine; three plan choices worked against it — all now taken into Pass 1 (token naming the resolving row, clone-then-measure, single exit owner).
-- The frame and the stack object both hold the resolving ability's bindings, as for spells; `selection_sampling::trigger_bindings_mut` already updates both. A writer that updates only the frame would be a real divergence for this Task (Pass 1 item 1).
-- An ability removed mid-resolution by another effect: final-step removal finds nothing and does nothing. Checkpoints trained earlier see one more stack row at suspended ability choices; that is the true board, no action.
+- Verdict: concept right and code matches it; all six prior targets met. One mismatch: `SpellLki.copiable` keeps a whole `SpellOnStack` including its mana receipt, which now happens on every ward counter (ward trigger is on the stack while it counters) and changes payment offers via `interchangeable.rs`. Pre-existing coupling made common by this branch → Pass 4 item 1.
+- The +20.7% worst reply compares different games (digests moved) and the borrow showed the clone is not the cause → Pass 4 item 4.
+- Scene finds the resolving ability with its own caller-chain walk, separate from v11's frame projection; reason recorded (an entry replacement or spell announcement can own the prompt). If a third reader appears, add one `Game` "resolving stack object" query.
+- After a ward counter, viewers also get last-known facts for the countered spell until release — true and harmless.
+- Frame and stack object both hold the resolving ability's bindings; `selection_sampling::trigger_bindings_mut` updates both.
 
 ## Deferred findings
 
 - **Removing the existing spell clone in `resolve_top_of_stack`** — File Task (`engine-performance` graph): a speed change with its own before/after, not part of the CR 608.2 rules change.
 - **Converting the 62 `resolution_tests.rs` `EffectFrame::new` sites to back each frame with a real stack ability** — Drop: churn with no behavior behind it; the `Priority` comment rewrite covers the meaning.
+- **Capture `SpellLki.copiable` only when a waiting trigger's effects can copy the spell (review option 1b)** — Drop unless the extra last-known-spell facts in v11 after a ward counter prove to matter; it adds an effect scan.
