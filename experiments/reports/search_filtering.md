@@ -18,14 +18,14 @@ Three sub-questions break down where any gain or cost comes from:
 - **Paired four-game deals and replay admission:** Every match crosses two held-out TLA trophy decks with both native seats in four games, sharing shuffles across adjacent legs and keying common decision draws by deal, native seat, and decision number. Wins score 1, draws ½, and losses 0. A four-game block enters analysis only after all four legs replay cleanly to their recorded terminal outcome. Scheduled, complete, and missing blocks stay visible in every denominator; missing games are never scored as zero and never dropped, and an incomplete panel cannot select a winner.
 - **Stage 1 — Fixed-budget screen (deals 12–15; parent sweep used 0–11):** All 15 search arms play the raw policy across 4 held-out deals (60 four-game blocks, 240 games). Flat arms target 32 total branches per searched root, rounded up to whole physical worlds, with alpha 0.02 and beta 1 throughout. Four depth-12 controls cross the two skip gates (1% floor skip vs 98% confidence gate) with the two root supports (1% root floor vs full root support), recording single-retained shortcuts and forced decisions separately to separate gate effects from root pruning. Under the 98% gate and full root support, five interior policies (unchanged sampling, 1% floor, smallest 95%-mass prefix, top-two actions, and temperature 0.5) are screened at depths 12 and 24. Two determinized PUCT arms run 32 traversals across 2 worlds with full root support and no confidence gate, comparing unchanged interior priors against top-two interior priors.
 - **Timing and diagnostic telemetry:** Policy time is recorded from root encoding through action choice for every decision, including skips, reporting mean, median, and p95 seconds per decision, games per hour, overall and per-deal skip rates, actual branches, simulated Commands, and deepest ply reached per searched root. A blind-spot opportunity is predefined as any root with at least three legal offers, maximum prior below 98%, and a positive offer below 1%; its frequency, low-prior selection rate, and conditional game score are reported alongside all-game score as a descriptive subgroup.
-- **Finalist selection and matched-time calibration (deals 12–15):** Finalists are chosen by screen score against raw (ties broken by lower mean decision time, then arm name): the best of the 10 gated full-root flat arms, the best of the 2 tree arms, and the best of the 8 filtered flat arms to supply the interior rule tested at both horizons. On the same GPU model (`workers=1`, one live game), each finalist and interior comparison arm has its budget scaled by the ratio of incumbent to arm mean seconds (rounded to the nearest integer, minimum 1 rollout or 2 PUCT traversals; incumbent stays at 32) and retimed against raw on deals 12–15 (28 blocks, 112 games), applying the ratio once more if any arm lands outside ±10% of incumbent mean time. Calibration scores are excluded from selection and confirmation.
+- **Finalist selection and matched-time calibration (deals 12–15):** Finalists are chosen by screen score against raw (ties broken by lower mean decision time, then arm name): the best of the 10 gated full-root flat arms, the best of the 2 tree arms, and the best of the 8 filtered flat arms to supply the interior rule tested at both horizons. On the same GPU model (`workers=1`, one live game), each distinct finalist and interior comparison arm has its budget scaled by the ratio of incumbent to arm mean seconds (rounded to the nearest integer, minimum 1 rollout or 2 PUCT traversals; incumbent stays at 32) and retimed against raw on deals 12–15 (24–28 blocks, 96–112 games, depending on finalist overlap), applying the ratio once more if any arm lands outside ±10% of incumbent mean time. Calibration scores are excluded from selection and confirmation.
 - **Stage 2 — Fresh-deal confirmation (deals 16–27) and optional champion replication:** Across 12 fresh deals (8 pairings × 12 deals = 96 four-game blocks, 384 games), confirm the incumbent, flat finalist, and tree finalist against the raw policy; duel the flat finalist against the incumbent and the tree finalist against the flat finalist; compare the selected flat interior filter against unchanged sampling at depths 12 and 24; and duel top-two PUCT against unchanged PUCT. Quote W/D/L and 95% percentile bootstrap intervals over 2,000 resamples of complete four-game deals (shared across arms for paired differences versus raw; direct duels reported separately). Only if width-64 confirmation and the USD 15 ceiling allow, recalibrate on deals 12–15 and repeat confirmation on the width-384 champion.
 
 ## Results
 
-**Result: inconclusive (blocked before play — 0 of 60 screening blocks and 0 of 96 confirmation blocks completed; USD 0.00 spent).**
+**Result: inconclusive.** The launch attempt stopped before play, with 0 of 60 screening blocks and 0 of 96 confirmation blocks completed and USD 0.00 spent on the attempt.
 
-No screening, calibration, confirmation, or champion match was submitted because the configured Etude controller was unreachable, so the run ledger and cumulative USD 15 spending cap could not be verified. Every planned comparison currently stands at 0 complete deals and 100% missing blocks:
+The configured Etude controller was unreachable, so the launch attempt stopped before submission. The run ledger and cumulative USD 15 spending cap could not be verified. No results were delivered for any planned comparison.
 
 - **Decoupled 98% root confidence gate vs 1% root floor:** Unmeasured (0 of 4 screening deals per arm; 0 of 12 confirmation deals). No paired score difference, 95% deal interval, mean or p95 decision time, skip rate, or blind-spot rate was observed.
 - **Interior filtering in flat rollouts (depths 12 and 24):** Unmeasured (0 of 4 screening deals per arm; 0 of 12 confirmation deals at each horizon). Neither finalist selection nor matched-time horizon effects could be evaluated.
@@ -35,9 +35,9 @@ Missing blocks and games are retained in every denominator as missing, never sco
 
 ### Stage 1: Fixed-budget width-64 screen (deals 12–15, each arm vs raw policy)
 
-All 15 arms were resolved offline (60 scheduled four-game blocks, 240 games), with 0 blocks completed and 60 missing.
+Offline validation resolved all 15 arms and their 60 planned four-game blocks (240 games). No blocks were submitted.
 
-| Search arm (vs raw width-64 policy) | Complete / scheduled blocks | Missing games | Score vs raw (95% deal CI) | Mean s / decision | p95 s / decision | Games / hour |
+| Search arm (vs raw width-64 policy) | Complete / planned blocks | Missing games | Score vs raw (95% deal CI) | Mean s / decision | p95 s / decision | Games / hour |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Incumbent: 1% floor skip, 1% root floor, depth 12 | 0 / 4 | 16 / 16 | — | — | — | — |
 | 1% floor skip, full root support, depth 12 | 0 / 4 | 16 / 16 | — | — | — | — |
@@ -60,9 +60,9 @@ All 15 arms were resolved offline (60 scheduled four-game blocks, 240 games), wi
 
 Because Stage 1 produced 0 completed blocks, no finalists were selected, no matched-time budgets were calibrated, and no fresh-deal confirmation or champion replication matches were scheduled.
 
-| Planned stage / pairing | Complete / scheduled blocks | Missing games | Paired score (95% deal CI) | Mean s / decision ratio | p95 s / decision | Games / hour |
+| Planned stage / pairing | Complete / planned blocks | Missing games | Paired score (95% deal CI) | Mean s / decision ratio | p95 s / decision | Games / hour |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Width-64 timing calibration (7 arms vs raw, deals 12–15) | 0 / 28 | 112 / 112 | — | — | — | — |
+| Width-64 timing calibration (6–7 arms vs raw, deals 12–15) | 0 / 24–28 | 96–112 | — | — | — | — |
 | Width-64 confirmation: incumbent vs raw (deals 16–27) | 0 / 12 | 48 / 48 | — | — | — | — |
 | Width-64 confirmation: flat finalist vs raw (deals 16–27) | 0 / 12 | 48 / 48 | — | — | — | — |
 | Width-64 confirmation: tree finalist vs raw (deals 16–27) | 0 / 12 | 48 / 48 | — | — | — | — |
@@ -77,7 +77,7 @@ Because Stage 1 produced 0 completed blocks, no finalists were selected, no matc
 
 - **No playing-strength, latency, or depth finding is supported.** With 0 completed games, neither the pre-play prediction (≥55% for the best screened flat candidate against the incumbent at matched mean time within ±10%) nor its refuting threshold has been tested. The effects of full root support, the 98% confidence gate, flat interior filtering, and top-two PUCT pruning remain open.
 - **No policy-only versus search-assisted or flat versus tree trade-off is settled.** All planned comparisons between raw policy play, incumbent flat search, filtered flat search, and determinized PUCT remain unmeasured.
-- **Operational readiness before launch:** The experiment specification in [`experiments/search_filtering.py`](../search_filtering.py) passed offline Etude validation for all 60 screening matches and both frozen checkpoint artifacts were verified present in R2 at USD 0.00 cost.
+- **Offline checks.** The experiment specification in [`experiments/search_filtering.py`](../search_filtering.py) passed offline Etude validation for all 60 screening matches and both frozen checkpoint artifacts were verified present in R2 at USD 0.00 cost.
 
 ## Recommendation
 
@@ -93,7 +93,6 @@ Because Stage 1 produced 0 completed blocks, no finalists were selected, no matc
 
 ## Caveats
 
-- **Total missingness from infrastructure block:** All 60 screening blocks (240 games) and 96 confirmation blocks (384 games) are missing because the Etude controller was unreachable before submission—not because of game failures, engine errors, or timeouts.
 - **Strongest confound (unmeasured):** Skipping easy roots can lower median latency while shifting the distribution of reached positions and spending substantially more compute on harder remaining roots. Evaluating a candidate therefore requires checking mean time, p95 time, games per hour, skip-rate spread across deals, and blind-spot frequency alongside paired game score once games run.
 - **Single frozen training seed per checkpoint:** Width-64 screening and confirmation evaluate one frozen checkpoint (`seed 40902`, update 1,000), and optional champion replication evaluates one frozen checkpoint from a separate recipe (`seed 65501`, update 800). Deal-level bootstrap intervals quantify uncertainty over held-out deals for that fixed policy, not replication across independent training seeds; confirming that a filtering rule generalizes across training runs would require repeating the finalist duel on additional independently trained checkpoints.
 - **Finite-sample noise floor:** Even after execution, 4 screening deals (16 games per arm) rank candidates only, and 12 fresh confirmation deals (48 games per duel) carry substantial deal-level variance (for context, the parent 12-deal sweep in [`search_sweep.md`](search_sweep.md) had a 31-percentage-point 95% deal interval on a paired difference, −6.3 to +25.0 pp), so modest gains may remain inconclusive at 12 deals.
@@ -103,15 +102,15 @@ Because Stage 1 produced 0 completed blocks, no finalists were selected, no matc
 
 ### Run ledger
 
-No Etude runs were submitted and no rentals were started. Launcher cost recorded once: **USD 0.00** of the **USD 15.00** cumulative experiment cap.
+This attempt submitted no Etude runs and started no rentals. Cost incurred by this attempt was **USD 0.00**. The shared launcher ledger remained unreachable.
 
-| Run ID | Stage | Commit | Scheduled blocks | Complete / missing | Launcher cost (USD) | State |
+| Run ID | Stage | Commit | Planned blocks | Complete / missing | Attempt cost (USD) | State |
 | --- | --- | --- | ---: | ---: | ---: | --- |
 | None submitted | Width-64 screen (deals 12–15) | `a525c91c3` | 60 (240 games) | 0 / 60 | 0.00 | Blocked before submission (Etude controller unreachable) |
-| None submitted | Width-64 calibration (deals 12–15) | — | 28 (112 games) | 0 / 28 | 0.00 | Not scheduled (depends on screen) |
+| None submitted | Width-64 calibration (deals 12–15) | — | 24–28 (96–112 games) | 0 / 24–28 | 0.00 | Not scheduled (depends on screen) |
 | None submitted | Width-64 confirmation (deals 16–27) | — | 96 (384 games) | 0 / 96 | 0.00 | Not scheduled (depends on calibration) |
 | None submitted | Optional width-384 champion replication | — | Conditional | — | 0.00 | Not scheduled |
-| **Total** | | | | | **0.00** | **0.00 / 15.00 USD cap used** |
+| **Total for this attempt** | | | | | **0.00** | |
 
 ### Dated change log
 
@@ -119,7 +118,8 @@ No Etude runs were submitted and no rentals were started. Launcher cost recorded
 - **2026-12-04 (`8f31990c3`).** Implemented the replay-verified paired arena and the 15-arm screen, calibration, and confirmation stages in [`experiments/search_filtering.py`](../search_filtering.py).
 - **2026-12-04 (`a525c91c3`).** Recorded the cumulative Etude limit command (`etude limit set search_filtering --max-usd 15`).
 - **2026-12-04 (`4aca460c9`).** Offline Etude check at `a525c91c3` resolved all 60 screening matches (240 games on deals 12–15), and both checkpoint objects were present in R2. The configured Etude server, `mini-heart.local`, was unreachable over both Tailscale and LAN, so the run ledger and cumulative USD 15 limit could not be verified. This attempt submitted no run and started no rental. The shared `r2://manabot/jobs/search_filtering/` prefix contained no delivered blocks (0/60). Finalist selection and confirmation remain pending.
-- **2026-12-04 (report closeout).** Re-checked Etude status read-only (`ssh: connect to host mini-heart port 22: Operation timed out`), confirmed zero delivered blocks and zero runs, and finalized this report as inconclusive/blocked with no new runs started.
+- **2026-12-04 (report closeout).** Re-checked Etude status read-only (`ssh: connect to host mini-heart port 22: Operation timed out`), found no delivered blocks, and finalized the report with the controller ledger still unavailable.
+- **2026-12-04 (draft review).** Gave each calibration pass its own match identity so Etude records fresh timings when an allocation stays fixed. Validated all planned deals, checked that screen, calibration and confirmation match keys are disjoint, and exercised flat and PUCT choices locally with the frozen width-64 policy. The controller still timed out.
 
 ### Admission checks and frozen artifact identities
 
@@ -132,7 +132,7 @@ No Etude runs were submitted and no rentals were started. Launcher cost recorded
 
 Plain labels in the report correspond to the following arm keys in [`experiments/search_filtering.py`](../search_filtering.py): `incumbent` (1% floor skip, 1% root floor, depth 12), `floor-gate-open` (1% floor skip, full root, depth 12), `confidence-pruned` (98% confidence gate, 1% root floor, depth 12), `flat-{plain,floor,top2,mass95,sharp}-{12,24}` (98% gate, full root, five interior rules at depths 12 and 24), `tree-plain` (PUCT, full root, unchanged interior), and `tree-top2` (PUCT, full root, top-2 interior).
 
-The default Etude declaration schedules 60 width-64 screening matches (240 games). Confirmation schedules eight pairings on each of 12 fresh deals (384 games). Before the first rental, set the shared ceiling with `etude limit set search_filtering --max-usd 15`, and inspect the screen's games per hour and the Etude ledger before reserving the next stage.
+From the repository root, `PYTHONPATH=. uv run etude check experiments/search_filtering.py` resolves the 60 width-64 screening matches (240 games) offline. Confirmation schedules eight pairings on each of 12 fresh deals (384 games). Before the first rental, set the shared ceiling with `etude limit set search_filtering --max-usd 15`, and inspect the screen's games per hour and the Etude ledger before reserving the next stage.
 
 Set `MANABOT_FILTER_BUDGETS` after screening. For example, if the two finalists are depth-24 sharpened flat search and top-two PUCT, and sharpening is the selected filter, the input has this shape (illustrative budgets):
 
@@ -143,4 +143,4 @@ Set `MANABOT_FILTER_BUDGETS` after screening. For example, if the two finalists 
 }}
 ```
 
-With those settings, `MANABOT_FILTER_CALIBRATE=1` schedules only the required timing pairings on the screen deals. Unset the calibration flag for confirmation. Set `MANABOT_FILTER_CHECKPOINT=champion` for the optional bf16 replication and calibrate from the champion's own initial 32-branch timings. Each seating records its resolved policy and allocation.
+With those settings, `MANABOT_FILTER_CALIBRATE=1` schedules the first timing pass on the screen deals. Use `MANABOT_FILTER_CALIBRATE=2` for the retiming pass after adjusting budgets. The two passes have distinct match identities even if some budgets stay fixed. Unset the calibration flag for confirmation. Set `MANABOT_FILTER_CHECKPOINT=champion` for the optional bf16 replication and calibrate from the champion's own initial 32-branch timings. Each seating records its resolved policy and allocation.

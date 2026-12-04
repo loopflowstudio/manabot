@@ -20,7 +20,7 @@ from uuid import uuid4
 from etude.checkpoints import CheckpointRef
 from etude.eval.records import Benchmark, CheckpointPlayer, Environment, Match, Seating
 from etude.eval.result import Result, Row
-from etude.jobs import EvalJob, ExperimentState, TrainingJob
+from etude.jobs import EvalJob, ExperimentState
 from etude.report import Matches, Matrix, Report, Score
 import numpy as np
 from pydantic import BaseModel, Field
@@ -63,6 +63,13 @@ type Interior = Literal["plain", "floor", "top2", "mass95", "sharp"]
 type Gate = Literal["floor", "confidence"]
 ARENA = "tla-search-filtering"
 INTERIORS: tuple[Interior, ...] = ("plain", "floor", "top2", "mass95", "sharp")
+
+
+class FilteringDeal(Deal):
+    # Etude reuses matches by identity, so each timing pass needs its own key.
+    calibration: Literal[0, 1, 2] = Field(
+        default=0, exclude_if=lambda value: value == 0
+    )
 
 
 class Arm(BaseModel, frozen=True, extra="forbid"):
@@ -279,8 +286,8 @@ def choose(
     }
 
 
-def play(match: Match[Deal]) -> Result:
-    deal = Deal.model_validate(match.config)
+def play(match: Match[FilteringDeal]) -> Result:
+    deal = FilteringDeal.model_validate(match.config)
     left, right = match.players
     if (
         not isinstance(left, CheckpointPlayer)
@@ -419,10 +426,6 @@ class Finalists(BaseModel, extra="forbid"):
         return pairs
 
 
-def training_jobs() -> list[TrainingJob]:
-    return []
-
-
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     from experiments.search_filtering import play
 
@@ -433,6 +436,9 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     precision = "bf16" if checkpoint == CHAMPION_CHECKPOINT else "float32"
     arms = screen()
     selection = os.environ.get("MANABOT_FILTER_BUDGETS")
+    calibration = int(os.environ.get("MANABOT_FILTER_CALIBRATE", "0"))
+    if calibration not in (0, 1, 2) or (calibration and not selection):
+        raise ValueError("calibration requires finalist budgets and a pass of 1 or 2")
     phase = "screen"
     indices = range(12, 16)
     pairs = [(name, "raw") for name in arms]
@@ -449,7 +455,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             if budget < (2 if arms[name].method == "tree" else 1):
                 raise ValueError(f"invalid allocation for {name}")
             arms[name] = arms[name].model_copy(update={"budget": budget})
-        if os.environ.get("MANABOT_FILTER_CALIBRATE") == "1":
+        if calibration:
             phase = "calibration"
             pairs = [(name, "raw") for name in sorted(names | {"incumbent"})]
         else:
@@ -462,10 +468,12 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         for name, arm in arms.items()
     }
     seatings = tuple(
-        Seating[Deal](
+        Seating[FilteringDeal](
             name=f"{first} vs {second} on deal {i}",
             players=(players[first], players[second]),
-            config=held_out_deal(i, precision),
+            config=FilteringDeal.model_validate(
+                held_out_deal(i, precision).model_dump() | {"calibration": calibration}
+            ),
             games=1,
             tags=(phase,),
         )
