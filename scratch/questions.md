@@ -1313,3 +1313,30 @@ pilot and mixed-checkpoint replay sufficient evidence for H1? Taken: yes (the
 review's recommendation). Alternative: a fresh champion logits check against a
 recorded receipt; passed over because main's fixture already pins the
 champion's key list and no Scene code reads v11 vocabulary.
+
+## R17 verification
+
+R17 began at `5651d6a4e3570832d3c7c0c836b4b072cf3f2c39`, which already
+contained main's MTG-681 commit `1da9cd3ef`. Running `lf sync main --manual`
+confirmed the integration and left the checkout at that commit. The ledger's
+only additional entries relative to main are the three Scene retirements
+`Scene::PlayerFact::KnownHand`, `Scene::PlayerFact::KnownLibrary` and
+`Rule::CleanupDiscard`. Verification used the shared binder from main.
+
+| Check | Result | Wall time |
+| --- | --- | ---: |
+| Maturin dev extension build and install | Passed | 160.00 s |
+| `tests/model/test_checkpoint_binding.py` | 20 passed, including the u800 champion vocabulary fixture | 20.18 s |
+| `cargo test --locked -p managym-engine --lib cards::token_renames::tests` | All five debug tests passed | 80.09 s |
+| Pinned pilot, mixed Scene/v11 TLA play and package boundaries | 54 passed | 131.44 s |
+| `uv run --no-sync python scripts/public_api.py check` | Matched the public API snapshot | 2.25 s |
+
+The mixed fixture lives at
+`tests/eval/test_vector_eval.py::test_scene_and_v11_share_paired_tla_games`.
+It trained and reopened a Scene checkpoint, replayed four scalar and four
+vector mixed legs and one child game, and routed its v11-only deal to the
+locked MLX 0.32.4 build. The R16 retained-run results are recorded above.
+
+`uv run --no-sync python scripts/verify_plan.py run --base 5651d6a4e3570832d3c7c0c836b4b072cf3f2c39`
+selected zero checks because the sync made no source diff from the pass start.
+The checks above ran directly on the rebuilt checkout. Rental spend was USD 0.

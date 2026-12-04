@@ -67,38 +67,18 @@ G1/G2 (shared per-match device rule in automatic `play_deals` and scalar
 registration, choice 1a) built in R16 `22dd305b4`; review `0c2bb3766`
 (page `scratch/concept-review.html`) met all four R16 targets.
 
-## R16 review (`0c2bb3766`)
+## R17 checkpoint compatibility
 
-- **H1 Older v11 champion fails vocabulary admission on this checkout (Fix
-  here, integration).** The TLA/Foundations champion u800 (writer `0625cde56`)
-  stops at `unexplained record_token key 5219941014` (structure
-  `/EventBinding::Discard`). Main `1da9cd3ef` (MTG-681) already fixes this in
-  `managym/src/cards/token_renames.rs` + `manabot/policy/binding.py` with
-  removed/folded successors and the champion fixture
-  `tests/fixtures/checkpoint-vocabulary-tla-fdn-champion-u800.json`. The branch
-  adds three legitimate Scene retirements to the same ledger. Merge-tree is
-  clean. Blocks Done-when 7 (pre-change v11 checkpoints open) on this checkout.
-  Do not add a Scene-side migration or a blanket ignore for unknown words.
-- **Q1 (review): is main's champion fixture + pinned pilot + mixed replay
-  sufficient after sync?** Taken as recommended (headless): yes.
-- Research readout unchanged: v11 stays the frontier default; a default switch
-  needs the deferred CUDA timing and equal-time comparison.
+The R16 review found that the older TLA/Foundations u800 champion stopped at
+record token `5219941014` (`/EventBinding::Discard`). The main sync at
+`5651d6a4e` brought in the MTG-681 binder, rename ledger and champion fixture
+from `1da9cd3ef`. R17 rebuilt the extension and verified all upstream ledger
+entries, the three Scene retirements, the champion fixture, the pinned pilot
+and mixed replay. [Evidence](questions.md#r17-verification)
 
-## Review targets (R17)
-
-1. Branch synced with main at or after `1da9cd3ef`; `token_renames.rs` keeps
-   main's removed/folded successors **and** the branch's three Scene
-   retirements; native extension rebuilt.
-2. `tests/model/test_checkpoint_binding.py` (including
-   `test_champion_checkpoint_token_vocabulary_binds`) passes on the synced
-   build; the cards-crate rename tests (every successor live and unique,
-   legacy execution tokens classified) pass in debug.
-3. `tests/model/test_pinned_pilot.py` and the Scene/v11 mixed-checkpoint
-   replay (`tests/eval/test_pairing_play.py::test_scene_and_v11_share_paired_tla_games`,
-   retained R16 receipts) still pass; `scripts/public_api.py check` passes.
-
-R17 is local, needs no rental and no schema change. After it, Done when 1–10
-hold at SMALL/MEDIUM evidence and the loop advances to compress.
+Done when 1–10 are met with the SMALL and MEDIUM evidence. The next step is
+compress. v11 is the frontier default. CUDA timing of the batched scorer and
+an equal-time training comparison are deferred.
 
 ## Outcome
 
@@ -413,7 +393,7 @@ inside the v11 active-time budgets.
 - **R13 ML review** (`e4fb564e3`): verified R12d and set the R14 targets.
 - **R14** (`92d870649`, `daa63df75`): sync, batched Scene scoring and the fixed-time readout; ML review `127c1083e` met all three targets.
 - **R15** (`5ece5d18b`). The standing worker selects and records a shared Torch device for Scene deals, Scene refuses unusable learner milestones, and scorer identity binds Scene inference sources. [Evidence](questions.md#r15-implementation-evidence). Review `a14648cdd`: 3/4 targets met; the shared `play_deals` default still fails mixed matches (G1, R16).
-- **R16** (`22dd305b4`). Automatic batch play now routes and records each deal's device, and both scalar callbacks use the match's scoring cache. The retained mixed and v11-only deals replayed on Torch/MPS and MLX in one wave. [Evidence](questions.md#r16-implementation-evidence). Review `0c2bb3766`: 4/4 targets met; H1 champion admission needs main's MTG-681 ledger (R17).
+- **R16** (`22dd305b4`). Automatic batch play routes and records each deal's device, and both scalar callbacks use the match's scoring cache. The retained mixed and v11-only deals replayed on Torch/MPS and MLX in one wave. Review `0c2bb3766` met all four targets and identified the champion admission failure that R17 closes. [Evidence](questions.md#r16-implementation-evidence)
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 

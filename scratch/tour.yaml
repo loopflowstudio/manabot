@@ -1,4 +1,4 @@
-at: 22dd305b4ca71a1a7a4873aaf234e618935faea7
+at: 5651d6a4e3570832d3c7c0c836b4b072cf3f2c39
 first:
   - path: experiments/reports/tla_scene_parity.md
     why: Shows paired strength, training budgets and CPU timings
@@ -6,6 +6,8 @@ first:
     why: Describes automatic device selection and batch receipts
   - path: docs/training.md
     why: Explains rolling Scene saves and learner milestones
+  - path: managym/src/cards/token_renames.rs
+    why: Preserves champion vocabulary and classifies retired Scene words
   - path: manabot/eval/agent_loader.py
     why: Selects a compatible device from checkpoint metadata
   - path: manabot/eval/agents.py
