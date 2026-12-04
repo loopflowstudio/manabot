@@ -1,4 +1,4 @@
-at: d77514370e505a9eb365354c7e5afcb2ac77be81
+at: 8847141d6be8a8f0a2bd860462bd912b0fc6b005
 first:
   - path: managym/README.md
     why: Mana choices for Feed the Cycle and Wolfrider
@@ -19,7 +19,7 @@ first:
   - path: managym/src/flow/interchangeable.rs
     why: Which physical mana sources the rules can exchange
   - path: managym/src/flow/mana/coupled.rs
-    why: Graveyard bindings and reserved sources
+    why: Zero-fee completion and alternative funding for positive fees
   - path: managym/src/flow/mana.rs
     why: Shared feasibility checks preserve every physical offer
   - path: managym/src/flow/proposed_event.rs
@@ -27,7 +27,7 @@ first:
   - path: managym/src/flow/mana/tests.rs
     why: Borrowed costs and partial or excess delve credit
   - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Only two of three equal-output sacrifices qualify
+    why: Positive-fee retry and noninterchangeable sacrifices
   - path: managym/cards/tests/cards/blb.rs
     why: Food choices, graveyard destinations, and paid receipts
   - path: managym/cards/tests/cards/vow.rs

@@ -933,6 +933,26 @@ The last doubling cost 2.78× the instructions and 2.82× the allocation traffic
 
 All 60 payment rows, eight night-entry rows, 20 Feed rows and 15 Wolfrider rows reproduced their respective combined digests (`f67f90ca…`, `676a0ed5…`, `3f64fdb0…`, `43c5610d…`). The 51 observation, continuation and decision-capture records reproduced SHA-256 `bce8f56093ed8cb42aedadc0fb8f625139db49dfb19d8de7e8483257c9d13628`. Feed selection allocated 334,450 and 665,404 bytes at 32 and 64 Foods with one rebuild per size. Its last measured instruction ratio was 2.22×. All 18 debug cache tests, 28 coupled-payment tests, 24 Wolfrider/night/daybound tests and four benchmark self-tests passed. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI. General layer evaluation and priority enumeration remain engine-performance follow-ups.
 
+#### Slice 20 — complete the zero mana fee on the owned game
+
+Pass base `0cbb733fd`, engine `8847141d6`. The preceding review sampled a game clone while funding a zero mana fee. With the counted taps complete, the search now takes the suspended activation from its owned game and passes it through the same spending and native completion code. For a positive mana fee, search still tries a fork so it can produce more mana if that attempt leaves the enclosing cost unpaid.
+
+Cold Wolfrider priority on the M4 Max, with rustc 1.98.1 and the locked release benchmark build. A temporary copy of `bench_states` read process retired instructions immediately around 80 cold action enumerations per size, each on a fresh fork with the payment cache cleared. The ordinary allocation measurement covered one enumeration per size.
+
+| Clones | Instructions, base → slice | Change | Allocated bytes, base → slice | Board rebuilds | Ordered witness digest |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 1,714,502 → 1,450,592 | −15.39% | 857,659 → 674,611 | 8 | 6703639578269800360 |
+| 16 | 4,217,215 → 3,531,083 | −16.27% | 2,119,067 → 1,674,647 | 16 | 9567212435667959152 |
+| 32 | 11,682,174 → 9,894,566 | −15.30% | 5,981,931 → 4,760,639 | 32 | 5339893095597248240 |
+
+Every size offered two priority actions and requested one payment plan. All 15 Wolfrider and 60 payment rows matched on outputs, ordered witnesses and work counters (combined digests `43c5610d…` and `f67f90ca…`). The nine priority, payment and exile observation, continuation and capture records at 8/16/32 matched byte for byte (SHA-256 `ba687ce436be85988eaae50f11a7ec72b3d2e82f81ac2b600da417939e8e0bdb`). The last doubling still costs 2.80× the instructions, compared with 2.77× on this pass base. The earlier 1.90% excess against the stack parent on 761 matched rollouts remains a separate measurement.
+
+The default-feature release controls used the same lockfile and machine. All 512 games reproduced 116,980 steps and digest `14244426205035033196` (36.085B → 36.067B retired instructions, −0.05%). All 120 search decisions reproduced the three score digests, action counts, 22,720 simulations and zero cap hits (678.500B → 677.548B, −0.14%). Each pair ran once, base first. Wall times were 12.22 / 6.61 seconds for games and 448.75 / 410.51 seconds for search on the contended host.
+
+Directed debug checks passed for 46 coupled-payment and layer-cache tests (4m 25s build, 2.27s tests), two Wolfrider tests (2m 32s build, 0.08s tests), and four benchmark self-tests (2m 59s build, 6.18s tests). The Wolfrider restore checked all three exiled cards in the receipt. The positive-fee test exercised a second funding source after spending floating red would have stranded the enclosing cost. The pass verifier against `0cbb733fd` passed at `8847141d6` in 600.441s with 2,386 Rust and 218 Python tests. Full debug Rust, CI Engine Budget and Academy end-to-end checks remain deferred to CI.
+
+Performance review can now isolate the remaining 16→32 cold-priority growth in `bench_states wolfrider-shortfall` before choosing another change in `flow/mana/coupled.rs`. The curated controls compare this slice with its immediate base. The 761 matched rollouts against the stack parent were last measured in the preceding review.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -977,6 +997,8 @@ All 60 payment rows, eight night-entry rows, 20 Feed rows and 15 Wolfrider rows 
 ### Slice 18 — done (`55bb8e349`). Fixed subtype bonuses reuse the board across a cast. Pass 9 traced 2,889 net extra rebuilds to casts on boards with type-counting power abilities.
 
 ### Slice 19 — done (`d77514370`). Card-type counts reuse the board across hand casts. Performance review owns the remaining matched search overhead and cold Wolfrider scaling.
+
+### Slice 20 — done (`8847141d6`). Complete zero-fee mana activations on the owned search game. See the three-size comparison above.
 
 ---
 
