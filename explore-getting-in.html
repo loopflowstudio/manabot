@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MTG-388 · Getting into a game</title>
+<style>
+@font-face { font-family: 'Spectral'; src: url('../academy/ui/static/fonts/Spectral-400-latin.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Spectral'; src: url('../academy/ui/static/fonts/Spectral-600-latin.woff2') format('woff2'); font-weight: 600; }
+@font-face { font-family: 'Work Sans'; src: url('../academy/ui/static/fonts/WorkSans-latin.woff2') format('woff2'); font-weight: 400 600; }
+
+/* Academy's own tokens (academy/ui/src/app.css): neutral grounds, charcoal
+   or near-white ink, colour only on the cards. */
+:root {
+  color-scheme: light;
+  --bg: #ffffff; --surface: #fafaf9; --muted: #f2f2f0; --field: #ffffff;
+  --border: #dadad6; --border-strong: #b4b4ae;
+  --text: #1c1c1e; --text-2: #55555b; --text-3: #67676e;
+  --accent: #1c1c1e; --accent-hover: #3a3a3f; --accent-soft: #ececea; --on-accent: #ffffff;
+  --good: #2f6230; --bad: #9a2019; --warn: #6f5712; --warn-wash: #f6f1e2;
+  --w: #f2ad25; --u: #2f74d0; --b: #9550b4; --r: #e04a18; --g: #46a230;
+  --serif: 'Spectral', Georgia, serif; --sans: 'Work Sans', system-ui, sans-serif; --mono: ui-monospace, Menlo, monospace;
+  --lift: 0 6px 14px rgb(0 0 0 / .18), 0 1px 2px rgb(0 0 0 / .2);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121213; --surface: #1f1f22; --muted: #18181a; --field: #26262a;
+  --border: #323236; --border-strong: #4b4b52;
+  --text: #ececee; --text-2: #a9a9b0; --text-3: #8f8f97;
+  --accent: #ececee; --accent-hover: #d6d6da; --accent-soft: #2a2a2e; --on-accent: #121213;
+  --good: #8cc79a; --bad: #f2846c; --warn: #d9bc66; --warn-wash: #2a271d;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --bg: #121213; --surface: #1f1f22; --muted: #18181a; --field: #26262a;
+  --border: #323236; --border-strong: #4b4b52;
+  --text: #ececee; --text-2: #a9a9b0; --text-3: #8f8f97;
+  --accent: #ececee; --accent-hover: #d6d6da; --accent-soft: #2a2a2e; --on-accent: #121213;
+  --good: #8cc79a; --bad: #f2846c; --warn: #d9bc66; --warn-wash: #2a271d;
+} }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--muted); color: var(--text); font: 15px/1.55 var(--sans); }
+main { max-width: 780px; margin: 0 auto; padding: 40px 16px 96px; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.15; }
+h1 { font-size: 38px; margin: 0 0 8px; }
+h2 { font-size: 27px; margin: 64px 0 6px; }
+p { margin: 8px 0; }
+code { font: 13px var(--mono); background: var(--accent-soft); border-radius: 3px; padding: 1px 4px; }
+.lede { font-size: 17px; color: var(--text-2); }
+.say { color: var(--text-2); max-width: 68ch; }
+.tag { display: inline-block; font: 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 4px 6px; border: 1px solid var(--border-strong); border-radius: 3px; color: var(--text-2); }
+.decision { border-left: 3px solid var(--text); padding: 4px 0 4px 16px; margin: 20px 0; }
+.invented { font-size: 13px; color: var(--warn); background: var(--warn-wash); border-radius: 4px; padding: 6px 10px; margin: 10px 0; }
+ol.questions li { margin: 12px 0; }
+
+/* Segmented control, shared by the page's theme switch and the card. */
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden; }
+.seg button { background: var(--field); color: var(--text); border: 0; padding: 6px 12px; cursor: pointer; font: 13.5px var(--sans); }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+
+/* A screen: Academy's window, wider than the prose column. */
+.screen { width: min(1100px, calc(100vw - 32px)); position: relative; left: 50%; transform: translateX(-50%); margin: 18px 0 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 18px rgb(0 0 0 / .12); overflow: hidden; }
+.bar { display: flex; align-items: center; gap: 22px; padding: 0 20px; height: 46px; background: var(--surface); border-bottom: 1px solid var(--border); font-size: 14px; }
+.bar .brand { font: 600 21px var(--serif); margin-right: 6px; }
+.bar a { color: var(--text-2); text-decoration: none; padding: 12px 0; }
+.bar a.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--text); }
+.bar .right { margin-left: auto; color: var(--text-3); font-size: 13px; }
+.home { max-width: 760px; margin: 0 auto; padding: 28px 20px 36px; display: grid; gap: 22px; }
+
+.resume { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); cursor: pointer; }
+.resume b { font: 600 16.5px var(--serif); }
+.resume .arrow { margin-left: auto; font-weight: 600; }
+.resume small { color: var(--text-3); white-space: nowrap; }
+
+.card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 18px 20px 20px; display: grid; gap: 16px; }
+.rub { font: 600 11.5px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); margin: 0 0 6px; display: flex; justify-content: space-between; }
+.rub span + span { font-weight: 400; letter-spacing: 0; text-transform: none; }
+.group { font: 12px var(--sans); color: var(--text-3); margin: 8px 0 3px 2px; }
+.group:first-of-type { margin-top: 0; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: baseline; width: 100%; text-align: left; padding: 7px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--field); color: var(--text); cursor: pointer; font: inherit; margin-bottom: 4px; transition: transform .12s, box-shadow .12s; }
+.row:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 2px 6px rgb(0 0 0 / .1); }
+.row[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.row b { font: 600 16.5px var(--serif); }
+.row .by { color: var(--text-3); font-size: 13px; margin-left: 8px; }
+.row .rec { font: 12.5px var(--mono); color: var(--text-2); }
+.row:disabled { cursor: not-allowed; background: transparent; }
+.row:disabled b, .row:disabled .by { color: var(--text-3); }
+.row .why { grid-column: 1 / -1; font-size: 13px; color: var(--bad); }
+.row .opt { grid-column: 1 / -1; font-size: 13px; color: var(--text-2); }
+.empty { border: 1px dashed var(--border-strong); border-radius: 6px; padding: 8px 12px; color: var(--text-2); font-size: 13.5px; margin-bottom: 4px; }
+
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 640px) { .sides { grid-template-columns: 1fr; } }
+.pick { position: relative; }
+.pick > button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--field); color: var(--text); cursor: pointer; font: 600 16.5px var(--serif); text-align: left; }
+.pick > button::after { content: '▾'; margin-left: auto; color: var(--text-3); font: 12px var(--sans); }
+.pips { display: inline-flex; gap: 3px; flex: none; }
+.pips i { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .25); }
+.menu { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; min-width: min(460px, 86vw); max-height: 330px; overflow: auto; background: var(--bg); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--lift); padding: 8px; }
+.menu .opt { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 4px; background: none; color: var(--text); cursor: pointer; font: 15.5px var(--serif); text-align: left; }
+.menu .opt:hover:not(:disabled) { background: var(--accent-soft); }
+.menu .opt[aria-selected="true"] { font-weight: 600; }
+.menu .opt:disabled { color: var(--text-3); cursor: not-allowed; }
+.menu .opt small { font: 12.5px var(--sans); color: var(--text-3); margin-left: auto; text-align: right; white-space: nowrap; }
+.menu .opt small.bad { color: var(--bad); }
+.menu .note { font-size: 12.5px; color: var(--warn); padding: 2px 8px 6px; }
+.menu .act { font: 13.5px var(--sans); color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.link { background: none; border: 0; padding: 0; color: var(--text-2); font: 13.5px var(--sans); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.more { border-top: 1px solid var(--border); padding-top: 12px; display: grid; gap: 10px; font-size: 13.5px; color: var(--text-2); }
+.more label { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.more select, .more input { font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--border-strong); border-radius: 4px; padding: 4px 8px; }
+.go { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.btn { font: 600 16px var(--sans); color: var(--on-accent); background: var(--accent); border: 0; border-radius: 8px; padding: 11px 30px; cursor: pointer; }
+.btn:hover:not(:disabled) { background: var(--accent-hover); }
+.btn:disabled { background: var(--accent-soft); color: var(--text-3); cursor: not-allowed; }
+.btn.ghost { background: none; color: var(--text); border: 1px solid var(--border-strong); font-weight: 500; }
+.go .what { font: 15.5px var(--serif); color: var(--text-2); }
+.go .refused { color: var(--bad); font-size: 13.5px; }
+
+.games { width: 100%; border-collapse: collapse; font-size: 14px; }
+.games td, .games th { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+.games th { font: 600 11px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+.games td.d { font-family: var(--serif); font-size: 15px; }
+.w { color: var(--good); font-weight: 600; } .l { color: var(--bad); font-weight: 600; }
+
+/* The mid-game sheet: a schematic of the table, dimmed, with the card over it. */
+.table { position: relative; background: var(--muted); }
+.under { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 230px; }
+.felt { padding: 18px; display: grid; grid-template-rows: 1fr 1fr 78px; gap: 12px; }
+.lane { display: flex; gap: 10px; align-items: center; }
+.pc { width: 62px; height: 86px; border-radius: 4px; border: 1px solid var(--border-strong); background: var(--bg); box-shadow: inset 0 14px 0 var(--c, var(--accent-soft)); }
+.rail { background: var(--surface); border-left: 1px solid var(--border); padding: 14px; font-size: 13px; color: var(--text-3); }
+.scrim { position: relative; background: rgb(0 0 0 / .45); display: grid; place-items: start center; padding: 26px 16px 40px; }
+.sheet { width: min(700px, 100%); box-shadow: 0 18px 50px rgb(0 0 0 / .4); }
+.sheet .warn { font-size: 13.5px; color: var(--warn); background: var(--warn-wash); border-radius: 6px; padding: 8px 12px; }
+
+pre.term { width: min(1100px, calc(100vw - 32px)); position: relative; left: 50%; transform: translateX(-50%); background: #18181a; color: #e6e6e8; border-radius: 8px; padding: 16px 18px; font: 12.5px/1.6 var(--mono); overflow-x: auto; margin: 16px 0 8px; }
+pre.term .p { color: #8f8f97; } pre.term .c { color: #fff; font-weight: 600; } pre.term .no { color: #f2846c; }
+</style>
+</head>
+<body>
+<main>
+  <p><span class="tag">Proposed · MTG-388 design pass · nothing here is built</span></p>
+  <h1>Getting into a game</h1>
+  <p class="lede">Everything between opening Academy and your first decision: who you play, with which decks, where your games are, and the same choices from the command line. The table itself is MTG-384’s and does not change.</p>
+  <div class="decision">
+    <strong>Decision needed:</strong> is this the front door to build? The six questions at the end are the ones a “yes” still leaves open. Every card on this page is live: pick opponents, open the deck pickers, flip the switches.
+    <div style="margin-top:10px"><span class="seg" id="theme"><button data-t="auto" aria-pressed="true">Auto</button><button data-t="light" aria-pressed="false">Light</button><button data-t="dark" aria-pressed="false">Dark</button></span></div>
+  </div>
+
+  <h2>1 · Your first visit</h2>
+  <p class="say">Home is one card. It arrives filled in, so the first game is one click: you, UR Lessons, against Search 64 with GW Allies, which is the matchup <code>managym academy play</code> already defaults to. There is no history yet, so no record column and no Recent games: absent, not zeroed.</p>
+  <div class="screen" id="first"></div>
+  <p class="say">The ladder is the server’s list and nothing else. Trained opponents come from an installed provider; a checkpoint the engine refuses stays in the list, disabled, with the server’s reason. Try <b>Closed</b> decklists with a Search opponent, or an Elemental deck on one side only: Play goes dark and says why, and nothing is changed for you.</p>
+
+  <h2>2 · Coming back</h2>
+  <p class="say">The card holds the last matchup you started. A game still running in this browser gets one line above it. Rows carry your record from this browser’s recorded games; each deck group puts what you played most recently first. Below, your last eight games.</p>
+  <div class="invented">Invented for the sketch: the records, the games in the table, the two kept lists and the two checkpoints. No checkpoint is known to bind to the current world (w17) today, so on day one the Trained group would hold only refused rows. Deck and built-in opponent names are real.</div>
+  <div class="screen" id="back"></div>
+  <p class="say">Under <b>More</b>, “Your side” can be handed to a bot. The button then reads <b>Watch</b>: one card, one matchup, either route. A trained opponent that supports search carries it as a setting on its own row, not as another opponent.</p>
+
+  <h2>3 · Mid-game: the same card, as a sheet</h2>
+  <p class="say"><b>New game</b> in the board’s menu opens this over the table. Starting replaces the game in this tab, and says so first. The top bar loses “New game” and “Current game”; it is <b>Academy · Play · Games</b>.</p>
+  <div class="screen">
+    <div class="table">
+      <div class="under">
+      <div class="felt">
+        <div class="lane"><div class="pc" style="--c:#dcefdc"></div><div class="pc" style="--c:#dcefdc"></div><div class="pc" style="--c:#f3f2ee"></div><div class="pc"></div><div class="pc"></div></div>
+        <div class="lane"><div class="pc" style="--c:#dde9f6"></div><div class="pc" style="--c:#f7e0d6"></div><div class="pc"></div><div class="pc"></div><div class="pc"></div><div class="pc"></div></div>
+        <div class="lane"><div class="pc" style="--c:#dde9f6"></div><div class="pc" style="--c:#f7e0d6"></div><div class="pc" style="--c:#f7e0d6"></div><div class="pc" style="--c:#dde9f6"></div></div>
+      </div>
+      <div class="rail">Turn 6 · your main phase<br>Stack empty</div>
+      </div>
+      <div class="scrim"><div class="sheet" id="sheet"></div></div>
+    </div>
+  </div>
+
+  <h2>4 · Without manabot installed</h2>
+  <p class="say">The installed wheel alone has no provider. The Trained group says how to get one; Search, Random and Passive play as before. Heuristic and Greedy come from manabot and are absent with it.</p>
+  <div class="screen" id="wheel"></div>
+
+  <h2>5 · The same choices from a terminal</h2>
+  <p class="say">One catalog, one set of ids. What <code>opponents</code> prints is what home lists, and each id is the exact string <code>--opponent</code>, Python and the HTTP API accept. From a checkout, <code>./scripts/play</code> passes its arguments to <code>managym academy</code>, so the flags have one owner.</p>
+<pre class="term"><span class="p">$</span> <span class="c">./scripts/play opponents</span>
+id          name        driven by                          available
+heuristic   Heuristic   scripted                           yes
+greedy      Greedy      scripted                           yes
+search-256  Search 256  256 random playouts per action     yes
+search-64   Search 64   64 random playouts per action      yes
+search-16   Search 16   16 random playouts per action      yes
+random      Random      uniform over legal actions         yes
+passive     Passive     passes when it can                 yes
+challenger  challenger  checkpoint · w17 · 1,952 updates   yes
+old-final   old-final   checkpoint · w13 · 14,208 updates  <span class="no">no: trained in w13, engine is w17</span>
+
+<span class="p">$</span> <span class="c">./scripts/play play --opponent heuristic --deck elemental_ur --opponent-deck elemental_gw</span>
+ACADEMY_PLAY_READY {"open": "http://127.0.0.1:8000/?launch=3f9c2a7be1d04c58", ...}
+  Academy: http://127.0.0.1:8000/?launch=3f9c2a7be1d04c58     <span class="p"># opens on your first decision; home is skipped</span>
+
+<span class="p">$</span> <span class="c">./scripts/play play --opponent mtg183</span>
+<span class="no">ACADEMY_PLAY_ERROR</span> {"code": "opponent.unavailable", "message": "no opponent 'mtg183'; known: heuristic, greedy, search-256, ..."}
+<span class="p">$</span> <span class="c">echo $?</span>
+2
+
+<span class="p">&gt;&gt;&gt;</span> <span class="c">academy.opponents()</span>                                  <span class="p"># the same entries, beside academy.new_game(opponent="heuristic")</span></pre>
+  <p class="say"><code>scripts/play-elemental</code> goes: it is pinned to a w13 checkpoint the engine refuses, and <code>./scripts/play play --opponent</code> does its job.</p>
+
+  <h2>What is deliberately not here</h2>
+  <p class="say"><b>Ratings.</b> No Academy code carries one and the only stored ratings are from w13. A number appears when a current-world evaluation produces it, with its pool named. Until then the ladder shows your record. Also out: deck building, accounts, a Stats page and the matchup matrix, mobile, and any change to the board or to how games are recorded.</p>
+
+  <h2>Questions</h2>
+  <ol class="questions">
+    <li><b>Is this the front door?</b> The Club’s play card with a game list below it, over the Notebook (empty on a first visit) and the Lab’s matrix (needs evaluations Academy cannot read yet).</li>
+    <li><b>Which matchup does a first visit open on?</b> Shown: UR Lessons against Search 64 with GW Allies (the CLI default and the one matchup with curated card art). The alternative is Elemental UR against Elemental GW with the strongest opponent installed, which changes with what is installed.</li>
+    <li><b>Where do kept decklists live?</b> Shown: this browser, checked by the server each time. The alternative is on the server beside recordings, shared by everyone who uses it.</li>
+    <li><b>Elemental decks only pair with each other.</b> Shown as the server enforces it today: picking one on a single side disables Play with the reason. Should the card instead move the other side to an Elemental deck and say that it did?</li>
+    <li><b>Does <code>scripts/play-elemental</code> go?</b> It removes a named script.</li>
+    <li><b>A trained w17 opponent</b> is not part of this work and none is known to load today. Should a Task to train or re-admit one be filed, so the Trained group is not all refusals?</li>
+  </ol>
+  <p class="say">Play and Watch remain two contracts under one card; joining them touches recording identity and would be its own Task.</p>
+</main>
+
+<script>
+// ----- The catalog: what GET /api/opponents would serve. -----
+const OPPONENTS = [
+  { id: 'challenger', name: 'challenger', group: 'Trained', by: 'checkpoint · w17 · 1,952 updates', search: true },
+  { id: 'old-final', name: 'old-final', group: 'Trained', by: 'checkpoint · w13 · 14,208 updates', reason: 'trained in w13, engine is w17' },
+  { id: 'search-256', name: 'Search 256', group: 'Search', by: '256 random playouts per action' },
+  { id: 'search-64', name: 'Search 64', group: 'Search', by: '64 random playouts per action' },
+  { id: 'search-16', name: 'Search 16', group: 'Search', by: '16 random playouts per action' },
+  { id: 'heuristic', name: 'Heuristic', group: 'Scripted', by: 'scripted', provider: true },
+  { id: 'greedy', name: 'Greedy', group: 'Scripted', by: 'scripted', provider: true },
+  { id: 'random', name: 'Random', group: 'Scripted', by: 'uniform over legal actions' },
+  { id: 'passive', name: 'Passive', group: 'Scripted', by: 'passes when it can' },
+];
+const GROUPS = ['Trained', 'Search', 'Scripted'];
+const RECORDS = { heuristic: '8–3', 'search-64': '2–5', challenger: '1–4', greedy: '3–0' };
+
+// Bundled names are the pack manifests' display names.
+const DECKS = [
+  { id: 'ur_lessons', name: 'UR Lessons', c: 'ur', group: 'Bundled' },
+  { id: 'gw_allies', name: 'GW Allies', c: 'gw', group: 'Bundled' },
+  { id: 'elemental_ur', name: 'Elemental UR — Spells', c: 'ur', group: 'Bundled', elemental: true },
+  { id: 'elemental_gw', name: 'Elemental GW — Allies', c: 'gw', group: 'Bundled', elemental: true },
+  { id: 'elemental_gr', name: 'Elemental GR — 4 power / pump and cheese', c: 'gr', group: 'Bundled', elemental: true },
+  { id: 'elemental_ub', name: 'Elemental UB — Draw-two control', c: 'ub', group: 'Bundled', elemental: true },
+  { id: 'elemental_uw', name: 'Elemental UW — Tempo', c: 'uw', group: 'Bundled', elemental: true },
+  { id: 'elemental_ug', name: 'Elemental UG — Temur Lessons', c: 'ug', group: 'Bundled', elemental: true },
+  { id: 'elemental_wr', name: 'Elemental WR — Go-wide Allies', c: 'wr', group: 'Bundled', elemental: true },
+  { id: 'elemental_wb', name: 'Elemental WB — Go-wide sacrifice', c: 'wb', group: 'Bundled', elemental: true },
+  { id: 'elemental_rb', name: 'Elemental RB — Sacrifice control', c: 'rb', group: 'Bundled', elemental: true },
+  { id: 'elemental_bg', name: 'Elemental BG — Landfall and sacrifice', c: 'bg', group: 'Bundled', elemental: true },
+  { id: 'kept:1', name: 'UR Lessons, two more counters', c: 'ur', group: 'Yours' },
+  { id: 'kept:2', name: 'Mono-red burn test', c: 'r', group: 'Yours', reason: 'line 14: no card “Lightning Bolt”' },
+];
+// Most recently played first, as the recordings index would order them.
+const RECENT = ['elemental_ur', 'elemental_gw', 'kept:1', 'ur_lessons', 'elemental_ub'];
+const GAMES = [
+  ['L', 'challenger', 'Elemental UR — Spells', 'Elemental GW — Allies', 14],
+  ['W', 'Heuristic', 'Elemental UR — Spells', 'Elemental GW — Allies', 11],
+  ['L', 'Search 64', 'UR Lessons, two more counters', 'GW Allies', 20],
+  ['W', 'Heuristic', 'Elemental UB — Draw-two control', 'Elemental WR — Go-wide Allies', 9],
+  ['W', 'Greedy', 'UR Lessons', 'GW Allies', 12],
+];
+
+const el = (tag, attrs = {}, ...kids) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'on') for (const [e, f] of Object.entries(v)) node.addEventListener(e, f);
+    else if (v === true) node.setAttribute(k, '');
+    else if (v !== false && v != null) node.setAttribute(k, v);
+  }
+  node.append(...kids.filter((kid) => kid != null && kid !== false));
+  return node;
+};
+const pips = (colors) => el('span', { class: 'pips' }, ...[...colors].map((c) => el('i', { style: `background:var(--${c})` })));
+const deck = (id) => DECKS.find((d) => d.id === id);
+const opponent = (id) => OPPONENTS.find((o) => o.id === id);
+
+// The server's answer to POST /api/policies/check, imitated.
+function refusal(s) {
+  const bots = [s.opp, s.youBot].filter(Boolean);
+  if (s.lists === 'closed' && bots.some((id) => id.startsWith('search-') || (id === s.opp && s.search)))
+    return 'Search needs open decklists.';
+  const [you, they] = [deck(s.you), deck(s.they)];
+  const bundledMix = you.group === 'Bundled' && they.group === 'Bundled' && !!you.elemental !== !!they.elemental;
+  if (bundledMix) return 'Elemental decks pair only with each other.';
+  return null;
+}
+
+function ladder(s, view, redraw) {
+  const box = el('div');
+  box.append(el('p', { class: 'rub' }, el('span', {}, 'Opponent'), view.records && el('span', {}, 'your record')));
+  for (const group of GROUPS) {
+    const rows = OPPONENTS.filter((o) => o.group === group && !(view.noProvider && (o.provider || group === 'Trained')));
+    box.append(el('div', { class: 'group' }, group));
+    if (group === 'Trained' && view.noProvider) {
+      box.append(el('div', { class: 'empty' }, 'Install manabot to play trained policies'));
+      continue;
+    }
+    for (const o of rows) {
+      const on = s.opp === o.id;
+      box.append(el('button', { class: 'row', 'aria-pressed': String(on), disabled: !!o.reason, on: { click: () => { s.opp = o.id; s.search = false; redraw(); } } },
+        el('span', {}, el('b', {}, o.name), el('span', { class: 'by' }, o.by)),
+        el('span', { class: 'rec' }, (view.records && RECORDS[o.id]) || ''),
+        o.reason && el('span', { class: 'why' }, o.reason),
+        on && o.search && el('label', { class: 'opt', on: { click: (e) => e.stopPropagation() } },
+          el('input', { type: 'checkbox', checked: s.search, on: { change: (e) => { s.search = e.target.checked; redraw(); } } }),
+          ' + search · 4 worlds, depth 2'),
+      ));
+    }
+  }
+  return box;
+}
+
+function picker(s, side, view, redraw) {
+  const mine = deck(s[side]);
+  const other = deck(s[side === 'you' ? 'they' : 'you']);
+  const open = s.open === side;
+  const box = el('div', { class: 'pick' },
+    el('p', { class: 'rub' }, el('span', {}, side === 'you' ? (s.youBot ? `${opponent(s.youBot).name} plays` : 'You play') : 'They play')),
+    el('button', { 'aria-expanded': String(open), on: { click: () => { s.open = open ? null : side; redraw(); } } }, pips(mine.c), mine.name));
+  if (!open) return box;
+  const menu = el('div', { class: 'menu' });
+  const order = (d) => { const i = view.records ? RECENT.indexOf(d.id) : -1; return i < 0 ? 99 : i; };
+  for (const group of ['Bundled', 'Yours']) {
+    const decks = DECKS.filter((d) => d.group === group && (view.records || group === 'Bundled')).sort((a, b) => order(a) - order(b));
+    menu.append(el('div', { class: 'group' }, group));
+    if (group === 'Bundled' && other.group === 'Bundled')
+      menu.append(el('div', { class: 'note' }, other.elemental
+        ? `The other side is an Elemental deck, which pairs only with Elemental decks.`
+        : `Elemental decks pair only with each other; the other side is ${other.name}.`));
+    if (!decks.length) menu.append(el('div', { class: 'note', style: 'color:var(--text-3)' }, 'No kept lists yet.'));
+    for (const d of decks) {
+      const clash = group === 'Bundled' && other.group === 'Bundled' && !!d.elemental !== !!other.elemental;
+      menu.append(el('button', { class: 'opt', 'aria-selected': String(d.id === mine.id), disabled: !!d.reason, on: { click: () => { s[side] = d.id; s.open = null; redraw(); } } },
+        pips(d.c), d.name,
+        d.reason ? el('small', { class: 'bad' }, d.reason) : clash ? el('small', {}, 'needs the other side changed') : (view.records && order(d) < 99) ? el('small', {}, 'played recently') : null));
+    }
+    if (group === 'Yours') menu.append(el('button', { class: 'opt act' }, 'Add a decklist…'));
+  }
+  menu.append(el('button', { class: 'opt act' }, 'Browse decks and cards'));
+  box.append(menu);
+  return box;
+}
+
+const seg = (s, key, options, redraw) => el('span', { class: 'seg' }, ...options.map(([value, label]) =>
+  el('button', { 'aria-pressed': String(s[key] === value), on: { click: () => { s[key] = value; redraw(); } } }, label)));
+
+function playCard(s, view, redraw) {
+  const why = refusal(s);
+  const who = s.youBot ? opponent(s.youBot).name : 'You';
+  const more = s.more && el('div', { class: 'more' },
+    el('label', {}, 'Your side',
+      el('select', { on: { change: (e) => { s.youBot = e.target.value || null; redraw(); } } },
+        el('option', { value: '' }, 'You'),
+        ...OPPONENTS.filter((o) => !o.reason && !(view.noProvider && (o.provider || o.group === 'Trained')))
+          .map((o) => el('option', { value: o.id, selected: s.youBot === o.id }, o.name)))),
+    el('label', {}, 'Deal', el('select', {}, el('option', {}, 'Fresh deal'), el('option', {}, 'Seed…'))),
+    el('span', {}, 'Priority stops: your turn — main phases, declare attackers; their turn — declare blockers, end step. ', el('button', { class: 'link' }, 'Change')));
+  return el('div', { class: 'card' },
+    ladder(s, view, redraw),
+    el('div', { class: 'sides' }, picker(s, 'you', view, redraw), picker(s, 'they', view, redraw)),
+    el('div', { class: 'controls' },
+      seg(s, 'first', [['play', 'Play first'], ['draw', 'Draw first']], redraw),
+      seg(s, 'lists', [['open', 'Open decklists'], ['closed', 'Closed']], redraw),
+      el('button', { class: 'link', on: { click: () => { s.more = !s.more; redraw(); } } }, s.more ? 'Less' : 'More')),
+    more,
+    view.sheet && el('div', { class: 'warn' }, 'Starting stops the unfinished game in this tab (turn 6 against Heuristic). It stays in Games as interrupted.'),
+    el('div', { class: 'go' },
+      el('button', { class: 'btn', disabled: !!why }, s.youBot ? 'Watch' : 'Play'),
+      view.sheet && el('button', { class: 'btn ghost' }, 'Cancel'),
+      why ? el('span', { class: 'refused' }, why)
+          : el('span', { class: 'what' }, `${who} · ${deck(s.you).name} vs ${opponent(s.opp).name} · ${deck(s.they).name}`)));
+}
+
+function games() {
+  const table = el('table', { class: 'games' },
+    el('tr', {}, ...['', 'Opponent', 'You played', 'They played', 'Turns', ''].map((h) => el('th', {}, h))));
+  for (const [result, opp, you, they, turns] of GAMES)
+    table.append(el('tr', {},
+      el('td', { class: result === 'W' ? 'w' : 'l' }, result === 'W' ? 'Won' : 'Lost'),
+      el('td', {}, opp), el('td', { class: 'd' }, you), el('td', { class: 'd' }, they), el('td', {}, String(turns)),
+      el('td', {}, el('button', { class: 'link' }, 'Review'))));
+  return el('div', {}, el('p', { class: 'rub' }, el('span', {}, 'Recent games'), el('button', { class: 'link' }, 'All games')), table);
+}
+
+function mount(id, state, view) {
+  const root = document.getElementById(id);
+  const draw = () => {
+    const card = playCard(state, view, draw);
+    if (view.sheet) { root.className = 'card sheet'; root.replaceChildren(...card.childNodes); return; }
+    root.replaceChildren(
+      el('div', { class: 'bar' }, el('span', { class: 'brand' }, 'Academy'), el('a', { class: 'on' }, 'Play'), el('a', {}, 'Games'), el('span', { class: 'right' }, 'theme ◐')),
+      el('div', { class: 'home' },
+        view.resume && el('div', { class: 'resume' }, el('span', {}, el('b', {}, 'Continue'), ' — you · Elemental UR — Spells vs Heuristic · Elemental GW — Allies ', el('small', {}, 'turn 6, your decision')), el('span', { class: 'arrow' }, '→')),
+        card,
+        view.records && games()));
+  };
+  draw();
+}
+
+const fresh = { opp: 'search-64', you: 'ur_lessons', they: 'gw_allies', first: 'play', lists: 'open', youBot: null, search: false, more: false, open: null };
+mount('first', { ...fresh }, {});
+mount('back', { ...fresh, opp: 'heuristic', you: 'elemental_ur', they: 'elemental_gw', first: 'draw' }, { records: true, resume: true });
+mount('sheet', { ...fresh, opp: 'heuristic', you: 'elemental_ur', they: 'elemental_gw' }, { records: true, sheet: true });
+mount('wheel', { ...fresh }, { noProvider: true });
+
+document.getElementById('theme').addEventListener('click', (event) => {
+  const choice = event.target.dataset.t;
+  if (!choice) return;
+  if (choice === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = choice;
+  for (const button of event.currentTarget.children) button.setAttribute('aria-pressed', String(button === event.target));
+});
+</script>
+</body>
+</html>
