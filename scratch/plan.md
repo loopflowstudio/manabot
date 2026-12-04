@@ -182,6 +182,32 @@ The scoped verifier selects an engine rebuild and integration tests for
 report changes. Those checks go to CI for this report-only pass. CUDA
 training updates and MLX compaction checks remain deferred.
 
+### Performance review of the completed L4 trials
+
+Advance with padded CUDA evaluation at both measured widths. All 1,536 timed
+deal-trace files matched their recorded SHA-256. Recomputing the comparison
+from the traces reproduced `comparison-recheck.json` byte for byte. Within
+each width, all six timed arms matched on checkpoint registration, heuristic,
+observation capacities, native build, deck order, seats, seeds and execution
+limits for every leg. All 6,144 timed games reached a terminal result and
+passed replay, with zero recorded integrity errors.
+
+At w64, compact matched the Commands and the three speed ratios straddled
+one (1.020×, 1.060×, 0.994×). At w384, compact was faster in every pair
+(2.476×, 2.487×, 2.550×). Four winners changed in each comparison, twice
+in each direction, against zero changes between padded repeats. Both
+compact execution and padded regrouping reached the same maximum legal-logit
+error of 0.125 on the bf16 capture, above the 0.001 gate. The capture alone
+cannot attribute the error specifically to compact execution.
+
+The timed per-deal `performance.json` replay spans covered a median 66.4%
+of w64 padded wall time and 71.7% compact. Champion coverage was 30.1%
+padded and 63.7% compact. These are unions of same-host intervals during
+which at least one replay was active. Replay overlaps play. This evaluation
+benchmark supplies no evaluation share of a training update. Interleaved
+CUDA training updates, MLX compact parity and paired-seed strength at
+equal updates and equal wall time remain unmeasured.
+
 ## Focused checks
 
 ```bash
