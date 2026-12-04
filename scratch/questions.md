@@ -98,3 +98,11 @@ All 19 study and endpoint tests passed. A two-stream CPU benchmark update return
 ## Realign after review `ca8678feb` (2026-12-04)
 
 - The Task steer of 2026-12-04 reopened runtime optimization (both sizes, 16/64/128-row chunks, parity and checkpoint compatibility). Took the review's recommendations headless: chunk-wide numeric projection first with current eager Scene as control; report all six cells and adopt per measured regime; report compile cold cost and break-even before defaulting. All reversible until promotion.
+
+## Pass 6a verification (2026-12-04)
+
+- Started from `882541d4d1236119a448df1c14ae2041843ba7f7`. Chose a fresh `tla_scene_throughput/timing-preparation@60905` address so the sealed timing and strength runs remain independently reproducible. Candidate selection is scoped to the benchmark child until L4 results support adoption.
+- The two-stream CPU smoke ran one complete TLA update per arm with the same seed. Each collected 374 rows in two games and ran 87 learner forwards and Adam steps with 94 optimizer exposures and zero nonfinite results. It wrote both preparation timers. Neither arm had a warm sample.
+- Torch CPU reopened frozen Scene `scene@60904` raw u500 (`1d02babb89b0b1ede8c3d3ed6f7adbea3432f83f832e8005185172f8da129a9c`) using chunk-wide preparation. The eager reader reopened a candidate resave and returned bit-identical logits and values on repeated and reordered rows. The safetensors parameter keys and architecture metadata matched.
+- `uv run --no-sync python scripts/verify_plan.py run --base 882541d4d1236119a448df1c14ae2041843ba7f7` passed 243 checks in 61.517 seconds. The public API snapshot and Etude declaration passed. Package boundaries, Scene checkpoint and multiplicity passed 57 tests, with one device-dependent skip. The new CUDA BF16 parity case awaits the L4.
+- The read-only `bench-rp-l4` quote failed with `RUNPOD_API_KEY is not set`. Etude marked the scheduler loop stale. No rental was queued or billed. Pass 6b owns the timing evidence.

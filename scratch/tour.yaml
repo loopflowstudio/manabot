@@ -1,4 +1,4 @@
-at: faa585b1c49936ae6ec22706038974abba4bde7c
+at: 48b246d48b657e6e0f1066b26cb7321b079db11e
 first:
   - path: experiments/reports/tla_scene_throughput.md
     why: Matched timings, strength estimates, and the incomplete deal
@@ -9,8 +9,14 @@ first:
   - path: manabot/eval/tla_control.py
     why: Delivery selection and four-leg deal scoring
   - path: experiments/tla_scene_timing.py
-    why: Matched timing arms, warm medians, and learner traces
+    why: Reversed L4 pairs, workload summaries, and learner traces
+  - path: manabot/scene/input.py
+    why: Chunk-wide numeric projection in selection order
+  - path: manabot/training/updates/damped_policy.py
+    why: Preparation and transfer timed inside learner forward
   - path: scripts/bench_training_update.py
     why: Per-update measurements from isolated Etude runs
   - path: tests/eval/test_tla_scene_throughput.py
     why: Frozen deals, time windows, and superseding deliveries
+  - path: tests/model/test_scene_vector.py
+    why: Exact prepared arrays, native slots, scores, and gradients

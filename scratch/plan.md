@@ -20,22 +20,20 @@ This reverses the headless realign `8b9e7e81f` that retired runtime work. The ea
 - **Compile adoption needs break-even.** Report cold compile cost and break-even in updates against intended run length before making compile a default.
 - Equal-time study choices (64 deck-disjoint deals, 16-stream strength arm, v11-anchored windows, exploratory framing) stand. Report opener stays frozen; optimization results are a new dated section.
 
-## Review targets (next pass)
+## Parity and timing acceptance
 
-1. `experiments/tla_scene_timing.py` labels each arm with its implementation and groups summaries by (size, execution rows, logical minibatch, implementation). A w160l8 16-row arm no longer pools into the w64l2 summary (today `tla_scene_timing.py:486`); a test fails if it does. Receipts record real rows, exposures, forward counts, Adam steps, peak allocation, GPU UUID; compile startup separate from warm medians; per-block ratios kept. Fresh Etude run address.
-2. Preparation time is instrumented on real learner chunks (`damped_policy.py:350`) and collection separately, over the collected-row denominator, nested phases not summed into totals. The nested damped-policy timer contract (`Minibatches/Forward and loss/Preparation and transfer` → `time/learning/minibatches/forward_and_loss/preparation_and_transfer`) is documented in `docs/experiment-metrics.md`.
-3. Chunk-wide numeric projection: gather raw values across the selected rows, transform each present kind once with its existing readings, emit the same `PreparedScene` (order and absent-kind matrices preserved, one owner for coordinate rebasing). `read_numeric` runs once per present kind per chunk. `tests/model/test_scene_vector.py` repeated/reordered scry rows give identical prepared arrays, individual scores, gradients and native slots versus the row-local path.
-4. Parity harness for any candidate vs eager on fixed rows and weights: every legal log probability and value ≤1e-6 CPU float32 and ≤2e-3 L4 BF16, before and after fused Adam; zero nonfinite steps; batch/individual gradients; multiplicity equivalence; a frozen raw checkpoint reopens under the candidate and a candidate save under the eager reader with unchanged parameter keys and architecture receipt.
-5. One L4 rental times eager vs chunk-wide projection in all six cells (alternate, then reverse), plus w160l8 dispatch/head widths captured. Spend recorded in the report.
+- Compare fixed rows and weights against eager before and after fused Adam. Every legal log-probability and value must agree to 1e-6 in CPU float32 and 2e-3 in L4 BF16, with zero nonfinite steps. Check batch and individual gradients, multiplicity equivalence, and checkpoint reopening in both directions with identical parameter keys and architecture metadata.
+- The six workloads keep separate summaries by size, execution rows, logical minibatch and implementation. Keep each block ratio, actual rows, exposures, forward counts, Adam steps, peak allocation and GPU UUID. Keep compile startup separate from warm medians. Time collection preparation separately from the nested learner preparation and transfer phase, both per collected row. See `docs/experiment-metrics.md`.
 
 ## Passes
 
 Done:
 - **1a** `8b57f7bb9` froze deals, milestone jobs, equal-time admission, CPU scoring. **1b** `4d58d6616` same-host timing harness. **1c** `01c7b73f3`/`7c1d3b447` L4 timing; target met.
 - **2** `25f1c26f5` strength training (4 runs) and admission rows. **3** `e4dad1580` scoring from the sealed tournament. **4** `3233bb233`/`54e1b46fd` SDPA widths, complete-deal tables. **5** `8ea8f1844` binds scores and replays to the cited `TournamentRun`; tables reproduce byte for byte from R2.
+- **6a** `48b246d48` chunk-wide numeric projection, learner preparation timer, six-cell paired Etude job, CPU parity, smoke and frozen checkpoint round-trip.
 
 Remaining (each one paired L4 timing block against eager):
-- **6 — workload-paired harness + host preparation.** Targets 1–5 above. Teaches what share of a whole update preparation is at each size and chunk, and whether removing repeated projection moves warm ms/row.
+- **6b — paired L4 evidence.** Run `experiments/tla_scene_throughput.py --stage timing-preparation` on `bench-rp-l4` when the Etude scheduler can place the job. Read the CUDA parity results, all six warm pairs in `timing.json` and w160l8 dispatch from `profiles/scene/sdpa_receipt.json`. Record spend in the dated report section and verify rental deletion. The first quote failed before placement because the provider credential was unavailable locally and the scheduler reported a stale loop. No rental was queued.
 - **7 — GPU candidates.** (a) `torch.compile` where training actually calls the model: `SceneBlock.forward` (or its message/MLP region if jagged SDPA breaks the graph), reached from `score_batch` (`scene_policy.py:384`); compiling `ScenePolicy.forward` alone leaves both timed paths eager. Check dispatch, graph breaks/recompiles with changing game shapes, cold and warm at both sizes; physical-token bound from `live_tokens.py:66`. (b) 64-step chunked recurrence through the shared `packed_gru` keeping every step output (Scene pools spans, `scene_policy.py:298`), live-prefix hidden state and gradients across boundaries. (c) fused/cheaper additive log-multiplicity bias at `scene_policy.py:68` vs the flash path, fractional counts and expanded gradients. Each must pass target 4's parity; a slower or numerically different trial leaves eager.
 - **8 — promote and report.** Turn winners on by default for their measured regimes, delete the replaced paths, report section with six-cell before/after tables, spend, and native packing trial only if preparation still dominates.
 
@@ -66,7 +64,7 @@ Whole Task `≤ USD 18`; USD 2.36 spent (Etude estimate). Optimization rentals c
 ## Done when
 
 1–5 (met): matched L4 timings with receipts; Scene ≤1.15× v11 (0.837×); BF16 parity; sealed strength scores with replays; public API, boundaries and spend.
-6. Before/after warm ms/row vs eager Scene on one L4 in all six cells (w64l2/w160l8 × 16 / 64 / 128 rows), alternating blocks, with each adopted candidate's parity (target 4) and checkpoint round-trip passing.
+6. Before/after warm ms/row vs eager Scene on one L4 in all six cells (w64l2/w160l8 × 16 / 64 / 128 rows), alternating blocks, with each adopted candidate's parity and checkpoint round-trip passing.
 7. Every adopted candidate is the default in its measured regime with the replaced path deleted; rejected candidates are reported with their numbers.
 8. Equal-time report unchanged except a dated optimization section; public API and package boundaries green.
 
