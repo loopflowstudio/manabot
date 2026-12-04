@@ -4847,7 +4847,7 @@ fn hidden_selection_library_inspections_preserve_known_prefixes_and_refresh_unkn
 /// qualify, and declines when none does.
 #[test]
 fn hidden_library_top_selection_rereads_candidates_in_a_resampled_prefix() {
-    use crate::flow::decision::{EffectFrame, SelectionDomain};
+    use crate::flow::decision::{Decision, EffectFrame, SelectionDomain};
     let player = PlayerId(0);
     let viewer = PlayerId(1);
     let (mut root, _, _) = fixture(player);
@@ -4914,7 +4914,7 @@ fn hidden_library_top_selection_rereads_candidates_in_a_resampled_prefix() {
 /// below zero admits no card, and zero admits only lands.
 #[test]
 fn selection_mana_value_bound_below_zero_admits_no_card() {
-    use crate::flow::decision::EffectFrame;
+    use crate::flow::decision::{Decision, EffectFrame};
     let player = PlayerId(0);
     for (limit, offered) in [(-1, false), (0, true)] {
         let (mut game, _, _) = fixture(player);
