@@ -173,6 +173,43 @@ Both builds completed the same 512 games in 117,146 steps with digest `143760181
 
 **Route to `optimize`.** Scope `engine-measure` to the `search` layer at `consign-replicate/replicate-count` and `consign-replicate/targets`. Determine how much work is required by the growing choice and trigger counts. Pre-existing global search or trigger costs belong in separate `engine-performance` Tasks.
 
+The repeat at `6a617ebba8` (same engine as `f0f27255f7`) reproduced the 384-row guest digest above. The default uninstrumented release binaries ran sequentially under `/usr/bin/time -l` against `9b7f9d32df` on the same M4 Max. The 512-game digest, all three full score digests, action counts and cap hits matched again.
+
+| Workload | Base wall (s) | Candidate wall (s) | Base instructions | Candidate instructions | Instruction change |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps` | 3.05 | 3.13 | 36,899,132,539 | 36,758,095,034 | −0.38% |
+| `bench_search` | 42.53 | 50.15 | 655,763,913,359 | 653,405,808,871 | −0.36% |
+
+Wall times include process startup on a contended host (one-minute load average 81.86 at the start of profiling). They do not establish a throughput change.
+
+### Consign search profile
+
+With N Swiftspears, either checkpoint offers N + 1 choices. Each of four worlds tries every choice once. Casting Consign in each simulation produces N separate prowess triggers, one per Swiftspear. At both checkpoints, all 80, 288 and 1,088 source examinations at N = 4, 8 and 16 yielded a trigger. Each rollout reached its four-step horizon.
+
+| Checkpoint | Instructions per reply, N = 4 | N = 8 | N = 16 |
+|---|---:|---:|---:|
+| Replicate count | 4,921,098 | 10,078,540 | 36,457,385 |
+| Original target | 5,501,024 | 7,978,906 | 23,060,660 |
+
+These are medians of the harness's three replies. A temporary release driver read macOS `proc_pid_rusage(RUSAGE_INFO_V4).ri_instructions` immediately around `flat_mc_scores(4, 1, 23, 4)`, excluding setup and the outer fork. This command runs the stock workload.
+
+```sh
+cargo run --locked --release --features benchmark --example bench_states \
+  --manifest-path managym/Cargo.toml -- consign-replicate --sizes 4,8,16 --layers search
+```
+
+One direct invocation of that release binary retired 753,186,376 instructions including setup and all four checkpoints. Its digest was `369f2a03a222b06ac2c91437302cc0fa6fcf4c1648a45e0de2e5ec117ce47a87`.
+
+The four-world CPU profiles captured only 9 samples inside search at replicate count and 5 at original target. A second diagnostic selected each checkpoint separately and used 16 worlds × 4 rollouts, keeping seed 23, the four-step horizon, the three sizes and the ordinary choices. macOS `sample` at 1 ms captured the following inclusive counts inside `flat_mc_scores`, excluding setup.
+
+| Stack in search | Replicate count (164 samples) | Original target (142 samples) |
+|---|---:|---:|
+| Recompute `legal_x_values` inside `announce_x_action` | 61 | 0 |
+| Advance spell payment (`advance_payment`) | 29 | 38 |
+| Match an event's triggers (`check_triggers_for_event`) | 12 | 12 |
+
+The replicate-count scan alone accounted for 37% of samples at that checkpoint. After the chooser picks one count, the engine prices counts 1 through the first unaffordable value again to test membership. At N = 16 that means 17 affordability probes for each of 68 simulations, including simulations that chose zero. At original target, payment, turn advancement and handling the resulting triggers account for much of the work. General layer rebuild, payment and fork costs remain topics for `engine-performance`. The profile supports one slice here.
+
 ---
 
 ## Build slices (riskiest primitive first)
@@ -186,6 +223,12 @@ Both builds completed the same 512 games in 117,146 steps with digest `143760181
 ### Slice 4 — Composing guests, printings, fixtures, stress states: built in `632c852f0` (cards, reprints/boosters rows, Scryfall rows) and `6e5be7603` (`examples/bench_states/spg.rs`: `necro-pay-life`, `consign-replicate`, `flesh-duplicate-vanishing`, `mind-twist-necro`, `splinter-twin-board`). Directed tests: `tmp` 1, `lrw` 2 (printed-order bullets with Necrodominance; Banishing Light returns mid-resolution per CR 610.3c), `wwk` 2 (cost reduction incl. changeling and Consign countering, tutor), `roe` 5 (copy + end-step exile, LKI, opponent activation, Consign counters delayed trigger, Flesh Duplicate copy keeps vanishing 3). `spg_stress_shapes_reach_their_choices_at_every_size` covers 4/8/16. Deferred: Academy fixture refresh and tour (see handoff record).
 
 ### Slice 5 — Concept-review fixes F2–F4: built in `632148c83`. F2 `EntryChoice::Number(u32)`, no payment cap (`mh3.rs` pays 256 and 300 at 300 life); F3 one `Game::skipped_step` rule read by `skip_steps_if_required` and `step_after_passes` over `turn::position_after` (lib `flow::step_skip_tests`, 2); F4 enumerated `ability_index` for layer `GrantStatic` keyword triggers (`who.rs` `granted_vanishing_triggers_are_distinct_abilities_of_the_grant`), `maximum_hand_size` cites CR 613.11. No finding changes later passes.
+
+### Slice 6 — Validate the chosen replicate count once (planned)
+
+- **Hypothesis.** Validating a single announcement can remove the repeated pricing of every other count from Consign search. The initial decision still needs the full ordered set.
+- **Deletion.** Remove the full `legal_x_values(...).contains(&x)` scan at announcement commit. Share the legality rules with offer generation. Preserve the pending chooser, the existing zero case, affordability, exact-X target bounds, and cast prohibitions that can leave gaps among payable values. Reject illegal direct choices before changing the pending decision. Keep the existing cache and debug checks, observation capacities and native trivial-decision skipping.
+- **Focused check.** Exercise zero, the largest payable count and rejection just above it, Consign and Shattering Spree retargeting, Foggy Swamp Visions' exact-X targets and Void Winnower's filtered X choices in debug. On the stock 4/8/16 search, require the same digest, simulations, cap hits, trigger matches and first payment witnesses. Repeat the scoped instruction reading at N = 16 and keep the change only if replicate-count instructions fall with the redundant scan gone. Check original target as the control and rerun the two uninstrumented release workloads against the recorded digests.
 
 ## Review targets
 All four post-Slice-5 targets met per the concept review at `c5b2ed4c7` (`.lf/scratch/concept-review.html`): uncapped life payment (300 life pays 256 and 300), one `Game::skipped_step` rule, distinct granted `ability_index`, Slice 1–4 checks unchanged. No open target; the remaining review finding (F1) is deferred below.

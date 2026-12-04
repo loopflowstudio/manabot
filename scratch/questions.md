@@ -73,3 +73,7 @@
 - **The cube research ledgers** (`crucible.jsonl`, `gaelaria.jsonl`) are a
   dated roadmap snapshot and keep `"definition": null` for Consign to Memory
   and Mind Twist; the cards are now defined.
+- **Consign sampling.** The ordinary four-world searches finish in milliseconds.
+  For CPU attribution, use 16 worlds and four rollouts on the same decisions
+  and four-step horizon. Use the ordinary four-world replies for instruction
+  counts and score digests.
