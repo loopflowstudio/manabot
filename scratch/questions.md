@@ -9,3 +9,5 @@ I extended the same Gray Ogre recipe and seed to 24 iterations, with full game r
 I kept the padded layout for caller-supplied logits functions. Those functions receive prepared rows and carry no execution profile.
 
 I rebuilt the PR branch on MTG-677’s published head. It carries the measured search implementation and the checkpoint-admission prerequisite from MTG-681. The original comparison commits and catalog remain available in the local `archive/mtg-693-comparison` branch for reproducing the recorded results.
+
+I chose the RunPod RTX 4090 as the first fallback because its configured template preserves the L4 request's CPU and RAM minimums and cost less than the quoted L40S. Both timing arms must use the same rental.
