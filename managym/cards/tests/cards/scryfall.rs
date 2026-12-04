@@ -167,6 +167,29 @@ fn fdn_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet() {
     }
 }
 
+#[test]
+fn fra_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet() {
+    let fra = cards_printed_in("fra").unwrap();
+    let spg = cards_printed_in("spg").unwrap();
+    let guests = BTreeSet::from([
+        "lea.mind_twist",
+        "lrw.austere_command",
+        "m21.sublime_epiphany",
+        "mh3.consign_to_memory",
+        "mh3.necrodominance",
+        "mid.consider",
+        "roe.splinter_twin",
+        "tmp.root_maze",
+        "who.flesh_duplicate",
+        "wwk.eye_of_ugin",
+    ]);
+    assert_eq!(fra.len(), 285);
+    assert!(guests.is_disjoint(fra));
+    assert!(guests.is_subset(spg));
+    let expected = fra.union(&guests).copied().collect::<BTreeSet<_>>();
+    assert_eq!(cards_in_booster("fra").unwrap(), &expected);
+}
+
 /// Every Crimson Vow definition is a main-set booster card, so a refresh that
 /// drops its printing rows would reject it from VOW Limited decks.
 #[test]
@@ -187,9 +210,7 @@ fn every_vow_definition_is_in_the_vow_booster_pool() {
 
 #[test]
 fn non_limited_products_and_unflagged_sets_have_no_booster_index() {
-    for set in [
-        "acr", "plst", "spg", "tle", "fra", "sos", "hob", "msh", "tmt",
-    ] {
+    for set in ["acr", "plst", "spg", "tle", "sos", "hob", "msh", "tmt"] {
         assert!(
             cards_printed_in(set).is_some(),
             "missing printings for {set}"

@@ -433,7 +433,7 @@ def test_tla_booster_format_includes_exactly_the_main_set_and_bonus_sheet() -> N
 
 
 def test_limited_booster_sets_report_missing_indexes() -> None:
-    for code in ("spg", "tle", "plst", "fra", "sos"):
+    for code in ("spg", "tle", "plst", "sos"):
         with pytest.raises(
             ValueError, match=rf'no booster index for "{code}".*Limited\(cards\)'
         ):
@@ -466,6 +466,22 @@ def test_fdn_booster_format_includes_exactly_the_foundations_special_guests() ->
         assert [issue.card_name for issue in fdn.issues({"Forest": 39, name: 1})] == [
             name
         ]
+
+
+def test_fra_booster_format_includes_main_set_and_special_guests() -> None:
+    fmt = Limited.of_boosters(["fra"])
+    limited = fmt.cards
+    main = Constructed.of_sets(["fra"]).cards
+    ids = _card_ids()
+    assert main.sum() == 285
+    assert limited.sum() == 295
+    assert (limited & main).sum() == 285
+    assert main[ids["Ajani Resolute"]]
+    assert not main[ids["Necrodominance"]]
+    assert fmt.issues({"Ajani Resolute": 1, "Necrodominance": 1, "Swamp": 38}) == []
+    assert [
+        issue.card_name for issue in fmt.issues({"Force of Negation": 1, "Swamp": 39})
+    ] == ["Force of Negation"]
 
 
 def test_limited_booster_sets_union() -> None:

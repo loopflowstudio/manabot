@@ -3,8 +3,9 @@
 Pass the downloaded .jsonl.gz file after rebuilding the extension for the
 current catalog. Join the authored printing by Scryfall ID, then collect the
 sets and booster pools of all printings with the same Oracle ID. Booster pools
-use Scryfall's booster flags for standalone sets and the paired bonus sheets
-for cross-set slots. A set without flags has no index.
+use Scryfall's booster flags or WHOLE_SET_BOOSTERS for standalone sets and
+the paired bonus sheets for cross-set slots. A set without flags has an
+index only if WHOLE_SET_BOOSTERS lists it.
 """
 
 import argparse
