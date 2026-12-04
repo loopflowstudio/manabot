@@ -499,12 +499,13 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
     };
     assert!(misplaced_value_reads(&source_buff).is_empty());
 
+    // Combat supplies the attacking creature as the source.
     let source_unblockable = PrintedCharacteristics {
         name: "Witness".into(),
         statics: vec![StaticAbility::CantBeBlockedIf(fire)],
         ..Default::default()
     };
-    assert_eq!(misplaced_value_reads(&source_unblockable).len(), 1);
+    assert!(misplaced_value_reads(&source_unblockable).is_empty());
 }
 
 #[test]
