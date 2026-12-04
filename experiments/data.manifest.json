@@ -71150,6 +71150,22 @@
    "sha256": "a1f2cf7f15409ccf2da366110e9e6e899e1c014b7815438cda5cfeb528ab77e1",
    "bytes": 11979
   },
+  "experiments/data/search_sweep/l4-w384l8-first-compact-decisions.json": {
+   "sha256": "fc28a4bd9546c937c31a245cb373d9775fccd6905d44526c1b2116b45d2b8b03",
+   "bytes": 32303
+  },
+  "experiments/data/search_sweep/l4-w64-compact-decisions.json": {
+   "sha256": "57c81cdf1cf6513204489d47069a8a1a5bb8513c34d0933ff9e7aed1bdb96756",
+   "bytes": 32454
+  },
+  "experiments/data/search_sweep/l4-w64-matched-comparison.json": {
+   "sha256": "2ac0b72602bea84badfcc5c558f114d2e90aa29a3edfefcfefdabc244c7385f3",
+   "bytes": 65319
+  },
+  "experiments/data/search_sweep/l4-w64-padded-decisions.json": {
+   "sha256": "0315c613d1732c6c4425a92204c312e3bace3fa00c0eae2e2ee7ff769372ab4d",
+   "bytes": 32434
+  },
   "experiments/data/search_sweep/laptop-latency.jsonl": {
    "sha256": "a42b6486d11701088ccd2f7bfdc8d0fc9235ebda207877349ac64aacd19e1dea",
    "bytes": 37005

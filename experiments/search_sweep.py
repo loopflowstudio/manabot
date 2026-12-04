@@ -822,9 +822,9 @@ BENCH_CHECKPOINTS: tuple[tuple[str, CheckpointRef, dict[str, object]], ...] = (
     ("ataraxos-w64", GPU_CHECKPOINT, {"bucketed_shapes": False, "live_tokens": False}),
     ("ataraxos-w64-compact", GPU_CHECKPOINT, COMPACT_COMPARISON),
     (
-        "ataraxos-w384l8-matched",
+        "ataraxos-w384l8-paired",
         CHAMPION_CHECKPOINT,
-        {**COMPACT_COMPARISON, "compare_forward_rows": 256},
+        {**COMPACT_COMPARISON, "compare_forward_rows": 256, "compare_repeats": 3},
     ),
 )
 
@@ -1227,24 +1227,21 @@ def run_matched_comparison(
             live_tokens=config.live_tokens,
         ) as (_, candidate_session),
     ):
-        # Warm up both arms on every position.
-        for position in selected:
-            offers = len(position.obs.action_space.actions)
-            budget = ataraxos_budget(
-                offers, rollouts=config.rollouts, depth=config.depth
-            )
-            for sess in (baseline_session, candidate_session):
-                sess.reset_timings()
-                record_position(
-                    position,
-                    sess,
-                    worlds=budget.worlds,
-                    depth=budget.depth,
-                    threads=config.threads,
-                    forward_rows=config.compare_forward_rows,
-                )
-
-        # Exact behavior + sampled Command parity check on each position.
+        receipt_path = output_dir / "matched-comparison.json"
+        result: dict[str, object] = {
+            "gpu": torch.cuda.get_device_name(),
+            "cuda": torch.version.cuda,
+            "torch": torch.__version__,
+            "evaluator": candidate_session.runner_identity,
+            "forward_rows": config.compare_forward_rows,
+            "candidate": {
+                "bucketed_shapes": config.bucketed_shapes,
+                "live_tokens": config.live_tokens,
+            },
+            "parity": parity_rows,
+            "pairs": pairs,
+        }
+        # Trace parity on each position while warming both arms.
         for position in selected:
             offers = len(position.obs.action_space.actions)
             budget = ataraxos_budget(
@@ -1310,6 +1307,7 @@ def run_matched_comparison(
                     ),
                 }
             )
+            atomic_json(receipt_path, result)
 
         # Alternating timed repeats (A-B, B-A, A-B, ...) per position.
         for position in selected:
@@ -1365,21 +1363,7 @@ def run_matched_comparison(
                         "phases": profiler_seconds(sess.profiler),
                     }
                 pairs.append(pair_entry)
-
-    result: dict[str, object] = {
-        "gpu": torch.cuda.get_device_name(),
-        "cuda": torch.version.cuda,
-        "torch": torch.__version__,
-        "evaluator": candidate_session.runner_identity,
-        "forward_rows": config.compare_forward_rows,
-        "candidate": {
-            "bucketed_shapes": config.bucketed_shapes,
-            "live_tokens": config.live_tokens,
-        },
-        "parity": parity_rows,
-        "pairs": pairs,
-    }
-    atomic_json(output_dir / "matched-comparison.json", result)
+                atomic_json(receipt_path, result)
     return result
 
 

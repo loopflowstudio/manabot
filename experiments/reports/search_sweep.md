@@ -107,6 +107,8 @@ time by **5.1–6.1×** (`20.9–24.9 s` down to **`3.77–4.18 s`** across 5
 alternating pairs per position, zero overlap between ranges), while matching
 **120,080 of 120,080 simulated Commands** bit-for-bit across all three positions.
 GPU compute per decision drops from **`11.0 s`** to **`0.56–0.61 s`**.
+The compact width-384 champion in bf16 completes the same full budget in
+**6.95–8.34 s** across the three position medians.
 
 ### Why padded CUDA forward took 13.9 s
 
@@ -183,10 +185,11 @@ median wall time; receipt in `.runs/search-profile/l4-baseline/cuda-profile-rece
 
 Each checkpoint uses the same seed-42 open-deck positions on turns 3, 6, and
 9, with 1,000–1,002 root rollouts at depth 40. Both arms load the same weights
-and use the checkpoint's recommended CUDA precision. Five timed pairs per
-position alternate arm order in one process after warmup. A separate run
+and use the checkpoint's recommended CUDA precision. Timed pairs per
+position alternate arm order in one process after warmup. An untimed run
 traces the sampled Command indices at each branch and ply and compares the
-sampled root offer. The width-64 run used `rp-l4-s2-e08a8696787c`.
+sampled root offer. The width-64 run used `rp-l4-s2-e08a8696787c`, with
+five timed pairs per position and one forward per ply.
 
 | Turn | Baseline decision median (range) | Compact decision median (range) | Paired speedup (range) | Forward median (base → compact) | Prepare (base → compact) | H2D GB (base → compact) | Differing Commands | Max target / leaf diff |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -195,10 +198,16 @@ sampled root offer. The width-64 run used `rp-l4-s2-e08a8696787c`.
 | 9 | 20.87 s (20.18–25.68) | **4.07 s** (4.04–4.12) | **5.08×** (4.99–6.34×) | 13.98 → 1.062 s (13.5×) | 4.14 → 0.93 s | 19.95 → 2.53 GB | 0 / 40,080 | 2.4×10⁻¹¹ / 6.3×10⁻⁷ |
 
 The first champion run (`search_sweep/ataraxos-w384l8@42`, `85ab6dbc1`)
-completed nine compact bf16 timings. Padded bf16 ran out of CUDA memory on
-its first warmup at 1,000 rows when fact encoding requested another 5.86 GiB
-on the 22.04 GiB L4. The matched retry caps both arms at 256 rows per
-forward and keeps the same positions, rollouts, depth, and precision.
+used `tla_fdn_champion/w384l8@65501` raw at update 800. Its nine compact
+bf16 timings averaged 7.82 s, including 4.81 s in forward and 2.99 s of that
+waiting for CUDA. These runs fit each ply into one forward. Padded bf16 ran
+out of CUDA memory on its first warmup at 1,000 rows when fact encoding
+requested another 5.86 GiB on the 22.04 GiB L4. The first matched retry
+(`search_sweep/ataraxos-w384l8-matched@42`, `97d650234`) capped both arms at
+256 rows and reached its 30-minute deadline before delivering the comparison.
+The next run uses three timed pairs per position, keeps both arms at 256
+rows, and uses the untimed Command trace to warm each position. It saves
+the receipt after each trace and each timed pair.
 
 ### Remaining limiters and next steps
 

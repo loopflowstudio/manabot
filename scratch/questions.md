@@ -78,3 +78,8 @@ From the performance pass (2026-12-03):
     padded 1,000-row warmup. Keep the full search budget and the normal
     compact Flame measurements. Reduce the forward batch only in the matched
     comparison and use a fresh job address to preserve the first run.
+
+35. **Use three timed pairs for the champion.** The five-pair comparison
+    reached its 30-minute limit. Use the untimed trace pass as warmup and
+    save each comparison as it finishes. The positions, rollouts, depth,
+    precision, and 256-row cap stay the same.
