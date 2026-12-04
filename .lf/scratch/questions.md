@@ -193,3 +193,10 @@ that revision. The live audit removes the 36 HOB 2 judgments backed by directed
 tests and keeps the five that still need them. The old ledger cites a
 Goblin-town Flunkies test for Down, Down to Goblin-town, so that Saga's
 obligation remains open.
+
+## MTG-706 performance comparison
+
+Use the Task's synchronized merge base `8936514ea0` for the budget comparison.
+The earlier revision at the top of the plan dates the card audit. For the two
+trigger-order searches, include size 12 because their size-4 rollouts can
+finish choosing the trigger order within the four-step horizon.

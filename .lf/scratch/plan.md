@@ -247,6 +247,81 @@ For `card-perf` (`managym/examples/bench_states/hob.rs`, registered in Slice 6):
 
 ---
 
+## Card performance check
+
+**Route to `optimize`.** The default `bench_search` used 2.24% more retired
+instructions on this branch with identical action scores. Scope
+`engine-measure` to that regression and the search replies at four HOB
+checkpoints: `amass-army-choice/army`, `gandalf-spark-division/targets`,
+`head-of-hunt-wrath/wolves` and `along-crooked-way-mass-exile/triggers`.
+Pre-existing shared engine costs belong in `engine-performance` Tasks.
+
+### Curated matchup
+
+Built the same locked release examples at the synchronized Task base and
+candidate, using the workspace default members without the `benchmark`
+feature. Each binary ran once with its default arguments on the same host.
+`/usr/bin/time -l` measured the process directly.
+
+| Workload | Base `8936514ea0` instructions | Candidate `b3b7644e24` instructions | Change |
+|---|---:|---:|---:|
+| `bench_steps` | 36,870,708,673 | 37,356,792,548 | +1.32% |
+| `bench_search` | 653,034,819,459 | 667,654,619,757 | +2.24% |
+
+Both builds completed all 512 games in 117,146 steps with digest
+`14376018159429316568`. Search matched at every decision on legal action
+count and matched each seed's full score digest, with 40 decisions per
+seed and zero simulation caps.
+
+| Search seed | Simulations | BLAKE3 score digest on both builds |
+|---|---:|---|
+| 1 | 8,640 | `e4955bc8b7e09297bcc86f3a6f9f391cfd81fe7333f1e1d431b4110d4c88fe8a` |
+| 2 | 7,360 | `ae1e20eb60e423777d2105a57cc675bf4449fb3c791e428a69d4a62b38c8e087` |
+| 3 | 6,784 | `70c447c18e3c0622f63a2b85a784b155b01e49eab6472a7e98e6d3478300cc64` |
+
+### HOB boards
+
+Measured candidate `b3b7644e24` on an Apple M4 Max with macOS 26.7.4 and
+Rust 1.98.1. The release `bench_states` harness ran all six HOB recipes at
+N = 4, 8 and 16, through every default layer. Payment calls and expanded
+payment states were zero in all 315 rows. To measure the work in each cell,
+a temporary copy of the example read macOS `ri_instructions` immediately
+around the layer operation. Values below are medians of three, excluding
+fixture setup and the harness's outer fork. The copy reproduced every stock
+work counter and digest.
+
+| Recipe | Search checkpoint | Instructions per search reply, millions (4 / 8 / 16) | Simulations per reply | Instructions to resolve the spell or ability, thousands (4 / 8 / 16) |
+|---|---|---:|---:|---:|
+| `bard-draw-chain` | replacement | 5.61 / 5.54 / 5.71 | 8 / 8 / 8 | 203 / 217 / 243 |
+| `amass-army-choice` | army | 4.67 / 10.44 / 28.67 | 16 / 32 / 64 | 174 / 210 / 293 |
+| `along-crooked-way-mass-exile` | triggers | 4.14 / 2.51 / 5.56 | 16 / 32 / 64 | 161 / 237 / 393 |
+| `head-of-hunt-wrath` | wolves | 4.97 / 3.04 / 8.07 | 16 / 32 / 64 | 190 / 313 / 568 |
+| `gandalf-spark-division` | targets | 8.49 / 16.46 / 40.07 | 28 / 44 / 76 | 107 / 129 / 174 |
+| `eagles-kicked-bounce` | upkeep | 6.82 / 10.64 / 20.71 | 8 / 8 / 8 | 199 / 321 / 641 |
+
+The resolution column measures one `step:resolve` through the next decision.
+For Bard that step reaches the first replacement choice. Gandalf's subsequent
+`divide` checkpoint used 4.02 / 4.89 / 6.97 million instructions at eight
+simulations each. Selecting one Army cost 101 / 125 / 170 thousand instructions
+and selecting one Gandalf target cost 67 / 84 / 120 thousand. Search from those
+choices grew to 6.14× and 4.72× the size-4 instruction count, respectively.
+
+Four steps can finish ordering four simultaneous triggers. Sizes 8, 12 and
+16 keep the rollout in the larger queue and use 32, 48 and 64 simulations.
+Across those sizes, Head's `wolves` search took 3.04 / 5.24 / 8.07 million
+instructions. Along's `triggers` search showed a smaller increase at
+2.51 / 3.99 / 5.56 million. Doubling the larger queue from 8 to 16 cost
+2.65× for Head and 2.22× for Along. The Eagles upkeep search took
+10.64 / 15.56 / 20.71 million at a fixed eight simulations across the same
+three sizes.
+
+Stock all-layer digests, with the six recipes in harness order, were
+`924688d1e805726190d2c5fe9b5d27bf147a088092f1331bd93ed59ccff67641`
+for `--sizes 4` (105 rows) and
+`b922d65b52fe45f7c506e6f8457325ab334b5a12651bcf37d3940bb75f989ea2`
+for `--sizes 8,16` (210 rows). Peak RSS was 42 MiB at size 4. A 4× projection
+for size 16 was 167 MiB on the 128 GiB host. The larger run peaked at 42 MiB.
+
 ## Build slices
 
 Finished slices (details in their commits and the commit messages):
