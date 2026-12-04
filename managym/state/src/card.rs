@@ -845,6 +845,7 @@ pub fn materialize_one_color_mana(
     amount: i32,
     chosen_color: bool,
     creature_purposes: &[crate::mana::CreatureManaPurpose],
+    restriction: Option<&crate::mana::ManaRestriction>,
     chosen: Option<&crate::permanent::EntryChoice>,
 ) -> Effect {
     use crate::{
@@ -855,7 +856,7 @@ pub fn materialize_one_color_mana(
     if amount == 0 {
         return Effect::add_mana(Mana::default());
     }
-    let restriction = (!creature_purposes.is_empty()).then(|| {
+    let chosen_type = (!creature_purposes.is_empty()).then(|| {
         let mut purposes = BTreeSet::new();
         if let Some(EntryChoice::CreatureType(t)) = chosen {
             for p in creature_purposes {
@@ -871,6 +872,7 @@ pub fn materialize_one_color_mana(
         }
         ManaRestriction::only_predicates(purposes)
     });
+    let restriction = chosen_type.or_else(|| restriction.cloned());
     let output = |color: Color| {
         let mut amounts = [0; 6];
         amounts[color as usize] = amount.min(u8::MAX as usize) as u8;
@@ -1061,14 +1063,20 @@ impl ActivatedAbilityDefinition {
                 amount: EffectValue::Fixed(amount),
                 chosen_color,
                 creature_purposes,
+                restriction,
             },
             _,
         )) = self.mana_parts()
         else {
             return;
         };
-        self.effects[0] =
-            materialize_one_color_mana(*amount, *chosen_color, creature_purposes, chosen);
+        self.effects[0] = materialize_one_color_mana(
+            *amount,
+            *chosen_color,
+            creature_purposes,
+            restriction.as_ref(),
+            chosen,
+        );
     }
 
     /// The concrete outputs of a mana ability: a leading effect adding one of

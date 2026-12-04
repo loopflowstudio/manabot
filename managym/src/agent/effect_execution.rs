@@ -569,7 +569,7 @@ impl<'a> Projection<'a> {
         self.field("last known definition", &spell.definition_id);
         self.field(
             "last known spell",
-            &(spell.mana_value, &spell.colors, spell.spent),
+            &(spell.mana_value, &spell.colors, spell.spent.total()),
         );
         if !spell.profile.is_front() {
             self.field("last known spell profile", &spell.profile);
@@ -598,7 +598,7 @@ impl<'a> Projection<'a> {
                 name,
                 spell.mana_value,
                 spell.colors.len(),
-                spell.spent
+                spell.spent.total()
             )
         });
     }

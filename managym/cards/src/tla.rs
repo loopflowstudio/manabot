@@ -9221,6 +9221,7 @@ fn the_legend_of_kyoshi() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     chosen_color: false,
+                    restriction: None,
                     creature_purposes: vec![],
                     amount: ObjectSelector::each_you_control(CardPredicate::creature())
                         .property(ObjectProperty::Power, Aggregate::Max)
@@ -10916,6 +10917,7 @@ fn white_lotus_tile() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     chosen_color: false,
+                    restriction: None,
                     creature_purposes: vec![],
                     amount: ObjectSelector::each_you_control(CardPredicate::default()).property(
                         ObjectProperty::Subtypes(SubtypeCategory::Creature),

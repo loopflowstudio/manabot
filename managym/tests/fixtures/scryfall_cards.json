@@ -24767,5 +24767,35 @@
     "power": "2",
     "toughness": "2",
     "type_line": "Legendary Creature — Dwarf Noble"
+  },
+  "Smaug, Wicked Worm": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [
+      "Flying",
+      "Treasure"
+    ],
+    "mana_cost": "{3}{B}{R}",
+    "name": "Smaug, Wicked Worm",
+    "oracle_text": "Flying\nWhen Smaug enters, create X tapped Treasure tokens, where X is the number of artifacts your opponents control.\nWhenever you cast a spell, if mana from a Treasure was spent to cast it, you draw a card and lose 1 life.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Dragon"
+  },
+  "Woodland Weavemaster": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Vigilance"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Woodland Weavemaster",
+    "oracle_text": "Vigilance\nWhenever another Elf you control enters, this creature gets +1/+1 until end of turn.\n{T}: Add X mana of any one color, where X is this creature's power. Spend this mana only to cast Elf spells and activate abilities of Elf sources.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Elf Druid"
   }
 }

@@ -742,6 +742,12 @@ pub enum Condition {
     /// Resolution only: the spell whose casting triggered the ability
     /// matches [predicate] ("If that spell is a Lesson").
     TriggeringSpellMatches(CardPredicate),
+    /// The spell whose casting triggered the ability, as it is or last
+    /// existed on the stack, was cast with mana an object matching
+    /// [predicate] produced ("if mana from a Treasure was spent to cast
+    /// it", CR 601.2h, CR 106.3). Sacrificing such an object for another
+    /// cost spends no mana from it.
+    TriggeringSpellManaFrom(CardPredicate),
     /// Resolution only: the frame's primary target was a card in a
     /// graveyard that this resolution exiled, and it matches [predicate]
     /// ("If a creature card is exiled this way").
@@ -953,7 +959,8 @@ impl Condition {
             Self::AllOf(items) | Self::AnyOf(items) => items.iter().any(|item| item.reads(read)),
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
-            | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
+            | Self::TriggeringSpellMatches(_)
+            | Self::TriggeringSpellManaFrom(_) => read == ContextRead::TriggeringObject,
             Self::Not(inner) => inner.reads(read),
             _ => false,
         }
@@ -980,6 +987,9 @@ impl Condition {
             Self::CastFrom { .. } => Needs::FRAME.union(Needs::SOURCE),
             Self::TriggeringHadCounters => Needs::TRIGGERING,
             Self::TriggeringMatches(predicate) => {
+                Needs::TRIGGERING.union(Needs::predicate(predicate))
+            }
+            Self::TriggeringSpellManaFrom(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))
             }
             Self::TriggeringSpellMatches(predicate) => Needs::FRAME
@@ -3171,6 +3181,10 @@ pub enum Effect {
         /// Allowed uses of this mana, bound to its source's chosen creature type.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         creature_purposes: Vec<crate::mana::CreatureManaPurpose>,
+        /// A fixed spend restriction on this mana (CR 106.6): "Spend this
+        /// mana only to cast Elf spells and activate abilities of Elf sources".
+        #[serde(skip_serializing_if = "Option::is_none")]
+        restriction: Option<crate::mana::ManaRestriction>,
     },
 
     /// `first` fights `second` (CR 701.14); records the excess damage dealt to

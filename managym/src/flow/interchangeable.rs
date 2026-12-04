@@ -358,6 +358,8 @@ impl<'a> ReferenceCensus<'a> {
         }
 
         for lki in spell_lki.values() {
+            lki.spent
+                .visit_referenced_objects(|obj| self.mark_object(obj));
             if let Some(copiable) = &lki.copiable {
                 self.walk_spell_on_stack(&copiable.spell);
             }

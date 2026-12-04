@@ -34,6 +34,7 @@ fn uncharted_haven() -> CardDefinition {
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 1.into(),
                     chosen_color: true,
+                    restriction: None,
                     creature_purposes: vec![],
                 }],
                 ..Default::default()
@@ -65,6 +66,7 @@ fn secluded_courtyard() -> CardDefinition {
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 1.into(),
                     chosen_color: false,
+                    restriction: None,
                     creature_purposes: vec![
                         CreatureManaPurpose::Cast,
                         CreatureManaPurpose::Activate,

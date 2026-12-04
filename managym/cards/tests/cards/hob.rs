@@ -3439,3 +3439,149 @@ fn dain_tax_cant_be_paid_by_the_attacker_tapping_for_mana() {
         "a lone Elves has no affordable attack"
     );
 }
+
+mod treasure_provenance {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, Scenario},
+        inspect::{now, permanent_named, tapped, zone_of},
+        play::{
+            activate_named, cast_card, choose, enter_and_settle, resolve_everything, select_card,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::{ObjectId, PlayerId, Target},
+            stack_object::StackObject,
+            zone::ZoneType,
+        },
+    };
+
+    fn hand(s: &Scenario) -> usize {
+        s.game().state.zones.size(ZoneType::Hand, PlayerId(0))
+    }
+
+    /// Smaug on player 0's battlefield and an untapped Treasure beside it.
+    fn board(names: &[&str]) -> Scenario {
+        let mut names = names.to_vec();
+        names.push("Smaug, Wicked Worm");
+        let mut s = five_color_unfunded_setup(&names);
+        s.allow_priority_floats();
+        enter_and_settle(&mut s, "Smaug, Wicked Worm");
+        s.game_mut().create_token("token.treasure", PlayerId(0));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s
+    }
+
+    /// Sacrifice the Treasure for a floating {G}, then cast Llanowar Elves
+    /// with it.
+    fn cast_elves_with_treasure(s: &mut Scenario) -> ObjectId {
+        let elves = move_to_hand(s, "Llanowar Elves");
+        activate_named(s, "Treasure Token", 0);
+        choose(s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
+        assert!(s
+            .battlefield_permanents_named(0, "Treasure Token")
+            .is_empty());
+        cast_card(s, elves);
+        let elves = now(s, elves);
+        assert_eq!(zone_of(s, elves), Some(ZoneType::Stack));
+        elves
+    }
+
+    /// Smaug's entry counts the artifacts its controller's opponents
+    /// control and creates that many Treasures, tapped.
+    #[test]
+    fn smaug_creates_a_tapped_treasure_per_opposing_artifact() {
+        let mut s = five_color_unfunded_setup(&["Smaug, Wicked Worm"]);
+        for _ in 0..2 {
+            s.game_mut().create_token("token.treasure", PlayerId(1));
+        }
+        enter_and_settle(&mut s, "Smaug, Wicked Worm");
+        let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+        assert_eq!(treasures.len(), 2);
+        assert!(treasures.iter().all(|treasure| tapped(&s, *treasure)));
+    }
+
+    /// "If mana from a Treasure was spent to cast it" reads the mana's
+    /// producer (CR 601.2h), checked as Smaug triggers and again as it
+    /// resolves, from the spell's last known information once it has been
+    /// countered (CR 603.4). Sacrificing a Treasure for a non-mana cost
+    /// spends no mana from it.
+    #[test]
+    fn smaug_wicked_worm_reads_actual_treasure_mana_not_sacrifice_history() {
+        let mut s = board(&["Llanowar Elves"]);
+        let before = hand(&s);
+        cast_elves_with_treasure(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 2, "Smaug triggered");
+        resolve_everything(&mut s);
+        assert_eq!(hand(&s), before + 1);
+        s.assert_life(0, 19);
+
+        let mut s = board(&["Llanowar Elves", "Counterspell"]);
+        let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+        s.set_player_mana_pool(1, "UU");
+        let before = hand(&s);
+        let elves = cast_elves_with_treasure(&mut s);
+        assert!(matches!(
+            s.game().state.stack_objects.first(),
+            Some(StackObject::Spell(spell)) if spell.object == elves
+        ));
+        s.pass_priority();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == counter),
+        );
+        assert!(s.choose_target(Target::StackSpell(elves)));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
+        assert_eq!(hand(&s), before + 1, "the countered spell still draws");
+        s.assert_life(0, 19);
+
+        let mut s = board(&["Deadly Dispute"]);
+        let treasure = permanent_named(&s, "Treasure Token");
+        let treasure = s.game().state.permanents[treasure].as_ref().unwrap().object;
+        s.set_player_mana_pool(0, "1B");
+        let dispute = move_to_hand(&mut s, "Deadly Dispute");
+        cast_card(&mut s, dispute);
+        select_card(&mut s, treasure);
+        assert_eq!(zone_of(&s, now(&s, dispute)), Some(ZoneType::Stack));
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1,
+            "a Treasure sacrificed as a cost spent no mana"
+        );
+    }
+}
+
+/// Woodland Weavemaster adds X mana of one color for its power as it is
+/// when tapped, after another Elf's entry pumped it, and that mana pays
+/// only for Elf spells and abilities of Elf sources (CR 106.6).
+#[test]
+fn woodland_weavemaster_adds_its_power_in_elf_only_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, ready},
+        play::{activate_named, cast_card, castable, choose},
+    };
+    use managym::agent::action::Action;
+
+    let mut s =
+        five_color_unfunded_setup(&["Woodland Weavemaster", "Llanowar Elves", "Giant Growth"]);
+    s.allow_priority_floats();
+    enter_and_settle(&mut s, "Woodland Weavemaster");
+    ready(&mut s, "Woodland Weavemaster");
+    enter_and_settle(&mut s, "Llanowar Elves");
+    let growth = move_to_hand(&mut s, "Giant Growth");
+    let elves = move_to_hand(&mut s, "Llanowar Elves");
+    activate_named(&mut s, "Woodland Weavemaster", 0);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
+    let pool = &s.game().state.players[0].mana_pool;
+    assert_eq!(pool.total(), 2, "power 2 after the Elf's entry");
+    assert!(
+        !castable(&mut s, growth),
+        "{{G}}{{G}} can't pay for a non-Elf spell costing {{G}}"
+    );
+    assert!(castable(&mut s, elves));
+    cast_card(&mut s, elves);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}

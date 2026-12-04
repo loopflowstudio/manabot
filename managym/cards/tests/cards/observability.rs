@@ -1453,6 +1453,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::AddOneColorManaValue {
             chosen_color: false,
+            restriction: None,
             creature_purposes: vec![],
             amount: ObjectSelector::each_you_control(CardPredicate::default()).property(
                 ObjectProperty::Subtypes(SubtypeCategory::Creature),
@@ -1815,6 +1816,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CardsThisWayMatch(_) => "Condition::CardsThisWayMatch",
         Condition::ObjectsShareColor { .. } => "Condition::ObjectsShareColor",
         Condition::TriggeringSpellMatches(_) => "Condition::TriggeringSpellMatches",
+        Condition::TriggeringSpellManaFrom(_) => "Condition::TriggeringSpellManaFrom",
         Condition::Moved => "Condition::Moved",
         Condition::TargetControlledByYou => "Condition::TargetControlledByYou",
     }
@@ -1899,6 +1901,7 @@ fn condition_witnesses() -> Vec<Condition> {
             of: Box::new(ObjectSelector::CardsThisWay),
         },
         Condition::TriggeringSpellMatches(CardPredicate::subtype("Lesson")),
+        Condition::TriggeringSpellManaFrom(CardPredicate::subtype("Treasure")),
         Condition::Moved,
         Condition::TargetControlledByYou,
     ]

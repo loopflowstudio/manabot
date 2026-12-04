@@ -560,6 +560,7 @@ fn weaver_of_blossoms() -> CardDefinition {
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 2.into(),
                     chosen_color: false,
+                    restriction: None,
                     creature_purposes: vec![],
                 }],
                 ..Default::default()
@@ -6598,6 +6599,7 @@ fn natures_embrace() -> CardDefinition {
         effects: vec![Effect::AddOneColorManaValue {
             amount: 2.into(),
             chosen_color: false,
+            restriction: None,
             creature_purposes: vec![],
         }],
         ..Default::default()

@@ -209,6 +209,7 @@ fn new_horizons() -> CardDefinition {
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 2.into(),
                     chosen_color: false,
+                    restriction: None,
                     creature_purposes: vec![],
                 }],
                 ..Default::default()

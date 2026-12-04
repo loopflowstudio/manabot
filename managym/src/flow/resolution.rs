@@ -834,7 +834,7 @@ impl Game {
                         Some(PropertyValue::Number(i32::from(spell.mana_value)))
                     }
                     ObjectProperty::ManaSpent => {
-                        Some(PropertyValue::Number(i32::from(spell.spent)))
+                        Some(PropertyValue::Number(i32::from(spell.spent.total())))
                     }
                     ObjectProperty::Colors => Some(PropertyValue::colors(&spell.colors)),
                     ObjectProperty::CardTypes => Some(PropertyValue::card_types(

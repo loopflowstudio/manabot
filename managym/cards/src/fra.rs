@@ -3699,6 +3699,7 @@ fn loot_the_nexus() -> CardDefinition {
                     amount: ObjectSelector::each_you_control(CardPredicate::creature())
                         .property(ObjectProperty::Power, Aggregate::Distinct),
                     chosen_color: false,
+                    restriction: None,
                     creature_purposes: Vec::new(),
                 }],
                 ..Default::default()
@@ -5522,6 +5523,7 @@ fn room_of_refuge() -> CardDefinition {
                     effects: vec![Effect::AddOneColorManaValue {
                         amount: 1.into(),
                         chosen_color: true,
+                        restriction: None,
                         creature_purposes: vec![],
                     }],
                     ..Default::default()

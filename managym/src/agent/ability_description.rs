@@ -994,6 +994,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "at least two of {} share a color",
             selector_description(triggering, of)
         ),
+        Condition::TriggeringSpellManaFrom(predicate) => format!(
+            "mana from a {} was spent to cast it",
+            predicate_description(predicate, "permanent")
+        ),
         Condition::TriggeringSpellMatches(predicate) => format!(
             "that spell is a {}",
             predicate_description(predicate, "spell")
@@ -2709,7 +2713,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         CounterUnlessPays { cost, exile } => format!("Counter the spell unless its controller pays {}{}",payment_description(cost), if *exile { ". If it is countered this way, exile it instead of putting it into its owner's graveyard" } else { "" }),
         TargetCreaturesDealPowerDamageToLastTarget => "Each chosen creature except the last target deals damage equal to its power to the last target".into(),
         Earthbend { count, what } => { let count = value_description(triggering, count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
-        AddOneColorManaValue { amount, chosen_color, creature_purposes } => {
+        AddOneColorManaValue { amount, chosen_color, creature_purposes, restriction } => {
             let color = if *chosen_color { "the chosen color" } else { "any one color" };
             let mut description = format!("Add X mana of {color}, where X is {}", value_description(triggering, amount));
             if !creature_purposes.is_empty() {
@@ -2718,6 +2722,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                     crate::state::mana::CreatureManaPurpose::Activate => "activate an ability of a creature source",
                 }).collect();
                 description.push_str(&format!("; spend only to {} of the chosen type", uses.join(" or ")));
+            }
+            if let Some(restriction) = restriction {
+                description.push_str(&format!("; spend only on {}", restriction.describe()));
             }
             description
         },

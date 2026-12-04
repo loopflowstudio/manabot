@@ -14,7 +14,7 @@ use managym_state::{
         TargetCostReduction,
     },
     effect::Modification,
-    mana::{Mana, ManaCost},
+    mana::{Mana, ManaCost, ManaRestriction},
     payment::How,
     permanent::CounterKind,
     predicate::{CardPredicate, SourceRelation},
@@ -31,6 +31,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         balin_loremaster(),
         bifur_melodic_rider(),
         dain_lord_of_the_iron_hills(),
+        smaug_wicked_worm(),
+        woodland_weavemaster(),
         most_decrepit_old_bird(),
         my_precious(),
         thranduil_sindarin_liege(),
@@ -2639,6 +2641,89 @@ fn balin_loremaster() -> CardDefinition {
                     vec![],
                 ])],
             )],
+            ..Default::default()
+        },
+    )
+}
+
+fn smaug_wicked_worm() -> CardDefinition {
+    let text_box = "Flying\nWhen Smaug enters, create X tapped Treasure tokens, where X is the number of artifacts your opponents control.\nWhenever you cast a spell, if mana from a Treasure was spent to cast it, you draw a card and lose 1 life.";
+    hob_creature(
+        "hob.smaug_wicked_worm",
+        "19cc91f0-e724-41ac-b6d8-9a293bd63b42",
+        "Smaug, Wicked Worm",
+        "{3}{B}{R}",
+        &["Dragon"],
+        (5, 5),
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![
+                Ability::enters(vec![Effect::CreateToken {
+                    token: "token.treasure".into(),
+                    count: ObjectSelector::each(
+                        Scope::controlled_by(Actor::Opponent),
+                        CardPredicate::card_type(CardType::Artifact),
+                    )
+                    .count(),
+                    tapped_and_attacking: false,
+                    tapped: true,
+                    base_pt: None,
+                }]),
+                Ability::Triggered {
+                    condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
+                    intervening_if: Some(Condition::TriggeringSpellManaFrom(
+                        CardPredicate::subtype("Treasure"),
+                    )),
+                    effects: vec![
+                        Effect::draw_cards(1.into()),
+                        Effect::LoseLife {
+                            player: PlayerSelector::You,
+                            amount: 1.into(),
+                        },
+                    ],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn woodland_weavemaster() -> CardDefinition {
+    let text_box = "Vigilance\nWhenever another Elf you control enters, this creature gets +1/+1 until end of turn.\n{T}: Add X mana of any one color, where X is this creature's power. Spend this mana only to cast Elf spells and activate abilities of Elf sources.";
+    hob_creature(
+        "hob.woodland_weavemaster",
+        "fe2b4bcf-56de-44d3-83af-aeb27f82c25e",
+        "Woodland Weavemaster",
+        "{1}{G}",
+        &["Elf", "Druid"],
+        (1, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::another_you_control(CardPredicate::subtype("Elf")),
+                },
+                intervening_if: None,
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::pump(1, 1),
+                )],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::AddOneColorManaValue {
+                    amount: ObjectSelector::This
+                        .property(ObjectProperty::Power, Aggregate::Sum)
+                        .non_negative(),
+                    chosen_color: false,
+                    creature_purposes: vec![],
+                    restriction: Some(ManaRestriction::only(["Elf"], ["Elf"])),
+                }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
     )
