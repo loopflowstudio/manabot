@@ -16,6 +16,9 @@
 - **`tla-v3` cohort owner (outward).** Recommended: steer MTG-662 to also pin
   the `tla-v3` `MEDIUM` cohort. Alternative: a separate Task. For `ship-review`.
 
+- The evaluator uses Etude’s saved checkpoint order for the last save at each
+  update, including saves on a continuation.
+
 # MTG-671 open questions
 
 - **CR 601.2g/h payment order (needs a person).** The engine offers one interleaved

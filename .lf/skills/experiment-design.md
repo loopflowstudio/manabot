@@ -41,23 +41,16 @@ recipe forward by integrating verified wins into its defaults.
 5. If the experiment needs software beyond its module, land that as an
    ordinary PR from this checkout first.
 
-For standing `tla-v3` trials (`w384l8`, 1 epoch, `minibatch_rows=256`,
-`IterationSchedule(steps=4000, reference_steps=10_000)`), `MEDIUM` runs 800
-updates (`checkpoint_every=100`, 44 h / $6.00 / 8 attempts per seed) and `LARGE`
-runs 4,000 updates (`checkpoint_every=200`, 140 h / $18.00 / 16 attempts).
-Against frozen `tla-v2` controls (`u400` / `u2000`), equal-time endpoints are
-released once a save beyond the controls' mean final active time cannot
-improve the pairing, or the candidate line ends, and
-equal-update endpoints score at the highest shared grid update (`u400` /
-`u2000`), while heuristic top-ups and anchors score at `preset.updates`. When a
-question does not require training from scratch, a shorter screen can warm-Adam
-fork from a mature champion's `out/policies/NNNNNNNN-learner.safetensors`
-milestone via `SelfPlay.pretrained` alongside a matched control arm from the
-same milestone; a fork restarts its update count (and therefore its LR and
-`tau` schedule) at zero, so hold the parent's rates with
-`base.learning.rates(fork_update + 1)` when testing late-stage behavior
-([presets](../../docs/experiments.md#presets) ·
-[reuse a published policy](../../docs/training.md#reuse-a-published-policy)).
+Standing `tla-v3` trials use a 4,000-update schedule with one epoch and
+256-row minibatches. Use `MEDIUM` (800 updates) for screens and `LARGE`
+(4,000 updates) for champion training. Against frozen `tla-v2`, the last
+shared updates are 400 and 2,000 respectively. [Presets and endpoint selection](../../docs/experiments.md#presets)
+
+For a short late-stage screen, warm-Adam fork both arms from the same mature
+champion milestone (`out/policies/NNNNNNNN-learner.safetensors`) with
+`SelfPlay.pretrained`. The fork clock restarts at zero. Hold the parent's LR
+and `tau` with `base.learning.rates(fork_update + 1)` to test at its rates.
+[Reuse a published policy](../../docs/training.md#reuse-a-published-policy)
 
 When existing evidence has already led to a decision to promote, update the
 standing recipe now and cite the previous recipe's commit. Treat outstanding

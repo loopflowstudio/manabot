@@ -52,18 +52,13 @@ Full-run `tla-v3` guard readings on a two-slot Colab L4 are pending.
   - In the from-scratch `l4_ceiling_s2` screen, `w384l8` (`6×64`, `ffn=1536`, `bf16`) trained fastest per update and led `w512l12` on the heuristic at comparable active times. At `u800` it scored `46.1% ± 6.5` against `w160l8@u2000` and `67.2% ± 8.4` against its own `u400`. [L4 scaling report (PR #693)](https://github.com/loopflowstudio/manabot/pull/693)
   - In the kickstarted `g4_kickstart_scale` screen, a second epoch on `w384l8` doubled pre-fade time per update (`205.8` vs `101.7 s/update`). At `u400`, the difference between epoch arms on the same teacher deals was `−10.9 ± 6.5` percentage points (two epochs minus one). The two-epoch arm scored `44.5% ± 5.9` directly against the one-epoch arm. [G4 kickstart report (PR #692)](https://github.com/loopflowstudio/manabot/pull/692)
 - **Retained controls.** The trial template selects the `tla-v2` comparison available at `tla-v3` promotion. Its `MEDIUM` controls trained `w160l8` with two epochs and were scored against the `native-v4` heuristic. Its `LARGE` baseline comes from `tla-v1` (`w160l8`, `native-v3`). Candidate-only trials compare the full recipe against those pins. A future `w384l8` control set needs its own comparison version. [Running a trial](../../docs/experiments.md#running-a-trial)
-- **2026-12-04 — Raised schedule and preset horizons.** With `epochs=1` and `minibatch_rows=256` (~40–45 Adam steps/update), the 2,000-step schedule decayed LR below `1e-4` after `u460` and ended at ~90k Adam steps. `tla-v3` now uses `IterationSchedule(steps=LARGE.updates, reference_steps=10_000)` (`steps=4000`), keeping LR at `1e-4` through `u800` (`tau=0.01023`) and reaching the terminal rate (`lr=1.99e-5`, `tau=0.00631`) at `u4000` (~160–180k Adam steps). Standing presets move to `MEDIUM` (`800` updates, `checkpoint_every=100`, `44 h / $6.00 / 8` attempts) and `LARGE` (`4,000` updates, `checkpoint_every=200`, `140 h / $18.00 / 16` attempts). `RECIPE_VERSION` stays `"tla-v3"` because no `tla-v3` control cohort or full-run guard reading exists yet. Shorter screens can alternatively warm-Adam fork from a mature champion's `out/policies/NNNNNNNN-learner.safetensors` milestone ([reuse a published policy](../../docs/training.md#reuse-a-published-policy)).
-- **Endpoint coverage.** Each declared candidate seed and frozen control run
-  has a row in both endpoint families. The row keeps its control run identity
-  through continuation and shows the selected checkpoint once an endpoint is
-  eligible. For equal active time, that happens when a later save passes the
-  controls' mean final active time and can no longer improve the pairing, or
-  when the candidate line ends. The candidate's root must
-  have the declared launch config. The last save at
-  `equal_update_target(preset, control)` (`u400` for `MEDIUM` and `u2000` for
-  `LARGE` against `tla-v2`, or `preset.updates` for a full-grid cohort)
-  supplies equal-update endpoint deals, while the last save at `preset.updates`
-  (`u800` / `u4000`) supplies the heuristic top-up and anchor deals. [Read and recover endpoint deals](../../docs/experiments.md#read-and-recover-endpoint-deals)
+- **2026-12-04 — Raised schedule and preset horizons.** At 40–45 Adam steps per update, the previous 2,000-update schedule decayed LR below `1e-4` after `u460` and ended around 90k Adam steps. The 4,000-update schedule holds `1e-4` through the `MEDIUM` screen at `u800` and reaches the same terminal rates at the `LARGE` horizon (160–180k Adam steps). The recipe retains the `tla-v3` name pending its first control cohort and full-run guard readings. A shorter screen can warm-Adam fork both arms from a mature champion's `out/policies/NNNNNNNN-learner.safetensors` milestone. [Presets and rates](../../docs/experiments.md#presets) · [Reuse a published policy](../../docs/training.md#reuse-a-published-policy)
+- **Endpoint coverage.** Each declared candidate seed has one row per frozen
+  control in each endpoint family. Its root must match the declared launch
+  config. A continuation can supply missing checkpoints on the same row.
+  Against `tla-v2`, equal updates end at `u400` or `u2000`. Equal time can
+  settle during training. The heuristic and anchors read the candidate's
+  final update. [Evaluation endpoints](../../docs/experiments.md#evaluations-against-the-frozen-cohort) · [Read and recover endpoint deals](../../docs/experiments.md#read-and-recover-endpoint-deals)
 - **Extending scored trials.** Use the trial's own Etude declaration for its
   scoring revision and environment. The table records standing scorer digests
   observed at specific revisions with the pinned corpus and catalog. Each

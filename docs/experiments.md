@@ -430,54 +430,37 @@ preset=preset, version=version)`. It schedules four tournament families (names p
 `{version}-{preset}-{name}-`), loading every control and anchor checkpoint from
 its pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
 
-1. **Heuristic.** 32 held-out deals at each checkpoint on the preset's grid
-   (`u100..u800` for `MEDIUM`, `u200..u4000` for `LARGE`) and 160 deals at the
-   last save on `preset.updates` (`u800` / `u4000`) against the versioned v4
-   heuristic (`cef3a3206`).
-2. **Equal active time (the objective).** A candidate checkpoint pairs with
-   the nearest pin by `training_seconds` in each control run. The comparison
-   is eligible only if every pair is within 15% of the longer time. While the
-   candidate runs, eligible checkpoints every `2 * preset.checkpoint_every`
-   updates play deals 1–32. The frozen pins keep those pairings stable as more
-   checkpoints appear. A comparison ends where the shorter side ends: once a
-   saved checkpoint passes the controls' mean final active time and is no
-   nearer than the previous eligible checkpoint, the schedule stops pairing
-   later checkpoints and marks the endpoint immediately, without waiting for
-   the candidate run to finish. If a candidate seed ends earlier than the
-   controls, its eligible checkpoint nearest its own final active time is
-   marked when the line ends. That endpoint checkpoint plays deals 1–160
-   against every control even if it sits off the progress stride, with deals
-   33–160 added in endpoint tournaments. Time ties use the earlier checkpoint.
-3. **Equal updates.** At each shared update on the progress stride
-   (`2 * preset.checkpoint_every`: `u200` and `u400` for `MEDIUM` against
-   frozen `tla-v2`/`tla-v1`, `u400..u2000` for `LARGE`, or the full stride up
-   to `preset.updates` when a cohort covers it), candidate checkpoints play
-   every pinned control seed for 32 deals × 4 crossed deck/seat legs. The last
-   save at the highest update shared on the preset's checkpoint grid
-   (`equal_update_target(preset, control)` — `u400` for `MEDIUM` and `u2000`
-   for `LARGE` against `tla-v2`/`tla-v1`, or `preset.updates` for a full-grid
-   cohort) plays 160 deals.
-4. **Anchors.** Candidate run endpoint (the last save at `preset.updates`:
-   `u800` for `MEDIUM`, `u4000` for `LARGE`) against each anchor checkpoint in
-   the cohort (deals 161–192). These deals keep the anchor tournament distinct
-   when an anchor also serves as a control pin. Anchors are frozen checkpoints
-   only. The `tla-v1` and `tla-v2` comparisons use the champion
+1. **Heuristic.** The initial checkpoint and each save on the preset grid play 32 held-out deals
+   against the v4 heuristic (`cef3a3206`). The last save at the preset's final
+   update adds deals 33–160.
+2. **Equal active time (the objective).** Pair each candidate save with the
+   nearest pin by `training_seconds` in each control run. Every pair must be
+   within 15% of the longer time. Eligible saves every
+   `2 * preset.checkpoint_every` updates play deals 1–32. The endpoint plays
+   deals 1–160 even off that stride. Choose the eligible save nearest the
+   shorter of the candidate's final active time and the controls' mean final
+   active time. Ties go to the earlier save. During training this choice
+   settles when a later save passes the control end and is no closer than the
+   previous eligible save.
+3. **Equal updates.** Candidate saves play 32 deals against each control with
+   a pin at the same update on the progress stride. For each control, the last
+   save at the highest update shared by its pins and the preset's checkpoint
+   grid plays 160 deals, including when this update falls off the stride.
+   Each deal crosses both decks and seats in four legs.
+4. **Anchors.** The last save at the preset's final update plays deals
+   161–192 against each anchor. This range keeps the tournament distinct when
+   an anchor also serves as a control. Both frozen cohorts use the champion
    `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
 
-Because frozen `tla-v2` controls end at `u400` (`MEDIUM`, mean active time
-8.85 h) and `u2000` (`LARGE`, 57.5 h), each endpoint reading on a `tla-v3`
-trial inspects its own comparison endpoint rather than one shared update:
+The following endpoints apply to a completed `tla-v3` trial against `tla-v2`.
+The equal-time examples use the measured candidate paces on the named hosts.
 
-| Reading | Deals | `MEDIUM` (`u800`) vs `tla-v2` | `LARGE` (`u4000`) vs `tla-v2` | Released when |
-| --- | ---: | --- | --- | --- |
-| **Equal active time** (objective) | 160 | Candidate checkpoint nearest 8.85 h (`u300` vs control `u400` at 116.7 s/upd on 2-slot L4; `u400` vs control `u350` at 72.8 s/upd on 4-slot L40S) | Candidate checkpoint nearest 57.5 h (`u2000` vs control `u2000` at 1.0× control pace) | A save beyond the control end cannot improve the pairing, or the candidate line ends |
-| **Equal updates** | 160 | Candidate `u400` vs control `u400` | Candidate `u2000` vs control `u2000` | Candidate saves `equal_update_target` |
-| **Heuristic top-up** | 160 | Candidate `u800` vs `native-v4` | Candidate `u4000` vs `native-v4` | Candidate saves `preset.updates` |
-| **Anchors** | 32 | Candidate `u800` vs `w160l8@u2000` | Candidate `u4000` vs `w160l8@u2000` | Candidate saves `preset.updates` |
-
-The heuristic and anchors always read the candidate's final update. The
-equal-update endpoint stays on the shared grid, and a faster candidate can
-reach a later update within the equal-time window.
+| Reading | Deals | `MEDIUM` (800 updates) | `LARGE` (4,000 updates) |
+| --- | ---: | --- | --- |
+| Equal active time | 160 | Nearest 8.85 h. At 116.7 s/update on a two-slot L4, candidate `u300` vs control `u400`. At 72.8 s/update on a four-slot L40S, `u400` vs `u350`. | Nearest 57.5 h. At control pace, `u2000` vs `u2000`. |
+| Equal updates | 160 | `u400` vs `u400` | `u2000` vs `u2000` |
+| Heuristic (with top-up) | 160 | `u800` vs `native-v4` | `u4000` vs `native-v4` |
+| Anchors | 32 | `u800` vs `w160l8@u2000` | `u4000` vs `w160l8@u2000` |
 
 Each declared seed plays every scheduled deal when it has one learner root
 with the declared job name and recorded training config. The launch preset
@@ -581,23 +564,14 @@ evaluation call takes checkpoints from one Etude job and policy role.
   one row per declared seed and frozen control run. A row with no endpoint
   has empty `candidate`, `control_pin` and `deals` fields and gives the reason
   in `missing`. The reasons cover a missing training line, a line with no
-  saved checkpoint, a line that has not reached the comparison's last update
+  saved checkpoint, a missing save at the last shared update or a control
+  with no shared update
   (`no-final-update`), training still in progress before passing the control
   end (`training-in-progress` for equal time), and an ended line with no
   time-comparable checkpoint. An `ambiguous-training-line` row lists the
   compatible independent learner roots in `competing_lines`.
-  For `equal-updates`, each `(seed, control)` row targets
-  `equal_update_target(preset, control)` (the highest update shared by the
-  control and the preset's checkpoint grid — `u400` for `MEDIUM` and `u2000`
-  for `LARGE` against `tla-v2`/`tla-v1`, or `preset.updates` for a full-grid
-  cohort). For `equal-time`, the endpoint is released once a later save passes
-  the controls' mean final active time and can no longer improve the pairing,
-  or when the candidate line ends.
-  Continuing a run can fill its existing rows with eligible candidate and
-  control checkpoints. The row keeps the same control run as its identity.
-  If a line saved several checkpoints at its equal-update target, the row uses
-  the last one on the line. The readout uses Etude's supplying run
-  for each match, including matches reused across tournament families. A
+  Continuing a run can fill an existing row. Its control run stays the same.
+  The readout uses Etude's supplying run for each match, including matches reused across tournament families. A
   delivered match contributes to the score only when all four crossed legs
   have valid scores. The curves in the Etude page show progress
   and can include scores from incomplete deals. Record `scheduled`,

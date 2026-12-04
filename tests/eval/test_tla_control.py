@@ -35,9 +35,11 @@ from manabot.sim.heuristic import HEURISTIC_VERSION
 from tests.eval.tla_trial_fixture import (
     COMPARISON,
     EXPERIMENT,
+    MEDIUM_400,
     NAME,
     PREFIX,
     candidate,
+    control_on_grid,
     family_jobs,
     record_candidate,
     recorded_state,
@@ -247,20 +249,12 @@ def test_fresh_large_run_schedules_deals_on_its_own_grid(
     run_state: RunState, end: int
 ) -> None:
     source = cohort(COMPARISON).large[0]
-    initial = replace(source.checkpoints[0], updates=0, training_seconds=0)
-    run = candidate(source, preset=LARGE, end=end, state=run_state)
-    (start,) = candidate(replace(source, checkpoints=(initial,)), end=0).checkpoints
-    run = replace(
-        run,
-        checkpoints=Checkpoints(
-            (
-                start,
-                *(
-                    c.model_copy(update={"ordinal": c.ordinal + 1})
-                    for c in run.checkpoints
-                ),
-            )
-        ),
+    grid = control_on_grid(source, LARGE)
+    initial = replace(grid.checkpoints[0], updates=0, training_seconds=0)
+    run = candidate(
+        replace(grid, checkpoints=(initial, *grid.checkpoints)),
+        end=end,
+        state=run_state,
     )
     state = trial_state(run, preset=LARGE)
     prefix = f"{COMPARISON}-large-{NAME}"
@@ -379,7 +373,7 @@ def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
     v1_prefix = f"tla-v1-medium-{NAME}"
     selected = cohort("tla-v1")
     first, second = selected.medium
-    preset = replace(MEDIUM, updates=400, checkpoint_every=50)
+    preset = MEDIUM_400
     third_seed = candidate(first, speed=1.8, seed=40903)
     runs = (candidate(first), candidate(second), third_seed)
     state = trial_state(*runs, preset=preset)
@@ -522,7 +516,7 @@ def test_failed_run_densifies_only_its_overlapping_endpoint() -> None:
 def test_terminal_time_pairs_extend_the_running_tournaments() -> None:
     v1_prefix = f"tla-v1-medium-{NAME}"
     first, second = cohort("tla-v1").medium
-    preset = replace(MEDIUM, updates=400, checkpoint_every=50)
+    preset = MEDIUM_400
     runs = (
         candidate(first, speed=0.95, end=350, state="running"),
         candidate(second, end=350, state="running"),

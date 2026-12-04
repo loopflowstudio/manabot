@@ -36,11 +36,11 @@ from tests.eval.tla_trial_fixture import (
     NAME,
     PREFIX,
     candidate,
-    control_on_grid,
     family_jobs,
     record_candidate,
     recorded_state,
     schedule,
+    trial_cohort,
     trial_records_fixture as trial_records_fixture,
     trial_state,
     trial_training,
@@ -92,16 +92,12 @@ def test_equal_update_endpoint_uses_the_shared_grid(
     preset: Preset,
     comparison: str,
 ) -> None:
-    selected = cohort(COMPARISON if comparison == "full-grid" else comparison)
-    controls = selected.controls(preset)
-    if comparison == "full-grid":
-        controls = tuple(control_on_grid(control, preset) for control in controls)
-        monkeypatch.setitem(
-            COHORTS,
-            comparison,
-            replace(selected, version=comparison, **{preset.name: controls}),
-        )
-    target = preset.updates if comparison == "full-grid" else preset.updates // 2
+    controls = trial_cohort(comparison, preset, monkeypatch).controls(preset)
+    target = (
+        preset.updates
+        if comparison == "full-grid"
+        else controls[0].checkpoints[-1].updates
+    )
     run = candidate(controls[0], preset=preset)
     state = trial_state(run, preset=preset)
     training = trial_training(preset, seeds=(controls[0].seed,))
@@ -112,8 +108,8 @@ def test_equal_update_endpoint_uses_the_shared_grid(
     matches = [
         call.match
         for job in family_jobs(jobs, "equal-updates", prefix=prefix)
-        for call in schedule(job, state)
         if job.name.endswith(f"-u{target}")
+        for call in schedule(job, state)
     ]
     assert len(matches) == len(controls) * tla_control.ENDPOINT_DEALS
     with evaluating(

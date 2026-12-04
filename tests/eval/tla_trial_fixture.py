@@ -26,9 +26,12 @@ from experiments import tla_trial_template
 from manabot.eval import tla_control
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import (
+    COHORTS,
     MEDIUM,
+    Cohort,
     ControlRun,
     Preset,
+    cohort,
 )
 from tests.fixtures.training_records import recording
 
@@ -37,6 +40,7 @@ NAME = "epochs-2"
 LARGE_NAME = "epochs-2-large"
 COMPARISON = "tla-v2"
 PREFIX = f"{COMPARISON}-medium-{NAME}"
+MEDIUM_400 = replace(MEDIUM, updates=400, checkpoint_every=50)
 
 
 def trial_training(
@@ -111,11 +115,22 @@ def control_on_grid(control: ControlRun, preset: Preset) -> ControlRun:
             else replace(
                 last, updates=update, training_seconds=update * seconds_per_update
             )
-            for update in range(
-                preset.checkpoint_every, preset.updates + 1, preset.checkpoint_every
-            )
+            for update in preset.checkpoint_updates
         ),
     )
+
+
+def trial_cohort(
+    version: str, preset: Preset, monkeypatch: pytest.MonkeyPatch
+) -> Cohort:
+    """Use archived pins or register synthetic controls covering the whole preset."""
+    if version != "full-grid":
+        return cohort(version)
+    retained = cohort(COMPARISON)
+    controls = tuple(control_on_grid(run, preset) for run in retained.controls(preset))
+    selected = replace(retained, version=version, **{preset.name: controls})
+    monkeypatch.setitem(COHORTS, version, selected)
+    return selected
 
 
 def trial_state(*runs: TrainingRunSummary, preset: Preset = MEDIUM) -> ExperimentState:

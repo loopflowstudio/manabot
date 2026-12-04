@@ -31,6 +31,11 @@ class Preset:
     max_usd: Decimal
     max_attempts: int
 
+    @property
+    def checkpoint_updates(self) -> range:
+        """Scheduled saves after the initial checkpoint."""
+        return range(self.checkpoint_every, self.updates + 1, self.checkpoint_every)
+
 
 SMALL = Preset("small", 10, 10, (40902,), 1, Decimal("0.50"), 1)
 MEDIUM = Preset("medium", 800, 100, (40901, 40902), 44, Decimal("6.00"), 8)
