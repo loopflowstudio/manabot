@@ -34,8 +34,10 @@ completed game counts and row counts. Active time is the sum of the top-level
 collection and learning timers. The denominator is `rows`, the collected
 learning batch size before advantage filtering. [Experiment declaration](../tla_scene_throughput.py)
 
-A separate diagnostic run traces up to 16 admitted learner rows from update 2
-for each family. Both Scene scorers use the same decisions and weights.
+The current timing job traces the first learner execution chunk from a separate
+diagnostic update for each family. Both Scene scorers use the same decisions
+and weights. The historical traces below probed up to 16 rows from the
+admission prefix, which can span several original minibatch windows.
 `profiles/` holds compressed Chrome traces and `sdpa_receipt.json` files
 with attention operators, transfer bytes and copies, and operator times. New
 receipts record `learned_head_dim` and `sdpa_head_dim`. The latter is the
@@ -116,14 +118,15 @@ no dispatch trace.
 
 Host preparation is the first remaining optimization candidate. It cost
 0.389 ms/row in collection and 0.381 ms/row of CPU time in the retained-learner
-trace. The v11 learner trace measured 0.163 ms/row for preparation. Scene
+admission-prefix probe. The v11 admission-prefix probe measured 0.163 ms/row
+for preparation. Scene
 already transferred 306,728 bytes in three copies, so the preparation work
 has stronger evidence than reducing copy count. Chunked GRU is the next
 candidate for wider batches. The two cuDNN recurrent backward operators
 accounted for 1.295 ms of exclusive device time across the traced 16 rows,
-while the 19 indexed updates accounted for 0.218 ms. The current traces cover
-learner execution. Collection printing-cache savings and the net effect of
-compilation remain unmeasured.
+while the 19 indexed updates accounted for 0.218 ms. These probes measured
+learner operations on admission prefixes. Collection printing-cache savings
+and the net effect of compilation remain unmeasured.
 
 The Etude run retains `out/timing.json` (SHA-256
 `b1634484b034f5f1133bc1ac9a085a0511d7083188ec6aedece0a4edbcc30e64`)
@@ -359,7 +362,7 @@ doppler run -p manabot -c prd -- \
 ```
 
 For a local wiring check, run a fresh two-stream CPU update per timing arm
-and write the retained-minibatch traces.
+and write first-chunk learner traces.
 
 ```sh
 ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py --config '{"device":"cpu"}'
@@ -379,13 +382,13 @@ The `timing.json` receipt records actual rows, optimizer exposures and steps,
 learner forwards, peak CUDA allocation, GPU UUID, and the active-time ratio
 for each paired block. Collection and learner preparation use the same
 collected-row denominator. Learner preparation and transfer are part of
-the forward phase. The separate w160l8 trace captures the actual SDPA width
-and attention dispatch outside the timed blocks. The job ceiling is USD 1.50
+the forward phase. A separate w160l8 admission-prefix probe captures the SDPA
+width and attention dispatch outside the timed blocks. The job ceiling is USD 1.50
 within the existing study budget. [Experiment metrics](../../docs/experiment-metrics.md#costs)
 
 Etude admitted `tla_scene_throughput/timing-preparation@60905` on
-December 4 UTC from `7b3d7c03928f`. The setup passed the train-mode parity
-checks on CPU float32 and L4 BF16 before and after a fused Adam step. On the
+December 4 UTC from `7b3d7c03928f`. The setup passed w64l2 train-mode
+parity on CPU float32 and L4 BF16 before and after a fused Adam step. On the
 L4, the largest legal log-probability error was `3.07e-5` and the largest
 value error was `0.001953125`, both within `2e-3`. The CPU maxima were zero
 and `2.38e-7`. The frozen `scene@60904` raw u500 checkpoint reopened with
@@ -416,7 +419,7 @@ rows. The w160l8 64-row comparison reversed with block order, so its
 end-to-end result is inconclusive. The warm updates recorded zero nonfinite
 values and a maximum selected behavior log-ratio error of `1.35e-3`.
 
-The separate w160l8 trace used 64 retained rows. The model learned 20-wide
+The w160l8 admission-prefix probe used 64 retained rows. The model learned 20-wide
 heads and dispatched 24-wide inputs, with eight flash attention forwards
 and eight backwards. Two cuDNN recurrent backward calls used 3.045 ms of
 exclusive device time. The trace recorded 971,438 observation bytes
@@ -497,6 +500,9 @@ Keep the Scene block eager. The gate stopped all six workloads before
 self-play, leaving warm rates, recompiles and break-even unmeasured. Etude
 estimated USD 0.10 in spend and confirmed deletion of rental
 `bench-rp-pro6000-92e781a8d049` at 16:55:25 UTC.
+
+Run these commands from a checkout at `24c2f7f4e281` to reproduce the
+retired compile trial.
 
 ```sh
 uv run etude check experiments/tla_scene_throughput.py --stage timing-compile

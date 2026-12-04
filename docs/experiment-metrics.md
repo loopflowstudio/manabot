@@ -177,22 +177,22 @@ from etude.train.read import read
 from manabot.reports.update_metrics import updates_from_run
 
 updates = updates_from_run(read(runs_dir, experiment, run_id))
+learn_prep = "time/learning/minibatches/forward_and_loss/preparation_and_transfer"
 for update, row in sorted(updates.items()):
     if "rows" not in row:
         continue
     rows = row["rows"]
     collect_ms = 1000 * row["time/collection/observation_preparation"] / rows
-    learn_ms = (
-        1000
-        * row.get("time/learning/minibatches/forward_and_loss/preparation_and_transfer", 0.0)
-        / rows
+    learn_rate = (
+        f"{1000 * row[learn_prep] / rows:.3f} ms/row" if learn_prep in row else "n/a"
     )
-    print(f"u{update}: collect_prep={collect_ms:.3f} ms/row, learn_prep={learn_ms:.3f} ms/row")
+    print(f"u{update}: collect_prep={collect_ms:.3f} ms/row, learn_prep={learn_rate}")
 ```
 
 ```text
 u1: collect_prep=0.412 ms/row, learn_prep=0.285 ms/row
 u2: collect_prep=0.389 ms/row, learn_prep=0.241 ms/row
+u3: collect_prep=0.395 ms/row, learn_prep=n/a
 ```
 
 PPO's `Minibatches/Preparation wait and transfer` measures the caller's wait

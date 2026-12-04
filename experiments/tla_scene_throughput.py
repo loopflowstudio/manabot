@@ -104,12 +104,10 @@ def recipe(family: Family, updates: int) -> frontier.FrontierConfig:
 
 def training_jobs(
     revision: str = "HEAD",
-    stage: Literal["strength", "timing", "timing-compile"] = "strength",
+    stage: Literal["strength", "timing"] = "strength",
 ) -> list[TrainingJob]:
     if stage == "timing":
         return [timing_job(revision)]
-    if stage == "timing-compile":
-        return [timing_job(revision, compare_compile=True)]
 
     def job(
         family: Family,
