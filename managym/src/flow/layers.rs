@@ -2477,15 +2477,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             StaticScope::All(p) => (p, false, None),
         };
         let controller = self.controller_of(source);
-        let defended = match &plan.scope {
-            StaticScope::AttackingYou(_) => {
-                let Some(combat) = self.input.game().state.combat.as_deref() else {
-                    return start..start;
-                };
-                Some(combat)
-            }
-            _ => None,
-        };
         let shared = batch.and_then(|batch| {
             let key = CreatureInstructions::for_plan(plan)?;
             Some((key, &mut batch.creature_ranges[controller.0]))
@@ -2495,14 +2486,33 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 return range.clone();
             }
         }
+        // Declarations follow combat order. Mark their slots once so instructions
+        // (including dependency probes) still visit recipients in battlefield order.
+        let attacking_you = if matches!(plan.scope, StaticScope::AttackingYou(_)) {
+            let Some(combat) = self.input.game().state.combat.as_deref() else {
+                return start..start;
+            };
+            if combat.attack_targets.is_empty() {
+                return start..start;
+            }
+            let mut attackers = vec![false; self.objects.len()];
+            for &(id, defender) in &combat.attack_targets {
+                if defender == Some(AttackTarget::Player(controller)) {
+                    attackers[id.0] = true;
+                }
+            }
+            Some(attackers)
+        } else {
+            None
+        };
         let pred_source = self.predicate_source(predicate, Some(source));
         let reads_abilities = predicate.reads_abilities();
         for &id in self.targets {
             if (!only_other || Some(id) != source.permanent)
                 && controlled.is_none_or(|own| own == (self.controller(id) == controller))
-                && defended.is_none_or(|combat| {
-                    combat.defender(id) == Some(AttackTarget::Player(controller))
-                })
+                && attacking_you
+                    .as_ref()
+                    .is_none_or(|attackers| attackers[id.0])
                 && self.matches_in_layer(id, predicate, pred_source, reads_abilities)
             {
                 self.push_target_instructions(source, controller, plan, layer, id, out);

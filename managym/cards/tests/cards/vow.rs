@@ -7474,6 +7474,7 @@ fn boarded_window_shrinks_only_creatures_attacking_you_not_your_planeswalker() {
     s.force_permanent_on_battlefield(0, "Boarded Window");
     let ajani = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
     set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
+    let idle = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let at_player = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let at_ajani = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, at_player);
@@ -7490,6 +7491,7 @@ fn boarded_window_shrinks_only_creatures_attacking_you_not_your_planeswalker() {
         });
     }
     assert_eq!(s.game().characteristics(at_player).pt(), (0, 2));
+    assert_eq!(s.game().characteristics(idle).pt(), (2, 2));
     assert_eq!(s.game().characteristics(at_ajani).pt(), (2, 2));
     // CR 511.3: creatures stay attacking through the end of combat step.
     s.advance_to_active_step(0, StepKind::EndOfCombat);
