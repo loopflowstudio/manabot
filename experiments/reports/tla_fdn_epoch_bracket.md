@@ -1,6 +1,6 @@
 # Epochs and learning rate on 50/50 TLA+FDN w384l8
 
-**Exploratory.** Etude admitted all six arms on one RunPod L40S. Held-out strength and numerical health are pending.
+**Exploratory.** Etude admitted all six arms on one RunPod L40S. Held-out strength is pending. In the first delivered training ledgers, 18 recovered games reproduced observation-capacity failures.
 
 ## Question
 
@@ -75,3 +75,5 @@ Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25
 **2026-12-04 UTC — rental window shortened.** The six-slot target was registered and the USD 15 experiment ceiling set. Etude quoted the L40S at USD 1.09/hour and refused 14 hours under the per-arm caps. The next quote uses 13 hours with the same update target and comparisons.
 
 **2026-12-04 UTC — all six arms admitted.** Etude quoted USD 14.44 for one shared rental. The first submission expired during Git source preparation, before any run was recorded. The second submission reused local Git objects and admitted the same commit on all six slots. [Etude source-preparation defect](loopflow://etude/task/4b04c7)
+
+**2026-12-04 UTC — first failure replays.** The first ledger read covered updates 8–21, depending on arm. All 18 recovered games replayed to the recorded decision and error using semantic Commands. Four exceeded 32 stack rows and 14 exceeded 96 permanent rows. [Stack capacity](loopflow://manabot/task/MTG-584) · [Permanent capacity](loopflow://manabot/task/MTG-548)
