@@ -148,3 +148,13 @@ to review and realignment before any recovery launch.
 The live Etude writers omit the provider pod ID. Matched their attempt IDs
 to distinct launcher attempts on the same two-slot L4 allocation. A recorded
 pod-ID disagreement still invalidates equal time. The u0 boundary is fixed.
+
+## Realign after review 3 (2026-12-04, headless)
+
+All four frozen u300 runs stopped on unreadable Scene decisions (21
+flashback offers, 5 Force of Negation exile-from-hand payments). Chose to
+close the frozen trial as a negative feasibility result, repair both reads
+on CPU, then launch a fresh synchronized two-seed encoder pair on the
+corrected revision within the existing USD 12 pair cap (study total ≈USD
+22.5 of 24). Passed over: stopping with throughput only, resuming/substituting
+seeds, raising the 1% threshold. For ship-review (review question 2).

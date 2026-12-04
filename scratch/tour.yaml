@@ -1,4 +1,4 @@
-at: 3c06791d3aeb9302b1a666b0522fd05b0b1f6122
+at: 94fbdf47a482ae0b5b16434a6725cdb2c37f1fe3
 first:
   - path: experiments/reports/tla_scene_scale.md
     why: Launch evidence, endpoint rules, and both seed 40902 failures

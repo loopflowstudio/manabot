@@ -360,99 +360,130 @@ Expected result:
 - Pass 1e `3e8c63053`: four u300 jobs, pinned archive and fixture-scored replay grid, exact smoke selectors, Scene-owned settings, w384l4 critic diagnostic and retained mana-planning stall filed as MTG-701. No paid run.
 
 
-### Settled by review 2 (`scratch/concept-review.html` at `1fea69640`)
+### Review 3 (`scratch/concept-review.html` at `94fbdf47a`)
 
-Prior review targets 2–6 are met: per-job parity selectors (one case each;
-all four launch setups passed L4 parity, worst critic delta 0.0019941 of
-0.002); Scene-only model record (FFN 800, 5,043,202 params on the GRU
-smoke); `w384l4` excluded with its block-2/`value_node` diagnosis; stream-56
-stall attributed to `CoupledPayment::plan` → recursive `CoupledSearch::visit`
-(MTG-701 owns it); u300 amendment and void Colab equal time dated in
-`213d08847`, ep1/ep2 u300 pins verified. Target 1 fails at publication: the
-documented JSON scoring command crashes on a populated store.
+Targets 1, 2, 4, 5, 6 met (scoring command in a fresh process, early-u0
+ineligibility before endpoints, smoke seating from one enumeration, one
+archive pin, descriptive diagnostics). Target 3 not met: the Scene recipe
+still constructs a v11 `ModelConfig()` at `manabot/recipes/tla_trophy.py:90`
+and `SelfPlay.valid_settings` validates through it; the round-trip test reads
+`reconstructed.model.world`.
 
-Headless decisions still standing: u300 endpoint, two seeds, USD 12 kept
-(u400 recorded as unmet); `w384l4` excluded; depth contrast `w160l4` vs
-`w160l8` at equal 256-row limits; equal time vs the Colab archives void.
+**What happened.** All four u300 runs on frozen `06dc2acf6d65` used their sole
+attempt and stopped before u50 with `unreadable_game_rate_exceeded (2/100 >
+0.01)`: 40901 GRU/T at u48/u49, 40902 GRU/T at u11/u19. Launcher readings:
+40902 window ended 09:08 UTC (≈USD 0.28), 40901 09:17 UTC (≈USD 0.41);
+experiment ≈USD 1.31 committed of USD 13, bench included. Rentals deleted.
+No strength result exists.
 
-### Decision taken headless 2026-12-04, before any score (for review)
+**Why (replayed).** `replay_attempt` reproduced all 26 unreadable prefixes
+(decision binding and error) from the four SHA-verified ledgers:
+- 21 on flashback offers: `scene/choices.rs:2062-2085` keeps a resolved
+  `PlayRoute` only when it binds an exile grant and rejects any other named
+  route; printed flashback (e.g. Fire Nation Attacks `{8}{R}` beside Iroh's
+  granted `{4}{R}`) has none. Stack/announcement (`choices.rs:175`,
+  `scene/mod.rs:683`) also drop the public flashback consequence that
+  `proposed_event.rs:2368` applies on any exit.
+- 5 on Force of Negation's `CostComponent::ExileFromHand` payment word
+  (`flow/payment.rs:1439` → `choices.rs:502`), which is neither a catalog nor
+  a declared Scene word, so `Scene::admit` rejects it before either encoder.
+The frozen projection was not fit for full TLA training; the planned
+assumption failed. The 1% threshold, u0 rule and switch bar are not relaxed.
 
-**Pooled within-Scene equal time is unavailable** (40901 Transformer u0
-13.339 s before its GRU partner's writer started; immutable). The frozen
-switch bar (≥ 55%, 95% lower bound > 50%) is kept and is not relaxed. Taken
-(review's recommendation): if all four u300 runs finish, pass the five
-numerical guards and deliver a replay-complete u300 grid, **carry the
-incumbent GRU into a separately priced Pass 3**, labelled "incumbent
-retained, equal-time endpoint unavailable". A failed guard, an incomplete
-grid or an unaffordable 256-row pair stops spending. The encoder strength
-claim stays open; no Transformer switch from training progress or a single
-eligible seed. Passed over: withholding Pass 3 entirely (the prior handoff
-rule — leaves the USD 9 scaling question unanswered with no extra evidence
-to gain) and relaxing/shifting the u0 rule (would make an ineligible trial
-primary after the fact). A new synchronized two-seed comparison is a
-separate budget question, not this allocation.
+### Decision taken headless 2026-12-04 (for review)
 
-### Pass 2: `w160l8` encoder pair to u300 (2 seeds), scoring
+**Close the frozen trial as a negative feasibility result, repair both Scene
+reads, then launch a fresh synchronized two-seed encoder pair on the
+corrected revision.** The fresh pair is a new comparison (new freeze =
+new commit + Etude run IDs), not a resume: the repairs change Scene word keys
+and inputs, so no frozen line can continue. Budget: ≈USD 1.5 spent of the
+USD 24 study ceiling; the fresh pair keeps its USD 12 cap (quoted ≈USD 11.8)
+and Pass 3 keeps USD 9, ≈USD 22.5 total, under USD 25. Passed over: stopping
+after the repairs with throughput only (leaves Done-when 2–4 unanswered with
+budget unspent); resuming or substituting single seeds (mixes policy inputs,
+changes the estimate); raising the unreadable threshold. The review left
+this allocation open (its question 2); `ship-review` surfaces it.
 
-- Launched `8c625cf6a` on `06dc2acf6d65` (Etude `3e2e39e04e1a`,
-  `e80cf52d1a1a`, USD 5.90 quoted per pair). At 2026-12-04 08:47 UTC: GRU/T
-  40901 at u21/u18 on `rp-l4-s2`, 40902 at u10/u9 on `mtg699-rp-l4-s2`,
-  ~USD 0.17 spent. Endpoints expected several hours out.
-- Pass 2b `bf5ddc778`, `3c06791d3`: typed JSON readout, startup eligibility and selection reasons, Scene roster admission, declared bench smoke seating, single archive pin and descriptive receipts. Verified against stored fixture runs, CPU checkpoints, and retained RunPod writer starts.
-  `verify_plan.py run --base 68dc88d33` passed in 47.0 seconds (237 passed,
-  8 skipped). All four Etude stages validated, the public API matched, and
-  package boundaries had 51 passes and one skip. The live SDK 0.5.3 readout
-  reported the 13.339-second early u0 and both terminal training failures.
-- **Pass 2c needs realignment.** On 2026-12-04 the frozen 40902 GRU and
-  Transformer used their sole attempts and failed at u11 and u19. Both hit
-  `unreadable_game_rate_exceeded (2/100 > 0.01)` on `PriorityCastSpell` at
-  `managym/src/scene/choices.rs:2074`. The retained ledger coordinates and
-  cutoff counts are in `experiments/reports/tla_scene_scale.md`. Etude
-  confirmed the 40902 rental ended. At the last check the 40901 pair was
-  still running at u39 and u37. The current allocation cannot deliver the
-  four-run u300 grid or satisfy Pass 3's replay-complete gate. Realign
-  before choosing a recovery or spending. This pass was read-only in Etude.
+### Pass 2: `w160l8` encoder pair (frozen trial, closed)
 
-### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless guards fail)
+- 2/2b `8c625cf6a`, `bf5ddc778`, `3c06791d3`: four u300 launches; typed JSON
+  readout, startup eligibility, Scene roster admission, archive pin,
+  diagnostics. 40901 equal time ineligible (Transformer u0 13.339 s before
+  GRU writer start). All four failed as above (`7ab443d18`).
 
-- Gate: Pass 2c guards and grid complete. Price `w160l4`@256 and
-  `w384l8`@256 GRU under the intended shared load before launch; train on
-  the same placement within USD 9 minus overrun; an unaffordable pair stays
-  unrun. Score vs `scene-w160l8`, archived `w384l8-qk`, `screen-ep2`,
-  `native-v4`, anchor. Single-seed is exploratory. Wide Transformer needs
-  MTG-701 first.
+### Pass 2d (next): repair Scene reads, close the frozen trial (CPU, USD 0)
+
+1. Flashback route: project the selected native route into each play offer
+   using `resolved_play_route` and the engine's cast pricing
+   (`agent/observation.rs:1329-1344` is the v11 authority) for printed and
+   granted flashback, including a lone affordable offer; keep Command and
+   slot; keep hand casts, prepared/exile grants and resolution casts on their
+   existing authorities. Carry the public flashback consequence through
+   announcement and stack (cleared on stack copies, `flow/retarget.rs:424`).
+   Directed Rust tests: Fire Nation Attacks with Iroh (two distinct offers,
+   distinct Scene inputs and native payments, spell exiled on exit including
+   return-to-hand), and a second printing (Rockalanche).
+2. Force of Negation payment: declare the `ExileFromHand` payment term in
+   `scene/words.rs` with strict admission kept; test both offer→card bindings,
+   execute through payment and counter, check opponent's pre-payment view.
+3. Scene recipe independence: private Scene setup derives and validates its
+   history-free observation from the Scene family; no `ModelConfig()` in the
+   Scene path; diagnostics from the Scene family. v11 defaults and legacy
+   readers unchanged. Fix the round-trip test.
+4. Replay all 26 retained prefixes on CPU against the repaired build:
+   identical native frames, readable offers, correct next states. Repeat
+   checkpoint reload and on-policy CPU parity on the changed inputs. Rebuild
+   the extension; run affected card roots in debug; engine budget digest if
+   moved.
+5. Report: dated terminal outcome after `tla_scene_scale.md:656` (both seeds,
+   two causes, endpoint coverage, launcher readings once, missing strength
+   result), opening prediction kept. Add the fresh-pair amendment (new
+   revision, same seeds 40901/40902, same u300/switch bar/threshold).
+- Teaches: whether the Scene projection reads every TLA decision the frozen
+  runs met; MTG-698 touches Scene object projections — rebase onto it if it
+  lands first.
+
+### Pass 2e: fresh synchronized pair to u300, scoring
+
+- Gate: Pass 2d replays clean. Launch GRU and Transformer for each seed on
+  one shared L4 each, with both writers started before either u0 (verify
+  retained placement at startup; if order fails, equal time is ineligible and
+  equal-update still stands). USD 12 cap. Score u300 grid on
+  `held_out_deal(0..63)` with the existing command; apply the frozen switch
+  bar; GRU fallback rule as before.
+
+### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless the bar switches)
+
+- Gate: Pass 2e guards and grid complete. Price `w160l4`@256 and
+  `w384l8`@256 under the intended shared load; USD 9 minus overrun; an
+  unaffordable pair stays unrun. Score vs `scene-w160l8`, `w384l8-qk`,
+  `screen-ep2`, `native-v4`, anchor. Wide Transformer needs MTG-701.
 
 ### Pass 4: Report, verification, cleanup
 
-- Complete the report (answer, one chart per question, deal bootstrap,
-  digests, receipts, launcher costs once, guards incl. combat guard
-  unmeasured, recommendation on scale and encoder with the encoder claim
-  marked open). Confirm rentals terminated, run acceptance tests and
-  `scripts/public_api.py check`, render `etude report`, delete `scratch/`.
+- Complete report (answer, one chart per question, deal bootstrap, digests,
+  receipts, launcher costs once, guards incl. combat unmeasured,
+  recommendation). Confirm rentals terminated, acceptance tests,
+  `public_api.py check`, render `etude report`, delete `scratch/`.
 
 ## Review targets
 
 The next concept review passes when:
 
-1. The documented JSON scoring command runs on a populated fixture store and
-   prints parseable deal-bootstrap estimates (numeric interval) and pending
-   results; the fixture invokes the command itself.
-2. Eligibility is reported from writer starts and u0 records before
-   endpoints exist, with `pending` / `ineligible` / `guard failed` reasons;
-   on the observed early-u0 shape the fixture keeps all four u300 seatings,
-   suppresses the equal-time pool and returns "incumbent retained,
-   equal-time endpoint unavailable" (GRU); the report dates this rule before
-   any score.
-3. A Scene run's recorded settings plus its original deck source validate as
-   `SelfPlay` with no v11 model in the Scene path; v11 world admission is
-   unchanged.
-4. Every job that declares a smoke has a derived seating (one enumeration
-   shared with the stage selector); a `w384l8` bench smoke seats its own u1
-   player.
-5. The seated archive pin and the reported archive identity come from one
-   object; the fixture asserts they match.
-6. Each scored player/matchup reports the promised descriptive diagnostics
-   with missing readings labelled, separate from the five gates.
+1. Every one of the 26 retained unreadable prefixes replays on CPU at the
+   repaired revision to a readable Scene input with identical native frames
+   and correct next states (a test or script reruns them).
+2. Fire Nation Attacks with Iroh yields two offers with distinct Scene inputs
+   and distinct native payments; a lone printed or granted flashback offer is
+   readable; a flashback spell leaving the stack (resolve or bounce) is exiled
+   and that consequence is visible in the Scene stack projection.
+3. Force of Negation's exile-from-hand payment admits under strict admission,
+   each offer binds the right card, and the branch executes through countering.
+4. The Scene recipe builds, records and reopens a run with no v11
+   `ModelConfig` constructed anywhere on its path; v11 world admission and
+   defaults are unchanged.
+5. The report records the frozen trial's terminal outcome with launcher
+   readings and dates the fresh-pair amendment before any new launch.
 
 ## Docs written
 
