@@ -80,21 +80,46 @@ Review `31eaa5ed2` (page `scratch/concept-review.html`) met all three R17
 targets: ledger integrated and extension rebuilt, champion vocabulary binds,
 pinned pilot / mixed replay / public contract pass.
 
-## R18 disclosed unseen counts (stopped for review)
+## R18 disclosed unseen counts: reviewed (`6dd033cf3`)
 
-The four positions from review `31eaa5ed2` still agree per printing. A
-Telepathy cast with open decklists disproved the proposed behavior-preserving
-move to `VisibleObjects`. v11 counts the full opposing hand and subtracts
-remembered hand minima, which stay empty when Telepathy exposes the hand.
-Scene excludes the seven exact visible cards. The resulting opponent counts
-are 40 for v11 and 33 for Scene. [Reproduction and checks](questions.md#r18-verification).
+R18 (`0c7c21c64`) kept the readers separate. A Telepathy cast with open
+decklists disproved the proposed behavior-preserving move to one tally in
+`VisibleObjects`. Before the cast both readers give Island/Telepathy 20/20.
+After resolution the v11 unseen column still gives 20/20, which is 40 total
+(`agent/observation.rs:1487-1502`: physical candidates including the hand,
+minus `known_hand`, which Telepathy leaves empty). Scene gives 15/18
+(`scene/objects.rs:77-103`), excluding the seven exact visible hand cards.
+Restoring the resolved position reproduces both results.
+[Reproduction](questions.md#r18-verification)
 
-Review and realign the count contract before compress. Reconcile the Scene
-pool's exact visibility with the promise to preserve existing v11 inputs
-before either reader adopts a shared tally. Hidden-world sampling still needs
-the physical objects and pins from `unseen_objects`. v11 stays the frontier
-default. CUDA timing of the batched scorer and an equal-time training
-comparison remain deferred.
+Review findings:
+- **Single-tally target withdrawn.** Choosing either result for both readers
+  changes a policy input. A family flag in `VisibleObjects` would make the engine
+  choose a policy reading.
+- **Shared evidence preserved.** Disclosure, empty searches (Bushwhack: 94),
+  pool order, concealed manifests (Manifest Dread: 55) and hand minima
+  (Bloodbending: 29) match the prior output.
+- **Count contracts (Fix here, choice A, recommended; for review).** Keep both
+  readings and lock each down with a committed test. Scene counts copies whose
+  location is still unknown. v11 keeps the published `unseen_counts` meaning,
+  so existing checkpoints receive unchanged values. B, a versioned change to
+  the published count, was not chosen because it needs a compatibility decision
+  about saved policies and serialized-field consumers.
+
+## Review targets (R19)
+
+1. A committed directed test beside `tests/model/test_scene_multiplicity.py`
+   plays one open-deck Telepathy game through both readers. Before the cast it
+   asserts Island/Telepathy 20/20 for both. After resolution it asserts the
+   seven exact opposing hand cards (5 Island, 2 Telepathy), the packed v11 opponent
+   unseen column at 20/20 and the Scene pool at 15/18. Breaking either reader's
+   Telepathy behavior fails the test.
+2. The existing scry, search, hand-control and concealed-manifest checks still
+   pass. No reader code changes unless the test exposes a defect.
+3. Pinned pilot, public API check and package boundaries still pass.
+
+v11 stays the frontier default. CUDA timing of the batched scorer and an
+equal-time training comparison remain deferred.
 
 ## Outcome
 
@@ -482,3 +507,11 @@ library migration and accounting for these v11 consumers.
 - **Viewer-only belief input** (strip offered edges, offer-created nodes and
   spans before message passing; compare states with different private legal
   sets): belongs to MTG-659.
+- **Academy deck tracker "unseen" label** (R18 review, File Task): opponent-open
+  view sums published `unseen_counts` and labels it "unseen"
+  (`deck-tracker.ts:203`, `DeckTracker.svelte:37`); after Telepathy it would
+  show 40. Specify the displayed quantity for open, remembered and replayed
+  hands and test them together; unchanged on this branch.
+- **Equal-time learning / CUDA batched-scorer throughput** (R18 review, File
+  Task): same-row CUDA measurement and closer checkpoint spacing with paired
+  deals; v11 remains default.

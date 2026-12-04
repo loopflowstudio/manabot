@@ -1398,3 +1398,10 @@ implementation stopped at this counterexample for review and realignment.
 | Diff verifier from the pass start | Selected zero checks for the notes diff | 0.31 s |
 
 The probes used the extension rebuilt in R17. Rental spend was USD 0.
+
+## R18 review disposition (realign, 2026-12-03)
+
+Review `6dd033cf3` recommended choice A: keep the v11 `unseen_counts` meaning,
+which is 40 after Telepathy, and Scene's unlocated pool, which is 33, then test
+both. The headless run took A. B is a versioned change to the published count
+and needs a compatibility decision for saved policies. Flagged for ship-review.
