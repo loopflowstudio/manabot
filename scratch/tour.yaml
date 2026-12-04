@@ -1,7 +1,9 @@
-at: 0b9b9f16a9dab76936942d6ed44fb5eaed5f9e51
+at: 2c83214ab2c8fbf464dbe8a772795756b752fdd7
 first:
   - path: docs/engine.md
     why: Scene card frames and disclosure in play
+  - path: experiments/reports/tla-scene-object-stats.md
+    why: Frozen comparison and L4 evidence
   - path: managym/src/scene/nodes.rs
     why: Object columns and evergreen keyword order
   - path: managym/src/scene/objects.rs
@@ -11,7 +13,7 @@ first:
   - path: managym/src/scene/mod.rs
     why: Battlefield cards, references, and remembered rank joins
   - path: experiments/tla_scene_object_stats.py
-    why: TLA checkpoint admission and writer-layout scoring
+    why: Paired training, held-out deals, and writer-layout scoring
   - path: manabot/eval/vector.py
     why: Keep scoring other deals after a rejected decision
   - path: tests/model/test_scene_board_facts.py
@@ -19,7 +21,7 @@ first:
   - path: tests/model/test_scene_learn.py
     why: Retrieval, public reveals, and controlled-player privacy
   - path: tests/eval/test_tla_scene_object_stats.py
-    why: Scalar and vector checkpoint admission and deal isolation
+    why: Paired schedule, checkpoint admission, and deal isolation
   - path: scratch/questions.md
     why: CPU timings and parity with the writing revision
 hide: []
