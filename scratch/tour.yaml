@@ -1,11 +1,13 @@
-at: 16fa79ba05224ee1099a46d9d9e37370030ece40
+at: b23bb223db63a1c142545dae6c042b7fb27f689a
 first:
   - path: docs/engine.md
     why: Card characteristics and disclosure at a decision
   - path: experiments/reports/tla-scene-object-stats.md
     why: Held-out strength, timing and the refuted prediction
   - path: managym/src/scene/nodes.rs
-    why: Object columns and evergreen keyword order
+    why: Base columns, optional frames and evergreen keyword order
+  - path: manabot/scene/checkpoint.py
+    why: Exact column admission for both checkpoint layouts
   - path: managym/src/scene/objects.rs
     why: Live frames, remembered positions and sideboard inventory
   - path: managym/src/scene/mod.rs
@@ -25,7 +27,7 @@ first:
   - path: manabot/semantic/text_observation.py
     why: Printed costs and ambiguous zeros in decision text
   - path: experiments/tla_scene_object_stats.py
-    why: Frozen deals and v1 scoring at native offsets
+    why: Frozen deals and the v1 writer graph guard
   - path: manabot/eval/vector.py
     why: Failed decisions and checkpoints across concurrent matches
   - path: tests/model/test_scene_board_facts.py
@@ -47,7 +49,7 @@ first:
   - path: tests/eval/test_tla_scene_object_stats.py
     why: Report selection, checkpoint admission and deal isolation
   - path: scratch/questions.md
-    why: Projection timings and writer parity checks
+    why: Layout checks, frozen replay and FDN word coverage
 hide:
   - path: scratch/concept-review.html
     why: Compiled from concept-review.page.html

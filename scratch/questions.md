@@ -236,3 +236,54 @@ backfill. All three passed again after preserving held-match error order.
 - Pre-field checkpoints infer `card_frames` from their recorded `ObjectNode` columns rather than adding a Scene layout version; the column list already names the layout. For ship-review.
 - The evaluator-local v1 column rebuild is deleted in favor of `card_frames=False`; the scoring job keeps a fail-closed graph guard so the frozen u400 comparison stays writer-exact.
 - FDN zero-shot depends on the TLA checkpoints admitting FDN program words; if they don't, record the missing-word count and stop that half rather than inventing an unknown-word path inside this Task.
+
+## Pass 8 card frame layouts
+
+Started at `cb0181aa7bebcedcbaf7ca3d5a66f52826068901`. In `b23bb223d`,
+native projection leaves off-battlefield power and toughness zero by default.
+The ordinary reader recognizes both column lists and infers the flag for
+pre-field checkpoints. The arena retains the shared Scene projection
+fingerprint because the opponent registration enters the policy seed. A
+per-layout fingerprint during verification changed that seed and changed a
+frozen result. Checkpoint metadata already binds the exact per-policy columns.
+
+Both u400 checkpoints per seed reopened from their pinned bytes. All eight
+games on TLA deal 40900 passed Command replay, with identical policy seeds and
+the recorded per-leg v2 scores (0, 1, 1, 0) for both seeds. Six action sequences
+differ from the frozen run. The published u400 evidence remains attributable
+to its recorded revision.
+
+The timing probe used the writer checkout at `5f738809e`, whose engine and Scene
+source match `50dd3c8fa9`. The Pass 1 note did not retain the exact seeds. This
+probe used 609 plus the pair index, the same eight neighboring frontier pairs,
+and their 13th and 34th decisions. Across both workloads the native values
+buffers were byte-identical to the writer. Open packed bytes were 104,160 and
+104,264. Closed bytes were 69,216 and 69,320. The extra 104 bytes in each chunk
+were 64 bytes of decision metadata and 40 bytes in the program token table.
+The open and closed chunks retained 879 and 567 nodes respectively, with 46
+offers apiece. Whole-chunk medians varied from 210 to 330 ms open and 208 to
+413 ms closed on the writer, and 157 to 274 ms open and 161 to 398 ms closed
+with the toggle off. Host timing variation prevents a CPU speed comparison.
+
+The dev wheel built in 117 s. Directed Python checks passed with 128 passed
+and three environment skips in 128.04 s, including Academy Watch, scalar and
+vector play, train-mode CPU parity, rolling save reopen, and package
+boundaries. The final ABI and schedule checks passed in 1.73 s. Five native
+Scene tests passed in 0.06 s after a 113 s build. The public API snapshot,
+Rust formatting, Ruff, and diff checks passed. The pass-scoped verifier
+selected every card binary and representative rules and conformance suites.
+Those broad checks are deferred to CI with no full verifier receipt.
+
+The pinned FDN corpus is available from the manifest cache. The first 128
+playable held-out pools contain 262 main-deck printings. Nine normalized
+program words across Ajani, Caller of the Pride, Elenda, Saint of Dusk, and
+Nine-Lives Familiar are absent from each stored u200 and u400 checkpoint. Including
+sideboards adds Hidetsugu's Second Rite to the affected printings and leaves
+the missing-word count at nine. Pass 9 should record the admission result
+alongside the measured TLA u200 scores.
+
+The four u200 raw milestones were downloaded from their Etude receipts and
+verified by digest and size. The local references are staged in
+`.runs/tla-scene-object-stats/u200/checkpoints.json`. The training job declaration
+check confirmed that the expanded job requests card frames and the historical
+job submits the config fields its writing revision accepts.
