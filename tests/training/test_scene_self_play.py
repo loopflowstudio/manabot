@@ -187,7 +187,7 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                     f"{torch.cuda.get_device_name()}: SDPA dispatch {', '.join(dispatch)}"
                 )
             logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
-            values = values.float()
+            assert values.dtype == uncached_values.dtype == torch.float32
             uncached_logs = policy_logs(
                 uncached_logits.float(), admitted.legal, check_numerics=True
             )[admitted.legal].cpu()

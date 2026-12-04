@@ -227,6 +227,14 @@ needs its own confirmation, including both encoders under the same precision
 policy. The Transformer throughput and memory, paired timings, and wide
 variants remain unmeasured.
 
+### Stage A critic precision on 2026-12-04 UTC
+
+Both encoders now run the final critic MLP in float32. The local MPS BF16
+fixture passed with maximum critic errors of `0.0018878` for GRU and
+`0.0014632` for Transformer across cold and warm printings and before and
+after fused Adam. The fixture asserts float32 critic output and retains the
+`0.002` parity tolerance for both scores.
+
 ## Scoring & guards
 
 All primary evaluations run locally on Torch `float32` (USD 0.00) using

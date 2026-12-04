@@ -469,16 +469,18 @@ class ScenePolicy(nn.Module):
             )
             / totals[:, None]
         )
-        value = self.value(
-            torch.cat(
-                (
-                    pooled,
-                    encoded.nodes[scene.viewer_players],
-                    encoded.nodes[scene.turns],
-                ),
-                dim=1,
-            )
+        value_input = torch.cat(
+            (
+                pooled,
+                encoded.nodes[scene.viewer_players],
+                encoded.nodes[scene.turns],
+            ),
+            dim=1,
         )
+        # The critic feeds rollout targets. Small differences from printing
+        # batches can straddle a BF16 rounding boundary in the final MLP.
+        with torch.autocast(self.device_type, enabled=False):
+            value = self.value(value_input)
         return logits.squeeze(-1), value.squeeze(-1)
 
 
