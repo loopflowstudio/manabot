@@ -20,7 +20,7 @@ use crate::{
         card::{CardDefId, CardType, CardTypes},
         effect::{Affected, ContinuousEffect, CopyEffect, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
-        mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
+        mana::{Color, Mana, ManaCost, ManaRestriction, ManaSpending, SpendPredicate},
         permanent::{CounterKind, Permanent},
         stack_object::StackObject,
         zone::ZoneType,
@@ -2286,7 +2286,7 @@ impl Observation {
                             .map(|object| object.entity.0 as i32)
                     }),
                     flash: grant.flash,
-                    any_mana: grant.any_mana,
+                    any_mana: grant.spending == Some(ManaSpending::AnyType),
                     waterbend: grant.waterbend,
                     foretold: grant.foretold,
                     follows_source_controller: grant.follows_source_controller,

@@ -477,6 +477,11 @@ pub fn encode_rows(
             ] = combat_damage_flags(&permanent.combat_damage_to_players);
             row[permanent::ATTACKED_PERMANENT] = link(permanent.attacked_permanent);
             row[permanent::ATTACHED_TO] = link(permanent.attached_to);
+            // Player ids share the object reference space; the flags say
+            // which seat an enchanted player is relative to the viewer.
+            row[permanent::ATTACHED_TO_ME] = flag(permanent.attached_to == Some(obs.agent.id));
+            row[permanent::ATTACHED_TO_OPPONENT] =
+                flag(permanent.attached_to == Some(obs.opponent.id));
             row[permanent::BLOCKING] = link(permanent.blocking);
             row[permanent::TIMESTAMP] = Integer(ranks[&permanent.timestamp()]);
             out.write(permanent_table, 0, slot, &row)?;

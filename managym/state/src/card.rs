@@ -417,6 +417,10 @@ pub enum StaticScope {
     /// "[predicate] spells you control" (Lo and Li's Lesson spells): stack
     /// spells only, read by `Game::spell_keywords`; no permanent matches.
     SpellsYouControl(CardPredicate),
+    /// "Creatures attacking enchanted player" (Curse of Hospitality): each
+    /// attacking creature whose declared attack target is the player the
+    /// source Aura enchants, not a planeswalker or battle (CR 506.2).
+    AttackingEnchantedPlayer,
 }
 
 /// A static type-adding effect (CR 613.1d layer 4): "[scope] are [types] in

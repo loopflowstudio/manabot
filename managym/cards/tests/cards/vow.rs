@@ -5230,6 +5230,112 @@ fn sinners_judgment_falls_off_a_player_with_protection_from_everything() {
     assert_eq!(current_object(&s, card).name, "Faithbound Judge");
 }
 
+/// Player 0 casts Curse of Hospitality on player 1 (CR 303.4).
+fn hospitality_on_opponent(s: &mut Scenario) -> PermanentId {
+    let card = cast(s, "Curse of Hospitality");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(s);
+    settle(s);
+    let curse = permanent_of(s, card).expect("the Curse resolves");
+    assert_eq!(permanent(s, curse).attached_player(), Some(PlayerId(1)));
+    curse
+}
+
+/// Curse of Hospitality: only creatures attacking the enchanted player
+/// itself have trample, not one attacking their planeswalker (CR 506.2).
+/// The one that deals it combat damage makes that player exile their top
+/// card, which the attacking player may cast this turn spending mana as
+/// though it were any color (CR 609.4b); the planeswalker's attacker
+/// triggers nothing.
+#[test]
+fn curse_of_hospitality_tramples_at_its_player_and_lends_their_top_card() {
+    let mut s = five_color_unfunded_setup(&[
+        "Curse of Hospitality",
+        "Gray Ogre",
+        "Ajani, Caller of the Pride",
+        "Cephalid Inkmage",
+    ]);
+    s.set_player_mana_pool(0, "2R");
+    hospitality_on_opponent(&mut s);
+    let at_player = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let at_walker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let walker = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    game::set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let walker_object = card_of(&s, walker);
+    let top = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(1))
+        .iter()
+        .copied()
+        .find(|&id| s.game().state[id].name == "Cephalid Inkmage")
+        .unwrap();
+    s.game_mut().state.players[1].known_library.forget_order();
+    s.game_mut()
+        .state
+        .zones
+        .reposition(ZoneType::Library, PlayerId(1), top, usize::MAX);
+    let library = s.game().state.zones.size(ZoneType::Library, PlayerId(1));
+
+    for attacker in [at_player, at_walker] {
+        clear_summoning_sickness(&mut s, attacker);
+        assert!(!keywords(&s, attacker).has(Keyword::Trample));
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let wanted = [
+        (at_player, AttackTarget::Player(PlayerId(1))),
+        (at_walker, AttackTarget::Permanent(walker_object)),
+    ];
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        choose(&mut s, |action| {
+            matches!(action, Action::DeclareAttacker { permanent, attack: Some(attack), .. }
+                if wanted.contains(&(*permanent, *attack)))
+        });
+    }
+    assert!(keywords(&s, at_player).has(Keyword::Trample));
+    assert!(!keywords(&s, at_walker).has(Keyword::Trample));
+
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert!(!keywords(&s, at_player).has(Keyword::Trample));
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Library, PlayerId(1)),
+        library - 1,
+        "one trigger, from the creature that hit the player"
+    );
+    let exiled = now(&s, top);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    // {2}{U} paid with three red; two red is short.
+    s.set_player_mana_pool(0, "RR");
+    assert!(!castable(&mut s, exiled));
+    s.set_player_mana_pool(0, "RRR");
+    assert!(castable(&mut s, exiled));
+    cast_card(&mut s, exiled);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Cephalid Inkmage").len(),
+        1
+    );
+}
+
+/// The Curse falls off a player who gains protection from everything
+/// (CR 702.16j, 704.5m) and goes to its owner's graveyard.
+#[test]
+fn curse_of_hospitality_falls_off_a_player_with_protection_from_everything() {
+    let mut s = five_color_setup(&["Curse of Hospitality"]);
+    let curse = hospitality_on_opponent(&mut s);
+    let card = card_of(&s, curse);
+    player_effect(
+        &mut s,
+        1,
+        Modification::ProtectionFromEverything,
+        EffectDuration::EndOfTurn,
+    );
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
 /// Radiant Grace pumps its creature; when that creature dies it returns
 /// transformed as Radiant Restraints enchanting the opponent, whose
 /// creatures then enter tapped while its controller's do not.

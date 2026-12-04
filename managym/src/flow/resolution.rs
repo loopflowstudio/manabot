@@ -1266,10 +1266,15 @@ impl Game {
     /// The player the resolving ability's Aura enchants, or enchanted as it
     /// left the battlefield (CR 608.2h).
     fn frame_enchanted_player(&self, frame: &EffectFrame) -> Option<PlayerId> {
-        let source = frame.source_ref()?;
-        match self.lookup_current_permanent(source) {
+        self.enchanted_player(frame.source_ref()?)
+    }
+
+    /// The player the Aura `aura` enchants, or enchanted as it left the
+    /// battlefield (CR 303.4, 702.5d).
+    pub(crate) fn enchanted_player(&self, aura: ObjectId) -> Option<PlayerId> {
+        match self.lookup_current_permanent(aura) {
             Ok(aura) => self.state.permanents[aura].as_ref()?.attached_player(),
-            Err(_) => self.object_lki(source)?.attached_to?.player(),
+            Err(_) => self.object_lki(aura)?.attached_to?.player(),
         }
     }
 
@@ -1351,16 +1356,24 @@ impl Game {
                 })
                 .into_iter()
                 .collect(),
-            PlayerSelector::TargetController => match frame.primary_target() {
-                Some(Target::Permanent(id)) => self.last_known_controller(id).into_iter().collect(),
-                // A countered, uncounterable, copied or stolen spell alike.
-                Some(Target::StackSpell(object)) => self
-                    .spell_info(object)
-                    .map(|spell| spell.controller)
-                    .into_iter()
-                    .collect(),
-                _ => Vec::new(),
-            },
+            PlayerSelector::TargetController => self
+                .controller_of_target(frame.primary_target())
+                .into_iter()
+                .collect(),
+            PlayerSelector::TriggeringController => self
+                .controller_of_target(frame.context)
+                .into_iter()
+                .collect(),
+        }
+    }
+
+    /// The controller of a permanent or spell, as it is or last existed: a
+    /// countered, uncounterable, copied or stolen spell alike.
+    fn controller_of_target(&self, target: Option<Target>) -> Option<PlayerId> {
+        match target? {
+            Target::Permanent(id) => self.last_known_controller(id),
+            Target::StackSpell(object) => self.spell_info(object).map(|spell| spell.controller),
+            _ => None,
         }
     }
 
@@ -2449,6 +2462,7 @@ impl Game {
                 play_lands,
                 flashback,
                 face_down,
+                spending,
                 condition,
             } => {
                 let turn = self.state.turn.turn_number;
@@ -2477,6 +2491,7 @@ impl Game {
                             .then_some(turn),
                         flashback: *flashback,
                         face_down: *face_down,
+                        spending: *spending,
                         condition: condition.clone(),
                         ..PlayGrant::new(object, frame.controller)
                     };

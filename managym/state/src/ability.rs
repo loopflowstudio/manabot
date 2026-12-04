@@ -1,7 +1,7 @@
 use super::card::{Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, PublicId};
-use super::mana::{Color, Mana, ManaCost};
+use super::mana::{Color, Mana, ManaCost, ManaSpending};
 use super::payment::{How, Toward};
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
@@ -1092,6 +1092,8 @@ pub enum DamageRecipientFilter {
     This,
     Any,
     Permanent(Box<TriggerSubject>),
+    /// The player the source Aura enchants (CR 303.4, 702.5d).
+    EnchantedPlayer,
 }
 
 /// A step whose beginning triggers abilities (CR 503.1a, 504.2, 505.4,
@@ -1262,6 +1264,9 @@ pub enum PlayerSelector {
     /// "each of that player's opponents" (Standstill): the opponents of the
     /// trigger's player, whoever controls the effect.
     TriggeringPlayersOpponents,
+    /// The controller of the trigger's object ("that creature's
+    /// controller"), as it is or last existed; `Effect::ForPlayer` reads it.
+    TriggeringController,
     /// A chosen target player (boxed: a spec is far larger than the rest).
     Target(Box<TargetSpec>),
     /// The legal player target of a separately declared (zero-based) clause.
@@ -1294,6 +1299,7 @@ impl PlayerSelector {
             | Self::EachPlayer
             | Self::TriggeringPlayer
             | Self::TriggeringPlayersOpponents
+            | Self::TriggeringController
             | Self::TargetClause(_)
             | Self::TargetController
             | Self::TargetOwner
@@ -2630,7 +2636,8 @@ pub enum Effect {
     OpponentsCastOnlyFromHand,
     /// Grant the resolving player permission to cast — or with `play_lands`,
     /// play — each card `what` names for `until`. `flashback` exiles the
-    /// spell when it leaves the stack (CR 702.34); `face_down` and
+    /// spell when it leaves the stack (CR 702.34); `spending` relaxes the
+    /// mana it takes (CR 609.4b); `face_down` and
     /// `condition` match cards exiled face down (CR 406.3, Flameshape).
     GrantPlay {
         what: ObjectSelector,
@@ -2641,6 +2648,9 @@ pub enum Effect {
         flashback: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
+        /// How freely mana may be spent to cast it (CR 609.4b).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        spending: Option<ManaSpending>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
@@ -3515,6 +3525,10 @@ impl Effect {
             Self::TriggerModes {
                 up_to: Some(limit), ..
             } if limit.reads(read) => true,
+            Self::ForPlayer {
+                player: PlayerSelector::TriggeringController,
+                ..
+            } if read == ContextRead::TriggeringObject => true,
             _ => self.any_child_effect(|effect| effect.reads(read)),
         }
     }
@@ -4061,6 +4075,7 @@ impl Effect {
                 play_lands: true,
                 flashback: false,
                 face_down: false,
+                spending: None,
                 condition: None,
             },
         ]

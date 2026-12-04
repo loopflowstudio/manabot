@@ -4025,6 +4025,7 @@ fn emrakul_the_exigent_doom() -> CardDefinition {
                         play_lands: false,
                         flashback: false,
                         face_down: false,
+                        spending: None,
                         condition: None,
                     },
                 ],
@@ -5118,6 +5119,7 @@ fn stingcaster_mage() -> CardDefinition {
                 play_lands: false,
                 flashback: true,
                 face_down: false,
+                spending: None,
                 condition: None,
             }])],
             ..Default::default()

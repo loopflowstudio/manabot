@@ -1017,7 +1017,10 @@ fn azula_ragnarok_exile_is_ordered_by_the_exiling_owner_and_grants_both_cards() 
     use managym::{
         agent::action::ActionSpaceKind,
         search_state::witness,
-        state::{mana::ManaCost, target::Target},
+        state::{
+            mana::{ManaCost, ManaSpending},
+            target::Target,
+        },
     };
 
     const AZULA: &str = "Azula, Cunning Usurper";
@@ -1068,7 +1071,7 @@ fn azula_ragnarok_exile_is_ordered_by_the_exiling_owner_and_grants_both_cards() 
                 .find(|g| g.object == arrival)
                 .expect("granted arrival");
             assert_eq!(grant.player, caster);
-            assert!(grant.flash && grant.any_mana);
+            assert!(grant.flash && grant.spending == Some(ManaSpending::AnyType));
             assert_eq!(grant.cost, None::<ManaCost>);
         }
         // The grant names Azula by the viewer id her permanent row carries.

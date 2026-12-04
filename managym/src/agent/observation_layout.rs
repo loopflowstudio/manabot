@@ -423,6 +423,9 @@ columns! { permanent {
     61: ATTACKED_PERMANENT => ("attacked_permanent", ValueLayout::OBJECT_REFERENCE),
     62: DEALT_COMBAT_DAMAGE => ("dealt_combat_damage", ValueLayout::FLAG),
     63: DOUBLE_FACED_ORIENTATION => ("double_faced_orientation", ValueLayout::new(ValueKind::Category { size: 3 }, "Physical face up for a double-faced permanent", "0 neither, 1 front, 2 back")),
+    // An Aura enchanting a player (CR 303.4, 702.5d), relative to the viewer.
+    64: ATTACHED_TO_ME => ("attached_to_me", ValueLayout::FLAG),
+    65: ATTACHED_TO_OPPONENT => ("attached_to_opponent", ValueLayout::FLAG),
 } }
 
 // One row per spell or ability on the stack, top first (input v11). The

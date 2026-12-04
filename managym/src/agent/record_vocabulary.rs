@@ -501,6 +501,7 @@ mod tests {
                 play_lands: true,
                 flashback: false,
                 face_down: true,
+                spending: None,
                 condition: Some(wizard.clone()),
             }],
             otherwise: Effect::exile_top_to_play(1, PlayWindow::ThisTurn),

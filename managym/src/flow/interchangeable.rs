@@ -554,7 +554,7 @@ impl<'a> ReferenceCensus<'a> {
                 own_turn_only: _,
                 waterbend: _,
                 flash: _,
-                any_mana: _,
+                spending: _,
                 after_turn: _,
                 foretold: _,
                 on_adventure: _,

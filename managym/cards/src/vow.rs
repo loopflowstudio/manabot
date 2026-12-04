@@ -16,7 +16,7 @@ use managym_state::{
         StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     effect::{CopyException, EffectDuration, Modification},
-    mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction},
+    mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction, ManaSpending},
     payment::How,
     permanent::CounterKind,
     predicate::{CardPredicate, SourceRelation},
@@ -162,6 +162,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         dorothea_vengeful_victim(),
         faithbound_judge(),
         radiant_grace(),
+        curse_of_hospitality(),
         soulcipher_board(),
         katilda_dawnhart_martyr(),
         brine_comber(),
@@ -1197,6 +1198,7 @@ fn voltaic_visionary() -> CardDefinition {
                         play_lands: true,
                         flashback: false,
                         face_down: false,
+                        spending: None,
                         condition: None,
                     },
                 ],
@@ -5851,6 +5853,53 @@ fn radiant_grace() -> CardDefinition {
         ))),
         ..Default::default()
     }
+}
+
+fn curse_of_hospitality() -> CardDefinition {
+    let text_box = "Enchant player\nCreatures attacking enchanted player have trample.\nWhenever a creature deals combat damage to enchanted player, that player exiles the top card of their library. Until end of turn, that creature's controller may play that card and they may spend mana as though it were mana of any color to cast that spell.";
+    let mut face = aura("Curse of Hospitality", TargetSpec::Player, text_box);
+    face.subtypes.push("Curse".into());
+    single_faced(
+        "vow.curse_of_hospitality",
+        "45bcb839-4cff-4349-9892-0c76ae81929c",
+        PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::AttackingEnchantedPlayer,
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::Trample]))],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsDamage {
+                    kind: DamageKind::Combat,
+                    source: TriggerSubject::any(CardPredicate::creature()),
+                    to: DamageRecipientFilter::EnchantedPlayer,
+                },
+                intervening_if: None,
+                effects: vec![
+                    Effect::ForPlayer {
+                        player: PlayerSelector::TriggeringPlayer,
+                        effects: vec![Effect::exile(ObjectSelector::LibraryTop(Box::new(
+                            EffectValue::Fixed(1),
+                        )))],
+                    },
+                    Effect::ForPlayer {
+                        player: PlayerSelector::TriggeringController,
+                        effects: vec![Effect::GrantPlay {
+                            what: ObjectSelector::Moved,
+                            until: PlayWindow::ThisTurn,
+                            play_lands: true,
+                            flashback: false,
+                            face_down: false,
+                            spending: Some(ManaSpending::AnyColor),
+                            condition: None,
+                        }],
+                    },
+                ],
+            }],
+            ..face
+        },
+    )
 }
 
 fn soulcipher_board() -> CardDefinition {

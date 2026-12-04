@@ -927,7 +927,7 @@ impl SourcePlan {
             | StaticScope::YouControl(p)
             | StaticScope::OpponentsControl(p)
             | StaticScope::SpellsYouControl(p) => reads.predicate(p),
-            StaticScope::This | StaticScope::Attached => {}
+            StaticScope::This | StaticScope::Attached | StaticScope::AttackingEnchantedPlayer => {}
         }
         if let Some(condition) = &self.condition {
             reads.condition(condition);
@@ -2429,6 +2429,22 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 return start..out.len();
             }
+            StaticScope::AttackingEnchantedPlayer => {
+                let enchanted = source
+                    .permanent
+                    .filter(|&id| self.get(id).is_some())
+                    .and_then(|aura| self.input.permanent(aura).attached_player());
+                if let Some(player) = enchanted {
+                    let controller = self.controller_of(source);
+                    let game = self.input.game();
+                    for &id in self.targets {
+                        if game.attacking_player(id, player) {
+                            self.push_target_instructions(source, controller, plan, layer, id, out);
+                        }
+                    }
+                }
+                return start..out.len();
+            }
             StaticScope::SpellsYouControl(_) => return start..start,
             StaticScope::OtherYouControl(p) => (p, true, Some(true)),
             StaticScope::YouControl(p) => (p, false, Some(true)),
@@ -3682,17 +3698,24 @@ fn intrinsic_mana_ability(gained: impl Fn(&str) -> bool) -> Option<ActivatedAbil
 }
 
 pub(super) fn matches_static_scope(
+    game: &Game,
     scope: &StaticScope,
     source: Option<PermanentId>,
     source_controller: PlayerId,
-    attached: Option<PermanentId>,
     target: PermanentId,
     target_controller: PlayerId,
     matches: impl FnOnce(&CardPredicate) -> bool,
 ) -> bool {
     let predicate = match scope {
         StaticScope::This => return source == Some(target),
-        StaticScope::Attached => return attached == Some(target),
+        StaticScope::Attached => {
+            return source.and_then(|id| game.attached_permanent(id)) == Some(target)
+        }
+        StaticScope::AttackingEnchantedPlayer => {
+            return source
+                .and_then(|id| game.state.permanents[id].as_ref()?.attached_player())
+                .is_some_and(|player| game.attacking_player(target, player))
+        }
         StaticScope::SpellsYouControl(_) => return false,
         StaticScope::OtherYouControl(p)
             if source != Some(target) && source_controller == target_controller =>

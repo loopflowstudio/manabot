@@ -14,7 +14,7 @@ use crate::state::{
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
-    mana::{Color, Mana, ManaCost, SpendEffect},
+    mana::{Color, Mana, ManaCost, ManaSpending, SpendEffect},
     payment::How,
     permanent::CounterKind,
     predicate::{CardPredicate, SourceRelation},
@@ -489,6 +489,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 DamageRecipientFilter::Player(who) => actor_noun(*who).to_string(),
                 DamageRecipientFilter::This => "this permanent".to_string(),
                 DamageRecipientFilter::Any => "a player or permanent".to_string(),
+                DamageRecipientFilter::EnchantedPlayer => "enchanted player".to_string(),
                 DamageRecipientFilter::Permanent(recipient) => {
                     subject_description(recipient, attached)
                 }
@@ -1352,6 +1353,7 @@ fn player_description(player: &PlayerSelector) -> String {
         PlayerSelector::Accepting => "each player who accepts".into(),
         PlayerSelector::TargetOwner => "its owner".into(),
         PlayerSelector::TargetController => "its controller".into(),
+        PlayerSelector::TriggeringController => "that object's controller".into(),
         PlayerSelector::TargetClause(_) => "target player".into(),
         PlayerSelector::Target(target) => target_description(target),
         PlayerSelector::Owner => "its owner".into(),
@@ -2329,7 +2331,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Destroy { what } => format!("Destroy {}",selector_description(triggering, what)),
         Airbend { what: what @ ObjectSelector::Each { .. } } => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
-        GrantPlay { what, until, play_lands, flashback, face_down: _, condition } => {
+        GrantPlay { what, until, play_lands, flashback, face_down: _, spending, condition } => {
             let window = match until {
                 crate::state::ability::PlayWindow::ThisTurn => "this turn",
                 crate::state::ability::PlayWindow::ThroughYourNextTurn => "until the end of your next turn",
@@ -2340,7 +2342,12 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 format!("{} gains flashback at its mana cost {window}{condition}", selector_description(triggering, what))
             } else {
                 let verb = if *play_lands { "play" } else { "cast" };
-                format!("You may {verb} {} {window}{condition}", selector_description(triggering, what))
+                let spending = match spending {
+                    Some(ManaSpending::AnyColor) => ", spending mana as though it were mana of any color",
+                    Some(ManaSpending::AnyType) => ", spending mana as though it were mana of any type",
+                    None => "",
+                };
+                format!("You may {verb} {} {window}{condition}{spending}", selector_description(triggering, what))
             }
         }
         Remember { what } => format!("Choose {}", selector_description(triggering, what)),

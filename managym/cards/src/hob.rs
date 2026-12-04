@@ -783,6 +783,7 @@ fn gandalf_goblins_bane() -> CardDefinition {
                 play_lands: true,
                 flashback: false,
                 face_down: true,
+                spending: None,
                 condition: Some(Condition::ControlsAtLeast {
                     distinct_names: false,
                     count: 1,

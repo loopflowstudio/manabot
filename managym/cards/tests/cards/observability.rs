@@ -88,7 +88,7 @@ use managym::{
             StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
             TargetCostReduction, TriggeredManaAbility, TriggeredManaOutput,
         },
-        mana::{Mana, ManaCost},
+        mana::{Mana, ManaCost, ManaSpending},
         payment::How,
         permanent::Permanent,
         player::Player,
@@ -664,6 +664,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::EachPlayer => "PlayerSelector::EachPlayer",
         PlayerSelector::TriggeringPlayer => "PlayerSelector::TriggeringPlayer",
         PlayerSelector::TriggeringPlayersOpponents => "PlayerSelector::TriggeringPlayersOpponents",
+        PlayerSelector::TriggeringController => "PlayerSelector::TriggeringController",
         PlayerSelector::TargetClause(_) => "PlayerSelector::TargetClause",
         PlayerSelector::Target(_) => "PlayerSelector::Target",
         PlayerSelector::TargetController => "PlayerSelector::TargetController",
@@ -674,13 +675,14 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
     }
 }
 
-fn player_selector_witnesses() -> [PlayerSelector; 12] {
+fn player_selector_witnesses() -> [PlayerSelector; 13] {
     [
         PlayerSelector::You,
         PlayerSelector::EachOpponent,
         PlayerSelector::EachPlayer,
         PlayerSelector::TriggeringPlayer,
         PlayerSelector::TriggeringPlayersOpponents,
+        PlayerSelector::TriggeringController,
         PlayerSelector::Target(Box::new(TargetSpec::Player)),
         PlayerSelector::TargetClause(0),
         PlayerSelector::TargetController,
@@ -1262,6 +1264,7 @@ fn effect_witnesses() -> Vec<Effect> {
             play_lands: true,
             flashback: false,
             face_down: true,
+            spending: Some(ManaSpending::AnyColor),
             condition: Some(Condition::ControlsAtLeast {
                 distinct_names: false,
                 count: 1,
@@ -1618,6 +1621,11 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             kind: DamageKind::Combat,
             source: TriggerSubject::you_control(CardPredicate::creature()),
             to: DamageRecipientFilter::Any,
+        },
+        TriggerCondition::DealsDamage {
+            kind: DamageKind::Combat,
+            source: TriggerSubject::any(CardPredicate::creature()),
+            to: DamageRecipientFilter::EnchantedPlayer,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Any,
@@ -4227,7 +4235,11 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
             Columns(Facts, fact::ID_HIGH, 2),
             column(Facts, fact::VALUE),
         ],
-        attached_to => [Join(Permanent, permanent::ATTACHED_TO)],
+        attached_to => [
+            Join(Permanent, permanent::ATTACHED_TO),
+            column(Permanent, permanent::ATTACHED_TO_ME),
+            column(Permanent, permanent::ATTACHED_TO_OPPONENT),
+        ],
         name => [Fact(FactKind::SetName)],
         creature_types => [Fact(FactKind::SetCreatureType)],
         is_granted_land => [column(Permanent, permanent::GRANTED_LAND)],
@@ -5036,6 +5048,37 @@ fn equipped(on_first: bool) -> (Scenario, PermanentId, [PermanentId; 2]) {
         .unwrap()
         .attached_to = host.map(managym::state::game_object::AttachmentTarget::Permanent);
     (s, boomerang, [first, second])
+}
+
+/// Curse of Hospitality enchanting `seat`.
+fn cursed(seat: usize) -> (Scenario, PermanentId) {
+    let mut s = five_color_unfunded_setup(&["Curse of Hospitality"]);
+    let curse = s.force_permanent_on_battlefield(0, "Curse of Hospitality");
+    s.game_mut().state.permanents[curse]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::of_player(
+        PlayerId(seat),
+    ));
+    (s, curse)
+}
+
+#[test]
+fn a_curse_on_the_viewer_differs_from_a_curse_on_the_opponent() {
+    let (on_me, curse) = cursed(0);
+    let (on_opponent, _) = cursed(1);
+    for (s, me, opponent) in [(&on_me, 1.0, 0.0), (&on_opponent, 0.0, 1.0)] {
+        assert_eq!(permanent_value(s, 0, curse, permanent::ATTACHED_TO_ME), me);
+        assert_eq!(
+            permanent_value(s, 0, curse, permanent::ATTACHED_TO_OPPONENT),
+            opponent
+        );
+        // The opponent's view mirrors it.
+        assert_eq!(
+            permanent_value(s, 1, curse, permanent::ATTACHED_TO_ME),
+            opponent
+        );
+    }
 }
 
 #[test]

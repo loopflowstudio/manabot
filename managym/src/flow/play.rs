@@ -45,7 +45,7 @@ use crate::{
         },
         effect::{CopyException, Modification},
         game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
-        mana::{Color, ManaCost, SpellSnapshot, SpendingContext, SpendingObject},
+        mana::{Color, ManaCost, ManaSpending, SpellSnapshot, SpendingContext, SpendingObject},
         payment::{How, PaymentReceipt},
         permanent::CounterKind,
         predicate::{CardPredicate, GraveyardArrival},
@@ -953,12 +953,16 @@ impl Game {
         // CR 601.2h: any-type spending applies to the total cost, once
         // additional costs and reductions are settled (CR 601.2f): Tinybones's
         // stash, an exact grant's permission, or a static ability.
-        let mut any_mana = matches!(cast.route, Some(PlayRoute::ExileCounter(_)))
-            || cast.grant(self, object).is_some_and(|grant| grant.any_mana);
+        let mut spending = if matches!(cast.route, Some(PlayRoute::ExileCounter(_))) {
+            Some(ManaSpending::AnyType)
+        } else {
+            cast.grant(self, object).and_then(|grant| grant.spending)
+        };
         self.for_each_functioning_static(Some(player), |source, ability| {
             if let StaticAbility::SpendAnyManaToCast(predicate) = ability {
-                any_mana |=
-                    cast.matches_spell(self, object, predicate, Asker::Source(source.object));
+                if cast.matches_spell(self, object, predicate, Asker::Source(source.object)) {
+                    spending = Some(ManaSpending::AnyType);
+                }
                 return;
             }
             if let StaticAbility::SpellsFromOutsideHandCostLess(amount) = ability {
@@ -1009,10 +1013,9 @@ impl Game {
                 cost = cost.reduced_generic(u8::try_from(generic.max(0)).unwrap_or(u8::MAX));
             }
         });
-        if any_mana {
-            cost.pay_with_any_mana()
-        } else {
-            cost
+        match spending {
+            Some(spending) => cost.spent_as(spending),
+            None => cost,
         }
     }
 

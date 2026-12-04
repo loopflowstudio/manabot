@@ -147,6 +147,7 @@ fn recoup() -> CardDefinition {
                 play_lands: false,
                 flashback: true,
                 face_down: false,
+                spending: None,
                 condition: None,
             }],
             statics: vec![StaticAbility::Flashback {

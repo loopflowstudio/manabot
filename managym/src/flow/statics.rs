@@ -2022,10 +2022,10 @@ impl Game {
             return false;
         };
         super::layers::matches_static_scope(
+            self,
             scope,
             Some(source),
             controller,
-            self.attached_permanent(source),
             target,
             permanent.controller,
             |predicate| {

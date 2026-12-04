@@ -27,7 +27,7 @@ use crate::{
     state::{
         ability::LinkedGrant,
         game_object::{CardId, ObjectId, PlayerId},
-        mana::ManaCost,
+        mana::{ManaCost, ManaSpending},
         zone::ZoneType,
     },
 };
@@ -126,9 +126,9 @@ pub struct PlayGrant {
     /// Castable as though it had flash.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flash: bool,
-    /// Mana of any type can be spent: colored pips may be paid by any mana.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub any_mana: bool,
+    /// How freely mana may be spent on the cast (CR 609.4b).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spending: Option<ManaSpending>,
     /// Usable only on a turn after this one ("cast it on a later turn").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after_turn: Option<u32>,
@@ -175,7 +175,7 @@ impl PlayGrant {
             own_turn_only: false,
             waterbend: false,
             flash: false,
-            any_mana: false,
+            spending: None,
             after_turn: None,
             foretold: false,
             on_adventure: false,
@@ -437,13 +437,13 @@ impl Game {
                 },
                 LinkedGrant::FlashAnyMana => PlayGrant {
                     flash: true,
-                    any_mana: true,
+                    spending: Some(ManaSpending::AnyType),
                     ..base
                 },
                 LinkedGrant::AnyMana { condition } => PlayGrant {
                     own_turn_only: false,
                     follows_source_controller: true,
-                    any_mana: true,
+                    spending: Some(ManaSpending::AnyType),
                     condition: Some(*condition),
                     ..base
                 },
@@ -584,10 +584,9 @@ impl Game {
     ) -> Option<ManaCost> {
         let cost = self.grant_base_cost(grant, definition)?;
         // Spending permission changes colors, not the announced X cost.
-        Some(if grant.any_mana {
-            cost.pay_with_any_mana()
-        } else {
-            cost
+        Some(match grant.spending {
+            Some(spending) => cost.spent_as(spending),
+            None => cost,
         })
     }
 

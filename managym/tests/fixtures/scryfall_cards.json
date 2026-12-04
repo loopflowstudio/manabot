@@ -22804,5 +22804,20 @@
     "power": null,
     "toughness": null,
     "type_line": "Legendary Enchantment"
+  },
+
+  "Curse of Hospitality": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Curse of Hospitality",
+    "oracle_text": "Enchant player\nCreatures attacking enchanted player have trample.\nWhenever a creature deals combat damage to enchanted player, that player exiles the top card of their library. Until end of turn, that creature's controller may play that card and they may spend mana as though it were mana of any color to cast that spell.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura Curse"
   }
 }

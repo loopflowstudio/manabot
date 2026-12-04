@@ -3299,6 +3299,9 @@ impl Game {
                         (DamageRecipientFilter::Player(actor), DamageTarget::Player(player)) => {
                             actor.includes(source_controller, *player)
                         }
+                        (DamageRecipientFilter::EnchantedPlayer, DamageTarget::Player(player)) => {
+                            self.enchanted_player(source_object) == Some(*player)
+                        }
                         (
                             DamageRecipientFilter::Permanent(recipient),
                             DamageTarget::Permanent(permanent),
