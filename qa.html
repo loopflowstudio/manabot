@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>MTG-370 QA — TLA Rotisserie (second pass)</title>
+<style>body{font:15px/1.5 system-ui;max-width:900px;margin:2em auto;padding:0 1em}pre{background:#f4f1ea;padding:.7em;overflow-x:auto;font-size:13px}h2{border-bottom:1px solid #ccc}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.2em .6em;text-align:right}</style>
+<h1>QA: TLA Rotisserie game vs value rewards, second pass (2026-11-14)</h1>
+<p>The user here is a researcher running <code>experiments/tla_rotisserie.py</code> from a source checkout. Every step ran the real CLI with one numerical thread on this laptop, at load averages of 160–240 on 16 CPUs, under <code>caffeinate -i</code> on AC power. Outputs are in <code>.runs/qa2-*</code>. Nothing was launched on the mini or on a rental. The source is <code>fcc1dd8380</code> plus uncommitted edits: the compress-step refactor of <code>save_policy</code>/<code>RewardBatch.stopped</code>, and these notes.</p>
+
+<h2>0. Rebuild after the main merge</h2>
+<p>The merge from main changed <code>managym/src/agent/record_vocabulary.rs</code> (10 new record names) after the installed extension was built. I rebuilt it in release (<code>maturin build</code>) and replaced <code>managym/_managym.cpython-313-darwin.so</code> atomically.</p>
+
+<h2>1. prepare as documented (2 s)</h2>
+<pre>software validation: 360 draft picks, 8 admitted decks; supply 664 -> 304</pre>
+<p>Checked independently from <code>choices.jsonl</code> and the receipt: snake order 0..7 then 7..0 for 45 rounds, revisions 0–359 with no gaps, initial − picked = remaining for every definition, no negative supply, and eight 45-card pools.</p>
+
+<h2>2. compare --fixtures (2 s)</h2>
+<p>One synthetic-return update. The software-validation receipt says it is not reward evidence.</p>
+
+<h2>3. Wrong input</h2>
+<ul>
+<li>A missing <code>--player</code> or <code>--updates 0</code> gives a usage error (exit 2).</li>
+<li>An existing <code>--out</code> gives "No completed preparation/comparison: File exists" (exit 1).</li>
+<li>A nonexistent player gives exit 1 and leaves an <code>admission_refused</code> receipt with the error.</li>
+<li>The first QA's test player (<code>.runs/qa-wplayer</code>, trained before the merge) is now refused with <code>admission_refused</code> and the player digest, and no reward work runs. The message is a raw <code>state_dict</code> size mismatch (<code>token_embedding 2180 vs 2190</code>, record keys 1372 vs 1382), not a world-binding explanation. That message comes from the maintained loader, not this change; MTG-353 owns checkpoint compatibility.</li>
+</ul>
+
+<h2>4. Main job: the documented bounded comparison, end to end</h2>
+<p>There is no competent admitted player, so I trained a fresh non-competent world-bound test checkpoint on current source. It drives real games and is not evidence. I used the <code>tla-frontier-c5fba4-w64</code> regime cut to 4 streams × 32 transitions × 2 updates on a single CPU worker (19 s). One training game hit a native panic, <code>src/agent/observation.rs:1722 current object appearance: Stale</code>. The game-error ledger retained and excluded it, and the run completed. That panic is in engine code this change does not touch.</p>
+<pre>uv run --extra artifacts --extra evaluation python experiments/tla_rotisserie.py compare \
+    --player .runs/qa2-wplayer/self-play-raw.safetensors --out .runs/qa2-compare2 --seed 370 --updates 1 --seconds 1800
+exploratory comparison: .runs/qa2-compare2/comparison.json     (exit 0, 996 s)</pre>
+<p>The status is <code>completed_exploratory</code>. Both arms completed and have Etude run IDs. All three checkpoints are 32/32 completed, with 0 failed and 0 missing. This is the first time the whole documented schedule has completed. The earlier pass could not reach evaluation after training.</p>
+<table><tr><th>arm update</th><th>reward samples</th><th>failed</th><th>gradient decisions</th><th>wall s</th><th>worker CPU s</th></tr>
+<tr><td>value 1</td><td>16 openings</td><td>0</td><td>340</td><td>19</td><td>11.6</td></tr>
+<tr><td>game 1</td><td>16 games</td><td>0</td><td>340</td><td>130</td><td>114</td></tr></table>
+<p>Independent checks:</p>
+<ul>
+<li><b>Same initialization.</b> <code>update-0000.pt</code> is byte-identical across the arms (sha256 <code>cd1ef7d0…</code>), and each arm's <code>update-0001.pt</code> differs.</li>
+<li><b>Game reward perspective.</b> All 16 settled values match <code>winner</code> versus the scheduled learner <code>seat</code>, with 0 mismatches. The bundle rewards are the means of their four samples.</li>
+<li><b>Value reward perspective.</b> Each opening is scored at the learner's seat. On seat-1 legs the opponent first makes one Command. Learner 0's four openings average to 0.0746, which equals its bundle reward. Baseline is 0 at update 1 in both arms.</li>
+<li><b>Evaluation crossing.</b> For every checkpoint, the candidate sits in each of the 8 draft seats, its opponent is at <code>(seat+4) mod 8</code>, both references appear, and every draft seat plays both game seats exactly once on one shared deal. The policy identities show the trained candidate at the evaluated seat and the shared initialization everywhere else.</li>
+<li><b>Checkpoint save order.</b> After the <code>save_policy</code> refactor, <code>eval-0001</code> evaluates the post-update parameters, which differ by arm, and <code>eval-0000</code> evaluates the initialization.</li>
+</ul>
+<table><tr><th>checkpoint</th><th>vs initial W–L</th><th>vs uniform W–L</th><th>opening mean (range)</th><th>|value−outcome|</th></tr>
+<tr><td>shared init</td><td>6–10</td><td>6–10</td><td>0.04 / 0.08 (−0.03…0.16)</td><td>≈1.0</td></tr>
+<tr><td>value-1</td><td>6–10</td><td>4–12</td><td>0.06 / 0.09 (−0.08…0.20)</td><td>≈1.0</td></tr>
+<tr><td>game-1</td><td>9–7</td><td>7–9</td><td>0.02 / 0.06 (−0.05…0.18)</td><td>≈1.0</td></tr></table>
+<p>These are 16 games per cell from a non-competent player, one seed and one update: noise, not a result. The opening values stay near 0 while outcomes are ±1, so the gap is about 1. This test critic has learned almost nothing, which is what the divergence column is meant to show.</p>
+
+<h2>5. Tests touching the uncommitted refactor</h2>
+<pre>pytest tests/training/test_rotisserie_training.py tests/training/test_opening_rewards.py tests/training/test_draft_preparation.py -q
+27 passed in 8.14s;  ruff check / format --check: clean</pre>
+
+<h2>What I changed</h2>
+<ul>
+<li>The report has a dated cost line for this complete bounded run (996 s, 96/96 evaluation games), with the note that pre-merge checkpoints are refused.</li>
+<li>The QA skill has the training time for the test player, the note that a stale-vocabulary player must be retrained, and the bounded run's real duration.</li>
+</ul>
+<p>No product code changed in this pass. Nothing broke on the real path.</p>
+
+<h2>What works now</h2>
+<p>Preparation, the fixture proof, input refusal, the full bounded comparison with value-first scheduling, training before evaluation, shared initialization, chooser-relative rewards for both arms, fixed-reference evaluation with complete denominators, and the per-arm run identities.</p>
+
+<h2>Not reached</h2>
+<ul>
+<li>A measured comparison. It needs a competent world-bound player and critic that pass current admission (the MTG-353 dependency). Every number here comes from a 19-second test player.</li>
+<li>Abrupt worker death and a deadline stop on the real path in this pass. The earlier pass covered the deadline, and tests cover worker death. No failure occurred here.</li>
+</ul>
+
+<h2>Still wrong or doubtful, worst first</h2>
+<ol>
+<li>Native panic <code>observation.rs:1722 current object appearance: Stale</code> during ordinary TLA self-play training on current main code. The ledger handled it, but it is an engine defect that should have its own bug Task. It is not caused by this change.</li>
+<li>An outdated-vocabulary checkpoint is refused with a raw tensor-shape list rather than the loader's revision/buffer explanation. The refusal is correct, but the message is hard to read. That belongs to the loader (MTG-353), not here.</li>
+</ol>
