@@ -240,8 +240,9 @@ learning seats, batch closure, games per stream and matchup curriculum.
 Live training weights use `CollectionScope` for collection. It shares the
 backend's `forward_inference` and device layout rules with the
 `PolicyEvaluator` that serves fixed weights. For v11, `collection_inference`
-records the attempt's effective layout, precision, backend and device
-alongside the recipe settings.
+records the attempt's effective layout (`InferenceLayout.self_play`, derived
+from the backend and device), precision, backend and device alongside the
+recipe settings.
 `inputs.decks` binds their deck source. The policy input contract records the
 named readings and lookup-buffer digests. The attempt and portable save carry
 the same setup. The transition quota, target and compatible execution settings

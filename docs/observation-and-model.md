@@ -838,9 +838,9 @@ when the evaluation layout changes.
 Raising the default `max_permanents_per_player` from 40 to 256 widens the full
 object table from 234 to 666 slots (`2 + 2·60 + 2·256 + 32`). Native encoding
 stores packed CSR rows and does not allocate by capacity, but the padded Python
-forward does: `SelfPlay.bucketed_shapes` defaults to `False`, and
+forward does: a policy built directly defaults to unbucketed shapes, and
 `ModelConfig.value_aggregation` defaults to `"historical_mean"`, which keeps
-object padding even when bucketed.
+object padding even when bucketed. Self-play always buckets.
 
 The table gives median milliseconds for preparation and forward, in
 **learner / inference** order. Both use one CPU thread, width 64, two

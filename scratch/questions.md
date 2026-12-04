@@ -28,3 +28,14 @@ rows when replaying a different grid size.
 For the `13cf89d42` sync I kept this task's plan and reading order. The
 search task's working notes remain in its own revision. Search benchmark
 arms use the shared layout and record the session's resolved identity.
+
+Self-play shapes come from `self_play_shapes(device)`, not
+`InferenceLayout.fastest`: training batches keep bucketed shapes on every
+device (every recipe chose them, and the CPU reference trajectory used them),
+while single-row CPU evaluation measured faster unbucketed. MLX training gets
+bucketed shapes without live tokens pending captured-row parity. Frozen
+experiments that had chosen other shapes (`tla_frontier` unbucketed,
+`mana_taps` without live tokens, CPU smokes of `opponent_memory` and
+`seat_comparison` unbucketed) now train with the derived shapes; reproduce
+their old behavior from their commits. `BaselineConfig.padded_shapes` is gone
+with them.

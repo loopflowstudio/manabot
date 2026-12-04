@@ -1,4 +1,4 @@
-at: 0b9815155f2e36b3e94fe0c9bd818a9eaa5e2572
+at: 93f99a668589e01ad7e5aa5a1a681b82348544c7
 first:
   - path: docs/evaluation.md
     why: Device defaults and the padded benchmark option
@@ -8,6 +8,8 @@ first:
     why: How fixed and live weights share inference
   - path: manabot/policy/inference.py
     why: Layout, host projection, and evaluator contract
+  - path: manabot/training/loops/self_play.py
+    why: Self-play derives its shapes from the device; saved shape keys load ignored
   - path: manabot/backends/inference.py
     why: Device placement and fixed evaluator construction
   - path: manabot/backends/torch/placement.py
@@ -21,5 +23,5 @@ first:
   - path: tests/test_package_boundaries.py
     why: Checkpoint and collection forward ownership
   - path: scratch/plan.md
-    why: Verification results and the remaining training pass
+    why: Verification results, including the live training trajectory
 hide: []

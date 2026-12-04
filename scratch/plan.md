@@ -93,22 +93,22 @@ The scoped verifier from `d758d7de3` was interrupted after about six minutes
 in the native rebuild under heavy shared-host load. The full replay and scoped
 verification remain for CI. The current build has no new CUDA timings.
 
-### Next pass
-
-After bringing in MTG-677, finish the live v11 policy path. Remove
-`SelfPlay.bucketed_shapes` and `SelfPlay.live_tokens` with a
-`0.4.0` compatibility reader for saved inputs. Resolve training collection
-and learner layouts from `InferenceLayout.fastest` on the selected backend
-and device, and remove the internal checkpoint loader flags. Preserve
-published `ActorCritic` and `load_checkpoint` signatures on the patch line.
-Keep saved experiment evidence keys, the collection grouping and learner
-denominators. Verify the 24-iteration CPU trajectory against the saved
-reference in `.runs/mtg693/deterministic/trajectory/`, including tensors,
-sampling RNG and all replayed Commands. Check targeted training and package
-boundaries and the public API. If local captured-row parity for further
-MLX compaction is unavailable, retain the current MLX layout. Update the
-training docs and PR #736 to describe the shared fixed and live inference
-paths.
+**Pass 4 · `93f99a668`.** Self-play derives its shapes from the device
+(`self_play_shapes`: bucketed everywhere, live tokens on CUDA); `SelfPlay`
+lost `bucketed_shapes`/`live_tokens` with a 0.4.0 reader that ignores them in
+saved settings; attempts record `InferenceLayout.self_play`;
+`admit_execution(device)` refuses an unavailable device before a run opens.
+The saved `5888c4fa2f` reference no longer controls this build: the merged
+engine (extension `d1ce1106fe66`, was `5da14795ef06`) grew the catalog, so
+initial weights differ. Against a pre-pass arm (`379a0272f` archive, same
+extension and lockfile `987d796224f0`), the 24-iteration CPU trajectory
+matched byte for byte: all 24 saves' raw/EMA/Adam tensors, sampling RNG and
+host continuation, 768 Commands (trace `d399da69bc69`), 7 replay-verified
+games, 20 Adam steps (`.runs/mtg693/deterministic/trajectory/parity-c.json`,
+`compare_c.py`). Public API check and package boundaries (53 in 336.8 s)
+passed. Internal loader flags (`load_policy`, `create_policy`) remain: the
+loop passes the derived shapes; fixed-weight inference never reads them.
+PR #736's body still needs the live-path description at publication.
 
 The MTG-677 sync at `13cf89d42` brings in per-decision rollout targets,
 budget rounding after pruning and native step and encode timings from the
