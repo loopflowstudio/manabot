@@ -129,7 +129,7 @@ their existing schema with `MLP hidden = heads * width`):
 
 1. **Pass 1 (L4 parity gate & scaling bench, cap USD 3.00):** Stage A runs
    `w160l8-gru` and `w160l8-transformer` side by side on the two slots of one
-   2-slot Colab L4 for 8 updates, running the CUDA `bf16` collection/learner
+   L4 for 8 updates, running the CUDA `bf16` collection/learner
    parity test and SDPA dispatch receipt during setup. If parity fails for
    either encoder, the setup isolates grad mode from printing-cache grouping
    and identifies the differing stage (program encoder vs jagged trunk) before
@@ -151,6 +151,81 @@ requires a different machine class or packing (for example RunPod L4 or L40S),
 the change is logged here with its date, equal-time comparisons against the
 Colab `v11` archives are marked void, and equal-update comparisons plus
 same-placement Scene-vs-Scene equal-time comparisons still stand.
+
+### Stage A placement on 2026-12-04 UTC
+
+Colab quoted two slots on one L4, then refused allocation due to active-session
+or capacity limits. Launch `2fe74b57437b` acquired no machine and started no
+job. Etude quoted both arms together on `rp-l4-s2` at USD 0.72 for one L4.
+Revision `1a2bc0427` gives each arm 48 minutes within the existing USD 0.75
+pair cap, allowing for the 15-minute RunPod startup reserve. Each arm still
+targets eight updates at 256 streams and 64 physical rows. Launch
+`6d7f46eb017b` placed both seed-40901 arms on `rp-l4-s2-ffb62e8d27e9`.
+The scoped local verifier passed 233 tests and skipped seven CUDA cases in
+36.74 seconds. Both bench declarations passed `etude check`.
+
+The setup fixture ran Torch CUDA BF16 with both models in train mode and a
+`0.002` absolute tolerance on legal log-probabilities and critic values.
+
+| Encoder | SDPA dispatch in the fixture | Max legal log-probability error | Max critic value error | Gate |
+| --- | --- | ---: | ---: | --- |
+| Packed GRU | Flash attention | `4.60e-5` | `9.77e-4` | Passed before and after fused Adam |
+| Transformer | Flash and memory-efficient attention | `3.05e-5` | `7.8125e-3` | Failed before fused Adam |
+
+For the Transformer, same-preparation no-grad and warm-printing collection
+both produced the maximum value error. Cold-printing collection agreed on
+values in this fixture. The program vectors differed by `7.15e-7` between
+grad modes and by `4.77e-7` after warming a printing. With program vectors
+held fixed, the trunk's grad-mode delta was zero. The fixture did not measure
+how the trunk and readout amplify the program-vector differences. The
+Transformer attempt stopped in setup with zero measured updates. The GRU
+trained after its co-tenant exited, so its timings describe a solo L4.
+
+### Stage A GRU throughput and memory
+
+The GRU finished eight updates with 399,447 retained rows, 2,065 completed
+games, and 393 optimizer steps. That is 49,931 rows, 258 games, and 49.1 steps
+per update on average. The table uses all eight updates and divides each
+phase's total by the total retained rows. Observation preparation and policy
+inference are part of collection. Forward and loss are part of learning.
+
+| Phase | Mean seconds per update | Milliseconds per retained row |
+| --- | ---: | ---: |
+| Active training | 107.93 | 2.161 |
+| Collection | 77.47 | 1.552 |
+| Observation preparation | 26.30 | 0.527 |
+| Policy inference and sampling | 42.72 | 0.856 |
+| Learning | 30.46 | 0.610 |
+| Forward and loss | 17.21 | 0.345 |
+
+Active updates ranged from 80.63 to 126.64 seconds. Retained rows fell from
+59,744 at update 1 to 39,562 at update 8. Peak allocator-reserved VRAM was
+0.814 GiB and peak sampled RSS was 2.764 GiB. Etude recorded zero rejected
+steps and nonfinite values. The maximum over updates of the selected-action
+absolute log-ratio was `0.003129`. The all-action maximum was `0.003439`, and
+the largest per-update all-action mean was `0.0002423`. Separate encoder and
+trunk timings were unavailable. The raw update-8 checkpoint SHA-256 is
+`9e289592b4503f99716fb68e4761577e10c6b680ce00d886e45d9f6a95159bab`.
+It reopened through the Torch backend on CPU and produced finite legal
+logits and critic values on a native Scene decision.
+
+Etude confirmed the rental's deletion and reported an estimated machine cost
+of **USD 0.21** as of 05:02 UTC. The final RunPod bill is pending.
+
+At the measured solo pace, 400 updates would take about 12 active hours.
+Two seed-pair rentals at the quoted RunPod price would cost about USD 16.55
+before startup if both pairs ran at that pace, above the USD 12.00 Pass 2 cap.
+The estimate uses early GRU trajectories and cannot price a paired encoder
+run. Compare physical chunk sizes at 256 streams before committing to the
+400-update schedule.
+
+A local MPS BF16 probe kept the fixture and policy path fixed and ran the
+final critic MLP in float32. The same fixture's maximum value error dropped
+from `0.0078125` to `0.0014534`, and its parity checks passed before and after
+fused Adam. This makes the critic MLP a candidate for the CUDA retest. CUDA
+needs its own confirmation, including both encoders under the same precision
+policy. The Transformer throughput and memory, paired timings, and wide
+variants remain unmeasured.
 
 ## Scoring & guards
 
