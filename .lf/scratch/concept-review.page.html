@@ -1,26 +1,30 @@
-<h1>MTG-736 concept review 2: the runtime program vocabulary, as built</h1>
+<h1>MTG-736 concept review 3: the runtime program vocabulary, after the review-2 fixes</h1>
 
 <p><strong>Area taken.</strong> How a name the engine writes into a policy program at runtime becomes a row the
 v11 policy admits: the <code>witnesses!</code> macro and <code>register_runtime_tokens</code>, the token writer's
 name sink, <code>EXECUTION_TEXT</code>, the <code>Decision::Payment</code> projection, and the Python admission
 that reads <code>managym.runtime_tokens()</code>. The use is an engine or card author who adds a variant, a field
 or a projection label, and a rented training run that must not stop on
-<code>policy received a program token outside the vocabulary</code>. Reviewed as the branch stands at
-<code>d24af85f29</code> against <code>origin/main</code>.</p>
+<code>policy received a program token outside the vocabulary</code>. Reviewed as the whole branch stands at
+<code>3afb729638</code> against <code>origin/main</code>.</p>
 
-<p><strong>Verdict.</strong> The concepts now line up: a type's witness is its registration, and the typed string
-lists are gone. All five review targets hold. One hole in the guard is worth closing here (finding 1, a one-line
-lint), and one list asks authors for an edit that decides nothing (finding 2). Nothing else needs to change.</p>
+<p><strong>Verdict.</strong> Nothing to change. All four review targets hold, and the concepts a person works
+with match the code's. The three fixes from review 2 landed as recommended in <code>840219e10f</code>. One hand
+list remains (five runtime-only <code>Effect</code> names); I recommend leaving it, with the reason below.</p>
 
 <h2>The common interaction</h2>
 
 <ol>
 <li>An author adds a variant to <code>EntryChoice</code>. The engine crate stops compiling at the
 <code>witnesses!(out, EntryChoice { … })</code> block.</li>
-<li>They add one line, <code>Number(_) =&gt; Number(1),</code>. The names the serializer writes for that value are
-registered; no string is typed.</li>
-<li>If they add a projection label instead, the debug assertion in <code>Projection::field_name</code> names the
-missing string and they add it to <code>EXECUTION_TEXT</code>.</li>
+<li>They add one line, <code>Number(_) =&gt; Number(1),</code>. The names the serializer writes for that value
+are registered; no string is typed.</li>
+<li>If the variant is never written at runtime, they add it to that type's <code>omit</code> list. A name there
+that is not a variant is now a compile error.</li>
+<li>If they add a projection label, the debug assertion in <code>Projection::field_name</code> names the missing
+string and they add it to <code>EXECUTION_TEXT</code>.</li>
+<li>If they add a <code>GameEvent</code> variant, the vocabulary file is not involved. It matters only if the
+frame-completion projection starts writing it, and that match is closed.</li>
 <li>If a type is written at runtime with no witness at all, a debug card test that reaches the state panics in
 <code>into_rules_tokens</code> with the hex keys. This stays an audit, as decided in review 1.</li>
 </ol>
@@ -28,32 +32,35 @@ missing string and they add it to <code>EXECUTION_TEXT</code>.</li>
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a person works with</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a person works with</th><th>What the code has</th><th>Match</th><th>Note</th></tr></thead>
 <tbody>
 <tr><td>The names printed cards teach the policy</td>
 <td><code>catalog_tokens(pack)</code></td><td>yes</td><td></td></tr>
 <tr><td>The names runtime programs teach the policy</td>
-<td><code>witnesses!</code> values serialized through <code>rules_token_names</code>, the same Serde path as the
-live writer</td><td>yes</td><td>Was the biggest mismatch in review 1; closed.</td></tr>
-<tr><td>"Every variant of this type has a row"</td>
-<td>The macro's no-wildcard <code>match</code> over the patterns</td><td>mostly</td>
-<td>A bare name that is not a variant compiles as a catch-all. Finding 1.</td></tr>
+<td><code>witnesses!</code> values serialized through the same Serde path as the live writer</td><td>yes</td>
+<td></td></tr>
+<tr><td>"Every variant of this type has a row or is marked unwritten"</td>
+<td>The macro's no-wildcard <code>match</code>, with unused bindings and unreachable arms denied</td><td>yes</td>
+<td>Was "mostly" in review 2; closed.</td></tr>
 <tr><td>"Only these variants of this type are ever written"</td>
-<td>Three shapes: <code>; omit</code> lists (<code>GameEvent</code>, <code>EventBinding</code>,
-<code>CostComponent</code>, <code>Modification</code>), plain <code>register_rules</code> values
-(<code>TriggerCondition</code>, <code>ObjectSelector</code>), and the writer's own match</td><td>no</td>
-<td>One idea, two spellings. For <code>GameEvent</code> the subset is already owned by the projection.
-Finding 2.</td></tr>
+<td><code>; omit</code> where the writer serializes a group of variants whole (<code>Modification</code>,
+<code>CostComponent</code>, <code>EventBinding</code>); plain <code>register_rules</code> values where a
+projection's own closed match picks them (<code>GameEvent</code>, <code>TriggerCondition</code>,
+<code>ObjectSelector</code>)</td><td>yes</td>
+<td>Two spellings remain, but each now follows from who owns the subset. Was "no" in review 2.</td></tr>
 <tr><td>A label the suspended-resolution projection writes</td>
 <td><code>EXECUTION_TEXT</code>, asserted beside its one writer</td><td>yes</td><td></td></tr>
 <tr><td>An object a half-paid cost has already chosen</td>
-<td>A viewer join (<code>creatures chosen to tap</code>, <code>permanent chosen for counter removal</code>); the
-component is written with the field emptied</td><td>yes</td><td>Was finding 3 in review 1; closed.</td></tr>
+<td>A viewer join; the component is written with the field emptied</td><td>yes</td><td></td></tr>
 <tr><td>A key a stored checkpoint learned that nothing writes any more</td>
-<td><code>register_retained_tokens</code></td><td>mostly</td>
-<td>The function also carries five live <code>Effect</code> names. Finding 3.</td></tr>
+<td><code>register_retained_tokens</code></td><td>yes</td>
+<td>Was "mostly" in review 2; the live <code>Effect</code> names moved out.</td></tr>
+<tr><td>An <code>Effect</code> the engine creates that no printed card contains</td>
+<td>Five variant names and three field names typed as strings in <code>register_runtime_tokens</code>; the
+exhaustive witnesses are in the cards crate</td><td>mostly</td>
+<td>The one place a name is still typed for a live type. See the note below; recommended to leave.</td></tr>
 <tr><td>A token the policy has never seen</td>
-<td>Debug Rust panics; Python admission raises</td><td>yes</td><td>Kept fatal on purpose (3a).</td></tr>
+<td>Debug Rust panics; Python admission raises</td><td>yes</td><td>Kept fatal on purpose.</td></tr>
 </tbody>
 </table>
 
@@ -62,140 +69,106 @@ component is written with the field emptied</td><td>yes</td><td>Was finding 3 in
 <table>
 <thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1. A new variant fails to compile at its witness; the arm alone registers it</td><td>yes</td>
-<td>The closure <code>_exhaustive</code> has no wildcard, and <code>register_rules</code> runs on every value.
-Read from the code; holds for well-formed arms. See finding 1 for the one way it stops holding.</td></tr>
-<tr><td>2. A witness that does not match its pattern fails a test</td><td>yes</td>
-<td><code>assert!(matches!(&amp;value, $pattern))</code> runs inside the <code>LazyLock</code>, so the first test
-that touches the vocabulary panics naming the type and pattern.</td></tr>
-<tr><td>3. Hand-typed names only where there is no live type</td><td>yes</td>
-<td><code>"Number"</code> appears nowhere as a string. What remains is <code>EXECUTION_TEXT</code>,
-<code>register_retained_tokens</code> and the record-name block that this work does not touch.</td></tr>
-<tr><td>4. A suspended payment writes no raw slot</td><td>yes</td>
-<td><code>resolution_payment_projects_selected_objects_as_joins</code> compares the written program with the
-emptied component and checks the join row.</td></tr>
-<tr><td>5. The card and Python regressions pass; old keys survive</td><td>yes, by the record</td>
-<td>The plan's pass notes report both, and the comparison against the previous registrations. I did not rerun
-them in this review.</td></tr>
+<tr><td>1. An omit list holding a name that is not a variant fails to compile</td><td>yes</td>
+<td>I compiled a standalone copy of the macro's match with a stale omitted <code>B</code> and an uncovered
+<code>D</code>: <code>error: unused variable: `B`</code>, build aborted. In review 2 the same input compiled and
+ran. The plan's pass 3 records the same result in the real crate with a temporary stale
+<code>ExileFromHand</code>; I did not repeat that build.</td></tr>
+<tr><td>2. <code>GameEvent</code> is four plain values with no omit list</td><td>yes</td>
+<td>Read from the file. The only <code>GameEvent</code> mentions in <code>record_vocabulary.rs</code> are the
+import and the four <code>register_rules</code> calls.</td></tr>
+<tr><td>3. <code>register_retained_tokens</code> registers no name the engine still writes</td><td>yes</td>
+<td>What remains is <code>EventBinding::SacrificedBy</code> (no such variant), field <code>mode</code> and
+<code>/Modification::ModeChosen</code>, and the closing keys for unit variants. <code>ModeChosen</code> is a
+live variant, but nothing serializes it into a program: it is in the <code>Modification</code> omit list and the
+cards crate's coverage map says it is seen through the offered actions. The projection's <code>"mode"</code>
+label is a separate text key in <code>EXECUTION_TEXT</code>.</td></tr>
+<tr><td>4. <code>runtime_tokens()</code> is the same set; the focused tests pass</td><td>yes, by the record</td>
+<td>The diff only moves registrations: the four events go through the same <code>register_rules</code>, and
+<code>index</code> moved with the <code>Effect</code> fields it belongs to. The plan records a match on all 3,195
+sorted triples and the focused selection passing. I did not rerun them.</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: a stale name turns the guard off without an error</h2>
+<h2>What changed since review 2</h2>
 
-<p>The macro brings the type's variants into scope and matches on the patterns as written:</p>
-<lf-file path="managym/src/agent/record_vocabulary.rs" lines="223-248"></lf-file>
-
-<p>With <code>use $ty::*</code>, a bare identifier that is not a variant is a binding, and a binding matches
-everything. So if a unit variant in an <code>omit</code> list is renamed, or misspelled when added, that arm
-swallows every later variant, including ones added afterwards with no witness. I ran the macro on a four-variant
-enum with a stale omitted name and an uncovered new variant:</p>
-
-<pre><code>witnesses!(E { A =&gt; A, C(_) =&gt; C(1), ; omit B, });   // B was renamed; D has no arm
-
-warning: unused variable: `B`
-warning: variable `B` should have a snake case name
-warning: 2 warnings emitted
-RAN_OK</code></pre>
-
-<p>It compiles and runs. No workflow in <code>.github/</code> runs clippy or denies warnings, so nothing stops it.
-The <code>Modification</code> list has 28 bare unit names and <code>CostComponent</code> has one; all are valid
-today (checked against the enums).</p>
+<p>The biggest mismatch last time was that a stale name turned the guard off without an error. It is closed
+with one attribute:</p>
+<lf-file path="managym/src/agent/record_vocabulary.rs" lines="223-241"></lf-file>
 
 <lf-component name="before-after">
 <slot name="before">
-<pre><code>let _exhaustive = |value: &amp;$ty| match value {
-    $($pattern =&gt; (),)*
-    $($($omitted =&gt; (),)+)?
-};</code></pre>
-<p>A stale bare name is a warning.</p>
+<pre><code>witnesses!(out, GameEvent {
+    Scried { .. } =&gt; Scried { player },
+    Proliferated { .. } =&gt; Proliferated { player },
+    Surveilled { .. } =&gt; Surveilled { player },
+    LibrarySearched { .. } =&gt; LibrarySearched { player },
+    ; omit PermanentSacrificed { .. }, CardRevealed { .. },
+        … 36 more names …
+});</code></pre>
+<p>Every new event variant broke this file and was fixed by appending a name that decided nothing.</p>
 </slot>
 <slot name="after">
-<pre><code>#[deny(unused_variables, unreachable_patterns)]
-let _exhaustive = |value: &amp;$ty| match value {
-    $($pattern =&gt; (),)*
-    $($($omitted =&gt; (),)+)?
-};</code></pre>
-<p>A stale bare name is a compile error at the list that holds it. Proposed, not built.</p>
+<pre><code>// Frame completion projects only these operation events.
+register_rules(out, &amp;GameEvent::Scried { player });
+register_rules(out, &amp;GameEvent::Proliferated { player });
+register_rules(out, &amp;GameEvent::Surveilled { player });
+register_rules(out, &amp;GameEvent::LibrarySearched { player });</code></pre>
+<p>Built. The projection's closed match owns the subset; a fifth event there is caught by the debug check in
+any test that completes the operation.</p>
 </slot>
 </lf-component>
 
-<p><strong>What survives.</strong> Every arm as written today; <code>_</code> inside a tuple or struct pattern is
-not a binding and stays legal. <strong>Counterexample checked.</strong> A witness arm (not omitted) with a stale
-name already fails, because its value expression does not resolve; only the <code>omit</code> list is exposed.</p>
+<p>The live <code>Effect</code> names now sit apart from the retired keys:</p>
+<lf-file path="managym/src/agent/record_vocabulary.rs" lines="782-812"></lf-file>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Make a stale name in a witness block a compile error" recommendation="Fix here">
-<p>This work: it is the difference between "fails to compile until its witness exists" and "usually does". One
-attribute in the macro, shown above. Passed over: writing every pattern with its type path
-(<code>Modification::SwitchPt</code>), which closes it too but doubles the width of every arm.</p>
-</lf-component>
+<p>No finding asks for a change.</p>
 
-<lf-component name="decision" id="f2" title="2. GameEvent: register the four completion events as values and drop its omit list" recommendation="Fix here">
-<p>This work, small. The projection already owns which events are written, with a closed match:</p>
-<lf-file path="managym/src/agent/effect_execution.rs" lines="778-797"></lf-file>
-<p>The witness block repeats that as four arms plus 38 omitted names:</p>
-<lf-file path="managym/src/agent/record_vocabulary.rs" lines="534-551"></lf-file>
-<p>Every new <code>GameEvent</code> variant, a routine part of card work, now breaks the vocabulary file and is
-fixed by appending to <code>omit</code>, a step that decides nothing because the projection would hit
-<code>unreachable!</code> first. Lists edited by reflex are how a variant that matters gets omitted too. Four
-<code>register_rules</code> calls, as <code>TriggerCondition</code> already has, say the same thing.</p>
-<p>Keep <code>omit</code> on <code>Modification</code>, <code>CostComponent</code> and <code>EventBinding</code>:
-their writers serialize a group of variants whole, so a new variant is a real question and the compile error asks
-it in the right place.</p>
-<p>What would break it: a fifth operation event added to the projection's match without a value here. The debug
-check in <code>into_rules_tokens</code> catches that in any test that completes the operation.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. Move the live Effect names out of register_retained_tokens" recommendation="Fix here">
-<p>This work, a few lines moved. The function's doc says it preserves keys that no longer follow from the live
-serializer, but its last block registers five <code>Effect</code> variants the engine still writes, whose
-witnesses live in the cards crate. Two ideas under one name: a reader pruning retired keys later would take the
-<code>Effect</code> names with them. Give them their own small function or loop in
-<code>register_runtime_tokens</code>.</p>
-<lf-file path="managym/src/agent/record_vocabulary.rs" lines="795-802"></lf-file>
-<lf-file path="managym/src/agent/record_vocabulary.rs" lines="865-879"></lf-file>
+<lf-component name="decision" id="f1" title="1. The runtime-only Effect names are still typed strings" recommendation="Drop">
+<p>The largest remaining mismatch, and a small one. Everywhere else a value is the registration; here five
+<code>Effect</code> variants and three fields are named by hand. They could become five
+<code>register_rules(out, &amp;Effect::…)</code> values in the shape <code>GameEvent</code> now has.</p>
+<p>Recommended: leave it. The guard for <code>Effect</code> is already exhaustive and already tells the author
+what to add: <code>every_effect_variant_reaches_the_learning_tokens</code> in the cards crate has a no-wildcard
+map over every variant and reports each missing key with the path that writes it. Building the values in the
+engine crate would mean a second set of <code>Effect</code> examples to keep beside the cards crate's, and
+<code>GrantPlay</code> alone has seven fields. The list has five entries and grows only when the engine invents
+an effect no card prints.</p>
+<p>What would change the answer: the list reaching a size where typed names drift from the serializer, or the
+<code>Effect</code> witnesses moving into the engine crate for another reason.</p>
 </lf-component>
 
 <h2>Notes</h2>
 
 <ul>
 <li><strong>A complete literal is not a complete registration.</strong> A new field with
-<code>skip_serializing_if</code> can be satisfied in a witness with its skipped value (<code>false</code>,
-<code>None</code>), which registers nothing. The existing witnesses use written values where the engine can
-produce them. <code>Help { delve: None }</code> is right as it stands: <code>CostComponent::resolving</code> never
-sets delve, and it would be a raw object id if it did. Speculative; the debug check is the backstop.</li>
+<code>skip_serializing_if</code> can be satisfied in a witness with its skipped value, which registers nothing.
+The existing witnesses use written values where the engine can produce them. Speculative; the debug check is
+the backstop.</li>
+<li><strong>The deny attribute covers bare names only because the other shapes already fail.</strong> A stale
+<code>Name(_)</code> or <code>Name { .. }</code> pattern does not resolve, and a stale witness arm fails at its
+value expression. A stale bare name that happens to be the last arm is still an unused binding, so it is caught
+too.</li>
 <li><strong>Missing tokens are still reported as hex.</strong> The name sink could let the debug panic print
 <code>EntryChoice::Number</code> beside <code>0x08c00736</code>. Not needed now that the compile error arrives
 first.</li>
 <li><strong>The closing-key list in <code>register_retained_tokens</code></strong> (about 60 keys for unit
-variants) is frozen history, not a list anyone extends. Removing it is the checkpoint-retirement question the
-plan excludes.</li>
-<li><strong>The name sink on <code>TokenWriter</code></strong> is a zero-sized type parameter on the ordinary
-writer, so the observation path pays nothing. This was the counterexample kept from review 1; it held.</li>
+variants) is frozen history. Removing it is the checkpoint-retirement question the plan excludes.</li>
+<li><strong>Which types need a witness is still an audit.</strong> Carried from review 1 and dropped there: the
+debug check in <code>into_rules_tokens</code> plus the card tests find an unwitnessed type when a test reaches
+it.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Stale names in witness blocks">
-<p>1. Deny unused bindings and unreachable arms inside <code>witnesses!</code>?</p>
-<button data-value="1a">1a. Yes, here (recommended)</button>
-<button data-value="1b">1b. Qualify every pattern with its type path instead</button>
-<button data-value="1c">1c. Leave as built</button>
+<div data-choice="q1" data-label="1. Runtime-only Effect names">
+<p>1. Leave the five <code>Effect</code> names as typed strings?</p>
+<button data-value="1a">1a. Yes, leave them; the cards crate guards them (recommended)</button>
+<button data-value="1b">1b. Register them from values in the engine crate</button>
 </div>
 
-<div data-choice="q2" data-label="2. GameEvent omit list">
-<p>2. Replace the <code>GameEvent</code> block with four plain values?</p>
-<button data-value="2a">2a. Yes; keep omit lists on the other three types (recommended)</button>
-<button data-value="2b">2b. Keep it, so every subset type has one shape</button>
-</div>
-
-<div data-choice="q3" data-label="3. Live Effect names">
-<p>3. Separate the live <code>Effect</code> names from the retained keys?</p>
-<button data-value="3a">3a. Yes, here (recommended)</button>
-<button data-value="3b">3b. Leave as built</button>
-</div>
-
-<div data-question="q4" data-label="4. Anything this review read wrongly">
+<div data-question="q2" data-label="2. Anything this review read wrongly">
 <textarea></textarea>
 </div>
