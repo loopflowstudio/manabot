@@ -460,6 +460,11 @@ reopened the raw u1 checkpoint and replayed both complete games.
 
 RunPod reported no capacity on the two study L4 templates. Colab returned
 an L4 quote, then Etude's SSH endpoint timed out before launch admission.
+On December 4 UTC, an isolated launcher reached Colab. Both assignment
+requests for the frozen run returned HTTP 503, including the retry after
+the account's active assignments fell to zero. RunPod, Vast and Lium
+had no matching offers. Lambda did not list an L4. Etude acquired no machine
+and committed USD 0.00 across these attempts.
 L4 BF16 parity, warm rates, recompiles and break-even remain pending.
 
 ```sh
