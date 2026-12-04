@@ -1,230 +1,171 @@
-<h1>Concept review: the Limited player's game plan after five passes</h1>
+<h1>Concept review: the Limited v5 trial at its close</h1>
 
-<p><strong>Area taken.</strong> The whole MTG-687 trial as it stands at pass 5: the forecast in ignored
-<code>.runs/mtg687/pass5/source/</code>, the verdict every decision now reads, and the instruments that
-decide whether a candidate may open held-out play. Nothing but scratch notes is tracked. It serves one
-use: one person deciding whether a v5 exists, on one laptop, where a 1,152-game screen takes about 20
-seconds. The plan has no <code>## Review targets</code>; the six findings of the last review stand in for
-them below.</p>
+<p><strong>Area taken.</strong> The whole MTG-687 trial as it stands after pass 6: six ignored builds under
+<code>.runs/mtg687/</code>, the closing report in <code>.runs/mtg687/pass6/report.md</code>, the plan and
+the 25-rule inventory in <code>scratch/</code>. No code is tracked and none is proposed. It serves one use:
+one person deciding whether a v5 exists and, since the answer is no, what they are handed and what would
+reopen the question. The plan has no <code>## Review targets</code>; the last review's six findings stand
+in for them.</p>
 
-<p><strong>Reading.</strong> Pass 5 built what the last review asked for, and it lost: −0.95 points over
-2,304 games, interval −1.78 to −0.13. The verdict is the right shape for the attack declaration, where
-every alternative is projected by the same search. In first main it is wrong: a play the forecast cannot
-see is given the tier of doing nothing, and a tier outranks v4's whole score. The forecast's own reach
-into noncombat decisions is 27 of 7,999 first-main views. That is the result the last review named as its
-counterexample, and it should be reported as the finding. One control costing about a minute is still
-missing before the report is final.</p>
+<p><strong>Reading.</strong> Closing is right, and the receipts support it more directly than the plan
+says. The plan reports that the gate for the "checked-outcome candidate" stayed closed, as if that
+candidate was never measured. It was: pass 5's declaration loop uses only checked tiers, so the
+declarations-only arm is that candidate, and it read +0.39 points (−0.04 to +0.82) over 2,304 legs. The
+best mechanism the trial found is worth about four tenths of a point against a three-point bar. Three
+things about the record are not yet right: the candidate's name, the inventory's one-word disposition,
+and where the report lives once this worktree goes.</p>
 
 <h2>The last review's findings, checked</h2>
 
 <table>
 <thead><tr><th>Asked</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1. One ordered verdict, five bonus shapes deleted</td><td>yes</td><td><code>Race::after(board, Change) -&gt; Verdict</code>; <code>development</code>, <code>can_allow</code>, <code>winning_threat</code>, <code>attack_line</code>, <code>declaration_rank</code> are gone. The games went the wrong way (below).</td></tr>
-<tr><td>2. Price the reply once with v4's block search</td><td>yes</td><td><code>Declaration</code> carries the two exchanges the mask loop already paid for; one more <code>best_blocks</code> runs only when the survivors' damage reaches lethal. TLA matched mean 7.17 → 2.11 µs.</td></tr>
-<tr><td>3. Drop the bite arm</td><td>overshot</td><td>The arm is gone, and so is v4's own <code>bite_gain</code> scoring (multi-source, already in <code>heuristic_v4/impact.rs</code>), replaced by a single-source <code>power_damage_removal</code> with no ablation flag. An incumbent behaviour changed outside every arm.</td></tr>
-<tr><td>4. Pooled paired interval over many more games</td><td>yes</td><td>96 deals × 3 seeds × 4 legs per set, one interval. It read the candidate clearly.</td></tr>
-<tr><td>5. Speed from matched-view selector time</td><td>yes, for development</td><td>+0.131 ms on a 5.41 ms TLA game. The games/s ratios beside it ran 0.34 to 20.96 across repetitions, which settles that they cannot carry a 95% bar on this host.</td></tr>
-<tr><td>6. Count changed decisions before playing games</td><td><strong>no</strong></td><td>The count ran first and passed at 82 / 7,999 (1.03%). Only 27 of the 82 respond to any forecast flag. The gate was passed by changes the forecast did not make.</td></tr>
+<tr><td>1. Pass 4's declaration arm on the 2,304-leg screen</td><td>yes</td><td>+0.48 (−0.43 to +1.39), against +2.60 on its original 384 games. Its pass 2 control alone reads +0.22; the rerank's own effect is +0.26 (−0.43 to +1.00).</td></tr>
+<tr><td>2. Screen arms and an all-off arm</td><td>yes</td><td>Eight arms, 18,432 legs. All-off chooses as v4 on all 28,195 matched views and scores 576–576 on both sets. The instrument is verified.</td></tr>
+<tr><td>3. Restore v4's power-damage scoring or flag it</td><td>yes</td><td>Flagged in <code>pass6/configure.py</code>; off restores <code>bite</code>, <code>bite_sources</code> and <code>bite_gain</code>. Reach measured (51 views); its games were not scored.</td></tr>
+<tr><td>4. Count reach on the flags' own changes</td><td>yes</td><td>26 of 7,999 first-main views (0.33%) for development, counter, removal timing and protection together.</td></tr>
+<tr><td>5. Remove the estimate tiers, keep the checked outcomes</td><td>measured, not named</td><td>Not built as a separate source. The declarations-only arm is the same selector (below).</td></tr>
+<tr><td>6. Report the noncombat result as a finding</td><td>yes, in an ignored file</td><td><code>pass6/report.md</code> states regime, reach and the split of −0.95. Nothing tracked or attached to the Task carries it.</td></tr>
 </tbody>
 </table>
 
-<h2>Where the 82 first-main changes come from</h2>
-
-<p>From <code>pass5/tla-matched.json</code> and <code>fdn-matched.json</code>: first-main views still
-changed versus v4 with one consumer switched off.</p>
+<h2>Do the person's concepts and the record's concepts line up?</h2>
 
 <table>
-<thead><tr><th>Arm</th><th>TLA first main (of 4,376)</th><th>FDN first main (of 3,623)</th><th>Declarations TLA / FDN</th></tr></thead>
+<thead><tr><th>What the person asks</th><th>What the record has</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>Full pass 5</td><td>50</td><td>32</td><td>99 / 86</td></tr>
-<tr><td>No development</td><td>40 (−10)</td><td>20 (−12)</td><td>99 / 86</td></tr>
-<tr><td>No removal timing</td><td>47 (−3)</td><td>32</td><td>99 / 86</td></tr>
-<tr><td>No protection</td><td>49 (−1)</td><td>32</td><td>99 / 86</td></tr>
-<tr><td>No counter</td><td>50</td><td>32</td><td>99 / 86</td></tr>
-<tr><td>No engines</td><td>50</td><td>31 (−1)</td><td>99 / 80</td></tr>
-<tr><td>No declaration</td><td>50</td><td>32</td><td>0 / 6</td></tr>
+<tr><td>Is there a v5?</td><td>"No candidate cleared development"; <code>HEURISTIC_VERSION</code> stays <code>native-v4</code></td><td>yes</td><td>—</td></tr>
+<tr><td>What was the best thing found, and what is it worth?</td><td>Two names: "pass 5 declarations only" (played, +0.39) and "checked-outcome candidate" (gate closed, "not built")</td><td><strong>no</strong></td><td>One idea under two names. The answer to the question is on the page as an ablation row</td></tr>
+<tr><td>What hurt?</td><td>Development tier −0.69 (−1.22 to −0.17); remaining flags −1.43 without declarations</td><td>yes</td><td>About −0.7 is unattributed between the power-damage rewrite, engines and interactions (note)</td></tr>
+<tr><td>Can I trust the instrument?</td><td>All-off equals v4 on every matched view and every deal</td><td>yes</td><td>—</td></tr>
+<tr><td>How big a screen does a claim need?</td><td>+2.60 (+0.78 to +4.43) on 384 games became +0.48 on 2,304</td><td><strong>no</strong></td><td>The report gives both numbers and does not say what follows: a 384-game interval on deals five passes tuned against is not evidence</td></tr>
+<tr><td>What happened to each of the 25 rules?</td><td>25 rows; 24 end in "Defer"</td><td><strong>no</strong></td><td>One word for never tried, tried with no reach, tried with a small gain, and tried and harmful</td></tr>
+<tr><td>Where do I read this in a month?</td><td>700 MB under ignored <code>.runs/</code> in a Task worktree; notes in <code>scratch/</code></td><td><strong>no</strong></td><td>The Task says report without committing. Nothing says where the report goes instead</td></tr>
+<tr><td>What would reopen it?</td><td>"Open choices" and "Final bar" kept as if a candidate were pending</td><td>partly</td><td>The one real reopening (a bounded native search with its own speed bar) sits under "Deferred findings: Drop"</td></tr>
 </tbody>
 </table>
 
-<p>Fourteen TLA and thirteen FDN changes move with a flag. The other 36 and 19 survive every single
-ablation. They come either from edits no flag covers (the power-damage rewrite, the 10,000 score for an
-unblockable lethal, <code>impact &gt;= 100</code> promoted to <code>LethalNow</code>) or from pairs of
-consumers. The harness has no arm with every flag off, so it cannot say which, and it has never shown
-that the candidate with its mechanisms off chooses as v4 does.</p>
+<h2>The biggest mismatch: the candidate the plan says was not built was played</h2>
 
-<h2>Do the person's concepts and the code's concepts line up?</h2>
+<p>The last review proposed keeping a tier only where the search checked it. In pass 5's declaration loop
+that is already the whole vocabulary. <code>Behind</code> and <code>Ahead</code> are produced only by the
+clock estimate in <code>position</code>; a declaration gets one of four values, each from life totals or
+<code>best_blocks</code>:</p>
 
-<table>
-<thead><tr><th>What a player knows</th><th>What pass 5 has</th><th>Match</th><th>What is wrong</th></tr></thead>
-<tbody>
-<tr><td>Who wins the race and in how many turns</td><td><code>Clocks</code>, built once per view by <code>Race::new</code></td><td>yes</td><td>—</td></tr>
-<tr><td>The plan: racing, stabilizing, winning next attack</td><td><code>Tier</code>, carried in <code>Verdict</code></td><td>yes, named now</td><td>—</td></tr>
-<tr><td>"I have won" and "I am ahead" are different kinds of claim</td><td>Both are a <code>Tier</code>. <code>LethalNext</code> is a block search in <code>declaration_verdict</code> and a clock inequality (<code>ours &lt;= 5 &amp;&amp; ours &lt; theirs</code>) in <code>position</code></td><td><strong>no</strong></td><td>One name for a checked result and an estimate; both outrank the incumbent's score equally</td></tr>
-<tr><td>A line I can compare: this play, then the swings</td><td><code>Change::Add</code> (a creature with no statics, replacement or entry interaction), <code>Change::Remove</code> (one unambiguous kill), <code>Change::Declare</code></td><td><strong>no</strong></td><td>Every other play has <code>tier: None</code>, read as the tier of <code>Change::Nothing</code>. "The forecast says this changes nothing" and "the forecast cannot see this" share one value</td></tr>
-<tr><td>How good a play is on everything else I know</td><td><code>Verdict.material</code>: v4's impact score, consulted only inside a tier</td><td><strong>no</strong></td><td>A two-swing greedy forecast vetoes the score that knows card draw, entry triggers and sweepers</td></tr>
-<tr><td>How a combat comes out</td><td>v4's <code>best_blocks</code> + <code>exchange</code> for declarations; <code>pressure</code> + <code>defense</code> for main-phase positions</td><td>yes</td><td>Two models, each where no other exists. The duplicate reply is gone</td></tr>
-<tr><td>An engine that wins a long game</td><td><code>Engine</code>, <code>EngineOutlook</code>, <code>trade_bias</code>, <code>engine_value</code></td><td>yes</td><td>Reads rules types, no card names. Zero TLA changes; 6 FDN declarations and 2 other views</td></tr>
-<tr><td>An arm of the experiment</td><td><code>Trial</code> (six flags) and <code>Consumer</code> marks, both thread-local; arms exist for matched views only</td><td><strong>no</strong></td><td>The screen runs one arm. −0.95 points cannot be divided between the declaration rewrite and the noncombat consumers</td></tr>
-<tr><td>"The mechanism is right"</td><td>25 fixture reversals, all passing</td><td>no, acceptably</td><td>A fixture shows the mechanism fires on the board built for it. All 25 passed on a candidate that lost</td></tr>
-</tbody>
-</table>
+<lf-file path=".runs/mtg687/pass6/source/managym/src/agent/heuristic/combat/race.rs" lines="390-440"></lf-file>
 
-<h2>The biggest mismatch: a tier ranks plays the forecast never projected</h2>
-
-<p>In the declaration loop every mask gets a <code>Declaration</code> from the same block search, so the
-tier orders like with like. That is where the verdict works, in pass 4 and here. In first main only some
-plays are projected:</p>
-
-<lf-file path=".runs/mtg687/pass5/source/managym/src/agent/heuristic/priority.rs" lines="394-400"></lf-file>
-
-<p>and the rest inherit the position's own tier, then lose to any play that lifts it:</p>
-
-<lf-file path=".runs/mtg687/pass5/source/managym/src/agent/heuristic/priority.rs" lines="118-131"></lf-file>
-<lf-file path=".runs/mtg687/pass5/source/managym/src/agent/heuristic/combat/race.rs" lines="132-136"></lf-file>
-
-<p>TLA deal 38 is this exactly. On turn 11 the hand held Earth Kingdom Soldier and Allies at Last. The
-Soldier is a body the forecast can add, so it earns a tier; Allies at Last is a sorcery, so it gets the
-baseline. The Soldier wins whatever v4's impact says, and keeps winning: the candidate postponed Allies at
-Last until turn 27, where casting it won on the spot and passing lost in the reply
-(<code>pass5/tla-deal-38-1-0.trace</code>). v4 won the mirrored leg.</p>
-
-<p>The estimate tiers come from a clock that stops at four swings and greedy single blocks:</p>
-
-<lf-file path=".runs/mtg687/pass5/source/managym/src/agent/heuristic/combat/race.rs" lines="229-238"></lf-file>
-
-<p>The last review recommended the tier form and named the wrong failure for it. It expected tiers too
-coarse to change anything. They changed little (27 views), and where they did they overruled a better
-score with a worse one.</p>
+<p>With every other flag off, that loop is the proposed candidate less one fixture (removal clearing the
+last blocker, 3 matched views). It changed 99 TLA and 80 FDN declarations and nothing else, and scored
+580–572 and 581–571.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Pass 5.</strong> Six tiers. Any tier difference outranks v4's score. An unprojected play is
-scored as if the forecast had judged it neutral.</p>
-<pre>enum Tier { DeadToReply, Behind, Even, Ahead, LethalNext, LethalNow }
-
-let mut tier = first.tier.unwrap_or(baseline);
-…
-self.tier &gt; other.tier
-    || self.tier == other.tier &amp;&amp; self.material &gt; other.material</pre>
+<p><strong>Plan and report today.</strong></p>
+<pre>The historical pass 4 declaration arm gained +0.48 points
+(−0.43 to +1.39), so the plan's positive lower-bound gate
+for a checked-outcome candidate did not open.</pre>
+<p>A reader concludes the best design was never tried, and that a gate on a superseded arm is why.</p>
 </slot>
 <slot name="after">
-<p><strong>Proposed (not built).</strong> A tier is only a result the search checked: lethal through
-the blocks, or dead to the priced reply. Everything else is v4's score. <code>Behind</code>,
-<code>Even</code> and <code>Ahead</code> go away, and with them the development, counter and protection
-consumers that read them.</p>
-<pre>enum Outcome { DeadToReply, Open, LethalNext, LethalNow }
-
-// Declaration: every mask is projected, so Outcome orders them.
-// First main: Outcome applies to a play only when the same
-// search projected every competing play; otherwise v4 decides.</pre>
-<p>What survives is the declaration rerank and removal that clears the last blocker for lethal: the two
-places the trial showed a checked win. That is pass 4's declaration arm with pass 5's single reply.</p>
+<p><strong>Proposed wording (not written).</strong></p>
+<pre>The checked-outcome candidate is pass 5's declaration
+rerank with every other flag off. It gained +0.39 points
+(−0.04 to +0.82) over 2,304 legs: 179 of 4,720
+declarations changed, no other decision. Adding it to
+the other flags gained +0.48 (+0.09 to +0.87). Nothing
+measured approaches +3.</pre>
+<p>The close rests on the candidate's own number. The pass 4 arm becomes what it is: a reproduction
+showing the earlier +2.60 did not hold.</p>
 </slot>
 </lf-component>
 
-<p><strong>Normal path.</strong> Three Hill Giants into two Typhoid Rats at six life: the full swing is
-<code>LethalNext</code> through the block search and outranks the hold. At seven it is <code>Open</code>
-and v4's score holds. Unchanged from the pass 4 fixture.</p>
-<p><strong>Likely failure.</strong> TLA deal 16: the fliers were sent and the reply was lethal through an
-animated Forest and a Water Tribe Captain line. <code>DeadToReply</code> is a check over visible
-creatures, not over activations, so the veto has holes. It still only ever removes a line v4 would have
-taken; it cannot postpone a winning spell.</p>
-<p><strong>What changes on purpose.</strong> The Task's requirement that noncombat decisions materially
-change is not met by this design and is not claimed. The receipts say a visible-board forecast reaches
-0.34% of first-main views; widening it to triggers and later spells is the bounded search again, which
-fails the speed bar by construction.</p>
-<p><strong>What must survive.</strong> v4 as its own identity (<code>HEURISTIC_VERSION</code> stays
-<code>native-v4</code>), viewer safety, the held-out pools unopened.</p>
+<p><strong>Normal path.</strong> A person reads the close, sees the best mechanism's size beside the bar
+and agrees or not in one line.</p>
+<p><strong>Likely failure.</strong> A later Task rediscovers "rerank declarations through the reply",
+finds the plan saying the checked version was never built, and spends a pass building it. The row that
+answers it exists and is labelled as an ablation.</p>
+<p><strong>What must survive.</strong> v4 as the only registered heuristic, held-out pools unopened, the
+eight ledgers and the frozen source that reproduce them.</p>
+<p><strong>Counterexample kept.</strong> The two arms agree in direction and one interval excludes zero,
+so a declaration gain of roughly +0.4 is probably real. That is a reason to record it accurately, and not
+a reason to ship: at +0.4 the held-out sample needed to clear "interval above even" is several thousand
+legs per set, and the +3 bar and noncombat requirement both fail whatever it reads.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Run pass 4's declaration-only arm on the 2,304-leg screen before the report is final" recommendation="Fix here">
-<p>The one positive reading in five passes is the declaration rerank: +2.60 points on 384 games (interval
-+0.78 to +4.43), +1.04 on 192. Pass 5 rewrote that mechanism (99 TLA declarations changed, down from 196)
-and added the noncombat tiers in the same candidate, then scored −0.95. Nobody knows whether the rerank
-was worth about two points and pass 5 lost it, or was never there. The larger screen takes 20 seconds per
-set and the pass 4 build is restored in <code>.runs/mtg687/trial/</code>. This is the control that makes
-the null attributable. It reuses the development deals, which five passes have now scored, so a good
-reading opens nothing by itself.</p>
+<lf-component name="decision" id="f1" title="1. Name the declarations-only arm as the candidate and state the close on its number" recommendation="Fix here">
+<p>The before-and-after above, in <code>scratch/plan.md</code>, <code>pass6/report.md</code> and inventory
+row 12. No new run. It removes a concept (a gate on a historical arm deciding whether an already-played
+selector may be built) and replaces it with a measurement.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Give the screen the arms the matched views already have, and an all-off arm" recommendation="Fix here">
-<p>Six flags exist and the screen plays one combination. Playing "no declaration" and "no development"
-on the same 2,304 legs divides the loss between the two halves of the candidate for about a minute each.
-An arm with every flag off must choose as v4 does on the matched views; today 55 first-main changes
-belong to no flag, so that equality would fail, and the failures are the unflagged edits. Passed over: a
-larger sample of the combined arm, which would narrow an interval that is already below zero.</p>
+<lf-component name="decision" id="f2" title="2. Give each of the 25 rules one of the Task's four dispositions, with its reading" recommendation="Fix here">
+<p>The Task asks for: existing in v4, actually tested, covered by a shared mechanism with a fixture, or
+deferred and why. The inventory ends 24 rows in "Defer". Row 6 (develop a repeatable blocker) was tested
+and cost 0.69 points with an interval below zero: that is rejected in this form, not deferred. Row 12 was
+tested at +0.39. Rows 10, 13, 15 and 21 were tested and had reach of 0 to 3 views. Rows 7, 8, 9 and 23
+say v4 already covers the decision. The rest were not tried. A leading status column makes the table
+answer the question it was asked; the prose after it can stay.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Restore v4's power-damage scoring, or flag the rewrite" recommendation="Fix here">
-<p>Last review's finding 3 said to drop the trial's bite arm. The pass also removed
-<code>bite</code>, <code>bite_sources</code> and <code>bite_gain</code> from the incumbent's scoring and
-put a single-source projection in their place. That is a change to how v4 plays a spell it already
-understood, with no arm to measure it. If it stays it is a mechanism like the others and needs its own
-flag and count.</p>
+<lf-component name="decision" id="f3" title="3. Say in the report what the 384-game screen was worth" recommendation="Fix here">
+<p>Passes 1 to 4 steered on 128 to 384 games over the first 48 deals. Pass 4's declaration arm showed an
+interval of +0.78 to +4.43 there and −0.43 to +1.39 on six times the legs. The deals had been scored by
+every earlier pass, so the small-screen interval described a tuned sample. The closing report should say
+it in one paragraph under its limits: effects available to this selector are under a point, and a screen
+that cannot resolve half a point cannot steer it. This is the trial's most reusable result for the next
+heuristic Task.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Count reach on the flag's own changes, not on everything that differs from v4" recommendation="Fix here">
-<p>The 1% gate exists to stop a screen that cannot matter. It read "changed versus v4" and passed at
-1.03%. Summed over single-flag ablations the figure is 0.34%, and the gate would have stopped the pass.
-State it as changes attributable to the consumers under test.</p>
+<lf-component name="decision" id="f4" title="4. Decide where the report lives before the worktree goes" recommendation="Fix here">
+<p>The Task forbids committing negative results; the repository rule says every experiment lands its
+report on <code>main</code>, and the v4 report it would sit beside is
+<code>experiments/reports/native_heuristic_v4.md</code>. These collide and a person chooses (question 1).
+Either way the present state loses the record: <code>scratch/</code> is deleted before landing and
+<code>.runs/</code> is ignored inside a checkout that a finished Task removes. Headless recommendation,
+inside the Task's own rule: post the report and the inventory to the Task as its result, and keep
+<code>.runs/mtg687/pass6/</code> (89 MB: source, runner, ledgers, analysis) outside the worktree. Passed
+over: keeping all 700 MB; passes 1 to 5 are reproduced by pass 6's arms.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. Remove the estimate tiers and the consumers that read them" recommendation="Fix here">
-<p>The before-and-after above. It makes the candidate smaller: no <code>Change::Add</code> for
-development or countering, no <code>protection</code>, no <code>resolving_body</code> or
-<code>printed_creature</code>. It only applies if finding 1 shows a declaration gain worth carrying; if
-the control reads near zero there is no candidate and nothing to simplify. Passed over: keeping the tiers
-and projecting more kinds of play so that fewer are blind. Each new projection is another estimate with
-a veto, and deal 38 shows what one costs.</p>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="6. Report the noncombat result as a finding" recommendation="Fix here">
-<p>Five passes, two shapes (additive bonus, ordered tier), one forecast: reach of 13 to 27 first-main
-views in about 8,000, and no gain in games from any of it. The earlier Python search changed 1,249 of
-2,779 precombat decisions, so the decisions are there to change; a two-swing visible-board forecast does
-not find them at this cost. The Task asks for a report without a commit when the approach is exhausted.
-The regime belongs in that report: v4 at <code>88a57c219</code> as incumbent and opponent, train-split
-trophy deals, forecast limited to visible creatures and two swings, no trained opponent played.</p>
+<lf-component name="decision" id="f5" title="5. End the plan as a closed plan" recommendation="Fix here">
+<p>"Final bar", the shipping-diff file list and two of three "Open choices" describe a candidate that
+does not exist. A closed plan needs three things: the result, what the person receives, and what would
+reopen it. The reopening is one line now filed under "Deferred findings" as a drop: a bounded native
+search with a speed bar of its own, since the earlier Python search changed 1,249 of 2,779 precombat
+decisions and the two-swing forecast changed 26 of 7,999.</p>
 </lf-component>
 
 <h2>Notes (speculative or out of scope)</h2>
 <ul>
-<li><strong>A declaration-only v5 would still sit under the +3 bar</strong> if its true gain is near the
-+2 it showed. Whether a smaller verified gain ships is a person's choice, as is the speed bar's unit.</li>
-<li><strong>Harness state.</strong> <code>Trial</code> and <code>Consumer::mark</code> are thread-locals
-that change or record selection. Fine in the ignored copy; neither ships.</li>
-<li><strong>Twenty of the 25 catalogued rules remain deferred.</strong> None shares the forecast, and the
-reach count gives no reason to add them to this candidate.</li>
-<li><strong>v4 beside v5</strong> stays open and cannot be undone once evaluations record a new version
-string. It is moot until a candidate clears development.</li>
+<li><strong>The power-damage rewrite's games were never scored.</strong> About −0.7 points of pass 5 is
+not assigned to a flag, and TLA deal 38 lost identically with development off. One more 2,304-leg arm
+would assign it. No decision depends on it: v4's scoring is retained either way.</li>
+<li><strong>Every game was v4 against v4-plus-a-change.</strong> A change that only matters against a
+stronger or different opponent is invisible here. The trained-opponent comparison was reserved for a
+candidate that cleared development, so it never ran. This limits the null to the regime the report
+already names.</li>
+<li><strong><code>Trial</code>, <code>Consumer</code> and the <code>heuristic_pass4</code> copy</strong>
+exist only in the ignored source. Nothing to remove from the repository.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. What happens next">
-<p>1. Pass 5 lost and the plan schedules no further pass. What next?</p>
-<button data-value="a">a. Run the declaration-only and ablation arms on the large screen (findings 1–2), then report</button>
-<button data-value="b">b. Stop now: retain v4 and report the five passes as they stand</button>
-<button data-value="c">c. Build the checked-outcome candidate (finding 5) whatever the control reads</button>
+<div data-choice="q1" data-label="1. Where the closing report lives">
+<p>1. The Task says report without committing; the repository lands every experiment report on main. Which holds for this null?</p>
+<button data-value="a">a. No commit: report and inventory on the Task, pass 6 receipts kept outside the worktree (recommended)</button>
+<button data-value="b">b. Commit <code>experiments/reports/</code> with the pass 6 report in a PR, receipts in the artifact store</button>
+<button data-value="c">c. Neither: the plan summary is enough</button>
 </div>
 
-<div data-choice="q2" data-label="2. Shipping bar for a declaration-only gain">
-<p>2. If the declaration rerank confirms at about +2 points with an interval above even, does it go on to held-out play?</p>
-<button data-value="a">a. No: +3 stands, report it as a measured smaller gain</button>
-<button data-value="b">b. Yes: open held-out for a combat-only v5 at the gain it shows</button>
+<div data-choice="q2" data-label="2. The +0.4 declaration rerank">
+<p>2. The declaration rerank is probably worth about +0.4 points and changes no noncombat decision. What happens to it?</p>
+<button data-value="a">a. Recorded as measured; not shipped (recommended)</button>
+<button data-value="b">b. Its own Task: confirm on disjoint train deals, then held-out, as a v4 patch below the v5 bar</button>
 </div>
 
-<div data-choice="q3" data-label="3. Noncombat planning">
-<p>3. The Task requires noncombat decisions to change. The native forecast does not deliver that. Which holds?</p>
-<button data-value="a">a. Report it as the finding; a combat-only candidate may still be judged alone</button>
-<button data-value="b">b. No v5 without noncombat change; close the Task on the report</button>
-<button data-value="c">c. File a separate outcome for a bounded native search with its own speed bar</button>
-</div>
-
-<div data-choice="q4" data-label="4. Speed bar">
-<p>4. State the final 95% speed bar in matched-view selector time instead of laptop games/s?</p>
-<button data-value="a">a. Yes</button>
-<button data-value="b">b. Keep games/s, measured on a quiet rented host</button>
+<div data-choice="q3" data-label="3. Reopening noncombat planning">
+<p>3. The forecast reaches 0.33% of first-main views. Is a bounded native search, with a speed bar set for it, wanted as a separate outcome?</p>
+<button data-value="a">a. No: close</button>
+<button data-value="b">b. Yes: file it with its own speed bar and a 2,304-leg screen from the first pass</button>
 </div>
