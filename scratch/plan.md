@@ -298,3 +298,14 @@ PYTHONPATH="$INPUTS:${PYTHONPATH:-}" uv run --no-sync python scripts/bench_train
 ```
 
 Use update 1 for warmup and compare 2–3 at matched ordinals in alternating A/B, B/A order if budget permits. The bench deletes its temporary Etude run, so capture raw/EMA states, Adam tensors, RNG and sampled-game digests before cleanup or use the same settings in a retained `etude train` for the behavioral check. Preserve raw and EMA comparisons regardless of which weights the recipe publishes. Read deltas of idle slots, actual forward calls and rows/call, and separate collection and learner clocks. Require exact digests on a deterministic reference; if CUDA repeats diverge, retain A/A variation and the deterministic check before claiming preservation. No new training throughput, change in learning quality or MLX speedup is established here.
+
+**Decision pass 1 (after pass 5) — iterate.** Pass 5's "pre-existing" verifier
+failures are this branch's: it made `NameCandidateEncoder.public_definitions`
+take a required `bucketed` keyword (`manabot/backends/torch/name_candidates.py`)
+without converting test callers (`tests/model/test_decision_memory.py:502,638`,
+`tests/belief/test_hand_prediction.py:235`, `tests/env/test_library_knowledge_rows.py:158`,
+`tests/model/test_stream_balance.py:82`), and the attention-off case of
+`tests/model/test_mlx_backend.py::test_policy_architecture_matches_torch_forward_gradients_and_step`
+sits in a file this branch rewrote. Next pass: fix those callers and the
+fixture, rerun the five files, and rerun the MLX 256-row evaluation test alone.
+No new rentals.
