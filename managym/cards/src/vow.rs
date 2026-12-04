@@ -5892,11 +5892,7 @@ fn soulcipher_board() -> CardDefinition {
                 },
                 intervening_if: None,
                 effects: vec![
-                    Effect::RemoveCounters {
-                        from: ObjectSelector::This,
-                        up_to: 1,
-                        chosen: Some(CounterKind::Omen),
-                    },
+                    Effect::remove_counter(ObjectSelector::This, CounterKind::Omen),
                     Effect::If {
                         condition: Condition::not(Condition::SourceCountersAtLeast {
                             kind: CounterKind::Omen,
@@ -7320,6 +7316,7 @@ fn exile_face_down_to_look_at(what: ObjectSelector) -> Vec<Effect> {
             with_counter: None,
             add_type: None,
             linked: Some(LinkedExile::WithSource),
+            attach_to: None,
         },
         Effect::MayLookAtWhileExiled {
             what: ObjectSelector::Moved,
