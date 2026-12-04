@@ -1,0 +1,28 @@
+<h1>MTG-685 QA: target clauses in real games</h1>
+<p>Run at <code>812bec7a6</code> against its base <code>2e6e2358f</code>, release and debug wheels built from each tree.</p>
+
+<h2>1. Same play as the base engine</h2>
+<p>Seeded random games through <code>managym.Env</code>, hashing <code>obs.toJSON()</code> at every decision on both engines. Decks: authored Elemental and Lessons pairings, plus 5 of each basic and 3 copies of 12 cards drawn from the 578 definitions this branch rewrote.</p>
+<pre>2000 games per engine, 36,212 target decisions
+step counts and statuses: identical, 0 errors on either engine
+toJSON trail: 1,989 identical, 11 differ (rule text only)</pre>
+<p>All 11 differences are descriptions of the three power-capped cards (see 4).</p>
+
+<h2>2. Debug engine and policy vocabulary</h2>
+<pre>200 changed-card games on the debug wheel: trails equal to release, no debug_assert failure
+record_coverage --games 40 --seed 501: 8,013 decisions, every id has a catalog row</pre>
+
+<h2>3. Academy Play</h2>
+<p>Mountains, Swamps, Lightning Bolt, Abrade, Fiendish Panda against a heuristic Forest deck. Bolt offers both players, then every creature; Abrade offers creatures only. Casts resolved, and the history reads "Cast Abrade, targeting Llanowar Elves". No console errors.</p>
+<img src="qa/bolt-targets.png" alt="Lightning Bolt target choice in Academy" width="900">
+<img src="qa/abrade-targets.png" alt="Abrade target choice in Academy" width="900">
+
+<h2>4. Still wrong (now pass 7)</h2>
+<lf-component name="before-after">
+<div slot="before"><p>Base, Alesha's end-step trigger:</p><pre>Put target creature card in your graveyard with mana value at most this creature's power onto the battlefield</pre></div>
+<div slot="after"><p>Branch:</p><pre>Choose 1–1 target creature card in your graveyard with mana value at most this permanent's power for this clause: Put target creature card in your graveyard onto the battlefield</pre></div>
+</lf-component>
+<p>Fiendish Panda and Sandbender Scavengers change the same way. Play is unaffected, but the stack and offer labels people read got wordier. Pass 7, which unifies source power, restores the single sentence.</p>
+
+<h2>Not reached</h2>
+<p>A Fiendish Panda death trigger in the browser (the scripted human never cast it). The engine games reached it, and its text difference is in 4.</p>

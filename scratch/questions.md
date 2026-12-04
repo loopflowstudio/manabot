@@ -1,6 +1,10 @@
 # Open questions
 
-## 1. Where "whose" lives (brief-wording collision) — for ship-review
+## 1. Where "whose" lives — resolved
+
+Settled by Jack Heart (2026-12-03): keep `controlled_by` / `owned_by` on the
+`TargetSpec` clause; pass 5 moves triggers and `Scope` onto the same form.
+Ship-review need not re-ask. Background:
 
 The brief says "with a CardPredicate for owner and controller". The concept
 review (2026-12-03) recommended clause-level `TargetSpec.controlled_by` /

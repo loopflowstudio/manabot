@@ -107,6 +107,12 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   engines and diff the parsed `toJSON()`; permanents' `attached_to`, `power`
   and the cast action's `focus` names locate the card.
   Catch `BaseException` per game: `PanicException` is not an `Exception`.
+  To build the base quickly, `cp -c -R managym/target/release` (APFS clone)
+  into the base worktree's `managym/target/` and run the checkout's
+  `.venv/bin/maturin build --release` against the base `Cargo.toml`
+  directly, so it does not race a concurrent `uv run` sync (about 3 min each
+  under load 40). Paired release games run at about 0.15 s per game; 2,000
+  per engine took about five minutes in parallel (MTG-685).
   Python action types print as `ActionEnum.PriorityPlayLand` (no int
   constructor); compare `str(a.action_type)`. When a change deliberately alters
   the default action space, play a canonical policy on both engines. That policy
