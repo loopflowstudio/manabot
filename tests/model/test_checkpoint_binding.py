@@ -1,5 +1,6 @@
 """Load an earlier world through each public file format and use its saved rows."""
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,12 @@ from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.model.catalog import inspect_checkpoint
-from manabot.policy.binding import packed, rebind_program_tokens
+from manabot.policy.binding import (
+    catalog_key,
+    packed,
+    rebind_program_tokens,
+    successors,
+)
 from manabot.policy.catalog import catalog_tables
 from manabot.policy.checkpoint import read_container, write_container
 from manabot.policy.prepare import RecordNamespace
@@ -26,6 +32,7 @@ from manabot.policy.readings import (
     read_numeric,
 )
 from manabot.recipes.builders import elemental_self_play, gray_ogre_self_play
+from manabot.semantic.learning import TOKEN_KINDS
 import managym
 from tests.fixtures.observation_rows import observation_arrays
 from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
@@ -70,9 +77,6 @@ def test_checkpoint_keeps_vectors_after_vocabulary_keys_retire(
     no_memory = catalog_tables(managym.WORLD_SETUP, records=True, decision_memory=False)
     assert len(state[weights]) == no_memory.embedding_rows + 44
 
-    def key(kind: int, name: str) -> int:
-        return packed(kind, managym.catalog_token_value(name))
-
     def rows_by_key(family: str) -> dict[int, int]:
         keys = state[f"semantic_cards.record_{family}_keys"]
         rows = state[f"semantic_cards.record_{family}_rows"]
@@ -82,23 +86,25 @@ def test_checkpoint_keeps_vectors_after_vocabulary_keys_retire(
     tokens = rows_by_key("token")
     # Each historical pair of keys addressed one learned vector.
     memory = "DecisionMemory::Priority"
-    tokens[key(3, memory)] = names[key(RecordNamespace.TOKEN, memory)]
-    old = key(6, "hand choices remaining")
-    tokens[old] = tokens.pop(key(6, "revealed choices remaining"))
-    names[key(RecordNamespace.TOKEN, "execution/6/kept creature")] = tokens[old]
+    tokens[catalog_key(3, memory)] = names[catalog_key(RecordNamespace.TOKEN, memory)]
+    old = catalog_key(6, "hand choices remaining")
+    tokens[old] = tokens.pop(catalog_key(6, "revealed choices remaining"))
+    names[catalog_key(RecordNamespace.TOKEN, "execution/6/kept creature")] = tokens[old]
     # Unnamed tokens were once named for their bare subtypes (CR 111.4).
     renamed_names = {
-        key(RecordNamespace.NAME, new): names[key(RecordNamespace.NAME, new)]
+        catalog_key(RecordNamespace.NAME, new): names[
+            catalog_key(RecordNamespace.NAME, new)
+        ]
         for new in ("Ally Token", "Elf Warrior Token")
     }
-    names[key(RecordNamespace.NAME, "Ally")] = names.pop(
-        key(RecordNamespace.NAME, "Ally Token")
+    names[catalog_key(RecordNamespace.NAME, "Ally")] = names.pop(
+        catalog_key(RecordNamespace.NAME, "Ally Token")
     )
-    names[key(RecordNamespace.NAME, "Elf Warrior")] = names.pop(
-        key(RecordNamespace.NAME, "Elf Warrior Token")
+    names[catalog_key(RecordNamespace.NAME, "Elf Warrior")] = names.pop(
+        catalog_key(RecordNamespace.NAME, "Elf Warrior Token")
     )
-    renamed_text = tokens.pop(key(6, "Elf Warrior Token"))
-    tokens[key(6, "Elf Warrior")] = renamed_text
+    renamed_text = tokens.pop(catalog_key(6, "Elf Warrior Token"))
+    tokens[catalog_key(6, "Elf Warrior")] = renamed_text
 
     for family, table in (("name", names), ("token", tokens)):
         keys = sorted(table)
@@ -122,7 +128,7 @@ def test_checkpoint_keeps_vectors_after_vocabulary_keys_retire(
     restored_names = restored_rows("name")
     for renamed, row in renamed_names.items():
         assert restored_names[renamed] == row
-    assert restored_rows("token")[key(6, "Elf Warrior Token")] == renamed_text
+    assert restored_rows("token")[catalog_key(6, "Elf Warrior Token")] == renamed_text
     env = managym.Env(seed=17, decision_memory_include_own=True)
     env.reset(players)
     for _ in range(4):
@@ -161,10 +167,8 @@ def test_writer_programs_names_and_player_columns_survive_catalog_growth(
     original_ref_rows = state["semantic_cards.record_token_rows"][refs]
     token_keys[refs] = (7 << 32) + count - 1 - (runtime_ref_keys & 0xFFFFFFFF)
     # One renamed field, one retired variant and one new runtime token.
-    field = packed(2, managym.catalog_token_value("picks"))
-    token_keys[token_keys == field] = packed(
-        2, managym.catalog_token_value("opponent_picks")
-    )
+    field = catalog_key(2, "picks")
+    token_keys[token_keys == field] = catalog_key(2, "opponent_picks")
     token_rows = state["semantic_cards.record_token_rows"]
     record_rows = set(state["semantic_cards.record_name_rows"].tolist())
     slot = next(
@@ -176,9 +180,7 @@ def test_writer_programs_names_and_player_columns_survive_catalog_growth(
     )
     new_key = int(token_keys[slot])
     retired_row = int(token_rows[slot])
-    token_keys[slot] = packed(
-        3, managym.catalog_token_value("TriggerCondition::YouCastSpell")
-    )
+    token_keys[slot] = catalog_key(3, "TriggerCondition::YouCastSpell")
     order = token_keys.argsort()
     state["semantic_cards.record_token_keys"] = token_keys[order]
     state["semantic_cards.record_token_rows"] = token_rows[order]
@@ -415,34 +417,34 @@ def test_setup_policy_keeps_its_pre_x_action_scores(
         np.testing.assert_array_equal(before, after)
 
 
+def token_program(keys: list[int]) -> dict[str, np.ndarray]:
+    """One card whose program reads each key's distinct embedding row in order."""
+    rows = np.arange(1, len(keys) + 1, dtype=np.int64)
+    return {
+        "record_token_keys": np.array(keys, dtype=np.int64),
+        "record_token_rows": rows,
+        "tokens": rows[None, :],
+        "lengths": np.array([len(keys)]),
+    }
+
+
 def test_new_token_name_text_starts_from_its_old_spelling() -> None:
     """A writer from before CR 111.4 names learned `Ally` only; its row seeds
     the running `Ally Token` text and still serves the live subtype `Ally`."""
 
-    def text(name: str) -> int:
-        return packed(6, managym.catalog_token_value(name))
-
-    current = ["Ally", "Ally Token", "Elf Warrior Token"]
-    buffers = {
-        "record_token_keys": np.array([text(n) for n in current], dtype=np.int64),
-        "record_token_rows": np.array([1, 2, 3], dtype=np.int64),
-        "tokens": np.zeros((1, 1), dtype=np.int64),
-        "lengths": np.zeros(1, dtype=np.int64),
-    }
+    def program(names: list[str]) -> dict[str, np.ndarray]:
+        return token_program([catalog_key(TOKEN_KINDS["text"], n) for n in names])
 
     def bind(learned: list[str]) -> tuple[np.ndarray, int]:
         weights = np.arange(1 + len(learned), dtype=np.float32)[:, None] * [1.0, 2.0]
-        old = {
-            "record_token_keys": np.array([text(n) for n in learned], dtype=np.int64),
-            "record_token_rows": np.arange(1, 1 + len(learned), dtype=np.int64),
-            "tokens": np.array([[1]], dtype=np.int64),  # The writer's Ally subtype.
-            "lengths": np.array([1], dtype=np.int64),
-        }
-        running = buffers.copy()
+        old = program(learned)
+        running = program(["Ally", "Ally Token", "Elf Warrior Token"])
         table, binding = rebind_program_tokens(
             weights, old, running, 4, [(0, 0)], lambda value: value
         )
-        assert running["tokens"][0, 0] == 1
+        program_rows = running["tokens"][0, : running["lengths"][0]]
+        assert program_rows[0] == 1  # The stored subtype still uses the live Ally row.
+        np.testing.assert_array_equal(table[program_rows], weights[1:])
         return table, binding.new_tokens
 
     # Historical writer: bare `Ally`, and `Elf Warrior` before its text rename.
@@ -455,3 +457,86 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
     table, new = bind(["Ally", "Ally Token", "Elf Warrior Token"])
     np.testing.assert_array_equal(table[1:4], [[1.0, 2.0], [2.0, 4.0], [3.0, 6.0]])
     assert new == 0
+
+
+@pytest.mark.parametrize("learned_successor", [False, True])
+@pytest.mark.parametrize(
+    ("kind", "before", "after"),
+    [
+        ("field", "exile_instants_and_sorceries", "exile_instead_of_graveyard"),
+        ("text", "cascade mana value limit", "spell mana value limit"),
+        ("variant", "LayerCount::CardsInHand", "EffectValue::CardsInHand"),
+        ("variant", "EffectValue::SpellsCastThisTurn", "EffectValue::TurnHistory"),
+    ],
+)
+def test_program_rename_preserves_learned_vectors(
+    kind: str, before: str, after: str, learned_successor: bool
+) -> None:
+    old_key = catalog_key(TOKEN_KINDS[kind], before)
+    live_key = catalog_key(TOKEN_KINDS[kind], after)
+    learned_keys = [old_key, live_key] if learned_successor else [old_key]
+    writer = token_program(learned_keys)
+    running = token_program([live_key])
+    weights = np.arange(2 * (len(learned_keys) + 1), dtype=np.float32).reshape(-1, 2)
+    table, binding = rebind_program_tokens(
+        weights, writer, running, 2, [(0, 0)], lambda value: value
+    )
+
+    np.testing.assert_array_equal(table[1], weights[2 if learned_successor else 1])
+    np.testing.assert_array_equal(table[running["tokens"][0]], weights[1:])
+    assert binding.retired_keys == int(learned_successor)
+    assert binding.renamed_keys == int(not learned_successor)
+
+
+def test_program_keeps_each_retired_discard_and_offset_vector() -> None:
+    # /EventBinding::Discard, offset, EventBinding::Discard in the TLA writer.
+    writer = token_program([5219941014, 9927844101, 14209698619])
+    running = token_program([])
+    weights = np.arange(8, dtype=np.float32).reshape(-1, 2)
+    table, binding = rebind_program_tokens(
+        weights, writer, running, 1, [(0, 0)], lambda value: value
+    )
+
+    np.testing.assert_array_equal(table[running["tokens"][0]], weights[1:])
+    assert binding.retired_keys == 3
+
+
+def test_champion_checkpoint_token_vocabulary_binds() -> None:
+    fixture = (
+        Path(__file__).parents[1]
+        / "fixtures"
+        / "checkpoint-vocabulary-tla-fdn-champion-u800.json"
+    )
+    writer = json.loads(fixture.read_text())
+    catalog = catalog_tables(
+        managym.WORLD_SETUP, records=True, decision_memory=writer["decision_memory"]
+    )
+    token_keys = np.array(writer["record_token_keys"], dtype=np.int64)
+    saved = {
+        "record_token_keys": token_keys,
+        "record_token_rows": np.arange(1, len(token_keys) + 1, dtype=np.int64),
+        "tokens": np.empty((0, 0), dtype=np.int64),
+        "lengths": np.empty(0, dtype=np.int64),
+    }
+    running = {
+        key: catalog.buffers[key]
+        for key in ("record_token_keys", "record_token_rows", "tokens", "lengths")
+    }
+    # The bind is the assertion: it raises on a key the ledger does not
+    # classify and on two learned rows reaching one runtime row.
+    rebind_program_tokens(
+        np.zeros((len(token_keys) + 1, 1), dtype=np.float32),
+        saved,
+        running,
+        catalog.embedding_rows,
+        [],
+        lambda value: value,
+    )
+
+    # Record names can share token rows. The fixture only records their keys.
+    missing = set(writer["record_name_keys"]).difference(
+        catalog.buffers["record_name_keys"], successors()["record_name"]
+    )
+    assert not missing, (
+        f"{writer['writer_revision']}: unclassified record_name {sorted(missing)}"
+    )
