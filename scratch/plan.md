@@ -196,6 +196,41 @@ Both step runs finished 512 games in 117,146 steps with zero caps and digest `14
 
 **Route to `optimize`.** Scope `engine-measure` to `window-attack` cold characteristics in combat, `syncopate-payment` X announcement and search, and `cathars-targets` aggregate search over the target clauses. Preserve the legal choices and their order. Any pre-existing shared search, layer or payment cost found during attribution belongs in an `engine-performance` Task.
 
+### Engine profile at `d5a6b91b1`
+
+The candidate has the same engine, cards and drivers as the card-perf measurement at `3be73844e`. The five stock VOW stress boards produced 375 rows and reproduced the combined digest above at sizes 4, 8 and 16.
+
+A second run of the default, uninstrumented release binaries added wall times to the original instruction baseline. Both revisions used the same Rust toolchain and default features. Each timing covers one complete process under `/usr/bin/time -l`. All step and per-seed search digests, action counts, simulations and caps matched the original readings.
+
+| Default workload | Base wall (s) | Candidate wall (s) | Base instructions | Candidate instructions | Change in instructions |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps` | 14.70 | 27.71 | 36,717,862,461 | 36,287,820,056 | −1.17% |
+| `bench_search` | 241.76 | 128.27 | 655,124,323,788 | 640,895,536,350 | −2.17% |
+
+The host's one-minute load average reached 96. The wall times describe those runs only. A separate two-second `sample` of candidate `bench_steps` found 48 leaf samples in `Observation::populate_permanents`, 39 in `memmove` and 26 in `evaluate_board`. Both instruction comparisons support keeping curated performance work outside this card batch.
+
+**Search attribution.** On the M4 Max, Instruments CPU Profiler sampled the stock release `bench_states` workloads. A temporary driver linked to the same benchmark-enabled library isolated the X announcement and the three target checkpoints. It ran the stock three samples per operation, with four worlds, one rollout and a four-step cap. Its 24 rows matched the stock work counters and outputs. Percentages below are inclusive shares of cycle-weighted samples inside the named search call. A sample can appear in both a caller and its callee.
+
+| Search root | Samples | Where cycles went | Disposition |
+|---|---:|---|---|
+| Syncopate, announce X | 1,320 | 48% in `announce_x_action`, 48% in `legal_x_values`, 44% in `payment_sources` across all callers. Only 2% passed through `run_payment_frame`. | **Engine-performance follow-up.** Choosing one X rechecks the full affordable range before resolution. The same scan and mana-source enumeration exist at the base revision. Preserve every legal X and the first payment witness when investigating that shared cost. |
+| Arm the Cathars, all three target clauses | 97 | 68% in `random_playout`, 41% in `layer_board`, 15% in `advance_target_selection`. At the first target, 16, 32 and 64 simulations requested 162, 316 and 631 board builds. | **Engine-performance follow-up.** The first-clause search rebuilt about ten boards per simulation at every size. Each board grew with the number of creatures, and search ran four simulations per offered target. The profile supports investigating shared playout and board construction. Keep the three full target choices and their order. |
+
+**Boarded Window.** The CPU sample of the Window board put 44% of search cycles under `layer_board` and caught `instruction_range`, predicate matching and modifier application. For the much shorter cold read at `attacked`, a diagnostic release build bracketed three consecutive parts of the layer pass with `ri_instructions`. The first three rows report retired CPU instructions. Each is the median of three readings after subtracting the cost of an adjacent empty counter read. The last row counts engine instructions stored in the pass. The diagnostic reproduced the nine stock rows’ work and outputs and their digest `019655f4fd7c8b6756fc49c2c14b1821c387c3239b11d2d4c948c9ba5822eabd`.
+
+| Cold read after declaration | 4 Windows × 4 attackers | 8 × 8 | 16 × 16 |
+|---|---:|---:|---:|
+| Construct recipient and modifier instructions | 10,477 | 40,437 | 162,478 |
+| Choose effect application order | 2,544 | 8,563 | 30,792 |
+| Bind and apply selected effects | 3,546 | 11,817 | 42,460 |
+| Recipient and modifier instructions materialized | 16 | 64 | 256 |
+
+**Slice 7 — Reuse Boarded Window's modifier instructions within one layer pass.** At size 16, building 16 copies of the same 16-entry range accounts for roughly 60% of the stock cold read (269,046 retired instructions). Each Window finds the same creatures attacking its controller and resolves the same fixed −1/0 modifier. Reusing the first range should remove the repeated defender lookups, predicate checks, fixed-value resolution and vector entries for the other 15 Windows.
+
+- Extend the existing batch-local instruction sharing to this unconditional `AttackingYou(creature)` scope and its single fixed layer-7c modifier. Match the effective controller and both modifier values. Keep each node, its timestamp, and its application to every recipient. Scope the range to the same immutable layer pass, and keep independent enumeration for dependency probes, prospective entry and fresh board revisions.
+- Run `cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- window-attack --sizes 4,8,16 --layers characteristics` and compare its digest to the one above. At the size-16 `attacked` checkpoint, expect 16 entries materialized and all 256 modifications applied. Remeasure the cold read with the existing counter boundaries and retain the change only if it reduces whole-operation instructions. Exercise the debug layer oracle, both `boarded_window` card tests (including the planeswalker defender), and the stock bench_states recipe assertions.
+- Check all five boards against the combined digest and compare uninstrumented curated steps and search with the recorded baseline. Keep legal offers, their order, observation capacities, native trivial skipping, cache invalidation and the debug dependency checks intact.
+
 ---
 
 ## Cross-card interactions & synergies
