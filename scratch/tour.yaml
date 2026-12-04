@@ -1,21 +1,25 @@
-at: 94fbdf47a482ae0b5b16434a6725cdb2c37f1fe3
+at: 0bd3912a76f285b2cd33a8037ea1813dbb332793
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: Launch evidence, endpoint rules, and both seed 40902 failures
-  - path: experiments/tla_scene_scale.py
-    why: Job declarations, placement eligibility, and scoring readout
-  - path: manabot/recipes/tla_trophy.py
-    why: Shared roster and schedule for Scene and v11
+    why: Frozen trial, CPU evidence and fresh launch conditions
   - path: manabot/training/loops/self_play.py
-    why: Admission of Scene and v11 training rosters
-  - path: manabot/backends/torch/scene_policy.py
-    why: Scene trunk dimensions and float32 critic readout
-  - path: manabot/training/state/run_record.py
-    why: Architecture recorded with each admitted training attempt
-  - path: tests/eval/test_tla_scene_scale.py
-    why: Populated scoring command, replay coverage, and archive identity
+    why: Admission of the selected policy architecture
+  - path: manabot/recipes/tla_trophy.py
+    why: Scene setup on the standing trophy roster
+  - path: managym/src/scene/choices.rs
+    why: Flashback price and route on each native offer
+  - path: managym/src/scene/mod.rs
+    why: Exile consequence on announced and stacked spells
+  - path: managym/src/scene/words.rs
+    why: Strict admission of live route and payment terms
+  - path: experiments/replay_scene_scale_failures.py
+    why: Ledger replay and native next-state evidence
+  - path: managym/src/scene/tests.rs
+    why: Route, exit, copy and payment behavior
   - path: tests/training/test_scene_self_play.py
-    why: Parity, training receipts, and wide checkpoint smoke
+    why: Training and checkpoint admission without a companion model
+  - path: experiments/tla_scene_scale.py
+    why: Encoder job declarations, placement and scoring
 hide:
   - path: scratch/concept-review.page.html
     why: Compiled copy of the concept review source

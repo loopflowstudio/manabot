@@ -158,3 +158,23 @@ on CPU, then launch a fresh synchronized two-seed encoder pair on the
 corrected revision within the existing USD 12 pair cap (study total ≈USD
 22.5 of 24). Passed over: stopping with throughput only, resuming/substituting
 seeds, raising the 1% threshold. For ship-review (review question 2).
+
+## Pass 2d CPU verification
+
+Captured the next-state digest on the pre-repair extension. The replay
+checker verifies all native action slots, plus direct cast and card-selection
+Commands. Scene keeps the shared observation settings used by retained
+training records. Its history admission now comes from SceneSpace.
+
+- Start `fa26a851d9abe15a2899cb4a0e3822b7a3d9f62e`. The diff verifier passed in
+  648.937 s, including the TLA and MH1 card roots,
+  conformance, rules, vector tests and the dev extension with Python checks.
+- Directed Scene Rust tests passed in 0.06 s (88 s with the debug build).
+  The first dev extension rebuilt in 105.70 s. The remote-ledger replay
+  passed in 83.39 s with download, or 26.31 s from local ledgers.
+- Both encoders passed retained-row CPU parity and exact checkpoint reopen
+  in 14.34 s. Five focused parity, checkpoint and resume tests passed in
+  10.86 s. Etude training, replay and report smokes took 81.64 s for both arms.
+- The public API comparison passed. Package boundary tests had 51 passes
+  and one skip in 44.80 s. The standing v11 settings and run-record checks
+  passed in 8.29 s. Etude validated the four u300 declarations offline.

@@ -411,44 +411,15 @@ this allocation open (its question 2); `ship-review` surfaces it.
   diagnostics. 40901 equal time ineligible (Transformer u0 13.339 s before
   GRU writer start). All four failed as above (`7ab443d18`).
 
-### Pass 2d (next): repair Scene reads, close the frozen trial (CPU, USD 0)
-
-1. Flashback route: project the selected native route into each play offer
-   using `resolved_play_route` and the engine's cast pricing
-   (`agent/observation.rs:1329-1344` is the v11 authority) for printed and
-   granted flashback, including a lone affordable offer; keep Command and
-   slot; keep hand casts, prepared/exile grants and resolution casts on their
-   existing authorities. Carry the public flashback consequence through
-   announcement and stack (cleared on stack copies, `flow/retarget.rs:424`).
-   Directed Rust tests: Fire Nation Attacks with Iroh (two distinct offers,
-   distinct Scene inputs and native payments, spell exiled on exit including
-   return-to-hand), and a second printing (Rockalanche).
-2. Force of Negation payment: declare the `ExileFromHand` payment term in
-   `scene/words.rs` with strict admission kept; test both offer→card bindings,
-   execute through payment and counter, check opponent's pre-payment view.
-3. Scene recipe independence: private Scene setup derives and validates its
-   history-free observation from the Scene family; no `ModelConfig()` in the
-   Scene path; diagnostics from the Scene family. v11 defaults and legacy
-   readers unchanged. Fix the round-trip test.
-4. Replay all 26 retained prefixes on CPU against the repaired build:
-   identical native frames, readable offers, correct next states. Repeat
-   checkpoint reload and on-policy CPU parity on the changed inputs. Rebuild
-   the extension; run affected card roots in debug; engine budget digest if
-   moved.
-5. Report: dated terminal outcome after `tla_scene_scale.md:656` (both seeds,
-   two causes, endpoint coverage, launcher readings once, missing strength
-   result), opening prediction kept. Add the fresh-pair amendment (new
-   revision, same seeds 40901/40902, same u300/switch bar/threshold).
-- Teaches: whether the Scene projection reads every TLA decision the frozen
-  runs met; MTG-698 touches Scene object projections — rebase onto it if it
-  lands first.
+- Pass 2d `0bd3912a7` repaired flashback and exile-from-hand Scene reads, removed the v11 model companion, verified all 26 prefixes and both CPU policies, and closed the frozen trial in the report.
 
 ### Pass 2e: fresh synchronized pair to u300, scoring
 
-- Gate: Pass 2d replays clean. Launch GRU and Transformer for each seed on
-  one shared L4 each, with both writers started before either u0 (verify
-  retained placement at startup; if order fails, equal time is ineligible and
-  equal-update still stands). USD 12 cap. Score u300 grid on
+- CPU replay, parity and checkpoint gates passed in Pass 2d. Give the fresh
+  comparison new Etude run IDs on one corrected commit. Run the CUDA BF16 gate
+  on each seed's shared L4. Verify both writers started before either u0.
+  A startup order failure leaves only the equal-update comparison eligible.
+  USD 12 cap. Score the u300 grid on
   `held_out_deal(0..63)` with the existing command; apply the frozen switch
   bar; GRU fallback rule as before.
 
@@ -491,10 +462,9 @@ The next concept review passes when:
   the opening finding paragraph, offline validation / inspection commands,
   shared training design, architecture parameter table, staged L4 execution and
   placement rules, 64-deal scoring/guard protocol, and archived `v11` recipe
-  benchmark table. No other user-facing docs (`manabot/README.md`, `docs/`,
-  `experiments/README.md`) change because MTG-699 leaves `SceneConfig`,
-  `SceneBlock`, public APIs, CLI flags, and Academy unchanged (`manabot/README.md`
-  already documents `SceneConfig`).
+  benchmark table. Pass 2d records the failed trial and CPU verification.
+- `docs/engine.md` describes the projected flashback route, stack exit and
+  exile payment. `manabot/README.md` describes Scene self-play settings.
 - **Open question from `write-docs`:** `docs/experiments.md#how-a-claim-gets-made`
   says a finding's opening paragraph should not hold a pre-chosen numeric
   threshold that decides whether a result is a win (deciding after reading the
