@@ -1266,3 +1266,11 @@ in the parity report at `33a21a0f1`.
   test and the batched-head parity check passed 53 checks with one skip in
   50.70 s. The warm milestone and precision capture tests passed in 18.75 s.
   The public API check passed.
+
+## R15 review choices (realign, 2026-12-03, headless)
+
+- Q1 (shared device rule for automatic batch callers): 1a taken — move the
+  family-aware per-match grouping into `play_deals`' automatic path and use the
+  match-selected cache for automatic scalar registration and play.
+  Alternative 1b (callers must pass a compatible cache) passed over because
+  every recipe would repeat the trophy wrapper. Marked for ship-review.
