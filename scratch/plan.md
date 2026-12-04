@@ -230,6 +230,14 @@ The default uninstrumented release binaries ran once each on the same M4 Max. Th
 | `bench_steps` | 36,740,488,910 | 36,689,271,802 | −0.14% | 3.76 / 3.14 |
 | `bench_search` | 653,359,076,825 | 652,331,561,251 | −0.16% | 43.59 / 40.26 |
 
+#### Performance review decision
+
+Advance to `compress`. The engine tree at review commit `76952e16e` matches the measured candidate `a8a785a3a`. The CPU profile attributed 61 of 164 replicate-count search samples to rechecking the full offer. The commit now checks one count. That saved 38.5% of instructions per reply at 16 sources. At the original-target checkpoint, the four-source case cost 2.8% more and the larger cases cost slightly less. The profile showed no full-offer scan there.
+
+On the same M4 Max, a fresh uninstrumented release run retired 36,685,765,783 instructions in `bench_steps` and 652,303,171,460 in `bench_search`, respectively 0.58% and 0.53% below the repeat measurements of Task base `9b7f9d32df`. The 117,146-step digest and all three full search digests matched, with zero caps. The five guest recipes reproduced the 384-row digest. All four directed Consign tests passed in debug, including rejection of a stale, unaffordable count followed by a successful legal choice. The pass verifier also records a pass for the measured engine commit.
+
+The remaining superlinear trigger count at both Consign checkpoints follows from four simulations per offered action and one prowess trigger per source per simulation. At 16 sources, all 1,088 source visits matched triggers. The profile and instruction counts identify no further guest-specific regression. Shared payment, layer rebuild and fork costs remain follow-ups for `engine-performance`. Host contention limits the speed claim to retired instructions.
+
 ---
 
 ## Build slices (riskiest primitive first)
