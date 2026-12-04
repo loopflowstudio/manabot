@@ -17,11 +17,17 @@ silent drift between `managym` rules types and `managym.runtime_tokens()`.
   `InputRows::read(...)`, `missing_program_tokens(&frame.effect_execution) == ∅`,
   and Python v11 policy preparation without error.
 - `managym.runtime_tokens()` includes `(3, "EntryChoice::Number", 0x08c00736)`,
-  `(1, "/EntryChoice::Number", 0x6317e6a4)`, `(6, "cycling", ...)`, and every
+  `(1, "/EntryChoice::Number", 0x6317e6a4)` (hashes taken from `name_value`,
+  not from this plan; the review could not recompute them), `(6, "cycling", ...)`, and every
   resolving `CostComponent` variant and field emitted by `Decision::Payment`.
-- Every runtime-serialized enum and struct has a compiler-enforced exhaustive
-  witness test in `managym/src/agent/record_vocabulary.rs` with no wildcard
-  match arms and no `..Default::default()` struct fillers.
+- Every audited runtime-serialized engine-crate enum and struct is registered
+  from one witness per variant (pattern => value) in
+  `managym/src/agent/record_vocabulary.rs`: the macro expands to an exhaustive
+  match with no wildcard arms, and `register_runtime_tokens` serializes the
+  witness values instead of reading typed name lists. Struct witnesses are
+  complete literals with no `..Default::default()`. A new variant or field
+  fails to compile until its witness exists, and no further string is needed.
+  (Revised by concept review 1, choice 1a.)
 - Debug Rust suites (`record_vocabulary`, `effect_execution`, `vow`, `mh3`,
   `observability`), `scripts/public_api.py check`, and Python tests
   (`tests/model/test_effect_vocabulary.py`, `tests/model/test_admission.py`,
@@ -143,22 +149,40 @@ Every production runtime token emitter in `managym/src/` was audited (excluding
 
 ## Design choices (for review)
 
-- **Register all 7 missing resolving `CostComponent` variants + `Field("exiled")`
-  now** (made for review; alternative: register only variants currently used in
-  `MayPay`/`Ward`/`EntryUnless::Pay` cards). Registering all variants emitted by
-  `CostComponent::resolving` makes the exhaustive `CostComponent` and
-  `PaymentCost` witnesses pass cleanly and prevents the next card that puts e.g.
-  `Forage` or `Reveal` in a resolving cost from hitting the same training crash.
-- **Make `ManaSpent` and `PlayGrantExtension` (and their fields) `pub(crate)`**
-  (made for review; alternative: add `#[cfg(test)]` helper constructors). Direct
-  `pub(crate)` struct-literal construction in `record_vocabulary::tests` without
-  `..Default::default()` gives true compile-time field exhaustiveness with zero
-  extra boilerplate.
-- **Exhaustive enum witnesses use a no-wildcard `match` + variant-count / unique-tag
-  verification, matching struct variants without `..`** (made for review;
-  alternative: a proc/declarative macro). Plain `match` arms without wildcards
-  or `..` match the existing idiom in `observability.rs`, catch both new enum
-  variants AND new fields on struct variants at compile time, and stay readable.
+- **Registration is derived from witnesses (concept review Q1 → 1a, taken
+  headless, for ship-review).** A ~15-line `macro_rules!` takes
+  `Pattern => value` pairs per type, expands to an exhaustive no-wildcard match
+  plus a `Vec` of values, and asserts each value matches its own pattern.
+  `register_runtime_tokens` writes each witness through a name-reporting path
+  of the token writer (the four name sites, e.g. `TokenWriter::variant` at
+  `managym/src/cards/tokens.rs:428`) used once inside the `LazyLock`; the hot
+  push path is untouched. Variants never written at runtime say so in their
+  arm (`ExileFromHand => never written`). A short explicit list remains for
+  names with no live type (`EventBinding::SacrificedBy`, older
+  `EXECUTION_TEXT` strings, single-variant supplements like
+  `LoyaltyCost::MinusX`, `DayNight::Day`). `Effect` keeps its hand list (its
+  witnesses live in the cards crate). Passed over: 1b (typed lists + macro
+  test witnesses; correct but two things to keep in step) and schemars
+  derivation (no rules type derives `JsonSchema`; would duplicate the writer's
+  serializer conventions). Fallback if the reporting writer is not clean
+  without touching the hot path: 1b.
+- **Runtime vocabulary grows by incidental names inside witnesses** (a
+  predicate field, a subtype). Python skips keys the catalog already has; fresh
+  models gain a few rows; stored checkpoints and the pinned pilot bind as
+  before because every existing key survives.
+- **Clear object ids at the `Decision::Payment` write (concept review Q2 →
+  2a).** `CostComponent::TapPower.selected` and `RemoveCounters.choosing_from`
+  serialize raw `ObjectId` slots inside `progress.owed`
+  (`effect_execution.rs:2122`). Project them as joins
+  (`out.object_ids(...)`, as the announced path does at line 1609) or clear
+  them before writing, as `EventBinding::Countered`/`ExileLinked` already are.
+  `choosing_from` is set mid-payment (`flow/payment.rs:914`), so this is
+  reachable, not only hypothetical. Witnesses then carry no id fields.
+- **Unknown tokens stay fatal (Q3 → 3a).** The guard is the fix.
+- **Register all 7 resolving `CostComponent` variants + `Field("exiled")`**
+  (review agrees under either design).
+- **`ManaSpent` and `PlayGrantExtension` become `pub(crate)`** (review agrees;
+  needed for complete struct-literal witnesses).
 
 ## Affected surfaces and consumers
 
@@ -217,84 +241,76 @@ Every production runtime token emitter in `managym/src/` was audited (excluding
 
 ## What goes
 
-- The non-exhaustive hand-written value list in
-  `managym/src/agent/record_vocabulary.rs::tests::runtime_only_programs_have_catalog_tokens`
-  is replaced in place by compiler-enforced exhaustive enum and struct witness
-  checks. No production paths or fixtures are removed.
+- The typed per-type string lists in `register_runtime_tokens` for every type
+  with a witness, and the non-exhaustive
+  `runtime_only_programs_have_catalog_tokens` value list it is checked by.
+  Only the no-live-type name list stays.
+
+## Review targets
+
+The next concept review passes when:
+
+1. Adding a variant to `EntryChoice` (or any witnessed type) fails to compile
+   at its witness macro, and adding the witness arm alone makes
+   `runtime_tokens()` include the new variant's names — no string list edit.
+2. A witness value that does not match its own pattern fails a test.
+3. `register_runtime_tokens` contains hand-typed names only for entries with
+   no live type; `rg '"Number"' managym/src/agent/record_vocabulary.rs`
+   finds no typed `EntryChoice` list.
+4. A suspended payment whose `owed` holds `TapPower { selected: [..] }` or
+   `RemoveCounters { choosing_from: Some(..) }` writes no raw slot number and
+   no unregistered `selected`/`choosing_from` field (debug
+   `into_rules_tokens` passes; ids appear as joins or not at all).
+5. The By Invitation Only and Necrodominance debug observation regressions
+   and the Python live v11 preparation regression pass; every pre-existing
+   `runtime_tokens()` key is still present (compare against `main`'s list).
+
+## Deferred findings
+
+- **Marker trait tying `Projection::field` call sites to witnessed types**
+  (review note). Drop: which types are covered stays an audit backed by the
+  debug check in `into_rules_tokens` plus card tests; not worth its weight here.
+- **Release runs count unknown tokens against an unknown row instead of
+  stopping** (review Q3). Drop: kept fatal (3a).
 
 ## Passes
 
-### Pass 1 — Rust registrations, exhaustive compiler-enforced witnesses, and debug card observation regressions
+### Pass 1 — Witness-derived registration, incident fixes, Rust regressions
 
-1. **Register missing runtime tokens & execution label:**
-   - In `managym/src/agent/record_vocabulary.rs` (`register_runtime_tokens`):
-     - Add `"Number"` to `"EntryChoice"`.
-     - Add `"Forage"`, `"ExileFromGraveyard"`, `"Reveal"`, `"Tap"`, `"TapPower"`,
-       `"AddCounters"`, `"Source"` to `"CostComponent"`.
-     - Add `"exiled"` to the runtime `Field` list.
-   - In `managym/src/agent/effect_execution.rs`:
-     - Add `"cycling"` to `EXECUTION_TEXT`.
-     - Make `ManaSpent` and its fields `pub(crate)`.
-   - In `managym/src/agent/play_grant.rs`:
-     - Make `PlayGrantExtension` and its fields `pub(crate)`.
-2. **Replace non-exhaustive runtime witness test with compiler-enforced exhaustive witnesses** in `managym/src/agent/record_vocabulary.rs::tests`:
-   - Enums with exhaustive `match` (no wildcards, no `..` on struct variants)
-     and witness-set completeness assertions:
-     - Core brief list: `EntryChoice`, `EventBinding`, `SpellProfile`,
-       `LibraryEnd`, `ManaExpiry`, `SpendPredicate`, `CostComponent`, `How`,
-       `Toward`, `EventCause`, `Bending`, `DamageTransform`, `ZoneType`.
-     - Additional audited runtime enums: `EntryChoiceKind`, `CardType`,
-       `StateBasedAction`, `ManaRestriction`, `SpendEffect`, `PaymentCost`
-       (checked both directly as `ward_program` and via `CostComponent::resolving`),
-       `CopyException`, `ReplacementEffect`, `LinkedGrant`, `CreatureTypes`,
-       and the 9 `Modification` variants serialized in
-       `ContinuousEffectData::of_modification`.
-     - Retained `GameEvent` completion variants (`Scried`, `Proliferated`,
-       `Surveilled`, `LibrarySearched`).
-   - Structs constructed as complete literals without `..Default::default()`
-     and with all `skip_serializing_if` fields active so every field name is
-     serialized and checked:
-     - `CastChoices`, `CounterProvenance`, `ManaSpent`, `PlayGrantExtension`,
-       `ZoneSelection`, `HybridAnnouncement`, `Help`, `EffectiveTrigger`,
-       `ManaClass` / `Mana`.
-3. **Add debug observation regression tests:**
-   - `managym/src/agent/effect_execution.rs`: test `FrameCompletion::Activated`
-     with `cycling: true` through `Projection::finish` (triggers `EXECUTION_TEXT`
-     assert and `into_rules_tokens`).
-   - `managym/cards/tests/cards/vow.rs`: test `By Invitation Only` calling
-     `Observation::new(s.game(), [])` + `InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap()`
-     at both the `ChooseEntryValue` decision and the suspended post-`ChooseValue`
-     creature-sacrifice decision; assert `missing_program_tokens` is empty and
-     that `EntryChoice::Number` variant + closing structure tokens are present
-     in `frame.effect_execution`.
-   - `managym/cards/tests/cards/mh3.rs`: test `Necrodominance` calling
-     `Observation::new` + `InputRows::read` at `ChooseEntryValue` (`LifeToPay`)
-     and at a suspended post-`ChooseValue` `OrderReplacement` draw decision
-     (with `Sakashima of a Thousand Faces` + two `Eruth, Tormented Prophet`s),
-     asserting `missing_program_tokens` is empty and `EntryChoice::Number`
-     tokens are emitted.
-4. **Verify Pass 1 in debug:**
-   - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
-   - `cargo check --manifest-path managym/Cargo.toml -p managym --features python`
-   - Debug nextest runs on `managym-engine` (`record_vocabulary`,
-     `effect_execution`, `token_renames`) and `managym-cards` (`vow`, `mh3`,
-     `observability`).
+1. Write the `Pattern => value` witness macro in `record_vocabulary.rs` and a
+   name-reporting path on the token writer used only in registration.
+2. Convert every audited engine-crate type (list in the audit above: core
+   brief list, `EntryChoiceKind`, `CardType`, `StateBasedAction`,
+   `ManaRestriction`, `SpendEffect`, `PaymentCost`, `CopyException`,
+   `ReplacementEffect`, `LinkedGrant`, `CreatureTypes`, the 9 serialized
+   `Modification` variants, the 4 `GameEvent` completions, and structs
+   `CastChoices`, `CounterProvenance`, `ManaSpent`, `PlayGrantExtension`,
+   `ZoneSelection`, `HybridAnnouncement`, `Help`, `EffectiveTrigger`,
+   `ManaClass`/`Mana`) to witnesses, including `EntryChoice::Number` and the 7
+   resolving `CostComponent` variants; delete their typed lists. Keep the
+   no-live-type list.
+3. Add `"cycling"` to `EXECUTION_TEXT`; `pub(crate)` on `ManaSpent` and
+   `PlayGrantExtension`.
+4. Project `selected`/`choosing_from` in `Decision::Payment` as joins (or
+   clear them) and add a debug test reaching a mid-payment `RemoveCounters`
+   or `TapPower` with ids set.
+5. Tests: witness-matches-pattern test; a key-superset test against the
+   previous key set (every old key survives); `cycling: true` projection
+   test; By Invitation Only (vow.rs) and Necrodominance (mh3.rs) debug
+   observation + `InputRows::read` + `missing_program_tokens` regressions as
+   specified in "Affected surfaces".
+6. Verify in debug: `cargo fmt --check`, `cargo check -p managym --features
+   python`, nextest on `record_vocabulary`, `effect_execution`,
+   `token_renames`, and cards `vow`, `mh3`, `observability`.
 
-### Pass 2 — Rebuild native extension, add Python v11 admission/preparation regressions, and verify full diff
+Teaches: whether the name-reporting writer stays off the hot path cleanly
+(else fall back to 1b) and how many incidental keys the witnesses add.
 
-1. **Rebuild native extension atomically** from `managym/` via `maturin build --release`
-   and install the matching `cp313` `.so` into `managym/` via temp-file rename.
-2. **Add Python regressions in `tests/model/test_effect_vocabulary.py`:**
-   - Incident-key regression for `[(1, 0x6317e6a4), (3, 0x08c00736)]` verifying
-     both have distinct admitted embedding rows and that dropping either from
-     `managym.runtime_tokens()` raises the exact `missing keys` `ValueError`.
-   - Live end-to-end v11 preparation regression using `managym.Env` scenario
-     helpers to cast and resolve `By Invitation Only`, choose `2` with 3 Gray
-     Ogres on board, encode the suspended observation via
-     `encode_observation_batch`, and run v11 policy preparation + forward
-     without error.
-3. **Final validation:**
-   - `uv run --no-sync python scripts/public_api.py check`
-   - `uv run --no-sync --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q`
-   - `uv run --no-sync python scripts/verify_plan.py plan` (confirm every
-     required check for the diff is covered and passing).
+### Pass 2 — Rebuild, Python regressions, final validation
+
+1. Atomic `maturin build --release` and `.so` install.
+2. `tests/model/test_effect_vocabulary.py`: incident-key regression for the
+   two `EntryChoice::Number` keys (values from `name_value`) and live v11
+   preparation on a suspended By Invitation Only game.
+3. `scripts/public_api.py check`; pytest `test_effect_vocabulary.py`,
+   `test_admission.py`, `test_pinned_pilot.py`; `scripts/verify_plan.py plan`.
