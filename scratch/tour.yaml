@@ -1,61 +1,53 @@
-at: 0e174f492a20f3f238789d32109d42e0ade57255
+at: d17fad13df7e28ca0bb90c6eff6596c17536ecbe
 first:
   - path: experiments/reports/tla_scene_parity.md
-    why: Shows paired strength, training budgets and CPU timings
-  - path: docs/evaluation.md
-    why: Describes automatic device selection and batch receipts
-  - path: docs/training.md
-    why: Explains rolling Scene saves and learner milestones
-  - path: managym/src/cards/token_renames.rs
-    why: Preserves champion vocabulary and classifies retired Scene words
-  - path: manabot/eval/agent_loader.py
-    why: Selects a compatible device from checkpoint metadata
-  - path: manabot/eval/agents.py
-    why: Binds scalar seats to a common device
-  - path: manabot/eval/batch_play.py
-    why: Groups deals by device and combines their reports
-  - path: manabot/eval/tla_trophy_deals.py
-    why: Resolves standing deals and fingerprints Scene scoring
-  - path: manabot/eval/benchmark.py
-    why: Chooses the scoring cache for scalar benchmarks
-  - path: experiments/tla_frontier.py
-    why: Keeps both frontier registrations in the scoring cache
-  - path: manabot/training/loops/self_play.py
-    why: Defaults learner milestones by input family
-  - path: tests/eval/test_vector_eval.py
-    why: Scores and replays mixed and v11-only deals together
-  - path: tests/eval/test_pairing_play.py
-    why: Checks cache residency during frontier registration
-  - path: tests/eval/test_batch_play.py
-    why: Checks injected caches and duplicate match rejection
-  - path: tests/eval/test_tla_trophy_deals.py
-    why: Checks scorer identity and recorded execution targets
+    why: Compares learning and elapsed time against v11
   - path: docs/engine.md
-    why: Describes the viewer graph and legal-offer scoring
-  - path: tests/model/test_scene_multiplicity.py
-    why: Checks both counts before and after Telepathy resolves
+    why: Describes visible objects, instructions and offers
+  - path: docs/training.md
+    why: Explains Scene collection, recovery and milestones
+  - path: docs/evaluation.md
+    why: Describes mixed games and device selection
+  - path: managym/src/scene/nodes.rs
+    why: Defines the four node kinds and their columns
   - path: managym/src/scene/mod.rs
-    why: Resolves Scene attachments to permanents and players
+    why: Connects each offer to its holder and target
+  - path: managym/src/scene/choices.rs
+    why: Reads one answer from each native action
+  - path: managym/src/scene/execution.rs
+    why: Binds resolving instructions to their targets and amounts
   - path: managym/src/scene/replacements.rs
-    why: Uses the same attachment endpoint during pending entries
+    why: Projects pending replacements and entry choices
+  - path: managym/src/scene/packed.rs
+    why: Preserves native coordinates across packed games
   - path: manabot/scene/input.py
-    why: Packs selected rows with game boundaries and offer slots
+    why: Binds card text and rebases graph coordinates
   - path: manabot/backends/torch/scene_policy.py
-    why: Batches projections and readouts and owns printing encodings
-  - path: manabot/backends/torch/collection.py
-    why: Closes the collector's printing table before learning
-  - path: manabot/sim/player.py
-    why: Binds the scalar player's catalog lifetime
+    why: Scores offers and estimates game value
+  - path: manabot/policy/game_input.py
+    why: Admits shared decisions across input families
+  - path: manabot/training/rollout/collection.py
+    why: Retains decisions and settles unreadable games
+  - path: manabot/scene/checkpoint.py
+    why: Admits saved Scene vocabulary and architecture
   - path: manabot/sim/policy_provider.py
-    why: Gives Academy sessions their own printing tables
-  - path: tests/model/test_scene_vector.py
-    why: Checks batched calls, gradients and native slot ordering
+    why: Opens Academy sessions through the Torch loader
+  - path: manabot/eval/batch_play.py
+    why: Groups deals by shared device
+  - path: managym/src/cards/token_renames.rs
+    why: Preserves vocabulary for older checkpoints
   - path: managym/src/scene/tests.rs
-    why: Drives the player Aura choice through Scene
+    why: Checks focused offers and priority self-edges
+  - path: tests/model/test_scene_modes.py
+    why: Swaps targets between printed modal instructions
+  - path: tests/model/test_scene_multiplicity.py
+    why: Checks stacking and both Telepathy count contracts
+  - path: tests/model/test_scene_permanent_choices.py
+    why: Checks each creature type reaches the actor distinctly
+  - path: tests/model/test_scene_vector.py
+    why: Checks packed scoring against native action slots
   - path: tests/training/test_scene_self_play.py
-    why: Checks rolling resume, publication and fused Adam parity
-  - path: tests/model/test_scene_optional_payments.py
-    why: Plays both native counter payments through Scene
-  - path: tests/sim/test_tracking.py
-    why: Checks scalar cleanup when players share policy weights
+    why: Exercises rolling recovery and checkpoint publication
+  - path: tests/eval/test_vector_eval.py
+    why: Replays mixed and v11-only deals together
 hide: []
