@@ -1281,3 +1281,97 @@ fn a_grant_on_a_land_front_prices_its_spell_back() {
     assert_eq!(cost_of(shaped), Some(ManaCost::parse("{2}{U}")));
     assert_eq!(cost_of(airbent), Some(ManaCost::parse("{2}")));
 }
+
+/// The sixth Mountain sacrifices Last Light. Searching the library offers
+/// its Dragons, still lets a declined search take the hand's Dragon, and
+/// shuffles either way; the hand-only search keeps the library unsearched
+/// and in order. Mountaincycling fetches a Mountain.
+#[test]
+fn last_light_of_durins_day_searches_hand_and_library_and_shuffles_only_a_searched_library() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, set_counters},
+        inspect::{hand, library, library_card, offered_cards, zone_of},
+        play::{activate_card, choose, choose_mode, move_and_settle, select_card},
+    };
+    use managym::{agent::action::Action, flow::event::GameEvent, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Last Light of Durin's Day", "Shivan Dragon"]);
+    let light = s.force_permanent_on_battlefield(0, "Last Light of Durin's Day");
+    set_counters(&mut s, light, CounterKind::Quest, 4);
+    s.force_card_in_hand(0, "Shivan Dragon");
+    let in_hand = hand(&s, 0)[0];
+    let mountain = library_card(&s, 0, "Mountain");
+    move_and_settle(&mut s, mountain, ZoneType::Battlefield);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, light, CounterKind::Quest),
+        5
+    );
+    assert!(s.game().state.permanents[light].is_some(), "five: kept");
+
+    let mountain = library_card(&s, 0, "Mountain");
+    move_card(&mut s, mountain, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert!(
+        s.game().state.permanents[light].is_none(),
+        "sacrificed at six"
+    );
+    s.drain_events();
+    let order = library(&s, 0);
+    let searched = |s: &crate::support::game::Scenario| {
+        s.game()
+            .state
+            .events
+            .iter()
+            .any(|event| matches!(event, GameEvent::LibrarySearched { .. }))
+    };
+
+    // Hand only: no library search, no shuffle.
+    let mut hand_only = s.clone();
+    choose_mode(&mut hand_only, 1);
+    assert_eq!(offered_cards(&hand_only), vec![in_hand]);
+    select_card(&mut hand_only, in_hand);
+    settle(&mut hand_only);
+    assert_eq!(zone_of(&hand_only, in_hand), Some(ZoneType::Battlefield));
+    assert_eq!(library(&hand_only, 0), order);
+    assert!(!searched(&hand_only));
+
+    // Library and hand: the library's Dragons come first.
+    choose_mode(&mut s, 0);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 3);
+    assert!(!offered.contains(&in_hand));
+    let mut from_library = s.clone();
+    let dragon = offered[0];
+    select_card(&mut from_library, dragon);
+    settle(&mut from_library);
+    assert_eq!(zone_of(&from_library, dragon), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&from_library, in_hand), Some(ZoneType::Hand));
+    assert!(searched(&from_library));
+
+    // Declining the library still offers the hand's Dragon; the searched
+    // library is shuffled.
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(offered_cards(&s), vec![in_hand]);
+    select_card(&mut s, in_hand);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, in_hand), Some(ZoneType::Battlefield));
+    assert_eq!(library(&s, 0).len(), order.len());
+    assert_ne!(library(&s, 0), order, "a searched library is shuffled");
+    assert!(searched(&s));
+
+    // Mountaincycling {2}.
+    let cycler = force_new_card_in_hand(&mut s, 0, "Last Light of Durin's Day");
+    s.set_player_mana_pool(0, "2");
+    activate_card(&mut s, cycler, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert!(offered_cards(&s)
+        .iter()
+        .all(|card| s.game().state[*card].name == "Mountain"));
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cycler), Some(ZoneType::Graveyard));
+    assert!(hand(&s, 0)
+        .iter()
+        .any(|card| s.game().state[*card].name == "Mountain"));
+}

@@ -7,11 +7,13 @@ use managym_state::{
         TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        CardDefinition, CardType, CardTypes, InsetSpell, Keyword, Keywords, PrintedCharacteristics,
-        StaticAbility, StaticContinuous, StaticScope,
+        ActivatedAbilityDefinition, ActivationZone, CardDefinition, CardType, CardTypes,
+        InsetSpell, Keyword, Keywords, PrintedCharacteristics, StaticAbility, StaticContinuous,
+        StaticScope,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -35,6 +37,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         bilbo_thief_in_the_night(),
         glamdring_foe_hammer(),
         gandalf_goblins_bane(),
+        last_light_of_durins_day(),
     ]
 }
 
@@ -820,6 +823,92 @@ fn gandalf_goblins_bane() -> CardDefinition {
                 ],
             }],
             inset: Some(InsetSpell::Adventure(inset.into())),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// "Search your hand and/or library for a Dragon card ... If you search your
+/// library this way, shuffle" (CR 701.23). Searching the library offers its
+/// Dragons first; declining them still lets the player take one from hand,
+/// a zone they already see, so this one decision covers every line of the
+/// merged search. The hand-only mode leaves the library unsearched and
+/// unshuffled.
+fn search_hand_for(predicate: CardPredicate, effects: Vec<Effect>) -> Effect {
+    Effect::SelectCards {
+        may: false,
+        distinct_names: false,
+        from: ObjectSelector::Zone(ZoneType::Hand),
+        predicate,
+        max_mana_value: None,
+        min: 0,
+        max: EffectValue::Fixed(1),
+        effects,
+        if_declined: Vec::new(),
+    }
+}
+
+fn last_light_of_durins_day() -> CardDefinition {
+    let text_box = "Whenever a Mountain you control enters, put a quest counter on this enchantment. If it has six or more quest counters on it, sacrifice it. If you do, search your hand and/or library for a Dragon card and put it onto the battlefield. If you search your library this way, shuffle.\nMountaincycling {2} ({2}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)";
+    let dragon = CardPredicate::subtype("Dragon");
+    let onto_battlefield = || {
+        vec![Effect::put_onto_battlefield(
+            ObjectSelector::Selected,
+            false,
+        )]
+    };
+    let from_hand = || search_hand_for(dragon.clone(), onto_battlefield());
+    let mut from_library = Effect::search_library(dragon.clone(), 1.into(), onto_battlefield());
+    if let Effect::SelectCards { if_declined, .. } = &mut from_library {
+        if_declined.insert(0, from_hand());
+    }
+    CardDefinition {
+        key: "hob.last_light_of_durins_day",
+        scryfall_id: "df29484b-de4b-4bab-995a-7605745780d9",
+        printed: PrintedCharacteristics {
+            name: "Last Light of Durin's Day".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::you_control(CardPredicate::subtype("Mountain")),
+                },
+                intervening_if: None,
+                effects: vec![
+                    Effect::put_counters(ObjectSelector::This, CounterKind::Quest, 1),
+                    Effect::If {
+                        condition: Condition::at_least(
+                            ObjectSelector::This.property(
+                                ObjectProperty::Counters(CounterKind::Quest),
+                                Aggregate::Sum,
+                            ),
+                            6,
+                        ),
+                        then: vec![
+                            Effect::sacrifice_this(),
+                            Effect::if_you_do(vec![Effect::choose_one(vec![
+                                vec![from_library],
+                                vec![from_hand()],
+                            ])]),
+                        ],
+                        otherwise: vec![],
+                    },
+                ],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Hand,
+                costs: vec![PaymentCost::source(How::Discarded)],
+                cycling: true,
+                mana_cost: ManaCost::parse("{2}"),
+                effects: vec![Effect::search_library(
+                    CardPredicate::subtype("Mountain"),
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
