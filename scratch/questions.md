@@ -83,3 +83,7 @@ From the performance pass (2026-12-03):
     reached its 30-minute limit. Use the untimed trace pass as warmup and
     save each comparison as it finishes. The positions, rollouts, depth,
     precision, and 256-row cap stay the same.
+
+36. **Keep Command tracing opt-in per rollout.** The matched comparison records
+    each vector step in slot order, including the historical `-1` for inactive
+    slots. Timed runs use the same decision function with tracing disabled.

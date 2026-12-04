@@ -14,8 +14,8 @@ over the batch's valid objects packed into one sequence; either setting
 composes with the other and neither changes the model.
 """
 
-from collections.abc import Callable, Mapping
-from contextlib import AbstractContextManager, nullcontext
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from functools import partial
 from types import TracebackType
@@ -121,6 +121,18 @@ def sample_rows(
 def _catalog_order(lengths: np.ndarray) -> np.ndarray:
     """Keep Torch's packed-GRU tie order, sorting only admitted host lengths."""
     return torch.from_numpy(lengths).sort(descending=True).indices.numpy()
+
+
+@contextmanager
+def evaluation_mode(model: nn.Module) -> Iterator[None]:
+    """Restore each submodule's original mode after an inference call."""
+    modes = [(module, module.training) for module in model.modules()]
+    model.eval()
+    try:
+        yield
+    finally:
+        for module, training in modes:
+            module.training = training
 
 
 class ActorCritic(nn.Module):
@@ -602,13 +614,8 @@ class ActorCritic(nn.Module):
     def _evaluate_outputs(
         self, batch: Prepared[np.ndarray]
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        modes = [(module, module.training) for module in self.modules()]
-        self.eval()
-        try:
+        with evaluation_mode(self):
             return self(on_device(batch, device_of(self)))
-        finally:
-            for module, training in modes:
-                module.training = training
 
     @torch.no_grad()
     def evaluate(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:

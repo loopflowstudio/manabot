@@ -33,28 +33,6 @@ from typing import Dict, List, Optional
 import numpy as np
 
 
-@dataclass
-class ForwardMetrics:
-    """Cumulative device-side counters for profiled policy forwards."""
-
-    calls: int = 0
-    rows: int = 0
-    transfer_bytes: int = 0
-    transfer_copies: int = 0
-    cuda_transfer_seconds: float = 0.0
-    cuda_model_seconds: float = 0.0
-    cuda_total_seconds: float = 0.0
-
-    def reset(self) -> None:
-        self.calls = 0
-        self.rows = 0
-        self.transfer_bytes = 0
-        self.transfer_copies = 0
-        self.cuda_transfer_seconds = 0.0
-        self.cuda_model_seconds = 0.0
-        self.cuda_total_seconds = 0.0
-
-
 class TimingNode:
     def __init__(
         self, label: str, parent: Optional["TimingNode"] = None, max_samples: int = 100
@@ -309,3 +287,22 @@ class Profiler:
         """Reset the profiler to its initial state."""
         self.stack = []
         self.node_cache = {}
+
+
+@dataclass
+class ForwardMetrics:
+    """Transfer counts and CUDA event seconds summed across Torch forwards."""
+
+    transfer_bytes: int = 0
+    transfer_copies: int = 0
+    cuda_transfer_seconds: float = 0.0
+    cuda_model_seconds: float = 0.0
+    cuda_total_seconds: float = 0.0
+
+
+class ForwardProfiler(Profiler):
+    """Nested wall clocks with optional device totals for the current rollout."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.device_totals: ForwardMetrics | None = None

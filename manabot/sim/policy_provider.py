@@ -32,7 +32,7 @@ from manabot.backends.inference import (
     resolve_eval_precision,
     select_device,
 )
-from manabot.infra.profiler import ForwardMetrics, Profiler
+from manabot.infra.profiler import ForwardProfiler
 from manabot.sim.registration import EvalPrecision
 import managym
 from managym.policy import (
@@ -244,8 +244,7 @@ class BaselineSession:
         spec: PolicySpec,
         *,
         seed: int,
-        profiler: Profiler | None = None,
-        metrics: ForwardMetrics | None = None,
+        profiler: ForwardProfiler | None = None,
         bucketed_shapes: bool | None = None,
         live_tokens: bool | None = None,
     ) -> None:
@@ -255,7 +254,6 @@ class BaselineSession:
         self.spec = spec
         self._rng = random.Random(seed)
         self.profiler = profiler
-        self.forward_metrics = metrics
         checkpoint = resolve("torch").read_policy(spec.artifact)
         device = baseline_device()
         precision = resolve_eval_precision(device, checkpoint.model)
@@ -266,7 +264,6 @@ class BaselineSession:
             precision,
             device=device,
             profiler=profiler,
-            metrics=metrics,
             bucketed_shapes=use_cuda_compaction
             if bucketed_shapes is None
             else bucketed_shapes,

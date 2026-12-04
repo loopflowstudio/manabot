@@ -13,7 +13,7 @@ import numpy as np
 
 from manabot.backends import resolve
 from manabot.infra.config import BF16_MIN_HIDDEN_DIM, cuda_bf16_model_supported
-from manabot.infra.profiler import ForwardMetrics, Profiler
+from manabot.infra.profiler import ForwardProfiler
 from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
@@ -175,8 +175,7 @@ def load_evaluator(
     precision: EvalPrecision,
     *,
     device: EvalTarget,
-    profiler: Profiler | None = None,
-    metrics: ForwardMetrics | None = None,
+    profiler: ForwardProfiler | None = None,
     bucketed_shapes: bool = False,
     live_tokens: bool = False,
 ) -> PolicyEvaluator:
@@ -199,7 +198,6 @@ def load_evaluator(
             precision,
             device,
             profiler=profiler,
-            metrics=metrics,
             bucketed_shapes=bucketed_shapes,
             live_tokens=live_tokens,
         )

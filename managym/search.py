@@ -286,9 +286,7 @@ class PhaseTimer(Protocol):
     def record(self, label: str, seconds: float) -> None: ...
 
 
-def _phase(
-    profiler: PhaseTimer | None, label: str
-) -> AbstractContextManager[object]:
+def _phase(profiler: PhaseTimer | None, label: str) -> AbstractContextManager[object]:
     return profiler.track(label) if profiler is not None else nullcontext()
 
 
@@ -312,12 +310,14 @@ def rollout_values(
     check: Callable[[], None],
     timings: RolloutTimings | None = None,
     profiler: PhaseTimer | None = None,
+    command_trace: list[list[int]] | None = None,
 ) -> list[RolloutValues]:
     """Step one native Command per live branch and evaluate each ply's frontier.
 
     Terminal results use the native winner. Cutoffs use the signed value from
     the next chooser's perspective. Only forwards over the row bound split a
-    frontier. Deadline checks bracket native steps and inference.
+    frontier. Deadline checks bracket native steps and inference. An optional
+    trace receives one row per vector step, with -1 for inactive slots.
     """
     if depth < 1:
         raise ValueError("rollouts require positive depth")
@@ -407,9 +407,15 @@ def rollout_values(
             check()
             if profiler is not None:
                 step_before, encode_before = pool.vector.buffered_call_timings()
-            pool.vector.step_into_buffers(
-                [choices[index] for index in pool.indices], pool.active
-            )
+            actions = [choices[index] for index in pool.indices]
+            if command_trace is not None:
+                command_trace.append(
+                    [
+                        action if active else -1
+                        for action, active in zip(actions, pool.active, strict=True)
+                    ]
+                )
+            pool.vector.step_into_buffers(actions, pool.active)
             if profiler is not None:
                 step_after, encode_after = pool.vector.buffered_call_timings()
                 profiler.record("step", step_after - step_before)

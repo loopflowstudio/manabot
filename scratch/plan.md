@@ -178,3 +178,14 @@ Advance to compression and publication with the host correction and parity limit
 - `manabot/README.md` (`#local-update-search`) — single `managym.search.rollout_values` + `regularized_update` owner, weighted-world `Root` example, `VectorEnv` compact vs `SelectedBranchRuntime` full evidence split, and `cheap_worlds`/`full_probability` distinction from staged probe-then-refine.
 - `docs/engine-python.md` (`#save-and-restore-game-positions`, `#batched-slot-loading-and-snapshots`) — `GameSnapshot.{skip_trivial, decision_memory_enabled, decision_memory_include_own}`, snapshot-only `load_slots_into_buffers` without a prior reset, and `VectorEnv.winner_indices()`.
 - `docs/evaluation.md` (`#in-process-batched-evaluation`) — cross-game root pooling for `local_update` seats in `play_pairings` and the companion precision-aware `(logits, values)` evaluator.
+
+### Compression of the CUDA comparison
+
+A before-and-after CPU run on the hosted width-64 checkpoint (seed 42, turn 3,
+two worlds, depth 3, three rows per forward) matched every prior, depth value,
+Command index and forward chunk size. Its trace SHA-256 was
+`d6e61dbe1292200646c824f64a9198360d13a8e61cfe61661802ff8bae6b62d2`.
+All three Etude benchmark configs serialized identically. A two-pair CPU smoke
+reproduced the matched receipt fields and alternating arm order. The four
+stored CUDA decision files loaded with the same field sets. Seventeen focused
+sweep, rollout, transfer and evaluator tests passed locally.
