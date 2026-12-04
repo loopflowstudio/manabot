@@ -608,6 +608,11 @@ fn wolfrider_witness_keeps_the_first_output_until_the_last_sacrifice_needs_red()
         }];
     }
     put_forest_in_graveyard(&mut game);
+    game.scenario_refresh_priority().unwrap();
+    assert!(
+        !offer(&game, &activate(rider, 0)),
+        "both sacrifices can supply the missing cards, but only two mana"
+    );
     game.state.mana_pool_mut(PAYER).add(&Mana::parse("B"), None);
     game.scenario_refresh_priority().unwrap();
     step_action(&mut game, activate(rider, 0)).unwrap();

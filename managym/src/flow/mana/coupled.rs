@@ -1142,17 +1142,40 @@ impl CoupledSearch<'_, '_> {
                 concrete.push(obligation.clone());
             }
         }
-        let mut pure = model.clone();
-        for (source, (fixed, roles)) in Arc::make_mut(&mut pure.sources).iter_mut().zip(roles) {
-            if *fixed == PaymentCoupling::Mutator {
-                source.reserve_tap();
+        let projected_plan = |pool, concrete| {
+            let mut pure = model.clone();
+            for (source, (fixed, roles)) in Arc::make_mut(&mut pure.sources).iter_mut().zip(roles) {
+                if *fixed == PaymentCoupling::Mutator {
+                    source.reserve_tap();
+                }
+                let mut roles = roles.iter();
+                source
+                    .abilities
+                    .retain(|_| *roles.next().unwrap() != PaymentCoupling::Mutator);
             }
-            let mut roles = roles.iter();
-            source
-                .abilities
-                .retain(|_| *roles.next().unwrap() != PaymentCoupling::Mutator);
+            pure.cached_plan(pool, concrete, self.policy, None)
+        };
+        // The direct solver reads only fixed outputs and taps. If projection
+        // preserves those taps and removes every activation, it can read the
+        // reserved sources in place, in the same order.
+        let direct = PaymentModel::direct_shape(&concrete, true).filter(|_| {
+            self.policy == SourcePolicy::All
+                && roles.iter().all(|(fixed, abilities)| {
+                    *fixed != PaymentCoupling::Mutator
+                        && abilities
+                            .iter()
+                            .all(|role| *role == PaymentCoupling::Mutator)
+                })
+        });
+        if let Some(payment) = direct {
+            #[cfg(debug_assertions)]
+            let expected = projected_plan(pool.clone(), concrete.clone());
+            let path = model.direct_witness(pool, &payment);
+            #[cfg(debug_assertions)]
+            assert_eq!(path, expected);
+            return path;
         }
-        pure.cached_plan(pool, concrete, self.policy, None)
+        projected_plan(pool, concrete)
     }
 
     fn pay_helped(
